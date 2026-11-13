@@ -1,6 +1,8 @@
 # Spezifikation ptouch-print
 
 Stand: 2026-11-13.
+Status: **Entwurf, noch nicht gechallenged** (siehe NFA-09 und Kapitel 16). Die Umsetzung beginnt erst nach dem Challenge.
+
 Quellen:
 - `ptouch-print` (C, Branch `halfmark_1`): Kommandozeile, Rendering, Druckerprotokoll.
 - `pt-p710bt-label-maker` (Python, `pt-label-maker`, `pt-barcode-label`): Bluetooth, `lp`, Layout-Modi (Flag, Rotate, Wrap), Vorschau, Barcodes.
@@ -10,6 +12,8 @@ Zweck: Grundlage für eine Neuimplementierung in Rust. Die Kommandozeile von `pt
 Versionen:
 - **Version 1** (initiale Version): alle Anforderungen außer Kapitel 15.
 - **Später**: Barcodes und QR-Codes (Kapitel 15).
+
+Zugehörige Dokumente (NFA-06…08): `README.md`, `docs/architektur.md`, `docs/adr/`, `.github/copilot-instructions.md`.
 
 Begriffe:
 - **MUSS / SOLL / KANN** nach RFC 2119.
@@ -625,6 +629,63 @@ Vorschlag; Alternativen sind zulässig, wenn sie die Anforderungen erfüllen:
 - Kleine Funktionen mit sprechenden Namen; keine globalen veränderlichen Zustände (die C-Version nutzt globale `arguments`/`jobs`).
 - Erweiterbarkeit: Neue Job-Arten (z. B. Barcode, QR-Code aus Kapitel 15) werden über ein gemeinsames Trait/Enum für „Segment rendern“ ergänzt, ohne bestehende Module zu ändern.
 
+### NFA-06 Dokumentation von Architektur und Konzepten
+- `docs/architektur.md` MÜSS vorhanden sein und aktuell gehalten werden. Gliederung angelehnt an arc42 (kompakt):
+  1. Ziele und Rahmenbedingungen (Verweis auf diese Spezifikation)
+  2. Kontext: Benutzer, Shell, Drucker (USB/Bluetooth), CUPS/`lp`, fontconfig, Bildbetrachter
+  3. Bausteine: Crates und Module mit Verantwortung und Abhängigkeitsrichtung
+  4. Laufzeitsicht: Ablauf Drucken über USB, Bluetooth, `lp`, PNG; `--cut`; `--info`
+  5. Querschnittliche Konzepte: Koordinatensystem und Render-dpi, Job- und Segmentmodell, Layout-Modi, Markdown-Parser, Schwarzweiß-Umwandlung, Rasterkodierung, `Transport`-Trait, Statusauswertung, Fehlerbehandlung und Exit-Codes, Logging vs. Nutzerausgaben, Lokalisierung, Teststrategie
+  6. Architekturentscheidungen (Verweise auf ADRs)
+  7. Risiken und technische Schulden
+- Diagramme als Mermaid im Markdown (keine Binärdateien).
+- Wesentliche Entscheidungen als ADR unter `docs/adr/NNNN-titel.md` (Format MADR: Kontext, Optionen, Entscheidung, Konsequenzen). Mindestens: Entscheidungen zu E1–E16, Markdown-Parser (eigener vs. Crate), Font-Rendering-Crate, Bluetooth-Crate, CLI-Kompatibilität mit argp.
+- Änderungen an Architektur oder Konzepten werden im selben Commit/PR in der Doku nachgezogen.
+- Öffentliche API der Bibliothek ist mit `///` dokumentiert; `cargo doc` läuft ohne Warnungen (`#![warn(missing_docs)]`).
+
+### NFA-07 README.md
+`README.md` (Englisch, da öffentliche Zielgruppe wie bei beiden Vorlagen) MÜSS mindestens enthalten:
+- **About**: Zweck, Herkunft (Rust-Neuimplementierung von `ptouch-print` und `pt-p710bt-label-maker`), kein CUPS-Treiber nötig.
+- **Features**: Text (mehrzeilig, Markdown), Bilder, Markierungen, Layout-Modi, USB/Bluetooth/`lp`, PNG-Ausgabe, Vorschau.
+- **Supported printers**: aus der Gerätetabelle generiert bzw. Ausgabe von `--list-supported`; Hinweis auf P-Lite-Modus (Schalter auf E).
+- **Installation**: Laufzeit- und Build-Abhängigkeiten je Distribution (Debian/Ubuntu, Fedora: libusb, BlueZ/D-Bus, fontconfig, Fonts), `cargo install`, Bauen aus dem Quellcode, Installation von Binary, Man-Page und udev-Regeln (systemweit und benutzerlokal mit `PATH`/`MANPATH`).
+- **USB-Zugriff**: udev-Regel; Problem mit dem Kernel-Treiber `usblp` und Lösungen (automatisches Lösen durch das Programm, `rmmod usblp`, udev-Regel zum Unbind).
+- **Bluetooth**: Koppeln mit `bluetoothctl` (scan, pair), Kanal.
+- **Usage**: Beispiele wie in den Vorlagen, u. a. `--info`, PNG erzeugen und prüfen, Bild drucken, mehrere Bilder mit `--pad` in einem Druck (Bandverlust von ca. 20–30 mm am Anfang jedes Drucks wegen Abstand Schneider–Druckkopf), mehrzeiliger Text inkl. `$'foo\nbar'` (FA-TXT-01a), Markdown, Flag-Label mit Kabeldurchmesser, Rotate/Repeat, Wrap, `lp` zum Layout-Test, `--chain` + `--cut`.
+- **Options**: Übersicht (aus `--help` generiert, nicht von Hand gepflegt).
+- **Exit codes**, **Troubleshooting** (z. B. `LIBUSB_ERROR_ACCESS`, Drucker nicht gefunden, Bluetooth-Verbindung schlägt fehl, Font nicht gefunden).
+- **Development**: Bauen, Tests, Lint, Coverage, Hardware-Tests (`--ignored`), Verweis auf `docs/`.
+- **License und Credits**: Lizenz des Projekts (GPL-3.0); Nennung der Vorlagen und Autoren (ptouch-print: Dominic Radermacher, GPL-3.0; pt-p710bt-label-maker: CC BY 4.0, Namensnennung erforderlich; pil_autowrap).
+- Beispiele im README werden als Test ausgeführt, soweit ohne Drucker möglich (z. B. mit `--force-tape-width -w`), damit sie nicht veralten.
+
+### NFA-08 Anweisungen für GitHub Copilot
+- `.github/copilot-instructions.md` (repositoryweit) MÜSS vorhanden sein, kurz und aktuell:
+  - Projektüberblick in wenigen Sätzen; Verweis auf `docs/spezifikation.md` (fachliche Quelle der Wahrheit) und `docs/architektur.md`.
+  - Befehle: Build, Test, einzelner Test, Lint (`cargo fmt`, `cargo clippy -- -D warnings`), Coverage, Snapshot-Review (`cargo insta review`).
+  - Konventionen: kein `unsafe`, kein `unwrap`/`expect` außerhalb von Tests, Fehlertypen mit `thiserror`, Nutzermeldungen exakt wie spezifiziert und übersetzbar, Tests referenzieren FA-IDs, neue Abhängigkeiten nur mit ADR.
+  - Regeln für Änderungen: bei Verhaltensänderung zuerst Spezifikation anpassen, dann Tests, dann Code; Doku (Architektur, README, Man-Page) im selben Schritt nachziehen.
+  - Hinweise ohne Hardware: PNG-Ausgabe mit `--force-tape-width`, Mock-Transport.
+- Bereichsspezifische Anweisungen KANN es als `.github/instructions/*.instructions.md` mit `applyTo` geben (z. B. `**/*.rs`, `tests/**`, `docs/**`).
+- Der Spezifikations-Challenge (NFA-09) KANN als wiederverwendbarer Prompt unter `.github/prompts/spec-challenge.prompt.md` abgelegt werden.
+
+### NFA-09 Vorgehen: Spezifikation challengen vor der Umsetzung
+- Vor Beginn der Umsetzung (und vor jedem Meilenstein für dessen Kapitel) wird die Spezifikation **gechallenged**, um implizites Wissen und Widersprüche aufzudecken.
+- Ablauf:
+  1. Ein Reviewer (Mensch oder Copilot im Agent-Modus) geht die Spezifikation kapitelweise durch und stellt gezielte Fragen: Mehrdeutigkeiten, fehlende Fehlerfälle, Grenzwerte, Wechselwirkungen von Optionen, nicht testbare Formulierungen, Annahmen über Hardware und Umgebung.
+  2. Fragen werden im Katalog (Kapitel 16) mit ID `Q-nn` erfasst, Status `offen`/`beantwortet`/`verworfen`.
+  3. Antworten fließen in die betroffenen Anforderungen ein; größere Entscheidungen zusätzlich als ADR. Die Frage verweist auf die geänderte Stelle.
+  4. Entscheidungen zu E1–E16 werden in Kapitel 13 von „Vorschlag“ auf „Entschieden“ gesetzt.
+- Abnahmekriterium: Mit der Umsetzung eines Meilensteins wird erst begonnen, wenn keine Frage zu dessen Kapiteln `offen` ist.
+- Umsetzung in Meilensteinen, jeweils testgetrieben und mit Doku-Update:
+  - **M1** Gerüst, CI, Doku-Skelett (README, Architektur, Copilot-Anweisungen), CLI mit allen Validierungen
+  - **M2** Text, Bilder, Markierungen, Zusammensetzen, PNG-Ausgabe
+  - **M3** Druckerprotokoll und USB, `--info`, `--cut`, `--list-supported`
+  - **M4** Markdown
+  - **M5** Layout-Modi (`--maxlen-*`, `-W`, `-r`, `-R`, `-F`)
+  - **M6** Bluetooth, Statusauswertung, Druckende abwarten
+  - **M7** `lp`, Vorschau, Lokalisierung, Man-Page, Paketierung
+  - **später** Barcodes und QR-Codes (Kapitel 15)
+
 ---
 
 ## 15. Barcodes und QR-Codes (spätere Version, nicht Version 1)
@@ -650,6 +711,35 @@ Vorgabe aus `pt-barcode-label`; Details werden vor der Umsetzung festgelegt. Opt
 
 ### NFA-BC-01 Bibliotheken
 `barcoders` (1D-Barcodes), `qrcode` (QR). Tests: erzeugte Codes werden mit einem Decoder (z. B. `rxing`) zurückgelesen.
+
+---
+
+## 16. Challenge-Katalog (offene Fragen)
+
+Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09) ergänzt.
+
+| ID | Kapitel | Frage | Status |
+|---|---|---|---|
+| Q-01 | 2 | `-C` ist `--cut`; der Label Maker nutzt `-C` für den Bluetooth-Kanal. Bleibt der Kanal nur in Langform? | offen |
+| Q-02 | 13 | Sind die Vorschläge zu E1–E16 so akzeptiert? Besonders E1 (Render-dpi bei 360-dpi-Druckern ändert die Labelgröße). | offen |
+| Q-03 | 9, 13 | Welche Bandbreiten in px gelten für den PT-P710BT (E13)? Wer verifiziert am Gerät? | offen |
+| Q-04 | 9 | Welche Drucker außer PT-P710BT sollen über Bluetooth unterstützt werden? Ist eine automatische Modellerkennung (Gerätename `PT-P710BTxxxx`) gewünscht? | offen |
+| Q-05 | 8 | Soll `-L` das Bild gedreht oder ungedreht an `lp` geben (Bandrichtung vs. Papier)? Welche Testdrucker gibt es? | offen |
+| Q-06 | 8 | Wie soll die Vorschau ohne grafische Umgebung (SSH) funktionieren: Fehler, ASCII-Vorschau im Terminal oder Datei-Pfad ausgeben? | offen |
+| Q-07 | 9 | Soll auch über USB auf „Druck abgeschlossen“ gewartet werden (E12), z. B. für Skripte mit `--chain` und `-C`? | offen |
+| Q-08 | 2 | Müssen Meldungstexte exakt wie in C bleiben (Skripte parsen sie evtl.) oder dürfen sie verbessert werden? | offen |
+| Q-09 | 14 | Welche Plattformen sind Ziel: nur Linux (x86_64, aarch64/Raspberry Pi)? macOS/Windows ausgeschlossen? | offen |
+| Q-10 | 14 | Welche MSRV und welche Distributionen (Debian stable, Ubuntu LTS, Fedora) müssen bauen können? Paketierung (deb/rpm) gewünscht? | offen |
+| Q-11 | 3 | Fonts für Tests im Repo mitliefern: Lizenz von DejaVu ok? Default-Font weiterhin `DejaVuSans`? | offen |
+| Q-12 | 14 | Toleranz für Bildvergleiche: reicht ±1 px Geometrie, oder sollen Golden-PNGs aus der C-Version als Referenz dienen? | offen |
+| Q-13 | 5 | Wie verhalten sich Layout-Modi mit mehreren `-t`: Ist jedes Segment `maxlen` lang (so spezifiziert), oder gilt `maxlen` für das ganze Label? | offen |
+| Q-14 | 5 | Soll `--patch-panel` aus dem Label Maker doch übernommen werden (ggf. ohne Kurzoption)? | offen |
+| Q-15 | 4, 5 | Soll Markdown mit `-W/-r/-R/-F` später kombinierbar werden (V20)? | offen |
+| Q-16 | 2 | Bleibt der Programmname `ptouch-print` (Konflikt bei paralleler Installation mit der C-Version)? | offen |
+| Q-17 | 11 | Soll die Hilfe ebenfalls übersetzt werden (heute nur Meldungen)? | offen |
+| Q-18 | 14 | Lizenz: GPL-3.0 wie ptouch-print; ist die Übernahme von Ideen/Code aus dem CC-BY-4.0-Projekt damit geklärt (Namensnennung)? | offen |
+| Q-19 | 9 | Mehrere Drucker gleichzeitig angeschlossen: Auswahl per Option (z. B. `--usb-device <bus>:<dev>` oder Seriennummer)? | offen |
+| Q-20 | 2 | Konfigurationsdatei für Defaults (Font, Bluetooth-Adresse, Modell) gewünscht, z. B. `~/.config/ptouch-print/config.toml`? | offen |
 
 ---
 
