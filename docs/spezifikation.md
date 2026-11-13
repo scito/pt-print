@@ -13,7 +13,7 @@ Versionen:
 - **Version 1** (initiale Version): alle Anforderungen außer Kapitel 15.
 - **Später**: Barcodes und QR-Codes (Kapitel 15).
 
-Zugehörige Dokumente (NFA-06…08): `README.md`, `docs/architektur.md`, `docs/adr/`, `.github/copilot-instructions.md`.
+Zugehörige Dokumente (NFA-06…11): `README.md`, `docs/architektur.md`, `docs/adr/`, `docs/best-practices.md`, `docs/abhaengigkeiten.md`, `.github/copilot-instructions.md`.
 
 Begriffe:
 - **MUSS / SOLL / KANN** nach RFC 2119.
@@ -600,7 +600,7 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 - Versionsnummer aus `git describe` (z. B. `vergen` oder `build.rs`).
 
 ### NFA-04 Bibliotheken verwenden
-Vorschlag; Alternativen sind zulässig, wenn sie die Anforderungen erfüllen:
+Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternativen sind zulässig, wenn sie die Anforderungen besser erfüllen:
 
 | Zweck | Crate |
 |---|---|
@@ -630,7 +630,7 @@ Vorschlag; Alternativen sind zulässig, wenn sie die Anforderungen erfüllen:
 - Erweiterbarkeit: Neue Job-Arten (z. B. Barcode, QR-Code aus Kapitel 15) werden über ein gemeinsames Trait/Enum für „Segment rendern“ ergänzt, ohne bestehende Module zu ändern.
 
 ### NFA-06 Dokumentation von Architektur und Konzepten
-- `docs/architektur.md` MÜSS vorhanden sein und aktuell gehalten werden. Gliederung angelehnt an arc42 (kompakt):
+- `docs/architektur.md` MUSS vorhanden sein und aktuell gehalten werden. Gliederung angelehnt an arc42 (kompakt):
   1. Ziele und Rahmenbedingungen (Verweis auf diese Spezifikation)
   2. Kontext: Benutzer, Shell, Drucker (USB/Bluetooth), CUPS/`lp`, fontconfig, Bildbetrachter
   3. Bausteine: Crates und Module mit Verantwortung und Abhängigkeitsrichtung
@@ -644,7 +644,7 @@ Vorschlag; Alternativen sind zulässig, wenn sie die Anforderungen erfüllen:
 - Öffentliche API der Bibliothek ist mit `///` dokumentiert; `cargo doc` läuft ohne Warnungen (`#![warn(missing_docs)]`).
 
 ### NFA-07 README.md
-`README.md` (Englisch, da öffentliche Zielgruppe wie bei beiden Vorlagen) MÜSS mindestens enthalten:
+`README.md` (Englisch, da öffentliche Zielgruppe wie bei beiden Vorlagen) MUSS mindestens enthalten:
 - **About**: Zweck, Herkunft (Rust-Neuimplementierung von `ptouch-print` und `pt-p710bt-label-maker`), kein CUPS-Treiber nötig.
 - **Features**: Text (mehrzeilig, Markdown), Bilder, Markierungen, Layout-Modi, USB/Bluetooth/`lp`, PNG-Ausgabe, Vorschau.
 - **Supported printers**: aus der Gerätetabelle generiert bzw. Ausgabe von `--list-supported`; Hinweis auf P-Lite-Modus (Schalter auf E).
@@ -659,10 +659,10 @@ Vorschlag; Alternativen sind zulässig, wenn sie die Anforderungen erfüllen:
 - Beispiele im README werden als Test ausgeführt, soweit ohne Drucker möglich (z. B. mit `--force-tape-width -w`), damit sie nicht veralten.
 
 ### NFA-08 Anweisungen für GitHub Copilot
-- `.github/copilot-instructions.md` (repositoryweit) MÜSS vorhanden sein, kurz und aktuell:
-  - Projektüberblick in wenigen Sätzen; Verweis auf `docs/spezifikation.md` (fachliche Quelle der Wahrheit) und `docs/architektur.md`.
+- `.github/copilot-instructions.md` (repositoryweit) MUSS vorhanden sein, kurz und aktuell:
+  - Projektüberblick in wenigen Sätzen; Verweis auf `docs/spezifikation.md` (fachliche Quelle der Wahrheit), `docs/architektur.md`, `docs/best-practices.md` und `docs/abhaengigkeiten.md`.
   - Befehle: Build, Test, einzelner Test, Lint (`cargo fmt`, `cargo clippy -- -D warnings`), Coverage, Snapshot-Review (`cargo insta review`).
-  - Konventionen: kein `unsafe`, kein `unwrap`/`expect` außerhalb von Tests, Fehlertypen mit `thiserror`, Nutzermeldungen exakt wie spezifiziert und übersetzbar, Tests referenzieren FA-IDs, neue Abhängigkeiten nur mit ADR.
+  - Konventionen: kein `unsafe`, kein `unwrap`/`expect` außerhalb von Tests, Fehlertypen mit `thiserror`, Nutzermeldungen exakt wie spezifiziert und übersetzbar, Tests referenzieren FA-IDs, neue Abhängigkeiten nur nach Prüfung gemäß NFA-11 und mit ADR; vor eigener Implementierung nach einer passenden Bibliothek suchen.
   - Regeln für Änderungen: bei Verhaltensänderung zuerst Spezifikation anpassen, dann Tests, dann Code; Doku (Architektur, README, Man-Page) im selben Schritt nachziehen.
   - Hinweise ohne Hardware: PNG-Ausgabe mit `--force-tape-width`, Mock-Transport.
 - Bereichsspezifische Anweisungen KANN es als `.github/instructions/*.instructions.md` mit `applyTo` geben (z. B. `**/*.rs`, `tests/**`, `docs/**`).
@@ -677,7 +677,7 @@ Vorschlag; Alternativen sind zulässig, wenn sie die Anforderungen erfüllen:
   4. Entscheidungen zu E1–E16 werden in Kapitel 13 von „Vorschlag“ auf „Entschieden“ gesetzt.
 - Abnahmekriterium: Mit der Umsetzung eines Meilensteins wird erst begonnen, wenn keine Frage zu dessen Kapiteln `offen` ist.
 - Umsetzung in Meilensteinen, jeweils testgetrieben und mit Doku-Update:
-  - **M1** Gerüst, CI, Doku-Skelett (README, Architektur, Copilot-Anweisungen), CLI mit allen Validierungen
+  - **M1** Gerüst, CI, Doku-Skelett (README, Architektur, Best Practices, Abhängigkeiten, Copilot-Anweisungen), Prüfung der vorgeschlagenen Crates nach NFA-11, CLI mit allen Validierungen
   - **M2** Text, Bilder, Markierungen, Zusammensetzen, PNG-Ausgabe
   - **M3** Druckerprotokoll und USB, `--info`, `--cut`, `--list-supported`
   - **M4** Markdown
@@ -685,6 +685,39 @@ Vorschlag; Alternativen sind zulässig, wenn sie die Anforderungen erfüllen:
   - **M6** Bluetooth, Statusauswertung, Druckende abwarten
   - **M7** `lp`, Vorschau, Lokalisierung, Man-Page, Paketierung
   - **später** Barcodes und QR-Codes (Kapitel 15)
+
+### NFA-10 Dokumentierte Best Practices
+- `docs/best-practices.md` MUSS die im Projekt geltenden Regeln beschreiben, jeweils mit kurzer Begründung und Verweis, wo sie automatisch geprüft werden:
+  - **Code-Stil**: `rustfmt.toml`, Lints zentral in `Cargo.toml` (`[workspace.lints]`, z. B. ausgewählte `clippy::pedantic`), Benennung, Modulstruktur, Sichtbarkeit (`pub(crate)` vor `pub`).
+  - **Fehlerbehandlung und Logging**: Fehlertypen, Kontext, Exit-Codes, Trennung Log vs. Nutzerausgabe, kein `unwrap`/`expect`/`panic!` im Produktivcode.
+  - **Tests**: testgetrieben, Testnamen mit FA-ID, Unit/Property/Snapshot/CLI/Hardware, Umgang mit Snapshots (`cargo insta review`), Testdaten und Fonts.
+  - **Dokumentation**: `///` mit Beispielen, Doku im selben PR wie der Code, ADR-Pflicht.
+  - **Abhängigkeiten**: Verweis auf NFA-11 und `docs/abhaengigkeiten.md`.
+  - **Git und Reviews**: Conventional Commits, kleine PRs, PR-Checkliste (Tests, Doku, Spezifikation, Changelog), CI muss grün sein, kein Force-Push auf `main`.
+  - **Versionierung und Releases**: SemVer, `CHANGELOG.md` nach „Keep a Changelog“, Release-Ablauf.
+  - **Sicherheit**: `cargo deny` (Advisories, Lizenzen, Quellen), keine Geheimnisse im Repo, Umgang mit externen Eingaben (Pfade, `lp`-Optionen ohne Shell).
+- Regeln, die automatisch prüfbar sind, MÜSSEN in CI geprüft werden (fmt, clippy, deny, Tests, Doku-Build). Optional lokal per Pre-Commit-Hook.
+- `.github/copilot-instructions.md` verweist auf dieses Dokument statt Regeln zu duplizieren.
+- Änderungen an den Regeln erfolgen per PR mit Begründung.
+
+### NFA-11 Auswahl und Pflege von Abhängigkeiten
+- **Bibliothek vor Eigenbau**: Gibt es für eine Funktionalität eine gepflegte Bibliothek, die die Anforderungen erfüllt, MUSS sie verwendet werden. Eigene Implementierung nur, wenn keine Bibliothek die Anforderungen oder die Qualitätskriterien erfüllt; die Begründung steht in einem ADR (z. B. Markdown-Teilmenge, NFA-04).
+- **Nur Open Source**: Erlaubt sind ausschließlich Abhängigkeiten unter einer OSI-anerkannten Open-Source-Lizenz, die mit GPL-3.0 vereinbar ist (z. B. MIT, Apache-2.0, BSD-2/3-Clause, ISC, Zlib, MPL-2.0, LGPL, GPL-3.0, Unicode-3.0). Nicht erlaubt: proprietäre, „source-available“ (z. B. BSL, SSPL, Commons Clause) oder lizenzlose Pakete. Gilt auch für transitive Abhängigkeiten und mitgelieferte Daten (z. B. Fonts).
+- **Qualitätskriterien** (alle müssen erfüllt sein; Ausnahmen nur mit ADR):
+
+| Kriterium | Mindestanforderung |
+|---|---|
+| Gepflegt | Repository nicht archiviert oder als veraltet markiert; letzter Commit ≤ 6 Monate; Issues/PRs werden bearbeitet |
+| Regelmäßige Updates | Letztes Release ≤ 12 Monate; mindestens 2 Releases in den letzten 24 Monaten; kompatibel mit aktueller stabiler Rust-Version und der MSRV |
+| Verbreitung | ≥ 100 GitHub-Stars **oder** ≥ 100 000 Downloads auf crates.io; Ausnahme für offizielle Bindings eines Projekts (z. B. `bluer` von BlueZ) |
+| Sicherheit | Keine offene RustSec-Advisory (`cargo deny check advisories`) |
+| Qualität | Dokumentation auf docs.rs, Tests und CI im Repository, überschaubare transitive Abhängigkeiten |
+| Herkunft | Nur von crates.io, keine Git- oder Pfad-Abhängigkeiten |
+
+- **Dokumentation der Prüfung**: `docs/abhaengigkeiten.md` führt für jede direkte Abhängigkeit: Zweck, Version, Lizenz, Repository, Stars, Downloads, letztes Release, Prüfdatum, Ergebnis, ggf. ADR. Geprüfte, aber verworfene Kandidaten werden mit Grund aufgeführt.
+- **Durchsetzung**: `deny.toml` mit Lizenz-Allowlist, Advisories, `sources` (nur crates.io) und Verbot doppelter Major-Versionen wo möglich; Prüfung in CI.
+- **Pflege**: Automatische Update-PRs (Dependabot oder Renovate); `Cargo.lock` wird eingecheckt; die Kriterien werden zu jedem Meilenstein und vor jedem Release neu geprüft und in `docs/abhaengigkeiten.md` aktualisiert. Fällt eine Abhängigkeit durch, wird Ersatz oder Eigenbau per ADR entschieden.
+- **Sparsamkeit**: Nur benötigte Features aktivieren (`default-features = false`, wo sinnvoll); keine zwei Crates für denselben Zweck.
 
 ---
 
@@ -740,6 +773,9 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-18 | 14 | Lizenz: GPL-3.0 wie ptouch-print; ist die Übernahme von Ideen/Code aus dem CC-BY-4.0-Projekt damit geklärt (Namensnennung)? | offen |
 | Q-19 | 9 | Mehrere Drucker gleichzeitig angeschlossen: Auswahl per Option (z. B. `--usb-device <bus>:<dev>` oder Seriennummer)? | offen |
 | Q-20 | 2 | Konfigurationsdatei für Defaults (Font, Bluetooth-Adresse, Modell) gewünscht, z. B. `~/.config/ptouch-print/config.toml`? | offen |
+| Q-21 | 14 | Sind die Schwellen in NFA-11 passend (6 Monate Commit, 12 Monate Release, 100 Stars / 100 000 Downloads)? | offen |
+| Q-22 | 14 | Erfüllen die in NFA-04 vorgeschlagenen Crates (insb. `fontconfig`, `bluer`, `gettext-rs`, `opener`) die Kriterien aus NFA-11? Prüfung in M1. | offen |
+| Q-23 | 14 | Sollen die Projekt-Dokumente unter `docs/` auf Deutsch bleiben, während README und Code-Kommentare Englisch sind? | offen |
 
 ---
 
