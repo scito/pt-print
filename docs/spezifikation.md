@@ -781,12 +781,13 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-25 | 17 | Eigenes Programm `ptouch-gui` oder Unteroption `ptouch-print --gui`? | offen |
 | Q-26 | 17 | Sollen Labels als Datei gespeichert/geladen werden können (Format, z. B. TOML mit den Jobs), und soll das CLI diese Datei ebenfalls lesen? | offen |
 | Q-27 | 17 | Verteilung der GUI: Flatpak, distributionseigene Pakete oder nur `cargo install`? | offen |
+| Q-28 | 17 | Wird X11 überhaupt getestet (z. B. nur manuell vor Releases) oder nur „best effort“? | offen |
 
 ---
 
 ## 17. Grafische Oberfläche (spätere Version, nicht Version 1)
 
-Prioritäten in dieser Reihenfolge: **geringer Aufwand und gute Verständlichkeit**, Lauffähigkeit unter KDE (Priorität) und GNOME, natives Aussehen zuletzt.
+Prioritäten in dieser Reihenfolge: **geringer Aufwand und gute Verständlichkeit**, Lauffähigkeit unter KDE (Priorität) und GNOME auf **Wayland** (Priorität) bzw. X11, natives Aussehen zuletzt.
 
 ### FA-GUI-01 Funktionsumfang
 - Label aus Jobs zusammenstellen wie im CLI: Textblöcke (mehrzeilig), Bilder (`-i`/`-I`), Cutmark, Padding; Reihenfolge per Hoch/Runter oder Drag & Drop ändern; Jobs entfernen.
@@ -802,8 +803,9 @@ Prioritäten in dieser Reihenfolge: **geringer Aufwand und gute Verständlichkei
 
 ### NFA-GUI-01 Technologie
 - Code ausschließlich in **Rust**: kein C++, kein QML, kein HTML/JS/CSS. Native Systembibliotheken, die das Toolkit selbst benötigt (z. B. Grafiktreiber, Wayland/X11), sind erlaubt.
-- Läuft unter KDE Plasma und GNOME, jeweils auf Wayland und X11.
-- Auswahl des Toolkits per ADR nach NFA-11 und diesen Kriterien (absteigend gewichtet): geringer Aufwand, Verständlichkeit des Codes, Testbarkeit, Wartung und Verbreitung, Aussehen.
+- MUSS unter KDE Plasma und GNOME auf **Wayland** laufen (nativ, ohne XWayland). X11 SOLL funktionieren, hat aber geringere Priorität; Fehler nur unter X11 blockieren kein Release.
+- Wayland-Besonderheiten werden berücksichtigt: HiDPI/Skalierung (scharfe Vorschau), Zwischenablage für den CLI-Befehl, Dateidialoge über XDG Desktop Portal (nötig unter Flatpak).
+- Auswahl des Toolkits per ADR nach NFA-11 und diesen Kriterien (absteigend gewichtet): geringer Aufwand, Verständlichkeit des Codes, native Wayland-Unterstützung, Testbarkeit, Wartung und Verbreitung, Aussehen.
 - Kandidaten:
 
 | Toolkit | Vorteile | Nachteile |
