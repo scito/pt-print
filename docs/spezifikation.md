@@ -1,13 +1,24 @@
 # Spezifikation ptouch-print
 
-Stand: 2026-11-13, abgeleitet aus der C-Implementierung (Branch `halfmark_1`).
-Zweck: Grundlage für eine Neuimplementierung in Rust mit identischer Kommandozeile.
+Stand: 2026-11-13.
+Quellen:
+- `ptouch-print` (C, Branch `halfmark_1`): Kommandozeile, Rendering, Druckerprotokoll.
+- `pt-p710bt-label-maker` (Python, `pt-label-maker`, `pt-barcode-label`): Bluetooth, `lp`, Layout-Modi (Flag, Rotate, Wrap), Vorschau, Barcodes.
+
+Zweck: Grundlage für eine Neuimplementierung in Rust. Die Kommandozeile von `ptouch-print` bleibt erhalten und wird um die Funktionen des Label Makers ergänzt.
+
+Versionen:
+- **Version 1** (initiale Version): alle Anforderungen außer Kapitel 15.
+- **Später**: Barcodes und QR-Codes (Kapitel 15).
 
 Begriffe:
 - **MUSS / SOLL / KANN** nach RFC 2119.
 - **Bandbreite / `print_width`**: druckbare Höhe quer zum Band in Pixeln.
 - **Länge / x-Richtung**: Richtung des Bandvorschubs. Ein Bild ist `Länge × print_width` Pixel groß; jede Bildspalte ist eine Rasterzeile des Druckers.
 - **Job**: ein Druckbefehl aus der Kommandozeile (Text, Bild, Cutmark, Padding).
+- **Textblock**: ein Text-Job mit seinen Zeilen (`-t` plus folgende `-n`).
+- **Transport**: Weg zum Drucker: USB, Bluetooth (RFCOMM) oder `lp` (CUPS).
+- **Render-dpi**: Auflösung für das Rendern und für Umrechnungen mm/Zoll → px. 180 bzw. Drucker-dpi (siehe E1), mit `-L` der Wert von `--lp-dpi`.
 
 Anforderungen haben eine ID (`FA-…` funktional, `NFA-…` nicht funktional), damit Tests darauf verweisen können.
 
@@ -15,27 +26,34 @@ Anforderungen haben eine ID (`FA-…` funktional, `NFA-…` nicht funktional), d
 
 ## 1. Überblick
 
-`ptouch-print` druckt Labels auf Brother-P-Touch-Druckern direkt über USB (libusb, ohne CUPS). Es setzt Texte, Bilder und Markierungen in der Reihenfolge der Kommandozeile zu einem Schwarzweiß-Bild zusammen und sendet es als Rasterdaten an den Drucker oder speichert es als PNG.
+`ptouch-print` druckt Labels auf Brother-P-Touch-Druckern direkt über USB oder Bluetooth (ohne CUPS) oder alternativ über `lp` auf einen CUPS-Drucker. Es setzt Texte, Bilder und Markierungen in der Reihenfolge der Kommandozeile zu einem Schwarzweiß-Bild zusammen und sendet es als Rasterdaten an den Drucker oder speichert es als PNG.
 
 Ablauf:
 
 ```mermaid
 flowchart TD
-    A[Argumente parsen und validieren] --> B{--force-tape-width?}
-    B -- nein --> C[Drucker öffnen, init, Status lesen<br/>print_width = min(Band-px, Druckkopf-px)]
-    B -- ja --> D[print_width = forced]
+    A[Argumente parsen und validieren] --> B{Ziel?}
+    B -- --force-tape-width --> D[print_width = forced]
+    B -- -L --> D2[print_width = --lp-width-px]
+    B -- USB / -U / -B --> C[Verbinden, init, Status lesen<br/>print_width = min(Band-px, Druckkopf-px)]
     C --> E{--cut?}
-    D --> E
     E -- ja --> F[Leerer Druck + Schnitt, Ende]
     E -- nein --> G{--info?}
     G -- ja --> H[Infos ausgeben, Exit 0]
-    G -- nein --> I[Jobs der Reihe nach rendern und anhängen]
-    I --> J{--middlemark?}
+    G -- nein --> I
+    D --> I
+    D2 --> I
+    I[Jobs der Reihe nach rendern und anhängen<br/>Textblöcke je nach Layout-Modus] --> J{--middlemark?}
     J -- ja --> K[Mittenmarkierung zeichnen]
-    J -- nein --> L
-    K --> L{--writepng?}
-    L -- ja --> M[PNG schreiben]
-    L -- nein --> N[copies x drucken + finalisieren]
+    J -- nein --> P
+    K --> P{--preview?}
+    P -- ja --> Q{Bestätigt?}
+    Q -- nein --> X[Exit 1]
+    Q -- ja --> L
+    P -- nein --> L{Ausgabe}
+    L -- -w --> M[PNG schreiben]
+    L -- -L --> O[an lp übergeben]
+    L -- Drucker --> N[copies x drucken, finalisieren,<br/>Druckende abwarten]
 ```
 
 ---
@@ -104,6 +122,48 @@ Hilfe, Usage, Version und `--list-supported` werden sofort beim Parsen ausgefüh
 
 Hilfetext-Kopf: `ptouch-print is a command line tool to print labels on Brother P-Touch printers on Linux.`; Bug-Adresse `Dominic Radermacher <dominic@familie-radermacher.ch>`.
 
+### FA-CLI-07 Transport (neu)
+`-U`, `-B` und `-L` schließen sich gegenseitig aus. Ohne Angabe gilt USB (wie bisher).
+
+| Kurz | Lang | Argument | Default | Bedeutung | Spezifikation |
+|---|---|---|---|---|---|
+| `-U` | `--usb` | – | (implizit) | USB-Drucker automatisch suchen | FA-USB-01 |
+| `-B` | `--bluetooth-address` | `<MAC>` | – | Bluetooth (RFCOMM) zu gekoppeltem Drucker | FA-BT |
+| | `--bt-channel` | `<n>` | 1 | RFCOMM-Kanal | FA-BT-01 |
+| | `--model` | `<name>` | `PT-P710BT` | Geräteprofil bei Bluetooth | FA-BT-02 |
+| `-L` | `--lp` | – | – | Ausgabe über `lp` an einen CUPS-Drucker | FA-LP |
+| | `--lp-dpi` | `<dpi>` | 203 | Render-dpi für `lp` | FA-LP-01 |
+| | `--lp-width-px` | `<px>` | 203 | Bandbreite für `lp` | FA-LP-01 |
+| | `--lp-options` | `<optionen>` | leer | Zusätzliche `lp`-Argumente (shell-artig zerlegt) | FA-LP-02 |
+
+Hinweis: Der Label Maker nutzt `-C` für den Bluetooth-Kanal. Hier ist `-C` bereits `--cut`; der Kanal hat deshalb nur die Langform (Anhang E).
+
+### FA-CLI-08 Layout-Optionen für Textblöcke (neu, global)
+
+| Kurz | Lang | Argument | Default | Bedeutung | Spezifikation |
+|---|---|---|---|---|---|
+| | `--maxlen-px` | `<px>` | – | Maximale/feste Label-Länge in px | FA-LAY-01 |
+| | `--maxlen-mm` | `<mm>` | – | dito in mm (Dezimalzahl) | FA-LAY-01 |
+| | `--maxlen-inches` | `<zoll>` | – | dito in Zoll (Dezimalzahl) | FA-LAY-01 |
+| | `--max-font-size` | `<pt>` | kein Limit (Suche bis 144) | Obergrenze der automatischen Fontgröße | FA-LAY-03 |
+| | `--fixed-len-px` | `<px>` | – | Textblock in Bild fester Länge zentrieren | FA-LAY-04 |
+| `-W` | `--wrap` | – | aus | Automatischer Zeilenumbruch | FA-LAY-05 |
+| `-r` | `--rotate` | – | aus | Text um 90° gedreht, einmal | FA-LAY-06 |
+| `-R` | `--rotate-repeat` | – | aus | Text um 90° gedreht, wiederholt | FA-LAY-07 |
+| `-F` | `--flag` | – | aus | Flaggen-Label für Kabel | FA-LAY-08 |
+| | `--cable-diameter-mm` | `<mm>` | – | Kabeldurchmesser für den Wickelbereich | FA-LAY-08 |
+| | `--cable-diameter-inches` | `<zoll>` | – | dito in Zoll | FA-LAY-08 |
+| | `--no-fold-marks` | – | Faltmarken an | Keine Faltmarken im Flag-Modus | FA-LAY-08 |
+
+### FA-CLI-09 Vorschau (neu)
+
+| Kurz | Lang | Bedeutung | Spezifikation |
+|---|---|---|---|
+| `-P` | `--preview` | Bild anzeigen und vor der Ausgabe nachfragen | FA-PRV-01 |
+
+### FA-CLI-10 Zahlenwerte neuer Optionen
+Alle in FA-CLI-07…09 neu eingeführten Zahlenoptionen werden **streng** geparst (Ganzzahl bzw. Dezimalzahl mit `.`) und müssen > 0 sein. Sonst: `invalid value for --<option>: '<wert>'`, Exit 1. (Die alten Optionen aus FA-CLI-02 behalten das `strtol`-Verhalten.)
+
 ### FA-CLI-06 Validierung nach dem Parsen
 Alle Prüfungen laufen nach dem Einlesen aller Optionen (Reihenfolge unabhängig). Verstöße → Meldung `ptouch-print: <Text>: <strerror>` auf stderr, Exit 1.
 
@@ -111,10 +171,24 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen (Reihenfolge unabhängig
 |---|---|---|
 | V1 | `--force-tape-width` ohne `-w` | `Option --writepng missing` |
 | V2 | `--force-tape-width` mit `--info` | `Options --force_tape_width and --info can't be used together` |
-| V3 | `-C` zusammen mit irgendeiner Option außer `--timeout`, `--debug` | `Option --cut can only be combined with --timeout and --debug` |
+| V3 | `-C` zusammen mit irgendeiner Option außer `--timeout`, `--debug`, `-U`, `-B`, `--bt-channel`, `--model` | `Option --cut can only be combined with --timeout, --debug and the --usb/--bluetooth options` |
 | V4 | `-m` und `--font` enthält `/` oder endet (case-insensitiv) auf `.ttf`, `.otf`, `.pfb` | `Option --markdown requires a font name, not a font file` |
 | V5 | Ein Textblock hat mehr als 4 Textzeilen (mit `-m` zählen Trennlinien nicht mit) | `Only up to 4 lines are supported` |
 | V6 | Ein Textblock hat mehr als 7 Einträge (schon beim Parsen) | wie V5 |
+| V7 | Mehr als eine von `-U`, `-B`, `-L` | `Options --usb, --bluetooth-address and --lp are mutually exclusive` |
+| V8 | `--bt-channel` oder `--model` ohne `-B` | `Option --<option> requires --bluetooth-address` |
+| V9 | `--lp-dpi`, `--lp-width-px` oder `--lp-options` ohne `-L` | `Option --<option> requires --lp` |
+| V10 | `-L` mit `--cut`, `--info`, `--chain`, `--precut` oder `--timeout` | `Option --<option> can't be used with --lp` |
+| V11 | `--force-tape-width` mit `-U`, `-B` oder `-L` | `Option --force-tape-width can't be used with --usb, --bluetooth-address or --lp` |
+| V12 | Ungültige MAC-Adresse bei `-B` (nicht `XX:XX:XX:XX:XX:XX`, hex) | `invalid bluetooth address '<wert>'` |
+| V13 | `--model` nicht in der Gerätetabelle oder P-Lite/nicht unterstützt | `unknown printer model '<name>' (see --list-supported)` |
+| V14 | Mehr als eine von `--maxlen-px/-mm/-inches` bzw. beide `--cable-diameter-*` | `Only one of --<a>, --<b> [and --<c>] is allowed` |
+| V15 | `-r` und `-R` zusammen | `Options --rotate and --rotate-repeat are mutually exclusive` |
+| V16 | `-r`, `-R`, `-F` oder `-W` ohne `--maxlen-*` | `Option --<option> requires --maxlen-px, --maxlen-mm or --maxlen-inches` |
+| V17 | `-F` mit `-R` oder `--fixed-len-px` | `Option --flag can't be used with --rotate-repeat or --fixed-len-px` |
+| V18 | `-W` mit `-r` oder `-R` | `Text wrap is not implemented for rotated text` |
+| V19 | `--cable-diameter-*` oder `--no-fold-marks` ohne `-F` | `Option --<option> can only be used with --flag` |
+| V20 | `-m` mit `-W`, `-r`, `-R` oder `-F` (Einschränkung in Version 1) | `Option --markdown can't be combined with --wrap, --rotate, --rotate-repeat or --flag` |
 
 ---
 
@@ -124,6 +198,20 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen (Reihenfolge unabhängig
 - `-t` erzeugt immer einen neuen Textblock.
 - Der Text wird an `\n` (zwei Zeichen Backslash + n) und an echten Zeilenumbrüchen in Zeilen zerlegt; es gilt das jeweils zuerst vorkommende Trennzeichen.
 
+### FA-TXT-01a Zeilenumbrüche in der Shell (Dokumentation)
+Hilfe (Epilog), Man-Page und README MÜSSEN die drei gleichwertigen Schreibweisen zeigen:
+
+```sh
+ptouch-print -t 'foo\nbar\nbaz'           # Programm zerlegt das literale \n
+ptouch-print -t $'foo\nbar\nbaz'          # bash/zsh ANSI-C-Quoting: echte Zeilenumbrüche
+ptouch-print -t foo -n bar -n baz        # einzelne Zeilen
+```
+
+Hinweise, die mit dokumentiert werden:
+- In `$'…'` wertet die Shell Backslashes selbst aus. Markdown-Escapes müssen dort verdoppelt werden (`$'a\\*b'` ergibt `a\*b`).
+- In doppelten Anführungszeichen ist `!` (Bilder in Markdown) der History-Expansion von bash ausgesetzt; einfache Anführungszeichen oder `$'…'` verwenden.
+- Echte Zeilenumbrüche gehen auch mit mehrzeiligen Strings in einfachen Anführungszeichen.
+
 ### FA-TXT-02 Anhängen mit `-n`
 - `-n` hängt seine Zeile(n) an den letzten Job an, wenn dieser ein Textblock ist; sonst entsteht ein neuer Textblock.
 - Auch `-n` zerlegt an `\n`/Zeilenumbruch.
@@ -131,7 +219,7 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen (Reihenfolge unabhängig
 ### FA-TXT-03 Font
 - Der Font wird über fontconfig aufgelöst; `--font` darf ein Name/Muster (`DejaVuSans`, `DejaVuSans:bold`) oder ein Dateipfad sein.
 - Ist fontconfig nicht verfügbar: Warnung `warning: font config not available`, weiter.
-- Gerendert wird immer mit **180 dpi** (horizontal und vertikal), unabhängig von der Druckerauflösung, ohne Antialiasing, in Schwarz.
+- Gerendert wird mit der **Render-dpi** (horizontal und vertikal), ohne Antialiasing, in Schwarz. In der C-Version immer 180 dpi (siehe E1).
 
 ### FA-TXT-04 Fontgröße
 - Mit `--font-size N > 0`: Größe N; Ausgabe `setting font size=N`. Ist zusätzlich `--font-margin` gesetzt: `ignoring setting font margin=M`.
@@ -139,6 +227,7 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen (Reihenfolge unabhängig
   - Zielhöhe `want = (print_width − 2·font_margin) / Zeilenanzahl` (Ganzzahldivision).
   - Messtext = Zeile + ``!"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnoprqstuvwxyz{|}~``.
   - Beginnend bei 4 pt aufwärts: größte Größe, bei der die Höhe des Begrenzungsrechtecks des Messtexts ≤ `want` ist.
+  - Neu: mit `--max-font-size` höchstens diese Größe; mit `--maxlen-*` (ohne Layout-Modus) zusätzlich nur Größen, bei denen die Zeilenbreite ≤ `maxlen` ist (FA-LAY-02).
   - Passt keine Größe → `could not estimate needed font size`, Rendern scheitert.
 - Verwendet wird das Minimum über alle Zeilen; Ausgabe `choosing font size=N`.
 
@@ -206,7 +295,56 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen (Reihenfolge unabhängig
 
 ---
 
-## 5. Bilder
+## 5. Layout-Modi für Textblöcke (neu, aus dem Label Maker)
+
+Allgemein:
+- Layout-Optionen sind global und gelten für **jeden** Textblock einzeln. Jeder Textblock wird zu einem Segment gerendert; Bilder, Cutmarks und Padding sind nicht betroffen.
+- Ohne Layout-Option gilt FA-TXT-04/05 unverändert.
+- Text im Folgenden = alle Zeilen des Textblocks; mehrzeilige Blöcke werden mit dem Zeilenabstand des Fonts gestapelt und nach `-a` ausgerichtet, sofern nicht anders angegeben.
+
+### FA-LAY-01 Längenangaben
+- `maxlen` in px: `--maxlen-px` direkt; `--maxlen-mm`: `round(mm / 25.4 · Render-dpi)`; `--maxlen-inches`: `round(zoll · Render-dpi)`.
+- Kabeldurchmesser analog in Zoll umrechnen (`mm / 25.4`).
+
+### FA-LAY-02 Maximale Länge ohne Layout-Modus
+Mit `--maxlen-*` und ohne `-r/-R/-F/-W`: Fontgröße wie FA-TXT-04, zusätzlich muss die breiteste Zeile ≤ `maxlen` sein. Segmentlänge = tatsächliche Textbreite (nicht aufgefüllt). Passt auch 4 pt nicht → `could not estimate needed font size`.
+
+### FA-LAY-03 `--max-font-size`
+Obergrenze für jede automatische Fontgrößensuche (FA-TXT-04, FA-LAY-05…08). Kein Einfluss auf `--font-size`.
+
+### FA-LAY-04 `--fixed-len-px`
+Das fertige Textsegment wird in einem weißen Segment der Länge `fixed-len-px` horizontal und vertikal zentriert. Ist es länger, wird es beidseitig gleichmäßig abgeschnitten und es erscheint die Warnung `text is longer than --fixed-len-px and will be clipped`. Gilt auch mit `-W`, `-r`, `-R`.
+
+### FA-LAY-05 Word-Wrap `-W`
+- Ziel: Text in eine Box `maxlen × print_width` umbrechen und dabei möglichst groß schreiben.
+- Explizite Zeilenumbrüche bleiben harte Umbrüche; innerhalb einer Zeile wird an Leerraum umgebrochen (Mehrfach-Leerraum wird zu einem Leerzeichen).
+- Fontgröße (in px bei Render-dpi): Start `s0` = `--max-font-size` bzw. 144; Versuche `s_i = floor(s0 · 0.8^i)` für i = 0…99.
+  - Ein Versuch passt, wenn jedes Wort ≤ `maxlen` breit ist, jede umbrochene Zeile ≤ `maxlen` ist und `Zeilen · (s_i + 4) ≤ print_width` (4 px Zeilenabstand).
+  - Umbruch gierig: Wort an aktuelle Zeile anhängen, solange die Zeile mit Leerzeichen ≤ `maxlen` bleibt, sonst neue Zeile.
+  - Passt kein Versuch: gierig mit der letzten Größe umbrechen (Text kann abgeschnitten werden).
+- Darstellung: Zeilen mit Abstand 4 px untereinander, Block vertikal zentriert, Zeilen nach `-a`. Das 4-Zeilen-Limit (V5) gilt für umgebrochene Zeilen nicht. Segmentlänge = breiteste Zeile.
+
+### FA-LAY-06 Rotate `-r`
+- Der Text wird so groß wie möglich in eine Box mit Breite `print_width` und Höhe `maxlen` gesetzt (Suche 4 … `--max-font-size`/144, größte passende Größe), Block in der Box horizontal zentriert.
+- Das Textbild wird um 90° **gegen den Uhrzeigersinn** gedreht (Text liest von unten nach oben) und am Anfang eines Segments der Länge `ceil(maxlen)` platziert; der Rest ist weiß.
+
+### FA-LAY-07 Rotate-Repeat `-R`
+Wie `-r`, das gedrehte Textbild wird aber ab x = 0 wiederholt im Abstand `Textblockhöhe + Zeilenabstand des Fonts` (mind. 0) eingefügt, solange x < `maxlen`. Die letzte Kopie wird am Segmentende abgeschnitten.
+
+### FA-LAY-08 Flaggen-Label `-F`
+Für Kabelfahnen: Text in jeder Hälfte, Wickelbereich in der Mitte.
+- Segmentlänge `W = maxlen`.
+- Wickelbereich `w = ceil(π · Durchmesser_Zoll · Render-dpi)` mit `--cable-diameter-*`, sonst `floor(W · 0.1)`.
+- Hälfte `h = (W − w) / 2` (Ganzzahl). `h < 1` → `Label length of <W>px is too short for a flag label with a wrap section of <w>px`, Exit 1.
+- Textlänge `t = h − 8` mit Faltmarken, sonst `t = h`.
+- Ohne `-r`: Text so groß wie möglich in Box `t × print_width` (wie FA-LAY-02, mit `-W` wie FA-LAY-05). Mit `-r`: Box `print_width × t` wie FA-LAY-06 (ungedreht gerendert).
+- Ergebnis auf sichtbare Pixel zuschneiden. Mit `-r`: linke Kopie 90° im Uhrzeigersinn, rechte 90° gegen den Uhrzeigersinn drehen (Oberkante jeweils zur Labelmitte).
+- Linke Kopie in `[0, h)` und rechte in `[W − h, W)` jeweils horizontal und vertikal zentrieren. Passt eine Kopie nicht: Warnung `Flag label text (<w> x <h> px) does not fit in each half of the label (<h> x <print_width> px) and will be clipped`.
+- Faltmarken (außer mit `--no-fold-marks`): an `x = h` und `x = W − h` je ein 2 px breites Rechteck `[x−1, x]`, oben `y = 0 … l−1` und unten `y = print_width − l … print_width − 1`, mit `l = max(2, floor(print_width · 0.125))`.
+
+---
+
+## 6. Bilder
 
 ### FA-IMG-01 `-i` / `--image`
 Bild laden (FA-IMG-03), in Schwarzweiß umwandeln (FA-IMG-04), **ohne** Skalierung anhängen. Ist es höher als das Band, scheitert der Druck (FA-PRN-02); PNG-Ausgabe ist möglich.
@@ -227,7 +365,7 @@ Wie `-i`, aber ist das Bild höher als `print_width`, wird es auf `print_width` 
 
 ---
 
-## 6. Markierungen und Leerraum
+## 7. Markierungen und Leerraum
 
 ### FA-MRK-01 Cutmark `-c`
 Bild 9 px lang; senkrechte gestrichelte Linie bei x = 5 über die ganze Bandbreite; Muster periodisch 6 px ab y = 0: 3 px weiß, 3 px schwarz (schwarz bei `y mod 6 ∈ {3,4,5}`).
@@ -237,36 +375,65 @@ Weißes Bild der Länge n; n außerhalb 1…256 (inkl. nicht numerisch) → 1.
 
 ### FA-MRK-03 Mittenmarkierung `-M`
 - Wird nach allen Jobs auf das fertige Bild gezeichnet; Position unabhängig von der Stelle auf der Kommandozeile.
-- Länge `L = round(180 / 25.4) = 7` px (1 mm bei 180 dpi).
+- Länge `L = round(Render-dpi / 25.4)` px (1 mm; bei 180 dpi = 7).
 - x = Bildlänge / 2 (Ganzzahl). Linie von y = 0 bis L−1 und von `print_width − L` bis `print_width − 1`, Strichmuster wie FA-MRK-01 (Phase relativ zum Linienanfang).
 - Ohne andere Jobs: eigenes weißes Bild der Länge L mit der Markierung.
 
 ---
 
-## 7. Zusammensetzen und Ausgabe
+## 8. Zusammensetzen, Vorschau und Ausgabe
 
 ### FA-OUT-01 Zusammensetzen
 Jobs werden in Reihenfolge gerendert und horizontal aneinandergehängt. Höhe = Maximum der Teilbilder, oben ausgerichtet, Rest weiß.
 
+### FA-PRV-01 Vorschau `-P`
+- Nach dem Zusammensetzen (inkl. `-M`) und vor jeder Ausgabe wird das Bild angezeigt (temporäres PNG im Standard-Bildbetrachter, z. B. via `xdg-open`).
+- Danach Frage auf stdout `Print this image? [y|N]`; Antwort von stdin, nur `y`/`Y` bestätigt.
+- Nicht bestätigt → nichts schreiben/drucken, Exit 1.
+- stdin ist kein Terminal → `--preview requires an interactive terminal`, Exit 1.
+- Gilt für alle Ausgaben (`-w`, `-L`, Drucker).
+
 ### FA-OUT-02 PNG-Ausgabe `-w`
-- Bild als 1-Bit/Palette-PNG schreiben; Auflösung = Drucker-dpi (ohne Drucker: Default der Bildbibliothek).
+- Bild als 1-Bit/Palette-PNG schreiben; Auflösung = Render-dpi.
 - Ausgabe `printing '<file>' requires X.X mm of tape` (Länge / Auflösung · 25.4).
 - Schreibfehler → `writing image '<file>' failed`.
 - Kein Bild (keine Jobs, kein `-M`) → nichts schreiben, Exit 0.
+- Mit `-U`/`-B` wird der Drucker nur für die Bandbreite abgefragt; mit `-L` gilt `--lp-width-px`. Es wird nicht gedruckt.
 
 ### FA-OUT-03 Druck
-Für jede Kopie: FA-PRN-02 senden, dann finalisieren mit `chain = --chain ODER nicht letzte Kopie` (FA-PRN-04). Finalisierungsfehler → `ptouch_finalize(<chain>) failed`, Exit 2.
+Für jede Kopie: FA-PRN-02 senden, dann finalisieren mit `chain = --chain ODER nicht letzte Kopie` (FA-PRN-04). Finalisierungsfehler → `ptouch_finalize(<chain>) failed`, Exit 2. Danach bei Bluetooth Druckende abwarten (FA-STS-02).
+
+### FA-LP-01 Ausgabe über `lp` (`-L`)
+- Kein Druckerzugriff über USB/Bluetooth. `print_width = --lp-width-px` (Default 203), Render-dpi = `--lp-dpi` (Default 203).
+- Das Bild wird als PNG (schwarz auf weiß) in ein temporäres Verzeichnis geschrieben und mit `lp [--lp-options…] [-n <copies>] <datei>` gedruckt (`-n` nur bei `--copies > 1`). Das Verzeichnis wird danach immer gelöscht.
+- `lp` nicht im `PATH` → `lp command not found`, Exit 1.
+- `lp` Exit ≠ 0 → `lp command exited <n>: <Ausgabe>`, Exit 1.
+
+### FA-LP-02 `--lp-options`
+Wird wie eine Shell-Argumentliste zerlegt (Anführungszeichen, Backslash), ohne Shell aufzurufen. Leere Zeichenkette → keine Optionen.
 
 ---
 
-## 8. Druckerkommunikation
+## 9. Druckerkommunikation
 
-### FA-USB-01 Gerätesuche
+Das Protokoll (FA-USB-02/03, FA-STS, FA-PRN, FA-CUT, FA-INF-01) ist für USB und Bluetooth identisch; nur der Transport unterscheidet sich.
+
+### FA-USB-01 Gerätesuche (USB, `-U` oder ohne Transportoption)
 - Alle USB-Geräte durchsuchen; erstes Gerät aus der Gerätetabelle (Anhang A) gewinnt. Ausgabe auf stderr: `<Name> found on USB bus <b>, device <d>`.
 - P-Lite-Modus-Geräte → Hinweis (Schalter von EL auf E bzw. PLite-Taste ~2 s), Fehler.
 - `FLAG_UNSUP_RASTER` → `Unfortunately, that printer currently is unsupported (it has a different raster data transfer)`, Fehler.
 - Kein Gerät → `No P-Touch printer found on USB (remember to put switch to position E)`, Exit 5.
 - Interface 0; aktiven Kernel-Treiber lösen; Interface beanspruchen. Bulk-OUT-Endpunkt `0x02`, Bulk-IN `0x81`. Pakete max. 128 Bytes; Schreiben ohne Timeout; unvollständiges Schreiben ist ein Fehler.
+
+### FA-BT-01 Bluetooth-Verbindung (`-B`)
+- RFCOMM-Verbindung zur MAC-Adresse auf Kanal `--bt-channel` (Default 1). Der Drucker muss bereits gekoppelt sein (BlueZ, Linux).
+- Meldung auf stderr: `connecting to <MAC> on channel <n>`.
+- Fehler → `could not connect to bluetooth device <MAC> on channel <n>: <Grund>`, Exit 5.
+- Datenstrom ohne Paketgrenzen: Senden ohne 128-Byte-Limit; Lesen sammelt Bytes, bis 32 Bytes vorliegen (Timeout wie FA-USB-03).
+- Verbindung wird nach dem Druckende (FA-STS-02) bzw. beim Programmende geschlossen.
+
+### FA-BT-02 Geräteprofil bei Bluetooth
+Bluetooth liefert keine VID/PID. Flags, dpi, `max_px` und `pin_offset` kommen aus dem Eintrag `--model` der Gerätetabelle (Default `PT-P710BT`, Vergleich ohne Groß-/Kleinschreibung). Für Modelle außer PT-P710BT: Warnung `bluetooth support for <name> is untested`.
 
 ### FA-USB-02 Initialisierung
 100 × `0x00` gefolgt von `1B 40` (ESC @), ein Paket (102 Bytes). Fehler nur als Meldung `ptouch_init() failed`, kein Abbruch.
@@ -278,6 +445,36 @@ Für jede Kopie: FA-PRN-02 senden, dann finalisieren mit `chain = --chain ODER n
 - Bandbreite in px aus Byte 10 (mm) über die Bandtabelle (Anhang B) je nach dpi (180 → `px`, 360 → `px360`, sonst Meldung `printer with N dpi not supported`), begrenzt auf `max_px`. Unbekannte Breite → `unknown tape width of Nmm, please report this.` (px = 0).
 - 16 Bytes → Rohdaten ausgeben; andere Länge → `read error: got N instead of 32 bytes`; falsche Kennung → Rohdaten ausgeben, einmal nachlesen. Alle Fälle: `ptouch_getstatus() failed`, Exit 1.
 - `print_width = min(Bandbreite px, max_px)`.
+
+### FA-STS-01 Statusauswertung (neu)
+Bei jeder gültigen Statusantwort wird der Statustyp (Byte 18) ausgewertet:
+
+| Typ | Bedeutung | Verhalten |
+|---|---|---|
+| `00` | Antwort auf Statusanfrage | normal |
+| `01` | Druck abgeschlossen | normal |
+| `02` | Fehler | Fehlertext nach Tabelle unten, Exit 2 (beim ersten Status Exit 1) |
+| `04` | Ausgeschaltet | `printer turned off`, Exit 2 |
+| `05` | Benachrichtigung (Byte 22: `01` Deckel offen, `02` Deckel zu) | mit `--debug` ausgeben |
+| `06` | Phasenwechsel | mit `--debug` ausgeben |
+| sonst | | `invalid status type 0x<hh>`, Exit 2 |
+
+Fehlertexte (erstes passendes Bit, Byte 8 dann Byte 9):
+
+| Byte | Bit | Text |
+|---|---|---|
+| 8 | `01` | `no media` |
+| 8 | `04` | `cutter jam` |
+| 8 | `08` | `weak batteries` |
+| 8 | `40` | `high-voltage adapter` |
+| 9 | `01` | `wrong media` |
+| 9 | `10` | `cover open` |
+| 9 | `20` | `overheating` |
+| sonst | | `unknown printer error 0x<hhhh>` |
+
+### FA-STS-02 Druckende abwarten
+- Bluetooth: nach dem Finalisieren der letzten Kopie Statusmeldungen lesen, bis Typ `01` (Druck abgeschlossen) oder ein Fehler kommt; Timeout 30 s je Meldung → `timeout while waiting for printing to complete`, Exit 2.
+- USB: wie die C-Version kein Warten (siehe E12).
 
 ### FA-PRN-01 Rasterzeile kodieren
 - Zeilenpuffer `max_px / 8` Bytes, alle 0.
@@ -323,31 +520,32 @@ Kopfzeile `Supported printers (some might have quirks)`, dann alle Gerätenamen 
 
 ---
 
-## 9. Exit-Codes
+## 10. Exit-Codes
 
 | Code | Bedeutung |
 |---|---|
 | 0 | Erfolg (auch: nichts zu tun, Hilfe, Info) |
-| 1 | Validierungsfehler; Status nicht lesbar; Bild/Text nicht renderbar |
-| 2 | Finalisieren oder Schneiden fehlgeschlagen |
-| 5 | Drucker nicht gefunden/öffnbar |
+| 1 | Validierungsfehler; Status nicht lesbar oder Druckerfehler vor dem Druck; Bild/Text nicht renderbar; Vorschau abgelehnt; `lp`-Fehler |
+| 2 | Finalisieren, Schneiden oder Druck fehlgeschlagen (inkl. Druckerfehler während des Drucks) |
+| 5 | Drucker nicht gefunden/öffnbar, Bluetooth-Verbindung fehlgeschlagen |
 | 64 | Unbekannte Option / Syntaxfehler (EX_USAGE) |
 
 ---
 
-## 10. Lokalisierung
+## 11. Lokalisierung und Dokumentation
 
 - FA-I18N-01: Meldungen MÜSSEN übersetzbar sein; vorhanden sind Deutsch und Englisch (Quelle: `po/de.po`, `po/en.po`), Sprache aus der Umgebung (`LANG`/`LC_*`/`LANGUAGE`).
 - FA-I18N-02: Hilfetexte der Optionen sind englisch und nicht übersetzt.
+- FA-DOC-01: Man-Page und README beschreiben alle Optionen und enthalten Beispiele für: mehrzeiligen Text (FA-TXT-01a), Markdown, Bluetooth, `lp`, Flag-Label mit Kabeldurchmesser, Rotate/Repeat, Wrap, Vorschau.
 
-## 11. Installation
+## 12. Installation
 
 - FA-INS-01: Binary nach `/usr/bin`, Man-Page `ptouch-print.1` nach `man1`.
 - FA-INS-02: udev-Regel `20-usb-ptouch-permissions.rules`: für jede VID/PID der Gerätetabelle `MODE="0660", TAG+="uaccess"`, damit kein root nötig ist.
 
 ---
 
-## 12. Bekannte Eigenheiten der C-Version
+## 13. Bekannte Eigenheiten der Vorlagen
 
 Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** oder **korrigiert (K)**. Vorschlag in der letzten Spalte.
 
@@ -364,22 +562,27 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 | E9 | PNG kürzer als 10 Bytes: Datei-Handle wird nicht geschlossen | K |
 | E10 | Status-Lesen ohne USB-Timeout; nur die Schleife zählt Versuche | K: USB-Timeout 100 ms je Versuch |
 | E11 | Chain-Befehl D460BT sendet 5 statt 4 Bytes | Ü (am Gerät verifiziert) |
+| E12 | C wartet nach dem Druck nicht auf „Druck abgeschlossen“; der Label Maker wartet | Ü für USB, Warten nur bei Bluetooth (FA-STS-02); später ggf. auch USB |
+| E13 | Bandbreiten in px unterscheiden sich: C 18 mm = 120, 12 mm = 76, 9 mm = 52; Label Maker (P710BT) 112 / 70 / 50 plus Ränder | Ü C-Tabelle; am PT-P710BT über Bluetooth verifizieren |
+| E14 | Label Maker verwendet ein eigenes, festes Protokoll für den PT-P710BT (Auto-Notify `1B 69 21 00`, Modus `1B 69 4D 40`, `1B 69 4B 08`, Rand `1B 69 64 00 00`, echte PackBits, Nullzeilen `5A`) | Nicht übernommen; Protokoll nach Geräteflags (FA-PRN-02) für alle Transporte |
+| E15 | Label Maker: Labellänge mind. gleich Bandbreite; 4 px Abstand rechts | Nicht übernommen |
+| E16 | Label Maker: jeder Text wird ein eigenes Label | Hier ein Label aus allen Jobs (C-Verhalten) |
 
 ---
 
-## 13. Nichtfunktionale Anforderungen
+## 14. Nichtfunktionale Anforderungen
 
 ### NFA-01 Kompatibilität
-- Gleiche Optionen, Aliase, Abkürzungen, Validierungen, Meldungstexte und Exit-Codes wie oben (Ausnahmen nur gemäß Kapitel 12).
+- Gleiche Optionen, Aliase, Abkürzungen, Validierungen, Meldungstexte und Exit-Codes wie oben (Ausnahmen nur gemäß Kapitel 13).
 - Pixelgleichheit mit libgd ist **nicht** gefordert (anderer Rasterizer); gefordert ist gleiche Geometrie im Rahmen von ±1 px bei Layoutformeln und identische Bytefolgen im Druckerprotokoll für gleiche Bilder.
 
 ### NFA-02 Automatische Tests
 - Jede FA-ID MUSS durch mindestens einen automatischen Test abgedeckt sein; Testnamen oder Kommentare referenzieren die ID.
-- **Unit-Tests** (`#[cfg(test)]`): Markdown-Parser, Fontgrößen-Suche (mit Mess-Trait), Schwarzweiß-Umwandlung, Rasterkodierung, Bandtabellen, Status-Parsing, Statustexte.
-- **Property-Tests** (`proptest`): Parser stürzt bei beliebigem UTF-8 nicht ab; Escapes sind idempotent; Rasterkodierung setzt genau so viele Bits wie schwarze Pixel im Druckbereich.
-- **Protokolltests**: USB über ein Trait (`Transport`) abstrahiert; Mock zeichnet gesendete Bytes auf und liefert vorbereitete Statusantworten. Pro Geräteflag-Kombination wird die komplette Bytefolge geprüft (FA-USB-02/03, FA-PRN-*, FA-CUT).
-- **Snapshot-Tests** (`insta`): erzeugte Bilder (als PNG oder ASCII-Raster) für repräsentative Kommandozeilen; Font im Repo mitliefern (z. B. DejaVuSans unter `tests/fonts/`), damit Tests systemunabhängig sind.
-- **CLI-Tests** (`assert_cmd`, `predicates`, `tempfile`): alle Validierungen V1–V6, Exit-Codes, `--help`, `--list-supported`, PNG-Ausgabe mit `--force-tape-width`.
+- **Unit-Tests** (`#[cfg(test)]`): Markdown-Parser, Fontgrößen-Suche (mit Mess-Trait), Word-Wrap, Flag-Geometrie, Längenumrechnung, Schwarzweiß-Umwandlung, Rasterkodierung, Bandtabellen, Status-Parsing und -Fehlertexte, Statustexte.
+- **Property-Tests** (`proptest`): Parser stürzt bei beliebigem UTF-8 nicht ab; Escapes sind idempotent; Rasterkodierung setzt genau so viele Bits wie schwarze Pixel im Druckbereich; Word-Wrap verliert keine Wörter und hält `maxlen` ein, wo möglich.
+- **Protokolltests**: USB und Bluetooth über ein Trait (`Transport`) abstrahiert; Mock zeichnet gesendete Bytes auf und liefert vorbereitete Statusantworten (auch stückweise, wie bei RFCOMM). Pro Geräteflag-Kombination wird die komplette Bytefolge geprüft (FA-USB-02/03, FA-STS, FA-PRN-*, FA-CUT).
+- **Snapshot-Tests** (`insta`): erzeugte Bilder (als PNG oder ASCII-Raster) für repräsentative Kommandozeilen inkl. `-W`, `-r`, `-R`, `-F`; Font im Repo mitliefern (z. B. DejaVuSans unter `tests/fonts/`), damit Tests systemunabhängig sind.
+- **CLI-Tests** (`assert_cmd`, `predicates`, `tempfile`): alle Validierungen V1–V20, Exit-Codes, `--help`, `--list-supported`, PNG-Ausgabe mit `--force-tape-width`, `-L` mit einem Fake-`lp` im `PATH`, Vorschau mit simulierter Eingabe (Betrachter und Prompt über Traits injizierbar).
 - **Hardware-Tests** optional, mit `#[ignore]` markiert, manuell auszuführen.
 - CI (z. B. GitHub Actions) führt bei jedem Push aus: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, Coverage mit `cargo llvm-cov` (Ziel ≥ 80 % Zeilen ohne USB-Backend).
 
@@ -399,6 +602,10 @@ Vorschlag; Alternativen sind zulässig, wenn sie die Anforderungen erfüllen:
 |---|---|
 | CLI-Parsing, Hilfe, Abkürzungen (`infer_long_args`), Reihenfolge der Druckbefehle (`ArgMatches::indices_of`) | `clap` (derive + builder wo nötig) |
 | USB | `rusb` |
+| Bluetooth RFCOMM (BlueZ) | `bluer` (Feature `rfcomm`) |
+| `lp`-Optionen zerlegen | `shlex` |
+| Vorschau im Standardbetrachter | `opener` |
+| Temporäre Dateien | `tempfile` |
 | PNG lesen/schreiben, Resampling | `image` |
 | Font finden (fontconfig-Muster wie `Name:bold`) | `fontconfig` (yeslogic) oder `font-kit` |
 | Glyphen rendern/messen | `ab_glyph` oder `fontdue` (bzw. `cosmic-text`) |
@@ -409,13 +616,40 @@ Vorschlag; Alternativen sind zulässig, wenn sie die Anforderungen erfüllen:
 
 ### NFA-05 Clean Code / Architektur
 - Cargo-Workspace mit zwei Crates:
-  - `ptouch` (Bibliothek): Gerätetabelle, Bandtabelle, Statusmodell, Protokollbefehle, Rasterkodierung, `Transport`-Trait + `rusb`-Implementierung. Keine Abhängigkeit zu Rendering oder CLI.
-  - `ptouch-print` (Binary): CLI, Job-Modell, Rendering (Text, Markdown, Bild, Markierungen), Zusammensetzen, Ausgabe.
-- Ein Modul pro Verantwortung, z. B. `cli`, `job`, `render::{text, markdown, image, marks}`, `compose`, `output`.
+  - `ptouch` (Bibliothek): Gerätetabelle, Bandtabelle, Statusmodell, Protokollbefehle, Rasterkodierung, `Transport`-Trait mit Implementierungen für USB (`rusb`) und Bluetooth (`bluer`). Keine Abhängigkeit zu Rendering oder CLI.
+  - `ptouch-print` (Binary): CLI, Job-Modell, Rendering (Text, Markdown, Layout-Modi, Bild, Markierungen), Zusammensetzen, Vorschau, Ausgabe (PNG, Drucker, `lp`).
+- Ein Modul pro Verantwortung, z. B. `cli`, `job`, `render::{text, markdown, layout::{wrap, rotate, flag}, image, marks}`, `compose`, `preview`, `output::{png, printer, lp}`.
 - Reine Funktionen für Layout und Kodierung (Eingabe → Ausgabe, ohne I/O), damit sie direkt testbar sind; I/O nur an den Rändern (Datei, USB, stdout).
-- Konfigurationswerte (Default-Font, 180 dpi, Markerlänge 1 mm, max. 4 Zeilen, Schwellwert 128) als benannte Konstanten.
+- Konfigurationswerte (Default-Font, 180 dpi, Markerlänge 1 mm, max. 4 Zeilen, Schwellwert 128, Wrap-Faktor 0.8, Flag-Anteil 10 %, Faltmarken 2 px / 12,5 %) als benannte Konstanten.
 - Gerätetabelle und Bandtabelle als deklarative, typisierte Daten (`const`-Arrays mit `bitflags` für Geräteflags).
 - Kleine Funktionen mit sprechenden Namen; keine globalen veränderlichen Zustände (die C-Version nutzt globale `arguments`/`jobs`).
+- Erweiterbarkeit: Neue Job-Arten (z. B. Barcode, QR-Code aus Kapitel 15) werden über ein gemeinsames Trait/Enum für „Segment rendern“ ergänzt, ohne bestehende Module zu ändern.
+
+---
+
+## 15. Barcodes und QR-Codes (spätere Version, nicht Version 1)
+
+Vorgabe aus `pt-barcode-label`; Details werden vor der Umsetzung festgelegt. Optionsnamen sind Vorschläge, die keine bestehenden Kurzoptionen belegen.
+
+### FA-BC-01 Barcode als Druckbefehl
+- `--barcode <wert>` (reihenfolgeabhängig wie `-t`) erzeugt ein Barcode-Segment.
+- `--symbology <name>`: Default `Code128`; mindestens Code128, Code39, EAN-13, EAN-8, UPC-A, ITF; ungültige Werte für die Symbologie → Fehler, Exit 1.
+- Text unter dem Barcode (Default an), abschaltbar mit `--barcode-no-text`.
+- `--barcode-ratio <0..1>` (Default 0.5): Anteil der Bandbreite für die Striche, Rest für den Text.
+- `--barcode-max-text`: Striche auf `--min-bar-height-mm` (Default 6,35 mm) verkleinern, Text so groß wie möglich, impliziert Umbruch; nicht mit `--barcode-ratio`.
+- Umbruch des Barcode-Texts an Leerraum und nach `- _ / . :`, Zeilenabstand 4 px.
+- Warnung, wenn die Strichhöhe unter 6,35 mm fällt.
+- Mit `-F`: zwei gedrehte Barcodes an den beiden Enden des Labels.
+- `--maxlen-*` und `--fixed-len-px` gelten wie bei Text.
+
+### FA-QR-01 QR-Code als Druckbefehl
+- `--qrcode <wert>` erzeugt ein quadratisches QR-Segment mit Kantenlänge `print_width`, Module ganzzahlig skaliert, ohne Antialiasing, Ruhezone mindestens 1 Modul (Bandrand zählt nicht).
+- `--qr-ecc L|M|Q|H` (Default `M`).
+- Optional Text daneben (Vorschlag `--qr-text`).
+- Inhalt zu lang für die Bandbreite (Modul < 1 px) → Fehler, Exit 1.
+
+### NFA-BC-01 Bibliotheken
+`barcoders` (1D-Barcodes), `qrcode` (QR). Tests: erzeugte Codes werden mit einem Decoder (z. B. `rxing`) zurückgelesen.
 
 ---
 
@@ -509,3 +743,34 @@ Reihenfolge der Tabelle = Reihenfolge in `--list-supported`.
 **Bandfarbe:** `01` White, `02` Other, `03` Clear, `04` Red, `05` Blue, `06` Yellow, `07` Green, `08` Black, `09` Clear, `20` Matte White, `21` Matte Clear, `22` Matte Silver, `23` Satin Gold, `24` Satin Silver, `30` Blue (TZe-5[345]5), `31` Red (TZe-435), `40` Fluorescent Orange, `41` Fluorescent Yellow, `50` Berry Pink (TZe-MQP35), `51` Light Gray (TZe-MQL35), `52` Lime Green (TZe-MQG35), `60` Yellow, `61` Pink, `62` Blue, `70` Heat-shrink Tube, `71` Heat-shrink Tube white, `90` White(Flex. ID), `91` Yellow(Flex. ID), `f0` Cleaning, `f1` Stencil, `ff` Incompatible, sonst `unknown`.
 
 **Textfarbe:** `01` White, `02` Other, `04` Red, `05` Blue, `08` Black, `0a` Gold, `62` Blue(F), `f0` Cleaning, `f1` Stencil, `ff` Incompatible, sonst `unknown`.
+
+## Anhang E: Optionen des Label Makers
+
+Zuordnung der Optionen aus `pt-label-maker` / `pt-label-printer` / `pt-barcode-label`. Kurzoptionen, die in `ptouch-print` schon belegt sind, gibt es nur in Langform.
+
+| Label Maker | Hier | Bemerkung |
+|---|---|---|
+| `-v`, `--verbose` | `--debug` | |
+| `-B`, `--bluetooth-address` | `-B`, `--bluetooth-address` | |
+| `-C`, `--bt-channel` | `--bt-channel` | `-C` ist `--cut` |
+| `-U`, `--usb` | `-U`, `--usb` | Label Maker nur PT-P710BT; hier alle Geräte aus Anhang A |
+| `-L`, `--lp` | `-L`, `--lp` | |
+| `--lp-dpi`, `--lp-width-px`, `--lp-options` | gleich | |
+| `-c`, `--copies` | `--copies` | `-c` ist `--cutmark` |
+| `-T`, `--tape-mm` | – | Bandbreite kommt aus dem Druckerstatus; ohne Drucker `--force-tape-width` |
+| `-s`, `--save-only` + `--filename` | `-w <datei>` | Kein automatischer Dateiname |
+| `-P`, `--preview` | `-P`, `--preview` | |
+| `--maxlen-px`, `--maxlen-inches`, `--maxlen-mm` | gleich | |
+| `--max-font-size` | gleich | |
+| `--fixed-len-px` | gleich | |
+| `-r`, `--rotate` | `-r`, `--rotate` | |
+| `-R`, `--rotate-repeat` | `-R`, `--rotate-repeat` | |
+| `-F`, `--flag` | `-F`, `--flag` | |
+| `--cable-diameter-mm`, `--cable-diameter-inches` | gleich | |
+| `--no-fold-marks` | gleich | |
+| `-W`, `--wrap` | `-W`, `--wrap` | |
+| `-f`, `--font-filename`, Umgebung `PT_FONT_FILE` | `--font` | `PT_FONT_FILE` wird nicht ausgewertet |
+| `-a`, `--align` (Default `center`) | `-a`, `--align` (Default `left`) | Default von `ptouch-print` bleibt |
+| `-p`, `--patch-panel` | – | Nicht übernommen (`-p` ist `--pad`); bei Bedarf später als `--patch-panel` |
+| Positionsargumente (Texte, Bilder) | `-t`, `-n`, `-i`, `-I` | Keine Positionsargumente |
+| Barcode: `-S`, `-t`/`--no-text`, `-R`/`--barcode-ratio`, `-M`/`--max-text`, `--min-bar-height-mm`, `-F` | Kapitel 15 (später) | Langformen mit Präfix `--barcode-…` |
