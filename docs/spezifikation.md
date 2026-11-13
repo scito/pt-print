@@ -10,8 +10,8 @@ Quellen:
 Zweck: Grundlage für eine Neuimplementierung in Rust. Die Kommandozeile von `ptouch-print` bleibt erhalten und wird um die Funktionen des Label Makers ergänzt.
 
 Versionen:
-- **Version 1** (initiale Version): alle Anforderungen außer Kapitel 15.
-- **Später**: Barcodes und QR-Codes (Kapitel 15).
+- **Version 1** (initiale Version): alle Anforderungen außer Kapitel 15 und 17.
+- **Später**: Barcodes und QR-Codes (Kapitel 15), grafische Oberfläche (Kapitel 17).
 
 Zugehörige Dokumente (NFA-06…11): `README.md`, `docs/architektur.md`, `docs/adr/`, `docs/best-practices.md`, `docs/abhaengigkeiten.md`, `.github/copilot-instructions.md`.
 
@@ -619,9 +619,10 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
 | Tests | `assert_cmd`, `predicates`, `tempfile`, `insta`, `proptest` |
 
 ### NFA-05 Clean Code / Architektur
-- Cargo-Workspace mit zwei Crates:
+- Cargo-Workspace mit drei Crates (die Trennung bereitet die GUI aus Kapitel 17 vor):
   - `ptouch` (Bibliothek): Gerätetabelle, Bandtabelle, Statusmodell, Protokollbefehle, Rasterkodierung, `Transport`-Trait mit Implementierungen für USB (`rusb`) und Bluetooth (`bluer`). Keine Abhängigkeit zu Rendering oder CLI.
-  - `ptouch-print` (Binary): CLI, Job-Modell, Rendering (Text, Markdown, Layout-Modi, Bild, Markierungen), Zusammensetzen, Vorschau, Ausgabe (PNG, Drucker, `lp`).
+  - `ptouch-render` (Bibliothek): Job-Modell, Rendering (Text, Markdown, Layout-Modi, Bild, Markierungen), Zusammensetzen, PNG-Ausgabe. Keine Abhängigkeit zu CLI oder Transport.
+  - `ptouch-print` (Binary): CLI (Parsen, Validieren, Abbilden auf das Job-Modell), Vorschau, Ausgabe (Drucker, `lp`), Exit-Codes. Enthält keine Render- oder Protokolllogik.
 - Ein Modul pro Verantwortung, z. B. `cli`, `job`, `render::{text, markdown, layout::{wrap, rotate, flag}, image, marks}`, `compose`, `preview`, `output::{png, printer, lp}`.
 - Reine Funktionen für Layout und Kodierung (Eingabe → Ausgabe, ohne I/O), damit sie direkt testbar sind; I/O nur an den Rändern (Datei, USB, stdout).
 - Konfigurationswerte (Default-Font, 180 dpi, Markerlänge 1 mm, max. 4 Zeilen, Schwellwert 128, Wrap-Faktor 0.8, Flag-Anteil 10 %, Faltmarken 2 px / 12,5 %) als benannte Konstanten.
@@ -684,7 +685,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
   - **M5** Layout-Modi (`--maxlen-*`, `-W`, `-r`, `-R`, `-F`)
   - **M6** Bluetooth, Statusauswertung, Druckende abwarten
   - **M7** `lp`, Vorschau, Lokalisierung, Man-Page, Paketierung
-  - **später** Barcodes und QR-Codes (Kapitel 15)
+  - **später** Barcodes und QR-Codes (Kapitel 15), grafische Oberfläche (Kapitel 17)
 
 ### NFA-10 Dokumentierte Best Practices
 - `docs/best-practices.md` MUSS die im Projekt geltenden Regeln beschreiben, jeweils mit kurzer Begründung und Verweis, wo sie automatisch geprüft werden:
@@ -776,6 +777,47 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-21 | 14 | Sind die Schwellen in NFA-11 passend (6 Monate Commit, 12 Monate Release, 100 Stars / 100 000 Downloads)? | offen |
 | Q-22 | 14 | Erfüllen die in NFA-04 vorgeschlagenen Crates (insb. `fontconfig`, `bluer`, `gettext-rs`, `opener`) die Kriterien aus NFA-11? Prüfung in M1. | offen |
 | Q-23 | 14 | Sollen die Projekt-Dokumente unter `docs/` auf Deutsch bleiben, während README und Code-Kommentare Englisch sind? | offen |
+| Q-24 | 17 | GUI-Toolkit: `egui`/`eframe` (Empfehlung), `iced` oder Slint? Ist Slints eigene UI-Sprache (`.slint`) mit „nur Rust“ vereinbar? | offen |
+| Q-25 | 17 | Eigenes Programm `ptouch-gui` oder Unteroption `ptouch-print --gui`? | offen |
+| Q-26 | 17 | Sollen Labels als Datei gespeichert/geladen werden können (Format, z. B. TOML mit den Jobs), und soll das CLI diese Datei ebenfalls lesen? | offen |
+| Q-27 | 17 | Verteilung der GUI: Flatpak, distributionseigene Pakete oder nur `cargo install`? | offen |
+
+---
+
+## 17. Grafische Oberfläche (spätere Version, nicht Version 1)
+
+Prioritäten in dieser Reihenfolge: **geringer Aufwand und gute Verständlichkeit**, Lauffähigkeit unter KDE (Priorität) und GNOME, natives Aussehen zuletzt.
+
+### FA-GUI-01 Funktionsumfang
+- Label aus Jobs zusammenstellen wie im CLI: Textblöcke (mehrzeilig), Bilder (`-i`/`-I`), Cutmark, Padding; Reihenfolge per Hoch/Runter oder Drag & Drop ändern; Jobs entfernen.
+- Globale Einstellungen wie im CLI: Font, Fontgröße, Font-Rand, Ausrichtung, Markdown, Mittenmarkierung, Layout-Modi mit ihren Parametern, Kopien, `--chain`, `--precut`.
+- Ziel wählen: USB (automatisch), Bluetooth (MAC, Kanal, Modell), `lp` (dpi, Breite, Optionen), oder nur PNG.
+- **Live-Vorschau**: Das Bild wird bei jeder Änderung neu gerendert (mit `ptouch-render`, also identisch zum CLI-Ergebnis) und in Originalpixeln sowie gezoomt angezeigt; Länge in mm wird angezeigt.
+- Bandbreite: vom Drucker lesen (Schaltfläche „Drucker abfragen“, zeigt die Infos aus FA-INF-01) oder manuell wählen (entspricht `--force-tape-width`).
+- Aktionen: Drucken, Schneiden (FA-CUT), PNG speichern, unterstützte Drucker anzeigen.
+- **Äquivalenter CLI-Befehl** wird angezeigt und kann kopiert werden (hilft beim Verständnis und beim Skripten).
+- Validierungen und Meldungen wie im CLI (FA-CLI-06, FA-STS-01); Fehler erscheinen in der Oberfläche, nicht nur auf stderr.
+- Drucken und Druckerkommunikation laufen im Hintergrund; die Oberfläche bleibt bedienbar und zeigt den Fortschritt.
+- Sprache Deutsch und Englisch (FA-I18N-01).
+
+### NFA-GUI-01 Technologie
+- Code ausschließlich in **Rust**: kein C++, kein QML, kein HTML/JS/CSS. Native Systembibliotheken, die das Toolkit selbst benötigt (z. B. Grafiktreiber, Wayland/X11), sind erlaubt.
+- Läuft unter KDE Plasma und GNOME, jeweils auf Wayland und X11.
+- Auswahl des Toolkits per ADR nach NFA-11 und diesen Kriterien (absteigend gewichtet): geringer Aufwand, Verständlichkeit des Codes, Testbarkeit, Wartung und Verbreitung, Aussehen.
+- Kandidaten:
+
+| Toolkit | Vorteile | Nachteile |
+|---|---|---|
+| **`egui` / `eframe`** (Empfehlung) | Sehr wenig Code, „immediate mode“ ist leicht verständlich, Bilder/Vorschau einfach, UI-Tests mit `egui_kittest` möglich | Eigenes, nicht natives Aussehen; komplexe Layouts weniger elegant |
+| `iced` | Klare Elm-Architektur (State, Message, Update, View), gut testbare Logik | Mehr Boilerplate als `egui` |
+| Slint | Deklarative Oberfläche, Qt-Stil unter KDE möglich | Eigene UI-Sprache (`.slint`) neben Rust; gegen das „nur Rust“-Ziel abzuwägen (Q-24) |
+
+### NFA-GUI-02 Architektur und Tests
+- Eigenes Crate `ptouch-gui` (Binary) im Workspace; nutzt `ptouch-render` und `ptouch` und enthält keine Render- oder Protokolllogik.
+- Zustand der Oberfläche als eigenes, toolkit-unabhängiges Modell (z. B. `LabelDocument` mit Jobs und Optionen). Die Abbildung Modell ↔ CLI-Argumente ist eine reine Funktion und wird getestet (Hin- und Rückweg).
+- Gleiches Modell und gleiche Validierungen für CLI und GUI (gemeinsamer Code in `ptouch-render` bzw. einem kleinen gemeinsamen Modul), damit beide sich nicht auseinanderentwickeln.
+- Tests: Unit-Tests für Modell und Abbildung, Snapshot-Tests der Vorschau über den Renderer, UI-Tests soweit das Toolkit sie unterstützt; Druck über den Mock-Transport.
+- Desktop-Integration: `.desktop`-Datei und Icon; Verteilung nach Q-27.
 
 ---
 
