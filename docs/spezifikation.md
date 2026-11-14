@@ -10,8 +10,9 @@ Quellen:
 Zweck: Grundlage für eine Neuimplementierung in Rust. Die Kommandozeile von `ptouch-print` bleibt erhalten und wird um die Funktionen des Label Makers ergänzt.
 
 Versionen:
-- **Version 1** (initiale Version): alle Anforderungen außer Kapitel 15 und 17.
+- **Version 1** (initiale Version): alle Anforderungen außer Kapitel 15, 17 und 18. Plattform: Linux.
 - **Später**: Barcodes und QR-Codes (Kapitel 15), grafische Oberfläche (Kapitel 17).
+- **Weitere Phase**: CLI und GUI auch unter Windows und macOS (Kapitel 18).
 
 Zugehörige Dokumente (NFA-06…11): `README.md`, `docs/architektur.md`, `docs/adr/`, `docs/best-practices.md`, `docs/abhaengigkeiten.md`, `.github/copilot-instructions.md`.
 
@@ -611,10 +612,10 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
 | Vorschau im Standardbetrachter | `opener` |
 | Temporäre Dateien | `tempfile` |
 | PNG lesen/schreiben, Resampling | `image` |
-| Font finden (fontconfig-Muster wie `Name:bold`) | `fontconfig` (yeslogic) oder `font-kit` |
+| Font finden (fontconfig-Muster wie `Name:bold`) | `fontconfig` (yeslogic) oder `font-kit`; mit Blick auf Kapitel 18 plattformübergreifende Crates (`font-kit`, `fontdb`) bevorzugen |
 | Glyphen rendern/messen | `ab_glyph` oder `fontdue` (bzw. `cosmic-text`) |
 | Markdown | Prüfen, ob `pulldown-cmark` oder `comrak` die Teilmenge aus FA-MD exakt abbilden (Zeilenweise, `++` Unterstreichen, Blöcke als Text). Falls nicht: eigenes, gekapseltes Parser-Modul mit vollständiger Testabdeckung. |
-| Übersetzungen | `gettext-rs` (bestehende `.po`-Dateien weiterverwenden) |
+| Übersetzungen | `gettext-rs` (bestehende `.po`-Dateien weiterverwenden); mit Blick auf Kapitel 18 prüfen, ob eine reine Rust-Lösung ohne System-gettext (z. B. `gettext`-Crate für `.mo`, `fluent`) besser passt |
 | Fehler | `thiserror`, `anyhow` |
 | Tests | `assert_cmd`, `predicates`, `tempfile`, `insta`, `proptest` |
 
@@ -629,6 +630,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
 - Gerätetabelle und Bandtabelle als deklarative, typisierte Daten (`const`-Arrays mit `bitflags` für Geräteflags).
 - Kleine Funktionen mit sprechenden Namen; keine globalen veränderlichen Zustände (die C-Version nutzt globale `arguments`/`jobs`).
 - Erweiterbarkeit: Neue Job-Arten (z. B. Barcode, QR-Code aus Kapitel 15) werden über ein gemeinsames Trait/Enum für „Segment rendern“ ergänzt, ohne bestehende Module zu ändern.
+- Portierbarkeit (Vorbereitung für Kapitel 18): Plattformabhängiges (USB-Treiber-Handling, Bluetooth, Font-Suche, `lp`, Installationspfade) liegt hinter Traits bzw. in eigenen Modulen mit `#[cfg(target_os = …)]`. Rendering, Job-Modell, Protokoll und CLI-Logik sind plattformunabhängig. Linux-spezifische Crates (z. B. `bluer`) nur als plattformspezifische Abhängigkeit (`[target.'cfg(target_os = "linux")'.dependencies]`).
 
 ### NFA-06 Dokumentation von Architektur und Konzepten
 - `docs/architektur.md` MUSS vorhanden sein und aktuell gehalten werden. Gliederung angelehnt an arc42 (kompakt):
@@ -686,6 +688,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
   - **M6** Bluetooth, Statusauswertung, Druckende abwarten
   - **M7** `lp`, Vorschau, Lokalisierung, Man-Page, Paketierung
   - **später** Barcodes und QR-Codes (Kapitel 15), grafische Oberfläche (Kapitel 17)
+  - **weitere Phase** Windows und macOS für CLI und GUI (Kapitel 18)
 
 ### NFA-10 Dokumentierte Best Practices
 - `docs/best-practices.md` MUSS die im Projekt geltenden Regeln beschreiben, jeweils mit kurzer Begründung und Verweis, wo sie automatisch geprüft werden:
@@ -762,7 +765,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-06 | 8 | Wie soll die Vorschau ohne grafische Umgebung (SSH) funktionieren: Fehler, ASCII-Vorschau im Terminal oder Datei-Pfad ausgeben? | offen |
 | Q-07 | 9 | Soll auch über USB auf „Druck abgeschlossen“ gewartet werden (E12), z. B. für Skripte mit `--chain` und `-C`? | offen |
 | Q-08 | 2 | Müssen Meldungstexte exakt wie in C bleiben (Skripte parsen sie evtl.) oder dürfen sie verbessert werden? | offen |
-| Q-09 | 14 | Welche Plattformen sind Ziel: nur Linux (x86_64, aarch64/Raspberry Pi)? macOS/Windows ausgeschlossen? | offen |
+| Q-09 | 14 | Welche Plattformen sind Ziel: nur Linux (x86_64, aarch64/Raspberry Pi)? macOS/Windows ausgeschlossen? | beantwortet: Linux zuerst; Windows und macOS in einer weiteren Phase (Kapitel 18). Offen bleibt die Architektur-Liste (Q-29) |
 | Q-10 | 14 | Welche MSRV und welche Distributionen (Debian stable, Ubuntu LTS, Fedora) müssen bauen können? Paketierung (deb/rpm) gewünscht? | offen |
 | Q-11 | 3 | Fonts für Tests im Repo mitliefern: Lizenz von DejaVu ok? Default-Font weiterhin `DejaVuSans`? | offen |
 | Q-12 | 14 | Toleranz für Bildvergleiche: reicht ±1 px Geometrie, oder sollen Golden-PNGs aus der C-Version als Referenz dienen? | offen |
@@ -782,6 +785,13 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-26 | 17 | Sollen Labels als Datei gespeichert/geladen werden können (Format, z. B. TOML mit den Jobs), und soll das CLI diese Datei ebenfalls lesen? | offen |
 | Q-27 | 17 | Verteilung der GUI: Flatpak, distributionseigene Pakete oder nur `cargo install`? | offen |
 | Q-28 | 17 | Wird X11 überhaupt getestet (z. B. nur manuell vor Releases) oder nur „best effort“? | offen |
+| Q-29 | 18 | Welche Zielarchitekturen: Linux x86_64/aarch64, Windows x86_64 (auch ARM64?), macOS Apple Silicon (auch Intel?) | offen |
+| Q-30 | 18 | Mindestversionen: Windows 10 oder 11? macOS ab welcher Version? | offen |
+| Q-31 | 18 | USB unter Windows: WinUSB-Treiber per Zadig dokumentieren, eigenen Treiber-Installer mitliefern oder über den Brother-Druckertreiber/Spooler gehen? | offen |
+| Q-32 | 18 | Bluetooth unter Windows/macOS: über den virtuellen seriellen Port (COM-Port bzw. `/dev/cu.*`) oder native APIs? | offen |
+| Q-33 | 18 | Ersatz für `-L` unter Windows (kein `lp`): weglassen, Windows-Druckdialog/Spooler, oder nur PNG? | offen |
+| Q-34 | 18 | Soll ein Font (z. B. DejaVu Sans) ins Programm eingebettet werden, damit Ergebnisse auf allen Plattformen gleich aussehen? | offen |
+| Q-35 | 18 | Signierung (Windows Authenticode, macOS Notarisierung): nötig, und wer stellt Zertifikate/Apple-Developer-Konto? | offen |
 
 ---
 
@@ -820,6 +830,51 @@ Prioritäten in dieser Reihenfolge: **geringer Aufwand und gute Verständlichkei
 - Gleiches Modell und gleiche Validierungen für CLI und GUI (gemeinsamer Code in `ptouch-render` bzw. einem kleinen gemeinsamen Modul), damit beide sich nicht auseinanderentwickeln.
 - Tests: Unit-Tests für Modell und Abbildung, Snapshot-Tests der Vorschau über den Renderer, UI-Tests soweit das Toolkit sie unterstützt; Druck über den Mock-Transport.
 - Desktop-Integration: `.desktop`-Datei und Icon; Verteilung nach Q-27.
+
+---
+
+## 18. Windows und macOS (weitere Phase)
+
+CLI und GUI sollen nach Linux auch unter Windows und macOS laufen. Funktionsumfang, Optionen, Meldungen und Ergebnisse (Bilder, Protokoll-Bytes) sind auf allen Plattformen gleich, außer wo hier ausdrücklich abweichend festgelegt.
+
+### FA-PLT-01 USB
+- Gleiche Gerätesuche und gleiches Protokoll wie FA-USB-01 über libusb (`rusb`).
+- „Kernel-Treiber lösen“ gibt es nur unter Linux; auf anderen Plattformen entfällt der Schritt ohne Fehler.
+- Windows: libusb benötigt den WinUSB-Treiber für den Drucker (Vorgehen nach Q-31). Ist der Zugriff nicht möglich, Meldung mit Hinweis auf die Anleitung im README statt nur des libusb-Fehlers.
+- macOS: Zugriff ohne Zusatztreiber; ist das Gerät von einem anderen Treiber belegt, verständliche Meldung.
+
+### FA-PLT-02 Bluetooth
+- `-B` MUSS auf allen Plattformen funktionieren; Umsetzung nach Q-32.
+- Unter Windows und macOS erscheint ein gekoppelter Drucker mit Serial Port Profile als serieller Port. Vorschlag: zusätzliche Option `--bt-port <port>` (z. B. `COM5`, `/dev/cu.PT-P710BT…`) als Alternative zur MAC-Adresse; unter Linux optional für `/dev/rfcomm*`.
+- Protokoll und Statusauswertung wie FA-BT-01, FA-STS.
+
+### FA-PLT-03 Fonts
+- Font-Suche über die Systemschriften der jeweiligen Plattform (fontconfig, DirectWrite, Core Text); die Syntax von `--font` (Name, `Name:bold`, `Name:italic`, Dateipfad) bleibt gleich.
+- Default-Font `DejaVuSans` ist unter Windows/macOS meist nicht installiert: Vorgehen nach Q-34 (eingebetteter Font als Default oder plattformabhängiger Default). Ist der gewünschte Font nicht vorhanden: `font '<name>' not found`, Exit 1 (kein stiller Ersatz).
+
+### FA-PLT-04 `lp`
+- macOS: `-L` wie unter Linux (CUPS-`lp` vorhanden).
+- Windows: Verhalten nach Q-33; bis zur Entscheidung `Option --lp is not supported on this platform`, Exit 1.
+
+### FA-PLT-05 Ausgabe und Bedienung
+- Vorschau (`-P`) öffnet den Standard-Bildbetrachter der Plattform.
+- Pfade: native Pfadsyntax inkl. Laufwerksbuchstaben und Leerzeichen; `-` für stdin bleibt.
+- Exit-Codes wie Kapitel 10 auf allen Plattformen.
+- Dokumentation der Zeilenumbrüche (FA-TXT-01a) zusätzlich für PowerShell (`` "foo`nbar" ``) und `cmd.exe` (nur `\n` im Text oder `-n`).
+
+### FA-PLT-06 Installation und Verteilung
+- Linux: wie Kapitel 12.
+- Windows: Installer (z. B. MSI über `cargo-wix`) oder `winget`; CLI im `PATH`, GUI im Startmenü.
+- macOS: GUI als `.app`-Bundle (z. B. `cargo-bundle`), CLI über Homebrew; Man-Page über Homebrew.
+- Signierung nach Q-35.
+
+### NFA-PLT-01 Umsetzung und Tests
+- CI baut und testet CLI und GUI auf Linux, Windows und macOS (GitHub-Actions-Matrix); alle Tests ohne Hardware laufen auf jeder Plattform.
+- Snapshot-Tests verwenden den im Repo mitgelieferten Font, damit Bilder plattformunabhängig gleich sind.
+- Abhängigkeiten werden zusätzlich auf Unterstützung der Zielplattformen geprüft (Ergänzung zu NFA-11); plattformspezifische Crates nur per `cfg`.
+- GUI-Toolkit-Wahl (Q-24) berücksichtigt Windows und macOS (`egui`, `iced` und Slint unterstützen alle drei).
+- README und Architektur-Doku beschreiben Installation, Treiber und Besonderheiten je Plattform.
+- Hardware-Tests je Plattform mindestens manuell vor dem Release (Checkliste in `docs/`).
 
 ---
 
