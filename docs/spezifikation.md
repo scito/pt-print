@@ -597,11 +597,11 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 ### NFA-02 Automatische Tests
 - Jede FA-ID MUSS durch mindestens einen automatischen Test abgedeckt sein; Testnamen oder Kommentare referenzieren die ID.
 - **Unit-Tests** (`#[cfg(test)]`): Markdown-Parser, Fontgrößen-Suche (mit Mess-Trait), Word-Wrap, Flag-Geometrie, Längenumrechnung, Schwarzweiß-Umwandlung, Rasterkodierung, Bandtabellen, Status-Parsing und -Fehlertexte, Statustexte.
-- **Property-Tests** (`proptest`): Parser stürzt bei beliebigem UTF-8 nicht ab; Escapes sind idempotent; Rasterkodierung setzt genau so viele Bits wie schwarze Pixel im Druckbereich; Word-Wrap verliert keine Wörter und hält `maxlen` ein, wo möglich.
-- **Protokolltests**: Transporte über das Trait `Transport` (NFA-12) abstrahiert; Mock zeichnet gesendete Bytes auf und liefert vorbereitete Statusantworten (auch stückweise, wie bei RFCOMM). Pro Geräteflag-Kombination bzw. Referenzprofil wird die komplette Bytefolge geprüft (FA-USB-02/03, FA-STS, FA-PRN-*, FA-CUT). Für Referenzmodelle zusätzlich die Testvektoren aus NFA-13.
-- **Snapshot-Tests** (`insta`): erzeugte Bilder (als PNG oder ASCII-Raster) für repräsentative Kommandozeilen inkl. `-W`, `-r`, `-R`, `-F`; Font im Repo mitliefern (z. B. DejaVuSans unter `tests/fonts/`), damit Tests systemunabhängig sind.
-- **CLI-Tests** (`assert_cmd`, `predicates`, `tempfile`): alle Validierungen V1–V20, Exit-Codes, `--help`, `--list-supported`, PNG-Ausgabe mit `--force-tape-width`, `-L` mit einem Fake-`lp` im `PATH`, Vorschau mit simulierter Eingabe (Betrachter und Prompt über Traits injizierbar).
-- **Hardware-Tests** optional, mit `#[ignore]` markiert, manuell auszuführen.
+- **Property-Tests** (`proptest`): Parser stürzt bei beliebigem UTF-8 nicht ab; Escapes sind idempotent; Rasterkodierung setzt genau so viele Bits wie schwarze Pixel im Druckbereich; Word-Wrap verliert keine Wörter und hält `maxlen` ein, wo möglich; PackBits nach NFA-14.
+- **Protokolltests**: ausschließlich gegen den `FakeTransport` (NFA-14); Bytestrom als Snapshot je Geräteflag-Kombination bzw. Referenzprofil (FA-USB-02/03, FA-STS, FA-PRN-*, FA-CUT), zusätzlich die Testvektoren aus NFA-13.
+- **Golden-Images** für das Rendering (NFA-14): erzeugte Bilder für repräsentative Jobs inkl. `-W`, `-r`, `-R`, `-F`; Font im Repo mitliefern (z. B. DejaVuSans unter `tests/fonts/`), damit Tests systemunabhängig sind.
+- **CLI-Tests**: überwiegend in-process mit dem `CliRunner` (NFA-14), wenige End-to-End-Tests des Binaries mit `assert_cmd`: alle Validierungen V1–V20, Exit-Codes, `--help`, `--list-supported`, PNG-Ausgabe mit `--force-tape-width`, Drucken über `FakeTransport`, `-L` mit Fake-`lp`, Vorschau mit simulierter Eingabe.
+- **Hardware-Tests** optional, mit `#[ignore]` markiert, manuell auszuführen; sie sind die einzigen Tests mit echtem Transport.
 - CI (z. B. GitHub Actions) führt bei jedem Push aus: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, Coverage mit `cargo llvm-cov` (Ziel ≥ 80 % Zeilen ohne USB-Backend).
 
 ### NFA-03 Best Practices
@@ -678,7 +678,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
   - Konventionen: kein `unsafe`, kein `unwrap`/`expect` außerhalb von Tests, Fehlertypen mit `thiserror`, Nutzermeldungen exakt wie spezifiziert und übersetzbar, Tests referenzieren FA-IDs, neue Abhängigkeiten nur nach Prüfung gemäß NFA-11 und mit ADR; vor eigener Implementierung nach einer passenden Bibliothek suchen.
   - Architektur: Schichtenregeln aus NFA-12 (Logik nie in der CLI, keine Ausgaben/`exit` in Bibliotheken); Protokolldetails nur aus der Brother-Referenz mit Abschnittsverweis (NFA-13), nie aus dem Gedächtnis.
   - Regeln für Änderungen: bei Verhaltensänderung zuerst Spezifikation anpassen, dann Tests, dann Code; Doku (Architektur, README, Man-Page) im selben Schritt nachziehen.
-  - Hinweise ohne Hardware: PNG-Ausgabe mit `--force-tape-width`, Mock-Transport.
+  - Hinweise ohne Hardware: PNG-Ausgabe mit `--force-tape-width`, `FakeTransport` mit Status-Fixtures, `CliRunner` (NFA-14).
 - Bereichsspezifische Anweisungen KANN es als `.github/instructions/*.instructions.md` mit `applyTo` geben (z. B. `**/*.rs`, `tests/**`, `docs/**`).
 - Der Spezifikations-Challenge (NFA-09) KANN als wiederverwendbarer Prompt unter `.github/prompts/spec-challenge.prompt.md` abgelegt werden.
 
@@ -691,7 +691,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
   4. Entscheidungen zu E1–E26 werden in Kapitel 13 von „Vorschlag“ auf „Entschieden“ gesetzt.
 - Abnahmekriterium: Mit der Umsetzung eines Meilensteins wird erst begonnen, wenn keine Frage zu dessen Kapiteln `offen` ist.
 - Umsetzung in Meilensteinen, jeweils testgetrieben und mit Doku-Update:
-  - **M1** Gerüst mit den Schicht-Crates und Architekturtests (NFA-12), CI, Doku-Skelett (README, Architektur, Best Practices, Abhängigkeiten, Copilot-Anweisungen), Prüfung der vorgeschlagenen Crates nach NFA-11, CLI mit allen Validierungen (Syntax in der CLI, Regeln im Kern)
+  - **M1** Gerüst mit den Schicht-Crates und Architekturtests (NFA-12), Testinfrastruktur (`FakeTransport`, `FakeDiscovery`, `FakeClock`, Status-Fixtures, Golden-/Snapshot-Helfer, `CliRunner`; NFA-14), CI, Doku-Skelett (README, Architektur, Best Practices, Abhängigkeiten, Copilot-Anweisungen), Prüfung der vorgeschlagenen Crates nach NFA-11, CLI mit allen Validierungen (Syntax in der CLI, Regeln im Kern)
   - **M2** Text, Bilder, Markierungen, Zusammensetzen, PNG-Ausgabe
   - **M3** Protokollschicht nach NFA-13 (Referenzprofil und Geräteflags) und USB-Transport, `--info`, `--cut`, `--list-supported`
   - **M4** Markdown
@@ -705,7 +705,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
 - `docs/best-practices.md` MUSS die im Projekt geltenden Regeln beschreiben, jeweils mit kurzer Begründung und Verweis, wo sie automatisch geprüft werden:
   - **Code-Stil**: `rustfmt.toml`, Lints zentral in `Cargo.toml` (`[workspace.lints]`, z. B. ausgewählte `clippy::pedantic`), Benennung, Modulstruktur, Sichtbarkeit (`pub(crate)` vor `pub`).
   - **Fehlerbehandlung und Logging**: Fehlertypen, Kontext, Exit-Codes, Trennung Log vs. Nutzerausgabe, kein `unwrap`/`expect`/`panic!` im Produktivcode.
-  - **Tests**: testgetrieben, Testnamen mit FA-ID, Unit/Property/Snapshot/CLI/Hardware, Umgang mit Snapshots (`cargo insta review`), Testdaten und Fonts.
+  - **Tests**: testgetrieben, Testnamen mit FA-ID, Arten und Werkzeuge nach NFA-14 (Unit, Property, Golden-Images, Bytestrom-Snapshots, `CliRunner`, Hardware), Umgang mit Snapshots und Goldens (`cargo insta review`), Testdaten, Status-Fixtures und Fonts.
   - **Dokumentation**: `///` mit Beispielen, Doku im selben PR wie der Code, ADR-Pflicht.
   - **Abhängigkeiten**: Verweis auf NFA-11 und `docs/abhaengigkeiten.md`.
   - **Git und Reviews**: Conventional Commits, kleine PRs, PR-Checkliste (Tests, Doku, Spezifikation, Changelog), CI muss grün sein, kein Force-Push auf `main`.
@@ -752,7 +752,7 @@ flowchart TD
 
 | Schicht / Crate | Verantwortung | Enthält NICHT |
 |---|---|---|
-| **Transport** `ptouch-transport` | Bytestrom zum Drucker öffnen, schreiben, mit Timeout lesen, schließen. Trait `Transport`; Implementierungen USB (`rusb`: Gerät nach VID/PID bzw. Bus/Adresse öffnen, Kernel-Treiber lösen (Linux), Interface beanspruchen, Bulk-Endpunkte, Aufteilung in Pakete), Bluetooth RFCOMM (`bluer`, Linux), später serieller Port (FA-PLT-02), Mock (Feature `testing`: zeichnet Bytes auf, liefert Antworten auch stückweise). USB-Aufzählung liefert nur VID/PID/Bus/Adresse. Typisierter `TransportError` (nicht gefunden, Zugriff verweigert, Timeout, getrennt, I/O). Plattformcode per `cfg`; Features `usb`, `bluetooth`. | Brother-Befehle, Statusgröße/-format, Gerätetabelle, Bilder |
+| **Transport** `ptouch-transport` | Bytestrom zum Drucker öffnen, schreiben, mit Timeout lesen, schließen. Trait `Transport`; Implementierungen USB (`rusb`: Gerät nach VID/PID bzw. Bus/Adresse öffnen, Kernel-Treiber lösen (Linux), Interface beanspruchen, Bulk-Endpunkte, Aufteilung in Pakete), Bluetooth RFCOMM (`bluer`, Linux), später serieller Port (FA-PLT-02), `FakeTransport` (Feature `testing`, NFA-14). USB-Aufzählung hinter Trait `DeviceDiscovery`, liefert nur VID/PID/Bus/Adresse. Typisierter `TransportError` (nicht gefunden, Zugriff verweigert, Timeout, getrennt, I/O). Plattformcode per `cfg`; Features `usb`, `bluetooth`. | Brother-Befehle, Statusgröße/-format, Gerätetabelle, Bilder |
 | **Protokoll** `ptouch-protocol` | Brother-Raster-Protokoll nach NFA-13: Geräte- und Bandtabelle, Protokollprofile (Referenz bzw. Geräteflags), typisierte Befehle (Invalidate, Initialize, Raster-Modus, Auto-Status, Print-Info, Mode/Advanced-Mode/Margin/Compression, Raster `G`/`Z`, Print/Feed) als reine Funktionen → Bytes, TIFF-PackBits, Rasterkodierung, Statusabfrage und -parsing (32 Bytes, Fehlerbits, Statustypen, Phasen), Ablaufsteuerung einer Druck-Session über `&mut dyn Transport` (Init → Status → Seiten → Druckende abwarten). Eingabe: ein schlankes 1-Bit-Rasterbild-Typ/Trait, das dieses Crate selbst definiert. Zeit (Polling, Timeouts) über ein injizierbares `Clock`-Trait. | Rendering, Fonts, PNG, Kommandozeile, Nutzertexte |
 | **Render** `ptouch-render` | Job- und Segmentmodell, Text, Markdown, Layout-Modi, Bilder, Markierungen, Zusammensetzen zu einem 1-Bit-Bild, PNG lesen/schreiben. Eingaben: Jobs, `print_width`, Render-dpi, Font-Quelle über Trait `FontProvider` (Plattform-Suche bzw. eingebetteter Testfont). | Drucker, Protokoll, Transport, Kommandozeile |
 | **Kern** `ptouch-core` | Anwendungsfälle als Bibliotheks-API: Drucken, nur Rendern (PNG/Vorschau), Schneiden, Info, unterstützte Drucker. Modell `LabelRequest` (Jobs, globale Optionen, Ziel: USB / Bluetooth / `lp` / PNG). Alle fachlichen Regeln, insb. die Kombinationsprüfungen V1–V20 als typisierte `ValidationError`. Ermittlung von `print_width` und Render-dpi (Status, Modell, `--lp-*`, `--force-tape-width`). Adapter Render-Bild → Protokoll-Rasterbild. Ausgabeadapter PNG, Drucker, `lp` (Prozessaufruf hinter Trait, damit testbar). Meldet Fortschritt und Warnungen (z. B. `image size`, `choosing font size`, `connecting to …`, Clipping-Warnungen) als typisierte Ereignisse über ein Trait `Reporter`. | Argument-Parsing, Texte für den Nutzer, Übersetzungen, `stdout`/`stderr`, `process::exit`, interaktive Ein-/Ausgabe |
@@ -763,7 +763,7 @@ flowchart TD
 - Jede Schicht hat eine kleine, dokumentierte öffentliche API; alles andere ist `pub(crate)`. Typen einer unteren Schicht werden nur dort nach oben durchgereicht, wo es fachlich nötig ist (z. B. Gerätetabelle für `--list-supported`).
 - Bibliotheks-Crates (Transport, Protokoll, Render, Kern) geben nichts auf `stdout`/`stderr` aus, beenden den Prozess nicht und lesen keine Umgebungsvariablen oder Argumente; sie liefern Werte, typisierte Fehler (`thiserror`) und Ereignisse. Logging über `log`/`tracing` ist erlaubt.
 - Validierung: Syntax (unbekannte Option, fehlendes Argument, Zahlformat) in der CLI; alle Regeln über Optionskombinationen und Werte im Kern, damit CLI und GUI identisch prüfen.
-- Jede Schicht ist für sich testbar: Transport mit Mock/Loopback, Protokoll gegen Mock-Transport (Bytefolgen), Render mit eingebettetem Testfont (Snapshots), Kern mit Mock-Transport, Fake-`lp` und Test-Reporter ohne Prozessstart, CLI mit `assert_cmd`. Jeder Anwendungsfall des Kerns hat Tests, die ohne CLI laufen.
+- Jede Schicht ist für sich testbar (Details NFA-14): Protokoll gegen `FakeTransport` (Bytestrom-Snapshots), Render mit eingebettetem Testfont (Golden-Images), Kern mit `FakeTransport`, Fake-`lp` und Test-Reporter ohne Prozessstart, CLI mit `CliRunner`. Jeder Anwendungsfall des Kerns hat Tests, die ohne CLI laufen.
 - **Durchsetzung in CI**:
   - Architekturtest im Workspace, der `cargo metadata` auswertet und nur die erlaubten Kanten zwischen Projekt-Crates zulässt; außerdem `clap` nur in der CLI, `rusb`/`bluer` nur im Transport, Font-/Bild-Crates nur in Render (bzw. Kern für PNG-Ausgabe).
   - In den Bibliotheks-Crates: `#![deny(clippy::print_stdout, clippy::print_stderr, clippy::exit)]`, `#![warn(missing_docs)]`.
@@ -789,8 +789,62 @@ flowchart TD
   - PackBits-Beispiel (Ref. 4 „M“): 20 × `00`, 2 × `22`, `23 BA BF A2 22 2B` → `ED 00 FF 22 05 23 BA BF A2 22 2B`.
   - Für jede Bandbreite aus Ref. 2.3.5 die Lage des Druckbereichs in der 16-Byte-Rasterzeile (linker Rand, Druckbereich, rechter Rand).
   - Property-Test: PackBits-Kodierung und -Dekodierung sind verlustfrei, Ergebnis ≤ 17 Bytes je Zeile.
-  - Komplette Bytefolge eines Jobs mit einer und mit mehreren Seiten je Referenzmodell gegen den Mock-Transport, inkl. Warten auf „Printing completed“.
+  - Komplette Bytefolge eines Jobs mit einer und mit mehreren Seiten je Referenzmodell gegen den `FakeTransport` (Snapshot nach NFA-14), inkl. Warten auf „Printing completed“.
 - **Hardware-Verifikation**: Vor dem Abschluss von M3/M6 wird am PT-P710BT (USB und Bluetooth) eine Checkliste in `docs/` abgearbeitet (Bandbreiten, Ränder, Chain/Cut, Status bei offenem Deckel/fehlendem Band); Ergebnisse werden dort mit Datum und Firmware-Stand festgehalten.
+
+### NFA-14 Testbarkeit: Hardware nur über die Transport-Schnittstelle
+**Grundsatz**: Drucker-Hardware wird ausschließlich über das Trait `Transport` (Bytestrom) und das Trait `DeviceDiscovery` (USB-Aufzählung) angesprochen. Kein anderer Code nutzt `rusb`, `bluer` oder Geräte-Dateien direkt (Architekturtest, NFA-12). Damit läuft jeder Test außer den Hardware-Tests (`#[ignore]`) ohne Drucker, ohne Root-Rechte und ohne Bluetooth-Stack.
+
+Weitere Abhängigkeiten zur Umgebung sind ebenfalls injizierbar: Zeit (`Clock`, für Status-Polling und Timeouts), Fonts (`FontProvider`), Prozessaufruf für `lp`, Bildbetrachter und Rückfrage der Vorschau, stdin/stdout/stderr der CLI.
+
+#### FakeTransport
+Implementiert `Transport` im Crate `ptouch-transport` hinter dem Feature `testing` (nur als `dev-dependency` der oberen Schichten aktiviert, nie im Release-Binary). Er kennt keine Brother-Befehle.
+- **Aufzeichnen**: Alle geschriebenen Bytes werden in Reihenfolge gespeichert, zusätzlich die Grenzen der einzelnen `write`-Aufrufe (für Tests von Paketgrößen, FA-USB-01/E21). Zugriff: `written() -> &[u8]`, `writes() -> &[Vec<u8>]`, `take_written()`.
+- **Antworten liefern** (vorbereitet als Skript):
+  - Warteschlange: Antworten werden in Reihenfolge von `read` geliefert.
+  - Auslöser: Eine Antwort wird erst lesbar, nachdem eine bestimmte Bytefolge geschrieben wurde (z. B. Statusabfrage), damit Tests „Antwort vor Anfrage“ erkennen.
+  - Stückelung: Eine Antwort kann in Teilen geliefert werden (z. B. 32 Bytes als 5 + 27 wie bei RFCOMM, FA-BT-01).
+- **Fehler einspeisen**: Timeout beim Lesen, Verbindungsabbruch, Schreibfehler, unvollständiges Schreiben nach n Bytes, Fehler beim Öffnen/Schließen; jeweils als `TransportError`.
+- **Zeit**: Timeouts werden über einen `FakeClock` simuliert; Tests warten nie real (Timeout-Tests nach FA-USB-03, FA-STS-02 laufen in Millisekunden).
+- **Strikt**: Lesen ohne vorbereitete Antwort ist ein Timeout. `finish()` meldet einen Testfehler, wenn vorbereitete Antworten nicht abgeholt wurden oder der Transport nicht geschlossen wurde.
+- `FakeDiscovery` liefert vorbereitete USB-Gerätelisten (kein Gerät, P-Lite-Gerät, nicht unterstütztes Gerät, mehrere Geräte) und öffnet dafür `FakeTransport`-Instanzen.
+
+#### Status-Fixtures
+Das Statusformat ist Protokollwissen und liegt deshalb im Crate `ptouch-protocol` (Feature `testing`):
+- Builder für 32-Byte-Statusantworten mit Feldern nach Anhang C/Ref. 4 („ESC i S“): Modell, Medienbreite/-typ, Fehlerbits, Statustyp, Phase, Benachrichtigung, Band-/Textfarbe.
+- Benannte Fixtures, mindestens: bereit (je Bandbreite aus Anhang B/F), Phasenwechsel „druckt“, „Printing completed“, Fehler (jedes Bit aus FA-STS-01), Deckel offen/zu, ausgeschaltet, unbekannter Statustyp, falsche Kennung, 16-Byte- und andere Kurzantworten.
+- Mitschnitte echter Geräte als Hex-Dateien unter `tests/fixtures/status/` mit Herkunft (Modell, Firmware, Transport, Datum). Ein Test stellt sicher, dass Builder und Mitschnitt für denselben Zustand übereinstimmen.
+- Szenario-Helfer kombinieren Fixtures zu Abläufen, z. B. „Druck einer Seite“ (Status bereit → Phase druckt → Printing completed → Phase empfangsbereit) oder „Band geht während des Drucks aus“.
+
+#### Golden-Images für das Rendering
+- Für jede FA aus Kapitel 3–8 (Text, Markdown, Layout-Modi, Bilder, Markierungen, Zusammensetzen) gibt es mindestens ein Golden-Image: 1-Bit-PNG unter `tests/golden/render/<fa-id>-<fall>.png`, erzeugt aus einem im Test beschriebenen Job mit festem `print_width`, Render-dpi und eingebettetem Testfont.
+- Vergleich **pixelgenau** gegen die eigenen Goldens (der Font liegt im Repo, die Rasterizer-Version ist über `Cargo.lock` festgelegt). Die ±1-px-Toleranz aus NFA-01 gilt nur für Vergleiche mit der C-Version.
+- Bei Abweichung schreibt der Test das tatsächliche Bild und ein Differenzbild nach `target/golden-diff/` und gibt beide Bilder zusätzlich als ASCII-Raster aus, damit die Abweichung im CI-Log lesbar ist.
+- Aktualisieren nur bewusst (z. B. `cargo insta review` bei binären `insta`-Snapshots oder `UPDATE_GOLDEN=1`); geänderte Goldens werden im PR als Bild sichtbar geprüft. Werkzeug nach NFA-11 wählen (Vorschlag: `insta` mit binären Snapshots, sonst kleiner Helfer im Test-Crate).
+- Zusätzlich KÖNNEN Golden-Images aus der C-Version als Referenz für die Geometrie (±1 px) dienen (Q-12).
+
+#### Snapshot-Tests für den Protokoll-Bytestrom
+- Jeder Protokoll- und Kern-Anwendungsfall, der Bytes sendet, wird als Snapshot (`insta`) des vom `FakeTransport` aufgezeichneten Bytestroms geprüft. Mindestens je Referenzprofil und je Geräteflag-Kombination aus Anhang A: `--info`, `--cut`, Druck einer Seite, `--copies 3`, `--chain`, `--precut`, Fehler vor und während des Drucks.
+- Der Snapshot ist ein **annotierter Hexdump**: ein Befehl pro Zeile mit Bytes, Befehlsname und Referenzabschnitt, z. B. `1B 69 61 01   ESC i a  switch to raster mode   (Ref. 4)`. Gelesene Statusantworten erscheinen an ihrer Position mit `<<` markiert. Die Annotation erzeugt ein Dekoder im Protokoll-Crate, den auch `--debug` nutzt. Lange Rasterdaten werden nicht gekürzt.
+- Snapshot-Änderungen werden mit `cargo insta review` angenommen und im PR begründet (Verweis auf FA, E-Nummer oder Referenzabschnitt). In CI ist `INSTA_UPDATE=no` gesetzt; neue oder geänderte Snapshots lassen den Build fehlschlagen.
+
+#### Property-Tests für PackBits
+Mit `proptest` (Rust-Gegenstück zu Pythons `hypothesis`, inkl. Shrinking; die Regressionsdateien unter `proptest-regressions/` werden eingecheckt):
+- Roundtrip: `decode(encode(x)) == x` für beliebige Bytefolgen (leer, 1…16 Bytes wie eine Rasterzeile, und längere bis 1024 Bytes).
+- Größe: Für 16-Byte-Rasterzeilen ist das Ergebnis höchstens 17 Bytes (Ref. 4 „M“); allgemein höchstens `n + ceil(n / 128)`.
+- Wohlgeformtheit: Jeder Zählerbyte-Wert liegt im gültigen Bereich (Wiederholung 2…128, Literal 1…128); der reservierte Wert `0x80` wird nie erzeugt.
+- Kompatibilität: Der C-Literal-Lauf (FA-PRN-01, E24) wird vom Dekoder korrekt gelesen; das Referenzbeispiel aus NFA-13 ist zusätzlich ein fester Testfall.
+- Robustheit: Der Dekoder stürzt bei beliebigen Eingaben nicht ab, sondern liefert einen Fehler für ungültige Daten.
+
+#### CLI-Tests mit `CliRunner`
+- Die CLI ist als Funktion `run(args, env) -> ExitCode` aufgebaut; `main` ruft sie nur mit der echten Umgebung auf. `env` bündelt alle Außenwirkungen: stdin, stdout, stderr, Umgebungsvariablen (`LANG` …), Transport-/Discovery-Fabrik, Clock, `lp`-Aufruf, Bildbetrachter, Dateisystem-Basisverzeichnis.
+- `CliRunner` (Test-Helfer im CLI-Crate, analog zu Clicks `CliRunner`) ruft `run` in-process auf und liefert Exit-Code, stdout, stderr, die aufgezeichneten Bytes des `FakeTransport` und geschriebene Dateien. Beispiel: `CliRunner::new().usb(fake).invoke(["-t", "Hallo"])`.
+- Damit werden ohne Hardware getestet: alle Validierungen V1–V20 mit exakten Meldungen und Exit-Codes, Drucken/`--info`/`--cut` über USB und Bluetooth mit Status-Fixtures, Fehler- und Timeout-Pfade, `-L` mit Fake-`lp` (Argumente und temporäre Datei prüfen), Vorschau mit simulierter Eingabe (`y`, `n`, kein Terminal), Lokalisierung (de/en).
+- Das Release-Binary enthält keine Test-Schalter (keine versteckten Optionen oder Umgebungsvariablen zum Einschleusen eines Fake-Transports).
+- Eine kleine Zahl End-to-End-Tests startet zusätzlich das echte Binary mit `assert_cmd`: `--help`, `--usage`, `--version`, `--list-supported`, ein Syntaxfehler (Exit 64), PNG-Ausgabe mit `--force-tape-width`, `-L` mit Fake-`lp` im `PATH`.
+
+#### Abdeckung
+- Jede FA-ID hat mindestens einen Test einer der obigen Arten (NFA-02); eine Übersicht FA-ID → Tests wird in CI aus den Testnamen erzeugt und fehlende IDs lassen den Build fehlschlagen.
 
 ---
 
@@ -837,7 +891,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-09 | 14 | Welche Plattformen sind Ziel: nur Linux (x86_64, aarch64/Raspberry Pi)? macOS/Windows ausgeschlossen? | beantwortet: Linux zuerst; Windows und macOS in einer weiteren Phase (Kapitel 18). Offen bleibt die Architektur-Liste (Q-29) |
 | Q-10 | 14 | Welche MSRV und welche Distributionen (Debian stable, Ubuntu LTS, Fedora) müssen bauen können? Paketierung (deb/rpm) gewünscht? | offen |
 | Q-11 | 3 | Fonts für Tests im Repo mitliefern: Lizenz von DejaVu ok? Default-Font weiterhin `DejaVuSans`? | offen |
-| Q-12 | 14 | Toleranz für Bildvergleiche: reicht ±1 px Geometrie, oder sollen Golden-PNGs aus der C-Version als Referenz dienen? | offen |
+| Q-12 | 14 | Toleranz für Bildvergleiche: reicht ±1 px Geometrie, oder sollen Golden-PNGs aus der C-Version als Referenz dienen? | teilweise beantwortet: eigene Golden-Images pixelgenau (NFA-14); offen bleibt, ob zusätzlich Golden-PNGs der C-Version (±1 px) verwendet werden |
 | Q-13 | 5 | Wie verhalten sich Layout-Modi mit mehreren `-t`: Ist jedes Segment `maxlen` lang (so spezifiziert), oder gilt `maxlen` für das ganze Label? | offen |
 | Q-14 | 5 | Soll `--patch-panel` aus dem Label Maker doch übernommen werden (ggf. ohne Kurzoption)? | offen |
 | Q-15 | 4, 5 | Soll Markdown mit `-W/-r/-R/-F` später kombinierbar werden (V20)? | offen |
@@ -904,7 +958,7 @@ Prioritäten in dieser Reihenfolge: **geringer Aufwand und gute Verständlichkei
 - Eigenes Crate `ptouch-gui` (Binary) im Workspace, in derselben Schicht wie die CLI (NFA-12); nutzt ausschließlich `ptouch-core` und enthält keine Render-, Validierungs- oder Protokolllogik.
 - Zustand der Oberfläche als eigenes, toolkit-unabhängiges Modell (z. B. `LabelDocument` mit Jobs und Optionen) auf Basis von `LabelRequest` aus `ptouch-core`. Die Abbildung Modell ↔ CLI-Argumente ist eine reine Funktion und wird getestet (Hin- und Rückweg).
 - Gleiches Modell und gleiche Validierungen für CLI und GUI (im Kern, NFA-12), damit beide sich nicht auseinanderentwickeln.
-- Tests: Unit-Tests für Modell und Abbildung, Snapshot-Tests der Vorschau über den Renderer, UI-Tests soweit das Toolkit sie unterstützt; Druck über den Mock-Transport.
+- Tests: Unit-Tests für Modell und Abbildung, Snapshot-Tests der Vorschau über den Renderer, UI-Tests soweit das Toolkit sie unterstützt; Druck über den `FakeTransport` (NFA-14).
 - Desktop-Integration: `.desktop`-Datei und Icon; Verteilung nach Q-27.
 
 ---
