@@ -12,10 +12,9 @@ Quellen:
 Zweck: Grundlage für eine Neuimplementierung in Rust. Das Programm heisst **`pt-print`**. Die Kommandozeile von `ptouch-print` bleibt erhalten und wird um die Funktionen des Label Makers, Positionsargumente für Text (FA-CLI-01) und eine Konfigurationsdatei (FA-CFG) ergänzt.
 
 Versionen:
-- **Version 1** (initiale Version): alle Anforderungen ausser Kapitel 5, 15, 17, 18 und 19. Plattform: Linux.
+- **Version 1** (initiale Version): alle Anforderungen ausser Kapitel 5, 15, 17 und 18. Plattform: Linux.
 - **Später**: Layout-Modi für Textblöcke (Kapitel 5), Barcodes und QR-Codes (Kapitel 15), grafische Oberfläche (Kapitel 17).
 - **Weitere Phase**: CLI und GUI auch unter Windows und macOS (Kapitel 18).
-- **Danach**: WebAssembly als zusätzliches Target (Kapitel 19).
 
 Priorität Drucker: Der **PT-P710BT** hat Vorrang. Er ist das einzige verfügbare Testgerät; jede Funktion wird zuerst für ihn umgesetzt und an ihm verifiziert (USB und Bluetooth). Andere Modelle werden nach Gerätetabelle (Anhang A) unterstützt, aber nicht am Gerät getestet.
 
@@ -725,7 +724,6 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
 - Kleine Funktionen mit sprechenden Namen; keine globalen veränderlichen Zustände (die C-Version nutzt globale `arguments`/`jobs`).
 - Erweiterbarkeit: Neue Job-Arten (z. B. Barcode, QR-Code aus Kapitel 15) werden über ein gemeinsames Trait/Enum für «Segment rendern» ergänzt, ohne bestehende Module zu ändern.
 - Portierbarkeit (Vorbereitung für Kapitel 18): Plattformabhängiges (USB-Treiber-Handling, Bluetooth, Font-Suche, `lp`, Installationspfade) liegt hinter Traits bzw. in eigenen Modulen mit `#[cfg(target_os = …)]`. Rendering, Job-Modell, Protokoll und Kernlogik sind plattformunabhängig. Linux-spezifische Crates (z. B. `bluer`) nur als plattformspezifische Abhängigkeit (`[target.'cfg(target_os = "linux")'.dependencies]`) der Transportschicht.
-- Vorbereitung für WebAssembly (Kapitel 19): Render, Protokoll und Kern greifen weder auf Dateisystem, Prozesse, Threads noch auf die Systemzeit direkt zu; Dateien kommen als Bytes oder über Traits herein (z. B. Bilder, Fonts, Konfiguration). Die Protokoll-Session ist so geschnitten, dass sie auch über einen asynchronen Transport (WebUSB, Web Serial) betrieben werden kann (Q-45).
 
 ### NFA-06 Dokumentation von Architektur und Konzepten
 - `docs/architektur.md` MUSS vorhanden sein und aktuell gehalten werden. Gliederung angelehnt an arc42 (kompakt):
@@ -788,7 +786,6 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
   - **M6** Konfigurationsdatei (FA-CFG), `lp`, Vorschau, Man-Page, Paketierung
   - **später** Layout-Modi (Kapitel 5: `--maxlen-*`, `-W`, `-r`, `-R`, `-F`), Barcodes und QR-Codes (Kapitel 15), grafische Oberfläche (Kapitel 17)
   - **weitere Phase** Windows und macOS für CLI und GUI (Kapitel 18)
-  - **danach** WebAssembly (Kapitel 19)
 
 ### NFA-10 Code-Style und Projektregeln
 - `docs/code-style.md` MUSS die im Projekt geltenden Regeln beschreiben, jeweils mit kurzer Begründung und Verweis, wo sie automatisch geprüft werden:
@@ -844,7 +841,7 @@ flowchart TD
 | **Transport** `pt-print-transport` | Bytestrom zum Drucker öffnen, schreiben, mit Timeout lesen, schliessen. Trait `Transport`; Implementierungen USB (`rusb`: Gerät nach VID/PID bzw. Bus/Adresse öffnen, Kernel-Treiber lösen (Linux), Interface beanspruchen, Bulk-Endpunkte, Aufteilung in Pakete), Bluetooth RFCOMM (`bluer`, Linux), später serieller Port (FA-PLT-02), `MockTransport` (Feature `testing`, NFA-14). USB-Aufzählung hinter Trait `DeviceDiscovery`, liefert nur VID/PID/Bus/Adresse. Typisierter `TransportError` (nicht gefunden, Zugriff verweigert, Timeout, getrennt, I/O). Plattformcode per `cfg`; Features `usb`, `bluetooth`. | Brother-Befehle, Statusgrösse/-format, Gerätetabelle, Bilder |
 | **Protokoll** `pt-print-protocol` | Brother-Raster-Protokoll nach NFA-13: Geräte- und Bandtabelle, Protokollprofile (Referenz bzw. Geräteflags), typisierte Befehle (Invalidate, Initialize, Raster-Modus, Auto-Status, Print-Info, Mode/Advanced-Mode/Margin/Compression, Raster `G`/`Z`, Print/Feed) als reine Funktionen → Bytes, TIFF-PackBits, Rasterkodierung, Statusabfrage und -parsing (32 Bytes, Fehlerbits, Statustypen, Phasen), Ablaufsteuerung einer Druck-Session über `&mut dyn Transport` (Init → Status → Seiten → Druckende abwarten). Eingabe: ein schlankes 1-Bit-Rasterbild-Typ/Trait, das dieses Crate selbst definiert. Zeit (Polling, Timeouts) über ein injizierbares `Clock`-Trait. | Rendering, Fonts, PNG, Kommandozeile, Nutzertexte |
 | **Render** `pt-print-render` | Job- und Segmentmodell, Text, Markdown, Layout-Modi, Bilder, Markierungen, Zusammensetzen zu einem 1-Bit-Bild, PNG lesen/schreiben. Eingaben: Jobs, `print_width`, Render-dpi, Font-Quelle über Trait `FontProvider` (Plattform-Suche bzw. eingebetteter Testfont). | Drucker, Protokoll, Transport, Kommandozeile |
-| **Kern** `pt-print-core` | Anwendungsfälle als Bibliotheks-API: Drucken, nur Rendern (PNG/Vorschau), Schneiden, Info, unterstützte Drucker. Modell `LabelRequest` (Jobs, globale Optionen, Ziel: USB / Bluetooth / `lp` / PNG). Alle fachlichen Regeln, insb. die Kombinationsprüfungen V1–V20 als typisierte `ValidationError`. Konfiguration: Inhalt der Konfigurationsdatei (als Text übergeben) parsen, prüfen und mit den Argumenten zusammenführen (FA-CFG-02…04), als reine Funktion, damit GUI und Web sie wiederverwenden. Ermittlung von `print_width` und Render-dpi (Status, Modell, `--lp-*`, `--force-tape-width`). Adapter Render-Bild → Protokoll-Rasterbild. Ausgabeadapter PNG, Drucker, `lp` (Prozessaufruf hinter Trait, damit testbar). Meldet Fortschritt und Warnungen (z. B. `image size`, `choosing font size`, `connecting to …`, Clipping-Warnungen) als typisierte Ereignisse über ein Trait `Reporter`. | Argument-Parsing, Texte für den Nutzer, `stdout`/`stderr`, `process::exit`, interaktive Ein-/Ausgabe |
+| **Kern** `pt-print-core` | Anwendungsfälle als Bibliotheks-API: Drucken, nur Rendern (PNG/Vorschau), Schneiden, Info, unterstützte Drucker. Modell `LabelRequest` (Jobs, globale Optionen, Ziel: USB / Bluetooth / `lp` / PNG). Alle fachlichen Regeln, insb. die Kombinationsprüfungen V1–V20 als typisierte `ValidationError`. Konfiguration: Inhalt der Konfigurationsdatei (als Text übergeben) parsen, prüfen und mit den Argumenten zusammenführen (FA-CFG-02…04), als reine Funktion, damit die GUI sie wiederverwendet. Ermittlung von `print_width` und Render-dpi (Status, Modell, `--lp-*`, `--force-tape-width`). Adapter Render-Bild → Protokoll-Rasterbild. Ausgabeadapter PNG, Drucker, `lp` (Prozessaufruf hinter Trait, damit testbar). Meldet Fortschritt und Warnungen (z. B. `image size`, `choosing font size`, `connecting to …`, Clipping-Warnungen) als typisierte Ereignisse über ein Trait `Reporter`. | Argument-Parsing, Texte für den Nutzer, `stdout`/`stderr`, `process::exit`, interaktive Ein-/Ausgabe |
 | **CLI** `pt-print` | Parsen mit `clap` inkl. Kompatibilität (FA-CLI-01: Abkürzungen, Reihenfolge der Druckbefehle, `strtol`-Verhalten, Syntaxfehler → Exit 64), Ort der Konfigurationsdatei ermitteln und Datei lesen (FA-CFG-01), Abbildung auf `LabelRequest`, Aufruf des Kerns, Formulieren aller Meldungen exakt wie spezifiziert (aus Fehlern und Ereignissen), Abbildung von Fehlertypen auf Exit-Codes (Kapitel 10), Vorschau (Bildbetrachter, Rückfrage), Hilfe, Man-Page, Logging-Initialisierung. | Render-, Layout-, Validierungs- oder Protokolllogik |
 
 **Regeln:**
@@ -977,7 +974,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-06 | 8 | Wie soll die Vorschau ohne grafische Umgebung (SSH) funktionieren: Fehler, ASCII-Vorschau im Terminal oder Datei-Pfad ausgeben? | offen |
 | Q-07 | 9 | Soll auch über USB auf «Druck abgeschlossen» gewartet werden (E12), z. B. für Skripte mit `--chain` und `-C`? | Für Referenzmodelle vorgeschlagen: ja (E22). Für andere Modelle offen |
 | Q-08 | 2 | Müssen Meldungstexte exakt wie in C bleiben (Skripte parsen sie evtl.) oder dürfen sie verbessert werden? | offen |
-| Q-09 | 14 | Welche Plattformen sind Ziel: nur Linux (x86_64, aarch64/Raspberry Pi)? macOS/Windows ausgeschlossen? | beantwortet: Linux zuerst; Windows und macOS in einer weiteren Phase (Kapitel 18); danach WebAssembly (Kapitel 19). Offen bleibt die Architektur-Liste (Q-29) |
+| Q-09 | 14 | Welche Plattformen sind Ziel: nur Linux (x86_64, aarch64/Raspberry Pi)? macOS/Windows ausgeschlossen? | beantwortet: Linux zuerst; Windows und macOS in einer weiteren Phase (Kapitel 18). Offen bleibt die Architektur-Liste (Q-29) |
 | Q-10 | 14 | Welche MSRV und welche Distributionen (Debian stable, Ubuntu LTS, Fedora) müssen bauen können? Paketierung (deb/rpm) gewünscht? | offen |
 | Q-11 | 3 | Fonts für Tests im Repo mitliefern: Lizenz von DejaVu ok? Default-Font weiterhin `DejaVuSans`? | offen |
 | Q-12 | 14 | Toleranz für Bildvergleiche: reicht ±1 px Geometrie, oder sollen Golden-PNGs aus der C-Version als Referenz dienen? | teilweise beantwortet: eigene Golden-Images pixelgenau (NFA-14); offen bleibt, ob zusätzlich Golden-PNGs der C-Version (±1 px) verwendet werden |
@@ -1013,9 +1010,6 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-42 | 14 | Crate-Schnitt nach NFA-12: Fünf Crates (Transport, Protokoll, Render, Kern, CLI) oder Transport und Protokoll als Module eines Crates mit erzwungener Modulgrenze? Gehört `lp` in den Kern (Ausgabeadapter, so spezifiziert) oder als eigener «Transport»? | offen |
 | Q-43 | 2, 5 | Konfigurationsdatei: Sollen mit Kapitel 5 auch Layout-Optionen (z. B. `max-font-size`, `cable-diameter-mm`) als Default erlaubt sein? Braucht es mehrere Profile (z. B. `[profile.buero]`, Auswahl mit `--profile`) für mehrere Drucker? | offen |
 | Q-44 | 2 | Positionsargumente: Sollen sie später auch Bilder erkennen (z. B. Endung `.png`), wie im Label Maker, oder bleiben sie reiner Text? | offen |
-| Q-45 | 14, 19 | Wie wird die Protokoll-Session für WebAssembly geschnitten: sans-I/O-Zustandsautomat (Bytes rein/raus, Transport treibt), `async`-Trait für alle Plattformen oder zwei Transport-Traits (blockierend/asynchron)? | offen |
-| Q-46 | 19 | Welche Browser-APIs für den Druck: WebUSB (USB) und Web Serial (Bluetooth SPP)? Welche Browser müssen unterstützt werden (Chromium-basiert, Firefox, Safari)? Reicht im Browser «nur Vorschau und PNG»? | offen |
-| Q-47 | 19 | Was ist das WebAssembly-Produkt: GUI aus Kapitel 17 im Browser (`eframe` Web), eine Bibliothek mit JS-Bindings (`wasm-bindgen`) oder ein CLI für WASI? | offen |
 
 ---
 
@@ -1100,28 +1094,6 @@ CLI und GUI sollen nach Linux auch unter Windows und macOS laufen. Funktionsumfa
 - GUI-Toolkit-Wahl (Q-24) berücksichtigt Windows und macOS (`egui`, `iced` und Slint unterstützen alle drei).
 - README und Architektur-Doku beschreiben Installation, Treiber und Besonderheiten je Plattform.
 - Hardware-Tests je Plattform mindestens manuell vor dem Release (Checkliste in `docs/`).
-
----
-
-## 19. WebAssembly (nach Windows und macOS)
-
-Zusätzliches Target nach Kapitel 18. Ziel: Labels im Browser gestalten, als PNG speichern und wo möglich direkt drucken, mit derselben Kernlogik wie CLI und GUI. Details werden vor der Umsetzung gechallenged (Q-45…Q-47).
-
-### FA-WASM-01 Umfang
-- Die Bibliotheks-Crates `pt-print-render`, `pt-print-protocol` und `pt-print-core` MÜSSEN für `wasm32-unknown-unknown` bauen.
-- Das Produkt im Browser (Vorschlag: GUI aus Kapitel 17 über `eframe` im Web-Modus) bietet: Label aus Jobs zusammenstellen, Live-Vorschau, PNG herunterladen.
-- Rendering-Ergebnisse sind bytegleich zu CLI und GUI (gleicher eingebetteter Font, NFA-PLT-01).
-- Nicht verfügbar im Browser: `lp` (`-L`), Konfigurationsdatei (FA-CFG; Einstellungen KÖNNEN im Browser-Speicher abgelegt werden), Systemfonts über fontconfig (Fonts nur eingebettet oder vom Nutzer hochgeladen, Q-34).
-
-### FA-WASM-02 Drucken im Browser
-- USB über WebUSB, Bluetooth (PT-P710BT, Serial Port Profile) über Web Serial, soweit der Browser die APIs anbietet (Q-46). Protokoll und Statusauswertung wie Kapitel 9.
-- Fehlt die API, wird Drucken deaktiviert und ein Hinweis angezeigt; Vorschau und PNG bleiben nutzbar.
-
-### NFA-WASM-01 Umsetzung und Tests
-- Plattformcode (Browser-APIs über `web-sys`/`wasm-bindgen`) liegt in der Transportschicht bzw. in der Web-Oberfläche, per `cfg(target_arch = "wasm32")` (NFA-05, NFA-12).
-- Die Protokoll-Session muss ohne blockierendes Warten auskommen (Browser-APIs sind asynchron); Schnitt nach Q-45.
-- CI baut das wasm-Target und führt die Tests der Bibliotheks-Crates zusätzlich mit `wasm-bindgen-test` (headless Browser) aus.
-- Abhängigkeiten werden zusätzlich auf wasm-Tauglichkeit geprüft (Ergänzung zu NFA-11).
 
 ---
 
