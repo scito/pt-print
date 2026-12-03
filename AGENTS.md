@@ -18,14 +18,13 @@ Priority: the **PT-P710BT** is the only test device. Features are implemented fo
 | `docs/architektur.md` | Architecture following arc42 (planned, NFA-06) |
 | `docs/adr/` | Architecture decision records in MADR format (planned) |
 | `docs/code-style.md` | Rules for code, tests, Git (planned, NFA-10) |
-| `docs/abhaengigkeiten.md` | Review of all dependencies (planned, NFA-11) |
-| `docs/erweiterungen.md` | Notes by the project owner on requested changes |
+| `docs/dependencies.md` | Review of all dependencies (planned, NFA-11) |
 
 Rules live in these documents and are not duplicated here. If anything conflicts, the specification wins.
 
 ## Language
 
-- Project documents under `docs/`: German (Switzerland, de-CH): "ss" instead of Eszett, quotation marks «…».
+- Project documents under `docs/`: German (Switzerland, de-CH): "ss" instead of Eszett, quotation marks "…".
 - `README.md`, `AGENTS.md`, `CLAUDE.md`, code, code comments, commit messages, help texts and program messages: English. There are no translations.
 
 ## Workspace layout (planned, NFA-12)
@@ -65,8 +64,8 @@ cargo deny check                             # licenses, advisories, sources
 - Errors as types with `thiserror` in libraries, `anyhow` only in the binary.
 - User-facing messages exactly as specified (text, stderr/stdout, exit code).
 - Test names or comments reference the FA ID; every FA ID needs at least one test.
-- Prefer a library over writing it yourself. New dependencies only after review per NFA-11, with an entry in `docs/abhaengigkeiten.md` and an ADR.
-- Protocol details (command bytes, parameters, limits, status fields) only from the Brother reference, with a section reference (e.g. `Ref. 4 «ESC i z»`), never from memory or from the predecessor projects (NFA-13). The PDF is kept locally under `docs/` and is not committed.
+- Prefer a library over writing it yourself. New dependencies only after review per NFA-11, with an entry in `docs/dependencies.md` and an ADR.
+- Protocol details (command bytes, parameters, limits, status fields) only from the Brother reference, with a section reference (e.g. `Ref. 4 "ESC i z"`), never from memory or from the predecessor projects (NFA-13). The PDF is kept locally under `docs/` and is not committed.
 
 ## Making changes
 
