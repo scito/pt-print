@@ -88,6 +88,7 @@ flowchart TD
 |---|---|---|---|---|
 | | `--debug` | – | aus | Debug-Ausgaben |
 | | `--font` | `<file>` oder `<name>` | `DejaVuSans` | Font als Datei oder fontconfig-Name/-Muster |
+| | `--code-font` | `<name>` | `DejaVuSansMono` | Font für Inline-Code mit `-m` (neu, FA-MD-07); ohne `-m` ohne Wirkung |
 | | `--font-size` (`--fontsize`) | `<size>` | 0 = automatisch | Feste Fontgrösse in pt |
 | | `--font-margin` (`--fontmargin`) | `<size>` | 0 | Rand oben/unten in px für die automatische Fontgrösse |
 | `-w` | `--write-png` (`--writepng`) | `<file>` | – | PNG schreiben statt drucken |
@@ -197,7 +198,7 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen und dem Zusammenführen 
 | V1 | `--force-tape-width` ohne `-w` | `Option --writepng missing` |
 | V2 | `--force-tape-width` mit `--info` | `Options --force_tape_width and --info can't be used together` |
 | V3 | `-C` zusammen mit einem Positionsargument oder irgendeiner Option ausser `--timeout`, `--debug`, `-U`, `-B`, `-N`, `--model`, `--config`, `--no-config` | `Option --cut can only be combined with --timeout, --debug, --config and the --usb/--bluetooth options` |
-| V4 | `-m` und `--font` enthält `/` oder endet (case-insensitiv) auf `.ttf`, `.otf`, `.pfb` | `Option --markdown requires a font name, not a font file` |
+| V4 | `-m` und `--font` oder `--code-font` enthält `/` oder endet (case-insensitiv) auf `.ttf`, `.otf`, `.pfb` | `Option --markdown requires a font name, not a font file` |
 | V5 | Ein Textblock hat mehr als 4 Textzeilen (mit `-m` zählen Trennlinien nicht mit) | `Only up to 4 lines are supported` |
 | V6 | Ein Textblock hat mehr als 7 Einträge (schon beim Parsen) | wie V5 |
 | V7 | Mehr als eine von `-U`, `-B`, `-L` | `Options --usb, --bluetooth-address and --lp are mutually exclusive` |
@@ -247,6 +248,7 @@ Default-Werte für globale Optionen können in einer Konfigurationsdatei abgeleg
 | Schlüssel | Typ | Entspricht |
 |---|---|---|
 | `font` | Zeichenkette | `--font` |
+| `code-font` | Zeichenkette | `--code-font` |
 | `font-size`, `font-margin` | Ganzzahl ≥ 0 | `--font-size`, `--font-margin` |
 | `align` | `left`, `center`, `right` | `-a` |
 | `copies` | Ganzzahl ≥ 1 | `--copies` |
@@ -331,10 +333,17 @@ Hinweise, die mit dokumentiert werden:
 
 ## 4. Markdown (`-m`)
 
-### FA-MD-01 Geltungsbereich
+### FA-MD-01 Geltungsbereich und Parser
 - Gilt für alle Textblöcke (`-t`/`-n`), unabhängig von der Position von `-m`.
 - Jede Zeile wird **für sich** geparst; Formatierungen reichen nie über Zeilen hinweg.
-- Alles, was nicht in FA-MD-02…05 genannt ist, ist normaler Text (z. B. `# x`, `1. x`, `> x`, `` `x` ``, `[a](b)`).
+- Grundlage ist **CommonMark 0.31** (nur Inline-Elemente) mit den Erweiterungen Durchstreichen (`~~`, GFM) und Unterstreichen (`++`). Die Umsetzung verwendet eine Bibliothek (NFA-04); Markdown ist bewusst **nicht** kompatibel zur C-Version (NFA-01).
+- Ablauf je Zeile:
+  1. Trennlinie prüfen (FA-MD-04); trifft sie zu, wird die Zeile nicht weiter geparst.
+  2. Führende und abschliessende Leerzeichen entfernen.
+  3. Block-Syntax am Zeilenanfang neutralisieren, damit sie als Text erscheint: vor `#`, `>`, `<`, `|`, vor `-`, `+`, `*` mit folgendem Leerzeichen und vor ` ``` ` bzw. `~~~` wird `\` eingefügt; bei einer Nummerierung (`1.`, `2)`) vor dem `.` bzw. der `)`.
+  4. Zeile als Inline-Markdown parsen und in Abschnitte (Text mit Stil-Bitflags, Bild, Code) umwandeln.
+- Beispiele, die Text bleiben: `# x`, `1. Lager`, `> x`, `- x`, `snake_case`, `**offen x`, `C++ und C++`.
+- Links (`[a](b)`, `<https://…>`) ergeben ihren Text (`a` bzw. die URL); Inline-HTML und Entities werden als Text dargestellt bzw. aufgelöst (`&amp;` → `&`).
 
 ### FA-MD-02 Inline-Formatierungen
 
@@ -344,16 +353,14 @@ Hinweise, die mit dokumentiert werden:
 | `*x*`, `_x_` | kursiv |
 | `++x++` | unterstrichen |
 | `~~x~~` | durchgestrichen |
+| `` `x` `` | Code (FA-MD-07) |
 
-- Stile sind Bitflags und frei kombinierbar/verschachtelbar (`***x***`, `**_x_**`, `~~**x**~~`).
-- Erkennung von links nach rechts; an jeder Position werden die Marker in der Reihenfolge `**`, `__`, `~~`, `++`, `*`, `_` geprüft, der erste gültige gewinnt.
-- **Öffnen** ist gültig, wenn: Zeichen danach existiert und kein Leerzeichen ist UND später (frühestens 1 Zeichen nach dem Marker) ein gültiger schliessender gleicher Marker existiert (escapte Zeichen werden beim Suchen übersprungen).
-- **Schliessen** (Stil ist aktiv) ist gültig, wenn das Zeichen davor kein Leerzeichen ist (Zeilenanfang gilt als Leerzeichen).
-- Für `_`/`__` zusätzlich: Öffnen nur, wenn das Zeichen davor nicht alphanumerisch ist; Schliessen nur, wenn das Zeichen danach nicht alphanumerisch ist (`snake_case` bleibt Text).
-- Ungültige Marker sind normaler Text (z. B. `**offen x`).
+- Stile sind Bitflags und frei kombinierbar/verschachtelbar (`***x***`, `**_x_**`, `~~**x**~~`, `++**x**++`).
+- Öffnen und Schliessen der Marker folgen den CommonMark-Regeln «Emphasis and strong emphasis» (für `~~` und `++` sinngemäss). Folge: `5*3*2` setzt `3` kursiv; als Text `5\*3\*2` schreiben.
+- Ungültige Marker sind normaler Text.
 
 ### FA-MD-03 Escapes
-`\` gefolgt von einem Zeichen aus `` \ * _ ~ + ! [ ] ( ) `` ergibt das Zeichen als Text. Andere Backslashes bleiben erhalten.
+`\` vor einem ASCII-Satzzeichen ergibt das Zeichen als Text (CommonMark). Vor anderen Zeichen bleibt der Backslash erhalten. In Code (FA-MD-07) gelten keine Escapes.
 
 ### FA-MD-04 Trennlinie
 - Eine Zeile, die (Leerzeichen ignoriert) aus mindestens 3 gleichen Zeichen `-`, `*` oder `_` besteht, ist eine Trennlinie.
@@ -362,12 +369,12 @@ Hinweise, die mit dokumentiert werden:
 - Zeichnung: zwischen Textzeile i und i+1 auf `y = (i+1) · (print_width / Zeilen)`, Zeilen `y−1` und `y`, über die ganze Bildlänge.
 
 ### FA-MD-05 Bilder
-- Syntax `![alt](pfad)`; der Pfad reicht bis zur ersten `)`; Leerzeichen/Klammern im Pfad werden nicht unterstützt. Alt-Text wird ignoriert.
+- Syntax `![alt](pfad)` nach CommonMark. Enthält der Pfad Leerzeichen, wird er in spitze Klammern gesetzt: `![alt](<mein logo.png>)`. Alt-Text und ein optionaler Titel (`![a](x.png "Titel")`) werden ignoriert.
 - Präfix `file://` wird entfernt. Enthält der Rest `://` → `only local image paths are supported: <pfad>`, Rendern scheitert.
 - Laden wie FA-IMG-03; Fehler → `could not load image '<pfad>'`.
 - Das Bild wird auf `max_height` skaliert (auch vergrössert, Seitenverhältnis bleibt) und in Schwarzweiss umgewandelt (FA-IMG-04).
 - Das Bild steht mit der Unterkante auf der Grundlinie der Zeile.
-- Unvollständige Syntax (`![a](x` ohne `)`) ist normaler Text.
+- Unvollständige oder ungültige Syntax (`![a](x` ohne `)`, `![a](mein logo.png)`) ist normaler Text.
 
 ### FA-MD-06 Rendering
 - Stilvarianten über fontconfig: `<font>`, `<font>:bold`, `<font>:italic`, `<font>:bold:italic`.
@@ -378,6 +385,13 @@ Hinweise, die mit dokumentiert werden:
 - Strichstärke `t = max(1, max_height / 15)`.
   - Unterstreichen: Rechteck von `Grundlinie + t` bis `Grundlinie + 2t − 1` über die Abschnittsbreite.
   - Durchstreichen: Rechteck ab `Grundlinie − xh/2 − t/2`, Höhe t; `xh` = Höhe des Begrenzungsrechtecks von `"x"`.
+
+### FA-MD-07 Code
+- Inline-Code `` `x` `` (auch ``` ``a`b`` ```) wird mit dem Code-Font `--code-font` gesetzt (Default `DejaVuSansMono`, FA-CLI-02); Stilvarianten wie FA-MD-06 (`<code-font>:bold` usw.), wenn der Code in einem fetten oder kursiven Abschnitt steht.
+- Der Inhalt ist wörtlich: keine Formatierungen und keine Escapes darin.
+- Unter- und Durchstreichen wirken auch auf Code-Abschnitte.
+- Automatische Fontgrösse (FA-TXT-04) und `max_height` (FA-MD-06): Code-Abschnitte werden mit dem Code-Font gemessen; die Fontgrösse ist für Text und Code gleich.
+- Code-Blöcke gibt es nicht (Zeilen werden einzeln geparst; ` ``` ` am Zeilenanfang ist Text, FA-MD-01).
 
 ---
 
@@ -674,12 +688,12 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 ## 14. Nichtfunktionale Anforderungen
 
 ### NFA-01 Kompatibilität
-- Gleiche Optionen, Aliase, Abkürzungen, Validierungen, Meldungstexte und Exit-Codes wie oben (Ausnahmen nur gemäss Kapitel 13). Bewusste Abweichungen von der C-Version: Programmname `pt-print` (statt `ptouch-print` in `--version` und Meldungen), Positionsargumente als Text (FA-CLI-01), Konfigurationsdatei (FA-CFG), keine Übersetzung (Kapitel 11).
+- Gleiche Optionen, Aliase, Abkürzungen, Validierungen, Meldungstexte und Exit-Codes wie oben (Ausnahmen nur gemäss Kapitel 13). Bewusste Abweichungen von der C-Version: Programmname `pt-print` (statt `ptouch-print` in `--version` und Meldungen), Positionsargumente als Text (FA-CLI-01), Konfigurationsdatei (FA-CFG), keine Übersetzung (Kapitel 11), Markdown nach CommonMark mit Inline-Code und `--code-font` (Kapitel 4; Grenzfälle wie `5*3*2`, Escapes und Bildpfade verhalten sich anders als in C).
 - Pixelgleichheit mit libgd ist **nicht** gefordert (anderer Rasterizer); gefordert ist gleiche Geometrie im Rahmen von ±1 px bei Layoutformeln und identische Bytefolgen im Druckerprotokoll für gleiche Bilder. Ausnahme: Für Modelle, die von der Brother-Referenz abgedeckt sind, ist die Referenz massgeblich (NFA-13); entschiedene Abweichungen von der C-Version stehen in Kapitel 13.
 
 ### NFA-02 Automatische Tests
 - Jede FA-ID MUSS durch mindestens einen automatischen Test abgedeckt sein; Testnamen oder Kommentare referenzieren die ID.
-- **Unit-Tests** (`#[cfg(test)]`): Markdown-Parser, Fontgrössen-Suche (mit Mess-Trait), Konfigurationsdatei (Parsen, Vorrang, Fehler), Schwarzweiss-Umwandlung, Rasterkodierung, Bandtabellen, Status-Parsing und -Fehlertexte, Statustexte; mit Kapitel 5 zusätzlich Word-Wrap, Flag-Geometrie, Längenumrechnung.
+- **Unit-Tests** (`#[cfg(test)]`): Markdown (Neutralisieren der Block-Syntax, Abbildung auf Abschnitte, Beispiele aus FA-MD-01…07), Fontgrössen-Suche (mit Mess-Trait), Konfigurationsdatei (Parsen, Vorrang, Fehler), Schwarzweiss-Umwandlung, Rasterkodierung, Bandtabellen, Status-Parsing und -Fehlertexte, Statustexte; mit Kapitel 5 zusätzlich Word-Wrap, Flag-Geometrie, Längenumrechnung.
 - **Property-Tests** (`proptest`): Parser stürzt bei beliebigem UTF-8 nicht ab; Escapes sind idempotent; Rasterkodierung setzt genau so viele Bits wie schwarze Pixel im Druckbereich; mit Kapitel 5: Word-Wrap verliert keine Wörter und hält `maxlen` ein, wo möglich; PackBits nach NFA-14.
 - **Protokolltests**: ausschliesslich gegen den `MockTransport` (NFA-14); Bytestrom als Snapshot je Geräteflag-Kombination bzw. Referenzprofil (FA-USB-02/03, FA-STS, FA-PRN-*, FA-CUT), zusätzlich die Testvektoren aus NFA-13.
 - **Golden-Images** für das Rendering (NFA-14): erzeugte Bilder für repräsentative Jobs, mit Kapitel 5 inkl. `-W`, `-r`, `-R`, `-F`; Font im Repo mitliefern (z. B. DejaVuSans unter `tests/fonts/`), damit Tests systemunabhängig sind.
@@ -710,7 +724,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
 | PNG lesen/schreiben, Resampling | `image` |
 | Font finden (fontconfig-Muster wie `Name:bold`) | `fontconfig` (yeslogic) oder `font-kit`; mit Blick auf Kapitel 18 plattformübergreifende Crates (`font-kit`, `fontdb`) bevorzugen |
 | Glyphen rendern/messen | `ab_glyph` oder `fontdue` (bzw. `cosmic-text`) |
-| Markdown | Prüfen, ob `pulldown-cmark` oder `comrak` die Teilmenge aus FA-MD exakt abbilden (Zeilenweise, `++` Unterstreichen, Blöcke als Text). Falls nicht: eigenes, gekapseltes Parser-Modul mit vollständiger Testabdeckung. |
+| Markdown (FA-MD) | `comrak` ohne Default-Features, Optionen `extension.strikethrough` und `extension.insert` (`++`). Eigener Code nur für Trennlinie, Neutralisieren der Block-Syntax und Abbildung auf Abschnitte (FA-MD-01). `pulldown-cmark` verworfen: kein `++`. |
 | Konfigurationsdatei lesen (FA-CFG) | `toml` + `serde` (mit `deny_unknown_fields`) |
 | Konfigurationsverzeichnis je Plattform | `etcetera` oder `directories` (XDG unter Linux, FA-PLT-05) |
 | Fehler | `thiserror`, `anyhow` |
@@ -736,7 +750,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
   6. Architekturentscheidungen (Verweise auf ADRs)
   7. Risiken und technische Schulden
 - Diagramme als Mermaid im Markdown (keine Binärdateien).
-- Wesentliche Entscheidungen als ADR unter `docs/adr/NNNN-titel.md` (Format MADR: Kontext, Optionen, Entscheidung, Konsequenzen). Mindestens: Schichtenschnitt und Crate-Aufteilung (NFA-12), Protokoll nach Brother-Referenz und Umgang mit nicht abgedeckten Modellen (NFA-13), Entscheidungen zu E1–E27, Markdown-Parser (eigener vs. Crate), Font-Rendering-Crate, Bluetooth-Crate, CLI-Kompatibilität mit argp, Format und Ort der Konfigurationsdatei.
+- Wesentliche Entscheidungen als ADR unter `docs/adr/NNNN-titel.md` (Format MADR: Kontext, Optionen, Entscheidung, Konsequenzen). Mindestens: Schichtenschnitt und Crate-Aufteilung (NFA-12), Protokoll nach Brother-Referenz und Umgang mit nicht abgedeckten Modellen (NFA-13), Entscheidungen zu E1–E27, Markdown-Parser (`comrak` vs. `pulldown-cmark` vs. Eigenbau), Font-Rendering-Crate, Bluetooth-Crate, CLI-Kompatibilität mit argp, Format und Ort der Konfigurationsdatei.
 - Änderungen an Architektur oder Konzepten werden im selben Commit/PR in der Doku nachgezogen.
 - Öffentliche API der Bibliothek ist mit `///` dokumentiert; `cargo doc` läuft ohne Warnungen (`#![warn(missing_docs)]`).
 
@@ -803,7 +817,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
 - Änderungen an den Regeln erfolgen per PR mit Begründung.
 
 ### NFA-11 Auswahl und Pflege von Abhängigkeiten
-- **Bibliothek vor Eigenbau**: Gibt es für eine Funktionalität eine gepflegte Bibliothek, die die Anforderungen erfüllt, MUSS sie verwendet werden. Eigene Implementierung nur, wenn keine Bibliothek die Anforderungen oder die Qualitätskriterien erfüllt; die Begründung steht in einem ADR (z. B. Markdown-Teilmenge, NFA-04).
+- **Bibliothek vor Eigenbau**: Gibt es für eine Funktionalität eine gepflegte Bibliothek, die die Anforderungen erfüllt, MUSS sie verwendet werden. Eigene Implementierung nur, wenn keine Bibliothek die Anforderungen oder die Qualitätskriterien erfüllt; die Begründung steht in einem ADR. Anforderungen dürfen angepasst werden, damit eine Bibliothek passt (Beispiel: Markdown nach CommonMark statt C-Regeln, FA-MD).
 - **Nur Open Source**: Erlaubt sind ausschliesslich Abhängigkeiten unter einer OSI-anerkannten Open-Source-Lizenz, die mit GPL-3.0 vereinbar ist (z. B. MIT, Apache-2.0, BSD-2/3-Clause, ISC, Zlib, MPL-2.0, LGPL, GPL-3.0, Unicode-3.0). Nicht erlaubt: proprietäre, «source-available» (z. B. BSL, SSPL, Commons Clause) oder lizenzlose Pakete. Gilt auch für transitive Abhängigkeiten und mitgelieferte Daten (z. B. Fonts).
 - **Qualitätskriterien** (alle müssen erfüllt sein; Ausnahmen nur mit ADR):
 
@@ -988,7 +1002,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-19 | 9 | Mehrere Drucker gleichzeitig angeschlossen: Auswahl per Option (z. B. `--usb-device <bus>:<dev>` oder Seriennummer)? | offen |
 | Q-20 | 2 | Konfigurationsdatei für Defaults (Font, Bluetooth-Adresse, Modell) gewünscht, z. B. `~/.config/ptouch-print/config.toml`? | beantwortet: ja, `~/.config/pt-print/config.toml` (FA-CFG) |
 | Q-21 | 14 | Sind die Schwellen in NFA-11 passend (6 Monate Commit, 12 Monate Release, 100 Stars / 100 000 Downloads)? | offen |
-| Q-22 | 14 | Erfüllen die in NFA-04 vorgeschlagenen Crates (insb. `fontconfig`, `bluer`, `opener`, `toml`) die Kriterien aus NFA-11? Prüfung in M1. | offen |
+| Q-22 | 14 | Erfüllen die in NFA-04 vorgeschlagenen Crates (insb. `fontconfig`, `bluer`, `opener`, `toml`, `comrak`) die Kriterien aus NFA-11? Prüfung in M1. | offen |
 | Q-23 | 14 | Sollen die Projekt-Dokumente unter `docs/` auf Deutsch bleiben, während README und Code-Kommentare Englisch sind? | beantwortet: ja, Dokumente unter `docs/` in de-CH; README, `AGENTS.md`, `CLAUDE.md` und Code-Kommentare englisch |
 | Q-24 | 17 | GUI-Toolkit: `egui`/`eframe` (Empfehlung), `iced` oder Slint? Ist Slints eigene UI-Sprache (`.slint`) mit «nur Rust» vereinbar? | offen |
 | Q-25 | 17 | Eigenes Programm `pt-print-gui` oder Unteroption `pt-print --gui`? | offen |
