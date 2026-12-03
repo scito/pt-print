@@ -1,4 +1,4 @@
-# Spezifikation ptouch-print
+# Spezifikation pt-print
 
 Stand: 2026-11-22.
 Status: **Entwurf, noch nicht gechallenged** (siehe NFA-09 und Kapitel 16). Die Umsetzung beginnt erst nach dem Challenge.
@@ -32,34 +32,34 @@ Anforderungen haben eine ID (`FA-…` funktional, `NFA-…` nicht funktional), d
 
 ## 1. Überblick
 
-`ptouch-print` druckt Labels auf Brother-P-Touch-Druckern direkt über USB oder Bluetooth (ohne CUPS) oder alternativ über `lp` auf einen CUPS-Drucker. Es setzt Texte, Bilder und Markierungen in der Reihenfolge der Kommandozeile zu einem Schwarzweiß-Bild zusammen und sendet es als Rasterdaten an den Drucker oder speichert es als PNG.
+`pt-print` druckt Labels auf Brother-P-Touch-Druckern direkt über USB oder Bluetooth (ohne CUPS) oder alternativ über `lp` auf einen CUPS-Drucker. Es setzt Texte, Bilder und Markierungen in der Reihenfolge der Kommandozeile zu einem Schwarzweiß-Bild zusammen und sendet es als Rasterdaten an den Drucker oder speichert es als PNG.
 
 Ablauf:
 
 ```mermaid
 flowchart TD
-    A[Argumente parsen und validieren] --> B{Ziel?}
-    B -- --force-tape-width --> D[print_width = forced]
-    B -- -L --> D2[print_width = --lp-width-px]
-    B -- USB / -U / -B --> C[Verbinden, init, Status lesen<br/>print_width = min(Band-px, Druckkopf-px)]
-    C --> E{--cut?}
-    E -- ja --> F[Leerer Druck + Schnitt, Ende]
-    E -- nein --> G{--info?}
-    G -- ja --> H[Infos ausgeben, Exit 0]
-    G -- nein --> I
+    A["Argumente parsen und validieren"] --> B{"Ziel?"}
+    B -->|"--force-tape-width"| D["print_width = forced"]
+    B -->|"-L"| D2["print_width = --lp-width-px"]
+    B -->|"USB / -U / -B"| C["Verbinden, init, Status lesen<br/>print_width = min(Band-px, Druckkopf-px)"]
+    C --> E{"--cut?"}
+    E -->|"ja"| F["Leerer Druck + Schnitt, Ende"]
+    E -->|"nein"| G{"--info?"}
+    G -->|"ja"| H["Infos ausgeben, Exit 0"]
+    G -->|"nein"| I
     D --> I
     D2 --> I
-    I[Jobs der Reihe nach rendern und anhängen<br/>Textblöcke je nach Layout-Modus] --> J{--middlemark?}
-    J -- ja --> K[Mittenmarkierung zeichnen]
-    J -- nein --> P
-    K --> P{--preview?}
-    P -- ja --> Q{Bestätigt?}
-    Q -- nein --> X[Exit 1]
-    Q -- ja --> L
-    P -- nein --> L{Ausgabe}
-    L -- -w --> M[PNG schreiben]
-    L -- -L --> O[an lp übergeben]
-    L -- Drucker --> N[copies x drucken, finalisieren,<br/>Druckende abwarten]
+    I["Jobs der Reihe nach rendern und anhängen<br/>Textblöcke je nach Layout-Modus"] --> J{"--middlemark?"}
+    J -->|"ja"| K["Mittenmarkierung zeichnen"]
+    J -->|"nein"| P
+    K --> P{"--preview?"}
+    P -->|"ja"| Q{"Bestätigt?"}
+    Q -->|"nein"| X["Exit 1"]
+    Q -->|"ja"| L
+    P -->|"nein"| L{"Ausgabe"}
+    L -->|"-w"| M["PNG schreiben"]
+    L -->|"-L"| O["an lp übergeben"]
+    L -->|"Drucker"| N["copies x drucken, finalisieren,<br/>Druckende abwarten"]
 ```
 
 ---
@@ -118,7 +118,7 @@ Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, füh
 
 | Kurz | Lang | Bedeutung |
 |---|---|---|
-| `-h`, `-?` | `--help` | Hilfe ausgeben, Exit 0. `-h` erscheint nicht als eigene Zeile in der Hilfe. |
+| `-h` | `--help` | Hilfe ausgeben, Exit 0. |
 | | `--usage` | Kurzübersicht, Exit 0 |
 | `-V` | `--version` | `ptouch-print <VERSION>` (aus `git describe`), Exit 0 |
 | | `--info` | Drucker- und Bandinfos ausgeben, Exit 0 (FA-INF) |
@@ -126,7 +126,7 @@ Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, füh
 
 Hilfe, Usage, Version und `--list-supported` werden sofort beim Parsen ausgeführt und haben damit Vorrang vor allen Validierungen.
 
-Hilfetext-Kopf: `ptouch-print is a command line tool to print labels on Brother P-Touch printers on Linux.`; Bug-Adresse `Dominic Radermacher <dominic@familie-radermacher.ch>`.
+Hilfetext-Kopf: `pt-print is a command line tool to print labels on Brother P-Touch printers on Linux.`.
 
 ### FA-CLI-07 Transport (neu)
 `-U`, `-B` und `-L` schließen sich gegenseitig aus. Ohne Angabe gilt USB (wie bisher).
@@ -605,7 +605,7 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 - CI (z. B. GitHub Actions) führt bei jedem Push aus: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, Coverage mit `cargo llvm-cov` (Ziel ≥ 80 % Zeilen ohne USB-Backend).
 
 ### NFA-03 Best Practices
-- Aktuelle stabile Rust-Edition (2021 oder neuer), festgelegte MSRV in `Cargo.toml` (`rust-version`).
+- Stabile Rust-Edition, welche im aktuellen Fedora enthalten ist, festgelegte MSRV in `Cargo.toml` (`rust-version`).
 - Kein `unsafe` im eigenen Code (`#![forbid(unsafe_code)]`).
 - Keine `unwrap()`/`expect()` außerhalb von Tests; Fehler als Typen mit `thiserror` in der Bibliothek, `anyhow` nur im Binary.
 - Logging über `log` + `env_logger` (bzw. `tracing`); `--debug` setzt Level `debug`. Nutzerausgaben bleiben `println!`/`eprintln!` mit den spezifizierten Texten.
