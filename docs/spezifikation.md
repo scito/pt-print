@@ -1,28 +1,33 @@
 # Spezifikation pt-print
 
-Stand: 2026-11-22.
+Stand: 2026-12-03.
 Status: **Entwurf, noch nicht gechallenged** (siehe NFA-09 und Kapitel 16). Die Umsetzung beginnt erst nach dem Challenge.
+Sprache: Dieses Dokument und alle Projekt-Dokumente unter `docs/` sind in Deutsch (Schweiz, de-CH) geschrieben: «ss» statt «ss», Anführungszeichen «…».
 
 Quellen:
 - `ptouch-print` (C, Branch `halfmark_1`): Kommandozeile, Rendering, Druckerprotokoll.
 - `pt-p710bt-label-maker` (Python, `pt-label-maker`, `pt-barcode-label`): Bluetooth, `lp`, Layout-Modi (Flag, Rotate, Wrap), Vorschau, Barcodes.
-- **Brother „Software Developer's Manual – Raster Command Reference PT-E550W/P750W/P710BT“, Version 1.02** (im Folgenden „Brother-Referenz“): normative Quelle für das Druckerprotokoll der abgedeckten Modelle (NFA-13, Anhang F).
+- **Brother «Software Developer's Manual – Raster Command Reference PT-E550W/P750W/P710BT», Version 1.02** (im Folgenden «Brother-Referenz»): normative Quelle für das Druckerprotokoll der abgedeckten Modelle (NFA-13, Anhang F).
 
-Zweck: Grundlage für eine Neuimplementierung in Rust. Die Kommandozeile von `ptouch-print` bleibt erhalten und wird um die Funktionen des Label Makers ergänzt.
+Zweck: Grundlage für eine Neuimplementierung in Rust. Das Programm heisst **`pt-print`**. Die Kommandozeile von `ptouch-print` bleibt erhalten und wird um die Funktionen des Label Makers, Positionsargumente für Text (FA-CLI-01) und eine Konfigurationsdatei (FA-CFG) ergänzt.
 
 Versionen:
-- **Version 1** (initiale Version): alle Anforderungen außer Kapitel 15, 17 und 18. Plattform: Linux.
-- **Später**: Barcodes und QR-Codes (Kapitel 15), grafische Oberfläche (Kapitel 17).
+- **Version 1** (initiale Version): alle Anforderungen ausser Kapitel 5, 15, 17, 18 und 19. Plattform: Linux.
+- **Später**: Layout-Modi für Textblöcke (Kapitel 5), Barcodes und QR-Codes (Kapitel 15), grafische Oberfläche (Kapitel 17).
 - **Weitere Phase**: CLI und GUI auch unter Windows und macOS (Kapitel 18).
+- **Danach**: WebAssembly als zusätzliches Target (Kapitel 19).
 
-Zugehörige Dokumente (NFA-06…13): `README.md`, `docs/architektur.md`, `docs/adr/`, `docs/best-practices.md`, `docs/abhaengigkeiten.md`, `.github/copilot-instructions.md`.
+Priorität Drucker: Der **PT-P710BT** hat Vorrang. Er ist das einzige verfügbare Testgerät; jede Funktion wird zuerst für ihn umgesetzt und an ihm verifiziert (USB und Bluetooth). Andere Modelle werden nach Gerätetabelle (Anhang A) unterstützt, aber nicht am Gerät getestet.
+
+Zugehörige Dokumente (NFA-06…13): `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/architektur.md`, `docs/adr/`, `docs/code-style.md`, `docs/abhaengigkeiten.md`.
 
 Begriffe:
 - **MUSS / SOLL / KANN** nach RFC 2119.
 - **Bandbreite / `print_width`**: druckbare Höhe quer zum Band in Pixeln.
-- **Länge / x-Richtung**: Richtung des Bandvorschubs. Ein Bild ist `Länge × print_width` Pixel groß; jede Bildspalte ist eine Rasterzeile des Druckers.
+- **Länge / x-Richtung**: Richtung des Bandvorschubs. Ein Bild ist `Länge × print_width` Pixel gross; jede Bildspalte ist eine Rasterzeile des Druckers.
 - **Job**: ein Druckbefehl aus der Kommandozeile (Text, Bild, Cutmark, Padding).
-- **Textblock**: ein Text-Job mit seinen Zeilen (`-t` plus folgende `-n`).
+- **Textblock**: ein Text-Job mit seinen Zeilen (`-t` oder Positionsargument, plus folgende `-n`).
+- **Konfigurationsdatei**: Datei mit Default-Werten für globale Optionen (FA-CFG).
 - **Transport**: Weg zum Drucker: USB, Bluetooth (RFCOMM) oder `lp` (CUPS).
 - **Render-dpi**: Auflösung für das Rendern und für Umrechnungen mm/Zoll → px. 180 bzw. Drucker-dpi (siehe E1), mit `-L` der Wert von `--lp-dpi`.
 
@@ -32,13 +37,13 @@ Anforderungen haben eine ID (`FA-…` funktional, `NFA-…` nicht funktional), d
 
 ## 1. Überblick
 
-`pt-print` druckt Labels auf Brother-P-Touch-Druckern direkt über USB oder Bluetooth (ohne CUPS) oder alternativ über `lp` auf einen CUPS-Drucker. Es setzt Texte, Bilder und Markierungen in der Reihenfolge der Kommandozeile zu einem Schwarzweiß-Bild zusammen und sendet es als Rasterdaten an den Drucker oder speichert es als PNG.
+`pt-print` druckt Labels auf Brother-P-Touch-Druckern direkt über USB oder Bluetooth (ohne CUPS) oder alternativ über `lp` auf einen CUPS-Drucker. Es setzt Texte, Bilder und Markierungen in der Reihenfolge der Kommandozeile zu einem Schwarzweiss-Bild zusammen und sendet es als Rasterdaten an den Drucker oder speichert es als PNG.
 
 Ablauf:
 
 ```mermaid
 flowchart TD
-    A["Argumente parsen und validieren"] --> B{"Ziel?"}
+    A["Argumente parsen"] --> A1["Konfigurationsdatei lesen und mit den Argumenten zusammenführen"] --> A2["validieren"] --> B{"Ziel?"}
     B -->|"--force-tape-width"| D["print_width = forced"]
     B -->|"-L"| D2["print_width = --lp-width-px"]
     B -->|"USB / -U / -B"| C["Verbinden, init, Status lesen<br/>print_width = min(Band-px, Druckkopf-px)"]
@@ -49,7 +54,7 @@ flowchart TD
     G -->|"nein"| I
     D --> I
     D2 --> I
-    I["Jobs der Reihe nach rendern und anhängen<br/>Textblöcke je nach Layout-Modus"] --> J{"--middlemark?"}
+    I["Jobs der Reihe nach rendern und anhängen<br/>Textblöcke je nach Layout-Modus (später, Kapitel 5)"] --> J{"--middlemark?"}
     J -->|"ja"| K["Mittenmarkierung zeichnen"]
     J -->|"nein"| P
     K --> P{"--preview?"}
@@ -70,10 +75,13 @@ flowchart TD
 - Optionen MÜSSEN in Kurz- (`-t X`, `-tX`) und Langform (`--text X`, `--text=X`) akzeptiert werden.
 - Kurzoptionen ohne Argument MÜSSEN kombinierbar sein (`-cM`).
 - Eindeutige Abkürzungen von Langoptionen MÜSSEN akzeptiert werden (argp-Verhalten, z. B. `--middle` für `--middlemark`).
-- Positionsargumente sind nicht erlaubt → Fehler `No arguments supported`, Exit 1.
+- **Positionsargumente** sind Text: Jedes Positionsargument erzeugt einen neuen Textblock, genau wie `-t <argument>` an derselben Stelle (FA-TXT-01). Sie zählen zu den Druckbefehlen; ihre Position relativ zu den anderen Druckbefehlen bestimmt die Reihenfolge auf dem Label. Beispiel: `pt-print Hallo -c Welt` entspricht `pt-print -t Hallo -c -t Welt`.
+  - Ein folgendes `-n` hängt an den Textblock eines Positionsarguments an (FA-TXT-02).
+  - Texte, die mit `-` beginnen, stehen nach `--` (`pt-print -- -5V`); alles nach `--` ist Positionsargument.
+  - Abweichung von der C-Version, die Positionsargumente mit `No arguments supported` (Exit 1) ablehnt (siehe NFA-01).
 - Unbekannte Optionen → Fehlermeldung + Hinweis auf `--help`/`--usage`, Exit 64.
-- Die **Reihenfolge** der Druckbefehle (Gruppe „print commands“, siehe FA-CLI-03) MUSS erhalten bleiben; sie bestimmt die Reihenfolge auf dem Label.
-- Globale Optionen (alle außer Druckbefehlen) gelten für den ganzen Ausdruck, egal wo sie stehen. Bei Mehrfachangabe gewinnt die **letzte**.
+- Die **Reihenfolge** der Druckbefehle (Gruppe «print commands», siehe FA-CLI-03) MUSS erhalten bleiben; sie bestimmt die Reihenfolge auf dem Label.
+- Globale Optionen (alle ausser Druckbefehlen) gelten für den ganzen Ausdruck, egal wo sie stehen. Bei Mehrfachangabe gewinnt die **letzte**.
 
 ### FA-CLI-02 Allgemeine Optionen
 
@@ -81,8 +89,8 @@ flowchart TD
 |---|---|---|---|---|
 | | `--debug` | – | aus | Debug-Ausgaben |
 | | `--font` | `<file>` oder `<name>` | `DejaVuSans` | Font als Datei oder fontconfig-Name/-Muster |
-| | `--font-size` (`--fontsize`) | `<size>` | 0 = automatisch | Feste Fontgröße in pt |
-| | `--font-margin` (`--fontmargin`) | `<size>` | 0 | Rand oben/unten in px für die automatische Fontgröße |
+| | `--font-size` (`--fontsize`) | `<size>` | 0 = automatisch | Feste Fontgrösse in pt |
+| | `--font-margin` (`--fontmargin`) | `<size>` | 0 | Rand oben/unten in px für die automatische Fontgrösse |
 | `-w` | `--write-png` (`--writepng`) | `<file>` | – | PNG schreiben statt drucken |
 | | `--force-tape-width` | `<px>` | 0 | Bandbreite in px vorgeben (ohne Drucker) |
 | | `--copies` | `<number>` | 1 | Anzahl identischer Ausdrucke |
@@ -95,13 +103,14 @@ Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, füh
 | Kurz | Lang | Argument | Bedeutung | Spezifikation |
 |---|---|---|---|---|
 | `-t` | `--text` | `<text>` | Neuer Textblock | FA-TXT |
+| | (Positionsargument) | `<text>` | Neuer Textblock, wie `-t` | FA-CLI-01, FA-TXT |
 | `-n` | `--newline` | `<text>` | Zeile(n) an vorherigen Textblock anhängen | FA-TXT-02 |
 | `-i` | `--image` | `<file>` | PNG-Bild, nicht skaliert | FA-IMG-01 |
 | `-I` | `--image-scaled` | `<file>` | PNG-Bild, verkleinert falls höher als Band | FA-IMG-02 |
 | `-c` | `--cutmark` | – | Gestrichelte Schnittmarke | FA-MRK-01 |
 | `-p` | `--pad` | `<n>` | n px Leerraum | FA-MRK-02 |
 
-### FA-CLI-04 Globale Druckschalter (nicht reihenfolgeabhängig, obwohl in Gruppe „print commands“)
+### FA-CLI-04 Globale Druckschalter (nicht reihenfolgeabhängig, obwohl in Gruppe «print commands»)
 
 | Kurz | Lang | Argument | Bedeutung | Spezifikation |
 |---|---|---|---|---|
@@ -120,38 +129,39 @@ Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, füh
 |---|---|---|
 | `-h` | `--help` | Hilfe ausgeben, Exit 0. |
 | | `--usage` | Kurzübersicht, Exit 0 |
-| `-V` | `--version` | `ptouch-print <VERSION>` (aus `git describe`), Exit 0 |
+| `-V` | `--version` | `pt-print <VERSION>` (aus `git describe`), Exit 0 |
 | | `--info` | Drucker- und Bandinfos ausgeben, Exit 0 (FA-INF) |
 | | `--list-supported` | Unterstützte Drucker auflisten, sofort Exit 0 (FA-INF-02) |
 
 Hilfe, Usage, Version und `--list-supported` werden sofort beim Parsen ausgeführt und haben damit Vorrang vor allen Validierungen.
 
 Hilfetext-Kopf: `pt-print is a command line tool to print labels on Brother P-Touch printers on Linux.`.
+Hilfe-Epilog: nennt den Pfad der Konfigurationsdatei (FA-CFG-01) und die Schreibweisen für Zeilenumbrüche (FA-TXT-01a).
 
 ### FA-CLI-07 Transport (neu)
-`-U`, `-B` und `-L` schließen sich gegenseitig aus. Ohne Angabe gilt USB (wie bisher).
+`-U`, `-B` und `-L` schliessen sich gegenseitig aus. Ohne Angabe gilt USB (wie bisher).
 
 | Kurz | Lang | Argument | Default | Bedeutung | Spezifikation |
 |---|---|---|---|---|---|
 | `-U` | `--usb` | – | (implizit) | USB-Drucker automatisch suchen | FA-USB-01 |
 | `-B` | `--bluetooth-address` | `<MAC>` | – | Bluetooth (RFCOMM) zu gekoppeltem Drucker | FA-BT |
-| | `--bt-channel` | `<n>` | 1 | RFCOMM-Kanal | FA-BT-01 |
+| `-N` | `--bt-channel` | `<n>` | 1 | RFCOMM-Kanal | FA-BT-01 |
 | | `--model` | `<name>` | `PT-P710BT` | Geräteprofil bei Bluetooth | FA-BT-02 |
 | `-L` | `--lp` | – | – | Ausgabe über `lp` an einen CUPS-Drucker | FA-LP |
 | | `--lp-dpi` | `<dpi>` | 203 | Render-dpi für `lp` | FA-LP-01 |
 | | `--lp-width-px` | `<px>` | 203 | Bandbreite für `lp` | FA-LP-01 |
 | | `--lp-options` | `<optionen>` | leer | Zusätzliche `lp`-Argumente (shell-artig zerlegt) | FA-LP-02 |
 
-Hinweis: Der Label Maker nutzt `-C` für den Bluetooth-Kanal. Hier ist `-C` bereits `--cut`; der Kanal hat deshalb nur die Langform (Anhang E).
+Hinweis: Der Label Maker nutzt `-C` für den Bluetooth-Kanal. Hier ist `-C` bereits `--cut`; der Kanal hat deshalb die Kurzoption `-N` (Anhang E).
 
-### FA-CLI-08 Layout-Optionen für Textblöcke (neu, global)
+### FA-CLI-08 Layout-Optionen für Textblöcke (neu, global; spätere Version, Kapitel 5)
 
 | Kurz | Lang | Argument | Default | Bedeutung | Spezifikation |
 |---|---|---|---|---|---|
 | | `--maxlen-px` | `<px>` | – | Maximale/feste Label-Länge in px | FA-LAY-01 |
 | | `--maxlen-mm` | `<mm>` | – | dito in mm (Dezimalzahl) | FA-LAY-01 |
 | | `--maxlen-inches` | `<zoll>` | – | dito in Zoll (Dezimalzahl) | FA-LAY-01 |
-| | `--max-font-size` | `<pt>` | kein Limit (Suche bis 144) | Obergrenze der automatischen Fontgröße | FA-LAY-03 |
+| | `--max-font-size` | `<pt>` | kein Limit (Suche bis 144) | Obergrenze der automatischen Fontgrösse | FA-LAY-03 |
 | | `--fixed-len-px` | `<px>` | – | Textblock in Bild fester Länge zentrieren | FA-LAY-04 |
 | `-W` | `--wrap` | – | aus | Automatischer Zeilenumbruch | FA-LAY-05 |
 | `-r` | `--rotate` | – | aus | Text um 90° gedreht, einmal | FA-LAY-06 |
@@ -167,23 +177,33 @@ Hinweis: Der Label Maker nutzt `-C` für den Bluetooth-Kanal. Hier ist `-C` bere
 |---|---|---|---|
 | `-P` | `--preview` | Bild anzeigen und vor der Ausgabe nachfragen | FA-PRV-01 |
 
+### FA-CLI-11 Konfiguration (neu)
+
+| Kurz | Lang | Argument | Bedeutung | Spezifikation |
+|---|---|---|---|---|
+| | `--config` | `<file>` | Diese Konfigurationsdatei statt der Default-Datei lesen | FA-CFG-01 |
+| | `--no-config` | – | Keine Konfigurationsdatei lesen | FA-CFG-01 |
+| | `--no-markdown`, `--no-middlemark`, `--no-chain`, `--no-precut`, `--no-preview`, `--no-debug` | – | Schalter ausschalten, der in der Konfigurationsdatei eingeschaltet ist | FA-CFG-03 |
+
+`--config` und `--no-config` zusammen → `Options --config and --no-config can't be used together`, Exit 1.
+
 ### FA-CLI-10 Zahlenwerte neuer Optionen
 Alle in FA-CLI-07…09 neu eingeführten Zahlenoptionen werden **streng** geparst (Ganzzahl bzw. Dezimalzahl mit `.`) und müssen > 0 sein. Sonst: `invalid value for --<option>: '<wert>'`, Exit 1. (Die alten Optionen aus FA-CLI-02 behalten das `strtol`-Verhalten.)
 
 ### FA-CLI-06 Validierung nach dem Parsen
-Alle Prüfungen laufen nach dem Einlesen aller Optionen (Reihenfolge unabhängig). Verstöße → Meldung `ptouch-print: <Text>: <strerror>` auf stderr, Exit 1.
+Alle Prüfungen laufen nach dem Einlesen aller Optionen und dem Zusammenführen mit der Konfigurationsdatei (Reihenfolge unabhängig). Verstösse → Meldung `pt-print: <Text>: <strerror>` auf stderr, Exit 1. Wie Werte aus der Konfigurationsdatei geprüft werden, regelt FA-CFG-04.
 
 | ID | Bedingung | Meldung |
 |---|---|---|
 | V1 | `--force-tape-width` ohne `-w` | `Option --writepng missing` |
 | V2 | `--force-tape-width` mit `--info` | `Options --force_tape_width and --info can't be used together` |
-| V3 | `-C` zusammen mit irgendeiner Option außer `--timeout`, `--debug`, `-U`, `-B`, `--bt-channel`, `--model` | `Option --cut can only be combined with --timeout, --debug and the --usb/--bluetooth options` |
+| V3 | `-C` zusammen mit einem Positionsargument oder irgendeiner Option ausser `--timeout`, `--debug`, `-U`, `-B`, `-N`, `--model`, `--config`, `--no-config` | `Option --cut can only be combined with --timeout, --debug, --config and the --usb/--bluetooth options` |
 | V4 | `-m` und `--font` enthält `/` oder endet (case-insensitiv) auf `.ttf`, `.otf`, `.pfb` | `Option --markdown requires a font name, not a font file` |
 | V5 | Ein Textblock hat mehr als 4 Textzeilen (mit `-m` zählen Trennlinien nicht mit) | `Only up to 4 lines are supported` |
 | V6 | Ein Textblock hat mehr als 7 Einträge (schon beim Parsen) | wie V5 |
 | V7 | Mehr als eine von `-U`, `-B`, `-L` | `Options --usb, --bluetooth-address and --lp are mutually exclusive` |
-| V8 | `--bt-channel` oder `--model` ohne `-B` | `Option --<option> requires --bluetooth-address` |
-| V9 | `--lp-dpi`, `--lp-width-px` oder `--lp-options` ohne `-L` | `Option --<option> requires --lp` |
+| V8 | `-N`/`--bt-channel` oder `--model` ohne Bluetooth-Transport (`-B` oder `transport = "bluetooth"` aus der Konfigurationsdatei) | `Option --<option> requires --bluetooth-address` |
+| V9 | `--lp-dpi`, `--lp-width-px` oder `--lp-options` ohne `lp`-Transport (`-L` oder `transport = "lp"`) | `Option --<option> requires --lp` |
 | V10 | `-L` mit `--cut`, `--info`, `--chain`, `--precut` oder `--timeout` | `Option --<option> can't be used with --lp` |
 | V11 | `--force-tape-width` mit `-U`, `-B` oder `-L` | `Option --force-tape-width can't be used with --usb, --bluetooth-address or --lp` |
 | V12 | Ungültige MAC-Adresse bei `-B` (nicht `XX:XX:XX:XX:XX:XX`, hex) | `invalid bluetooth address '<wert>'` |
@@ -194,23 +214,84 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen (Reihenfolge unabhängig
 | V17 | `-F` mit `-R` oder `--fixed-len-px` | `Option --flag can't be used with --rotate-repeat or --fixed-len-px` |
 | V18 | `-W` mit `-r` oder `-R` | `Text wrap is not implemented for rotated text` |
 | V19 | `--cable-diameter-*` oder `--no-fold-marks` ohne `-F` | `Option --<option> can only be used with --flag` |
-| V20 | `-m` mit `-W`, `-r`, `-R` oder `-F` (Einschränkung in Version 1) | `Option --markdown can't be combined with --wrap, --rotate, --rotate-repeat or --flag` |
+| V20 | `-m` mit `-W`, `-r`, `-R` oder `-F` (Einschränkung bei Einführung von Kapitel 5) | `Option --markdown can't be combined with --wrap, --rotate, --rotate-repeat or --flag` |
+
+V14–V20 betreffen die Layout-Optionen (FA-CLI-08, Kapitel 5) und kommen mit diesen, nicht in Version 1.
+
+### FA-CFG Konfigurationsdatei (neu)
+Default-Werte für globale Optionen können in einer Konfigurationsdatei abgelegt werden. Werte auf der Kommandozeile überschreiben sie.
+
+#### FA-CFG-01 Ort
+- Default-Datei: `$XDG_CONFIG_HOME/pt-print/config.toml`, ohne `XDG_CONFIG_HOME` `~/.config/pt-print/config.toml` (Linux; andere Plattformen FA-PLT-05).
+- Fehlt die Default-Datei, gelten die eingebauten Defaults, ohne Meldung.
+- `--config <file>` liest stattdessen diese Datei; fehlt sie oder ist sie nicht lesbar → `could not read config file '<file>': <Grund>`, Exit 1.
+- `--no-config` liest keine Datei.
+- Mit `--debug`: `using config file '<file>'` bzw. `no config file found`.
+- `--help`, `--usage`, `--version` und `--list-supported` lesen keine Konfigurationsdatei (FA-CLI-05).
+
+#### FA-CFG-02 Format und Schlüssel
+- TOML (UTF-8). Schlüssel sind die Langnamen der Optionen ohne `--`; Werte haben den passenden TOML-Typ (Zeichenkette, Ganzzahl, Boolean). Beispiel:
+
+  ```toml
+  font = "DejaVuSans:bold"
+  font-size = 0
+  align = "center"
+  markdown = true
+  transport = "bluetooth"
+  bluetooth-address = "EC:79:49:12:34:56"
+  bt-channel = 1
+  model = "PT-P710BT"
+  ```
+
+- Erlaubte Schlüssel (nur globale Optionen):
+
+| Schlüssel | Typ | Entspricht |
+|---|---|---|
+| `font` | Zeichenkette | `--font` |
+| `font-size`, `font-margin` | Ganzzahl ≥ 0 | `--font-size`, `--font-margin` |
+| `align` | `left`, `center`, `right` | `-a` |
+| `copies` | Ganzzahl ≥ 1 | `--copies` |
+| `timeout` | Ganzzahl ≥ 0 | `--timeout` |
+| `markdown`, `middlemark`, `chain`, `precut`, `preview`, `debug` | Boolean | `-m`, `-M`, `--chain`, `--precut`, `-P`, `--debug` |
+| `transport` | `usb`, `bluetooth`, `lp` | `-U`, `-B`, `-L` (Default-Transport) |
+| `bluetooth-address` | Zeichenkette (MAC) | Adresse für `-B` |
+| `bt-channel` | Ganzzahl ≥ 1 | `-N` |
+| `model` | Zeichenkette | `--model` |
+| `lp-dpi`, `lp-width-px` | Ganzzahl ≥ 1 | `--lp-dpi`, `--lp-width-px` |
+| `lp-options` | Zeichenkette | `--lp-options` |
+
+- Nicht erlaubt sind Druckbefehle (`-t`, `-n`, `-i`, `-I`, `-c`, `-p`, Positionsargumente), einmalige Befehle (`-C`, `--info`, `--help` …), `-w` und `--force-tape-width`.
+- Die Layout-Optionen aus Kapitel 5 (z. B. `max-font-size`) werden mit Kapitel 5 ergänzt (Q-43).
+
+#### FA-CFG-03 Vorrang
+- Reihenfolge: eingebaute Defaults < Konfigurationsdatei < Kommandozeile. Innerhalb der Kommandozeile gewinnt wie bisher die letzte Angabe (FA-CLI-01).
+- Schalter, die in der Datei eingeschaltet sind, schaltet `--no-<schalter>` aus (FA-CLI-11). `-m` und `--no-markdown` auf der Kommandozeile: die letzte Angabe gewinnt.
+- Transport: `-U`, `-B` oder `-L` auf der Kommandozeile ersetzen `transport` aus der Datei. `transport = "bluetooth"` verlangt `bluetooth-address`. `-B <MAC>` auf der Kommandozeile ersetzt `bluetooth-address`.
+
+#### FA-CFG-04 Prüfung
+- Syntaxfehler → `config file '<file>': <Meldung des TOML-Parsers>`, Exit 1.
+- Unbekannter Schlüssel → `config file '<file>': unknown key '<key>'`, Exit 1.
+- Falscher Typ oder ungültiger Wert (inkl. ungültige MAC-Adresse und unbekanntes Modell, vgl. V12, V13) → `config file '<file>': invalid value for '<key>'`, Exit 1.
+- `transport = "bluetooth"` ohne `bluetooth-address` → `config file '<file>': transport 'bluetooth' requires 'bluetooth-address'`, Exit 1.
+- Die Kombinationsprüfungen V1–V20 beziehen sich auf die Kommandozeile. Werte aus der Datei, die im gewählten Anwendungsfall nicht wirken, werden ohne Fehler ignoriert (z. B. `font` bei `--cut`, `bt-channel` und `model` ohne Bluetooth, `lp-*` ohne `lp`, `copies` mit `-w`). Ausnahme: Ein Transport aus der Datei gilt für die Prüfungen wie auf der Kommandozeile angegeben (z. B. V10 bei `transport = "lp"` und `--cut`), solange die Kommandozeile keinen Transport angibt.
 
 ---
 
 ## 3. Text
 
 ### FA-TXT-01 Textblock
-- `-t` erzeugt immer einen neuen Textblock.
+- `-t` und jedes Positionsargument erzeugen immer einen neuen Textblock (FA-CLI-01).
 - Der Text wird an `\n` (zwei Zeichen Backslash + n) und an echten Zeilenumbrüchen in Zeilen zerlegt; es gilt das jeweils zuerst vorkommende Trennzeichen.
 
 ### FA-TXT-01a Zeilenumbrüche in der Shell (Dokumentation)
-Hilfe (Epilog), Man-Page und README MÜSSEN die drei gleichwertigen Schreibweisen zeigen:
+Hilfe (Epilog), Man-Page und README MÜSSEN die gleichwertigen Schreibweisen zeigen:
 
 ```sh
-ptouch-print -t 'foo\nbar\nbaz'           # Programm zerlegt das literale \n
-ptouch-print -t $'foo\nbar\nbaz'          # bash/zsh ANSI-C-Quoting: echte Zeilenumbrüche
-ptouch-print -t foo -n bar -n baz        # einzelne Zeilen
+pt-print -t 'foo\nbar\nbaz'           # Programm zerlegt das literale \n
+pt-print 'foo\nbar\nbaz'              # dito als Positionsargument
+pt-print -t $'foo\nbar\nbaz'          # bash/zsh ANSI-C-Quoting: echte Zeilenumbrüche
+pt-print -t foo -n bar -n baz         # einzelne Zeilen
+pt-print foo -n bar -n baz            # dito mit Positionsargument
 ```
 
 Hinweise, die mit dokumentiert werden:
@@ -227,20 +308,20 @@ Hinweise, die mit dokumentiert werden:
 - Ist fontconfig nicht verfügbar: Warnung `warning: font config not available`, weiter.
 - Gerendert wird mit der **Render-dpi** (horizontal und vertikal), ohne Antialiasing, in Schwarz. In der C-Version immer 180 dpi (siehe E1).
 
-### FA-TXT-04 Fontgröße
-- Mit `--font-size N > 0`: Größe N; Ausgabe `setting font size=N`. Ist zusätzlich `--font-margin` gesetzt: `ignoring setting font margin=M`.
+### FA-TXT-04 Fontgrösse
+- Mit `--font-size N > 0`: Grösse N; Ausgabe `setting font size=N`. Ist zusätzlich `--font-margin` gesetzt: `ignoring setting font margin=M`.
 - Sonst automatisch, für jede Zeile:
   - Zielhöhe `want = (print_width − 2·font_margin) / Zeilenanzahl` (Ganzzahldivision).
   - Messtext = Zeile + ``!"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnoprqstuvwxyz{|}~``.
-  - Beginnend bei 4 pt aufwärts: größte Größe, bei der die Höhe des Begrenzungsrechtecks des Messtexts ≤ `want` ist.
-  - Neu: mit `--max-font-size` höchstens diese Größe; mit `--maxlen-*` (ohne Layout-Modus) zusätzlich nur Größen, bei denen die Zeilenbreite ≤ `maxlen` ist (FA-LAY-02).
-  - Passt keine Größe → `could not estimate needed font size`, Rendern scheitert.
+  - Beginnend bei 4 pt aufwärts: grösste Grösse, bei der die Höhe des Begrenzungsrechtecks des Messtexts ≤ `want` ist.
+  - Neu (mit Kapitel 5, nicht Version 1): mit `--max-font-size` höchstens diese Grösse; mit `--maxlen-*` (ohne Layout-Modus) zusätzlich nur Grössen, bei denen die Zeilenbreite ≤ `maxlen` ist (FA-LAY-02).
+  - Passt keine Grösse → `could not estimate needed font size`, Rendern scheitert.
 - Verwendet wird das Minimum über alle Zeilen; Ausgabe `choosing font size=N`.
 
 ### FA-TXT-05 Layout (ohne Markdown)
-- `max_height` = größte Höhe des Begrenzungsrechtecks der Zeilen (ohne Messzusatz).
+- `max_height` = grösste Höhe des Begrenzungsrechtecks der Zeilen (ohne Messzusatz).
 - `max_height · Zeilen > print_width` → `Font size N too large for L lines`, Rendern scheitert.
-- Bildlänge = größte Zeilenbreite (Breite des Begrenzungsrechtecks).
+- Bildlänge = grösste Zeilenbreite (Breite des Begrenzungsrechtecks).
 - `unused = print_width − max_height · Zeilen`.
 - Grundlinie der Zeile i (0-basiert): `i · (print_width / Zeilen) + max_height − ofs + (unused / Zeilen) / 2`.
   - `ofs` = untere Kante des Zeilentexts minus untere Kante von `"z"` (Unterlängen-Korrektur).
@@ -267,9 +348,9 @@ Hinweise, die mit dokumentiert werden:
 
 - Stile sind Bitflags und frei kombinierbar/verschachtelbar (`***x***`, `**_x_**`, `~~**x**~~`).
 - Erkennung von links nach rechts; an jeder Position werden die Marker in der Reihenfolge `**`, `__`, `~~`, `++`, `*`, `_` geprüft, der erste gültige gewinnt.
-- **Öffnen** ist gültig, wenn: Zeichen danach existiert und kein Leerzeichen ist UND später (frühestens 1 Zeichen nach dem Marker) ein gültiger schließender gleicher Marker existiert (escapte Zeichen werden beim Suchen übersprungen).
-- **Schließen** (Stil ist aktiv) ist gültig, wenn das Zeichen davor kein Leerzeichen ist (Zeilenanfang gilt als Leerzeichen).
-- Für `_`/`__` zusätzlich: Öffnen nur, wenn das Zeichen davor nicht alphanumerisch ist; Schließen nur, wenn das Zeichen danach nicht alphanumerisch ist (`snake_case` bleibt Text).
+- **Öffnen** ist gültig, wenn: Zeichen danach existiert und kein Leerzeichen ist UND später (frühestens 1 Zeichen nach dem Marker) ein gültiger schliessender gleicher Marker existiert (escapte Zeichen werden beim Suchen übersprungen).
+- **Schliessen** (Stil ist aktiv) ist gültig, wenn das Zeichen davor kein Leerzeichen ist (Zeilenanfang gilt als Leerzeichen).
+- Für `_`/`__` zusätzlich: Öffnen nur, wenn das Zeichen davor nicht alphanumerisch ist; Schliessen nur, wenn das Zeichen danach nicht alphanumerisch ist (`snake_case` bleibt Text).
 - Ungültige Marker sind normaler Text (z. B. `**offen x`).
 
 ### FA-MD-03 Escapes
@@ -285,15 +366,15 @@ Hinweise, die mit dokumentiert werden:
 - Syntax `![alt](pfad)`; der Pfad reicht bis zur ersten `)`; Leerzeichen/Klammern im Pfad werden nicht unterstützt. Alt-Text wird ignoriert.
 - Präfix `file://` wird entfernt. Enthält der Rest `://` → `only local image paths are supported: <pfad>`, Rendern scheitert.
 - Laden wie FA-IMG-03; Fehler → `could not load image '<pfad>'`.
-- Das Bild wird auf `max_height` skaliert (auch vergrößert, Seitenverhältnis bleibt) und in Schwarzweiß umgewandelt (FA-IMG-04).
+- Das Bild wird auf `max_height` skaliert (auch vergrössert, Seitenverhältnis bleibt) und in Schwarzweiss umgewandelt (FA-IMG-04).
 - Das Bild steht mit der Unterkante auf der Grundlinie der Zeile.
 - Unvollständige Syntax (`![a](x` ohne `)`) ist normaler Text.
 
 ### FA-MD-06 Rendering
 - Stilvarianten über fontconfig: `<font>`, `<font>:bold`, `<font>:italic`, `<font>:bold:italic`.
-- Automatische Fontgröße wie FA-TXT-04 auf Basis des reinen Texts der Zeile; enthält die Zeile fetten Text, wird mit der fetten Variante gemessen.
+- Automatische Fontgrösse wie FA-TXT-04 auf Basis des reinen Texts der Zeile; enthält die Zeile fetten Text, wird mit der fetten Variante gemessen.
 - `max_height` aus dem reinen Text mit der normalen Variante; enthalten alle Zeilen nur Bilder, gilt `max_height = print_width / Zeilen`.
-- Abschnittsbreite = Vorschub inkl. Leerzeichen am Ende (gemessen als Breite von `text + "|"` minus Breite von `"|"`); beim letzten Abschnitt einer Zeile zählt die rechte Kante der sichtbaren Zeichen. Zeilenbreite = Summe; Bildlänge = größte Zeilenbreite.
+- Abschnittsbreite = Vorschub inkl. Leerzeichen am Ende (gemessen als Breite von `text + "|"` minus Breite von `"|"`); beim letzten Abschnitt einer Zeile zählt die rechte Kante der sichtbaren Zeichen. Zeilenbreite = Summe; Bildlänge = grösste Zeilenbreite.
 - Grundlinie und Ausrichtung wie FA-TXT-05 (ohne `−brect_links`-Korrektur).
 - Strichstärke `t = max(1, max_height / 15)`.
   - Unterstreichen: Rechteck von `Grundlinie + t` bis `Grundlinie + 2t − 1` über die Abschnittsbreite.
@@ -301,7 +382,9 @@ Hinweise, die mit dokumentiert werden:
 
 ---
 
-## 5. Layout-Modi für Textblöcke (neu, aus dem Label Maker)
+## 5. Layout-Modi für Textblöcke (spätere Version, nicht Version 1; aus dem Label Maker)
+
+Dieses Kapitel inklusive der Optionen aus FA-CLI-08 und der Validierungen V14–V20 ist nicht Teil von Version 1. Es wird vor der Umsetzung erneut gechallenged (NFA-09).
 
 Allgemein:
 - Layout-Optionen sind global und gelten für **jeden** Textblock einzeln. Jeder Textblock wird zu einem Segment gerendert; Bilder, Cutmarks und Padding sind nicht betroffen.
@@ -313,26 +396,26 @@ Allgemein:
 - Kabeldurchmesser analog in Zoll umrechnen (`mm / 25.4`).
 
 ### FA-LAY-02 Maximale Länge ohne Layout-Modus
-Mit `--maxlen-*` und ohne `-r/-R/-F/-W`: Fontgröße wie FA-TXT-04, zusätzlich muss die breiteste Zeile ≤ `maxlen` sein. Segmentlänge = tatsächliche Textbreite (nicht aufgefüllt). Passt auch 4 pt nicht → `could not estimate needed font size`.
+Mit `--maxlen-*` und ohne `-r/-R/-F/-W`: Fontgrösse wie FA-TXT-04, zusätzlich muss die breiteste Zeile ≤ `maxlen` sein. Segmentlänge = tatsächliche Textbreite (nicht aufgefüllt). Passt auch 4 pt nicht → `could not estimate needed font size`.
 
 ### FA-LAY-03 `--max-font-size`
-Obergrenze für jede automatische Fontgrößensuche (FA-TXT-04, FA-LAY-05…08). Kein Einfluss auf `--font-size`.
+Obergrenze für jede automatische Fontgrössensuche (FA-TXT-04, FA-LAY-05…08). Kein Einfluss auf `--font-size`.
 
 ### FA-LAY-04 `--fixed-len-px`
-Das fertige Textsegment wird in einem weißen Segment der Länge `fixed-len-px` horizontal und vertikal zentriert. Ist es länger, wird es beidseitig gleichmäßig abgeschnitten und es erscheint die Warnung `text is longer than --fixed-len-px and will be clipped`. Gilt auch mit `-W`, `-r`, `-R`.
+Das fertige Textsegment wird in einem weissen Segment der Länge `fixed-len-px` horizontal und vertikal zentriert. Ist es länger, wird es beidseitig gleichmässig abgeschnitten und es erscheint die Warnung `text is longer than --fixed-len-px and will be clipped`. Gilt auch mit `-W`, `-r`, `-R`.
 
 ### FA-LAY-05 Word-Wrap `-W`
-- Ziel: Text in eine Box `maxlen × print_width` umbrechen und dabei möglichst groß schreiben.
+- Ziel: Text in eine Box `maxlen × print_width` umbrechen und dabei möglichst gross schreiben.
 - Explizite Zeilenumbrüche bleiben harte Umbrüche; innerhalb einer Zeile wird an Leerraum umgebrochen (Mehrfach-Leerraum wird zu einem Leerzeichen).
-- Fontgröße (in px bei Render-dpi): Start `s0` = `--max-font-size` bzw. 144; Versuche `s_i = floor(s0 · 0.8^i)` für i = 0…99.
+- Fontgrösse (in px bei Render-dpi): Start `s0` = `--max-font-size` bzw. 144; Versuche `s_i = floor(s0 · 0.8^i)` für i = 0…99.
   - Ein Versuch passt, wenn jedes Wort ≤ `maxlen` breit ist, jede umbrochene Zeile ≤ `maxlen` ist und `Zeilen · (s_i + 4) ≤ print_width` (4 px Zeilenabstand).
   - Umbruch gierig: Wort an aktuelle Zeile anhängen, solange die Zeile mit Leerzeichen ≤ `maxlen` bleibt, sonst neue Zeile.
-  - Passt kein Versuch: gierig mit der letzten Größe umbrechen (Text kann abgeschnitten werden).
+  - Passt kein Versuch: gierig mit der letzten Grösse umbrechen (Text kann abgeschnitten werden).
 - Darstellung: Zeilen mit Abstand 4 px untereinander, Block vertikal zentriert, Zeilen nach `-a`. Das 4-Zeilen-Limit (V5) gilt für umgebrochene Zeilen nicht. Segmentlänge = breiteste Zeile.
 
 ### FA-LAY-06 Rotate `-r`
-- Der Text wird so groß wie möglich in eine Box mit Breite `print_width` und Höhe `maxlen` gesetzt (Suche 4 … `--max-font-size`/144, größte passende Größe), Block in der Box horizontal zentriert.
-- Das Textbild wird um 90° **gegen den Uhrzeigersinn** gedreht (Text liest von unten nach oben) und am Anfang eines Segments der Länge `ceil(maxlen)` platziert; der Rest ist weiß.
+- Der Text wird so gross wie möglich in eine Box mit Breite `print_width` und Höhe `maxlen` gesetzt (Suche 4 … `--max-font-size`/144, grösste passende Grösse), Block in der Box horizontal zentriert.
+- Das Textbild wird um 90° **gegen den Uhrzeigersinn** gedreht (Text liest von unten nach oben) und am Anfang eines Segments der Länge `ceil(maxlen)` platziert; der Rest ist weiss.
 
 ### FA-LAY-07 Rotate-Repeat `-R`
 Wie `-r`, das gedrehte Textbild wird aber ab x = 0 wiederholt im Abstand `Textblockhöhe + Zeilenabstand des Fonts` (mind. 0) eingefügt, solange x < `maxlen`. Die letzte Kopie wird am Segmentende abgeschnitten.
@@ -343,54 +426,54 @@ Für Kabelfahnen: Text in jeder Hälfte, Wickelbereich in der Mitte.
 - Wickelbereich `w = ceil(π · Durchmesser_Zoll · Render-dpi)` mit `--cable-diameter-*`, sonst `floor(W · 0.1)`.
 - Hälfte `h = (W − w) / 2` (Ganzzahl). `h < 1` → `Label length of <W>px is too short for a flag label with a wrap section of <w>px`, Exit 1.
 - Textlänge `t = h − 8` mit Faltmarken, sonst `t = h`.
-- Ohne `-r`: Text so groß wie möglich in Box `t × print_width` (wie FA-LAY-02, mit `-W` wie FA-LAY-05). Mit `-r`: Box `print_width × t` wie FA-LAY-06 (ungedreht gerendert).
+- Ohne `-r`: Text so gross wie möglich in Box `t × print_width` (wie FA-LAY-02, mit `-W` wie FA-LAY-05). Mit `-r`: Box `print_width × t` wie FA-LAY-06 (ungedreht gerendert).
 - Ergebnis auf sichtbare Pixel zuschneiden. Mit `-r`: linke Kopie 90° im Uhrzeigersinn, rechte 90° gegen den Uhrzeigersinn drehen (Oberkante jeweils zur Labelmitte).
 - Linke Kopie in `[0, h)` und rechte in `[W − h, W)` jeweils horizontal und vertikal zentrieren. Passt eine Kopie nicht: Warnung `Flag label text (<w> x <h> px) does not fit in each half of the label (<h> x <print_width> px) and will be clipped`.
-- Faltmarken (außer mit `--no-fold-marks`): an `x = h` und `x = W − h` je ein 2 px breites Rechteck `[x−1, x]`, oben `y = 0 … l−1` und unten `y = print_width − l … print_width − 1`, mit `l = max(2, floor(print_width · 0.125))`.
+- Faltmarken (ausser mit `--no-fold-marks`): an `x = h` und `x = W − h` je ein 2 px breites Rechteck `[x−1, x]`, oben `y = 0 … l−1` und unten `y = print_width − l … print_width − 1`, mit `l = max(2, floor(print_width · 0.125))`.
 
 ---
 
 ## 6. Bilder
 
 ### FA-IMG-01 `-i` / `--image`
-Bild laden (FA-IMG-03), in Schwarzweiß umwandeln (FA-IMG-04), **ohne** Skalierung anhängen. Ist es höher als das Band, scheitert der Druck (FA-PRN-02); PNG-Ausgabe ist möglich.
+Bild laden (FA-IMG-03), in Schwarzweiss umwandeln (FA-IMG-04), **ohne** Skalierung anhängen. Ist es höher als das Band, scheitert der Druck (FA-PRN-02); PNG-Ausgabe ist möglich.
 
 ### FA-IMG-02 `-I` / `--image-scaled`
-Wie `-i`, aber ist das Bild höher als `print_width`, wird es auf `print_width` verkleinert (Seitenverhältnis bleibt, Breite mind. 1 px). Kleinere Bilder werden nicht vergrößert.
+Wie `-i`, aber ist das Bild höher als `print_width`, wird es auf `print_width` verkleinert (Seitenverhältnis bleibt, Breite mind. 1 px). Kleinere Bilder werden nicht vergrössert.
 
 ### FA-IMG-03 Laden
 - Pfad `-` liest von stdin (ohne Formatprüfung).
 - Sonst nur PNG (Signatur `89 50 4E 47 0D 0A 1A 0A` in den ersten 8 Bytes; Datei muss mind. 10 Bytes haben).
 - Fehler → `failed to load image file`, Exit 1.
 
-### FA-IMG-04 Schwarzweiß-Umwandlung
+### FA-IMG-04 Schwarzweiss-Umwandlung
 - Jedes PNG (Palette, Graustufen, RGB, mit/ohne Alpha) wird akzeptiert.
 - Bei Skalierung zuerst hochwertiges Resampling (bilinear/bikubisch) in Echtfarben.
-- Pro Pixel: transparente Palettenfarbe → weiß; sonst `lum = (299·R + 587·G + 114·B) / 1000`, Alpha auf Weiß verrechnet `lum = (lum·(127−a) + 255·a) / 127` (gd-Alpha 0 = deckend … 127 = transparent); `lum < 128` → schwarz.
-- Ergebnis: 1-Bit-Bild (Index 0 weiß, 1 schwarz).
+- Pro Pixel: transparente Palettenfarbe → weiss; sonst `lum = (299·R + 587·G + 114·B) / 1000`, Alpha auf Weiss verrechnet `lum = (lum·(127−a) + 255·a) / 127` (gd-Alpha 0 = deckend … 127 = transparent); `lum < 128` → schwarz.
+- Ergebnis: 1-Bit-Bild (Index 0 weiss, 1 schwarz).
 
 ---
 
 ## 7. Markierungen und Leerraum
 
 ### FA-MRK-01 Cutmark `-c`
-Bild 9 px lang; senkrechte gestrichelte Linie bei x = 5 über die ganze Bandbreite; Muster periodisch 6 px ab y = 0: 3 px weiß, 3 px schwarz (schwarz bei `y mod 6 ∈ {3,4,5}`).
+Bild 9 px lang; senkrechte gestrichelte Linie bei x = 5 über die ganze Bandbreite; Muster periodisch 6 px ab y = 0: 3 px weiss, 3 px schwarz (schwarz bei `y mod 6 ∈ {3,4,5}`).
 
 ### FA-MRK-02 Padding `-p n`
-Weißes Bild der Länge n; n außerhalb 1…256 (inkl. nicht numerisch) → 1.
+Weisses Bild der Länge n; n ausserhalb 1…256 (inkl. nicht numerisch) → 1.
 
 ### FA-MRK-03 Mittenmarkierung `-M`
 - Wird nach allen Jobs auf das fertige Bild gezeichnet; Position unabhängig von der Stelle auf der Kommandozeile.
 - Länge `L = round(Render-dpi / 25.4)` px (1 mm; bei 180 dpi = 7).
 - x = Bildlänge / 2 (Ganzzahl). Linie von y = 0 bis L−1 und von `print_width − L` bis `print_width − 1`, Strichmuster wie FA-MRK-01 (Phase relativ zum Linienanfang).
-- Ohne andere Jobs: eigenes weißes Bild der Länge L mit der Markierung.
+- Ohne andere Jobs: eigenes weisses Bild der Länge L mit der Markierung.
 
 ---
 
 ## 8. Zusammensetzen, Vorschau und Ausgabe
 
 ### FA-OUT-01 Zusammensetzen
-Jobs werden in Reihenfolge gerendert und horizontal aneinandergehängt. Höhe = Maximum der Teilbilder, oben ausgerichtet, Rest weiß.
+Jobs werden in Reihenfolge gerendert und horizontal aneinandergehängt. Höhe = Maximum der Teilbilder, oben ausgerichtet, Rest weiss.
 
 ### FA-PRV-01 Vorschau `-P`
 - Nach dem Zusammensetzen (inkl. `-M`) und vor jeder Ausgabe wird das Bild angezeigt (temporäres PNG im Standard-Bildbetrachter, z. B. via `xdg-open`).
@@ -411,7 +494,7 @@ Für jede Kopie: FA-PRN-02 senden, dann finalisieren mit `chain = --chain ODER n
 
 ### FA-LP-01 Ausgabe über `lp` (`-L`)
 - Kein Druckerzugriff über USB/Bluetooth. `print_width = --lp-width-px` (Default 203), Render-dpi = `--lp-dpi` (Default 203).
-- Das Bild wird als PNG (schwarz auf weiß) in ein temporäres Verzeichnis geschrieben und mit `lp [--lp-options…] [-n <copies>] <datei>` gedruckt (`-n` nur bei `--copies > 1`). Das Verzeichnis wird danach immer gelöscht.
+- Das Bild wird als PNG (schwarz auf weiss) in ein temporäres Verzeichnis geschrieben und mit `lp [--lp-options…] [-n <copies>] <datei>` gedruckt (`-n` nur bei `--copies > 1`). Das Verzeichnis wird danach immer gelöscht.
 - `lp` nicht im `PATH` → `lp command not found`, Exit 1.
 - `lp` Exit ≠ 0 → `lp command exited <n>: <Ausgabe>`, Exit 1.
 
@@ -434,14 +517,14 @@ Für die von der Brother-Referenz abgedeckten Modelle (PT-P710BT, PT-P750W) gilt
 - Interface 0; aktiven Kernel-Treiber lösen; Interface beanspruchen. Bulk-OUT-Endpunkt `0x02`, Bulk-IN `0x81`. Pakete max. 128 Bytes; Schreiben ohne Timeout; unvollständiges Schreiben ist ein Fehler.
 
 ### FA-BT-01 Bluetooth-Verbindung (`-B`)
-- RFCOMM-Verbindung zur MAC-Adresse auf Kanal `--bt-channel` (Default 1). Der Drucker muss bereits gekoppelt sein (BlueZ, Linux).
+- RFCOMM-Verbindung zur MAC-Adresse auf Kanal `-N`/`--bt-channel` (Default 1). Der Drucker muss bereits gekoppelt sein (BlueZ, Linux).
 - Meldung auf stderr: `connecting to <MAC> on channel <n>`.
 - Fehler → `could not connect to bluetooth device <MAC> on channel <n>: <Grund>`, Exit 5.
 - Datenstrom ohne Paketgrenzen: Senden ohne 128-Byte-Limit; Lesen sammelt Bytes, bis 32 Bytes vorliegen (Timeout wie FA-USB-03).
 - Verbindung wird nach dem Druckende (FA-STS-02) bzw. beim Programmende geschlossen.
 
 ### FA-BT-02 Geräteprofil bei Bluetooth
-Bluetooth liefert keine VID/PID. Flags, dpi, `max_px` und `pin_offset` kommen aus dem Eintrag `--model` der Gerätetabelle (Default `PT-P710BT`, Vergleich ohne Groß-/Kleinschreibung). Für Modelle außer PT-P710BT: Warnung `bluetooth support for <name> is untested`.
+Bluetooth liefert keine VID/PID. Flags, dpi, `max_px` und `pin_offset` kommen aus dem Eintrag `--model` der Gerätetabelle (Default `PT-P710BT`, Vergleich ohne Gross-/Kleinschreibung). Für Modelle ausser PT-P710BT: Warnung `bluetooth support for <name> is untested`.
 
 ### FA-USB-02 Initialisierung
 100 × `0x00` gefolgt von `1B 40` (ESC @), ein Paket (102 Bytes). Fehler nur als Meldung `ptouch_init() failed`, kein Abbruch.
@@ -486,7 +569,7 @@ Fehlertexte (erstes passendes Bit, Byte 8 dann Byte 9):
 
 ### FA-PRN-01 Rasterzeile kodieren
 - Zeilenpuffer `max_px / 8` Bytes, alle 0.
-- Druckpixel i (0 = unterste Bildzeile) setzt Bit `p = offset + i`: Byte `(Puffergröße − 1) − p/8`, Bit `p mod 8`. Pixel außerhalb des Puffers werden ignoriert.
+- Druckpixel i (0 = unterste Bildzeile) setzt Bit `p = offset + i`: Byte `(Puffergrösse − 1) − p/8`, Bit `p mod 8`. Pixel ausserhalb des Puffers werden ignoriert.
 - `offset = max_px/2 − Bildhöhe/2 + pin_offset`.
 - Senden: Mit `FLAG_RASTER_PACKBITS`: `47 (len+1) 00 (len−1) <daten>` (ein unkomprimierter PackBits-Lauf); sonst `47 len 00 <daten>`.
 
@@ -508,7 +591,7 @@ Nur wirksam bei `FLAG_HAS_PRECUT`, sonst ignoriert.
 `chain` und kein `FLAG_D460BT_MAGIC` → `0C` (drucken, nicht schneiden); sonst `1A` (drucken, Vorschub, schneiden).
 
 ### FA-CUT `-C` / `--cut`
-Nach Statusabfrage: weißes Bild 1 × `print_width` drucken (FA-PRN-02 ohne chain/precut), dann `1A`. Fehler → `cut failed`, Exit 2. Danach Ende; Jobs werden nicht ausgeführt.
+Nach Statusabfrage: weisses Bild 1 × `print_width` drucken (FA-PRN-02 ohne chain/precut), dann `1A`. Fehler → `cut failed`, Exit 2. Danach Ende; Jobs werden nicht ausgeführt.
 
 ### FA-INF-01 `--info`
 Ausgabe (danach Exit 0):
@@ -524,7 +607,7 @@ error = 0x<hhhh>
 Mit `--debug` zusätzlich die 32 Rohbytes (16 pro Zeile, `0x%02x`). Texte: Anhang D.
 
 ### FA-INF-02 `--list-supported`
-Kopfzeile `Supported printers (some might have quirks)`, dann alle Gerätenamen außer P-Lite-Einträgen, 5 Spalten tab-getrennt (Namen < 8 Zeichen erhalten einen zusätzlichen Tab), abschließende Leerzeile.
+Kopfzeile `Supported printers (some might have quirks)`, dann alle Gerätenamen ausser P-Lite-Einträgen, 5 Spalten tab-getrennt (Namen < 8 Zeichen erhalten einen zusätzlichen Tab), abschliessende Leerzeile.
 
 ---
 
@@ -533,23 +616,23 @@ Kopfzeile `Supported printers (some might have quirks)`, dann alle Gerätenamen 
 | Code | Bedeutung |
 |---|---|
 | 0 | Erfolg (auch: nichts zu tun, Hilfe, Info) |
-| 1 | Validierungsfehler; Status nicht lesbar oder Druckerfehler vor dem Druck; Bild/Text nicht renderbar; Vorschau abgelehnt; `lp`-Fehler |
+| 1 | Validierungsfehler; Konfigurationsdatei fehlerhaft oder nicht lesbar (FA-CFG); Status nicht lesbar oder Druckerfehler vor dem Druck; Bild/Text nicht renderbar; Vorschau abgelehnt; `lp`-Fehler |
 | 2 | Finalisieren, Schneiden oder Druck fehlgeschlagen (inkl. Druckerfehler während des Drucks) |
 | 5 | Drucker nicht gefunden/öffnbar, Bluetooth-Verbindung fehlgeschlagen |
 | 64 | Unbekannte Option / Syntaxfehler (EX_USAGE) |
 
 ---
 
-## 11. Lokalisierung und Dokumentation
+## 11. Dokumentation
 
-- FA-I18N-01: Meldungen MÜSSEN übersetzbar sein; vorhanden sind Deutsch und Englisch (Quelle: `po/de.po`, `po/en.po`), Sprache aus der Umgebung (`LANG`/`LC_*`/`LANGUAGE`).
-- FA-I18N-02: Hilfetexte der Optionen sind englisch und nicht übersetzt.
-- FA-DOC-01: Man-Page und README beschreiben alle Optionen und enthalten Beispiele für: mehrzeiligen Text (FA-TXT-01a), Markdown, Bluetooth, `lp`, Flag-Label mit Kabeldurchmesser, Rotate/Repeat, Wrap, Vorschau.
+- Meldungen und Hilfetexte sind englisch. Eine Übersetzung ist derzeit nicht vorgesehen; die `.po`-Dateien der C-Version werden nicht übernommen.
+- FA-DOC-01: Man-Page und README beschreiben alle Optionen und die Konfigurationsdatei (FA-CFG) und enthalten Beispiele für: mehrzeiligen Text (FA-TXT-01a), Positionsargumente, Markdown, Bluetooth, `lp`, Konfigurationsdatei, Vorschau; mit Kapitel 5 zusätzlich Flag-Label mit Kabeldurchmesser, Rotate/Repeat, Wrap.
 
 ## 12. Installation
 
-- FA-INS-01: Binary nach `/usr/bin`, Man-Page `ptouch-print.1` nach `man1`.
-- FA-INS-02: udev-Regel `20-usb-ptouch-permissions.rules`: für jede VID/PID der Gerätetabelle `MODE="0660", TAG+="uaccess"`, damit kein root nötig ist.
+- FA-INS-01: Binary `pt-print` nach `/usr/bin`, Man-Page `pt-print.1` nach `man1`. Der Name kollidiert nicht mit der C-Version (`ptouch-print`); beide können parallel installiert sein.
+- FA-INS-02: udev-Regel `20-usb-pt-print-permissions.rules`: für jede VID/PID der Gerätetabelle `MODE="0660", TAG+="uaccess"`, damit kein root nötig ist.
+- FA-INS-03: Es wird keine Konfigurationsdatei installiert. Ein kommentiertes Beispiel liegt als `docs/config.example.toml` im Repository und wird im README gezeigt.
 
 ---
 
@@ -559,30 +642,30 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 
 | # | Eigenheit | Vorschlag |
 |---|---|---|
-| E1 | Text wird immer mit 180 dpi gerendert, auch auf 360-dpi-Druckern (Label wird halb so groß) | K: mit Drucker-dpi rendern |
+| E1 | Text wird immer mit 180 dpi gerendert, auch auf 360-dpi-Druckern (Label wird halb so gross) | K: mit Drucker-dpi rendern |
 | E2 | Im PNG-Modus ohne Drucker wird die Auflösung nicht gesetzt; die mm-Angabe ist dann falsch | K: 180 dpi bzw. Render-dpi verwenden |
 | E3 | Ausgabe `debug: called ptouch_get_dpi() with NULL ptdev` ohne `--debug` | K: entfernen |
 | E4 | `max_pixels=…, offset=…` wird bei jedem Druck ausgegeben | K: nur mit `--debug` |
-| E5 | Rückgabewert des Bilddrucks wird ignoriert; nach „image is too large“ wird trotzdem finalisiert | K: abbrechen, Exit 1 |
-| E6 | Übersetzungen werden immer aus `/usr/share/locale` geladen, `TEXTDOMAINDIR` wird ignoriert | K: `TEXTDOMAINDIR` beachten |
+| E5 | Rückgabewert des Bilddrucks wird ignoriert; nach «image is too large» wird trotzdem finalisiert | K: abbrechen, Exit 1 |
+| E6 | Übersetzungen werden immer aus `/usr/share/locale` geladen, `TEXTDOMAINDIR` wird ignoriert | Entfällt: keine Übersetzung (Kapitel 11) |
 | E7 | Man-Page nennt Exit 1 für Syntaxfehler, tatsächlich 64 | Ü (64), Doku korrigieren |
 | E8 | `-a` gilt global, obwohl pro Textblock denkbar | Ü |
 | E9 | PNG kürzer als 10 Bytes: Datei-Handle wird nicht geschlossen | K |
 | E10 | Status-Lesen ohne USB-Timeout; nur die Schleife zählt Versuche | K: USB-Timeout 100 ms je Versuch |
 | E11 | Chain-Befehl D460BT sendet 5 statt 4 Bytes | Ü (am Gerät verifiziert) |
-| E12 | C wartet nach dem Druck nicht auf „Druck abgeschlossen“; der Label Maker wartet | Ü für USB, Warten nur bei Bluetooth (FA-STS-02); für Referenzmodelle siehe E22 |
+| E12 | C wartet nach dem Druck nicht auf «Druck abgeschlossen»; der Label Maker wartet | Ü für USB, Warten nur bei Bluetooth (FA-STS-02); für Referenzmodelle siehe E22 |
 | E13 | Bandbreiten in px unterscheiden sich: C 18 mm = 120, 12 mm = 76, 9 mm = 52; Label Maker (P710BT) 112 / 70 / 50 plus Ränder. Die Brother-Referenz (Kap. 2.3.2, 2.3.5) nennt für PT-P710BT/P750W als Druckbereich 24 / 32 / 50 / 70 / 112 / 128 Pins für 3,5 / 6 / 9 / 12 / 18 / 24 mm (Anhang F) | K für Referenzmodelle: Werte der Referenz; Ü C-Tabelle für alle anderen Modelle; am PT-P710BT verifizieren |
-| E14 | Label Maker verwendet ein eigenes, festes Protokoll für den PT-P710BT (Auto-Notify `1B 69 21 00`, Modus `1B 69 4D 40`, `1B 69 4B 08`, Rand `1B 69 64 00 00`, echte PackBits, Nullzeilen `5A`) | Nicht als Vorlage übernommen. Für Referenzmodelle gilt die Brother-Referenz (NFA-13), die diese Befehle großteils enthält; für andere Modelle das Protokoll nach Geräteflags (FA-PRN-02) |
+| E14 | Label Maker verwendet ein eigenes, festes Protokoll für den PT-P710BT (Auto-Notify `1B 69 21 00`, Modus `1B 69 4D 40`, `1B 69 4B 08`, Rand `1B 69 64 00 00`, echte PackBits, Nullzeilen `5A`) | Nicht als Vorlage übernommen. Für Referenzmodelle gilt die Brother-Referenz (NFA-13), die diese Befehle grossteils enthält; für andere Modelle das Protokoll nach Geräteflags (FA-PRN-02) |
 | E15 | Label Maker: Labellänge mind. gleich Bandbreite; 4 px Abstand rechts | Nicht übernommen |
 | E16 | Label Maker: jeder Text wird ein eigenes Label | Hier ein Label aus allen Jobs (C-Verhalten) |
-| E17 | C sendet für den PT-P710BT (ohne Flag `P7`) `1B 69 52 01` als Rasterstart. Referenz (Kap. 2.1, 4 „ESC i a“): Umschalten in den Raster-Modus mit `1B 69 61 01`, pro Seite | K für Referenzmodelle: `1B 69 61 01` |
-| E18 | C sendet für PT-P710BT/P750W (ohne Flag `IC`) keinen Print-Information-Befehl; bei anderen Modellen ist n1 (Gültigkeitsflags), n2 (Medientyp) und n9 (Seite) 0 bzw. Sondercode. Referenz (Kap. 4 „ESC i z“): n1 = Gültigkeitsflags, n2 = Medientyp, n9 = 0 erste Seite / 1 weitere Seiten | K für Referenzmodelle: `ESC i z` nach Referenz senden (Q-37) |
-| E19 | `--precut` sendet `1B 69 4D 40`. Laut Referenz (Kap. 4 „ESC i M“) ist Bit 6 „Auto cut“, einen Vorschnitt kennt die Referenz nicht | Q-36 |
-| E20 | `--chain` beendet mit `0C`. Referenz (Kap. 2.1, 4 „FF“, „Control-Z“): `0C` beendet jede Seite außer der letzten, `1A` immer die letzte; Kettendruck wird über `ESC i K` Bit 3 („No chain printing“) gesteuert | K für Referenzmodelle: letzte Seite immer `1A`, `--chain` setzt `ESC i K` Bit 3 = 0, sonst 1 (Q-36) |
-| E21 | C schreibt USB-Pakete bis 128 Bytes. Referenz (Anhang A): Bulk-Endpunkte mit max. 64 Byte Paketgröße | Ü (libusb teilt Bulk-Transfers selbst auf); in der Transportschicht dokumentieren |
-| E22 | Referenz (Kap. 1, 5): Nach dem Senden der Druckdaten darf bis zur Meldung „Printing completed“ kein Befehl gesendet werden, auch keine Statusabfrage; bei mehreren Seiten wird je Seite gewartet. C wartet über USB nicht (E12) | K für Referenzmodelle: auf allen Transporten auf Statustyp `01` warten (beantwortet damit Q-07 für diese Modelle) |
-| E23 | Referenz (Kap. 3, 4 „ESC i S“) vermerkt, dass PT-E550W/PT-P750W die Statusabfrage nicht unterstützen; C (und `--info`) nutzt sie für alle Modelle | Ü bis zur Verifikation am Gerät (Q-38) |
-| E24 | C sendet jede Rasterzeile als einen unkomprimierten PackBits-Literal-Lauf und nie `5A`. Referenz (Kap. 4 „M“, „G“, „Z“): echte PackBits-Kompression und `5A` für leere Zeilen sind zulässig; der Literal-Lauf ist ebenfalls gültiges PackBits | Ü (bytegleich zur C-Version); echte Kompression KANN später ergänzt werden |
+| E17 | C sendet für den PT-P710BT (ohne Flag `P7`) `1B 69 52 01` als Rasterstart. Referenz (Kap. 2.1, 4 «ESC i a»): Umschalten in den Raster-Modus mit `1B 69 61 01`, pro Seite | K für Referenzmodelle: `1B 69 61 01` |
+| E18 | C sendet für PT-P710BT/P750W (ohne Flag `IC`) keinen Print-Information-Befehl; bei anderen Modellen ist n1 (Gültigkeitsflags), n2 (Medientyp) und n9 (Seite) 0 bzw. Sondercode. Referenz (Kap. 4 «ESC i z»): n1 = Gültigkeitsflags, n2 = Medientyp, n9 = 0 erste Seite / 1 weitere Seiten | K für Referenzmodelle: `ESC i z` nach Referenz senden (Q-37) |
+| E19 | `--precut` sendet `1B 69 4D 40`. Laut Referenz (Kap. 4 «ESC i M») ist Bit 6 «Auto cut», einen Vorschnitt kennt die Referenz nicht | Q-36 |
+| E20 | `--chain` beendet mit `0C`. Referenz (Kap. 2.1, 4 «FF», «Control-Z»): `0C` beendet jede Seite ausser der letzten, `1A` immer die letzte; Kettendruck wird über `ESC i K` Bit 3 («No chain printing») gesteuert | K für Referenzmodelle: letzte Seite immer `1A`, `--chain` setzt `ESC i K` Bit 3 = 0, sonst 1 (Q-36) |
+| E21 | C schreibt USB-Pakete bis 128 Bytes. Referenz (Anhang A): Bulk-Endpunkte mit max. 64 Byte Paketgrösse | Ü (libusb teilt Bulk-Transfers selbst auf); in der Transportschicht dokumentieren |
+| E22 | Referenz (Kap. 1, 5): Nach dem Senden der Druckdaten darf bis zur Meldung «Printing completed» kein Befehl gesendet werden, auch keine Statusabfrage; bei mehreren Seiten wird je Seite gewartet. C wartet über USB nicht (E12) | K für Referenzmodelle: auf allen Transporten auf Statustyp `01` warten (beantwortet damit Q-07 für diese Modelle) |
+| E23 | Referenz (Kap. 3, 4 «ESC i S») vermerkt, dass PT-E550W/PT-P750W die Statusabfrage nicht unterstützen; C (und `--info`) nutzt sie für alle Modelle | Ü bis zur Verifikation am Gerät (Q-38) |
+| E24 | C sendet jede Rasterzeile als einen unkomprimierten PackBits-Literal-Lauf und nie `5A`. Referenz (Kap. 4 «M», «G», «Z»): echte PackBits-Kompression und `5A` für leere Zeilen sind zulässig; der Literal-Lauf ist ebenfalls gültiges PackBits | Ü (bytegleich zur C-Version); echte Kompression KANN später ergänzt werden |
 | E25 | C sendet keinen Rand (`ESC i d`); Referenz (Kap. 2.1, 2.3.3): Rand 14…900 Dots bei 180 dpi (2 mm…127 mm) | Q-39 |
 | E26 | `--cut` (FA-CUT) druckt eine einzige Rasterzeile. Referenz (Kap. 2.3.4): Mindestlänge 31 Dots (4,4 mm) bei 180 dpi, Höchstlänge 7086 Dots (1000 mm; Schrumpfschlauch 3543) | Q-40 |
 
@@ -591,23 +674,23 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 ## 14. Nichtfunktionale Anforderungen
 
 ### NFA-01 Kompatibilität
-- Gleiche Optionen, Aliase, Abkürzungen, Validierungen, Meldungstexte und Exit-Codes wie oben (Ausnahmen nur gemäß Kapitel 13).
-- Pixelgleichheit mit libgd ist **nicht** gefordert (anderer Rasterizer); gefordert ist gleiche Geometrie im Rahmen von ±1 px bei Layoutformeln und identische Bytefolgen im Druckerprotokoll für gleiche Bilder. Ausnahme: Für Modelle, die von der Brother-Referenz abgedeckt sind, ist die Referenz maßgeblich (NFA-13); entschiedene Abweichungen von der C-Version stehen in Kapitel 13.
+- Gleiche Optionen, Aliase, Abkürzungen, Validierungen, Meldungstexte und Exit-Codes wie oben (Ausnahmen nur gemäss Kapitel 13). Bewusste Abweichungen von der C-Version: Programmname `pt-print` (statt `ptouch-print` in `--version` und Meldungen), Positionsargumente als Text (FA-CLI-01), Konfigurationsdatei (FA-CFG), keine Übersetzung (Kapitel 11).
+- Pixelgleichheit mit libgd ist **nicht** gefordert (anderer Rasterizer); gefordert ist gleiche Geometrie im Rahmen von ±1 px bei Layoutformeln und identische Bytefolgen im Druckerprotokoll für gleiche Bilder. Ausnahme: Für Modelle, die von der Brother-Referenz abgedeckt sind, ist die Referenz massgeblich (NFA-13); entschiedene Abweichungen von der C-Version stehen in Kapitel 13.
 
 ### NFA-02 Automatische Tests
 - Jede FA-ID MUSS durch mindestens einen automatischen Test abgedeckt sein; Testnamen oder Kommentare referenzieren die ID.
-- **Unit-Tests** (`#[cfg(test)]`): Markdown-Parser, Fontgrößen-Suche (mit Mess-Trait), Word-Wrap, Flag-Geometrie, Längenumrechnung, Schwarzweiß-Umwandlung, Rasterkodierung, Bandtabellen, Status-Parsing und -Fehlertexte, Statustexte.
-- **Property-Tests** (`proptest`): Parser stürzt bei beliebigem UTF-8 nicht ab; Escapes sind idempotent; Rasterkodierung setzt genau so viele Bits wie schwarze Pixel im Druckbereich; Word-Wrap verliert keine Wörter und hält `maxlen` ein, wo möglich; PackBits nach NFA-14.
-- **Protokolltests**: ausschließlich gegen den `MockTransport` (NFA-14); Bytestrom als Snapshot je Geräteflag-Kombination bzw. Referenzprofil (FA-USB-02/03, FA-STS, FA-PRN-*, FA-CUT), zusätzlich die Testvektoren aus NFA-13.
-- **Golden-Images** für das Rendering (NFA-14): erzeugte Bilder für repräsentative Jobs inkl. `-W`, `-r`, `-R`, `-F`; Font im Repo mitliefern (z. B. DejaVuSans unter `tests/fonts/`), damit Tests systemunabhängig sind.
-- **CLI-Tests**: überwiegend in-process mit dem `CliRunner` (NFA-14), wenige End-to-End-Tests des Binaries mit `assert_cmd`: alle Validierungen V1–V20, Exit-Codes, `--help`, `--list-supported`, PNG-Ausgabe mit `--force-tape-width`, Drucken über `MockTransport`, `-L` mit Mock-`lp`, Vorschau mit simulierter Eingabe.
+- **Unit-Tests** (`#[cfg(test)]`): Markdown-Parser, Fontgrössen-Suche (mit Mess-Trait), Konfigurationsdatei (Parsen, Vorrang, Fehler), Schwarzweiss-Umwandlung, Rasterkodierung, Bandtabellen, Status-Parsing und -Fehlertexte, Statustexte; mit Kapitel 5 zusätzlich Word-Wrap, Flag-Geometrie, Längenumrechnung.
+- **Property-Tests** (`proptest`): Parser stürzt bei beliebigem UTF-8 nicht ab; Escapes sind idempotent; Rasterkodierung setzt genau so viele Bits wie schwarze Pixel im Druckbereich; mit Kapitel 5: Word-Wrap verliert keine Wörter und hält `maxlen` ein, wo möglich; PackBits nach NFA-14.
+- **Protokolltests**: ausschliesslich gegen den `MockTransport` (NFA-14); Bytestrom als Snapshot je Geräteflag-Kombination bzw. Referenzprofil (FA-USB-02/03, FA-STS, FA-PRN-*, FA-CUT), zusätzlich die Testvektoren aus NFA-13.
+- **Golden-Images** für das Rendering (NFA-14): erzeugte Bilder für repräsentative Jobs, mit Kapitel 5 inkl. `-W`, `-r`, `-R`, `-F`; Font im Repo mitliefern (z. B. DejaVuSans unter `tests/fonts/`), damit Tests systemunabhängig sind.
+- **CLI-Tests**: überwiegend in-process mit dem `CliRunner` (NFA-14), wenige End-to-End-Tests des Binaries mit `assert_cmd`: alle Validierungen V1–V20 und FA-CFG-04, Positionsargumente, Konfigurationsdatei mit Vorrang der Kommandozeile, Exit-Codes, `--help`, `--list-supported`, PNG-Ausgabe mit `--force-tape-width`, Drucken über `MockTransport`, `-L` mit Mock-`lp`, Vorschau mit simulierter Eingabe.
 - **Hardware-Tests** optional, mit `#[ignore]` markiert, manuell auszuführen; sie sind die einzigen Tests mit echtem Transport.
 - CI (z. B. GitHub Actions) führt bei jedem Push aus: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, Coverage mit `cargo llvm-cov` (Ziel ≥ 80 % Zeilen ohne USB-Backend).
 
 ### NFA-03 Best Practices
 - Stabile Rust-Edition, welche im aktuellen Fedora enthalten ist, festgelegte MSRV in `Cargo.toml` (`rust-version`).
 - Kein `unsafe` im eigenen Code (`#![forbid(unsafe_code)]`).
-- Keine `unwrap()`/`expect()` außerhalb von Tests; Fehler als Typen mit `thiserror` in der Bibliothek, `anyhow` nur im Binary.
+- Keine `unwrap()`/`expect()` ausserhalb von Tests; Fehler als Typen mit `thiserror` in der Bibliothek, `anyhow` nur im Binary.
 - Logging über `log` + `env_logger` (bzw. `tracing`); `--debug` setzt Level `debug`. Nutzerausgaben bleiben `println!`/`eprintln!` mit den spezifizierten Texten.
 - Abhängigkeiten mit `cargo deny` (Lizenzen, Advisories) prüfen; Lizenz des Projekts bleibt GPL-3.0.
 - Dokumentation: `///` für öffentliche API, README mit Build/Test, Man-Page weiterhin ausgeliefert (z. B. erzeugt mit `clap_mangen`).
@@ -618,7 +701,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
 
 | Zweck | Crate |
 |---|---|
-| CLI-Parsing, Hilfe, Abkürzungen (`infer_long_args`), Reihenfolge der Druckbefehle (`ArgMatches::indices_of`) | `clap` (derive + builder wo nötig) |
+| CLI-Parsing, Hilfe, Abkürzungen (`infer_long_args`), Reihenfolge der Druckbefehle inkl. Positionsargumente (`ArgMatches::indices_of`) | `clap` (derive + builder wo nötig) |
 | USB | `rusb` |
 | Bluetooth RFCOMM (BlueZ) | `bluer` (Feature `rfcomm`) |
 | `lp`-Optionen zerlegen | `shlex` |
@@ -628,19 +711,21 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
 | Font finden (fontconfig-Muster wie `Name:bold`) | `fontconfig` (yeslogic) oder `font-kit`; mit Blick auf Kapitel 18 plattformübergreifende Crates (`font-kit`, `fontdb`) bevorzugen |
 | Glyphen rendern/messen | `ab_glyph` oder `fontdue` (bzw. `cosmic-text`) |
 | Markdown | Prüfen, ob `pulldown-cmark` oder `comrak` die Teilmenge aus FA-MD exakt abbilden (Zeilenweise, `++` Unterstreichen, Blöcke als Text). Falls nicht: eigenes, gekapseltes Parser-Modul mit vollständiger Testabdeckung. |
-| Übersetzungen | `gettext-rs` (bestehende `.po`-Dateien weiterverwenden); mit Blick auf Kapitel 18 prüfen, ob eine reine Rust-Lösung ohne System-gettext (z. B. `gettext`-Crate für `.mo`, `fluent`) besser passt |
+| Konfigurationsdatei lesen (FA-CFG) | `toml` + `serde` (mit `deny_unknown_fields`) |
+| Konfigurationsverzeichnis je Plattform | `etcetera` oder `directories` (XDG unter Linux, FA-PLT-05) |
 | Fehler | `thiserror`, `anyhow` |
 | Tests | `assert_cmd`, `predicates`, `tempfile`, `insta`, `proptest` |
 
 ### NFA-05 Clean Code
 - Schichten, Crates und Abhängigkeitsregeln: siehe NFA-12.
-- Ein Modul pro Verantwortung innerhalb der Schichten, z. B. `render::{text, markdown, layout::{wrap, rotate, flag}, image, marks, compose, png}`, `protocol::{device, tape, status, command, raster, packbits, session}`, `core::{request, validate, usecase::{print, cut, info}, output::{png, printer, lp}}`, `cli::{args, map, messages, preview, exit}`.
+- Ein Modul pro Verantwortung innerhalb der Schichten, z. B. `render::{text, markdown, layout::{wrap, rotate, flag}, image, marks, compose, png}`, `protocol::{device, tape, status, command, raster, packbits, session}`, `core::{request, config, validate, usecase::{print, cut, info}, output::{png, printer, lp}}`, `cli::{args, config_file, map, messages, preview, exit}`.
 - Reine Funktionen für Layout und Kodierung (Eingabe → Ausgabe, ohne I/O), damit sie direkt testbar sind; I/O nur an den Rändern (Datei, USB, stdout).
 - Konfigurationswerte (Default-Font, 180 dpi, Markerlänge 1 mm, max. 4 Zeilen, Schwellwert 128, Wrap-Faktor 0.8, Flag-Anteil 10 %, Faltmarken 2 px / 12,5 %) als benannte Konstanten.
 - Gerätetabelle und Bandtabelle als deklarative, typisierte Daten (`const`-Arrays mit `bitflags` für Geräteflags).
 - Kleine Funktionen mit sprechenden Namen; keine globalen veränderlichen Zustände (die C-Version nutzt globale `arguments`/`jobs`).
-- Erweiterbarkeit: Neue Job-Arten (z. B. Barcode, QR-Code aus Kapitel 15) werden über ein gemeinsames Trait/Enum für „Segment rendern“ ergänzt, ohne bestehende Module zu ändern.
+- Erweiterbarkeit: Neue Job-Arten (z. B. Barcode, QR-Code aus Kapitel 15) werden über ein gemeinsames Trait/Enum für «Segment rendern» ergänzt, ohne bestehende Module zu ändern.
 - Portierbarkeit (Vorbereitung für Kapitel 18): Plattformabhängiges (USB-Treiber-Handling, Bluetooth, Font-Suche, `lp`, Installationspfade) liegt hinter Traits bzw. in eigenen Modulen mit `#[cfg(target_os = …)]`. Rendering, Job-Modell, Protokoll und Kernlogik sind plattformunabhängig. Linux-spezifische Crates (z. B. `bluer`) nur als plattformspezifische Abhängigkeit (`[target.'cfg(target_os = "linux")'.dependencies]`) der Transportschicht.
+- Vorbereitung für WebAssembly (Kapitel 19): Render, Protokoll und Kern greifen weder auf Dateisystem, Prozesse, Threads noch auf die Systemzeit direkt zu; Dateien kommen als Bytes oder über Traits herein (z. B. Bilder, Fonts, Konfiguration). Die Protokoll-Session ist so geschnitten, dass sie auch über einen asynchronen Transport (WebUSB, Web Serial) betrieben werden kann (Q-45).
 
 ### NFA-06 Dokumentation von Architektur und Konzepten
 - `docs/architektur.md` MUSS vorhanden sein und aktuell gehalten werden. Gliederung angelehnt an arc42 (kompakt):
@@ -648,82 +733,86 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
   2. Kontext: Benutzer, Shell, Drucker (USB/Bluetooth), CUPS/`lp`, fontconfig, Bildbetrachter
   3. Bausteine: Schichten und Crates (NFA-12) mit Verantwortung, öffentlicher API und Abhängigkeitsrichtung; Module je Crate
   4. Laufzeitsicht: Ablauf Drucken über USB, Bluetooth, `lp`, PNG; `--cut`; `--info`
-  5. Querschnittliche Konzepte: Koordinatensystem und Render-dpi, Job- und Segmentmodell, Layout-Modi, Markdown-Parser, Schwarzweiß-Umwandlung, Rasterkodierung, `Transport`-Trait, Protokollprofile (Referenz vs. Geräteflags, NFA-13), Statusauswertung, Fehlerbehandlung und Exit-Codes, Ereignisse/Logging vs. Nutzerausgaben, Lokalisierung, Teststrategie
+  5. Querschnittliche Konzepte: Koordinatensystem und Render-dpi, Job- und Segmentmodell, Layout-Modi, Markdown-Parser, Schwarzweiss-Umwandlung, Rasterkodierung, `Transport`-Trait, Protokollprofile (Referenz vs. Geräteflags, NFA-13), Statusauswertung, Konfigurationsdatei und Vorrang (FA-CFG), Fehlerbehandlung und Exit-Codes, Ereignisse/Logging vs. Nutzerausgaben, Teststrategie
   6. Architekturentscheidungen (Verweise auf ADRs)
   7. Risiken und technische Schulden
 - Diagramme als Mermaid im Markdown (keine Binärdateien).
-- Wesentliche Entscheidungen als ADR unter `docs/adr/NNNN-titel.md` (Format MADR: Kontext, Optionen, Entscheidung, Konsequenzen). Mindestens: Schichtenschnitt und Crate-Aufteilung (NFA-12), Protokoll nach Brother-Referenz und Umgang mit nicht abgedeckten Modellen (NFA-13), Entscheidungen zu E1–E26, Markdown-Parser (eigener vs. Crate), Font-Rendering-Crate, Bluetooth-Crate, CLI-Kompatibilität mit argp.
+- Wesentliche Entscheidungen als ADR unter `docs/adr/NNNN-titel.md` (Format MADR: Kontext, Optionen, Entscheidung, Konsequenzen). Mindestens: Schichtenschnitt und Crate-Aufteilung (NFA-12), Protokoll nach Brother-Referenz und Umgang mit nicht abgedeckten Modellen (NFA-13), Entscheidungen zu E1–E26, Markdown-Parser (eigener vs. Crate), Font-Rendering-Crate, Bluetooth-Crate, CLI-Kompatibilität mit argp, Format und Ort der Konfigurationsdatei.
 - Änderungen an Architektur oder Konzepten werden im selben Commit/PR in der Doku nachgezogen.
 - Öffentliche API der Bibliothek ist mit `///` dokumentiert; `cargo doc` läuft ohne Warnungen (`#![warn(missing_docs)]`).
 
 ### NFA-07 README.md
 `README.md` (Englisch, da öffentliche Zielgruppe wie bei beiden Vorlagen) MUSS mindestens enthalten:
 - **About**: Zweck, Herkunft (Rust-Neuimplementierung von `ptouch-print` und `pt-p710bt-label-maker`), kein CUPS-Treiber nötig.
-- **Features**: Text (mehrzeilig, Markdown), Bilder, Markierungen, Layout-Modi, USB/Bluetooth/`lp`, PNG-Ausgabe, Vorschau.
-- **Supported printers**: aus der Gerätetabelle generiert bzw. Ausgabe von `--list-supported`; Hinweis auf P-Lite-Modus (Schalter auf E).
+- **Features**: Text (mehrzeilig, Markdown, als Option oder Positionsargument), Bilder, Markierungen, Layout-Modi (sobald umgesetzt), USB/Bluetooth/`lp`, PNG-Ausgabe, Vorschau, Konfigurationsdatei.
+- **Supported printers**: aus der Gerätetabelle generiert bzw. Ausgabe von `--list-supported`; Hinweis, dass nur der PT-P710BT am Gerät getestet ist; Hinweis auf P-Lite-Modus (Schalter auf E).
+- **Configuration**: Ort der Datei, alle Schlüssel, Beispiel (`docs/config.example.toml`), Vorrang der Kommandozeile, `--no-<schalter>`.
 - **Installation**: Laufzeit- und Build-Abhängigkeiten je Distribution (Debian/Ubuntu, Fedora: libusb, BlueZ/D-Bus, fontconfig, Fonts), `cargo install`, Bauen aus dem Quellcode, Installation von Binary, Man-Page und udev-Regeln (systemweit und benutzerlokal mit `PATH`/`MANPATH`).
 - **USB-Zugriff**: udev-Regel; Problem mit dem Kernel-Treiber `usblp` und Lösungen (automatisches Lösen durch das Programm, `rmmod usblp`, udev-Regel zum Unbind).
-- **Bluetooth**: Koppeln mit `bluetoothctl` (scan, pair), Kanal.
-- **Usage**: Beispiele wie in den Vorlagen, u. a. `--info`, PNG erzeugen und prüfen, Bild drucken, mehrere Bilder mit `--pad` in einem Druck (Bandverlust von ca. 20–30 mm am Anfang jedes Drucks wegen Abstand Schneider–Druckkopf), mehrzeiliger Text inkl. `$'foo\nbar'` (FA-TXT-01a), Markdown, Flag-Label mit Kabeldurchmesser, Rotate/Repeat, Wrap, `lp` zum Layout-Test, `--chain` + `--cut`.
+- **Bluetooth**: Koppeln mit `bluetoothctl` (scan, pair), Kanal (`-N`), Adresse in der Konfigurationsdatei hinterlegen.
+- **Usage**: Beispiele wie in den Vorlagen, u. a. `--info`, PNG erzeugen und prüfen, Bild drucken, mehrere Bilder mit `--pad` in einem Druck (Bandverlust von ca. 20–30 mm am Anfang jedes Drucks wegen Abstand Schneider–Druckkopf), Text als Positionsargument, mehrzeiliger Text inkl. `$'foo\nbar'` (FA-TXT-01a), Markdown, `lp` zum Layout-Test, `--chain` + `--cut`; mit Kapitel 5 Flag-Label mit Kabeldurchmesser, Rotate/Repeat, Wrap.
 - **Options**: Übersicht (aus `--help` generiert, nicht von Hand gepflegt).
 - **Exit codes**, **Troubleshooting** (z. B. `LIBUSB_ERROR_ACCESS`, Drucker nicht gefunden, Bluetooth-Verbindung schlägt fehl, Font nicht gefunden).
 - **Development**: Bauen, Tests, Lint, Coverage, Hardware-Tests (`--ignored`), Verweis auf `docs/`.
 - **License und Credits**: Lizenz des Projekts (GPL-3.0); Nennung der Vorlagen und Autoren (ptouch-print: Dominic Radermacher, GPL-3.0; pt-p710bt-label-maker: CC BY 4.0, Namensnennung erforderlich; pil_autowrap).
 - Beispiele im README werden als Test ausgeführt, soweit ohne Drucker möglich (z. B. mit `--force-tape-width -w`), damit sie nicht veralten.
 
-### NFA-08 Anweisungen für GitHub Copilot
-- `.github/copilot-instructions.md` (repositoryweit) MUSS vorhanden sein, kurz und aktuell:
-  - Projektüberblick in wenigen Sätzen; Verweis auf `docs/spezifikation.md` (fachliche Quelle der Wahrheit), `docs/architektur.md`, `docs/best-practices.md` und `docs/abhaengigkeiten.md`.
+### NFA-08 Anweisungen für Claude (`AGENTS.md`, `CLAUDE.md`)
+- **`AGENTS.md`** im Wurzelverzeichnis MUSS vorhanden sein und **gepflegt** werden. Es enthält die Anweisungen für KI-Agenten, kurz und aktuell:
+  - Projektüberblick in wenigen Sätzen; Verweis auf `docs/spezifikation.md` (fachliche Quelle der Wahrheit), `docs/architektur.md`, `docs/code-style.md` und `docs/abhaengigkeiten.md`.
+  - Workspace-Struktur: Crates und ihre Verantwortung (NFA-12), wo Tests, Fixtures und Goldens liegen.
   - Befehle: Build, Test, einzelner Test, Lint (`cargo fmt`, `cargo clippy -- -D warnings`), Coverage, Snapshot-Review (`cargo insta review`).
-  - Konventionen: kein `unsafe`, kein `unwrap`/`expect` außerhalb von Tests, Fehlertypen mit `thiserror`, Nutzermeldungen exakt wie spezifiziert und übersetzbar, Tests referenzieren FA-IDs, neue Abhängigkeiten nur nach Prüfung gemäß NFA-11 und mit ADR; vor eigener Implementierung nach einer passenden Bibliothek suchen.
+  - Konventionen: kein `unsafe`, kein `unwrap`/`expect` ausserhalb von Tests, Fehlertypen mit `thiserror`, Nutzermeldungen exakt wie spezifiziert, Tests referenzieren FA-IDs, neue Abhängigkeiten nur nach Prüfung gemäss NFA-11 und mit ADR; vor eigener Implementierung nach einer passenden Bibliothek suchen. Projekt-Dokumente unter `docs/` in de-CH, README und Code-Kommentare englisch.
   - Architektur: Schichtenregeln aus NFA-12 (Logik nie in der CLI, keine Ausgaben/`exit` in Bibliotheken); Protokolldetails nur aus der Brother-Referenz mit Abschnittsverweis (NFA-13), nie aus dem Gedächtnis.
-  - Regeln für Änderungen: bei Verhaltensänderung zuerst Spezifikation anpassen, dann Tests, dann Code; Doku (Architektur, README, Man-Page) im selben Schritt nachziehen.
-  - Hinweise ohne Hardware: PNG-Ausgabe mit `--force-tape-width`, `MockTransport` mit Status-Fixtures, `CliRunner` (NFA-14).
-- Bereichsspezifische Anweisungen KANN es als `.github/instructions/*.instructions.md` mit `applyTo` geben (z. B. `**/*.rs`, `tests/**`, `docs/**`).
-- Der Spezifikations-Challenge (NFA-09) KANN als wiederverwendbarer Prompt unter `.github/prompts/spec-challenge.prompt.md` abgelegt werden.
+  - Regeln für Änderungen: bei Verhaltensänderung zuerst Spezifikation anpassen, dann Tests, dann Code; Doku (Architektur, README, Man-Page, `AGENTS.md`) im selben Schritt nachziehen.
+  - Hinweise ohne Hardware: PNG-Ausgabe mit `--force-tape-width`, `MockTransport` mit Status-Fixtures, `CliRunner` (NFA-14). Testgerät ist der PT-P710BT; Hardware-Tests nur nach Rückfrage.
+- **Pflege**: Ändern sich Befehle, Struktur, Konventionen oder Regeln, wird `AGENTS.md` im selben Commit/PR angepasst. Die PR-Checkliste (NFA-10) enthält den Punkt «`AGENTS.md` aktuell». `AGENTS.md` verweist auf die Dokumente unter `docs/` statt Regeln zu duplizieren.
+- **`CLAUDE.md`** im Wurzelverzeichnis importiert `AGENTS.md` (`@AGENTS.md`) und enthält nur Claude-spezifische Ergänzungen, z. B. Hinweise zu Werkzeugen und Berechtigungen. Projektweite Einstellungen für Claude Code (z. B. erlaubte Befehle wie `cargo test`) liegen in `.claude/settings.json` (eingecheckt); persönliche Einstellungen in `.claude/settings.local.json` (nicht eingecheckt).
+- Bereichsspezifische Anweisungen KANN es als `CLAUDE.md` in Unterverzeichnissen geben (z. B. im Protokoll-Crate oder unter `tests/`); Claude lädt sie, wenn dort gearbeitet wird.
+- Der Spezifikations-Challenge (NFA-09) KANN als wiederverwendbarer Slash-Command unter `.claude/commands/spec-challenge.md` abgelegt werden.
 
 ### NFA-09 Vorgehen: Spezifikation challengen vor der Umsetzung
 - Vor Beginn der Umsetzung (und vor jedem Meilenstein für dessen Kapitel) wird die Spezifikation **gechallenged**, um implizites Wissen und Widersprüche aufzudecken.
 - Ablauf:
-  1. Ein Reviewer (Mensch oder Copilot im Agent-Modus) geht die Spezifikation kapitelweise durch und stellt gezielte Fragen: Mehrdeutigkeiten, fehlende Fehlerfälle, Grenzwerte, Wechselwirkungen von Optionen, nicht testbare Formulierungen, Annahmen über Hardware und Umgebung.
+  1. Ein Reviewer (Mensch oder Claude Code) geht die Spezifikation kapitelweise durch und stellt gezielte Fragen: Mehrdeutigkeiten, fehlende Fehlerfälle, Grenzwerte, Wechselwirkungen von Optionen, nicht testbare Formulierungen, Annahmen über Hardware und Umgebung.
   2. Fragen werden im Katalog (Kapitel 16) mit ID `Q-nn` erfasst, Status `offen`/`beantwortet`/`verworfen`.
-  3. Antworten fließen in die betroffenen Anforderungen ein; größere Entscheidungen zusätzlich als ADR. Die Frage verweist auf die geänderte Stelle.
-  4. Entscheidungen zu E1–E26 werden in Kapitel 13 von „Vorschlag“ auf „Entschieden“ gesetzt.
+  3. Antworten fliessen in die betroffenen Anforderungen ein; grössere Entscheidungen zusätzlich als ADR. Die Frage verweist auf die geänderte Stelle.
+  4. Entscheidungen zu E1–E26 werden in Kapitel 13 von «Vorschlag» auf «Entschieden» gesetzt.
 - Abnahmekriterium: Mit der Umsetzung eines Meilensteins wird erst begonnen, wenn keine Frage zu dessen Kapiteln `offen` ist.
 - Umsetzung in Meilensteinen, jeweils testgetrieben und mit Doku-Update:
-  - **M1** Gerüst mit den Schicht-Crates und Architekturtests (NFA-12), Testinfrastruktur (`MockTransport`, `MockDiscovery`, `MockClock`, Status-Fixtures, Golden-/Snapshot-Helfer, `CliRunner`; NFA-14), CI, Doku-Skelett (README, Architektur, Best Practices, Abhängigkeiten, Copilot-Anweisungen), Prüfung der vorgeschlagenen Crates nach NFA-11, CLI mit allen Validierungen (Syntax in der CLI, Regeln im Kern)
+  - **M1** Gerüst mit den Schicht-Crates und Architekturtests (NFA-12), Testinfrastruktur (`MockTransport`, `MockDiscovery`, `MockClock`, Status-Fixtures, Golden-/Snapshot-Helfer, `CliRunner`; NFA-14), CI, Doku-Skelett (README, Architektur, Code-Style, Abhängigkeiten, `AGENTS.md`, `CLAUDE.md`), Prüfung der vorgeschlagenen Crates nach NFA-11, CLI mit allen Validierungen der Version 1 und Positionsargumenten (Syntax in der CLI, Regeln im Kern)
   - **M2** Text, Bilder, Markierungen, Zusammensetzen, PNG-Ausgabe
-  - **M3** Protokollschicht nach NFA-13 (Referenzprofil und Geräteflags) und USB-Transport, `--info`, `--cut`, `--list-supported`
+  - **M3** Protokollschicht nach NFA-13 und USB-Transport, zuerst Referenzprofil PT-P710BT (am Gerät verifiziert), danach Geräteflags für die übrigen Modelle; `--info`, `--cut`, `--list-supported`
   - **M4** Markdown
-  - **M5** Layout-Modi (`--maxlen-*`, `-W`, `-r`, `-R`, `-F`)
-  - **M6** Bluetooth, Statusauswertung, Druckende abwarten
-  - **M7** `lp`, Vorschau, Lokalisierung, Man-Page, Paketierung
-  - **später** Barcodes und QR-Codes (Kapitel 15), grafische Oberfläche (Kapitel 17)
+  - **M5** Bluetooth (PT-P710BT), Statusauswertung, Druckende abwarten
+  - **M6** Konfigurationsdatei (FA-CFG), `lp`, Vorschau, Man-Page, Paketierung
+  - **später** Layout-Modi (Kapitel 5: `--maxlen-*`, `-W`, `-r`, `-R`, `-F`), Barcodes und QR-Codes (Kapitel 15), grafische Oberfläche (Kapitel 17)
   - **weitere Phase** Windows und macOS für CLI und GUI (Kapitel 18)
+  - **danach** WebAssembly (Kapitel 19)
 
-### NFA-10 Dokumentierte Best Practices
-- `docs/best-practices.md` MUSS die im Projekt geltenden Regeln beschreiben, jeweils mit kurzer Begründung und Verweis, wo sie automatisch geprüft werden:
+### NFA-10 Code-Style und Projektregeln
+- `docs/code-style.md` MUSS die im Projekt geltenden Regeln beschreiben, jeweils mit kurzer Begründung und Verweis, wo sie automatisch geprüft werden:
   - **Code-Stil**: `rustfmt.toml`, Lints zentral in `Cargo.toml` (`[workspace.lints]`, z. B. ausgewählte `clippy::pedantic`), Benennung, Modulstruktur, Sichtbarkeit (`pub(crate)` vor `pub`).
   - **Fehlerbehandlung und Logging**: Fehlertypen, Kontext, Exit-Codes, Trennung Log vs. Nutzerausgabe, kein `unwrap`/`expect`/`panic!` im Produktivcode.
   - **Tests**: testgetrieben, Testnamen mit FA-ID, Arten und Werkzeuge nach NFA-14 (Unit, Property, Golden-Images, Bytestrom-Snapshots, `CliRunner`, Hardware), Umgang mit Snapshots und Goldens (`cargo insta review`), Testdaten, Status-Fixtures und Fonts.
   - **Dokumentation**: `///` mit Beispielen, Doku im selben PR wie der Code, ADR-Pflicht.
   - **Abhängigkeiten**: Verweis auf NFA-11 und `docs/abhaengigkeiten.md`.
-  - **Git und Reviews**: Conventional Commits, kleine PRs, PR-Checkliste (Tests, Doku, Spezifikation, Changelog), CI muss grün sein, kein Force-Push auf `main`.
-  - **Versionierung und Releases**: SemVer, `CHANGELOG.md` nach „Keep a Changelog“, Release-Ablauf.
+  - **Git und Reviews**: Conventional Commits, kleine PRs, PR-Checkliste (Tests, Doku, Spezifikation, `AGENTS.md`, Changelog), CI muss grün sein, kein Force-Push auf `main`.
+  - **Versionierung und Releases**: SemVer, `CHANGELOG.md` nach «Keep a Changelog», Release-Ablauf.
   - **Sicherheit**: `cargo deny` (Advisories, Lizenzen, Quellen), keine Geheimnisse im Repo, Umgang mit externen Eingaben (Pfade, `lp`-Optionen ohne Shell).
 - Regeln, die automatisch prüfbar sind, MÜSSEN in CI geprüft werden (fmt, clippy, deny, Tests, Doku-Build). Optional lokal per Pre-Commit-Hook.
-- `.github/copilot-instructions.md` verweist auf dieses Dokument statt Regeln zu duplizieren.
+- `AGENTS.md` verweist auf dieses Dokument statt Regeln zu duplizieren.
 - Änderungen an den Regeln erfolgen per PR mit Begründung.
 
 ### NFA-11 Auswahl und Pflege von Abhängigkeiten
 - **Bibliothek vor Eigenbau**: Gibt es für eine Funktionalität eine gepflegte Bibliothek, die die Anforderungen erfüllt, MUSS sie verwendet werden. Eigene Implementierung nur, wenn keine Bibliothek die Anforderungen oder die Qualitätskriterien erfüllt; die Begründung steht in einem ADR (z. B. Markdown-Teilmenge, NFA-04).
-- **Nur Open Source**: Erlaubt sind ausschließlich Abhängigkeiten unter einer OSI-anerkannten Open-Source-Lizenz, die mit GPL-3.0 vereinbar ist (z. B. MIT, Apache-2.0, BSD-2/3-Clause, ISC, Zlib, MPL-2.0, LGPL, GPL-3.0, Unicode-3.0). Nicht erlaubt: proprietäre, „source-available“ (z. B. BSL, SSPL, Commons Clause) oder lizenzlose Pakete. Gilt auch für transitive Abhängigkeiten und mitgelieferte Daten (z. B. Fonts).
+- **Nur Open Source**: Erlaubt sind ausschliesslich Abhängigkeiten unter einer OSI-anerkannten Open-Source-Lizenz, die mit GPL-3.0 vereinbar ist (z. B. MIT, Apache-2.0, BSD-2/3-Clause, ISC, Zlib, MPL-2.0, LGPL, GPL-3.0, Unicode-3.0). Nicht erlaubt: proprietäre, «source-available» (z. B. BSL, SSPL, Commons Clause) oder lizenzlose Pakete. Gilt auch für transitive Abhängigkeiten und mitgelieferte Daten (z. B. Fonts).
 - **Qualitätskriterien** (alle müssen erfüllt sein; Ausnahmen nur mit ADR):
 
 | Kriterium | Mindestanforderung |
 |---|---|
 | Gepflegt | Repository nicht archiviert oder als veraltet markiert; letzter Commit ≤ 6 Monate; Issues/PRs werden bearbeitet |
-| Regelmäßige Updates | Letztes Release ≤ 12 Monate; mindestens 2 Releases in den letzten 24 Monaten; kompatibel mit aktueller stabiler Rust-Version und der MSRV |
+| Regelmässige Updates | Letztes Release ≤ 12 Monate; mindestens 2 Releases in den letzten 24 Monaten; kompatibel mit aktueller stabiler Rust-Version und der MSRV |
 | Verbreitung | ≥ 100 GitHub-Stars **oder** ≥ 100 000 Downloads auf crates.io; Ausnahme für offizielle Bindings eines Projekts (z. B. `bluer` von BlueZ) |
 | Sicherheit | Keine offene RustSec-Advisory (`cargo deny check advisories`) |
 | Qualität | Dokumentation auf docs.rs, Tests und CI im Repository, überschaubare transitive Abhängigkeiten |
@@ -741,22 +830,22 @@ Die gesamte fachliche Logik MUSS ohne CLI nutzbar und testbar sein. Die CLI ist 
 
 ```mermaid
 flowchart TD
-    CLI["ptouch-print (CLI, Binary)"] --> CORE
-    GUI["ptouch-gui (GUI, später)"] -.-> CORE
-    CORE["ptouch-core (Kernlogik / Anwendungsfälle)"] --> RENDER
+    CLI["pt-print (CLI, Binary)"] --> CORE
+    GUI["pt-print-gui (GUI, später)"] -.-> CORE
+    CORE["pt-print-core (Kernlogik / Anwendungsfälle)"] --> RENDER
     CORE --> PROTO
-    PROTO["ptouch-protocol (Brother-Raster-Protokoll)"] --> TRANS
-    RENDER["ptouch-render (Rendering)"]
-    TRANS["ptouch-transport (USB, Bluetooth)"]
+    PROTO["pt-print-protocol (Brother-Raster-Protokoll)"] --> TRANS
+    RENDER["pt-print-render (Rendering)"]
+    TRANS["pt-print-transport (USB, Bluetooth)"]
 ```
 
 | Schicht / Crate | Verantwortung | Enthält NICHT |
 |---|---|---|
-| **Transport** `ptouch-transport` | Bytestrom zum Drucker öffnen, schreiben, mit Timeout lesen, schließen. Trait `Transport`; Implementierungen USB (`rusb`: Gerät nach VID/PID bzw. Bus/Adresse öffnen, Kernel-Treiber lösen (Linux), Interface beanspruchen, Bulk-Endpunkte, Aufteilung in Pakete), Bluetooth RFCOMM (`bluer`, Linux), später serieller Port (FA-PLT-02), `MockTransport` (Feature `testing`, NFA-14). USB-Aufzählung hinter Trait `DeviceDiscovery`, liefert nur VID/PID/Bus/Adresse. Typisierter `TransportError` (nicht gefunden, Zugriff verweigert, Timeout, getrennt, I/O). Plattformcode per `cfg`; Features `usb`, `bluetooth`. | Brother-Befehle, Statusgröße/-format, Gerätetabelle, Bilder |
-| **Protokoll** `ptouch-protocol` | Brother-Raster-Protokoll nach NFA-13: Geräte- und Bandtabelle, Protokollprofile (Referenz bzw. Geräteflags), typisierte Befehle (Invalidate, Initialize, Raster-Modus, Auto-Status, Print-Info, Mode/Advanced-Mode/Margin/Compression, Raster `G`/`Z`, Print/Feed) als reine Funktionen → Bytes, TIFF-PackBits, Rasterkodierung, Statusabfrage und -parsing (32 Bytes, Fehlerbits, Statustypen, Phasen), Ablaufsteuerung einer Druck-Session über `&mut dyn Transport` (Init → Status → Seiten → Druckende abwarten). Eingabe: ein schlankes 1-Bit-Rasterbild-Typ/Trait, das dieses Crate selbst definiert. Zeit (Polling, Timeouts) über ein injizierbares `Clock`-Trait. | Rendering, Fonts, PNG, Kommandozeile, Nutzertexte |
-| **Render** `ptouch-render` | Job- und Segmentmodell, Text, Markdown, Layout-Modi, Bilder, Markierungen, Zusammensetzen zu einem 1-Bit-Bild, PNG lesen/schreiben. Eingaben: Jobs, `print_width`, Render-dpi, Font-Quelle über Trait `FontProvider` (Plattform-Suche bzw. eingebetteter Testfont). | Drucker, Protokoll, Transport, Kommandozeile |
-| **Kern** `ptouch-core` | Anwendungsfälle als Bibliotheks-API: Drucken, nur Rendern (PNG/Vorschau), Schneiden, Info, unterstützte Drucker. Modell `LabelRequest` (Jobs, globale Optionen, Ziel: USB / Bluetooth / `lp` / PNG). Alle fachlichen Regeln, insb. die Kombinationsprüfungen V1–V20 als typisierte `ValidationError`. Ermittlung von `print_width` und Render-dpi (Status, Modell, `--lp-*`, `--force-tape-width`). Adapter Render-Bild → Protokoll-Rasterbild. Ausgabeadapter PNG, Drucker, `lp` (Prozessaufruf hinter Trait, damit testbar). Meldet Fortschritt und Warnungen (z. B. `image size`, `choosing font size`, `connecting to …`, Clipping-Warnungen) als typisierte Ereignisse über ein Trait `Reporter`. | Argument-Parsing, Texte für den Nutzer, Übersetzungen, `stdout`/`stderr`, `process::exit`, interaktive Ein-/Ausgabe |
-| **CLI** `ptouch-print` | Parsen mit `clap` inkl. Kompatibilität (FA-CLI-01: Abkürzungen, Reihenfolge der Druckbefehle, `strtol`-Verhalten, Syntaxfehler → Exit 64), Abbildung auf `LabelRequest`, Aufruf des Kerns, Formulieren und Übersetzen aller Meldungen exakt wie spezifiziert (aus Fehlern und Ereignissen), Abbildung von Fehlertypen auf Exit-Codes (Kapitel 10), Vorschau (Bildbetrachter, Rückfrage), Hilfe, Man-Page, Logging-Initialisierung. | Render-, Layout-, Validierungs- oder Protokolllogik |
+| **Transport** `pt-print-transport` | Bytestrom zum Drucker öffnen, schreiben, mit Timeout lesen, schliessen. Trait `Transport`; Implementierungen USB (`rusb`: Gerät nach VID/PID bzw. Bus/Adresse öffnen, Kernel-Treiber lösen (Linux), Interface beanspruchen, Bulk-Endpunkte, Aufteilung in Pakete), Bluetooth RFCOMM (`bluer`, Linux), später serieller Port (FA-PLT-02), `MockTransport` (Feature `testing`, NFA-14). USB-Aufzählung hinter Trait `DeviceDiscovery`, liefert nur VID/PID/Bus/Adresse. Typisierter `TransportError` (nicht gefunden, Zugriff verweigert, Timeout, getrennt, I/O). Plattformcode per `cfg`; Features `usb`, `bluetooth`. | Brother-Befehle, Statusgrösse/-format, Gerätetabelle, Bilder |
+| **Protokoll** `pt-print-protocol` | Brother-Raster-Protokoll nach NFA-13: Geräte- und Bandtabelle, Protokollprofile (Referenz bzw. Geräteflags), typisierte Befehle (Invalidate, Initialize, Raster-Modus, Auto-Status, Print-Info, Mode/Advanced-Mode/Margin/Compression, Raster `G`/`Z`, Print/Feed) als reine Funktionen → Bytes, TIFF-PackBits, Rasterkodierung, Statusabfrage und -parsing (32 Bytes, Fehlerbits, Statustypen, Phasen), Ablaufsteuerung einer Druck-Session über `&mut dyn Transport` (Init → Status → Seiten → Druckende abwarten). Eingabe: ein schlankes 1-Bit-Rasterbild-Typ/Trait, das dieses Crate selbst definiert. Zeit (Polling, Timeouts) über ein injizierbares `Clock`-Trait. | Rendering, Fonts, PNG, Kommandozeile, Nutzertexte |
+| **Render** `pt-print-render` | Job- und Segmentmodell, Text, Markdown, Layout-Modi, Bilder, Markierungen, Zusammensetzen zu einem 1-Bit-Bild, PNG lesen/schreiben. Eingaben: Jobs, `print_width`, Render-dpi, Font-Quelle über Trait `FontProvider` (Plattform-Suche bzw. eingebetteter Testfont). | Drucker, Protokoll, Transport, Kommandozeile |
+| **Kern** `pt-print-core` | Anwendungsfälle als Bibliotheks-API: Drucken, nur Rendern (PNG/Vorschau), Schneiden, Info, unterstützte Drucker. Modell `LabelRequest` (Jobs, globale Optionen, Ziel: USB / Bluetooth / `lp` / PNG). Alle fachlichen Regeln, insb. die Kombinationsprüfungen V1–V20 als typisierte `ValidationError`. Konfiguration: Inhalt der Konfigurationsdatei (als Text übergeben) parsen, prüfen und mit den Argumenten zusammenführen (FA-CFG-02…04), als reine Funktion, damit GUI und Web sie wiederverwenden. Ermittlung von `print_width` und Render-dpi (Status, Modell, `--lp-*`, `--force-tape-width`). Adapter Render-Bild → Protokoll-Rasterbild. Ausgabeadapter PNG, Drucker, `lp` (Prozessaufruf hinter Trait, damit testbar). Meldet Fortschritt und Warnungen (z. B. `image size`, `choosing font size`, `connecting to …`, Clipping-Warnungen) als typisierte Ereignisse über ein Trait `Reporter`. | Argument-Parsing, Texte für den Nutzer, `stdout`/`stderr`, `process::exit`, interaktive Ein-/Ausgabe |
+| **CLI** `pt-print` | Parsen mit `clap` inkl. Kompatibilität (FA-CLI-01: Abkürzungen, Reihenfolge der Druckbefehle, `strtol`-Verhalten, Syntaxfehler → Exit 64), Ort der Konfigurationsdatei ermitteln und Datei lesen (FA-CFG-01), Abbildung auf `LabelRequest`, Aufruf des Kerns, Formulieren aller Meldungen exakt wie spezifiziert (aus Fehlern und Ereignissen), Abbildung von Fehlertypen auf Exit-Codes (Kapitel 10), Vorschau (Bildbetrachter, Rückfrage), Hilfe, Man-Page, Logging-Initialisierung. | Render-, Layout-, Validierungs- oder Protokolllogik |
 
 **Regeln:**
 - Erlaubte Abhängigkeiten: CLI/GUI → Kern → {Render, Protokoll}; Protokoll → Transport. Render und Protokoll kennen sich nicht; Transport hängt von keinem Projekt-Crate ab. Keine Zyklen, keine Abkürzungen (die CLI greift nicht direkt auf Protokoll oder Transport zu).
@@ -765,59 +854,59 @@ flowchart TD
 - Validierung: Syntax (unbekannte Option, fehlendes Argument, Zahlformat) in der CLI; alle Regeln über Optionskombinationen und Werte im Kern, damit CLI und GUI identisch prüfen.
 - Jede Schicht ist für sich testbar (Details NFA-14): Protokoll gegen `MockTransport` (Bytestrom-Snapshots), Render mit eingebettetem Testfont (Golden-Images), Kern mit `MockTransport`, Mock-`lp` und Test-Reporter ohne Prozessstart, CLI mit `CliRunner`. Jeder Anwendungsfall des Kerns hat Tests, die ohne CLI laufen.
 - **Durchsetzung in CI**:
-  - Architekturtest im Workspace, der `cargo metadata` auswertet und nur die erlaubten Kanten zwischen Projekt-Crates zulässt; außerdem `clap` nur in der CLI, `rusb`/`bluer` nur im Transport, Font-/Bild-Crates nur in Render (bzw. Kern für PNG-Ausgabe).
+  - Architekturtest im Workspace, der `cargo metadata` auswertet und nur die erlaubten Kanten zwischen Projekt-Crates zulässt; ausserdem `clap` nur in der CLI, `rusb`/`bluer` nur im Transport, Font-/Bild-Crates nur in Render (bzw. Kern für PNG-Ausgabe).
   - In den Bibliotheks-Crates: `#![deny(clippy::print_stdout, clippy::print_stderr, clippy::exit)]`, `#![warn(missing_docs)]`.
 - Neue Funktionen werden in der passenden Schicht umgesetzt (z. B. Barcode/QR in Render, serieller Bluetooth-Port im Transport, weiteres Druckermodell im Protokoll); eine Änderung, die eine Regel dieses Abschnitts verletzt, braucht ein ADR.
 
 ### NFA-13 Protokollschicht nach der offiziellen Brother-Referenz
-- **Normative Quelle** für das Protokoll von PT-P710BT und PT-P750W (abgedeckt laut Titel: PT-E550W/P750W/P710BT) ist die Brother „Software Developer's Manual – Raster Command Reference PT-E550W/P750W/P710BT“, **Version 1.02**: <https://download.brother.com/welcome/docp100064/cv_pte550wp750wp710bt_eng_raster_102.pdf> (SHA-256 der geprüften Datei: `71524839e6a99c24bfa241fe9bab7d31ef1dffef9f1e32e1dc2ad7a2d5e62709`).
+- **Normative Quelle** für das Protokoll von PT-P710BT und PT-P750W (abgedeckt laut Titel: PT-E550W/P750W/P710BT) ist die Brother «Software Developer's Manual – Raster Command Reference PT-E550W/P750W/P710BT», **Version 1.02**: <https://download.brother.com/welcome/docp100064/cv_pte550wp750wp710bt_eng_raster_102.pdf> (SHA-256 der geprüften Datei: `71524839e6a99c24bfa241fe9bab7d31ef1dffef9f1e32e1dc2ad7a2d5e62709`).
   - Das PDF wird **nicht** ins Repository eingecheckt (die Nutzungsbedingungen verbieten die Weitergabe). `docs/architektur.md` führt URL, Version, Prüfsumme und Abrufdatum; bei einer neuen Version der Referenz werden Abweichungen geprüft und dokumentiert.
-- **Details aus der Referenz, nicht aus dem Gedächtnis**: Befehlsbytes, Parameterbedeutungen, Reihenfolgen, Grenzwerte und Statusfelder MÜSSEN in der Referenz nachgeprüft werden; die C-Version, der Label Maker, andere Projekte oder Erinnerung gelten nicht als Beleg. Jeder Befehls-Baustein und jeder Protokolltest nennt im `///`-Kommentar bzw. Testnamen den Abschnitt der Referenz (z. B. `Ref. 4 „ESC i z“`). Code-Reviews prüfen diese Verweise.
-- **Vorrang**: Für abgedeckte Modelle gilt bei Widerspruch die Referenz vor der C-Version und dem Label Maker. Jede Abweichung der bisherigen Spezifikation von der Referenz steht in Kapitel 13 (E13, E17–E26) und wird per ADR entschieden. Modelle ohne vorliegende Referenz nutzen das Protokoll nach Geräteflags (FA-PRN-02, C-Verhalten) und werden in `--list-supported`-Doku und Architektur als „nicht referenzgedeckt“ geführt (Q-41).
-- **Abzubildende Befehle** (typisiert, keine „magischen“ Bytes außerhalb der Befehls-Bausteine; Bytes und Abschnitte in Anhang F):
+- **Details aus der Referenz, nicht aus dem Gedächtnis**: Befehlsbytes, Parameterbedeutungen, Reihenfolgen, Grenzwerte und Statusfelder MÜSSEN in der Referenz nachgeprüft werden; die C-Version, der Label Maker, andere Projekte oder Erinnerung gelten nicht als Beleg. Jeder Befehls-Baustein und jeder Protokolltest nennt im `///`-Kommentar bzw. Testnamen den Abschnitt der Referenz (z. B. `Ref. 4 «ESC i z»`). Code-Reviews prüfen diese Verweise.
+- **Vorrang**: Für abgedeckte Modelle gilt bei Widerspruch die Referenz vor der C-Version und dem Label Maker. Jede Abweichung der bisherigen Spezifikation von der Referenz steht in Kapitel 13 (E13, E17–E26) und wird per ADR entschieden. Modelle ohne vorliegende Referenz nutzen das Protokoll nach Geräteflags (FA-PRN-02, C-Verhalten) und werden in `--list-supported`-Doku und Architektur als «nicht referenzgedeckt» geführt (Q-41).
+- **Abzubildende Befehle** (typisiert, keine «magischen» Bytes ausserhalb der Befehls-Bausteine; Bytes und Abschnitte in Anhang F):
   - Initialisierung (einmal je Job): Invalidate (100 × `00`), Initialize (`ESC @`).
-  - Statusabfrage `ESC i S` (Antwort fest 32 Bytes) und Auswertung aller Felder, Statustypen, Phasen und Benachrichtigungen (Ref. 4 „ESC i S“).
+  - Statusabfrage `ESC i S` (Antwort fest 32 Bytes) und Auswertung aller Felder, Statustypen, Phasen und Benachrichtigungen (Ref. 4 «ESC i S»).
   - Steuercodes je Seite in der Reihenfolge der Referenz (Ref. 2.1): Raster-Modus `ESC i a 01`; automatische Statusmeldung `ESC i !` (nur PT-P710BT); Print-Information `ESC i z` (Gültigkeitsflags, Medientyp, Breite, Länge, Anzahl Rasterzeilen, Start-/Folgeseite); Various Mode `ESC i M` (Auto-Cut, Spiegeln); `ESC i A` (nur PT-P750W); Advanced Mode `ESC i K` (Half-Cut, No-Chain, Spezialband, hohe Auflösung, kein Pufferlöschen); Rand `ESC i d`; Kompression `M`.
   - Rasterdaten: `G n1 n2 <daten>` mit k = n1 + n2·256; ohne Kompression 16 Bytes je Zeile (128 Pins); mit TIFF-PackBits nach den Regeln der Referenz (Wiederholung negativ, Literal positiv, jeweils Anzahl − 1; ist das Ergebnis > 16 Bytes, als ein Literal von 17 Bytes); `Z` (`5A`) für leere Zeilen nur im TIFF-Modus. Bitlage: MSB zuerst, Pin-Zuordnung und Ränder je Bandbreite nach Ref. 2.3.5.
-  - Seitenende: `0C` für jede Seite außer der letzten, `1A` für die letzte.
-- **Ablauf nach Referenz** (Ref. 1, 5): Status vor dem Senden prüfen (Medium passt, kein Fehler); nach dem Senden einer Seite keine Befehle (auch keine Statusabfrage) bis zur Meldung „Printing completed“; Fehlerstatus während des Drucks auswerten. Die Session-Ablaufsteuerung erzwingt das (z. B. per Zustandsautomat oder Typzustand), sodass ein Befehl im Zustand „druckt“ nicht kompilierbar bzw. ein typisierter Fehler ist.
+  - Seitenende: `0C` für jede Seite ausser der letzten, `1A` für die letzte.
+- **Ablauf nach Referenz** (Ref. 1, 5): Status vor dem Senden prüfen (Medium passt, kein Fehler); nach dem Senden einer Seite keine Befehle (auch keine Statusabfrage) bis zur Meldung «Printing completed»; Fehlerstatus während des Drucks auswerten. Die Session-Ablaufsteuerung erzwingt das (z. B. per Zustandsautomat oder Typzustand), sodass ein Befehl im Zustand «druckt» nicht kompilierbar bzw. ein typisierter Fehler ist.
 - **Grenzwerte** aus der Referenz werden vor dem Senden geprüft und als typisierte Fehler gemeldet: Länge 31…7086 Dots bei 180 dpi (Schrumpfschlauch bis 3543), Rand 14…900 Dots, Bytes je Rasterzeile ≤ 16, Medienbreite aus dem Status muss zur Bandtabelle passen. Meldungstexte und Exit-Codes: Q-40.
 - **Modellspezifika** (Ref. 3, 4): PT-P710BT unterstützt kein `ESC i A`, kein Half-Cut und nur den Raster-Modus; PT-E550W/PT-P750W unterstützen `ESC i !` nicht, die Referenz vermerkt dasselbe für `ESC i S` (Q-38). Nicht unterstützte Befehle werden für das Modell nicht gesendet; der Versuch ist ein Programmierfehler (Test).
-- **USB** (Ref. Anhang A): VID `0x04F9`, PID PT-E550W `0x2060`, PT-P750W `0x2062`, PT-P710BT `0x20AF`; ein Interface; Endpunkt 1 Bulk-IN (Status), Endpunkt 2 Bulk-OUT (Daten), max. Paketgröße 64 Bytes. Umsetzung in der Transportschicht (E21).
+- **USB** (Ref. Anhang A): VID `0x04F9`, PID PT-E550W `0x2060`, PT-P750W `0x2062`, PT-P710BT `0x20AF`; ein Interface; Endpunkt 1 Bulk-IN (Status), Endpunkt 2 Bulk-OUT (Daten), max. Paketgrösse 64 Bytes. Umsetzung in der Transportschicht (E21).
 - **Tests**: Testvektoren direkt aus der Referenz MÜSSEN als Unit-Tests vorhanden sein, mindestens:
   - Print-Information-Beispiel (Ref. 2.1: 24-mm-Band, 180 dpi): `1B 69 7A 84 00 18 00 AA 02 00 00 00 00`.
-  - PackBits-Beispiel (Ref. 4 „M“): 20 × `00`, 2 × `22`, `23 BA BF A2 22 2B` → `ED 00 FF 22 05 23 BA BF A2 22 2B`.
+  - PackBits-Beispiel (Ref. 4 «M»): 20 × `00`, 2 × `22`, `23 BA BF A2 22 2B` → `ED 00 FF 22 05 23 BA BF A2 22 2B`.
   - Für jede Bandbreite aus Ref. 2.3.5 die Lage des Druckbereichs in der 16-Byte-Rasterzeile (linker Rand, Druckbereich, rechter Rand).
   - Property-Test: PackBits-Kodierung und -Dekodierung sind verlustfrei, Ergebnis ≤ 17 Bytes je Zeile.
-  - Komplette Bytefolge eines Jobs mit einer und mit mehreren Seiten je Referenzmodell gegen den `MockTransport` (Snapshot nach NFA-14), inkl. Warten auf „Printing completed“.
-- **Hardware-Verifikation**: Vor dem Abschluss von M3/M6 wird am PT-P710BT (USB und Bluetooth) eine Checkliste in `docs/` abgearbeitet (Bandbreiten, Ränder, Chain/Cut, Status bei offenem Deckel/fehlendem Band); Ergebnisse werden dort mit Datum und Firmware-Stand festgehalten.
+  - Komplette Bytefolge eines Jobs mit einer und mit mehreren Seiten je Referenzmodell gegen den `MockTransport` (Snapshot nach NFA-14), inkl. Warten auf «Printing completed».
+- **Hardware-Verifikation**: Vor dem Abschluss von M3/M5 wird am PT-P710BT (USB und Bluetooth) eine Checkliste in `docs/` abgearbeitet (Bandbreiten, Ränder, Chain/Cut, Status bei offenem Deckel/fehlendem Band); Ergebnisse werden dort mit Datum und Firmware-Stand festgehalten.
 
 ### NFA-14 Testbarkeit: Hardware nur über die Transport-Schnittstelle
-**Grundsatz**: Drucker-Hardware wird ausschließlich über das Trait `Transport` (Bytestrom) und das Trait `DeviceDiscovery` (USB-Aufzählung) angesprochen. Kein anderer Code nutzt `rusb`, `bluer` oder Geräte-Dateien direkt (Architekturtest, NFA-12). Damit läuft jeder Test außer den Hardware-Tests (`#[ignore]`) ohne Drucker, ohne Root-Rechte und ohne Bluetooth-Stack.
+**Grundsatz**: Drucker-Hardware wird ausschliesslich über das Trait `Transport` (Bytestrom) und das Trait `DeviceDiscovery` (USB-Aufzählung) angesprochen. Kein anderer Code nutzt `rusb`, `bluer` oder Geräte-Dateien direkt (Architekturtest, NFA-12). Damit läuft jeder Test ausser den Hardware-Tests (`#[ignore]`) ohne Drucker, ohne Root-Rechte und ohne Bluetooth-Stack.
 
 Weitere Abhängigkeiten zur Umgebung sind ebenfalls injizierbar: Zeit (`Clock`, für Status-Polling und Timeouts), Fonts (`FontProvider`), Prozessaufruf für `lp`, Bildbetrachter und Rückfrage der Vorschau, stdin/stdout/stderr der CLI.
 
 #### MockTransport
-Implementiert `Transport` im Crate `ptouch-transport` hinter dem Feature `testing` (nur als `dev-dependency` der oberen Schichten aktiviert, nie im Release-Binary). Er kennt keine Brother-Befehle.
-- **Aufzeichnen**: Alle geschriebenen Bytes werden in Reihenfolge gespeichert, zusätzlich die Grenzen der einzelnen `write`-Aufrufe (für Tests von Paketgrößen, FA-USB-01/E21). Zugriff: `written() -> &[u8]`, `writes() -> &[Vec<u8>]`, `take_written()`.
+Implementiert `Transport` im Crate `pt-print-transport` hinter dem Feature `testing` (nur als `dev-dependency` der oberen Schichten aktiviert, nie im Release-Binary). Er kennt keine Brother-Befehle.
+- **Aufzeichnen**: Alle geschriebenen Bytes werden in Reihenfolge gespeichert, zusätzlich die Grenzen der einzelnen `write`-Aufrufe (für Tests von Paketgrössen, FA-USB-01/E21). Zugriff: `written() -> &[u8]`, `writes() -> &[Vec<u8>]`, `take_written()`.
 - **Antworten liefern** (vorbereitet als Skript):
   - Warteschlange: Antworten werden in Reihenfolge von `read` geliefert.
-  - Auslöser: Eine Antwort wird erst lesbar, nachdem eine bestimmte Bytefolge geschrieben wurde (z. B. Statusabfrage), damit Tests „Antwort vor Anfrage“ erkennen.
+  - Auslöser: Eine Antwort wird erst lesbar, nachdem eine bestimmte Bytefolge geschrieben wurde (z. B. Statusabfrage), damit Tests «Antwort vor Anfrage» erkennen.
   - Stückelung: Eine Antwort kann in Teilen geliefert werden (z. B. 32 Bytes als 5 + 27 wie bei RFCOMM, FA-BT-01).
-- **Fehler einspeisen**: Timeout beim Lesen, Verbindungsabbruch, Schreibfehler, unvollständiges Schreiben nach n Bytes, Fehler beim Öffnen/Schließen; jeweils als `TransportError`.
+- **Fehler einspeisen**: Timeout beim Lesen, Verbindungsabbruch, Schreibfehler, unvollständiges Schreiben nach n Bytes, Fehler beim Öffnen/Schliessen; jeweils als `TransportError`.
 - **Zeit**: Timeouts werden über einen `MockClock` simuliert; Tests warten nie real (Timeout-Tests nach FA-USB-03, FA-STS-02 laufen in Millisekunden).
 - **Strikt**: Lesen ohne vorbereitete Antwort ist ein Timeout. `finish()` meldet einen Testfehler, wenn vorbereitete Antworten nicht abgeholt wurden oder der Transport nicht geschlossen wurde.
 - `MockDiscovery` liefert vorbereitete USB-Gerätelisten (kein Gerät, P-Lite-Gerät, nicht unterstütztes Gerät, mehrere Geräte) und öffnet dafür `MockTransport`-Instanzen.
 
 #### Status-Fixtures
-Das Statusformat ist Protokollwissen und liegt deshalb im Crate `ptouch-protocol` (Feature `testing`):
-- Builder für 32-Byte-Statusantworten mit Feldern nach Anhang C/Ref. 4 („ESC i S“): Modell, Medienbreite/-typ, Fehlerbits, Statustyp, Phase, Benachrichtigung, Band-/Textfarbe.
-- Benannte Fixtures, mindestens: bereit (je Bandbreite aus Anhang B/F), Phasenwechsel „druckt“, „Printing completed“, Fehler (jedes Bit aus FA-STS-01), Deckel offen/zu, ausgeschaltet, unbekannter Statustyp, falsche Kennung, 16-Byte- und andere Kurzantworten.
+Das Statusformat ist Protokollwissen und liegt deshalb im Crate `pt-print-protocol` (Feature `testing`):
+- Builder für 32-Byte-Statusantworten mit Feldern nach Anhang C/Ref. 4 («ESC i S»): Modell, Medienbreite/-typ, Fehlerbits, Statustyp, Phase, Benachrichtigung, Band-/Textfarbe.
+- Benannte Fixtures, mindestens: bereit (je Bandbreite aus Anhang B/F), Phasenwechsel «druckt», «Printing completed», Fehler (jedes Bit aus FA-STS-01), Deckel offen/zu, ausgeschaltet, unbekannter Statustyp, falsche Kennung, 16-Byte- und andere Kurzantworten.
 - Mitschnitte echter Geräte als Hex-Dateien unter `tests/fixtures/status/` mit Herkunft (Modell, Firmware, Transport, Datum). Ein Test stellt sicher, dass Builder und Mitschnitt für denselben Zustand übereinstimmen.
-- Szenario-Helfer kombinieren Fixtures zu Abläufen, z. B. „Druck einer Seite“ (Status bereit → Phase druckt → Printing completed → Phase empfangsbereit) oder „Band geht während des Drucks aus“.
+- Szenario-Helfer kombinieren Fixtures zu Abläufen, z. B. «Druck einer Seite» (Status bereit → Phase druckt → Printing completed → Phase empfangsbereit) oder «Band geht während des Drucks aus».
 
 #### Golden-Images für das Rendering
-- Für jede FA aus Kapitel 3–8 (Text, Markdown, Layout-Modi, Bilder, Markierungen, Zusammensetzen) gibt es mindestens ein Golden-Image: 1-Bit-PNG unter `tests/golden/render/<fa-id>-<fall>.png`, erzeugt aus einem im Test beschriebenen Job mit festem `print_width`, Render-dpi und eingebettetem Testfont.
+- Für jede FA aus Kapitel 3–8 (Text, Markdown, Layout-Modi sobald umgesetzt, Bilder, Markierungen, Zusammensetzen) gibt es mindestens ein Golden-Image: 1-Bit-PNG unter `tests/golden/render/<fa-id>-<fall>.png`, erzeugt aus einem im Test beschriebenen Job mit festem `print_width`, Render-dpi und eingebettetem Testfont.
 - Vergleich **pixelgenau** gegen die eigenen Goldens (der Font liegt im Repo, die Rasterizer-Version ist über `Cargo.lock` festgelegt). Die ±1-px-Toleranz aus NFA-01 gilt nur für Vergleiche mit der C-Version.
 - Bei Abweichung schreibt der Test das tatsächliche Bild und ein Differenzbild nach `target/golden-diff/` und gibt beide Bilder zusätzlich als ASCII-Raster aus, damit die Abweichung im CI-Log lesbar ist.
 - Aktualisieren nur bewusst (z. B. `cargo insta review` bei binären `insta`-Snapshots oder `UPDATE_GOLDEN=1`); geänderte Goldens werden im PR als Bild sichtbar geprüft. Werkzeug nach NFA-11 wählen (Vorschlag: `insta` mit binären Snapshots, sonst kleiner Helfer im Test-Crate).
@@ -831,15 +920,15 @@ Das Statusformat ist Protokollwissen und liegt deshalb im Crate `ptouch-protocol
 #### Property-Tests für PackBits
 Mit `proptest` (Rust-Gegenstück zu Pythons `hypothesis`, inkl. Shrinking; die Regressionsdateien unter `proptest-regressions/` werden eingecheckt):
 - Roundtrip: `decode(encode(x)) == x` für beliebige Bytefolgen (leer, 1…16 Bytes wie eine Rasterzeile, und längere bis 1024 Bytes).
-- Größe: Für 16-Byte-Rasterzeilen ist das Ergebnis höchstens 17 Bytes (Ref. 4 „M“); allgemein höchstens `n + ceil(n / 128)`.
+- Grösse: Für 16-Byte-Rasterzeilen ist das Ergebnis höchstens 17 Bytes (Ref. 4 «M»); allgemein höchstens `n + ceil(n / 128)`.
 - Wohlgeformtheit: Jeder Zählerbyte-Wert liegt im gültigen Bereich (Wiederholung 2…128, Literal 1…128); der reservierte Wert `0x80` wird nie erzeugt.
 - Kompatibilität: Der C-Literal-Lauf (FA-PRN-01, E24) wird vom Dekoder korrekt gelesen; das Referenzbeispiel aus NFA-13 ist zusätzlich ein fester Testfall.
 - Robustheit: Der Dekoder stürzt bei beliebigen Eingaben nicht ab, sondern liefert einen Fehler für ungültige Daten.
 
 #### CLI-Tests mit `CliRunner`
-- Die CLI ist als Funktion `run(args, env) -> ExitCode` aufgebaut; `main` ruft sie nur mit der echten Umgebung auf. `env` bündelt alle Außenwirkungen: stdin, stdout, stderr, Umgebungsvariablen (`LANG` …), Transport-/Discovery-Fabrik, Clock, `lp`-Aufruf, Bildbetrachter, Dateisystem-Basisverzeichnis.
+- Die CLI ist als Funktion `run(args, env) -> ExitCode` aufgebaut; `main` ruft sie nur mit der echten Umgebung auf. `env` bündelt alle Aussenwirkungen: stdin, stdout, stderr, Umgebungsvariablen (`XDG_CONFIG_HOME`, `HOME` …), Transport-/Discovery-Fabrik, Clock, `lp`-Aufruf, Bildbetrachter, Dateisystem-Basisverzeichnis (inkl. Konfigurationsverzeichnis).
 - `CliRunner` (Test-Helfer im CLI-Crate, analog zu Clicks `CliRunner`) ruft `run` in-process auf und liefert Exit-Code, stdout, stderr, die aufgezeichneten Bytes des `MockTransport` und geschriebene Dateien. Beispiel: `CliRunner::new().usb(mock).invoke(["-t", "Hallo"])`.
-- Damit werden ohne Hardware getestet: alle Validierungen V1–V20 mit exakten Meldungen und Exit-Codes, Drucken/`--info`/`--cut` über USB und Bluetooth mit Status-Fixtures, Fehler- und Timeout-Pfade, `-L` mit Mock-`lp` (Argumente und temporäre Datei prüfen), Vorschau mit simulierter Eingabe (`y`, `n`, kein Terminal), Lokalisierung (de/en).
+- Damit werden ohne Hardware getestet: alle Validierungen V1–V20 mit exakten Meldungen und Exit-Codes, Drucken/`--info`/`--cut` über USB und Bluetooth mit Status-Fixtures, Fehler- und Timeout-Pfade, `-L` mit Mock-`lp` (Argumente und temporäre Datei prüfen), Vorschau mit simulierter Eingabe (`y`, `n`, kein Terminal), Positionsargumente gemischt mit Druckbefehlen, Konfigurationsdatei (Default-Ort, `--config`, `--no-config`, Vorrang der Kommandozeile, `--no-<schalter>`, alle Fehler aus FA-CFG-04).
 - Das Release-Binary enthält keine Test-Schalter (keine versteckten Optionen oder Umgebungsvariablen zum Einschleusen eines Mock-Transports).
 - Eine kleine Zahl End-to-End-Tests startet zusätzlich das echte Binary mit `assert_cmd`: `--help`, `--usage`, `--version`, `--list-supported`, ein Syntaxfehler (Exit 64), PNG-Ausgabe mit `--force-tape-width`, `-L` mit Mock-`lp` im `PATH`.
 
@@ -857,7 +946,7 @@ Vorgabe aus `pt-barcode-label`; Details werden vor der Umsetzung festgelegt. Opt
 - `--symbology <name>`: Default `Code128`; mindestens Code128, Code39, EAN-13, EAN-8, UPC-A, ITF; ungültige Werte für die Symbologie → Fehler, Exit 1.
 - Text unter dem Barcode (Default an), abschaltbar mit `--barcode-no-text`.
 - `--barcode-ratio <0..1>` (Default 0.5): Anteil der Bandbreite für die Striche, Rest für den Text.
-- `--barcode-max-text`: Striche auf `--min-bar-height-mm` (Default 6,35 mm) verkleinern, Text so groß wie möglich, impliziert Umbruch; nicht mit `--barcode-ratio`.
+- `--barcode-max-text`: Striche auf `--min-bar-height-mm` (Default 6,35 mm) verkleinern, Text so gross wie möglich, impliziert Umbruch; nicht mit `--barcode-ratio`.
 - Umbruch des Barcode-Texts an Leerraum und nach `- _ / . :`, Zeilenabstand 4 px.
 - Warnung, wenn die Strichhöhe unter 6,35 mm fällt.
 - Mit `-F`: zwei gedrehte Barcodes an den beiden Enden des Labels.
@@ -880,34 +969,34 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 
 | ID | Kapitel | Frage | Status |
 |---|---|---|---|
-| Q-01 | 2 | `-C` ist `--cut`; der Label Maker nutzt `-C` für den Bluetooth-Kanal. Bleibt der Kanal nur in Langform? | offen |
-| Q-02 | 13 | Sind die Vorschläge zu E1–E26 so akzeptiert? Besonders E1 (Render-dpi bei 360-dpi-Druckern ändert die Labelgröße) und E17–E26 (Protokoll nach Brother-Referenz). | offen |
-| Q-03 | 9, 13 | Welche Bandbreiten in px gelten für den PT-P710BT (E13)? Wer verifiziert am Gerät? | teilweise beantwortet: Brother-Referenz Kap. 2.3.5 (Anhang F); Verifikation am Gerät offen (NFA-13) |
-| Q-04 | 9 | Welche Drucker außer PT-P710BT sollen über Bluetooth unterstützt werden? Ist eine automatische Modellerkennung (Gerätename `PT-P710BTxxxx`) gewünscht? | offen |
+| Q-01 | 2 | `-C` ist `--cut`; der Label Maker nutzt `-C` für den Bluetooth-Kanal. Bleibt der Kanal nur in Langform? | beantwortet: Kurzoption `-N` (FA-CLI-07) |
+| Q-02 | 13 | Sind die Vorschläge zu E1–E26 so akzeptiert? Besonders E1 (Render-dpi bei 360-dpi-Druckern ändert die Labelgrösse) und E17–E26 (Protokoll nach Brother-Referenz). | offen |
+| Q-03 | 9, 13 | Welche Bandbreiten in px gelten für den PT-P710BT (E13)? Wer verifiziert am Gerät? | teilweise beantwortet: Brother-Referenz Kap. 2.3.5 (Anhang F); Verifikation durch den Projektinhaber am eigenen PT-P710BT, noch offen (NFA-13) |
+| Q-04 | 9 | Welche Drucker ausser PT-P710BT sollen über Bluetooth unterstützt werden? Ist eine automatische Modellerkennung (Gerätename `PT-P710BTxxxx`) gewünscht? | offen |
 | Q-05 | 8 | Soll `-L` das Bild gedreht oder ungedreht an `lp` geben (Bandrichtung vs. Papier)? Welche Testdrucker gibt es? | offen |
 | Q-06 | 8 | Wie soll die Vorschau ohne grafische Umgebung (SSH) funktionieren: Fehler, ASCII-Vorschau im Terminal oder Datei-Pfad ausgeben? | offen |
-| Q-07 | 9 | Soll auch über USB auf „Druck abgeschlossen“ gewartet werden (E12), z. B. für Skripte mit `--chain` und `-C`? | Für Referenzmodelle vorgeschlagen: ja (E22). Für andere Modelle offen |
+| Q-07 | 9 | Soll auch über USB auf «Druck abgeschlossen» gewartet werden (E12), z. B. für Skripte mit `--chain` und `-C`? | Für Referenzmodelle vorgeschlagen: ja (E22). Für andere Modelle offen |
 | Q-08 | 2 | Müssen Meldungstexte exakt wie in C bleiben (Skripte parsen sie evtl.) oder dürfen sie verbessert werden? | offen |
-| Q-09 | 14 | Welche Plattformen sind Ziel: nur Linux (x86_64, aarch64/Raspberry Pi)? macOS/Windows ausgeschlossen? | beantwortet: Linux zuerst; Windows und macOS in einer weiteren Phase (Kapitel 18). Offen bleibt die Architektur-Liste (Q-29) |
+| Q-09 | 14 | Welche Plattformen sind Ziel: nur Linux (x86_64, aarch64/Raspberry Pi)? macOS/Windows ausgeschlossen? | beantwortet: Linux zuerst; Windows und macOS in einer weiteren Phase (Kapitel 18); danach WebAssembly (Kapitel 19). Offen bleibt die Architektur-Liste (Q-29) |
 | Q-10 | 14 | Welche MSRV und welche Distributionen (Debian stable, Ubuntu LTS, Fedora) müssen bauen können? Paketierung (deb/rpm) gewünscht? | offen |
 | Q-11 | 3 | Fonts für Tests im Repo mitliefern: Lizenz von DejaVu ok? Default-Font weiterhin `DejaVuSans`? | offen |
 | Q-12 | 14 | Toleranz für Bildvergleiche: reicht ±1 px Geometrie, oder sollen Golden-PNGs aus der C-Version als Referenz dienen? | teilweise beantwortet: eigene Golden-Images pixelgenau (NFA-14); offen bleibt, ob zusätzlich Golden-PNGs der C-Version (±1 px) verwendet werden |
 | Q-13 | 5 | Wie verhalten sich Layout-Modi mit mehreren `-t`: Ist jedes Segment `maxlen` lang (so spezifiziert), oder gilt `maxlen` für das ganze Label? | offen |
 | Q-14 | 5 | Soll `--patch-panel` aus dem Label Maker doch übernommen werden (ggf. ohne Kurzoption)? | offen |
 | Q-15 | 4, 5 | Soll Markdown mit `-W/-r/-R/-F` später kombinierbar werden (V20)? | offen |
-| Q-16 | 2 | Bleibt der Programmname `ptouch-print` (Konflikt bei paralleler Installation mit der C-Version)? | offen |
-| Q-17 | 11 | Soll die Hilfe ebenfalls übersetzt werden (heute nur Meldungen)? | offen |
+| Q-16 | 2 | Bleibt der Programmname `ptouch-print` (Konflikt bei paralleler Installation mit der C-Version)? | beantwortet: `pt-print`, Crates `pt-print-*` (NFA-12, FA-INS-01) |
+| Q-17 | 11 | Soll die Hilfe ebenfalls übersetzt werden (heute nur Meldungen)? | verworfen: derzeit keine Übersetzung (Kapitel 11) |
 | Q-18 | 14 | Lizenz: GPL-3.0 wie ptouch-print; ist die Übernahme von Ideen/Code aus dem CC-BY-4.0-Projekt damit geklärt (Namensnennung)? | offen |
 | Q-19 | 9 | Mehrere Drucker gleichzeitig angeschlossen: Auswahl per Option (z. B. `--usb-device <bus>:<dev>` oder Seriennummer)? | offen |
-| Q-20 | 2 | Konfigurationsdatei für Defaults (Font, Bluetooth-Adresse, Modell) gewünscht, z. B. `~/.config/ptouch-print/config.toml`? | offen |
+| Q-20 | 2 | Konfigurationsdatei für Defaults (Font, Bluetooth-Adresse, Modell) gewünscht, z. B. `~/.config/ptouch-print/config.toml`? | beantwortet: ja, `~/.config/pt-print/config.toml` (FA-CFG) |
 | Q-21 | 14 | Sind die Schwellen in NFA-11 passend (6 Monate Commit, 12 Monate Release, 100 Stars / 100 000 Downloads)? | offen |
-| Q-22 | 14 | Erfüllen die in NFA-04 vorgeschlagenen Crates (insb. `fontconfig`, `bluer`, `gettext-rs`, `opener`) die Kriterien aus NFA-11? Prüfung in M1. | offen |
-| Q-23 | 14 | Sollen die Projekt-Dokumente unter `docs/` auf Deutsch bleiben, während README und Code-Kommentare Englisch sind? | offen |
-| Q-24 | 17 | GUI-Toolkit: `egui`/`eframe` (Empfehlung), `iced` oder Slint? Ist Slints eigene UI-Sprache (`.slint`) mit „nur Rust“ vereinbar? | offen |
-| Q-25 | 17 | Eigenes Programm `ptouch-gui` oder Unteroption `ptouch-print --gui`? | offen |
+| Q-22 | 14 | Erfüllen die in NFA-04 vorgeschlagenen Crates (insb. `fontconfig`, `bluer`, `opener`, `toml`) die Kriterien aus NFA-11? Prüfung in M1. | offen |
+| Q-23 | 14 | Sollen die Projekt-Dokumente unter `docs/` auf Deutsch bleiben, während README und Code-Kommentare Englisch sind? | beantwortet: ja, Dokumente unter `docs/` in de-CH; README und Code-Kommentare englisch |
+| Q-24 | 17 | GUI-Toolkit: `egui`/`eframe` (Empfehlung), `iced` oder Slint? Ist Slints eigene UI-Sprache (`.slint`) mit «nur Rust» vereinbar? | offen |
+| Q-25 | 17 | Eigenes Programm `pt-print-gui` oder Unteroption `pt-print --gui`? | offen |
 | Q-26 | 17 | Sollen Labels als Datei gespeichert/geladen werden können (Format, z. B. TOML mit den Jobs), und soll das CLI diese Datei ebenfalls lesen? | offen |
 | Q-27 | 17 | Verteilung der GUI: Flatpak, distributionseigene Pakete oder nur `cargo install`? | offen |
-| Q-28 | 17 | Wird X11 überhaupt getestet (z. B. nur manuell vor Releases) oder nur „best effort“? | offen |
+| Q-28 | 17 | Wird X11 überhaupt getestet (z. B. nur manuell vor Releases) oder nur «best effort»? | offen |
 | Q-29 | 18 | Welche Zielarchitekturen: Linux x86_64/aarch64, Windows x86_64 (auch ARM64?), macOS Apple Silicon (auch Intel?) | offen |
 | Q-30 | 18 | Mindestversionen: Windows 10 oder 11? macOS ab welcher Version? | offen |
 | Q-31 | 18 | USB unter Windows: WinUSB-Treiber per Zadig dokumentieren, eigenen Treiber-Installer mitliefern oder über den Brother-Druckertreiber/Spooler gehen? | offen |
@@ -915,13 +1004,18 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-33 | 18 | Ersatz für `-L` unter Windows (kein `lp`): weglassen, Windows-Druckdialog/Spooler, oder nur PNG? | offen |
 | Q-34 | 18 | Soll ein Font (z. B. DejaVu Sans) ins Programm eingebettet werden, damit Ergebnisse auf allen Plattformen gleich aussehen? | offen |
 | Q-35 | 18 | Signierung (Windows Authenticode, macOS Notarisierung): nötig, und wer stellt Zertifikate/Apple-Developer-Konto? | offen |
-| Q-36 | 9, 13 | `--precut` und `--chain` bei Referenzmodellen (E19, E20): Wird `--precut` auf „Auto cut“ (`ESC i M` Bit 6) abgebildet, oder entfällt die Option dort? Wird Kettendruck über `ESC i K` Bit 3 gesteuert und die letzte Seite immer mit `1A` beendet? Wie verhält sich der Drucker bei `0C` am Ende (am Gerät prüfen)? | offen |
+| Q-36 | 9, 13 | `--precut` und `--chain` bei Referenzmodellen (E19, E20): Wird `--precut` auf «Auto cut» (`ESC i M` Bit 6) abgebildet, oder entfällt die Option dort? Wird Kettendruck über `ESC i K` Bit 3 gesteuert und die letzte Seite immer mit `1A` beendet? Wie verhält sich der Drucker bei `0C` am Ende (am Gerät prüfen)? | offen |
 | Q-37 | 9, 13 | Welche Gültigkeitsflags setzt `ESC i z` (E18)? Mit `PI_KIND`/`PI_WIDTH` meldet der Drucker bei falschem Medium einen Fehler (Ref. 4) – gewünscht als Schutz, oder nur `PI_WIDTH \| PI_RECOVER` wie im Referenzbeispiel (`84`)? | offen |
-| Q-38 | 9 | Die Referenz vermerkt, dass PT-E550W/PT-P750W `ESC i S` nicht unterstützen (E23). Druckfehler im Dokument oder echte Einschränkung? Wie erhält `--info` dann Bandbreite und Status? (Am PT-P750W prüfen.) | offen |
+| Q-38 | 9 | Die Referenz vermerkt, dass PT-E550W/PT-P750W `ESC i S` nicht unterstützen (E23). Druckfehler im Dokument oder echte Einschränkung? Wie erhält `--info` dann Bandbreite und Status? (Am PT-P750W prüfen; aktuell ist kein PT-P750W verfügbar.) | offen |
 | Q-39 | 9 | Rand (`ESC i d`, E25): Welcher Default (z. B. 14 Dots = 2 mm, Minimum laut Referenz) und soll er per Option einstellbar sein? Wie wirkt er mit `--pad` und `--chain` zusammen? | offen |
 | Q-40 | 9 | Grenzwerte der Referenz (E26, NFA-13): Labels unter 31 Dots auffüllen oder Fehler? Gilt das auch für `--cut`? Meldungstexte und Exit-Codes für Längen- und Randverletzungen? | offen |
-| Q-41 | 9, 14 | Sollen für weitere Modelle (z. B. PT-P700, PT-P900-Serie, PT-D/PT-E) die jeweiligen offiziellen Brother-Referenzen beschafft und wie in NFA-13 eingebunden werden? Welche Modelle haben Priorität? | offen |
-| Q-42 | 14 | Crate-Schnitt nach NFA-12: Fünf Crates (Transport, Protokoll, Render, Kern, CLI) oder Transport und Protokoll als Module eines Crates mit erzwungener Modulgrenze? Gehört `lp` in den Kern (Ausgabeadapter, so spezifiziert) oder als eigener „Transport“? | offen |
+| Q-41 | 9, 14 | Sollen für weitere Modelle (z. B. PT-P700, PT-P900-Serie, PT-D/PT-E) die jeweiligen offiziellen Brother-Referenzen beschafft und wie in NFA-13 eingebunden werden? Welche Modelle haben Priorität? | teilweise beantwortet: PT-P710BT hat Priorität (vorhandenes Testgerät, durch die Referenz abgedeckt); weitere Modelle offen |
+| Q-42 | 14 | Crate-Schnitt nach NFA-12: Fünf Crates (Transport, Protokoll, Render, Kern, CLI) oder Transport und Protokoll als Module eines Crates mit erzwungener Modulgrenze? Gehört `lp` in den Kern (Ausgabeadapter, so spezifiziert) oder als eigener «Transport»? | offen |
+| Q-43 | 2, 5 | Konfigurationsdatei: Sollen mit Kapitel 5 auch Layout-Optionen (z. B. `max-font-size`, `cable-diameter-mm`) als Default erlaubt sein? Braucht es mehrere Profile (z. B. `[profile.buero]`, Auswahl mit `--profile`) für mehrere Drucker? | offen |
+| Q-44 | 2 | Positionsargumente: Sollen sie später auch Bilder erkennen (z. B. Endung `.png`), wie im Label Maker, oder bleiben sie reiner Text? | offen |
+| Q-45 | 14, 19 | Wie wird die Protokoll-Session für WebAssembly geschnitten: sans-I/O-Zustandsautomat (Bytes rein/raus, Transport treibt), `async`-Trait für alle Plattformen oder zwei Transport-Traits (blockierend/asynchron)? | offen |
+| Q-46 | 19 | Welche Browser-APIs für den Druck: WebUSB (USB) und Web Serial (Bluetooth SPP)? Welche Browser müssen unterstützt werden (Chromium-basiert, Firefox, Safari)? Reicht im Browser «nur Vorschau und PNG»? | offen |
+| Q-47 | 19 | Was ist das WebAssembly-Produkt: GUI aus Kapitel 17 im Browser (`eframe` Web), eine Bibliothek mit JS-Bindings (`wasm-bindgen`) oder ein CLI für WASI? | offen |
 
 ---
 
@@ -931,18 +1025,18 @@ Prioritäten in dieser Reihenfolge: **geringer Aufwand und gute Verständlichkei
 
 ### FA-GUI-01 Funktionsumfang
 - Label aus Jobs zusammenstellen wie im CLI: Textblöcke (mehrzeilig), Bilder (`-i`/`-I`), Cutmark, Padding; Reihenfolge per Hoch/Runter oder Drag & Drop ändern; Jobs entfernen.
-- Globale Einstellungen wie im CLI: Font, Fontgröße, Font-Rand, Ausrichtung, Markdown, Mittenmarkierung, Layout-Modi mit ihren Parametern, Kopien, `--chain`, `--precut`.
+- Globale Einstellungen wie im CLI: Font, Fontgrösse, Font-Rand, Ausrichtung, Markdown, Mittenmarkierung, Layout-Modi mit ihren Parametern, Kopien, `--chain`, `--precut`.
 - Ziel wählen: USB (automatisch), Bluetooth (MAC, Kanal, Modell), `lp` (dpi, Breite, Optionen), oder nur PNG.
-- **Live-Vorschau**: Das Bild wird bei jeder Änderung neu gerendert (über `ptouch-core` mit `ptouch-render`, also identisch zum CLI-Ergebnis) und in Originalpixeln sowie gezoomt angezeigt; Länge in mm wird angezeigt.
-- Bandbreite: vom Drucker lesen (Schaltfläche „Drucker abfragen“, zeigt die Infos aus FA-INF-01) oder manuell wählen (entspricht `--force-tape-width`).
+- **Live-Vorschau**: Das Bild wird bei jeder Änderung neu gerendert (über `pt-print-core` mit `pt-print-render`, also identisch zum CLI-Ergebnis) und in Originalpixeln sowie gezoomt angezeigt; Länge in mm wird angezeigt.
+- Bandbreite: vom Drucker lesen (Schaltfläche «Drucker abfragen», zeigt die Infos aus FA-INF-01) oder manuell wählen (entspricht `--force-tape-width`).
 - Aktionen: Drucken, Schneiden (FA-CUT), PNG speichern, unterstützte Drucker anzeigen.
 - **Äquivalenter CLI-Befehl** wird angezeigt und kann kopiert werden (hilft beim Verständnis und beim Skripten).
 - Validierungen und Meldungen wie im CLI (FA-CLI-06, FA-STS-01); Fehler erscheinen in der Oberfläche, nicht nur auf stderr.
 - Drucken und Druckerkommunikation laufen im Hintergrund; die Oberfläche bleibt bedienbar und zeigt den Fortschritt.
-- Sprache Deutsch und Englisch (FA-I18N-01).
+- Sprache Englisch, ohne Übersetzung (wie CLI, Kapitel 11).
 
 ### NFA-GUI-01 Technologie
-- Code ausschließlich in **Rust**: kein C++, kein QML, kein HTML/JS/CSS. Native Systembibliotheken, die das Toolkit selbst benötigt (z. B. Grafiktreiber, Wayland/X11), sind erlaubt.
+- Code ausschliesslich in **Rust**: kein C++, kein QML, kein HTML/JS/CSS. Native Systembibliotheken, die das Toolkit selbst benötigt (z. B. Grafiktreiber, Wayland/X11), sind erlaubt.
 - MUSS unter KDE Plasma und GNOME auf **Wayland** laufen (nativ, ohne XWayland). X11 SOLL funktionieren, hat aber geringere Priorität; Fehler nur unter X11 blockieren kein Release.
 - Wayland-Besonderheiten werden berücksichtigt: HiDPI/Skalierung (scharfe Vorschau), Zwischenablage für den CLI-Befehl, Dateidialoge über XDG Desktop Portal (nötig unter Flatpak).
 - Auswahl des Toolkits per ADR nach NFA-11 und diesen Kriterien (absteigend gewichtet): geringer Aufwand, Verständlichkeit des Codes, native Wayland-Unterstützung, Testbarkeit, Wartung und Verbreitung, Aussehen.
@@ -950,13 +1044,13 @@ Prioritäten in dieser Reihenfolge: **geringer Aufwand und gute Verständlichkei
 
 | Toolkit | Vorteile | Nachteile |
 |---|---|---|
-| **`egui` / `eframe`** (Empfehlung) | Sehr wenig Code, „immediate mode“ ist leicht verständlich, Bilder/Vorschau einfach, UI-Tests mit `egui_kittest` möglich | Eigenes, nicht natives Aussehen; komplexe Layouts weniger elegant |
+| **`egui` / `eframe`** (Empfehlung) | Sehr wenig Code, «immediate mode» ist leicht verständlich, Bilder/Vorschau einfach, UI-Tests mit `egui_kittest` möglich | Eigenes, nicht natives Aussehen; komplexe Layouts weniger elegant |
 | `iced` | Klare Elm-Architektur (State, Message, Update, View), gut testbare Logik | Mehr Boilerplate als `egui` |
-| Slint | Deklarative Oberfläche, Qt-Stil unter KDE möglich | Eigene UI-Sprache (`.slint`) neben Rust; gegen das „nur Rust“-Ziel abzuwägen (Q-24) |
+| Slint | Deklarative Oberfläche, Qt-Stil unter KDE möglich | Eigene UI-Sprache (`.slint`) neben Rust; gegen das «nur Rust»-Ziel abzuwägen (Q-24) |
 
 ### NFA-GUI-02 Architektur und Tests
-- Eigenes Crate `ptouch-gui` (Binary) im Workspace, in derselben Schicht wie die CLI (NFA-12); nutzt ausschließlich `ptouch-core` und enthält keine Render-, Validierungs- oder Protokolllogik.
-- Zustand der Oberfläche als eigenes, toolkit-unabhängiges Modell (z. B. `LabelDocument` mit Jobs und Optionen) auf Basis von `LabelRequest` aus `ptouch-core`. Die Abbildung Modell ↔ CLI-Argumente ist eine reine Funktion und wird getestet (Hin- und Rückweg).
+- Eigenes Crate `pt-print-gui` (Binary) im Workspace, in derselben Schicht wie die CLI (NFA-12); nutzt ausschliesslich `pt-print-core` und enthält keine Render-, Validierungs- oder Protokolllogik.
+- Zustand der Oberfläche als eigenes, toolkit-unabhängiges Modell (z. B. `LabelDocument` mit Jobs und Optionen) auf Basis von `LabelRequest` aus `pt-print-core`. Die Abbildung Modell ↔ CLI-Argumente ist eine reine Funktion und wird getestet (Hin- und Rückweg).
 - Gleiches Modell und gleiche Validierungen für CLI und GUI (im Kern, NFA-12), damit beide sich nicht auseinanderentwickeln.
 - Tests: Unit-Tests für Modell und Abbildung, Snapshot-Tests der Vorschau über den Renderer, UI-Tests soweit das Toolkit sie unterstützt; Druck über den `MockTransport` (NFA-14).
 - Desktop-Integration: `.desktop`-Datei und Icon; Verteilung nach Q-27.
@@ -965,11 +1059,11 @@ Prioritäten in dieser Reihenfolge: **geringer Aufwand und gute Verständlichkei
 
 ## 18. Windows und macOS (weitere Phase)
 
-CLI und GUI sollen nach Linux auch unter Windows und macOS laufen. Funktionsumfang, Optionen, Meldungen und Ergebnisse (Bilder, Protokoll-Bytes) sind auf allen Plattformen gleich, außer wo hier ausdrücklich abweichend festgelegt.
+CLI und GUI sollen nach Linux auch unter Windows und macOS laufen. Funktionsumfang, Optionen, Meldungen und Ergebnisse (Bilder, Protokoll-Bytes) sind auf allen Plattformen gleich, ausser wo hier ausdrücklich abweichend festgelegt.
 
 ### FA-PLT-01 USB
 - Gleiche Gerätesuche und gleiches Protokoll wie FA-USB-01 über libusb (`rusb`).
-- „Kernel-Treiber lösen“ gibt es nur unter Linux; auf anderen Plattformen entfällt der Schritt ohne Fehler.
+- «Kernel-Treiber lösen» gibt es nur unter Linux; auf anderen Plattformen entfällt der Schritt ohne Fehler.
 - Windows: libusb benötigt den WinUSB-Treiber für den Drucker (Vorgehen nach Q-31). Ist der Zugriff nicht möglich, Meldung mit Hinweis auf die Anleitung im README statt nur des libusb-Fehlers.
 - macOS: Zugriff ohne Zusatztreiber; ist das Gerät von einem anderen Treiber belegt, verständliche Meldung.
 
@@ -990,6 +1084,7 @@ CLI und GUI sollen nach Linux auch unter Windows und macOS laufen. Funktionsumfa
 - Vorschau (`-P`) öffnet den Standard-Bildbetrachter der Plattform.
 - Pfade: native Pfadsyntax inkl. Laufwerksbuchstaben und Leerzeichen; `-` für stdin bleibt.
 - Exit-Codes wie Kapitel 10 auf allen Plattformen.
+- Konfigurationsdatei (FA-CFG-01) im Konfigurationsverzeichnis der Plattform: Windows `%APPDATA%\pt-print\config.toml`, macOS `~/Library/Application Support/pt-print/config.toml`. Format, Schlüssel und Vorrang sind gleich.
 - Dokumentation der Zeilenumbrüche (FA-TXT-01a) zusätzlich für PowerShell (`` "foo`nbar" ``) und `cmd.exe` (nur `\n` im Text oder `-n`).
 
 ### FA-PLT-06 Installation und Verteilung
@@ -1005,6 +1100,28 @@ CLI und GUI sollen nach Linux auch unter Windows und macOS laufen. Funktionsumfa
 - GUI-Toolkit-Wahl (Q-24) berücksichtigt Windows und macOS (`egui`, `iced` und Slint unterstützen alle drei).
 - README und Architektur-Doku beschreiben Installation, Treiber und Besonderheiten je Plattform.
 - Hardware-Tests je Plattform mindestens manuell vor dem Release (Checkliste in `docs/`).
+
+---
+
+## 19. WebAssembly (nach Windows und macOS)
+
+Zusätzliches Target nach Kapitel 18. Ziel: Labels im Browser gestalten, als PNG speichern und wo möglich direkt drucken, mit derselben Kernlogik wie CLI und GUI. Details werden vor der Umsetzung gechallenged (Q-45…Q-47).
+
+### FA-WASM-01 Umfang
+- Die Bibliotheks-Crates `pt-print-render`, `pt-print-protocol` und `pt-print-core` MÜSSEN für `wasm32-unknown-unknown` bauen.
+- Das Produkt im Browser (Vorschlag: GUI aus Kapitel 17 über `eframe` im Web-Modus) bietet: Label aus Jobs zusammenstellen, Live-Vorschau, PNG herunterladen.
+- Rendering-Ergebnisse sind bytegleich zu CLI und GUI (gleicher eingebetteter Font, NFA-PLT-01).
+- Nicht verfügbar im Browser: `lp` (`-L`), Konfigurationsdatei (FA-CFG; Einstellungen KÖNNEN im Browser-Speicher abgelegt werden), Systemfonts über fontconfig (Fonts nur eingebettet oder vom Nutzer hochgeladen, Q-34).
+
+### FA-WASM-02 Drucken im Browser
+- USB über WebUSB, Bluetooth (PT-P710BT, Serial Port Profile) über Web Serial, soweit der Browser die APIs anbietet (Q-46). Protokoll und Statusauswertung wie Kapitel 9.
+- Fehlt die API, wird Drucken deaktiviert und ein Hinweis angezeigt; Vorschau und PNG bleiben nutzbar.
+
+### NFA-WASM-01 Umsetzung und Tests
+- Plattformcode (Browser-APIs über `web-sys`/`wasm-bindgen`) liegt in der Transportschicht bzw. in der Web-Oberfläche, per `cfg(target_arch = "wasm32")` (NFA-05, NFA-12).
+- Die Protokoll-Session muss ohne blockierendes Warten auskommen (Browser-APIs sind asynchron); Schnitt nach Q-45.
+- CI baut das wasm-Target und führt die Tests der Bibliotheks-Crates zusätzlich mit `wasm-bindgen-test` (headless Browser) aus.
+- Abhängigkeiten werden zusätzlich auf wasm-Tauglichkeit geprüft (Ergänzung zu NFA-11).
 
 ---
 
@@ -1066,7 +1183,7 @@ Reihenfolge der Tabelle = Reihenfolge in `--list-supported`.
 | Byte | Feld |
 |---|---|
 | 0 | Print head mark (`0x80`) |
-| 1 | Größe (`0x20`) |
+| 1 | Grösse (`0x20`) |
 | 2 | Brother-Code (`B`) |
 | 3 | Serien-Code |
 | 4 | Modell |
@@ -1101,13 +1218,13 @@ Reihenfolge der Tabelle = Reihenfolge in `--list-supported`.
 
 ## Anhang E: Optionen des Label Makers
 
-Zuordnung der Optionen aus `pt-label-maker` / `pt-label-printer` / `pt-barcode-label`. Kurzoptionen, die in `ptouch-print` schon belegt sind, gibt es nur in Langform.
+Zuordnung der Optionen aus `pt-label-maker` / `pt-label-printer` / `pt-barcode-label`. Kurzoptionen, die in `ptouch-print` schon belegt sind, gibt es nur in Langform oder mit anderer Kurzoption.
 
 | Label Maker | Hier | Bemerkung |
 |---|---|---|
 | `-v`, `--verbose` | `--debug` | |
 | `-B`, `--bluetooth-address` | `-B`, `--bluetooth-address` | |
-| `-C`, `--bt-channel` | `--bt-channel` | `-C` ist `--cut` |
+| `-C`, `--bt-channel` | `-N`, `--bt-channel` | `-C` ist `--cut` |
 | `-U`, `--usb` | `-U`, `--usb` | Label Maker nur PT-P710BT; hier alle Geräte aus Anhang A |
 | `-L`, `--lp` | `-L`, `--lp` | |
 | `--lp-dpi`, `--lp-width-px`, `--lp-options` | gleich | |
@@ -1127,12 +1244,12 @@ Zuordnung der Optionen aus `pt-label-maker` / `pt-label-printer` / `pt-barcode-l
 | `-f`, `--font-filename`, Umgebung `PT_FONT_FILE` | `--font` | `PT_FONT_FILE` wird nicht ausgewertet |
 | `-a`, `--align` (Default `center`) | `-a`, `--align` (Default `left`) | Default von `ptouch-print` bleibt |
 | `-p`, `--patch-panel` | – | Nicht übernommen (`-p` ist `--pad`); bei Bedarf später als `--patch-panel` |
-| Positionsargumente (Texte, Bilder) | `-t`, `-n`, `-i`, `-I` | Keine Positionsargumente |
+| Positionsargumente (Texte, Bilder) | Positionsargumente (nur Text), `-t`, `-n`, `-i`, `-I` | Positionsargumente sind immer Text (FA-CLI-01); Bilder mit `-i`/`-I` (Q-44) |
 | Barcode: `-S`, `-t`/`--no-text`, `-R`/`--barcode-ratio`, `-M`/`--max-text`, `--min-bar-height-mm`, `-F` | Kapitel 15 (später) | Langformen mit Präfix `--barcode-…` |
 
 ## Anhang F: Auszug Brother-Referenz (PT-E550W/P750W/P710BT, Version 1.02)
 
-Eigene Zusammenfassung zur Navigation; maßgeblich ist das Original (NFA-13). Abschnittsnummern beziehen sich auf die Referenz.
+Eigene Zusammenfassung zur Navigation; massgeblich ist das Original (NFA-13). Abschnittsnummern beziehen sich auf die Referenz.
 
 **Befehle** (Ref. 3, 4):
 
@@ -1151,7 +1268,7 @@ Eigene Zusammenfassung zur Navigation; maßgeblich ist das Original (NFA-13). Ab
 | Select compression mode | `4D n` | `00` keine, `02` TIFF (PackBits), `01` reserviert | 4 |
 | Raster graphics transfer | `47 n1 n2 d1…dk` | k = n1 + n2·256; ohne Kompression k = 16 | 2.3.5, 4 |
 | Zero raster graphics | `5A` | leere Zeile, nur im TIFF-Modus | 2.1, 4 |
-| Print command | `0C` | Ende jeder Seite außer der letzten | 4 |
+| Print command | `0C` | Ende jeder Seite ausser der letzten | 4 |
 | Print command with feeding | `1A` | Ende der letzten Seite | 4 |
 
 **Druckbereich TZe-Band, 128 Pins, 16 Bytes je Rasterzeile** (Ref. 2.3.5; Rasterzeile MSB zuerst):
@@ -1177,6 +1294,6 @@ Schrumpfschlauch (Ref. 2.3.5): HS 5,8 / 8,8 / 11,7 / 17,7 / 23,6 / 5,2 / 9,0 / 1
 
 Mechanisch bedingt beträgt die kürzeste ausgegebene Bandlänge 24,5 mm (Ref. 2.3.4).
 
-**Status** (Ref. 4 „ESC i S“): Felder wie Anhang C (Byte 3 Serien-Code `30`, Byte 4 Modell: PT-E550W `66`, PT-P750W `68`; Byte 14 reserviert). Statustyp `03` „Exit IF mode“ ist unbenutzt. Phasentyp `00` Bearbeiten (Phase `0000` empfangsbereit, `0001` Vorschub), `01` Drucken (Phase `0000` druckt, `0014` Deckel offen beim Empfang). Medientypen der Referenz: `00`, `01`, `03`, `11` (HS 2:1), `17` (HS 3:1), `FF`.
+**Status** (Ref. 4 «ESC i S»): Felder wie Anhang C (Byte 3 Serien-Code `30`, Byte 4 Modell: PT-E550W `66`, PT-P750W `68`; Byte 14 reserviert). Statustyp `03` «Exit IF mode» ist unbenutzt. Phasentyp `00` Bearbeiten (Phase `0000` empfangsbereit, `0001` Vorschub), `01` Drucken (Phase `0000` druckt, `0014` Deckel offen beim Empfang). Medientypen der Referenz: `00`, `01`, `03`, `11` (HS 2:1), `17` (HS 3:1), `FF`.
 
-**Ablauf** (Ref. 1, 2.1, 5): Invalidate → Initialize → Statusabfrage und Prüfung → je Seite Steuercodes (Raster-Modus, Auto-Status, Print-Info, Various Mode, Cut-each, Advanced Mode, Rand, Kompression) → Rasterzeilen → `0C`/`1A` → auf „Printing completed“ warten. Über USB beginnt der Drucker bei unkomprimierten Daten schon während des Empfangs zu drucken (Concurrent Printing), sonst nach Empfang einer Seite (Buffered Printing).
+**Ablauf** (Ref. 1, 2.1, 5): Invalidate → Initialize → Statusabfrage und Prüfung → je Seite Steuercodes (Raster-Modus, Auto-Status, Print-Info, Various Mode, Cut-each, Advanced Mode, Rand, Kompression) → Rasterzeilen → `0C`/`1A` → auf «Printing completed» warten. Über USB beginnt der Drucker bei unkomprimierten Daten schon während des Empfangs zu drucken (Concurrent Printing), sonst nach Empfang einer Seite (Buffered Printing).
