@@ -506,7 +506,7 @@ Wird wie eine Shell-Argumentliste zerlegt (Anführungszeichen, Backslash), ohne 
 
 Das Protokoll (FA-USB-02/03, FA-STS, FA-PRN, FA-CUT, FA-INF-01) ist für USB und Bluetooth identisch; nur der Transport unterscheidet sich (Schichten siehe NFA-12).
 
-Für die von der Brother-Referenz abgedeckten Modelle (PT-P710BT, PT-P750W) gilt NFA-13: Wo dieses Kapitel (abgeleitet aus der C-Version) der Referenz widerspricht, gilt die Referenz. Die bekannten Widersprüche stehen in Kapitel 13 (E13, E17–E26) und werden beim Challenge entschieden.
+Für die von der Brother-Referenz abgedeckten Modelle (PT-P710BT, PT-P750W) gilt NFA-13: Wo dieses Kapitel (abgeleitet aus der C-Version) der Referenz widerspricht, gilt die Referenz. Die bekannten Widersprüche stehen in Kapitel 13 (E13, E17–E27) und werden beim Challenge entschieden.
 
 ### FA-USB-01 Gerätesuche (USB, `-U` oder ohne Transportoption)
 - Alle USB-Geräte durchsuchen; erstes Gerät aus der Gerätetabelle (Anhang A) gewinnt. Ausgabe auf stderr: `<Name> found on USB bus <b>, device <d>`.
@@ -653,7 +653,7 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 | E10 | Status-Lesen ohne USB-Timeout; nur die Schleife zählt Versuche | K: USB-Timeout 100 ms je Versuch |
 | E11 | Chain-Befehl D460BT sendet 5 statt 4 Bytes | Ü (am Gerät verifiziert) |
 | E12 | C wartet nach dem Druck nicht auf «Druck abgeschlossen»; der Label Maker wartet | Ü für USB, Warten nur bei Bluetooth (FA-STS-02); für Referenzmodelle siehe E22 |
-| E13 | Bandbreiten in px unterscheiden sich: C 18 mm = 120, 12 mm = 76, 9 mm = 52; Label Maker (P710BT) 112 / 70 / 50 plus Ränder. Die Brother-Referenz (Kap. 2.3.2, 2.3.5) nennt für PT-P710BT/P750W als Druckbereich 24 / 32 / 50 / 70 / 112 / 128 Pins für 3,5 / 6 / 9 / 12 / 18 / 24 mm (Anhang F) | K für Referenzmodelle: Werte der Referenz; Ü C-Tabelle für alle anderen Modelle; am PT-P710BT verifizieren |
+| E13 | Bandbreiten in px unterscheiden sich: C 18 mm = 120, 12 mm = 76, 9 mm = 52; Label Maker (P710BT) 112 / 70 / 50 plus Ränder. Die Brother-Referenz (Kap. 2.3.2, 2.3.5) nennt für PT-P710BT/P750W als Druckbereich 24 / 32 / 50 / 70 / 112 / 128 Pins für 3,5 / 6 / 9 / 12 / 18 / 24 mm (Anhang F). Folge: C druckt bei Referenzmodellen über den erlaubten Druckbereich hinaus in die Randpins, da das Bild zentriert wird (FA-PRN-01): bei 18 mm 8 Pins zu viel (je 4 pro Seite), bei 12 mm 6 (je 3), bei 9 mm 2 (je 1) | K für Referenzmodelle: Werte der Referenz; Ü C-Tabelle für alle anderen Modelle; am PT-P710BT verifizieren |
 | E14 | Label Maker verwendet ein eigenes, festes Protokoll für den PT-P710BT (Auto-Notify `1B 69 21 00`, Modus `1B 69 4D 40`, `1B 69 4B 08`, Rand `1B 69 64 00 00`, echte PackBits, Nullzeilen `5A`) | Nicht als Vorlage übernommen. Für Referenzmodelle gilt die Brother-Referenz (NFA-13), die diese Befehle grossteils enthält; für andere Modelle das Protokoll nach Geräteflags (FA-PRN-02) |
 | E15 | Label Maker: Labellänge mind. gleich Bandbreite; 4 px Abstand rechts | Nicht übernommen |
 | E16 | Label Maker: jeder Text wird ein eigenes Label | Hier ein Label aus allen Jobs (C-Verhalten) |
@@ -667,6 +667,7 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 | E24 | C sendet jede Rasterzeile als einen unkomprimierten PackBits-Literal-Lauf und nie `5A`. Referenz (Kap. 4 «M», «G», «Z»): echte PackBits-Kompression und `5A` für leere Zeilen sind zulässig; der Literal-Lauf ist ebenfalls gültiges PackBits | Ü (bytegleich zur C-Version); echte Kompression KANN später ergänzt werden |
 | E25 | C sendet keinen Rand (`ESC i d`); Referenz (Kap. 2.1, 2.3.3): Rand 14…900 Dots bei 180 dpi (2 mm…127 mm) | Q-39 |
 | E26 | `--cut` (FA-CUT) druckt eine einzige Rasterzeile. Referenz (Kap. 2.3.4): Mindestlänge 31 Dots (4,4 mm) bei 180 dpi, Höchstlänge 7086 Dots (1000 mm; Schrumpfschlauch 3543) | Q-40 |
+| E27 | C sendet keinen Befehl «Switch automatic status notification» (`1B 69 21 n`); der Label Maker sendet `1B 69 21 00` (E14). Referenz (Kap. 4 «ESC i !»): nur PT-P710BT, `00` = Status automatisch melden (Default), `01` = nicht melden. Das Warten auf «Printing completed» (FA-STS-02, E22) setzt die automatische Meldung voraus | K für PT-P710BT: `1B 69 21 00` pro Seite senden, damit der Default nicht vom Gerätezustand abhängt; nicht für PT-P750W |
 
 ---
 
@@ -735,7 +736,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
   6. Architekturentscheidungen (Verweise auf ADRs)
   7. Risiken und technische Schulden
 - Diagramme als Mermaid im Markdown (keine Binärdateien).
-- Wesentliche Entscheidungen als ADR unter `docs/adr/NNNN-titel.md` (Format MADR: Kontext, Optionen, Entscheidung, Konsequenzen). Mindestens: Schichtenschnitt und Crate-Aufteilung (NFA-12), Protokoll nach Brother-Referenz und Umgang mit nicht abgedeckten Modellen (NFA-13), Entscheidungen zu E1–E26, Markdown-Parser (eigener vs. Crate), Font-Rendering-Crate, Bluetooth-Crate, CLI-Kompatibilität mit argp, Format und Ort der Konfigurationsdatei.
+- Wesentliche Entscheidungen als ADR unter `docs/adr/NNNN-titel.md` (Format MADR: Kontext, Optionen, Entscheidung, Konsequenzen). Mindestens: Schichtenschnitt und Crate-Aufteilung (NFA-12), Protokoll nach Brother-Referenz und Umgang mit nicht abgedeckten Modellen (NFA-13), Entscheidungen zu E1–E27, Markdown-Parser (eigener vs. Crate), Font-Rendering-Crate, Bluetooth-Crate, CLI-Kompatibilität mit argp, Format und Ort der Konfigurationsdatei.
 - Änderungen an Architektur oder Konzepten werden im selben Commit/PR in der Doku nachgezogen.
 - Öffentliche API der Bibliothek ist mit `///` dokumentiert; `cargo doc` läuft ohne Warnungen (`#![warn(missing_docs)]`).
 
@@ -775,7 +776,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
   1. Ein Reviewer (Mensch oder Claude Code) geht die Spezifikation kapitelweise durch und stellt gezielte Fragen: Mehrdeutigkeiten, fehlende Fehlerfälle, Grenzwerte, Wechselwirkungen von Optionen, nicht testbare Formulierungen, Annahmen über Hardware und Umgebung.
   2. Fragen werden im Katalog (Kapitel 16) mit ID `Q-nn` erfasst, Status `offen`/`beantwortet`/`verworfen`.
   3. Antworten fliessen in die betroffenen Anforderungen ein; grössere Entscheidungen zusätzlich als ADR. Die Frage verweist auf die geänderte Stelle.
-  4. Entscheidungen zu E1–E26 werden in Kapitel 13 von «Vorschlag» auf «Entschieden» gesetzt.
+  4. Entscheidungen zu E1–E27 werden in Kapitel 13 von «Vorschlag» auf «Entschieden» gesetzt.
 - Abnahmekriterium: Mit der Umsetzung eines Meilensteins wird erst begonnen, wenn keine Frage zu dessen Kapiteln `offen` ist.
 - Umsetzung in Meilensteinen, jeweils testgetrieben und mit Doku-Update:
   - **M1** Gerüst mit den Schicht-Crates und Architekturtests (NFA-12), Testinfrastruktur (`MockTransport`, `MockDiscovery`, `MockClock`, Status-Fixtures, Golden-/Snapshot-Helfer, `CliRunner`; NFA-14), CI, Doku-Skelett (README, Architektur, Code-Style, Abhängigkeiten, `AGENTS.md`, `CLAUDE.md`), Prüfung der vorgeschlagenen Crates nach NFA-11, CLI mit allen Validierungen der Version 1 und Positionsargumenten (Syntax in der CLI, Regeln im Kern)
@@ -859,7 +860,7 @@ flowchart TD
 - **Normative Quelle** für das Protokoll von PT-P710BT und PT-P750W (abgedeckt laut Titel: PT-E550W/P750W/P710BT) ist die Brother «Software Developer's Manual – Raster Command Reference PT-E550W/P750W/P710BT», **Version 1.02**: <https://download.brother.com/welcome/docp100064/cv_pte550wp750wp710bt_eng_raster_102.pdf> (SHA-256 der geprüften Datei: `71524839e6a99c24bfa241fe9bab7d31ef1dffef9f1e32e1dc2ad7a2d5e62709`).
   - Das PDF wird **nicht** ins Repository eingecheckt (die Nutzungsbedingungen verbieten die Weitergabe). `docs/architektur.md` führt URL, Version, Prüfsumme und Abrufdatum; bei einer neuen Version der Referenz werden Abweichungen geprüft und dokumentiert.
 - **Details aus der Referenz, nicht aus dem Gedächtnis**: Befehlsbytes, Parameterbedeutungen, Reihenfolgen, Grenzwerte und Statusfelder MÜSSEN in der Referenz nachgeprüft werden; die C-Version, der Label Maker, andere Projekte oder Erinnerung gelten nicht als Beleg. Jeder Befehls-Baustein und jeder Protokolltest nennt im `///`-Kommentar bzw. Testnamen den Abschnitt der Referenz (z. B. `Ref. 4 «ESC i z»`). Code-Reviews prüfen diese Verweise.
-- **Vorrang**: Für abgedeckte Modelle gilt bei Widerspruch die Referenz vor der C-Version und dem Label Maker. Jede Abweichung der bisherigen Spezifikation von der Referenz steht in Kapitel 13 (E13, E17–E26) und wird per ADR entschieden. Modelle ohne vorliegende Referenz nutzen das Protokoll nach Geräteflags (FA-PRN-02, C-Verhalten) und werden in `--list-supported`-Doku und Architektur als «nicht referenzgedeckt» geführt (Q-41).
+- **Vorrang**: Für abgedeckte Modelle gilt bei Widerspruch die Referenz vor der C-Version und dem Label Maker. Jede Abweichung der bisherigen Spezifikation von der Referenz steht in Kapitel 13 (E13, E17–E27) und wird per ADR entschieden. Modelle ohne vorliegende Referenz nutzen das Protokoll nach Geräteflags (FA-PRN-02, C-Verhalten) und werden in `--list-supported`-Doku und Architektur als «nicht referenzgedeckt» geführt (Q-41).
 - **Abzubildende Befehle** (typisiert, keine «magischen» Bytes ausserhalb der Befehls-Bausteine; Bytes und Abschnitte in Anhang F):
   - Initialisierung (einmal je Job): Invalidate (100 × `00`), Initialize (`ESC @`).
   - Statusabfrage `ESC i S` (Antwort fest 32 Bytes) und Auswertung aller Felder, Statustypen, Phasen und Benachrichtigungen (Ref. 4 «ESC i S»).
@@ -967,7 +968,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | ID | Kapitel | Frage | Status |
 |---|---|---|---|
 | Q-01 | 2 | `-C` ist `--cut`; der Label Maker nutzt `-C` für den Bluetooth-Kanal. Bleibt der Kanal nur in Langform? | beantwortet: Kurzoption `-N` (FA-CLI-07) |
-| Q-02 | 13 | Sind die Vorschläge zu E1–E26 so akzeptiert? Besonders E1 (Render-dpi bei 360-dpi-Druckern ändert die Labelgrösse) und E17–E26 (Protokoll nach Brother-Referenz). | offen |
+| Q-02 | 13 | Sind die Vorschläge zu E1–E27 so akzeptiert? Besonders E1 (Render-dpi bei 360-dpi-Druckern ändert die Labelgrösse) und E17–E27 (Protokoll nach Brother-Referenz). | offen |
 | Q-03 | 9, 13 | Welche Bandbreiten in px gelten für den PT-P710BT (E13)? Wer verifiziert am Gerät? | teilweise beantwortet: Brother-Referenz Kap. 2.3.5 (Anhang F); Verifikation durch den Projektinhaber am eigenen PT-P710BT, noch offen (NFA-13) |
 | Q-04 | 9 | Welche Drucker ausser PT-P710BT sollen über Bluetooth unterstützt werden? Ist eine automatische Modellerkennung (Gerätename `PT-P710BTxxxx`) gewünscht? | offen |
 | Q-05 | 8 | Soll `-L` das Bild gedreht oder ungedreht an `lp` geben (Bandrichtung vs. Papier)? Welche Testdrucker gibt es? | offen |
