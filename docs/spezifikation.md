@@ -2,7 +2,7 @@
 
 Stand: 2026-12-03.
 Status: **Entwurf, noch nicht gechallenged** (siehe NFA-09 und Kapitel 16). Die Umsetzung beginnt erst nach dem Challenge.
-Sprache: Dieses Dokument und alle Projekt-Dokumente unter `docs/` sind in Deutsch (Schweiz, de-CH) geschrieben: «ss» statt «ss», Anführungszeichen «…».
+Sprache: Dieses Dokument und alle Projekt-Dokumente unter `docs/` sind in Deutsch (Schweiz, de-CH) geschrieben: «ss» statt Eszett, Anführungszeichen «…». `README.md`, `AGENTS.md`, `CLAUDE.md`, Code und Code-Kommentare sind englisch.
 
 Quellen:
 - `ptouch-print` (C, Branch `halfmark_1`): Kommandozeile, Rendering, Druckerprotokoll.
@@ -758,11 +758,11 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
 - Beispiele im README werden als Test ausgeführt, soweit ohne Drucker möglich (z. B. mit `--force-tape-width -w`), damit sie nicht veralten.
 
 ### NFA-08 Anweisungen für Claude (`AGENTS.md`, `CLAUDE.md`)
-- **`AGENTS.md`** im Wurzelverzeichnis MUSS vorhanden sein und **gepflegt** werden. Es enthält die Anweisungen für KI-Agenten, kurz und aktuell:
+- **`AGENTS.md`** im Wurzelverzeichnis MUSS vorhanden sein und **gepflegt** werden. Es enthält die Anweisungen für KI-Agenten, englisch, kurz und aktuell:
   - Projektüberblick in wenigen Sätzen; Verweis auf `docs/spezifikation.md` (fachliche Quelle der Wahrheit), `docs/architektur.md`, `docs/code-style.md` und `docs/abhaengigkeiten.md`.
   - Workspace-Struktur: Crates und ihre Verantwortung (NFA-12), wo Tests, Fixtures und Goldens liegen.
   - Befehle: Build, Test, einzelner Test, Lint (`cargo fmt`, `cargo clippy -- -D warnings`), Coverage, Snapshot-Review (`cargo insta review`).
-  - Konventionen: kein `unsafe`, kein `unwrap`/`expect` ausserhalb von Tests, Fehlertypen mit `thiserror`, Nutzermeldungen exakt wie spezifiziert, Tests referenzieren FA-IDs, neue Abhängigkeiten nur nach Prüfung gemäss NFA-11 und mit ADR; vor eigener Implementierung nach einer passenden Bibliothek suchen. Projekt-Dokumente unter `docs/` in de-CH, README und Code-Kommentare englisch.
+  - Konventionen: kein `unsafe`, kein `unwrap`/`expect` ausserhalb von Tests, Fehlertypen mit `thiserror`, Nutzermeldungen exakt wie spezifiziert, Tests referenzieren FA-IDs, neue Abhängigkeiten nur nach Prüfung gemäss NFA-11 und mit ADR; vor eigener Implementierung nach einer passenden Bibliothek suchen. Projekt-Dokumente unter `docs/` in de-CH; README, `AGENTS.md`, `CLAUDE.md` und Code-Kommentare englisch.
   - Architektur: Schichtenregeln aus NFA-12 (Logik nie in der CLI, keine Ausgaben/`exit` in Bibliotheken); Protokolldetails nur aus der Brother-Referenz mit Abschnittsverweis (NFA-13), nie aus dem Gedächtnis.
   - Regeln für Änderungen: bei Verhaltensänderung zuerst Spezifikation anpassen, dann Tests, dann Code; Doku (Architektur, README, Man-Page, `AGENTS.md`) im selben Schritt nachziehen.
   - Hinweise ohne Hardware: PNG-Ausgabe mit `--force-tape-width`, `MockTransport` mit Status-Fixtures, `CliRunner` (NFA-14). Testgerät ist der PT-P710BT; Hardware-Tests nur nach Rückfrage.
@@ -991,7 +991,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-20 | 2 | Konfigurationsdatei für Defaults (Font, Bluetooth-Adresse, Modell) gewünscht, z. B. `~/.config/ptouch-print/config.toml`? | beantwortet: ja, `~/.config/pt-print/config.toml` (FA-CFG) |
 | Q-21 | 14 | Sind die Schwellen in NFA-11 passend (6 Monate Commit, 12 Monate Release, 100 Stars / 100 000 Downloads)? | offen |
 | Q-22 | 14 | Erfüllen die in NFA-04 vorgeschlagenen Crates (insb. `fontconfig`, `bluer`, `opener`, `toml`) die Kriterien aus NFA-11? Prüfung in M1. | offen |
-| Q-23 | 14 | Sollen die Projekt-Dokumente unter `docs/` auf Deutsch bleiben, während README und Code-Kommentare Englisch sind? | beantwortet: ja, Dokumente unter `docs/` in de-CH; README und Code-Kommentare englisch |
+| Q-23 | 14 | Sollen die Projekt-Dokumente unter `docs/` auf Deutsch bleiben, während README und Code-Kommentare Englisch sind? | beantwortet: ja, Dokumente unter `docs/` in de-CH; README, `AGENTS.md`, `CLAUDE.md` und Code-Kommentare englisch |
 | Q-24 | 17 | GUI-Toolkit: `egui`/`eframe` (Empfehlung), `iced` oder Slint? Ist Slints eigene UI-Sprache (`.slint`) mit «nur Rust» vereinbar? | offen |
 | Q-25 | 17 | Eigenes Programm `pt-print-gui` oder Unteroption `pt-print --gui`? | offen |
 | Q-26 | 17 | Sollen Labels als Datei gespeichert/geladen werden können (Format, z. B. TOML mit den Jobs), und soll das CLI diese Datei ebenfalls lesen? | offen |

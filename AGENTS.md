@@ -1,82 +1,82 @@
 # AGENTS.md
 
-Anweisungen für KI-Agenten in diesem Repository. Gepflegt nach NFA-08 der Spezifikation: Ändern sich Befehle, Struktur, Konventionen oder Regeln, wird diese Datei im selben Commit/PR angepasst.
+Instructions for AI agents working in this repository. Maintained according to NFA-08 of the specification: whenever commands, structure, conventions or rules change, update this file in the same commit/PR.
 
-## Projekt
+## Project
 
-`pt-print` druckt Labels auf Brother-P-Touch-Druckern über USB, Bluetooth (RFCOMM) oder `lp` (CUPS) bzw. schreibt sie als PNG. Es ist eine Neuimplementierung in Rust von `ptouch-print` (C) und `pt-p710bt-label-maker` (Python). Die Kommandozeile von `ptouch-print` bleibt erhalten.
+`pt-print` prints labels on Brother P-Touch printers via USB, Bluetooth (RFCOMM) or `lp` (CUPS), or writes them as PNG. It is a Rust reimplementation of `ptouch-print` (C) and `pt-p710bt-label-maker` (Python). The command line of `ptouch-print` is kept.
 
-**Stand:** Nur die Spezifikation existiert. Sie ist noch nicht gechallenged; mit der Umsetzung wird erst begonnen, wenn zum jeweiligen Meilenstein keine Frage mehr offen ist (NFA-09).
+**Status:** Only the specification exists. It has not been challenged yet; implementation of a milestone starts only once no question for its chapters is open (NFA-09).
 
-Priorität: Der **PT-P710BT** ist das einzige Testgerät. Funktionen werden zuerst für ihn umgesetzt und an ihm verifiziert.
+Priority: the **PT-P710BT** is the only test device. Features are implemented for it first and verified on it.
 
-## Dokumente
+## Documents
 
-| Dokument | Inhalt |
+| Document | Content |
 |---|---|
-| `docs/spezifikation.md` | Fachliche Quelle der Wahrheit: Anforderungen (`FA-…`, `NFA-…`), offene Fragen (Kapitel 16) |
-| `docs/architektur.md` | Architektur nach arc42 (geplant, NFA-06) |
-| `docs/adr/` | Architekturentscheidungen im MADR-Format (geplant) |
-| `docs/code-style.md` | Geltende Regeln für Code, Tests, Git (geplant, NFA-10) |
-| `docs/abhaengigkeiten.md` | Prüfung aller Abhängigkeiten (geplant, NFA-11) |
-| `docs/erweiterungen.md` | Notizen des Projektinhabers zu gewünschten Änderungen |
+| `docs/spezifikation.md` | Single source of truth: requirements (`FA-…`, `NFA-…`), open questions (chapter 16) |
+| `docs/architektur.md` | Architecture following arc42 (planned, NFA-06) |
+| `docs/adr/` | Architecture decision records in MADR format (planned) |
+| `docs/code-style.md` | Rules for code, tests, Git (planned, NFA-10) |
+| `docs/abhaengigkeiten.md` | Review of all dependencies (planned, NFA-11) |
+| `docs/erweiterungen.md` | Notes by the project owner on requested changes |
 
-Regeln stehen in diesen Dokumenten; hier werden sie nicht dupliziert. Bei Widerspruch gilt die Spezifikation.
+Rules live in these documents and are not duplicated here. If anything conflicts, the specification wins.
 
-## Sprache
+## Language
 
-- Projekt-Dokumente unter `docs/` und diese Datei: Deutsch (Schweiz, de-CH): «ss» statt «ß», Anführungszeichen «…».
-- `README.md`, Code, Code-Kommentare, Commit-Messages, Hilfetexte und Programmmeldungen: Englisch. Es gibt keine Übersetzung.
+- Project documents under `docs/`: German (Switzerland, de-CH): "ss" instead of Eszett, quotation marks «…».
+- `README.md`, `AGENTS.md`, `CLAUDE.md`, code, code comments, commit messages, help texts and program messages: English. There are no translations.
 
-## Workspace-Struktur (geplant, NFA-12)
+## Workspace layout (planned, NFA-12)
 
-Cargo-Workspace mit einem Crate pro Schicht; Abhängigkeiten nur von oben nach unten:
+Cargo workspace with one crate per layer; dependencies point downwards only:
 
-| Crate | Verantwortung |
+| Crate | Responsibility |
 |---|---|
-| `pt-print` | CLI: Parsen (`clap`), Konfigurationsdatei lesen, Meldungen, Exit-Codes, Vorschau |
-| `pt-print-gui` | GUI (später, Kapitel 17) |
-| `pt-print-core` | Anwendungsfälle, `LabelRequest`, alle Validierungen, Zusammenführen der Konfiguration |
-| `pt-print-render` | Text, Markdown, Bilder, Markierungen, Zusammensetzen zu 1-Bit-Bild |
-| `pt-print-protocol` | Brother-Raster-Protokoll, Geräte- und Bandtabelle, Status |
-| `pt-print-transport` | USB, Bluetooth, `MockTransport` (Feature `testing`) |
+| `pt-print` | CLI: parsing (`clap`), reading the config file, messages, exit codes, preview |
+| `pt-print-gui` | GUI (later, chapter 17) |
+| `pt-print-core` | Use cases, `LabelRequest`, all validations, merging the configuration |
+| `pt-print-render` | Text, Markdown, images, marks, composing the 1-bit image |
+| `pt-print-protocol` | Brother raster protocol, device and tape tables, status |
+| `pt-print-transport` | USB, Bluetooth, `MockTransport` (feature `testing`) |
 
-- Logik nie in der CLI. Bibliotheks-Crates geben nichts auf stdout/stderr aus, rufen kein `exit` auf und lesen weder Argumente noch Umgebungsvariablen.
-- Render und Protokoll kennen sich nicht. `clap` nur in der CLI, `rusb`/`bluer` nur im Transport.
-- Hardware nur über die Traits `Transport` und `DeviceDiscovery` (NFA-14).
+- Never put logic in the CLI. Library crates do not write to stdout/stderr, do not call `exit` and read neither arguments nor environment variables.
+- Render and protocol do not know each other. `clap` only in the CLI, `rusb`/`bluer` only in transport.
+- Hardware is accessed only through the `Transport` and `DeviceDiscovery` traits (NFA-14).
 
-## Befehle (geplant)
+## Commands (planned)
 
 ```sh
-cargo build                                  # bauen
-cargo test                                   # alle Tests ohne Hardware
-cargo test -p pt-print-protocol <name>       # einzelner Test
-cargo test -- --ignored                      # Hardware-Tests (nur nach Rückfrage, Drucker nötig)
-cargo fmt --check                            # Formatierung
-cargo clippy --all-targets -- -D warnings    # Lints
-cargo llvm-cov                               # Coverage
-cargo insta review                           # Snapshots prüfen und annehmen
-cargo deny check                             # Lizenzen, Advisories, Quellen
+cargo build                                  # build
+cargo test                                   # all tests without hardware
+cargo test -p pt-print-protocol <name>       # single test
+cargo test -- --ignored                      # hardware tests (only after asking; printer required)
+cargo fmt --check                            # formatting
+cargo clippy --all-targets -- -D warnings    # lints
+cargo llvm-cov                               # coverage
+cargo insta review                           # review and accept snapshots
+cargo deny check                             # licenses, advisories, sources
 ```
 
-## Konventionen
+## Conventions
 
-- Kein `unsafe`; kein `unwrap`/`expect`/`panic!` ausserhalb von Tests.
-- Fehler als Typen mit `thiserror` in Bibliotheken, `anyhow` nur im Binary.
-- Nutzermeldungen exakt wie in der Spezifikation (Text, stderr/stdout, Exit-Code).
-- Testnamen oder Kommentare referenzieren die FA-ID; jede FA-ID braucht mindestens einen Test.
-- Bibliothek vor Eigenbau. Neue Abhängigkeiten nur nach Prüfung gemäss NFA-11, mit Eintrag in `docs/abhaengigkeiten.md` und ADR.
-- Protokolldetails (Befehlsbytes, Parameter, Grenzwerte, Statusfelder) nur aus der Brother-Referenz mit Abschnittsverweis (z. B. `Ref. 4 «ESC i z»`), nie aus dem Gedächtnis oder aus den Vorlagen (NFA-13). Das PDF liegt lokal unter `docs/` und wird nicht eingecheckt.
+- No `unsafe`; no `unwrap`/`expect`/`panic!` outside tests.
+- Errors as types with `thiserror` in libraries, `anyhow` only in the binary.
+- User-facing messages exactly as specified (text, stderr/stdout, exit code).
+- Test names or comments reference the FA ID; every FA ID needs at least one test.
+- Prefer a library over writing it yourself. New dependencies only after review per NFA-11, with an entry in `docs/abhaengigkeiten.md` and an ADR.
+- Protocol details (command bytes, parameters, limits, status fields) only from the Brother reference, with a section reference (e.g. `Ref. 4 «ESC i z»`), never from memory or from the predecessor projects (NFA-13). The PDF is kept locally under `docs/` and is not committed.
 
-## Vorgehen bei Änderungen
+## Making changes
 
-1. Verhaltensänderung: zuerst Spezifikation anpassen, dann Tests, dann Code.
-2. Architektur, README, Man-Page und diese Datei im selben Schritt nachziehen.
-3. Offene Punkte als Frage `Q-nn` in Kapitel 16 der Spezifikation erfassen statt sie stillschweigend zu entscheiden.
-4. Commits nach Conventional Commits, kleine PRs.
+1. Behaviour change: update the specification first, then tests, then code.
+2. Update architecture docs, README, man page and this file in the same step.
+3. Record open points as question `Q-nn` in chapter 16 of the specification instead of deciding them silently.
+4. Conventional Commits, small PRs.
 
-## Ohne Hardware testen
+## Testing without hardware
 
-- PNG-Ausgabe mit `--force-tape-width <px> -w <datei>`.
-- `MockTransport` mit Status-Fixtures aus `pt-print-protocol` (Feature `testing`).
-- `CliRunner` für in-process CLI-Tests (NFA-14).
+- PNG output with `--force-tape-width <px> -w <file>`.
+- `MockTransport` with status fixtures from `pt-print-protocol` (feature `testing`).
+- `CliRunner` for in-process CLI tests (NFA-14).
