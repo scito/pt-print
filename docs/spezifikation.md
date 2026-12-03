@@ -78,6 +78,7 @@ flowchart TD
   - Ein folgendes `-n` hängt an den Textblock eines Positionsarguments an (FA-TXT-02).
   - Texte, die mit `-` beginnen, stehen nach `--` (`pt-print -- -5V`); alles nach `--` ist Positionsargument.
   - Abweichung von der C-Version, die Positionsargumente mit `No arguments supported` (Exit 1) ablehnt (siehe NFA-01).
+  - **Spätere Version (nicht Version 1, Q-44)**: Positionsargumente mit der Endung `.png` (Gross-/Kleinschreibung egal) sind Bilder und wirken wie `-i <argument>` an derselben Stelle (FA-IMG-01). Entscheidend ist nur die Endung: Fehlt die Datei, gilt der Ladefehler aus FA-IMG-03 (kein stiller Rückfall auf Text). Ein Text, der auf `.png` endet, wird mit `-t` angegeben. In Version 1 sind Positionsargumente immer Text.
 - Unbekannte Optionen → Fehlermeldung + Hinweis auf `--help`/`--usage`, Exit 64.
 - Die **Reihenfolge** der Druckbefehle (Gruppe «print commands», siehe FA-CLI-03) MUSS erhalten bleiben; sie bestimmt die Reihenfolge auf dem Label.
 - Globale Optionen (alle ausser Druckbefehlen) gelten für den ganzen Ausdruck, egal wo sie stehen. Bei Mehrfachangabe gewinnt die **letzte**.
@@ -493,6 +494,9 @@ Jobs werden in Reihenfolge gerendert und horizontal aneinandergehängt. Höhe = 
 - Danach Frage auf stdout `Print this image? [y|N]`; Antwort von stdin, nur `y`/`Y` bestätigt.
 - Nicht bestätigt → nichts schreiben/drucken, Exit 1.
 - stdin ist kein Terminal → `--preview requires an interactive terminal`, Exit 1.
+- Keine grafische Umgebung (z. B. über SSH; unter Linux weder `DISPLAY` noch `WAYLAND_DISPLAY` gesetzt) → `--preview requires a graphical environment`, Exit 1. Kein Ersatz durch ASCII-Vorschau oder Ausgabe eines Dateipfads (Q-06); für eine Kontrolle ohne grafische Umgebung dient `-w`.
+- Bildbetrachter lässt sich nicht starten → `cannot open image viewer: <Grund>`, Exit 1.
+- Beide Prüfungen erfolgen vor jeder Ausgabe; es wird nichts geschrieben oder gedruckt.
 - Gilt für alle Ausgaben (`-w`, `-L`, Drucker).
 
 ### FA-OUT-02 PNG-Ausgabe `-w`
@@ -646,6 +650,7 @@ Kopfzeile `Supported printers (some might have quirks)`, dann alle Gerätenamen 
 - FA-INS-01: Binary `pt-print` nach `/usr/bin`, Man-Page `pt-print.1` nach `man1`. Der Name kollidiert nicht mit der C-Version (`ptouch-print`); beide können parallel installiert sein.
 - FA-INS-02: udev-Regel `20-usb-pt-print-permissions.rules`: für jede VID/PID der Gerätetabelle `MODE="0660", TAG+="uaccess"`, damit kein root nötig ist.
 - FA-INS-03: Es wird keine Konfigurationsdatei installiert. Ein kommentiertes Beispiel liegt als `docs/config.example.toml` im Repository und wird im README gezeigt.
+- FA-INS-04: Für Version 1 MUSS das Projekt unter **Fedora 45** (x86_64, aarch64) bauen und laufen. Andere Distributionen sind nicht gefordert (best effort). Distributionspakete (rpm/deb) sind für Version 1 nicht gefordert, eventuell später (Q-10).
 
 ---
 
@@ -688,7 +693,9 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 ## 14. Nichtfunktionale Anforderungen
 
 ### NFA-01 Kompatibilität
-- Gleiche Optionen, Aliase, Abkürzungen, Validierungen, Meldungstexte und Exit-Codes wie oben (Ausnahmen nur gemäss Kapitel 13). Bewusste Abweichungen von der C-Version: Programmname `pt-print` (statt `ptouch-print` in `--version` und Meldungen), Positionsargumente als Text (FA-CLI-01), Konfigurationsdatei (FA-CFG), keine Übersetzung (Kapitel 11), Markdown nach CommonMark mit Inline-Code und `--code-font` (Kapitel 4; Grenzfälle wie `5*3*2`, Escapes und Bildpfade verhalten sich anders als in C).
+- Gleiche Optionen, Aliase, Abkürzungen, Validierungen und Exit-Codes wie oben (Ausnahmen nur gemäss Kapitel 13).
+- **Meldungstexte** dürfen gegenüber der C-Version verbessert werden (Q-08): klarer, einheitlich formuliert, mit Kontext (z. B. Dateiname, Option, erwarteter Wert). Massgeblich sind die Texte dieser Spezifikation; heute sind es weitgehend die Texte der C-Version. Verbesserte Texte werden zuerst hier nachgeführt, danach implementiert und getestet; Tests prüfen weiterhin exakt gegen die Spezifikation. README und Man-Page weisen darauf hin, dass Skripte sich auf Exit-Codes verlassen sollen, nicht auf Meldungstexte.
+- Bewusste Abweichungen von der C-Version: Programmname `pt-print` (statt `ptouch-print` in `--version` und Meldungen), verbesserte Meldungstexte (siehe oben), Positionsargumente als Text (FA-CLI-01), Konfigurationsdatei (FA-CFG), keine Übersetzung (Kapitel 11), Markdown nach CommonMark mit Inline-Code und `--code-font` (Kapitel 4; Grenzfälle wie `5*3*2`, Escapes und Bildpfade verhalten sich anders als in C).
 - Pixelgleichheit mit libgd ist **nicht** gefordert (anderer Rasterizer); gefordert ist gleiche Geometrie im Rahmen von ±1 px bei Layoutformeln und identische Bytefolgen im Druckerprotokoll für gleiche Bilder. Ausnahme: Für Modelle, die von der Brother-Referenz abgedeckt sind, ist die Referenz massgeblich (NFA-13); entschiedene Abweichungen von der C-Version stehen in Kapitel 13.
 
 ### NFA-02 Automatische Tests
@@ -702,7 +709,7 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 - CI (z. B. GitHub Actions) führt bei jedem Push aus: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, Coverage mit `cargo llvm-cov` (Ziel ≥ 80 % Zeilen ohne USB-Backend).
 
 ### NFA-03 Best Practices
-- Stabile Rust-Edition, welche im aktuellen Fedora enthalten ist, festgelegte MSRV in `Cargo.toml` (`rust-version`).
+- Stabile Rust-Edition, festgelegte MSRV in `Cargo.toml` (`rust-version`): für Version 1 die Rust-Version, die Fedora 45 ausliefert (Q-10, FA-INS-04). CI prüft den Build zusätzlich mit der MSRV.
 - Kein `unsafe` im eigenen Code (`#![forbid(unsafe_code)]`).
 - Keine `unwrap()`/`expect()` ausserhalb von Tests; Fehler als Typen mit `thiserror` in der Bibliothek, `anyhow` nur im Binary.
 - Logging über `log` + `env_logger` (bzw. `tracing`); `--debug` setzt Level `debug`. Nutzerausgaben bleiben `println!`/`eprintln!` mit den spezifizierten Texten.
@@ -760,7 +767,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
 - **Features**: Text (mehrzeilig, Markdown, als Option oder Positionsargument), Bilder, Markierungen, Layout-Modi (sobald umgesetzt), USB/Bluetooth/`lp`, PNG-Ausgabe, Vorschau, Konfigurationsdatei.
 - **Supported printers**: aus der Gerätetabelle generiert bzw. Ausgabe von `--list-supported`; Hinweis, dass nur der PT-P710BT am Gerät getestet ist; Hinweis auf P-Lite-Modus (Schalter auf E).
 - **Configuration**: Ort der Datei, alle Schlüssel, Beispiel (`docs/config.example.toml`), Vorrang der Kommandozeile, `--no-<schalter>`.
-- **Installation**: Laufzeit- und Build-Abhängigkeiten je Distribution (Debian/Ubuntu, Fedora: libusb, BlueZ/D-Bus, fontconfig, Fonts), `cargo install`, Bauen aus dem Quellcode, Installation von Binary, Man-Page und udev-Regeln (systemweit und benutzerlokal mit `PATH`/`MANPATH`).
+- **Installation**: Laufzeit- und Build-Abhängigkeiten für Fedora 45 (libusb, BlueZ/D-Bus, fontconfig, Fonts; Paketnamen für Debian/Ubuntu ohne Gewähr), `cargo install`, Bauen aus dem Quellcode, Installation von Binary, Man-Page und udev-Regeln (systemweit und benutzerlokal mit `PATH`/`MANPATH`).
 - **USB-Zugriff**: udev-Regel; Problem mit dem Kernel-Treiber `usblp` und Lösungen (automatisches Lösen durch das Programm, `rmmod usblp`, udev-Regel zum Unbind).
 - **Bluetooth**: Koppeln mit `bluetoothctl` (scan, pair), Kanal (`-N`), Adresse in der Konfigurationsdatei hinterlegen.
 - **Usage**: Beispiele wie in den Vorlagen, u. a. `--info`, PNG erzeugen und prüfen, Bild drucken, mehrere Bilder mit `--pad` in einem Druck (Bandverlust von ca. 20–30 mm am Anfang jedes Drucks wegen Abstand Schneider–Druckkopf), Text als Positionsargument, mehrzeiliger Text inkl. `$'foo\nbar'` (FA-TXT-01a), Markdown, `lp` zum Layout-Test, `--chain` + `--cut`; mit Kapitel 5 Flag-Label mit Kabeldurchmesser, Rotate/Repeat, Wrap.
@@ -940,7 +947,7 @@ Mit `proptest` (Rust-Gegenstück zu Pythons `hypothesis`, inkl. Shrinking; die R
 #### CLI-Tests mit `CliRunner`
 - Die CLI ist als Funktion `run(args, env) -> ExitCode` aufgebaut; `main` ruft sie nur mit der echten Umgebung auf. `env` bündelt alle Aussenwirkungen: stdin, stdout, stderr, Umgebungsvariablen (`XDG_CONFIG_HOME`, `HOME` …), Transport-/Discovery-Fabrik, Clock, `lp`-Aufruf, Bildbetrachter, Dateisystem-Basisverzeichnis (inkl. Konfigurationsverzeichnis).
 - `CliRunner` (Test-Helfer im CLI-Crate, analog zu Clicks `CliRunner`) ruft `run` in-process auf und liefert Exit-Code, stdout, stderr, die aufgezeichneten Bytes des `MockTransport` und geschriebene Dateien. Beispiel: `CliRunner::new().usb(mock).invoke(["-t", "Hallo"])`.
-- Damit werden ohne Hardware getestet: alle Validierungen V1–V20 mit exakten Meldungen und Exit-Codes, Drucken/`--info`/`--cut` über USB und Bluetooth mit Status-Fixtures, Fehler- und Timeout-Pfade, `-L` mit Mock-`lp` (Argumente und temporäre Datei prüfen), Vorschau mit simulierter Eingabe (`y`, `n`, kein Terminal), Positionsargumente gemischt mit Druckbefehlen, Konfigurationsdatei (Default-Ort, `--config`, `--no-config`, Vorrang der Kommandozeile, `--no-<schalter>`, alle Fehler aus FA-CFG-04).
+- Damit werden ohne Hardware getestet: alle Validierungen V1–V20 mit exakten Meldungen und Exit-Codes, Drucken/`--info`/`--cut` über USB und Bluetooth mit Status-Fixtures, Fehler- und Timeout-Pfade, `-L` mit Mock-`lp` (Argumente und temporäre Datei prüfen), Vorschau mit simulierter Eingabe (`y`, `n`, kein Terminal, keine grafische Umgebung, Bildbetrachter nicht startbar), Positionsargumente gemischt mit Druckbefehlen, Konfigurationsdatei (Default-Ort, `--config`, `--no-config`, Vorrang der Kommandozeile, `--no-<schalter>`, alle Fehler aus FA-CFG-04).
 - Das Release-Binary enthält keine Test-Schalter (keine versteckten Optionen oder Umgebungsvariablen zum Einschleusen eines Mock-Transports).
 - Eine kleine Zahl End-to-End-Tests startet zusätzlich das echte Binary mit `assert_cmd`: `--help`, `--usage`, `--version`, `--list-supported`, ein Syntaxfehler (Exit 64), PNG-Ausgabe mit `--force-tape-width`, `-L` mit Mock-`lp` im `PATH`.
 
@@ -986,11 +993,11 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-03 | 9, 13 | Welche Bandbreiten in px gelten für den PT-P710BT (E13)? Wer verifiziert am Gerät? | teilweise beantwortet: Brother-Referenz Kap. 2.3.5 (Anhang F); Verifikation durch den Projektinhaber am eigenen PT-P710BT, noch offen (NFA-13) |
 | Q-04 | 9 | Welche Drucker ausser PT-P710BT sollen über Bluetooth unterstützt werden? Ist eine automatische Modellerkennung (Gerätename `PT-P710BTxxxx`) gewünscht? | offen |
 | Q-05 | 8 | Soll `-L` das Bild gedreht oder ungedreht an `lp` geben (Bandrichtung vs. Papier)? Welche Testdrucker gibt es? | offen |
-| Q-06 | 8 | Wie soll die Vorschau ohne grafische Umgebung (SSH) funktionieren: Fehler, ASCII-Vorschau im Terminal oder Datei-Pfad ausgeben? | offen |
+| Q-06 | 8 | Wie soll die Vorschau ohne grafische Umgebung (SSH) funktionieren: Fehler, ASCII-Vorschau im Terminal oder Datei-Pfad ausgeben? | beantwortet: Fehler (FA-PRV-01) |
 | Q-07 | 9 | Soll auch über USB auf «Druck abgeschlossen» gewartet werden (E12), z. B. für Skripte mit `--chain` und `-C`? | Für Referenzmodelle vorgeschlagen: ja (E22). Für andere Modelle offen |
-| Q-08 | 2 | Müssen Meldungstexte exakt wie in C bleiben (Skripte parsen sie evtl.) oder dürfen sie verbessert werden? | offen |
-| Q-09 | 14 | Welche Plattformen sind Ziel: nur Linux (x86_64, aarch64/Raspberry Pi)? macOS/Windows ausgeschlossen? | beantwortet: Linux zuerst; Windows und macOS in einer weiteren Phase (Kapitel 18). Offen bleibt die Architektur-Liste (Q-29) |
-| Q-10 | 14 | Welche MSRV und welche Distributionen (Debian stable, Ubuntu LTS, Fedora) müssen bauen können? Paketierung (deb/rpm) gewünscht? | offen |
+| Q-08 | 2 | Müssen Meldungstexte exakt wie in C bleiben (Skripte parsen sie evtl.) oder dürfen sie verbessert werden? | beantwortet: dürfen verbessert werden; massgeblich ist die Spezifikation (NFA-01) |
+| Q-09 | 14 | Welche Plattformen sind Ziel: nur Linux (x86_64, aarch64/Raspberry Pi)? macOS/Windows ausgeschlossen? | beantwortet: Linux zuerst; Windows und macOS in einer weiteren Phase (Kapitel 18). Architekturen und Mindestversionen: Q-29, Q-30 (Kapitel 18) |
+| Q-10 | 14 | Welche MSRV und welche Distributionen (Debian stable, Ubuntu LTS, Fedora) müssen bauen können? Paketierung (deb/rpm) gewünscht? | beantwortet: Version 1 für Fedora 45, MSRV = Rust-Version von Fedora 45; Paketierung nicht gefordert, eventuell später (FA-INS-04, NFA-03) |
 | Q-11 | 3 | Fonts für Tests im Repo mitliefern: Lizenz von DejaVu ok? Default-Font weiterhin `DejaVuSans`? | offen |
 | Q-12 | 14 | Toleranz für Bildvergleiche: reicht ±1 px Geometrie, oder sollen Golden-PNGs aus der C-Version als Referenz dienen? | teilweise beantwortet: eigene Golden-Images pixelgenau (NFA-14); offen bleibt, ob zusätzlich Golden-PNGs der C-Version (±1 px) verwendet werden |
 | Q-13 | 5 | Wie verhalten sich Layout-Modi mit mehreren `-t`: Ist jedes Segment `maxlen` lang (so spezifiziert), oder gilt `maxlen` für das ganze Label? | offen |
@@ -1009,12 +1016,12 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-26 | 17 | Sollen Labels als Datei gespeichert/geladen werden können (Format, z. B. TOML mit den Jobs), und soll das CLI diese Datei ebenfalls lesen? | offen |
 | Q-27 | 17 | Verteilung der GUI: Flatpak, distributionseigene Pakete oder nur `cargo install`? | offen |
 | Q-28 | 17 | Wird X11 überhaupt getestet (z. B. nur manuell vor Releases) oder nur «best effort»? | offen |
-| Q-29 | 18 | Welche Zielarchitekturen: Linux x86_64/aarch64, Windows x86_64 (auch ARM64?), macOS Apple Silicon (auch Intel?) | offen |
-| Q-30 | 18 | Mindestversionen: Windows 10 oder 11? macOS ab welcher Version? | offen |
+| Q-29 | 18 | Welche Zielarchitekturen: Linux x86_64/aarch64, Windows x86_64 (auch ARM64?), macOS Apple Silicon (auch Intel?) | beantwortet: Linux x86_64/aarch64, Windows x86_64/ARM64, macOS Apple Silicon; kein macOS Intel (Kapitel 18) |
+| Q-30 | 18 | Mindestversionen: Windows 10 oder 11? macOS ab welcher Version? | beantwortet: Windows 11, macOS 27.2 (Kapitel 18) |
 | Q-31 | 18 | USB unter Windows: WinUSB-Treiber per Zadig dokumentieren, eigenen Treiber-Installer mitliefern oder über den Brother-Druckertreiber/Spooler gehen? | offen |
 | Q-32 | 18 | Bluetooth unter Windows/macOS: über den virtuellen seriellen Port (COM-Port bzw. `/dev/cu.*`) oder native APIs? | offen |
 | Q-33 | 18 | Ersatz für `-L` unter Windows (kein `lp`): weglassen, Windows-Druckdialog/Spooler, oder nur PNG? | offen |
-| Q-34 | 18 | Soll ein Font (z. B. DejaVu Sans) ins Programm eingebettet werden, damit Ergebnisse auf allen Plattformen gleich aussehen? | offen |
+| Q-34 | 18 | Soll ein Font (z. B. DejaVu Sans) ins Programm eingebettet werden, damit Ergebnisse auf allen Plattformen gleich aussehen? | offen; Arial Nova scheidet aus (proprietäre Monotype-/Microsoft-Lizenz, keine Weitergabe erlaubt, verstösst gegen NFA-11). Lizenz der Kandidaten (DejaVu: Bitstream-Vera-Lizenz, nicht OSI-anerkannt; Liberation Sans: OFL-1.1) zusammen mit Q-11 gegen NFA-11 klären |
 | Q-35 | 18 | Signierung (Windows Authenticode, macOS Notarisierung): nötig, und wer stellt Zertifikate/Apple-Developer-Konto? | offen |
 | Q-36 | 9, 13 | `--precut` und `--chain` bei Referenzmodellen (E19, E20): Wird `--precut` auf «Auto cut» (`ESC i M` Bit 6) abgebildet, oder entfällt die Option dort? Wird Kettendruck über `ESC i K` Bit 3 gesteuert und die letzte Seite immer mit `1A` beendet? Wie verhält sich der Drucker bei `0C` am Ende (am Gerät prüfen)? | offen |
 | Q-37 | 9, 13 | Welche Gültigkeitsflags setzt `ESC i z` (E18)? Mit `PI_KIND`/`PI_WIDTH` meldet der Drucker bei falschem Medium einen Fehler (Ref. 4) – gewünscht als Schutz, oder nur `PI_WIDTH \| PI_RECOVER` wie im Referenzbeispiel (`84`)? | offen |
@@ -1024,7 +1031,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-41 | 9, 14 | Sollen für weitere Modelle (z. B. PT-P700, PT-P900-Serie, PT-D/PT-E) die jeweiligen offiziellen Brother-Referenzen beschafft und wie in NFA-13 eingebunden werden? Welche Modelle haben Priorität? | teilweise beantwortet: PT-P710BT hat Priorität (vorhandenes Testgerät, durch die Referenz abgedeckt); weitere Modelle offen |
 | Q-42 | 14 | Crate-Schnitt nach NFA-12: Fünf Crates (Transport, Protokoll, Render, Kern, CLI) oder Transport und Protokoll als Module eines Crates mit erzwungener Modulgrenze? Gehört `lp` in den Kern (Ausgabeadapter, so spezifiziert) oder als eigener «Transport»? | offen |
 | Q-43 | 2, 5 | Konfigurationsdatei: Sollen mit Kapitel 5 auch Layout-Optionen (z. B. `max-font-size`, `cable-diameter-mm`) als Default erlaubt sein? Braucht es mehrere Profile (z. B. `[profile.buero]`, Auswahl mit `--profile`) für mehrere Drucker? | offen |
-| Q-44 | 2 | Positionsargumente: Sollen sie später auch Bilder erkennen (z. B. Endung `.png`), wie im Label Maker, oder bleiben sie reiner Text? | offen |
+| Q-44 | 2 | Positionsargumente: Sollen sie später auch Bilder erkennen (z. B. Endung `.png`), wie im Label Maker, oder bleiben sie reiner Text? | beantwortet: ja, in einer späteren Version anhand der Endung `.png` (FA-CLI-01); Version 1 nur Text |
 
 ---
 
@@ -1068,7 +1075,15 @@ Prioritäten in dieser Reihenfolge: **geringer Aufwand und gute Verständlichkei
 
 ## 18. Windows und macOS (weitere Phase)
 
-CLI und GUI sollen nach Linux auch unter Windows und macOS laufen. Funktionsumfang, Optionen, Meldungen und Ergebnisse (Bilder, Protokoll-Bytes) sind auf allen Plattformen gleich, ausser wo hier ausdrücklich abweichend festgelegt.
+CLI und GUI sollen nach Linux auch unter Windows und macOS laufen.
+
+| Plattform | Architekturen (Q-29) | Mindestversion (Q-30) |
+|---|---|---|
+| Linux | x86_64, aarch64 | Fedora 45 (FA-INS-04) |
+| Windows | x86_64, ARM64 | Windows 11 |
+| macOS | Apple Silicon (arm64); Intel nicht unterstützt | macOS 27.2 |
+
+Funktionsumfang, Optionen, Meldungen und Ergebnisse (Bilder, Protokoll-Bytes) sind auf allen Plattformen gleich, ausser wo hier ausdrücklich abweichend festgelegt.
 
 ### FA-PLT-01 USB
 - Gleiche Gerätesuche und gleiches Protokoll wie FA-USB-01 über libusb (`rusb`).
@@ -1103,7 +1118,7 @@ CLI und GUI sollen nach Linux auch unter Windows und macOS laufen. Funktionsumfa
 - Signierung nach Q-35.
 
 ### NFA-PLT-01 Umsetzung und Tests
-- CI baut und testet CLI und GUI auf Linux, Windows und macOS (GitHub-Actions-Matrix); alle Tests ohne Hardware laufen auf jeder Plattform.
+- CI baut und testet CLI und GUI auf Linux, Windows und macOS (GitHub-Actions-Matrix) für alle Architekturen der Tabelle oben (wo kein nativer Runner verfügbar ist, mindestens Cross-Build); alle Tests ohne Hardware laufen auf jeder Plattform.
 - Snapshot-Tests verwenden den im Repo mitgelieferten Font, damit Bilder plattformunabhängig gleich sind.
 - Abhängigkeiten werden zusätzlich auf Unterstützung der Zielplattformen geprüft (Ergänzung zu NFA-11); plattformspezifische Crates nur per `cfg`.
 - GUI-Toolkit-Wahl (Q-24) berücksichtigt Windows und macOS (`egui`, `iced` und Slint unterstützen alle drei).
@@ -1231,7 +1246,7 @@ Zuordnung der Optionen aus `pt-label-maker` / `pt-label-printer` / `pt-barcode-l
 | `-f`, `--font-filename`, Umgebung `PT_FONT_FILE` | `--font` | `PT_FONT_FILE` wird nicht ausgewertet |
 | `-a`, `--align` (Default `center`) | `-a`, `--align` (Default `left`) | Default von `ptouch-print` bleibt |
 | `-p`, `--patch-panel` | – | Nicht übernommen (`-p` ist `--pad`); bei Bedarf später als `--patch-panel` |
-| Positionsargumente (Texte, Bilder) | Positionsargumente (nur Text), `-t`, `-n`, `-i`, `-I` | Positionsargumente sind immer Text (FA-CLI-01); Bilder mit `-i`/`-I` (Q-44) |
+| Positionsargumente (Texte, Bilder) | Positionsargumente (nur Text), `-t`, `-n`, `-i`, `-I` | Version 1: Positionsargumente sind immer Text, Bilder mit `-i`/`-I`; später erkennen Positionsargumente Bilder an der Endung `.png` (FA-CLI-01, Q-44) |
 | Barcode: `-S`, `-t`/`--no-text`, `-R`/`--barcode-ratio`, `-M`/`--max-text`, `--min-bar-height-mm`, `-F` | Kapitel 15 (später) | Langformen mit Präfix `--barcode-…` |
 
 ## Anhang F: Auszug Brother-Referenz (PT-E550W/P750W/P710BT, Version 1.02)
