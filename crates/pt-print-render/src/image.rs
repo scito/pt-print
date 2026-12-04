@@ -69,14 +69,7 @@ pub fn load(
     path: &Path,
     scale_to: Option<u32>,
 ) -> Result<Bitmap, ImageError> {
-    let bytes = source.read(path).map_err(|_| ImageError)?;
-    // stdin is read without format check (FA-IMG-03)
-    if path != Path::new("-") && (bytes.len() < MIN_FILE_LEN || !bytes.starts_with(PNG_SIGNATURE)) {
-        return Err(ImageError);
-    }
-    let image = image::load_from_memory_with_format(&bytes, ImageFormat::Png)
-        .map_err(|_| ImageError)?
-        .to_rgba8();
+    let image = decode(source, path)?;
     let image = match scale_to {
         Some(height) if image.height() > height => scale(&image, height),
         _ => image,
@@ -84,7 +77,39 @@ pub fn load(
     Ok(to_bw(&image))
 }
 
-/// Scales to `height`, keeping the aspect ratio, width at least 1 px (FA-IMG-02).
+/// Loads `path`, scales it to exactly `height` (also up, aspect ratio kept) and converts it to
+/// 1 bit (FA-MD-05).
+///
+/// # Errors
+/// [`ImageError`] as [`load`].
+pub fn load_with_height(
+    source: &mut dyn ImageSource,
+    path: &Path,
+    height: u32,
+) -> Result<Bitmap, ImageError> {
+    let image = decode(source, path)?;
+    let image = if image.height() == height || height == 0 {
+        image
+    } else {
+        scale(&image, height)
+    };
+    Ok(to_bw(&image))
+}
+
+fn decode(source: &mut dyn ImageSource, path: &Path) -> Result<RgbaImage, ImageError> {
+    let bytes = source.read(path).map_err(|_| ImageError)?;
+    // stdin is read without format check (FA-IMG-03)
+    if path != Path::new("-") && (bytes.len() < MIN_FILE_LEN || !bytes.starts_with(PNG_SIGNATURE)) {
+        return Err(ImageError);
+    }
+    Ok(
+        image::load_from_memory_with_format(&bytes, ImageFormat::Png)
+            .map_err(|_| ImageError)?
+            .to_rgba8(),
+    )
+}
+
+/// Scales to `height`, keeping the aspect ratio, width at least 1 px (FA-IMG-02, FA-MD-05).
 #[allow(clippy::cast_possible_truncation)]
 fn scale(image: &RgbaImage, height: u32) -> RgbaImage {
     let width = (u64::from(image.width()) * u64::from(height) / u64::from(image.height())).max(1);
@@ -179,5 +204,14 @@ mod tests {
         assert_eq!((scaled.width(), scaled.height()), (1, 10));
         let small = load(&mut Memory(tall), Path::new("a"), Some(200)).unwrap();
         assert_eq!(small.height(), 100);
+    }
+
+    #[test]
+    fn fa_md_05_scaled_to_height_up_and_down() {
+        let image = png(&RgbaImage::from_pixel(10, 20, Rgba([0, 0, 0, 255])));
+        let up = load_with_height(&mut Memory(image.clone()), Path::new("a"), 40).unwrap();
+        assert_eq!((up.width(), up.height()), (20, 40));
+        let down = load_with_height(&mut Memory(image), Path::new("a"), 10).unwrap();
+        assert_eq!((down.width(), down.height()), (5, 10));
     }
 }

@@ -1,9 +1,12 @@
 //! Rendering a whole label: jobs in order, joined horizontally (FA-OUT-01), middle mark.
 
+use std::collections::HashMap;
+
 use crate::bitmap::Bitmap;
 use crate::font::{FontError, FontProvider, FontSpec};
 use crate::image::{ImageError, ImageSource};
 use crate::job::Job;
+use crate::markdown::{self, MarkdownError};
 use crate::text::{Align, Face, TextEngine, TextError, TextEvent, TextStyle, render_text};
 use crate::{image, marks};
 
@@ -16,6 +19,10 @@ pub struct LabelStyle {
     pub dpi: u32,
     /// `--font`.
     pub font: String,
+    /// `--code-font` (FA-MD-07).
+    pub code_font: String,
+    /// `-m`: text blocks are Markdown (FA-MD).
+    pub markdown: bool,
     /// `--font-size`.
     pub font_size: i64,
     /// `--font-margin`.
@@ -49,6 +56,45 @@ pub enum RenderError {
     /// An image could not be loaded (FA-IMG-03).
     #[error(transparent)]
     Image(#[from] ImageError),
+    /// A Markdown text block could not be rendered (FA-MD-04, FA-MD-05).
+    #[error(transparent)]
+    Markdown(#[from] MarkdownError),
+}
+
+/// What rendering a job needs besides the job and the style.
+pub(crate) struct Context<'a> {
+    pub engine: &'a mut TextEngine,
+    pub faces: &'a mut FaceCache,
+    pub fonts: &'a mut dyn FontProvider,
+    pub images: &'a mut dyn ImageSource,
+    pub events: &'a mut Vec<RenderEvent>,
+}
+
+impl Context<'_> {
+    /// The face for a font value, loaded on first use.
+    pub fn face(&mut self, font: &str) -> Result<Face, RenderError> {
+        self.faces.get(font, self.fonts, self.events)
+    }
+}
+
+/// Faces by font value; each value is looked up once per label.
+#[derive(Default)]
+pub(crate) struct FaceCache(HashMap<String, Face>);
+
+impl FaceCache {
+    fn get(
+        &mut self,
+        font: &str,
+        fonts: &mut dyn FontProvider,
+        events: &mut Vec<RenderEvent>,
+    ) -> Result<Face, RenderError> {
+        if let Some(face) = self.0.get(font) {
+            return Ok(face.clone());
+        }
+        let face = load_face(font, fonts, events)?;
+        self.0.insert(font.to_owned(), face.clone());
+        Ok(face)
+    }
 }
 
 /// Renders all jobs into one image; `None` if there is nothing to render (FA-OUT-01, FA-OUT-02).
@@ -63,29 +109,37 @@ pub fn render_label(
     events: &mut Vec<RenderEvent>,
 ) -> Result<Option<Bitmap>, RenderError> {
     let mut engine = TextEngine::new();
-    let mut face: Option<Face> = None;
+    let mut faces = FaceCache::default();
+    let mut context = Context {
+        engine: &mut engine,
+        faces: &mut faces,
+        fonts,
+        images,
+        events,
+    };
     let mut parts = Vec::with_capacity(jobs.len());
     for job in jobs {
         let part = match job {
+            Job::Text(lines) if style.markdown => {
+                markdown::render_markdown(&mut context, lines, style)?
+            }
             Job::Text(lines) => {
-                let face = match &mut face {
-                    Some(face) => face,
-                    None => face.insert(load_face(&style.font, fonts, events)?),
-                };
-                let text_style = TextStyle {
-                    print_width: style.print_width,
-                    dpi: style.dpi,
-                    font_size: style.font_size,
-                    font_margin: style.font_margin,
-                    align: style.align,
-                };
+                let face = context.face(&style.font)?;
                 let mut text_events = Vec::new();
-                let result = render_text(&mut engine, face, lines, &text_style, &mut text_events);
-                events.extend(text_events.into_iter().map(RenderEvent::Text));
+                let result = render_text(
+                    context.engine,
+                    &face,
+                    lines,
+                    &style.text_style(),
+                    &mut text_events,
+                );
+                context
+                    .events
+                    .extend(text_events.into_iter().map(RenderEvent::Text));
                 result?
             }
             Job::Image { path, scaled } => {
-                image::load(images, path, scaled.then_some(style.print_width))?
+                image::load(context.images, path, scaled.then_some(style.print_width))?
             }
             Job::Cutmark => marks::cutmark(style.print_width),
             Job::Pad(length) => marks::padding(style.print_width, *length),
@@ -98,6 +152,19 @@ pub fn render_label(
     } else {
         label
     })
+}
+
+impl LabelStyle {
+    /// The parameters of a text block (FA-TXT-04, FA-TXT-05).
+    pub(crate) fn text_style(&self) -> TextStyle {
+        TextStyle {
+            print_width: self.print_width,
+            dpi: self.dpi,
+            font_size: self.font_size,
+            font_margin: self.font_margin,
+            align: self.align,
+        }
+    }
 }
 
 fn load_face(
@@ -149,6 +216,8 @@ mod tests {
             print_width: 20,
             dpi: 180,
             font: "Roboto".into(),
+            code_font: "Roboto Mono".into(),
+            markdown: false,
             font_size: 0,
             font_margin: 0,
             align: Align::Left,
@@ -261,20 +330,40 @@ mod tests {
             bytes
         }
 
+        /// A 60x60 test image for Markdown: thick frame and a filled square, so that it survives
+        /// scaling down to a line height.
+        fn markdown_png() -> Vec<u8> {
+            let image = ::image::RgbaImage::from_fn(60, 60, |x, y| {
+                let frame = x < 8 || y < 8 || x >= 52 || y >= 52;
+                let square = (20..40).contains(&x) && (20..40).contains(&y);
+                if frame || square {
+                    ::image::Rgba([0, 0, 0, 255])
+                } else {
+                    ::image::Rgba([255, 255, 255, 255])
+                }
+            });
+            let mut bytes = Vec::new();
+            image
+                .write_to(
+                    &mut std::io::Cursor::new(&mut bytes),
+                    ::image::ImageFormat::Png,
+                )
+                .unwrap();
+            bytes
+        }
+
         fn label(jobs: &[Job], style: &LabelStyle) -> Bitmap {
+            label_with(jobs, style, test_png())
+        }
+
+        fn label_with(jobs: &[Job], style: &LabelStyle, png: Vec<u8>) -> Bitmap {
             let mut fonts = SystemFonts::from_paths([concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../tests/fonts"
             )]);
-            render_label(
-                jobs,
-                style,
-                &mut fonts,
-                &mut OneImage(test_png()),
-                &mut Vec::new(),
-            )
-            .unwrap()
-            .unwrap()
+            render_label(jobs, style, &mut fonts, &mut OneImage(png), &mut Vec::new())
+                .unwrap()
+                .unwrap()
         }
 
         fn tape_12mm() -> LabelStyle {
@@ -337,6 +426,89 @@ mod tests {
             };
             assert_golden("fa-img-01-unscaled", &label(&[image(false)], &tape_12mm()));
             assert_golden("fa-img-02-scaled", &label(&[image(true)], &tape_12mm()));
+        }
+
+        fn markdown() -> LabelStyle {
+            LabelStyle {
+                markdown: true,
+                ..tape_12mm()
+            }
+        }
+
+        #[test]
+        fn fa_md_06_styles() {
+            assert_golden(
+                "fa-md-06-styles",
+                &label(
+                    &[text(&[
+                        "**fett** *kursiv* ***beides***",
+                        "++unter++ ~~durch~~ x",
+                    ])],
+                    &markdown(),
+                ),
+            );
+        }
+
+        #[test]
+        fn fa_md_06_alignment() {
+            let style = LabelStyle {
+                align: Align::Right,
+                ..markdown()
+            };
+            assert_golden(
+                "fa-md-06-align-right",
+                &label(&[text(&["**Hallo** Welt", "_x_"])], &style),
+            );
+        }
+
+        #[test]
+        fn fa_md_04_rules() {
+            assert_golden(
+                "fa-md-04-rules",
+                &label(
+                    &[text(&["oben", "---", "mitte", "***", "unten"])],
+                    &markdown(),
+                ),
+            );
+        }
+
+        #[test]
+        fn fa_md_05_images() {
+            assert_golden(
+                "fa-md-05-image-in-text",
+                &label_with(
+                    &[text(&["Logo ![a](x.png) Text"])],
+                    &markdown(),
+                    markdown_png(),
+                ),
+            );
+            assert_golden(
+                "fa-md-05-images-only",
+                &label_with(
+                    &[text(&["![a](x.png)", "![b](x.png) ![c](x.png)"])],
+                    &markdown(),
+                    markdown_png(),
+                ),
+            );
+        }
+
+        #[test]
+        fn fa_md_07_code() {
+            assert_golden(
+                "fa-md-07-code",
+                &label(
+                    &[text(&["Wert `x = 1`", "**fett `code`** ++`u`++"])],
+                    &markdown(),
+                ),
+            );
+        }
+
+        #[test]
+        fn fa_md_01_block_syntax_as_text() {
+            assert_golden(
+                "fa-md-01-block-syntax",
+                &label(&[text(&["# 1. > x", "1. Lager"])], &markdown()),
+            );
         }
 
         #[test]

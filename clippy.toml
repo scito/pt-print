@@ -3,4 +3,4 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
 # Proper names in protocol docs (Brother reference).
-doc-valid-idents = ["PackBits", "TZe", ".."]
+doc-valid-idents = ["CommonMark", "PackBits", "TZe", ".."]

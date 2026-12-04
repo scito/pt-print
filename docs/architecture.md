@@ -2,7 +2,7 @@
 
 Compact arc42 description of `pt-print` (NFA-06). Requirements are in [`spezifikation.md`](spezifikation.md) (German, single source of truth); decisions in [`adr/`](adr/README.md).
 
-Status: milestone **M3** (skeleton, rules, test infrastructure; rendering and PNG output; protocol, USB, printing, `--cut`, `--info`). Sections marked *(planned)* describe the design for later milestones.
+Status: milestone **M4** (skeleton, rules, test infrastructure; rendering and PNG output; protocol, USB, printing, `--cut`, `--info`; Markdown). Sections marked *(planned)* describe the design for later milestones.
 
 ## 1. Goals and constraints
 
@@ -38,11 +38,11 @@ flowchart TD
 
 Allowed edges are checked by `crates/architecture-tests` (ADR 0001). Dev-dependencies may use test doubles of lower layers.
 
-| Crate | Responsibility | Public API (M3) |
+| Crate | Responsibility | Public API (M4) |
 |---|---|---|
 | `pt-print-transport` | Byte stream to the printer; no Brother knowledge | `Transport`, `DeviceDiscovery`, `UsbDeviceInfo`, `UsbDiscovery` (`nusb`), `TransportError`, `Clock`, `SystemClock`; feature `testing`: `mock::{MockTransport, MockDiscovery, Exchange}`, `MockClock` |
 | `pt-print-protocol` | Brother raster protocol, device and tape tables, status | `device::{DEVICES, find_by_usb_id, find_by_name, supported_names}`, `tape::{TAPES, find_by_mm}`, `status::{Status, StatusKind, error_text, …}`, `command::{Command, annotate_write, annotate_read}`, `packbits`, `raster::{RasterImage, line, REFERENCE_PRINT_AREAS}`, `session::{Session, Printing, Page, Profile, Observer}`; feature `testing`: `StatusBuilder`, `fixtures`, `scenario`, `annotated`, `parse_hex_capture` |
-| `pt-print-render` | Jobs → 1-bit image | `render_label`, `LabelStyle`, `RenderEvent`, `RenderError`, `join`, `Job`, `Bitmap` (PNG in/out, ASCII), `FontProvider` / `SystemFonts` (fontique), `ImageSource` / `FileImageSource`, `text` (swash: measuring, drawing, font size search), `marks`, `Align`, `markdown::is_rule`; feature `testing`: `assert_golden` |
+| `pt-print-render` | Jobs → 1-bit image | `render_label`, `LabelStyle`, `RenderEvent`, `RenderError`, `join`, `Job`, `Bitmap` (PNG in/out, ASCII), `FontProvider` / `SystemFonts` (fontique), `ImageSource` / `FileImageSource`, `text` (swash: measuring, drawing, font size search), `marks`, `Align`, `markdown` (`parse_line`, `Section`, `Style`, `is_rule`, `MarkdownError`); feature `testing`: `assert_golden` |
 | `pt-print-core` | Use cases and all rules | `Arguments`, `OptionId`, `JobListBuilder`, `ConfigValues`, `resolve` → `LabelRequest` / `ValidationError`; `execute` (print, cut, info, PNG) with `Ports`, `Devices`, `Reporter` / `Event` → `Outcome` / `UseCaseError`; `write_png`, `render`, `raster_image` |
 | `pt-print` | CLI adapter | `run(args, &mut Env) -> u8` (`Env`: stdout, stderr, stdin, fonts, USB discovery, clock), `args::parse` |
 
@@ -76,7 +76,7 @@ sequenceDiagram
     cli->>core: LabelRequest, Ports (fonts, images)
     core->>core: print width and dpi (--force-tape-width: 180 dpi, -L: --lp-*)
     core->>render: jobs, LabelStyle
-    render->>render: per job: text (font loaded on first text job), image, cutmark, padding; join top-aligned; middle mark
+    render->>render: per job: text or Markdown (fonts loaded on first use, cached per label), image, cutmark, padding; join top-aligned; middle mark
     render-->>core: Bitmap or nothing to render, RenderEvents
     core->>core: 1-bit PNG with pHYs
     core-->>cli: PngWritten (length in mm) or UseCaseError
@@ -116,6 +116,7 @@ Two protocol profiles (`session::Profile`): the **reference profile** for PT-P71
 
 - **Coordinates and render dpi**: bitmap x runs along the tape (label length), y across (`print_width`). Render dpi = printer dpi (E1), `--lp-dpi` for `lp`.
 - **Job model**: `Job::{Text, Image, Cutmark, Pad}` in command-line order; `-n` appends to the last text job. Up to 7 entries per text block (4 lines + 3 Markdown rules, V6), 4 text lines (V5).
+- **Markdown** (`render::markdown`, ADR 0004): each line of a text block is parsed on its own (`parse_line`: trim, neutralize block syntax, inline parser) into sections (text with `Style` bits, image). Rules (`is_rule`) take no line space. Rendering uses the faces `<font>[:bold][:italic]` and `<code-font>[:bold][:italic]`, measures runs of different faces one after the other (`TextEngine::measure_runs`, `advance`) and follows the C layout (font size from the plain text, bold if the line has bold; `max_height` from the regular faces).
 - **Validation**: syntax (unknown option, missing value, number format of new options) in the CLI; combination rules in `core::resolve`, checked in a fixed order (first violation wins). Messages are the `Display` texts of `ValidationError`; the CLI adds `pt-print:` and the `strerror` text.
 - **Transport trait**: write, read with timeout, close. All hardware access goes through it and `DeviceDiscovery` (NFA-14).
 - **Protocol profiles**: reference profile (PT-P710BT, PT-P750W) vs. device flags (other models), see the runtime view. Command bytes only in `protocol::command`; each command names its reference section (NFA-13).

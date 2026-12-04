@@ -1,8 +1,8 @@
 //! Rendering of labels (NFA-12, layer "Render").
 //!
 //! Turns a list of [`Job`]s into one 1-bit [`Bitmap`] ([`render_label`]): text (FA-TXT),
-//! images (FA-IMG), marks (FA-MRK), composing (FA-OUT-01) and PNG output (FA-OUT-02). Markdown
-//! follows in milestone M4.
+//! Markdown (FA-MD), images (FA-IMG), marks (FA-MRK), composing (FA-OUT-01) and PNG output
+//! (FA-OUT-02).
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::exit)]
 #![warn(missing_docs)]
 

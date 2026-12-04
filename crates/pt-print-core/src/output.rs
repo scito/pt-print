@@ -100,7 +100,7 @@ pub fn write_png(
 /// Renders all jobs of `request` (FA-OUT-01).
 ///
 /// # Errors
-/// [`UseCaseError::Render`]; [`UseCaseError::NotImplemented`] for `--markdown` (M4).
+/// [`UseCaseError::Render`].
 pub fn render(
     request: &LabelRequest,
     print_width: u32,
@@ -108,9 +108,6 @@ pub fn render(
     ports: &mut Ports<'_>,
     events: &mut Vec<RenderEvent>,
 ) -> Result<Option<Bitmap>, UseCaseError> {
-    if request.settings.markdown {
-        return Err(UseCaseError::NotImplemented("--markdown"));
-    }
     let style = label_style(&request.settings, print_width, dpi);
     Ok(render_label(
         &request.jobs,
@@ -126,6 +123,8 @@ fn label_style(settings: &Settings, print_width: u32, dpi: u32) -> LabelStyle {
         print_width,
         dpi,
         font: settings.font.clone(),
+        code_font: settings.code_font.clone(),
+        markdown: settings.markdown,
         font_size: settings.font_size,
         font_margin: settings.font_margin,
         align: settings.align,

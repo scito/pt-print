@@ -29,7 +29,7 @@ const COVERAGE_THRESHOLD: u8 = 128;
 const POINTS_PER_INCH: f32 = 72.0;
 
 /// Character whose bottom edge defines the baseline (FA-TXT-05).
-const BASELINE_REFERENCE: &str = "z";
+pub(crate) const BASELINE_REFERENCE: &str = "z";
 
 /// Bounding rectangle of the inked pixels relative to the baseline origin (y down).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -235,14 +235,52 @@ impl TextEngine {
         dpi: u32,
     ) -> Option<u32> {
         let text = format!("{line}{MEASURE_SUFFIX}");
+        self.find_size(want_px, |engine, size| {
+            engine.measure(face, &text, size, dpi).height()
+        })
+    }
+
+    /// Largest font size from 4 pt up for which `height(size)` is at most `want_px`
+    /// (FA-TXT-04, FA-MD-06).
+    pub fn find_size(
+        &mut self,
+        want_px: i64,
+        mut height: impl FnMut(&mut Self, u32) -> i32,
+    ) -> Option<u32> {
         let mut found = None;
         for size in MIN_FONT_SIZE..=MAX_FONT_SIZE {
-            if i64::from(self.measure(face, &text, size, dpi).height()) > want_px {
+            if i64::from(height(self, size)) > want_px {
                 break;
             }
             found = Some(size);
         }
         found
+    }
+
+    /// Advance of `text` including trailing spaces: width of `text + "|"` minus width of `"|"`
+    /// (FA-MD-06).
+    pub fn advance(&mut self, face: &Face, text: &str, size_pt: u32, dpi: u32) -> i32 {
+        let with_bar = self.measure(face, &format!("{text}|"), size_pt, dpi).right;
+        with_bar - self.measure(face, "|", size_pt, dpi).right
+    }
+
+    /// Bounding rectangle of runs in different faces set one after the other; each run starts at
+    /// the [`advance`](Self::advance) of the previous ones (FA-MD-06, FA-MD-07).
+    pub fn measure_runs(&mut self, runs: &[(Face, String)], size_pt: u32, dpi: u32) -> TextBox {
+        let mut bounds = TextBox::default();
+        let mut pen = 0;
+        for (face, text) in runs {
+            let run = self.measure(face, text, size_pt, dpi);
+            if run != TextBox::default() {
+                bounds = bounds.union(TextBox {
+                    left: run.left + pen,
+                    right: run.right + pen,
+                    ..run
+                });
+            }
+            pen += self.advance(face, text, size_pt, dpi);
+        }
+        bounds
     }
 }
 

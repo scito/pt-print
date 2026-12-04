@@ -696,6 +696,7 @@ dependencies = [
  "fontique",
  "image",
  "png",
+ "proptest",
  "swash",
  "thiserror",
 ]

@@ -1,5 +1,5 @@
-//! In-process CLI tests of `-w` (M2): rendering text, images and marks into a PNG file
-//! (FA-OUT-01, FA-OUT-02, FA-TXT-03..05, FA-IMG-03), messages and exit codes.
+//! In-process CLI tests of `-w`: rendering text, Markdown, images and marks into a PNG file
+//! (FA-OUT-01, FA-OUT-02, FA-TXT-03..05, FA-MD, FA-IMG-03), messages and exit codes.
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
@@ -204,11 +204,87 @@ fn fa_out_02_nothing_to_render_writes_nothing() {
 }
 
 #[test]
-fn m4_markdown_not_implemented_yet() {
+fn fa_md_06_markdown_label() {
     let dir = tempfile::tempdir().unwrap();
-    let outcome = write(&CliRunner::new(), dir.path(), &["-m", "-t", "**x**"]);
-    assert_eq!(
-        outcome.stderr,
-        "pt-print: --markdown is not implemented yet\n"
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &[
+            "-m",
+            "-t",
+            "**fett** `code`",
+            "-n",
+            "---",
+            "-n",
+            "++unter++ ~~durch~~",
+        ],
     );
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (0, ""),
+        "{outcome:?}"
+    );
+    assert!(
+        outcome.stdout.starts_with("choosing font size="),
+        "{outcome:?}"
+    );
+    assert_golden("fa-md-06-cli", &read_label(dir.path()));
+}
+
+#[test]
+fn fa_md_04_rule_not_between_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    for args in [
+        &["-m", "-t", "---", "-n", "x"][..],
+        &["-m", "-t", "x", "-n", "---"],
+        &["-m", "-t", "x", "-n", "---", "-n", "***", "-n", "y"],
+    ] {
+        let outcome = write(&CliRunner::new(), dir.path(), args);
+        assert_eq!(
+            (outcome.code, outcome.stderr.as_str()),
+            (
+                1,
+                "a horizontal rule must be placed between two lines of text\n"
+            ),
+            "{args:?}"
+        );
+        assert!(!dir.path().join("out.png").exists());
+    }
+}
+
+#[test]
+fn fa_md_05_image_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["-m", "-t", "![logo](https://example.com/logo.png)"],
+    );
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (
+            1,
+            "only local image paths are supported: https://example.com/logo.png\n"
+        )
+    );
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["-m", "-t", "![logo](file:///no/such.png)"],
+    );
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (1, "could not load image '/no/such.png'\n")
+    );
+}
+
+#[test]
+fn fa_md_01_without_markdown_markers_are_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = write(&CliRunner::new(), dir.path(), &["-t", "**x**"]);
+    assert_eq!(plain.code, 0, "{plain:?}");
+    let plain_label = read_label(dir.path());
+    let markdown = write(&CliRunner::new(), dir.path(), &["-m", "-t", "**x**"]);
+    assert_eq!(markdown.code, 0, "{markdown:?}");
+    assert!(read_label(dir.path()).width() < plain_label.width());
 }

@@ -5,5 +5,4 @@ Fonts for system-independent rendering tests and golden images (NFA-02, ADR 0010
 | File | Font | Source | License |
 |---|---|---|---|
 | `Roboto-Regular.ttf`, `Roboto-Bold.ttf`, `Roboto-Italic.ttf`, `Roboto-BoldItalic.ttf` | Roboto 2.138 | Fedora 45 package `google-roboto-fonts` 2.138-22 | Apache-2.0, see `LICENSE-Roboto.txt` |
-
-Roboto Mono (inline code, FA-MD-07) is added with milestone M4.
+| `RobotoMono-Regular.ttf`, `RobotoMono-Bold.ttf`, `RobotoMono-Italic.ttf`, `RobotoMono-BoldItalic.ttf` | Roboto Mono 3.001 (inline code, FA-MD-07) | Fedora 45 package `google-roboto-mono-fonts` 3.001-3 | OFL-1.1, see `LICENSE-RobotoMono.txt` |

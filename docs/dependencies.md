@@ -160,7 +160,7 @@ Direct dependencies in `Cargo.lock` after milestone M3; all others from the tabl
 | `predicates` | 3.1.4 | `pt-print` | dev |
 | `tempfile` | 3.27.0 | `pt-print` | dev |
 | `insta` | 1.49.0 | `pt-print-protocol`, `pt-print` | dev (byte stream snapshots) |
-| `proptest` | 1.12.0 | `pt-print-protocol` | dev (PackBits property tests) |
+| `proptest` | 1.12.0 | `pt-print-protocol`, `pt-print-render` | dev (PackBits and Markdown property tests) |
 
 `cargo deny check` passes (advisories, bans, licenses, sources). Exception in `deny.toml`: `png` 0.18.1 (via `image`) depends on `miniz_oxide` 0.8 directly and on 0.9 via `flate2`; the duplicate is upstream and allowed with `skip` (ADR 0011). Also skipped: `read-fonts` 0.41 (via `swash`/`skrifa`, while `fontique` uses 0.47, see above) and `syn` 2 (build time only; `bytemuck_derive` already uses `syn` 3).
 
@@ -170,6 +170,7 @@ Direct dependencies in `Cargo.lock` after milestone M3; all others from the tabl
 |---|---|
 | `comrak` | Markdown is parsed by own code without a dependency (FA-MD-01, Q-48) |
 | `pulldown-cmark` | No `++` (insert); Markdown is own code anyway (Q-48) |
+| `entities` | HTML5 entity table for Markdown; 1.0.2-rc.1, no release in 12 months (NFA-11). Its data is generated into `pt-print-render/src/markdown/entities.rs` with the MIT notice (ADR 0004) |
 | `directories` | Archived |
 | `font-kit` | Releases; C dependencies |
 | `fontdb` | Releases; only with an ADR exception, `fontique` preferred |

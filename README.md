@@ -2,7 +2,7 @@
 
 Print labels on Brother P-Touch printers on Linux via USB, Bluetooth or CUPS (`lp`), or write them as PNG.
 
-> **Status: under development (milestone M3).** The command line, all option checks of version 1, `--list-supported`, rendering of text, images and marks, PNG output with `-w`, and printing, `--cut` and `--info` over USB work (tested against a simulated printer; the hardware checklist is pending). Bluetooth, `--markdown` and `lp` follow in the next milestones; until then `pt-print` stops with "… is not implemented yet".
+> **Status: under development (milestone M4).** The command line, all option checks of version 1, `--list-supported`, rendering of text, Markdown, images and marks, PNG output with `-w`, and printing, `--cut` and `--info` over USB work (printing tested on a PT-P710BT). Bluetooth and `lp` follow in the next milestones; until then `pt-print` stops with "… is not implemented yet".
 
 ## About
 
@@ -42,6 +42,29 @@ pt-print -- -5V                              # text starting with '-'
 pt-print --force-tape-width 76 -w label.png -t Test   # PNG without a printer
 ```
 
+### Markdown (`-m`)
+
+With `-m` every line of a text block is inline Markdown ([CommonMark](https://spec.commonmark.org/0.31.2/) plus two extensions); formatting never spans lines.
+
+| Syntax | Result |
+|---|---|
+| `**bold**`, `__bold__` | bold (`<font>:bold`) |
+| `*italic*`, `_italic_` | italic (`<font>:italic`) |
+| `++underline++` | underlined |
+| `~~strike~~` | struck through |
+| `` `code` `` | set in `--code-font` (default `Roboto Mono`) |
+| `![alt](logo.png)` | PNG image, scaled to the line height; local paths only |
+| `---` (own line, between two text lines) | horizontal rule |
+| `[text](url)`, `<https://…>` | the text or URL |
+| `\*` | a literal `*` (any ASCII punctuation) |
+
+Block syntax at the start of a line (`# x`, `1. x`, `- x`, `> x`) stays text. Styles combine: `***x***`, `~~**x**~~`. A `*` between digits is emphasis as in CommonMark (`5*3*2` sets `3` italic); write `5\*3\*2`.
+
+```sh
+pt-print -m -t '**Kabel** `L1`' -n '---' -n '++230 V++ ~~400 V~~'
+pt-print -m -t '![logo](logo.png) Firma'   # single quotes: no history expansion of '!'
+```
+
 Scripts should rely on exit codes, not on message texts.
 
 ## Exit codes
@@ -56,7 +79,7 @@ Scripts should rely on exit codes, not on message texts.
 
 ## Installation
 
-Build dependencies on Fedora 45: `cargo` and `rust` (1.100). Runtime: nothing beyond a standard installation for USB and PNG; later milestones add BlueZ (Bluetooth), CUPS (`-L`) and the fonts `google-roboto-fonts`, `google-roboto-mono-fonts`.
+Build dependencies on Fedora 45: `cargo` and `rust` (1.100). Runtime: the fonts `google-roboto-fonts` (default font) and `google-roboto-mono-fonts` (inline code with `-m`); later milestones add BlueZ (Bluetooth) and CUPS (`-L`).
 
 ```sh
 cargo build --release

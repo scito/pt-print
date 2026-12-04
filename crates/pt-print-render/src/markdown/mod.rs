@@ -1,5 +1,13 @@
-//! Markdown (chapter 4). M1 provides the rule check needed for the line count (V5); the inline
-//! parser follows in milestone M4.
+//! Markdown (chapter 4): own inline parser ([`parse_line`], FA-MD-01…03, Q-48, ADR 0004) and
+//! rendering of a text block ([`render_markdown`], FA-MD-04…07).
+
+mod entities;
+mod inline;
+mod render;
+
+pub use inline::{Section, Style, neutralize, parse_inline, parse_line};
+pub use render::MarkdownError;
+pub(crate) use render::render_markdown;
 
 /// Whether a line is a horizontal rule: at least 3 equal characters `-`, `*` or `_`, spaces
 /// ignored (FA-MD-04).
