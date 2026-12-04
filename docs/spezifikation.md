@@ -2,7 +2,7 @@
 
 Stand: 2026-12-04.
 Status: **Entwurf, noch nicht gechallenged** (siehe NFA-09 und Kapitel 16). Die Umsetzung beginnt erst nach dem Challenge.
-Sprache: Dieses Dokument und alle Projekt-Dokumente unter `docs/` sind in Deutsch (Schweiz, de-CH) geschrieben: "ss" statt Eszett, Anführungszeichen "…". `README.md`, `AGENTS.md`, `CLAUDE.md`, Code und Code-Kommentare sind englisch.
+Sprache: Nur diese Spezifikation ist in Deutsch (Schweiz, de-CH) geschrieben: "ss" statt Eszett, Anführungszeichen "…". Alle anderen Dokumente (unter `docs/` inkl. ADRs, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, Man-Page) sowie Code, Code-Kommentare und Commit-Messages sind englisch, sowohl Inhalt als auch Datei- und Verzeichnisnamen (Q-47).
 
 Quellen:
 - `ptouch-print` (C, Branch `halfmark_1`): Kommandozeile, Rendering, Druckerprotokoll.
@@ -18,7 +18,7 @@ Versionen:
 
 Priorität Drucker: Der **PT-P710BT** hat Vorrang. Er ist das einzige verfügbare Testgerät; jede Funktion wird zuerst für ihn umgesetzt und an ihm verifiziert (USB und Bluetooth). Andere Modelle werden nach Gerätetabelle (Anhang A) unterstützt, aber nicht am Gerät getestet.
 
-Zugehörige Dokumente (NFA-06…13): `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/architektur.md`, `docs/adr/`, `docs/code-style.md`, `docs/dependencies.md`, `docs/geraetetests.md`.
+Zugehörige Dokumente (NFA-06…13, alle englisch, Q-47): `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/architecture.md`, `docs/adr/`, `docs/code-style.md`, `docs/dependencies.md`, `docs/device-tests.md`.
 
 Begriffe:
 - **MUSS / SOLL / KANN** nach RFC 2119.
@@ -345,7 +345,7 @@ Hinweise, die mit dokumentiert werden:
 ### FA-MD-01 Geltungsbereich und Parser
 - Gilt für alle Textblöcke (`-t`/`-n`), unabhängig von der Position von `-m`.
 - Jede Zeile wird **für sich** geparst; Formatierungen reichen nie über Zeilen hinweg.
-- Grundlage ist **CommonMark 0.31** (nur Inline-Elemente) mit den Erweiterungen Durchstreichen (`~~`, GFM) und Unterstreichen (`++`). Die Umsetzung verwendet eine Bibliothek (NFA-04); Markdown ist bewusst **nicht** kompatibel zur C-Version (NFA-01).
+- Grundlage ist **CommonMark 0.31** (nur Inline-Elemente) mit den Erweiterungen Durchstreichen (`~~`, GFM) und Unterstreichen (`++`). Der Parser ist **eigener Code ohne externe Abhängigkeit** (Modul `render::markdown`, Q-48); er setzt nur den hier beschriebenen Umfang um (Inline-Elemente einer Zeile). Markdown ist bewusst **nicht** kompatibel zur C-Version (NFA-01).
 - Ablauf je Zeile:
   1. Trennlinie prüfen (FA-MD-04); trifft sie zu, wird die Zeile nicht weiter geparst.
   2. Führende und abschliessende Leerzeichen entfernen.
@@ -689,7 +689,7 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 | E18 | C sendet für PT-P710BT/P750W (ohne Flag `IC`) keinen Print-Information-Befehl; bei anderen Modellen ist n1 (Gültigkeitsflags), n2 (Medientyp) und n9 (Seite) 0 bzw. Sondercode. Referenz (Kap. 4 "ESC i z"): n1 = Gültigkeitsflags, n2 = Medientyp, n9 = 0 erste Seite / 1 weitere Seiten | K für Referenzmodelle: `ESC i z` nach Referenz senden (Q-37) |
 | E19 | `--precut` sendet `1B 69 4D 40`. Laut Referenz (Kap. 4 "ESC i M") ist Bit 6 "Auto cut", einen Vorschnitt kennt die Referenz nicht | Q-36 |
 | E20 | `--chain` beendet mit `0C`. Referenz (Kap. 2.1, 4 "FF", "Control-Z"): `0C` beendet jede Seite ausser der letzten, `1A` immer die letzte; Kettendruck wird über `ESC i K` Bit 3 ("No chain printing") gesteuert | K für Referenzmodelle: letzte Seite immer `1A`, `--chain` setzt `ESC i K` Bit 3 = 0, sonst 1 (Q-36) |
-| E21 | C schreibt USB-Pakete bis 128 Bytes. Referenz (Anhang A): Bulk-Endpunkte mit max. 64 Byte Paketgrösse | Ü (libusb teilt Bulk-Transfers selbst auf); in der Transportschicht dokumentieren |
+| E21 | C schreibt USB-Pakete bis 128 Bytes. Referenz (Anhang A): Bulk-Endpunkte mit max. 64 Byte Paketgrösse | Ü (der USB-Stack teilt Bulk-Transfers selbst auf); in der Transportschicht dokumentieren |
 | E22 | Referenz (Kap. 1, 5): Nach dem Senden der Druckdaten darf bis zur Meldung "Printing completed" kein Befehl gesendet werden, auch keine Statusabfrage; bei mehreren Seiten wird je Seite gewartet. C wartet über USB nicht (E12) | K für Referenzmodelle: auf allen Transporten auf Statustyp `01` warten (beantwortet damit Q-07 für diese Modelle) |
 | E23 | Referenz (Kap. 3, 4 "ESC i S") vermerkt, dass PT-E550W/PT-P750W die Statusabfrage nicht unterstützen; C (und `--info`) nutzt sie für alle Modelle | **Entschieden** (Q-38): Ü; PT-P750W gilt als ungetestet, bis ein Gerät verfügbar ist |
 | E24 | C sendet jede Rasterzeile als einen unkomprimierten PackBits-Literal-Lauf und nie `5A`. Referenz (Kap. 4 "M", "G", "Z"): echte PackBits-Kompression und `5A` für leere Zeilen sind zulässig; der Literal-Lauf ist ebenfalls gültiges PackBits | Ü (bytegleich zur C-Version); echte Kompression KANN später ergänzt werden |
@@ -709,7 +709,7 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 
 ### NFA-02 Automatische Tests
 - Jede FA-ID MUSS durch mindestens einen automatischen Test abgedeckt sein; Testnamen oder Kommentare referenzieren die ID.
-- **Unit-Tests** (`#[cfg(test)]`): Markdown (Neutralisieren der Block-Syntax, Abbildung auf Abschnitte, Beispiele aus FA-MD-01…07), Fontgrössen-Suche (mit Mess-Trait), Konfigurationsdatei (Parsen, Vorrang, Fehler), Schwarzweiss-Umwandlung, Rasterkodierung, Bandtabellen, Status-Parsing und -Fehlertexte, Statustexte; mit Kapitel 5 zusätzlich Word-Wrap, Flag-Geometrie, Längenumrechnung.
+- **Unit-Tests** (`#[cfg(test)]`): Markdown (Neutralisieren der Block-Syntax, Abbildung auf Abschnitte, Beispiele aus FA-MD-01…07, die Beispiele der CommonMark-0.31-Spezifikation zu Backslash-Escapes, Entities, Code Spans, Emphasis, Links und Images, soweit sie in einer Zeile liegen, als tabellengetriebene Tests), Fontgrössen-Suche (mit Mess-Trait), Konfigurationsdatei (Parsen, Vorrang, Fehler), Schwarzweiss-Umwandlung, Rasterkodierung, Bandtabellen, Status-Parsing und -Fehlertexte, Statustexte; mit Kapitel 5 zusätzlich Word-Wrap, Flag-Geometrie, Längenumrechnung.
 - **Property-Tests** (`proptest`): Parser stürzt bei beliebigem UTF-8 nicht ab; Escapes sind idempotent; Rasterkodierung setzt genau so viele Bits wie schwarze Pixel im Druckbereich; mit Kapitel 5: Word-Wrap verliert keine Wörter und hält `maxlen` ein, wo möglich; PackBits nach NFA-14.
 - **Protokolltests**: ausschliesslich gegen den `MockTransport` (NFA-14); Bytestrom als Snapshot je Geräteflag-Kombination bzw. Referenzprofil (FA-USB-02/03, FA-STS, FA-PRN-*, FA-CUT), zusätzlich die Testvektoren aus NFA-13.
 - **Golden-Images** für das Rendering (NFA-14): erzeugte Bilder für repräsentative Jobs, mit Kapitel 5 inkl. `-W`, `-r`, `-R`, `-F`; Testfonts Roboto und Roboto Mono (Apache-2.0, Q-11, Q-45) im Repo mitliefern (`tests/fonts/` mit Lizenzdatei), damit Tests systemunabhängig sind.
@@ -740,7 +740,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
 | PNG lesen/schreiben, Resampling | `image` |
 | Font finden (Familie und Stil nach FA-TXT-03) | `fontique` (plattformübergreifend: fontconfig, DirectWrite, Core Text); Stil-Syntax selbst geparst (Q-46). Doppelte `read-fonts`-Version wegen `swash` per Ausnahme in `deny.toml`, bis `swash` nachzieht |
 | Glyphen rendern/messen | `swash` (`ab_glyph`, `fontdue` verworfen: `ttf-parser` unmaintained, Q-46) |
-| Markdown (FA-MD) | `comrak` ohne Default-Features, Optionen `extension.strikethrough` und `extension.insert` (`++`). Eigener Code nur für Trennlinie, Neutralisieren der Block-Syntax und Abbildung auf Abschnitte (FA-MD-01). `pulldown-cmark` verworfen: kein `++`. |
+| Markdown (FA-MD) | keine Bibliothek: eigener Inline-Parser (FA-MD-01, Q-48). `comrak` und `pulldown-cmark` verworfen (Abhängigkeit für einen kleinen, fest umrissenen Umfang; `pulldown-cmark` ohne `++`). |
 | Konfigurationsdatei lesen (FA-CFG) | `toml` + `serde` (mit `deny_unknown_fields`) |
 | Konfigurationsverzeichnis je Plattform | `etcetera` (XDG unter Linux, FA-PLT-05; `directories` archiviert) |
 | Fehler | `thiserror`, `anyhow` |
@@ -757,7 +757,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
 - Portierbarkeit (Vorbereitung für Kapitel 18): Plattformabhängiges (USB-Treiber-Handling, Bluetooth, Font-Suche, `lp`, Installationspfade) liegt hinter Traits bzw. in eigenen Modulen mit `#[cfg(target_os = …)]`. Rendering, Job-Modell, Protokoll und Kernlogik sind plattformunabhängig. Linux-spezifische Crates (z. B. `bluer`) nur als plattformspezifische Abhängigkeit (`[target.'cfg(target_os = "linux")'.dependencies]`) der Transportschicht.
 
 ### NFA-06 Dokumentation von Architektur und Konzepten
-- `docs/architektur.md` MUSS vorhanden sein und aktuell gehalten werden. Gliederung angelehnt an arc42 (kompakt):
+- `docs/architecture.md` MUSS vorhanden sein und aktuell gehalten werden. Gliederung angelehnt an arc42 (kompakt):
   1. Ziele und Rahmenbedingungen (Verweis auf diese Spezifikation)
   2. Kontext: Benutzer, Shell, Drucker (USB/Bluetooth), CUPS/`lp`, fontconfig, Bildbetrachter
   3. Bausteine: Schichten und Crates (NFA-12) mit Verantwortung, öffentlicher API und Abhängigkeitsrichtung; Module je Crate
@@ -766,7 +766,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
   6. Architekturentscheidungen (Verweise auf ADRs)
   7. Risiken und technische Schulden
 - Diagramme als Mermaid im Markdown (keine Binärdateien).
-- Wesentliche Entscheidungen als ADR unter `docs/adr/NNNN-titel.md` (Format MADR: Kontext, Optionen, Entscheidung, Konsequenzen). Mindestens: Schichtenschnitt und Crate-Aufteilung (NFA-12), Protokoll nach Brother-Referenz und Umgang mit nicht abgedeckten Modellen (NFA-13), Entscheidungen zu E1–E27, Markdown-Parser (`comrak` vs. `pulldown-cmark` vs. Eigenbau), Font-Rendering-Crate, Bluetooth-Crate, CLI-Kompatibilität mit argp, Format und Ort der Konfigurationsdatei.
+- Wesentliche Entscheidungen als ADR unter `docs/adr/NNNN-title.md` (englisch, Format MADR: Kontext, Optionen, Entscheidung, Konsequenzen). Mindestens: Schichtenschnitt und Crate-Aufteilung (NFA-12), Protokoll nach Brother-Referenz und Umgang mit nicht abgedeckten Modellen (NFA-13), Entscheidungen zu E1–E27, Markdown-Parser als Eigenbau (Begründung gegenüber `comrak` und `pulldown-cmark`, Q-48), Font-Rendering-Crate, Bluetooth-Crate, CLI-Kompatibilität mit argp, Format und Ort der Konfigurationsdatei.
 - Änderungen an Architektur oder Konzepten werden im selben Commit/PR in der Doku nachgezogen.
 - Öffentliche API der Bibliothek ist mit `///` dokumentiert; `cargo doc` läuft ohne Warnungen (`#![warn(missing_docs)]`).
 
@@ -776,22 +776,22 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
 - **Features**: Text (mehrzeilig, Markdown, als Option oder Positionsargument), Bilder, Markierungen, Layout-Modi (sobald umgesetzt), USB/Bluetooth/`lp`, PNG-Ausgabe, Vorschau, Konfigurationsdatei.
 - **Supported printers**: aus der Gerätetabelle generiert bzw. Ausgabe von `--list-supported`; Hinweis, dass nur der PT-P710BT am Gerät getestet ist; Hinweis auf P-Lite-Modus (Schalter auf E).
 - **Configuration**: Ort der Datei, alle Schlüssel, Beispiel (`docs/config.example.toml`), Vorrang der Kommandozeile, `--no-<schalter>`.
-- **Installation**: Laufzeit- und Build-Abhängigkeiten für Fedora 45 (libusb, BlueZ/D-Bus, fontconfig, Fonts; Paketnamen für Debian/Ubuntu ohne Gewähr), `cargo install`, Bauen aus dem Quellcode, Installation von Binary, Man-Page und udev-Regeln (systemweit und benutzerlokal mit `PATH`/`MANPATH`).
+- **Installation**: Laufzeit- und Build-Abhängigkeiten für Fedora 45 (nach NFA-15: BlueZ für Bluetooth, CUPS für `-L`, Fonts; Paketnamen für Debian/Ubuntu ohne Gewähr), `cargo install`, Bauen aus dem Quellcode, Installation von Binary, Man-Page und udev-Regeln (systemweit und benutzerlokal mit `PATH`/`MANPATH`).
 - **USB-Zugriff**: udev-Regel; Problem mit dem Kernel-Treiber `usblp` und Lösungen (automatisches Lösen durch das Programm, `rmmod usblp`, udev-Regel zum Unbind).
 - **Bluetooth**: Koppeln mit `bluetoothctl` (scan, pair), Kanal (`-N`), Adresse in der Konfigurationsdatei hinterlegen.
 - **Usage**: Beispiele wie in den Vorlagen, u. a. `--info`, PNG erzeugen und prüfen, Bild drucken, mehrere Bilder mit `--pad` in einem Druck (Bandverlust von ca. 20–30 mm am Anfang jedes Drucks wegen Abstand Schneider–Druckkopf), Text als Positionsargument, mehrzeiliger Text inkl. `$'foo\nbar'` (FA-TXT-01a), Markdown, `lp` zum Layout-Test, `--chain` + `--cut`; mit Kapitel 5 Flag-Label mit Kabeldurchmesser, Rotate/Repeat, Wrap.
 - **Options**: Übersicht (aus `--help` generiert, nicht von Hand gepflegt).
-- **Exit codes**, **Troubleshooting** (z. B. `LIBUSB_ERROR_ACCESS`, Drucker nicht gefunden, Bluetooth-Verbindung schlägt fehl, Font nicht gefunden).
+- **Exit codes**, **Troubleshooting** (z. B. kein Zugriff auf das USB-Gerät, Drucker nicht gefunden, Bluetooth-Verbindung schlägt fehl, Font nicht gefunden).
 - **Development**: Bauen, Tests, Lint, Coverage, Hardware-Tests (`--ignored`), Verweis auf `docs/`.
 - **License und Credits**: Lizenz des Projekts (GPL-3.0); Nennung der Vorlagen und Autoren (ptouch-print: Dominic Radermacher, GPL-3.0; pt-p710bt-label-maker: CC BY 4.0, Namensnennung erforderlich; pil_autowrap).
 - Beispiele im README werden als Test ausgeführt, soweit ohne Drucker möglich (z. B. mit `--force-tape-width -w`), damit sie nicht veralten.
 
 ### NFA-08 Anweisungen für Claude (`AGENTS.md`, `CLAUDE.md`)
 - **`AGENTS.md`** im Wurzelverzeichnis MUSS vorhanden sein und **gepflegt** werden. Es enthält die Anweisungen für KI-Agenten, englisch, kurz und aktuell:
-  - Projektüberblick in wenigen Sätzen; Verweis auf `docs/spezifikation.md` (fachliche Quelle der Wahrheit), `docs/architektur.md`, `docs/code-style.md` und `docs/dependencies.md`.
+  - Projektüberblick in wenigen Sätzen; Verweis auf `docs/spezifikation.md` (fachliche Quelle der Wahrheit), `docs/architecture.md`, `docs/code-style.md` und `docs/dependencies.md`.
   - Workspace-Struktur: Crates und ihre Verantwortung (NFA-12), wo Tests, Fixtures und Goldens liegen.
   - Befehle: Build, Test, einzelner Test, Lint (`cargo fmt`, `cargo clippy -- -D warnings`), Coverage, Snapshot-Review (`cargo insta review`).
-  - Konventionen: kein `unsafe`, kein `unwrap`/`expect` ausserhalb von Tests, Fehlertypen mit `thiserror`, Nutzermeldungen exakt wie spezifiziert, Tests referenzieren FA-IDs, neue Abhängigkeiten nur nach Prüfung gemäss NFA-11 und mit ADR; vor eigener Implementierung nach einer passenden Bibliothek suchen. Projekt-Dokumente unter `docs/` in de-CH; README, `AGENTS.md`, `CLAUDE.md` und Code-Kommentare englisch.
+  - Konventionen: kein `unsafe`, kein `unwrap`/`expect` ausserhalb von Tests, Fehlertypen mit `thiserror`, Nutzermeldungen exakt wie spezifiziert, Tests referenzieren FA-IDs, neue Abhängigkeiten nur nach Prüfung gemäss NFA-11 und mit ADR; vor eigener Implementierung nach einer passenden Bibliothek suchen (Ausnahmen: NFA-11); keine neuen Laufzeit-Abhängigkeiten ausserhalb der Allowlist aus NFA-15. Nur `docs/spezifikation.md` ist deutsch (de-CH); alle anderen Dokumente, Datei- und Verzeichnisnamen, Code-Kommentare und Commit-Messages englisch.
   - Architektur: Schichtenregeln aus NFA-12 (Logik nie in der CLI, keine Ausgaben/`exit` in Bibliotheken); Protokolldetails nur aus der Brother-Referenz mit Abschnittsverweis (NFA-13), nie aus dem Gedächtnis.
   - Regeln für Änderungen: bei Verhaltensänderung zuerst Spezifikation anpassen, dann Tests, dann Code; Doku (Architektur, README, Man-Page, `AGENTS.md`) im selben Schritt nachziehen.
   - Hinweise ohne Hardware: PNG-Ausgabe mit `--force-tape-width`, `MockTransport` mit Status-Fixtures, `CliRunner` (NFA-14). Testgerät ist der PT-P710BT; Hardware-Tests nur nach Rückfrage.
@@ -833,7 +833,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
 - Änderungen an den Regeln erfolgen per PR mit Begründung.
 
 ### NFA-11 Auswahl und Pflege von Abhängigkeiten
-- **Bibliothek vor Eigenbau**: Gibt es für eine Funktionalität eine gepflegte Bibliothek, die die Anforderungen erfüllt, MUSS sie verwendet werden. Eigene Implementierung nur, wenn keine Bibliothek die Anforderungen oder die Qualitätskriterien erfüllt; die Begründung steht in einem ADR. Anforderungen dürfen angepasst werden, damit eine Bibliothek passt (Beispiel: Markdown nach CommonMark statt C-Regeln, FA-MD).
+- **Bibliothek vor Eigenbau**: Gibt es für eine Funktionalität eine gepflegte Bibliothek, die die Anforderungen erfüllt, MUSS sie verwendet werden. Eigene Implementierung nur, wenn keine Bibliothek die Anforderungen oder die Qualitätskriterien erfüllt; die Begründung steht in einem ADR. Anforderungen dürfen angepasst werden, damit eine Bibliothek passt. Bewusst als Eigenbau festgelegt: der Markdown-Parser (FA-MD-01, Q-48). Eigenbau ist ausserdem zulässig, wenn eine Bibliothek gegen NFA-15 verstösst.
 - **Nur Open Source**: Erlaubt sind ausschliesslich Abhängigkeiten unter einer OSI-anerkannten Open-Source-Lizenz, die mit GPL-3.0 vereinbar ist (z. B. MIT, Apache-2.0, BSD-2/3-Clause, ISC, Zlib, MPL-2.0, LGPL, GPL-3.0, Unicode-3.0). Nicht erlaubt: proprietäre, "source-available" (z. B. BSL, SSPL, Commons Clause) oder lizenzlose Pakete. Gilt auch für transitive Abhängigkeiten und mitgelieferte Daten (z. B. Fonts).
 - **Qualitätskriterien** (alle müssen erfüllt sein; Ausnahmen nur mit ADR):
 
@@ -852,7 +852,7 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
   - CI führt `cargo deny check` bei jedem Push/PR **und zeitgesteuert täglich** auf dem Hauptbranch aus, weil neue Advisories ohne Codeänderung erscheinen. Lokal: `cargo deny check` vor jedem Commit, der `Cargo.toml` oder `Cargo.lock` ändert.
   - Grenze: Erkannt wird nur, was in der RustSec-Datenbank steht. Nicht mehr gepflegte Crates ohne Advisory (z. B. `rusb`, Prüfung 2026-12-04) findet nur die regelmässige Prüfung nach den Kriterien oben.
 - **Pflege**: Automatische Update-PRs (Dependabot oder Renovate); `Cargo.lock` wird eingecheckt; die Kriterien werden zu jedem Meilenstein und vor jedem Release neu geprüft und in `docs/dependencies.md` aktualisiert. Fällt eine Abhängigkeit durch, wird Ersatz oder Eigenbau per ADR entschieden.
-- **Sparsamkeit**: Nur benötigte Features aktivieren (`default-features = false`, wo sinnvoll); keine zwei Crates für denselben Zweck.
+- **Sparsamkeit**: Nur benötigte Features aktivieren (`default-features = false`, wo sinnvoll); keine zwei Crates für denselben Zweck. Laufzeit-Abhängigkeiten: NFA-15.
 
 ### NFA-12 Schichtenarchitektur und Trennung Kernlogik/CLI
 Die gesamte fachliche Logik MUSS ohne CLI nutzbar und testbar sein. Die CLI ist ein dünner Adapter; dieselbe Kernlogik nutzt später die GUI (Kapitel 17).
@@ -891,7 +891,7 @@ flowchart TD
 
 ### NFA-13 Protokollschicht nach der offiziellen Brother-Referenz
 - **Normative Quelle** für das Protokoll von PT-P710BT und PT-P750W (abgedeckt laut Titel: PT-E550W/P750W/P710BT) ist die Brother "Software Developer's Manual – Raster Command Reference PT-E550W/P750W/P710BT", **Version 1.02**: <https://download.brother.com/welcome/docp100064/cv_pte550wp750wp710bt_eng_raster_102.pdf> (SHA-256 der geprüften Datei: `71524839e6a99c24bfa241fe9bab7d31ef1dffef9f1e32e1dc2ad7a2d5e62709`).
-  - Das PDF wird **nicht** ins Repository eingecheckt (die Nutzungsbedingungen verbieten die Weitergabe). `docs/architektur.md` führt URL, Version, Prüfsumme und Abrufdatum; bei einer neuen Version der Referenz werden Abweichungen geprüft und dokumentiert.
+  - Das PDF wird **nicht** ins Repository eingecheckt (die Nutzungsbedingungen verbieten die Weitergabe). `docs/architecture.md` führt URL, Version, Prüfsumme und Abrufdatum; bei einer neuen Version der Referenz werden Abweichungen geprüft und dokumentiert.
 - **Details aus der Referenz, nicht aus dem Gedächtnis**: Befehlsbytes, Parameterbedeutungen, Reihenfolgen, Grenzwerte und Statusfelder MÜSSEN in der Referenz nachgeprüft werden; die C-Version, der Label Maker, andere Projekte oder Erinnerung gelten nicht als Beleg. Jeder Befehls-Baustein und jeder Protokolltest nennt im `///`-Kommentar bzw. Testnamen den Abschnitt der Referenz (z. B. `Ref. 4 "ESC i z"`). Code-Reviews prüfen diese Verweise.
 - **Vorrang**: Für abgedeckte Modelle gilt bei Widerspruch die Referenz vor der C-Version und dem Label Maker. Jede Abweichung der bisherigen Spezifikation von der Referenz steht in Kapitel 13 (E13, E17–E27) und wird per ADR entschieden. Modelle ohne vorliegende Referenz nutzen das Protokoll nach Geräteflags (FA-PRN-02, C-Verhalten) und werden in `--list-supported`-Doku und Architektur als "nicht referenzgedeckt" geführt (Q-41).
 - **Abzubildende Befehle** (typisiert, keine "magischen" Bytes ausserhalb der Befehls-Bausteine; Bytes und Abschnitte in Anhang F):
@@ -966,6 +966,24 @@ Mit `proptest` (Rust-Gegenstück zu Pythons `hypothesis`, inkl. Shrinking; die R
 #### Abdeckung
 - Jede FA-ID hat mindestens einen Test einer der obigen Arten (NFA-02); eine Übersicht FA-ID → Tests wird in CI aus den Testnamen erzeugt und fehlende IDs lassen den Build fehlschlagen.
 
+### NFA-15 Wenige Laufzeit-Abhängigkeiten
+Ziel: Das Binary läuft auf einer Standardinstallation (Fedora 45 Workstation) ohne zusätzliche Pakete; nur einzelne Funktionen brauchen Dienste oder Programme, die dafür ohnehin nötig sind.
+
+- **Reines Rust bevorzugt**: Crates, die C-Bibliotheken linken oder mitkompilieren (`-sys`-Crates, `cc`-Builds), sind nur zulässig, wenn es keine gleichwertige Alternative in reinem Rust gibt; die Begründung steht in `docs/dependencies.md` und einem ADR. Das gilt auch für transitive Abhängigkeiten und für Features: C-Abhängigkeiten über Default-Features werden mit `default-features = false` vermieden (z. B. `serialport` ohne `libudev`).
+- **Allowlist Linux** (dynamisch gelinkt oder per `dlopen` geladen; alle auf Fedora 45 Workstation vorinstalliert):
+
+| Bibliothek | Grund | Art |
+|---|---|---|
+| glibc (`libc`, `libm`) und `libgcc_s` | Rust-Standardbibliothek | gelinkt |
+| `libdbus-1` | Bluetooth über BlueZ (`bluer`) | gelinkt; nur mit Feature `bluetooth` |
+| `libfontconfig` | Font-Suche (`fontique`, FA-TXT-03) | per `dlopen`, nicht gelinkt; fehlt sie, gilt FA-TXT-03 (Warnung, nur Dateipfade) |
+
+- Nicht zulässig zur Laufzeit u. a.: `libusb` (USB über `nusb`), `libudev`, `libgd`, `libpng`/`zlib`, `freetype`, `harfbuzz`, `libgit2`, `oniguruma`, `openssl`.
+- **Externe Programme und Dienste** nur für die Funktion, die sie braucht, und mit klarer Meldung, wenn sie fehlen: `lp` (CUPS, nur `-L`), Standardbetrachter über `xdg-open` (nur `-P`), BlueZ-Daemon (nur `-B`). Drucken über USB und PNG-Ausgabe brauchen nichts davon.
+- **Build**: SOLL ohne `-devel`-Pakete ausser `dbus-devel` und `pkg-config` (für `bluer`) möglich sein; das README listet die Build-Abhängigkeiten (NFA-07).
+- **Prüfung in CI**: Das Release-Binary wird mit `readelf -d` (Einträge `NEEDED`) gegen die Allowlist geprüft; eine nicht gelistete Bibliothek lässt den Build fehlschlagen. `cargo deny` verbietet zusätzlich bekannte `-sys`-Crates ausserhalb der Allowlist (`bans.deny`, z. B. `libusb1-sys`, `libudev-sys`, `libgit2-sys`, `onig_sys`, `freetype-sys`).
+- Eine Erweiterung der Allowlist braucht ein ADR. Für Windows und macOS gilt sinngemäss: nur Systembibliotheken der Plattform (Kapitel 18).
+
 ---
 
 ## 15. Barcodes und QR-Codes (spätere Version, nicht Version 1)
@@ -1001,8 +1019,8 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | ID | Kapitel | Frage | Status |
 |---|---|---|---|
 | Q-01 | 2 | `-C` ist `--cut`; der Label Maker nutzt `-C` für den Bluetooth-Kanal. Bleibt der Kanal nur in Langform? | beantwortet: Kurzoption `-N` (FA-CLI-07) |
-| Q-02 | 13 | Sind die Vorschläge zu E1–E27 so akzeptiert? Besonders E1 (Render-dpi bei 360-dpi-Druckern ändert die Labelgrösse) und E17–E27 (Protokoll nach Brother-Referenz). | teilweise beantwortet: E1 entschieden (K); E12 und E23 über Q-07 und Q-38 entschieden; übrige offen, E13 und E17–E27 nach den Gerätetests (`docs/geraetetests.md`) |
-| Q-03 | 9, 13 | Welche Bandbreiten in px gelten für den PT-P710BT (E13)? Wer verifiziert am Gerät? | teilweise beantwortet: Brother-Referenz Kap. 2.3.5 (Anhang F); Verifikation durch den Projektinhaber am eigenen PT-P710BT noch offen (NFA-13). Gerätetest: `docs/geraetetests.md`, Test W |
+| Q-02 | 13 | Sind die Vorschläge zu E1–E27 so akzeptiert? Besonders E1 (Render-dpi bei 360-dpi-Druckern ändert die Labelgrösse) und E17–E27 (Protokoll nach Brother-Referenz). | teilweise beantwortet: E1 entschieden (K); E12 und E23 über Q-07 und Q-38 entschieden; übrige offen, E13 und E17–E27 nach den Gerätetests (`docs/device-tests.md`) |
+| Q-03 | 9, 13 | Welche Bandbreiten in px gelten für den PT-P710BT (E13)? Wer verifiziert am Gerät? | teilweise beantwortet: Brother-Referenz Kap. 2.3.5 (Anhang F); Verifikation durch den Projektinhaber am eigenen PT-P710BT noch offen (NFA-13). Gerätetest: `docs/device-tests.md`, Test W |
 | Q-04 | 9 | Welche Drucker ausser PT-P710BT sollen über Bluetooth unterstützt werden? Ist eine automatische Modellerkennung (Gerätename `PT-P710BTxxxx`) gewünscht? | beantwortet: Version 1 nur PT-P710BT getestet, andere Modelle mit `--model` und Warnung (FA-BT-02); automatische Modellerkennung später (FA-EXT-01) |
 | Q-05 | 8 | Soll `-L` das Bild gedreht oder ungedreht an `lp` geben (Bandrichtung vs. Papier)? Welche Testdrucker gibt es? | beantwortet: gedreht, Labelanfang zuerst (FA-LP-01) |
 | Q-06 | 8 | Wie soll die Vorschau ohne grafische Umgebung (SSH) funktionieren: Fehler, ASCII-Vorschau im Terminal oder Datei-Pfad ausgeben? | beantwortet: Fehler (FA-PRV-01) |
@@ -1022,7 +1040,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-20 | 2 | Konfigurationsdatei für Defaults (Font, Bluetooth-Adresse, Modell) gewünscht, z. B. `~/.config/ptouch-print/config.toml`? | beantwortet: ja, `~/.config/pt-print/config.toml` (FA-CFG) |
 | Q-21 | 14 | Sind die Schwellen in NFA-11 passend (6 Monate Commit, 12 Monate Release, 100 Stars / 100 000 Downloads)? | beantwortet: Schwellen bleiben; Ausnahmen per ADR |
 | Q-22 | 14 | Erfüllen die in NFA-04 vorgeschlagenen Crates (insb. `fontconfig`, `bluer`, `opener`, `toml`, `comrak`) die Kriterien aus NFA-11? Prüfung in M1. | beantwortet: geprüft am 2026-12-04, Ergebnis in `docs/dependencies.md`; Entscheidungen zu Ersatz und Ausnahmen: Q-46 |
-| Q-23 | 14 | Sollen die Projekt-Dokumente unter `docs/` auf Deutsch bleiben, während README und Code-Kommentare Englisch sind? | beantwortet: ja, Dokumente unter `docs/` in de-CH; README, `AGENTS.md`, `CLAUDE.md` und Code-Kommentare englisch |
+| Q-23 | 14 | Sollen die Projekt-Dokumente unter `docs/` auf Deutsch bleiben, während README und Code-Kommentare Englisch sind? | beantwortet, ersetzt durch Q-47 |
 | Q-24 | 17 | GUI-Toolkit: `egui`/`eframe` (Empfehlung), `iced` oder Slint? Ist Slints eigene UI-Sprache (`.slint`) mit "nur Rust" vereinbar? | offen |
 | Q-25 | 17 | Eigenes Programm `pt-print-gui` oder Unteroption `pt-print --gui`? | offen |
 | Q-26 | 17 | Sollen Labels als Datei gespeichert/geladen werden können (Format, z. B. TOML mit den Jobs), und soll das CLI diese Datei ebenfalls lesen? | offen |
@@ -1035,17 +1053,20 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-33 | 18 | Ersatz für `-L` unter Windows (kein `lp`): weglassen, Windows-Druckdialog/Spooler, oder nur PNG? | offen |
 | Q-34 | 18 | Soll ein Font (z. B. DejaVu Sans) ins Programm eingebettet werden, damit Ergebnisse auf allen Plattformen gleich aussehen? | offen; Arial Nova scheidet aus (proprietäre Monotype-/Microsoft-Lizenz, keine Weitergabe erlaubt, verstösst gegen NFA-11). Lizenz der Kandidaten (DejaVu: Bitstream-Vera-Lizenz, nicht OSI-anerkannt; Liberation Sans: OFL-1.1) zusammen mit Q-11 gegen NFA-11 klären |
 | Q-35 | 18 | Signierung (Windows Authenticode, macOS Notarisierung): nötig, und wer stellt Zertifikate/Apple-Developer-Konto? | offen |
-| Q-36 | 9, 13 | `--precut` und `--chain` bei Referenzmodellen (E19, E20): Wird `--precut` auf "Auto cut" (`ESC i M` Bit 6) abgebildet, oder entfällt die Option dort? Wird Kettendruck über `ESC i K` Bit 3 gesteuert und die letzte Seite immer mit `1A` beendet? Wie verhält sich der Drucker bei `0C` am Ende (am Gerät prüfen)? | offen; Gerätetest: `docs/geraetetests.md`, Test C |
-| Q-37 | 9, 13 | Welche Gültigkeitsflags setzt `ESC i z` (E18)? Mit `PI_KIND`/`PI_WIDTH` meldet der Drucker bei falschem Medium einen Fehler (Ref. 4) – gewünscht als Schutz, oder nur `PI_WIDTH \| PI_RECOVER` wie im Referenzbeispiel (`84`)? | offen; Gerätetest: `docs/geraetetests.md`, Test Z |
+| Q-36 | 9, 13 | `--precut` und `--chain` bei Referenzmodellen (E19, E20): Wird `--precut` auf "Auto cut" (`ESC i M` Bit 6) abgebildet, oder entfällt die Option dort? Wird Kettendruck über `ESC i K` Bit 3 gesteuert und die letzte Seite immer mit `1A` beendet? Wie verhält sich der Drucker bei `0C` am Ende (am Gerät prüfen)? | offen; Gerätetest: `docs/device-tests.md`, Test C |
+| Q-37 | 9, 13 | Welche Gültigkeitsflags setzt `ESC i z` (E18)? Mit `PI_KIND`/`PI_WIDTH` meldet der Drucker bei falschem Medium einen Fehler (Ref. 4) – gewünscht als Schutz, oder nur `PI_WIDTH \| PI_RECOVER` wie im Referenzbeispiel (`84`)? | offen; Gerätetest: `docs/device-tests.md`, Test Z |
 | Q-38 | 9 | Die Referenz vermerkt, dass PT-E550W/PT-P750W `ESC i S` nicht unterstützen (E23). Druckfehler im Dokument oder echte Einschränkung? Wie erhält `--info` dann Bandbreite und Status? (Am PT-P750W prüfen; aktuell ist kein PT-P750W verfügbar.) | beantwortet: Ü bis zur Verifikation (E23); PT-P750W gilt als ungetestet und wird wieder aufgenommen, sobald ein Gerät verfügbar ist |
-| Q-39 | 9 | Rand (`ESC i d`, E25): Welcher Default (z. B. 14 Dots = 2 mm, Minimum laut Referenz) und soll er per Option einstellbar sein? Wie wirkt er mit `--pad` und `--chain` zusammen? | offen; Gerätetest: `docs/geraetetests.md`, Test M |
-| Q-40 | 9 | Grenzwerte der Referenz (E26, NFA-13): Labels unter 31 Dots auffüllen oder Fehler? Gilt das auch für `--cut`? Meldungstexte und Exit-Codes für Längen- und Randverletzungen? | offen; Gerätetest: `docs/geraetetests.md`, Test L |
+| Q-39 | 9 | Rand (`ESC i d`, E25): Welcher Default (z. B. 14 Dots = 2 mm, Minimum laut Referenz) und soll er per Option einstellbar sein? Wie wirkt er mit `--pad` und `--chain` zusammen? | offen; Gerätetest: `docs/device-tests.md`, Test M |
+| Q-40 | 9 | Grenzwerte der Referenz (E26, NFA-13): Labels unter 31 Dots auffüllen oder Fehler? Gilt das auch für `--cut`? Meldungstexte und Exit-Codes für Längen- und Randverletzungen? | offen; Gerätetest: `docs/device-tests.md`, Test L |
 | Q-41 | 9, 14 | Sollen für weitere Modelle (z. B. PT-P700, PT-P900-Serie, PT-D/PT-E) die jeweiligen offiziellen Brother-Referenzen beschafft und wie in NFA-13 eingebunden werden? Welche Modelle haben Priorität? | beantwortet für Version 1: nur PT-P710BT und PT-P750W nach Referenz; weitere Modelle nach Geräteflags (C-Verhalten); Beschaffung weiterer Referenzen später |
 | Q-42 | 14 | Crate-Schnitt nach NFA-12: Fünf Crates (Transport, Protokoll, Render, Kern, CLI) oder Transport und Protokoll als Module eines Crates mit erzwungener Modulgrenze? Gehört `lp` in den Kern (Ausgabeadapter, so spezifiziert) oder als eigener "Transport"? | beantwortet: fünf Crates, `lp` als Ausgabeadapter im Kern (NFA-12) |
 | Q-43 | 2, 5 | Konfigurationsdatei: Sollen mit Kapitel 5 auch Layout-Optionen (z. B. `max-font-size`, `cable-diameter-mm`) als Default erlaubt sein? Braucht es mehrere Profile (z. B. `[profile.buero]`, Auswahl mit `--profile`) für mehrere Drucker? | teilweise beantwortet: keine Profile in Version 1, später FA-EXT-03; Layout-Optionen in der Datei werden mit Kapitel 5 entschieden |
 | Q-44 | 2 | Positionsargumente: Sollen sie später auch Bilder erkennen (z. B. Endung `.png`), wie im Label Maker, oder bleiben sie reiner Text? | beantwortet: ja, in einer späteren Version anhand der Endung `.png` (FA-CLI-01); Version 1 nur Text |
 | Q-45 | 3, 14 | Default-Font: bleibt `DejaVuSans` (wie C), oder wird ein schmalerer Font ähnlich Arial Nova Default? Messung 2026-12-04 (Labellänge bei gleicher Bandbreite, Arial Nova = 100 %): DejaVu Sans 109 %, Liberation Sans 105 %, Noto Sans 103 %, Roboto 94 % (Apache-2.0, Fedora `google-roboto-fonts`), Noto Sans SemiCondensed 94 % (OFL-1.1, Fedora `google-noto-sans-fonts`), PT Sans 94 % (OFL-1.1, nicht in Fedora 45). Welcher Font dient als Testfont (NFA-02)? | beantwortet: `Roboto` als Default und Testfont, `Roboto Mono` als Code-Font (FA-CLI-02, FA-TXT-03, NFA-02) |
 | Q-46 | 14 | Ergebnis der Crate-Prüfung (`docs/dependencies.md`): `rusb` durch `nusb` ersetzen? `ab_glyph`/`fontdue` (hängen vom als unmaintained gemeldeten `ttf-parser` ab) durch `swash` ersetzen? `directories` (archiviert) und `font-kit` verwerfen, `etcetera` und `fontconfig` verwenden? `bluer` trotz seltener Releases per ADR zulassen? | beantwortet: `nusb`, `bluer` (Ausnahme per ADR), `etcetera`, `swash`, `fontique` für die Font-Suche (eigene Stil-Syntax, FA-TXT-03); doppelte `read-fonts`-Version per Ausnahme in `deny.toml` (NFA-04, `docs/dependencies.md`) |
+| Q-47 | Kopf, 14 | Welche Dokumente sind deutsch? | beantwortet: nur diese Spezifikation (de-CH); alle anderen Dokumente englisch, inkl. Datei- und Verzeichnisnamen (`docs/architecture.md`, `docs/device-tests.md`, ADRs) |
+| Q-48 | 4, 14 | Markdown mit Bibliothek (`comrak`) oder eigenem Parser? | beantwortet: eigener Parser ohne Abhängigkeit (FA-MD-01, NFA-04, NFA-11); Begründung per ADR |
+| Q-49 | 14 | Welche Laufzeit-Abhängigkeiten ausserhalb einer Standardinstallation sind zulässig? | beantwortet: möglichst keine; Allowlist und Prüfung in CI nach NFA-15 |
 
 ---
 
@@ -1102,7 +1123,7 @@ Funktionsumfang, Optionen, Meldungen und Ergebnisse (Bilder, Protokoll-Bytes) si
 ### FA-PLT-01 USB
 - Gleiche Gerätesuche und gleiches Protokoll wie FA-USB-01 über `nusb`.
 - "Kernel-Treiber lösen" gibt es nur unter Linux; auf anderen Plattformen entfällt der Schritt ohne Fehler.
-- Windows: libusb benötigt den WinUSB-Treiber für den Drucker (Vorgehen nach Q-31). Ist der Zugriff nicht möglich, Meldung mit Hinweis auf die Anleitung im README statt nur des libusb-Fehlers.
+- Windows: `nusb` benötigt den WinUSB-Treiber für den Drucker (Vorgehen nach Q-31). Ist der Zugriff nicht möglich, Meldung mit Hinweis auf die Anleitung im README statt nur des USB-Fehlers.
 - macOS: Zugriff ohne Zusatztreiber; ist das Gerät von einem anderen Treiber belegt, verständliche Meldung.
 
 ### FA-PLT-02 Bluetooth

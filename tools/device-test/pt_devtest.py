@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Device tests for the PT-P710BT (see docs/geraetetests.md).
+"""Device tests for the PT-P710BT (see docs/device-tests.md).
 
 Sends hand-built raster jobs following the Brother reference
 ("Software Developer's Manual - Raster Command Reference
@@ -283,7 +283,7 @@ def open_device(path):
     try:
         return os.open(path, os.O_RDWR | os.O_NONBLOCK)
     except PermissionError:
-        sys.exit(f"no permission for {path}; see docs/geraetetests.md (setfacl)")
+        sys.exit(f"no permission for {path}; see docs/device-tests.md (setfacl)")
     except FileNotFoundError:
         sys.exit(f"{path} not found; is the printer switched on and connected via USB?")
 
@@ -343,7 +343,7 @@ def run_case(fd, case):
     st = query_status(fd)
     print(f"  status before: {decode(st)}")
     if st[8] or st[9]:
-        print("  printer reports an error; fix it first (see docs/geraetetests.md)")
+        print("  printer reports an error; fix it first (see docs/device-tests.md)")
         return
     mm, media = st[10], st[11]
     if mm not in REF_AREA:

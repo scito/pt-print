@@ -1,138 +1,154 @@
-# Abhängigkeiten
+# Dependencies
 
-Prüfung der Abhängigkeiten nach NFA-11 der Spezifikation. Geprüft werden die in NFA-04 vorgeschlagenen Crates und, wo eine durchfällt, Alternativen.
+Review of the dependencies according to NFA-11 and NFA-15 of the specification. It covers the crates proposed in NFA-04 and, where one fails, alternatives.
 
-Prüfdatum: **2026-12-04** (Q-22). Quellen: crates.io-API (Version, Lizenz, Downloads, Releases), GitHub-API (Stars, archiviert, letzter Push), RustSec Advisory Database.
+Review date: **2026-12-04** (Q-22). Sources: crates.io API (version, license, downloads, releases), GitHub API (stars, archived, last push), RustSec Advisory Database.
 
-## Kriterien (NFA-11, Stand der Prüfung)
+## Criteria (NFA-11, as of the review date)
 
-| Kriterium | Grenze am Prüfdatum |
+| Criterion | Threshold on the review date |
 |---|---|
-| Letzter Commit ≤ 6 Monate | ab 2026-06-04 |
-| Letztes Release ≤ 12 Monate | ab 2025-12-04 |
-| Mindestens 2 Releases in 24 Monaten | ab 2024-12-04 |
-| Verbreitung | ≥ 100 Stars oder ≥ 100 000 Downloads |
-| Sicherheit | keine offene RustSec-Advisory, auch nicht in transitiven Abhängigkeiten |
-| MSRV | ≤ Rust-Version von Fedora 45: **1.100.0** |
+| Last commit ≤ 6 months | from 2026-06-04 |
+| Last release ≤ 12 months | from 2025-12-04 |
+| At least 2 releases in 24 months | from 2024-12-04 |
+| Adoption | ≥ 100 stars or ≥ 100,000 downloads |
+| Security | no open RustSec advisory, including transitive dependencies |
+| MSRV | ≤ Rust version of Fedora 45: **1.100.0** |
 
-Nicht automatisch geprüft: ob Issues/PRs bearbeitet werden, Qualität von Dokumentation, Tests und CI sowie der vollständige Baum der transitiven Abhängigkeiten. Diese Punkte prüft `cargo deny` in CI, sobald der Workspace existiert (M1).
+Not checked automatically: whether issues/PRs are handled, quality of documentation, tests and CI, and the full tree of transitive dependencies. `cargo deny` checks these points in CI once the workspace exists (M1).
 
-## Ergebnis
+## Result
 
-Legende: ✓ erfüllt, ✗ nicht erfüllt, ⚠ erfüllt, aber knapp oder mit Vorbehalt.
+Legend: ✓ met, ✗ not met, ⚠ met, but narrowly or with a caveat.
 
-| Crate | Zweck | Version | Lizenz | Stars | Downloads | Letztes Release | Releases 24 Mt. | Letzter Push | MSRV | Ergebnis |
+| Crate | Purpose | Version | License | Stars | Downloads | Last release | Releases 24 mo. | Last push | MSRV | Result |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `clap` | CLI-Parsing | 4.6.10 | MIT OR Apache-2.0 | 16 990 | 1,42 Mrd. | 2026-11-24 | 50 | 2026-12-01 | 1.85 | ✓ |
-| `clap_mangen` | Man-Page | 0.3.4 | MIT OR Apache-2.0 | 16 990 | 21,0 Mio. | 2026-11-16 | 14 | 2026-12-01 | 1.85 | ✓ |
-| `rusb` | USB | 0.9.4 | MIT | 500 | 10,7 Mio. | 2024-04-27 | 0 | 2025-12-29 | – | ✗ Release, Releases, Commit |
-| `nusb` | USB (Alternative) | 0.2.9 | Apache-2.0 OR MIT | 552 | 2,6 Mio. | 2026-10-24 | 14 | 2026-11-15 | 1.85 | ✓ |
-| `bluer` | Bluetooth RFCOMM | 0.17.4 | BSD-2-Clause | 455 | 4,1 Mio. | 2025-06-06 | 1 | 2026-08-17 | 1.75 | ✗ Release, Releases |
-| `shlex` | `lp`-Optionen zerlegen | 2.0.1 | MIT OR Apache-2.0 | 161 | 1,21 Mrd. | 2026-05-17 | 2 | 2026-06-12 | 1.46 | ⚠ Commit knapp (überschreitet die Grenze ab 2026-12-12) |
-| `opener` | Vorschau öffnen | 0.9.0 | MIT OR Apache-2.0 | 75 | 47,7 Mio. | 2026-09-29 | 7 | 2026-11-01 | 1.77 | ✓ |
-| `tempfile` | Temporäre Dateien | 3.27.0 | MIT OR Apache-2.0 | 1 479 | 1,08 Mrd. | 2026-03-11 | 15 | 2026-12-04 | 1.63 | ✓ |
-| `image` | PNG lesen/schreiben | 0.25.10 | MIT OR Apache-2.0 | 5 929 | 278 Mio. | 2026-03-10 | 4 | 2026-11-11 | 1.88 | ✓ |
-| `fontconfig` | Font finden (nur Linux) | 0.11.0 | MIT | 26 | 0,54 Mio. | 2026-06-17 | 5 | 2026-11-26 | 1.77 | ✓ (Verbreitung über Downloads) |
-| `font-kit` | Font finden | 0.14.3 | MIT OR Apache-2.0 | 847 | 19,1 Mio. | 2025-05-26 | 1 | 2026-11-01 | 1.77 | ✗ Release, Releases |
-| `fontdb` | Font finden | 0.24.0 | MIT | 182 | 53,2 Mio. | 2026-07-29 | 1 | 2026-07-29 | 1.71 | ✗ Releases; keine fontconfig-Muster |
-| `ab_glyph` | Glyphen rendern | 0.2.32 | Apache-2.0 | 455 | 59,3 Mio. | 2025-09-28 | 3 | 2026-11-23 | – | ✗ Release; hängt von `ttf-parser` ab |
-| `fontdue` | Glyphen rendern | 0.9.5 | MIT OR Apache-2.0 OR Zlib | 1 723 | 16,5 Mio. | 2026-10-19 | 3 | 2026-10-19 | – | ✗ hängt von `ttf-parser` ab |
-| `swash` | Glyphen rendern (Alternative) | 0.2.10 | Apache-2.0 OR MIT | 887 | 22,3 Mio. | 2026-07-17 | 10 | 2026-11-13 | – | ✓ (nutzt `skrifa`, siehe unten) |
-| `cosmic-text` | Text-Layout und Shaping | 0.19.0 | MIT OR Apache-2.0 | 2 200 | 14,3 Mio. | 2026-04-22 | 15 | 2026-10-27 | 1.89 | ⚠ erfüllt, aber viele transitive Abhängigkeiten |
-| `comrak` | Markdown | 1.3.0 | BSD-2-Clause | 1 761 | 11,4 Mio. | 2026-12-03 | 37 | 2026-12-04 | 1.89 | ✓ |
-| `toml` | Konfigurationsdatei | 1.2.3 | MIT OR Apache-2.0 | 1 094 | 1,24 Mrd. | 2026-11-25 | 38 | 2026-12-01 | 1.85 | ✓ |
-| `serde` | Deserialisierung | 1.0.229 | MIT OR Apache-2.0 | 11 107 | 1,84 Mrd. | 2026-07-18 | 14 | 2026-11-24 | 1.56 | ✓ |
-| `etcetera` | Konfigurationsverzeichnis | 0.11.0 | MIT OR Apache-2.0 | 155 | 156 Mio. | 2025-10-28 | 3 | 2026-11-14 | 1.87 | ✓ |
-| `directories` | Konfigurationsverzeichnis | 6.0.0 | MIT OR Apache-2.0 | 836 | 87,4 Mio. | 2025-01-12 | 1 | 2025-01-12 | – | ✗ Repository archiviert |
-| `thiserror` | Fehlertypen | 2.0.21 | MIT OR Apache-2.0 | 5 711 | 2,02 Mrd. | 2026-09-23 | 17 | 2026-11-23 | 1.77 | ✓ |
-| `anyhow` | Fehler im Binary | 1.0.105 | MIT OR Apache-2.0 | 6 806 | 1,26 Mrd. | 2026-11-23 | 11 | 2026-11-23 | 1.68 | ✓ (RUSTSEC-2026-0190 ab 1.0.103 behoben) |
-| `log` | Logging | 0.4.35 | MIT OR Apache-2.0 | 2 567 | 1,66 Mrd. | 2026-10-30 | 11 | 2026-11-30 | 1.71 | ✓ |
-| `env_logger` | Logging-Ausgabe | 0.11.12 | MIT OR Apache-2.0 | 1 064 | 655 Mio. | 2026-11-20 | 7 | 2026-12-01 | 1.85 | ✓ |
-| `tracing` | Logging (Alternative zu `log`) | 0.1.44 | MIT | 7 103 | 1,14 Mrd. | 2025-12-18 | 2 | 2026-11-12 | 1.65 | ⚠ Release knapp (überschreitet die Grenze ab 2026-12-18) |
-| `vergen` | Version aus Git | 10.1.0 | MIT OR Apache-2.0 | 478 | 61,6 Mio. | 2026-11-25 | 17 | 2026-11-29 | 1.96 | ✓ |
-| `assert_cmd` | CLI-Tests | 2.2.2 | MIT OR Apache-2.0 | 563 | 104 Mio. | 2026-05-11 | 8 | 2026-12-01 | 1.85 | ✓ |
-| `predicates` | CLI-Tests | 3.1.4 | MIT OR Apache-2.0 | 213 | 271 Mio. | 2026-02-11 | 2 | 2026-12-01 | 1.74 | ✓ |
-| `insta` | Snapshots | 1.49.0 | Apache-2.0 | 2 997 | 142 Mio. | 2026-10-03 | 21 | 2026-11-28 | 1.66 | ✓ |
-| `proptest` | Property-Tests | 1.12.0 | MIT OR Apache-2.0 | 2 310 | 272 Mio. | 2026-10-10 | 7 | 2026-10-10 | 1.88 | ✓ |
-| `serialport` | serieller Port (Kapitel 18) | 4.10.1 | MPL-2.0 | 764 | 22,6 Mio. | 2026-09-08 | 5 | 2026-11-23 | 1.59 | ✓ (erst ab Kapitel 18) |
+| `clap` | CLI parsing | 4.6.10 | MIT OR Apache-2.0 | 16,990 | 1.42 bn | 2026-11-24 | 50 | 2026-12-01 | 1.85 | ✓ |
+| `clap_mangen` | Man page | 0.3.4 | MIT OR Apache-2.0 | 16,990 | 21.0 M | 2026-11-16 | 14 | 2026-12-01 | 1.85 | ✓ |
+| `rusb` | USB | 0.9.4 | MIT | 500 | 10.7 M | 2024-04-27 | 0 | 2025-12-29 | – | ✗ release, releases, commit |
+| `nusb` | USB (alternative) | 0.2.9 | Apache-2.0 OR MIT | 552 | 2.6 M | 2026-10-24 | 14 | 2026-11-15 | 1.85 | ✓ |
+| `bluer` | Bluetooth RFCOMM | 0.17.4 | BSD-2-Clause | 455 | 4.1 M | 2025-06-06 | 1 | 2026-08-17 | 1.75 | ✗ release, releases |
+| `shlex` | Split `lp` options | 2.0.1 | MIT OR Apache-2.0 | 161 | 1.21 bn | 2026-05-17 | 2 | 2026-06-12 | 1.46 | ⚠ commit borderline (exceeds the threshold from 2026-12-12) |
+| `opener` | Open preview | 0.9.0 | MIT OR Apache-2.0 | 75 | 47.7 M | 2026-09-29 | 7 | 2026-11-01 | 1.77 | ✓ |
+| `tempfile` | Temporary files | 3.27.0 | MIT OR Apache-2.0 | 1,479 | 1.08 bn | 2026-03-11 | 15 | 2026-12-04 | 1.63 | ✓ |
+| `image` | Read/write PNG | 0.25.10 | MIT OR Apache-2.0 | 5,929 | 278 M | 2026-03-10 | 4 | 2026-11-11 | 1.88 | ✓ |
+| `fontconfig` | Find fonts (Linux only) | 0.11.0 | MIT | 26 | 0.54 M | 2026-06-17 | 5 | 2026-11-26 | 1.77 | ✓ (adoption via downloads) |
+| `font-kit` | Find fonts | 0.14.3 | MIT OR Apache-2.0 | 847 | 19.1 M | 2025-05-26 | 1 | 2026-11-01 | 1.77 | ✗ release, releases |
+| `fontdb` | Find fonts | 0.24.0 | MIT | 182 | 53.2 M | 2026-07-29 | 1 | 2026-07-29 | 1.71 | ✗ releases; no fontconfig patterns |
+| `ab_glyph` | Render glyphs | 0.2.32 | Apache-2.0 | 455 | 59.3 M | 2025-09-28 | 3 | 2026-11-23 | – | ✗ release; depends on `ttf-parser` |
+| `fontdue` | Render glyphs | 0.9.5 | MIT OR Apache-2.0 OR Zlib | 1,723 | 16.5 M | 2026-10-19 | 3 | 2026-10-19 | – | ✗ depends on `ttf-parser` |
+| `swash` | Render glyphs (alternative) | 0.2.10 | Apache-2.0 OR MIT | 887 | 22.3 M | 2026-07-17 | 10 | 2026-11-13 | – | ✓ (uses `skrifa`, see below) |
+| `cosmic-text` | Text layout and shaping | 0.19.0 | MIT OR Apache-2.0 | 2,200 | 14.3 M | 2026-04-22 | 15 | 2026-10-27 | 1.89 | ⚠ met, but many transitive dependencies |
+| `comrak` | Markdown | 1.3.0 | BSD-2-Clause | 1,761 | 11.4 M | 2026-12-03 | 37 | 2026-12-04 | 1.89 | ✓ criteria met, but not used: own parser (Q-48) |
+| `toml` | Configuration file | 1.2.3 | MIT OR Apache-2.0 | 1,094 | 1.24 bn | 2026-11-25 | 38 | 2026-12-01 | 1.85 | ✓ |
+| `serde` | Deserialization | 1.0.229 | MIT OR Apache-2.0 | 11,107 | 1.84 bn | 2026-07-18 | 14 | 2026-11-24 | 1.56 | ✓ |
+| `etcetera` | Configuration directory | 0.11.0 | MIT OR Apache-2.0 | 155 | 156 M | 2025-10-28 | 3 | 2026-11-14 | 1.87 | ✓ |
+| `directories` | Configuration directory | 6.0.0 | MIT OR Apache-2.0 | 836 | 87.4 M | 2025-01-12 | 1 | 2025-01-12 | – | ✗ repository archived |
+| `thiserror` | Error types | 2.0.21 | MIT OR Apache-2.0 | 5,711 | 2.02 bn | 2026-09-23 | 17 | 2026-11-23 | 1.77 | ✓ |
+| `anyhow` | Errors in the binary | 1.0.105 | MIT OR Apache-2.0 | 6,806 | 1.26 bn | 2026-11-23 | 11 | 2026-11-23 | 1.68 | ✓ (RUSTSEC-2026-0190 fixed from 1.0.103) |
+| `log` | Logging | 0.4.35 | MIT OR Apache-2.0 | 2,567 | 1.66 bn | 2026-10-30 | 11 | 2026-11-30 | 1.71 | ✓ |
+| `env_logger` | Log output | 0.11.12 | MIT OR Apache-2.0 | 1,064 | 655 M | 2026-11-20 | 7 | 2026-12-01 | 1.85 | ✓ |
+| `tracing` | Logging (alternative to `log`) | 0.1.44 | MIT | 7,103 | 1.14 bn | 2025-12-18 | 2 | 2026-11-12 | 1.65 | ⚠ release borderline (exceeds the threshold from 2026-12-18) |
+| `vergen` | Version from Git | 10.1.0 | MIT OR Apache-2.0 | 478 | 61.6 M | 2026-11-25 | 17 | 2026-11-29 | 1.96 | ✓ |
+| `assert_cmd` | CLI tests | 2.2.2 | MIT OR Apache-2.0 | 563 | 104 M | 2026-05-11 | 8 | 2026-12-01 | 1.85 | ✓ |
+| `predicates` | CLI tests | 3.1.4 | MIT OR Apache-2.0 | 213 | 271 M | 2026-02-11 | 2 | 2026-12-01 | 1.74 | ✓ |
+| `insta` | Snapshots | 1.49.0 | Apache-2.0 | 2,997 | 142 M | 2026-10-03 | 21 | 2026-11-28 | 1.66 | ✓ |
+| `proptest` | Property tests | 1.12.0 | MIT OR Apache-2.0 | 2,310 | 272 M | 2026-10-10 | 7 | 2026-10-10 | 1.88 | ✓ |
+| `serialport` | Serial port (chapter 18) | 4.10.1 | MPL-2.0 | 764 | 22.6 M | 2026-09-08 | 5 | 2026-11-23 | 1.59 | ✓ (only from chapter 18) |
 
-Alle Lizenzen sind OSI-anerkannt und mit GPL-3.0 vereinbar. Alle Crates kommen von crates.io.
+All licenses are OSI-approved and compatible with GPL-3.0. All crates come from crates.io.
 
 ### Advisories
 
-| Crate | Advisory | Stand |
+| Crate | Advisory | Status |
 |---|---|---|
-| `ttf-parser` (transitiv über `ab_glyph`/`owned_ttf_parser` und `fontdue`) | RUSTSEC-2026-0192 "unmaintained" | offen, keine gepatchte Version |
-| `anyhow` | RUSTSEC-2026-0190 (unsound) | behoben ab 1.0.103 |
-| `rusb` | RUSTSEC-2020-0098 (unsound) | behoben ab 0.7.0 |
-| `comrak` | RUSTSEC-2021-0026, RUSTSEC-2021-0063 | behoben in alten Versionen |
-| `image` | RUSTSEC-2019-0014, RUSTSEC-2020-0073 | behoben in alten Versionen |
-| `shlex` | RUSTSEC-2024-0006 | behoben ab 1.3.0 |
-| `tracing` | RUSTSEC-2023-0078 | behoben ab 0.1.40 |
-| `directories` | RUSTSEC-2020-0054 | zurückgezogen |
+| `ttf-parser` (transitive via `ab_glyph`/`owned_ttf_parser` and `fontdue`) | RUSTSEC-2026-0192 "unmaintained" | open, no patched version |
+| `anyhow` | RUSTSEC-2026-0190 (unsound) | fixed from 1.0.103 |
+| `rusb` | RUSTSEC-2020-0098 (unsound) | fixed from 0.7.0 |
+| `comrak` | RUSTSEC-2021-0026, RUSTSEC-2021-0063 | fixed in old versions |
+| `image` | RUSTSEC-2019-0014, RUSTSEC-2020-0073 | fixed in old versions |
+| `shlex` | RUSTSEC-2024-0006 | fixed from 1.3.0 |
+| `tracing` | RUSTSEC-2023-0078 | fixed from 0.1.40 |
+| `directories` | RUSTSEC-2020-0054 | withdrawn |
 
-## Durchgefallene Crates und Entscheidungen (Q-46)
+## Failed crates and decisions (Q-46)
 
-Die Entscheidungen werden per ADR festgehalten.
+The decisions are recorded in ADRs.
 
-| Crate | Problem | Entscheidung |
+| Crate | Problem | Decision |
 |---|---|---|
-| `rusb` | Seit 2024-04 kein Release, letzter Commit 2025-12 | **Entschieden**: Ersatz durch **`nusb`** (reines Rust ohne libusb, aktiv gepflegt). Im ADR prüfen: Kernel-Treiber lösen, Bulk-Transfers mit Timeout, Aufzählung nach VID/PID (FA-USB-01). |
-| `bluer` | Letztes Release 2025-06, nur 1 Release in 24 Monaten; Commits und Issues laufen weiter | **Entschieden**: Ausnahme per ADR (offizielles Binding des BlueZ-Projekts, keine gleichwertige Alternative für RFCOMM ohne `unsafe` oder eigenen D-Bus-Code). Bei jedem Meilenstein neu prüfen. |
-| `ab_glyph`, `fontdue` | Hängen vom als unmaintained gemeldeten `ttf-parser` ab | **Entschieden**: Ersatz durch **`swash`** (nutzt `skrifa` aus Google fontations). Rendern ohne Antialiasing über einen Schwellwert auf die Graustufen-Maske; im ADR mit einem Golden-Image prüfen. |
-| `font-kit`, `fontdb` | Zu wenige Releases | **Entschieden**: Ersatz durch **`fontique`**, siehe unten |
-| `directories` | Repository archiviert | **Entschieden**: **`etcetera`** |
+| `rusb` | No release since 2024-04, last commit 2025-12 | **Decided**: replaced by **`nusb`** (pure Rust without libusb, actively maintained). To verify in the ADR: detaching the kernel driver, bulk transfers with timeout, enumeration by VID/PID (FA-USB-01). |
+| `bluer` | Last release 2025-06, only 1 release in 24 months; commits and issues continue | **Decided**: exception via ADR (official binding of the BlueZ project, no equivalent alternative for RFCOMM without `unsafe` or own D-Bus code). Re-check at every milestone. |
+| `ab_glyph`, `fontdue` | Depend on `ttf-parser`, which is reported as unmaintained | **Decided**: replaced by **`swash`** (uses `skrifa` from Google fontations). Rendering without antialiasing by applying a threshold to the grayscale mask; verify in the ADR with a golden image. |
+| `font-kit`, `fontdb` | Too few releases | **Decided**: replaced by **`fontique`**, see below |
+| `directories` | Repository archived | **Decided**: **`etcetera`** |
 
-## Font-Suche plattformunabhängig (Neubewertung 2026-12-04)
+## Platform-independent font lookup (re-evaluation 2026-12-04)
 
-Ziel: dieselbe Syntax für `--font` auf Linux, Windows und macOS (Kapitel 18). Stile wie `:bold` parst das Programm selbst (FA-TXT-03); die Bibliothek muss nur Familien der Systemschriften auflisten und zu Familie, Gewicht und Lage den passenden Schnitt liefern.
+Goal: the same syntax for `--font` on Linux, Windows and macOS (chapter 18). The program parses styles such as `:bold` itself (FA-TXT-03); the library only has to list the families of the system fonts and return the matching face for a family, weight and slant.
 
-| Crate | Plattformen | Version | Lizenz | Stars | Downloads | Letztes Release | Releases 24 Mt. | MSRV | NFA-11 | Bemerkung |
+| Crate | Platforms | Version | License | Stars | Downloads | Last release | Releases 24 mo. | MSRV | NFA-11 | Remark |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **`fontique`** (linebender/parley) | Linux (fontconfig), Windows (DirectWrite), macOS (Core Text), Android | 0.14.0 | Apache-2.0 OR MIT | 854 | 8,5 Mio. | 2026-12-02 | 13 | 1.96 | ✓ | Nutzt die Font-Suche des Systems, also dieselben Fonts wie andere Programme. Abfrage nach Familie und Attributen (Gewicht, Lage, Breite) nach CSS-Regeln. Parser `read-fonts` aus Google fontations. Auf Linux fontconfig wahlweise per `dlopen`. |
-| `fontdb` | Linux (liest fontconfig-Konfigurationsdateien selbst), Windows, macOS: feste Verzeichnisse | 0.24.0 | MIT | 182 | 53,2 Mio. | 2026-07-29 | 1 | 1.71 | ✗ Releases | Reines Rust. Abfrage nach Familie, Gewicht, Lage, Breite. Findet nur Fonts in bekannten Verzeichnissen, ohne Aliase und Regeln aus fontconfig. Nur mit ADR-Ausnahme. |
-| `font-kit` | Linux (fontconfig), Windows, macOS | 0.14.3 | MIT OR Apache-2.0 | 847 | 19,1 Mio. | 2025-05-26 | 1 | 1.77 | ✗ Release, Releases | Viele C-Abhängigkeiten (FreeType, fontconfig). Verworfen. |
-| `fontconfig` (yeslogic) | nur Linux/Unix | 0.11.0 | MIT | 26 | 0,54 Mio. | 2026-06-17 | 5 | 1.77 | ✓ | Nicht plattformunabhängig. Verworfen. |
-| `font-enumeration` | Linux, Windows, macOS | 0.9.0 | MIT OR Apache-2.0 | – | 0,08 Mio. | 2024-07-26 | 0 | – | ✗ | Verworfen. |
+| **`fontique`** (linebender/parley) | Linux (fontconfig), Windows (DirectWrite), macOS (Core Text), Android | 0.14.0 | Apache-2.0 OR MIT | 854 | 8.5 M | 2026-12-02 | 13 | 1.96 | ✓ | Uses the system font lookup, so the same fonts as other programs. Query by family and attributes (weight, slant, width) following CSS rules. Parser `read-fonts` from Google fontations. On Linux fontconfig optionally via `dlopen`. |
+| `fontdb` | Linux (reads fontconfig configuration files itself), Windows, macOS: fixed directories | 0.24.0 | MIT | 182 | 53.2 M | 2026-07-29 | 1 | 1.71 | ✗ releases | Pure Rust. Query by family, weight, slant, width. Finds only fonts in known directories, without fontconfig aliases and rules. Only with an ADR exception. |
+| `font-kit` | Linux (fontconfig), Windows, macOS | 0.14.3 | MIT OR Apache-2.0 | 847 | 19.1 M | 2025-05-26 | 1 | 1.77 | ✗ release, releases | Many C dependencies (FreeType, fontconfig). Rejected. |
+| `fontconfig` (yeslogic) | Linux/Unix only | 0.11.0 | MIT | 26 | 0.54 M | 2026-06-17 | 5 | 1.77 | ✓ | Not platform-independent. Rejected. |
+| `font-enumeration` | Linux, Windows, macOS | 0.9.0 | MIT OR Apache-2.0 | – | 0.08 M | 2024-07-26 | 0 | – | ✗ | Rejected. |
 
-**Entschieden: `fontique`** (Q-46). Es ist das einzige Crate, das die Kriterien erfüllt und auf allen drei Plattformen die Font-Suche des Systems nutzt.
+**Decided: `fontique`** (Q-46). It is the only crate that meets the criteria and uses the system font lookup on all three platforms.
 
-Für das ADR:
-- Familienvergleich ohne Leerzeichen und ohne Gross-/Kleinschreibung (FA-TXT-03) über die Liste der Familiennamen von `fontique` selbst umsetzen.
-- Doppelte Version von `read-fonts`: `swash` 0.2.10 verlangt `skrifa` ≤ 0.44, `fontique` 0.14 verlangt `read-fonts` ^0.47. Damit sind zwei Versionen von `read-fonts` im Build (mehr Bauzeit und Binärgrösse, sonst kein Problem). **Entschieden**: Ausnahme in `deny.toml` (`bans.skip` für die ältere `read-fonts`-Version) mit Begründung, bis `swash` nachzieht. Bei jeder Prüfung nach NFA-11 kontrollieren, ob die Ausnahme noch nötig ist.
-- MSRV 1.96 liegt unter der Rust-Version von Fedora 45 (1.100).
+For the ADR:
+- Implement family matching ignoring spaces and case (FA-TXT-03) on top of `fontique`'s own list of family names.
+- Duplicate version of `read-fonts`: `swash` 0.2.10 requires `skrifa` ≤ 0.44, `fontique` 0.14 requires `read-fonts` ^0.47. This puts two versions of `read-fonts` into the build (more build time and binary size, otherwise no problem). **Decided**: exception in `deny.toml` (`bans.skip` for the older `read-fonts` version) with justification until `swash` catches up. At every review according to NFA-11, check whether the exception is still needed.
+- MSRV 1.96 is below the Rust version of Fedora 45 (1.100).
 
-## Weitere Beobachtungen
+## Runtime dependencies (NFA-15)
 
-Knapp erfüllt, bei der nächsten Prüfung beobachten:
-- `shlex`: letzter Commit 2026-06-12; ohne neuen Commit ist die Grenze ab 2026-12-12 überschritten. Ersatz kaum nötig: die Funktion ist klein und stabil; sonst Ausnahme per ADR.
-- `tracing`: letztes Release 2025-12-18; ohne neues Release ist die Grenze ab 2026-12-18 überschritten. Da NFA-03 `log` + `env_logger` vorsieht, wird `tracing` nicht gebraucht (keine zwei Crates für denselben Zweck, NFA-11).
-- `cosmic-text`: erfüllt die Kriterien, bringt aber viele transitive Abhängigkeiten mit. Nur nötig, wenn Shaping (Ligaturen, Kerning über HarfBuzz-Regeln) gefordert wird; für Version 1 nicht vorgesehen.
+Native libraries and programs the chosen crates bring in on Linux. Based on the crates' documentation and feature sets; to be verified with `cargo tree` and `readelf -d` once the workspace exists (M1).
 
-## Erkennung in CI (`cargo deny`)
-
-Getestet am 2026-12-04 mit `cargo-deny` 0.22.3 an einem Test-Projekt mit `ab_glyph` und `rusb`:
-
-| Prüfung | `ttf-parser` (transitiv, unmaintained) | `rusb` (veraltet, ohne Advisory) |
+| Crate | Native dependency | Handling |
 |---|---|---|
-| `cargo build` | keine Meldung | keine Meldung |
-| `cargo deny check advisories` ohne `deny.toml` | nicht gemeldet ("advisories ok") | nicht gemeldet |
-| mit `unmaintained = "all"` in `deny.toml` | **Fehler** RUSTSEC-2026-0192, Exit 1 | nicht gemeldet |
+| `bluer` | `libdbus-1` (via `dbus`/`libdbus-sys`); at runtime the BlueZ daemon | Allowed (NFA-15 allowlist), only with feature `bluetooth`. Build needs `dbus-devel` and `pkg-config`. |
+| `fontique` | `libfontconfig` | Load via `dlopen`, do not link. Missing library: warning according to FA-TXT-03. |
+| `serialport` (chapter 18) | `libudev` via the default feature `libudev` | `default-features = false`. |
+| `vergen` | Depends on the backend: `vergen-git2` links libgit2, `vergen-gitcl` calls `git`, `vergen-gix` is pure Rust | Build time only; do not use `vergen-git2`. |
+| `opener` | Calls `xdg-open` at runtime; optional feature `reveal` pulls in D-Bus | Do not enable `reveal`. |
+| `lp` output (FA-LP) | Program `lp` from CUPS | Only needed for `-L`. |
 
-Folgerungen (in NFA-11 übernommen):
-- `deny.toml` setzt `unmaintained = "all"`, `unsound = "all"` und `yanked = "deny"`.
-- CI prüft bei jedem Push und täglich zeitgesteuert, weil neue Advisories ohne Codeänderung erscheinen.
-- Crates ohne Advisory findet nur die regelmässige Prüfung nach NFA-11 (dieses Dokument).
+Pure Rust, no native libraries: `nusb` (talks to usbfs directly, no libusb), `swash`, `image` (PNG feature only), `clap`, `toml`, `serde`, `etcetera`, `tempfile`, `thiserror`, `anyhow`, `log`, `env_logger`, `shlex` and the test crates.
 
-## Verworfene Kandidaten
+## Further observations
 
-| Crate | Grund |
+Borderline, watch at the next review:
+- `shlex`: last commit 2026-06-12; without a new commit the threshold is exceeded from 2026-12-12. Replacement hardly necessary: the functionality is small and stable; otherwise an exception via ADR.
+- `tracing`: last release 2025-12-18; without a new release the threshold is exceeded from 2026-12-18. Since NFA-03 specifies `log` + `env_logger`, `tracing` is not needed (no two crates for the same purpose, NFA-11).
+- `cosmic-text`: meets the criteria, but brings many transitive dependencies. Only needed if shaping (ligatures, kerning via HarfBuzz rules) is required; not planned for version 1.
+
+## Detection in CI (`cargo deny`)
+
+Tested on 2026-12-04 with `cargo-deny` 0.22.3 on a test project with `ab_glyph` and `rusb`:
+
+| Check | `ttf-parser` (transitive, unmaintained) | `rusb` (outdated, no advisory) |
+|---|---|---|
+| `cargo build` | no report | no report |
+| `cargo deny check advisories` without `deny.toml` | not reported ("advisories ok") | not reported |
+| with `unmaintained = "all"` in `deny.toml` | **error** RUSTSEC-2026-0192, exit 1 | not reported |
+
+Conclusions (adopted in NFA-11):
+- `deny.toml` sets `unmaintained = "all"`, `unsound = "all"` and `yanked = "deny"`.
+- CI checks on every push and daily on a schedule, because new advisories appear without code changes.
+- Crates without an advisory are only found by the regular review according to NFA-11 (this document).
+
+## Rejected candidates
+
+| Crate | Reason |
 |---|---|
-| `pulldown-cmark` | Kein `++` (Einfügung), siehe NFA-04 |
-| `directories` | Archiviert |
-| `font-kit` | Releases; C-Abhängigkeiten |
-| `fontdb` | Releases; nur mit ADR-Ausnahme, `fontique` bevorzugt |
-| `fontconfig` | Nicht plattformunabhängig |
-| `font-enumeration` | Nicht gepflegt |
-| `ab_glyph`, `fontdue` | Abhängigkeit `ttf-parser` unmaintained |
-| `rusb` | Nicht mehr gepflegt |
+| `comrak` | Markdown is parsed by own code without a dependency (FA-MD-01, Q-48) |
+| `pulldown-cmark` | No `++` (insert); Markdown is own code anyway (Q-48) |
+| `directories` | Archived |
+| `font-kit` | Releases; C dependencies |
+| `fontdb` | Releases; only with an ADR exception, `fontique` preferred |
+| `fontconfig` | Not platform-independent |
+| `font-enumeration` | Not maintained |
+| `ab_glyph`, `fontdue` | Dependency `ttf-parser` unmaintained |
+| `rusb` | No longer maintained |

@@ -15,18 +15,20 @@ Priority: the **PT-P710BT** is the only test device. Features are implemented fo
 | Document | Content |
 |---|---|
 | `docs/spezifikation.md` | Single source of truth: requirements (`FA-…`, `NFA-…`), open questions (chapter 16) |
-| `docs/architektur.md` | Architecture following arc42 (planned, NFA-06) |
+| `docs/architecture.md` | Architecture following arc42 (planned, NFA-06) |
 | `docs/adr/` | Architecture decision records in MADR format (planned) |
 | `docs/code-style.md` | Rules for code, tests, Git (planned, NFA-10) |
 | `docs/dependencies.md` | Review of all dependencies (NFA-11) |
-| `docs/geraetetests.md` | Manual device tests on the PT-P710BT for open protocol questions; tool: `tools/device-test/pt_devtest.py` (throwaway Python helper, not part of `pt-print`) |
+| `docs/device-tests.md` | Manual device tests on the PT-P710BT for open protocol questions; tool: `tools/device-test/pt_devtest.py` (throwaway Python helper, not part of `pt-print`) |
+
+`docs/erweiterungen.md` holds personal notes of the project owner: it is not tracked in Git (`.gitignore`), not part of the project, and agents ignore it (do not read, translate, edit or reference it).
 
 Rules live in these documents and are not duplicated here. If anything conflicts, the specification wins.
 
 ## Language
 
-- Project documents under `docs/`: German (Switzerland, de-CH): "ss" instead of Eszett, quotation marks "…".
-- `README.md`, `AGENTS.md`, `CLAUDE.md`, code, code comments, commit messages, help texts and program messages: English. There are no translations.
+- Only `docs/spezifikation.md` is German (Switzerland, de-CH): "ss" instead of Eszett, quotation marks "…".
+- Everything else is English, both content and file/directory names: all other documents under `docs/` (including ADRs), `README.md`, `AGENTS.md`, `CLAUDE.md`, code, code comments, commit messages, help texts and program messages. There are no translations.
 
 ## Workspace layout (planned, NFA-12)
 
