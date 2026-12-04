@@ -1,11 +1,195 @@
-//! Values from the configuration file (FA-CFG). Parsing and checking the file follow in M6; in M1
-//! the CLI passes empty values.
+//! Values from the configuration file (FA-CFG-02, FA-CFG-04): parsing and checking (ADR 0009).
+//!
+//! The CLI finds and reads the file; [`parse_config`] turns its text into [`ConfigValues`]. The
+//! keys are checked one by one (not with serde), so that each error names its key exactly as
+//! FA-CFG-04 requires.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use pt_print_protocol::device;
 use pt_print_render::Align;
+use toml::{Table, Value};
 
 use crate::arguments::TransportKind;
+use crate::validate::is_valid_bluetooth_address;
+
+/// Errors of a configuration file (FA-CFG-01, FA-CFG-04); the `Display` text is the message.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ConfigError {
+    /// `--config <file>` missing or unreadable (or an unreadable default file).
+    #[error("could not read config file '{}': {reason}", .file.display())]
+    Read {
+        /// The file.
+        file: PathBuf,
+        /// The I/O error.
+        reason: String,
+    },
+    /// Not valid TOML.
+    #[error("config file '{}': {message}", .file.display())]
+    Syntax {
+        /// The file.
+        file: PathBuf,
+        /// Parser message with line and column.
+        message: String,
+    },
+    /// A key that is not in the table of FA-CFG-02.
+    #[error("config file '{}': unknown key '{key}'", .file.display())]
+    UnknownKey {
+        /// The file.
+        file: PathBuf,
+        /// The key.
+        key: String,
+    },
+    /// Wrong type or invalid value.
+    #[error("config file '{}': invalid value for '{key}'", .file.display())]
+    InvalidValue {
+        /// The file.
+        file: PathBuf,
+        /// The key.
+        key: String,
+    },
+    /// `transport = "bluetooth"` without `bluetooth-address`.
+    #[error("config file '{}': transport 'bluetooth' requires 'bluetooth-address'", .file.display())]
+    BluetoothWithoutAddress {
+        /// The file.
+        file: PathBuf,
+    },
+}
+
+/// Parses and checks the text of a configuration file (FA-CFG-02, FA-CFG-04).
+///
+/// ```
+/// use pt_print_core::parse_config;
+/// use std::path::Path;
+///
+/// let values = parse_config(Path::new("c.toml"), "font = \"Roboto:bold\"\ncopies = 2\n").unwrap();
+/// assert_eq!(values.font.as_deref(), Some("Roboto:bold"));
+/// assert_eq!(values.copies, Some(2));
+/// assert_eq!(
+///     parse_config(Path::new("c.toml"), "colour = 1").unwrap_err().to_string(),
+///     "config file 'c.toml': unknown key 'colour'"
+/// );
+/// ```
+///
+/// # Errors
+/// [`ConfigError`] for syntax errors, unknown keys and invalid values.
+pub fn parse_config(file: &Path, text: &str) -> Result<ConfigValues, ConfigError> {
+    let table: Table = text
+        .parse()
+        .map_err(|error: toml::de::Error| ConfigError::Syntax {
+            file: file.to_owned(),
+            message: syntax_message(text, &error),
+        })?;
+    let mut values = ConfigValues {
+        file: Some(file.to_owned()),
+        ..ConfigValues::default()
+    };
+    for (key, value) in &table {
+        let invalid = || ConfigError::InvalidValue {
+            file: file.to_owned(),
+            key: key.clone(),
+        };
+        let ok = set(&mut values, key, value).ok_or_else(|| ConfigError::UnknownKey {
+            file: file.to_owned(),
+            key: key.clone(),
+        })?;
+        if !ok {
+            return Err(invalid());
+        }
+    }
+    if values.transport == Some(TransportKind::Bluetooth) && values.bluetooth_address.is_none() {
+        return Err(ConfigError::BluetoothWithoutAddress {
+            file: file.to_owned(),
+        });
+    }
+    Ok(values)
+}
+
+/// Sets one key; `None` for an unknown key, `Some(false)` for a wrong type or value.
+fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
+    let ok = match key {
+        "font" => assign(&mut values.font, string(value)),
+        "code-font" => assign(&mut values.code_font, string(value)),
+        "font-size" => assign(&mut values.font_size, int(value, 0, i64::MAX)),
+        "font-margin" => assign(&mut values.font_margin, int(value, 0, i64::MAX)),
+        "align" => assign(
+            &mut values.align,
+            value.as_str().and_then(|align| match align {
+                "left" => Some(Align::Left),
+                "center" => Some(Align::Center),
+                "right" => Some(Align::Right),
+                _ => None,
+            }),
+        ),
+        "copies" => assign(&mut values.copies, int(value, 1, i64::MAX)),
+        "timeout" => assign(&mut values.timeout, int(value, 0, i64::MAX)),
+        "markdown" => assign(&mut values.markdown, value.as_bool()),
+        "middlemark" => assign(&mut values.middlemark, value.as_bool()),
+        "chain" => assign(&mut values.chain, value.as_bool()),
+        "precut" => assign(&mut values.precut, value.as_bool()),
+        "preview" => assign(&mut values.preview, value.as_bool()),
+        "debug" => assign(&mut values.debug, value.as_bool()),
+        "transport" => assign(
+            &mut values.transport,
+            value.as_str().and_then(|transport| match transport {
+                "usb" => Some(TransportKind::Usb),
+                "bluetooth" => Some(TransportKind::Bluetooth),
+                "lp" => Some(TransportKind::Lp),
+                _ => None,
+            }),
+        ),
+        "bluetooth-address" => assign(
+            &mut values.bluetooth_address,
+            string(value).filter(|address| is_valid_bluetooth_address(address)),
+        ),
+        "bt-channel" => assign(&mut values.bt_channel, int(value, 1, i64::MAX)),
+        "margin" => assign(&mut values.margin, int(value, 2, 127)),
+        "model" => assign(
+            &mut values.model,
+            string(value).filter(|model| device::find_by_name(model).is_some()),
+        ),
+        "lp-dpi" => assign(&mut values.lp_dpi, int(value, 1, i64::MAX)),
+        "lp-width-px" => assign(&mut values.lp_width_px, int(value, 1, i64::MAX)),
+        "lp-options" => assign(
+            &mut values.lp_options,
+            string(value).filter(|options| shlex::split(options).is_some()),
+        ),
+        _ => return None,
+    };
+    Some(ok)
+}
+
+fn assign<T>(target: &mut Option<T>, value: Option<T>) -> bool {
+    let ok = value.is_some();
+    *target = value;
+    ok
+}
+
+fn string(value: &Value) -> Option<String> {
+    value.as_str().map(str::to_owned)
+}
+
+/// An integer in `min..=max`, converted to the field type.
+fn int<T: TryFrom<i64>>(value: &Value, min: i64, max: i64) -> Option<T> {
+    value
+        .as_integer()
+        .filter(|number| (min..=max).contains(number))
+        .and_then(|number| T::try_from(number).ok())
+}
+
+/// The parser's message with line and column of the error (1-based).
+fn syntax_message(text: &str, error: &toml::de::Error) -> String {
+    let message = error.message().trim_end();
+    match error.span() {
+        Some(span) => {
+            let before = &text[..span.start.min(text.len())];
+            let line = before.matches('\n').count() + 1;
+            let column = before.chars().rev().take_while(|&c| c != '\n').count() + 1;
+            format!("{message} at line {line}, column {column}")
+        }
+        None => message.to_owned(),
+    }
+}
 
 /// Defaults for global options from the configuration file (FA-CFG-02). `None` = not set.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -34,4 +218,142 @@ pub struct ConfigValues {
     pub lp_dpi: Option<u32>,
     pub lp_width_px: Option<u32>,
     pub lp_options: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(text: &str) -> Result<ConfigValues, ConfigError> {
+        parse_config(Path::new("c.toml"), text)
+    }
+
+    fn error(text: &str) -> String {
+        parse(text).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn fa_cfg_02_all_keys() {
+        let values = parse(
+            r#"
+            font = "Roboto:bold"
+            code-font = "Noto Sans Mono"
+            font-size = 0
+            font-margin = 3
+            align = "center"
+            copies = 2
+            timeout = 0
+            markdown = true
+            middlemark = false
+            chain = true
+            precut = true
+            preview = true
+            debug = false
+            transport = "bluetooth"
+            bluetooth-address = "EC:79:49:12:34:56"
+            bt-channel = 2
+            margin = 5
+            model = "pt-p710bt"
+            lp-dpi = 300
+            lp-width-px = 100
+            lp-options = "-d Label"
+            "#,
+        )
+        .unwrap();
+        assert_eq!(
+            values,
+            ConfigValues {
+                file: Some("c.toml".into()),
+                font: Some("Roboto:bold".into()),
+                code_font: Some("Noto Sans Mono".into()),
+                font_size: Some(0),
+                font_margin: Some(3),
+                align: Some(Align::Center),
+                copies: Some(2),
+                timeout: Some(0),
+                markdown: Some(true),
+                middlemark: Some(false),
+                chain: Some(true),
+                precut: Some(true),
+                preview: Some(true),
+                debug: Some(false),
+                transport: Some(TransportKind::Bluetooth),
+                bluetooth_address: Some("EC:79:49:12:34:56".into()),
+                bt_channel: Some(2),
+                margin: Some(5),
+                model: Some("pt-p710bt".into()),
+                lp_dpi: Some(300),
+                lp_width_px: Some(100),
+                lp_options: Some("-d Label".into()),
+            }
+        );
+        assert_eq!(
+            parse("").unwrap(),
+            ConfigValues {
+                file: Some("c.toml".into()),
+                ..ConfigValues::default()
+            }
+        );
+    }
+
+    #[test]
+    fn fa_cfg_04_invalid_values() {
+        for (text, key) in [
+            ("font = 1", "font"),
+            ("font-size = -1", "font-size"),
+            ("font-size = \"5\"", "font-size"),
+            ("align = \"c\"", "align"),
+            ("copies = 0", "copies"),
+            ("timeout = -1", "timeout"),
+            ("markdown = \"yes\"", "markdown"),
+            ("transport = \"serial\"", "transport"),
+            ("bluetooth-address = \"EC:79:49\"", "bluetooth-address"),
+            ("bt-channel = 0", "bt-channel"),
+            ("bt-channel = 5000000000", "bt-channel"),
+            ("margin = 1", "margin"),
+            ("margin = 128", "margin"),
+            ("model = \"PT-0000\"", "model"),
+            ("model = \"PT-P700 (PLite Mode)\"", "model"),
+            ("lp-dpi = 0", "lp-dpi"),
+            ("lp-width-px = 1.5", "lp-width-px"),
+            ("lp-options = []", "lp-options"),
+            ("lp-options = \"-d 'Label\"", "lp-options"),
+        ] {
+            assert_eq!(
+                error(text),
+                format!("config file 'c.toml': invalid value for '{key}'"),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn fa_cfg_04_unknown_key_and_print_commands() {
+        for key in ["text", "writepng", "force-tape-width", "info", "colour"] {
+            assert_eq!(
+                error(&format!("{key} = 1")),
+                format!("config file 'c.toml': unknown key '{key}'")
+            );
+        }
+        // tables are unknown keys too
+        assert_eq!(
+            error("[printer]\nmodel = \"PT-P710BT\""),
+            "config file 'c.toml': unknown key 'printer'"
+        );
+    }
+
+    #[test]
+    fn fa_cfg_04_syntax_error_with_position() {
+        assert!(error("font = \"Roboto\"\ncopies 2\n").starts_with("config file 'c.toml': "),);
+        assert!(error("font = \"Roboto\"\ncopies 2\n").ends_with("at line 2, column 8"));
+    }
+
+    #[test]
+    fn fa_cfg_04_bluetooth_without_address() {
+        assert_eq!(
+            error("transport = \"bluetooth\""),
+            "config file 'c.toml': transport 'bluetooth' requires 'bluetooth-address'"
+        );
+        assert!(parse("bluetooth-address = \"EC:79:49:12:34:56\"").is_ok());
+    }
 }

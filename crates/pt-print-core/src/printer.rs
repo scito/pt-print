@@ -15,7 +15,9 @@ use pt_print_protocol::{
 };
 use pt_print_render::{Bitmap, RenderEvent};
 
+use crate::lp::{self, Spooled};
 use crate::output::{PngWritten, Ports, UseCaseError, render, save_png, write_png};
+use crate::preview;
 use crate::request::{Action, LabelRequest, OutputTarget, PrinterTarget, WidthSource};
 
 /// Millimetres per inch.
@@ -125,6 +127,8 @@ pub enum Outcome {
         /// Pages sent (0 = nothing to render).
         pages: u32,
     },
+    /// Handed to `lp` (FA-LP-01); `None` if there was nothing to render.
+    Spooled(Option<Spooled>),
 }
 
 /// Errors with a printer.
@@ -215,13 +219,21 @@ pub fn execute(
         | Action::Info(target)
         | Action::Print(OutputTarget::Printer(target)) => target,
         Action::WritePng { .. } => {
-            let mut events = Vec::new();
-            let result = write_png(request, ports, &mut events);
-            forward(reporter, events);
-            return result.map(Outcome::Png);
+            preview::check(&request.settings, ports)?;
+            return write_png(request, ports, reporter).map(Outcome::Png);
         }
-        Action::Print(OutputTarget::Lp(_)) => return Err(UseCaseError::NotImplemented("--lp")),
+        Action::Print(OutputTarget::Lp(lp)) => {
+            preview::check(&request.settings, ports)?;
+            let mut events = Vec::new();
+            let result = lp::print(request, lp, ports, &mut events);
+            forward(reporter, events);
+            return result.map(Outcome::Spooled);
+        }
     };
+    // FA-PRV-01: before any output, so before the printer is opened.
+    if matches!(request.action, Action::WritePng { .. } | Action::Print(_)) {
+        preview::check(&request.settings, ports)?;
+    }
     let (device, mut transport) = match target {
         PrinterTarget::Usb => open_usb(devices.discovery, reporter)?,
         PrinterTarget::Bluetooth {
@@ -299,6 +311,7 @@ fn run_session(
             let Some(label) = label? else {
                 return Ok(Outcome::Png(None));
             };
+            preview::confirm(settings, &label, dpi, ports)?;
             save_png(&label, path, dpi)?;
             let length_mm = f64::from(label.width()) / f64::from(dpi) * MM_PER_INCH;
             return Ok(Outcome::Png(Some(PngWritten {
@@ -340,6 +353,7 @@ fn run_session(
     let Some(label) = label? else {
         return Ok(Outcome::Printed { pages: 0 });
     };
+    preview::confirm(settings, &label, dpi, ports)?;
     let image = raster_image(&label);
     let margin = margin_dots(settings.margin_mm, &device, session.profile(), reporter);
     let copies = u32::try_from(settings.copies).unwrap_or(1).max(1);
@@ -539,7 +553,7 @@ pub fn raster_image(label: &Bitmap) -> RasterImage {
     RasterImage::from_fn(label.width(), label.height(), |x, y| label.get(x, y))
 }
 
-fn forward(reporter: &mut dyn Reporter, events: Vec<RenderEvent>) {
+pub(crate) fn forward(reporter: &mut dyn Reporter, events: Vec<RenderEvent>) {
     for event in events {
         reporter.report(Event::Render(event));
     }

@@ -79,8 +79,8 @@ pub struct LpTarget {
     pub dpi: u32,
     /// Tape width in pixels.
     pub width_px: u32,
-    /// Additional `lp` arguments, unsplit (FA-LP-02).
-    pub options: String,
+    /// Additional `lp` arguments, split like a shell argument list (FA-LP-02).
+    pub options: Vec<String>,
 }
 
 /// Where a print goes.

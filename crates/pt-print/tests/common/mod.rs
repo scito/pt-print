@@ -8,10 +8,13 @@
 // Shared by several test binaries; each uses a part of it.
 #![allow(dead_code)]
 
+use std::cell::RefCell;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
-use pt_print_core::SystemFonts;
+use pt_print::preview::ImageViewer;
+use pt_print_core::{SpoolError, Spooler, SystemFonts};
 use pt_print_protocol::DeviceInfo;
 use pt_print_protocol::device::find_by_name;
 use pt_print_transport::MockClock;
@@ -38,6 +41,77 @@ pub struct CliRunner {
     discovery: MockDiscovery,
     bluetooth: Option<MockConnector>,
     clock: MockClock,
+    config_path: Option<PathBuf>,
+    terminal: bool,
+    vars: Vec<(String, OsString)>,
+    viewer: MockViewer,
+    spooler: MockSpooler,
+}
+
+/// Records the PNG files opened by `--preview`; can fail.
+#[derive(Debug, Clone, Default)]
+pub struct MockViewer {
+    opened: Rc<RefCell<Vec<Vec<u8>>>>,
+    error: Option<String>,
+}
+
+impl MockViewer {
+    /// The PNGs shown, in order.
+    pub fn opened(&self) -> Vec<Vec<u8>> {
+        self.opened.borrow().clone()
+    }
+}
+
+impl ImageViewer for MockViewer {
+    fn open(&mut self, path: &Path) -> Result<(), String> {
+        if let Some(error) = &self.error {
+            return Err(error.clone());
+        }
+        self.opened
+            .borrow_mut()
+            .push(std::fs::read(path).expect("preview file exists while the viewer opens it"));
+        Ok(())
+    }
+}
+
+/// One call of `lp`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpoolJob {
+    pub png: Vec<u8>,
+    pub args: Vec<String>,
+}
+
+/// Records `lp` calls and answers with a fixed result.
+#[derive(Debug, Clone)]
+pub struct MockSpooler {
+    jobs: Rc<RefCell<Vec<SpoolJob>>>,
+    result: Result<Vec<u8>, SpoolError>,
+}
+
+impl Default for MockSpooler {
+    fn default() -> Self {
+        Self {
+            jobs: Rc::default(),
+            result: Ok(b"request id is PT-12 (1 file(s))\n".to_vec()),
+        }
+    }
+}
+
+impl MockSpooler {
+    /// The calls, in order.
+    pub fn jobs(&self) -> Vec<SpoolJob> {
+        self.jobs.borrow().clone()
+    }
+}
+
+impl Spooler for MockSpooler {
+    fn print(&mut self, png: &[u8], args: &[String]) -> Result<Vec<u8>, SpoolError> {
+        self.jobs.borrow_mut().push(SpoolJob {
+            png: png.to_vec(),
+            args: args.to_vec(),
+        });
+        self.result.clone()
+    }
 }
 
 impl CliRunner {
@@ -89,6 +163,58 @@ impl CliRunner {
             .map_or_else(Vec::new, MockConnector::attempts)
     }
 
+    /// The default configuration file (FA-CFG-01); none by default.
+    #[must_use]
+    pub fn config_path(mut self, path: impl Into<PathBuf>) -> Self {
+        self.config_path = Some(path.into());
+        self
+    }
+
+    /// stdin is an interactive terminal with a graphical environment (`DISPLAY=:0`), as
+    /// `--preview` requires (FA-PRV-01).
+    #[must_use]
+    pub fn interactive(self) -> Self {
+        self.terminal(true).var("DISPLAY", ":0")
+    }
+
+    /// Whether stdin is a terminal.
+    #[must_use]
+    pub fn terminal(mut self, terminal: bool) -> Self {
+        self.terminal = terminal;
+        self
+    }
+
+    /// An environment variable.
+    #[must_use]
+    pub fn var(mut self, name: &str, value: &str) -> Self {
+        self.vars.push((name.into(), value.into()));
+        self
+    }
+
+    /// The image viewer fails with `reason`.
+    #[must_use]
+    pub fn viewer_failing(mut self, reason: &str) -> Self {
+        self.viewer.error = Some(reason.into());
+        self
+    }
+
+    /// The viewer, to inspect the images shown.
+    pub fn viewer(&self) -> MockViewer {
+        self.viewer.clone()
+    }
+
+    /// `lp` answers with `result` (stdout or error).
+    #[must_use]
+    pub fn lp_result(mut self, result: Result<&[u8], SpoolError>) -> Self {
+        self.spooler.result = result.map(<[u8]>::to_vec);
+        self
+    }
+
+    /// The `lp` mock, to inspect the calls.
+    pub fn spooler(&self) -> MockSpooler {
+        self.spooler.clone()
+    }
+
     /// The device list of the discovery (e.g. empty, failing).
     #[must_use]
     pub fn discovery(mut self, discovery: MockDiscovery) -> Self {
@@ -119,6 +245,15 @@ impl CliRunner {
             Some(connector) => Box::new(connector.clone()),
             None => Box::new(NoBluetooth),
         };
+        let mut viewer = self.viewer.clone();
+        let mut spooler = self.spooler.clone();
+        let vars = |name: &str| {
+            self.vars
+                .iter()
+                .rev()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.clone())
+        };
         let code = {
             let mut env = pt_print::Env {
                 stdout: &mut stdout,
@@ -128,6 +263,11 @@ impl CliRunner {
                 discovery: &mut discovery,
                 bluetooth: bluetooth.as_mut(),
                 clock: &self.clock,
+                config_path: self.config_path.clone(),
+                stdin_is_terminal: self.terminal,
+                vars: &vars,
+                viewer: &mut viewer,
+                spooler: &mut spooler,
             };
             pt_print::run(command_line, &mut env)
         };

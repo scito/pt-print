@@ -35,9 +35,12 @@ fn strerror(error: &ValidationError) -> &'static str {
     }
 }
 
-/// `pt-print: <text>: <strerror>` (FA-CLI-06).
+/// `pt-print: <text>: <strerror>` (FA-CLI-06); invalid values as in FA-CLI-10 (Q-66).
 pub fn validation_error(error: &ValidationError) -> String {
-    format!("{PROGRAM}: {error}: {}", strerror(error))
+    match error {
+        ValidationError::InvalidLpOptions(_) => format!("{PROGRAM}: {error}"),
+        _ => format!("{PROGRAM}: {error}: {}", strerror(error)),
+    }
 }
 
 /// Syntax error with the hint to `--help`/`--usage` (FA-CLI-01).

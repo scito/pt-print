@@ -24,4 +24,5 @@ Option 1: `bluer` with feature `rfcomm`, as Linux-only dependency of `pt-print-t
 - `bluer` is asynchronous: each connection runs a single-threaded `tokio` runtime (`rt`, `time`, `io-util`) and blocks on it, so the other layers stay synchronous. `tokio` is allowed only in `pt-print-transport` (architecture test).
 - The byte stream has no packet boundaries; `transport::stream::StreamTransport` collects 32-byte status replies (FA-BT-01) and is tested without hardware.
 - Review at M5 (2026-12-04): no new release, last push 2026-08-17, no advisory; the exception stays.
+- Review at M6 (2026-12-04): unchanged (0.17.4, last push 2026-08-17, no advisory); the exception stays.
 - If `bluer` gets an advisory or stays without release, option 3 or a successor crate is evaluated.

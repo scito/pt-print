@@ -86,6 +86,9 @@ pub enum ValidationError {
     /// FA-CFG-04: Bluetooth transport from the configuration file without an address.
     #[error("transport 'bluetooth' requires 'bluetooth-address'")]
     BluetoothWithoutAddress,
+    /// FA-LP-02: unclosed quote or backslash at the end (Q-66).
+    #[error("invalid value for --lp-options: '{0}'")]
+    InvalidLpOptions(String),
 }
 
 impl ValidationError {
@@ -109,6 +112,7 @@ impl ValidationError {
             Self::MarginOutOfRange => "V21",
             Self::MarginNotPrinting => "V22",
             Self::BluetoothWithoutAddress => "FA-CFG-04",
+            Self::InvalidLpOptions(_) => "FA-LP-02",
         }
     }
 }
@@ -319,19 +323,22 @@ fn printer_target(
     })
 }
 
-fn lp_target(args: &Arguments, config: &ConfigValues) -> LpTarget {
-    LpTarget {
+fn lp_target(args: &Arguments, config: &ConfigValues) -> Result<LpTarget, ValidationError> {
+    let options = args
+        .lp_options
+        .as_deref()
+        .or(config.lp_options.as_deref())
+        .unwrap_or_default();
+    Ok(LpTarget {
         dpi: args.lp_dpi.or(config.lp_dpi).unwrap_or(DEFAULT_LP_DPI),
         width_px: args
             .lp_width_px
             .or(config.lp_width_px)
             .unwrap_or(DEFAULT_LP_WIDTH_PX),
-        options: args
-            .lp_options
-            .clone()
-            .or_else(|| config.lp_options.clone())
-            .unwrap_or_default(),
-    }
+        // FA-LP-02: split like a shell would, without calling one.
+        options: shlex::split(options)
+            .ok_or_else(|| ValidationError::InvalidLpOptions(options.to_owned()))?,
+    })
 }
 
 fn action(
@@ -350,7 +357,7 @@ fn action(
         let width = if args.force_tape_width != 0 {
             WidthSource::Forced(args.force_tape_width)
         } else if lp {
-            WidthSource::Lp(lp_target(args, config))
+            WidthSource::Lp(lp_target(args, config)?)
         } else {
             WidthSource::Printer(printer_target(args, config, transport)?)
         };
@@ -360,7 +367,7 @@ fn action(
         });
     }
     Ok(Action::Print(if lp {
-        OutputTarget::Lp(lp_target(args, config))
+        OutputTarget::Lp(lp_target(args, config)?)
     } else {
         OutputTarget::Printer(printer_target(args, config, transport)?)
     }))
@@ -522,6 +529,30 @@ mod tests {
     fn v9_lp_options() {
         let args = given(&[OptionId::LpOptions]);
         assert_eq!(err(&args).to_string(), "Option --lp-options requires --lp");
+    }
+
+    #[test]
+    fn fa_lp_02_options_are_split_like_a_shell() {
+        let mut args = given(&[OptionId::Lp, OptionId::LpOptions]);
+        args.transports = vec![TransportKind::Lp];
+        let target =
+            |args: &Arguments| match resolve(args, &ConfigValues::default()).unwrap().action {
+                Action::Print(OutputTarget::Lp(lp)) => lp.options,
+                other => panic!("expected lp: {other:?}"),
+            };
+        args.lp_options = Some(r#"-d "Label Printer" -o media=Custom.24x100mm a\ b"#.into());
+        assert_eq!(
+            target(&args),
+            ["-d", "Label Printer", "-o", "media=Custom.24x100mm", "a b"]
+        );
+        args.lp_options = Some(String::new());
+        assert_eq!(target(&args), Vec::<String>::new());
+        // Q-66: an unclosed quote is an error.
+        args.lp_options = Some("-d 'Label".into());
+        assert_eq!(
+            err(&args).to_string(),
+            "invalid value for --lp-options: '-d 'Label'"
+        );
     }
 
     #[test]

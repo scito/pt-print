@@ -1,0 +1,296 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH pt-print 1  "pt-print 0.1.0" "User Commands"
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NAME
+pt\-print \- pt\-print is a command line tool to print labels on Brother P\-Touch printers on Linux.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SYNOPSIS
+\fBpt\-print\fR [OPTION...] [TEXT...]
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH DESCRIPTION
+pt\-print is a command line tool to print labels on Brother P\-Touch printers on Linux.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH OPTIONS
+.TP
+\fB\-\-debug\fR
+Enable debug output
+.TP
+\fB\-\-font\fR \fI<file>|<name>\fR
+Use font <file> or <name>[:<style>...] (default Roboto)
+.TP
+\fB\-\-code\-font\fR \fI<name>\fR
+Font for inline code with \-\-markdown (default Roboto Mono)
+.TP
+\fB\-\-font\-size\fR \fI<size>\fR
+Manually set font size, 0 = automatic
+.TP
+\fB\-\-font\-margin\fR \fI<size>\fR
+Manually set font top/bottom margin (in px)
+.TP
+\fB\-w\fR, \fB\-\-write\-png\fR \fI<file>\fR
+Instead of printing, write output to png <file>
+.TP
+\fB\-\-force\-tape\-width\fR \fI<px>\fR
+Set tape width in pixels, use together with \-\-writepng without a printer connected
+.TP
+\fB\-\-copies\fR \fI<number>\fR
+Sets the number of identical prints
+.TP
+\fB\-\-timeout\fR \fI<seconds>\fR
+Timeout waiting for the printer status. Default: 1, 0 means infinity
+.SH "PRINT COMMANDS"
+.TP
+\fB\-t\fR, \fB\-\-text\fR \fI<text>\fR
+Print line of <text>. If the text contains spaces, use quotation marks around it. \\n will be replaced by a newline
+.TP
+\fB\-n\fR, \fB\-\-newline\fR \fI<text>\fR
+Add text in a new line (up to 4 lines). \\n will be replaced by a newline
+.TP
+\fB\-i\fR, \fB\-\-image\fR \fI<file>\fR
+Print the given png image (converted to black/white)
+.TP
+\fB\-I\fR, \fB\-\-image\-scaled\fR \fI<file>\fR
+Print the given png image (converted to black/white), scaled down if higher than the tape width
+.TP
+\fB\-c\fR, \fB\-\-cutmark\fR
+Print a mark where the tape should be cut
+.TP
+\fB\-p\fR, \fB\-\-pad\fR \fI<n>\fR
+Add n pixels padding (blank tape)
+.TP
+\fB\-m\fR, \fB\-\-markdown\fR
+Interpret texts as Markdown: **bold**, *italic*, ++underline++, ~~strikethrough~~, `code`, \-\-\- (rule between lines), ![alt](file.png)
+.TP
+\fB\-M\fR, \fB\-\-middlemark\fR
+Print a 1mm mark at the top and bottom edge, in the middle of the finished label
+.TP
+\fB\-C\fR, \fB\-\-cut\fR
+Cut the tape immediately (only \-\-timeout, \-\-debug, \-\-config and the \-\-usb/\-\-bluetooth options may be combined)
+.TP
+\fB\-\-chain\fR
+Skip final feed of label and any automatic cut
+.TP
+\fB\-\-precut\fR
+Add a cut before the label (useful in chain mode for cuts with minimal waste)
+.TP
+\fB\-\-margin\fR \fI<mm>\fR
+Margin before and after the label in mm (2\-127); default: printer default
+.TP
+\fB\-a\fR, \fB\-\-align\fR \fI<l|c|r>\fR
+Align text (when printing multiple lines)
+.TP
+[\fITEXT\fR]
+Text, like \-\-text at the same position
+.SH TRANSPORT
+.TP
+\fB\-U\fR, \fB\-\-usb\fR
+Print via USB (default)
+.TP
+\fB\-B\fR, \fB\-\-bluetooth\-address\fR \fI<MAC>\fR
+Print via Bluetooth (RFCOMM) to the paired printer <MAC>
+.TP
+\fB\-N\fR, \fB\-\-bt\-channel\fR \fI<n>\fR
+RFCOMM channel (default 1)
+.TP
+\fB\-\-model\fR \fI<name>\fR
+Printer model for Bluetooth (default PT\-P710BT, see \-\-list\-supported)
+.TP
+\fB\-L\fR, \fB\-\-lp\fR
+Print via lp to a CUPS printer
+.TP
+\fB\-\-lp\-dpi\fR \fI<dpi>\fR
+Render resolution for \-\-lp (default 203)
+.TP
+\fB\-\-lp\-width\-px\fR \fI<px>\fR
+Tape width in pixels for \-\-lp (default 203)
+.TP
+\fB\-\-lp\-options\fR \fI<options>\fR
+Additional arguments for lp (split like a shell)
+.TP
+\fB\-P\fR, \fB\-\-preview\fR
+Show the image and ask before printing or writing
+.SH CONFIGURATION
+.TP
+\fB\-\-config\fR \fI<file>\fR
+Read this configuration file
+.TP
+\fB\-\-no\-config\fR
+Do not read a configuration file
+.TP
+\fB\-\-no\-markdown\fR
+Switch off markdown from the configuration
+.TP
+\fB\-\-no\-middlemark\fR
+Switch off middlemark from the configuration
+.TP
+\fB\-\-no\-chain\fR
+Switch off chain from the configuration
+.TP
+\fB\-\-no\-precut\fR
+Switch off precut from the configuration
+.TP
+\fB\-\-no\-preview\fR
+Switch off preview from the configuration
+.TP
+\fB\-\-no\-debug\fR
+Switch off debug from the configuration
+.SH "OTHER COMMANDS"
+.TP
+\fB\-\-info\fR
+Show info about detected tape
+.TP
+\fB\-\-list\-supported\fR
+Show printers supported by this version
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Give this help list
+.TP
+\fB\-\-usage\fR
+Give a short usage message
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print program version
+.SH "LINE BREAKS"
+A text block is split into lines at the two characters \fB\e\fRn and at real line breaks.
+These calls are equivalent:
+.PP
+.nf
+.RS
+pt\-print \-t 'foo\enbar\enbaz'
+pt\-print 'foo\enbar\enbaz'
+pt\-print \-t $'foo\enbar\enbaz'
+pt\-print \-t foo \-n bar \-n baz
+.RE
+.fi
+.PP
+In \fB$'...'\fR the shell evaluates backslashes itself: double Markdown escapes.
+Texts starting with \fB\-\fR go after \fB\-\-\fR: \fBpt\-print \-\- \-5V\fR.
+.SH CONFIGURATION
+Global options can be stored in a TOML file.
+\fBpt\-print\fR reads \fI$XDG_CONFIG_HOME/pt\-print/config.toml\fR, without \fBXDG_CONFIG_HOME\fR
+\fI~/.config/pt\-print/config.toml\fR.
+A missing file is ignored.
+\fB\-\-config\fR \fIfile\fR reads another file, \fB\-\-no\-config\fR none.
+\fB\-\-help\fR, \fB\-\-usage\fR, \fB\-\-version\fR and \fB\-\-list\-supported\fR read no file.
+.PP
+Keys are the long option names without \fB\-\-\fR:
+.TP
+\fBfont\fR, \fBcode\-font\fR
+string
+.TP
+\fBfont\-size\fR, \fBfont\-margin\fR
+integer \(>= 0
+.TP
+\fBalign\fR
+"left", "center" or "right"
+.TP
+\fBcopies\fR
+integer \(>= 1
+.TP
+\fBtimeout\fR
+integer \(>= 0
+.TP
+\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBprecut\fR, \fBpreview\fR, \fBdebug\fR
+boolean
+.TP
+\fBtransport\fR
+"usb", "bluetooth" or "lp": the transport without \fB\-U\fR, \fB\-B\fR or \fB\-L\fR
+.TP
+\fBbluetooth\-address\fR
+string (MAC address), required by transport "bluetooth"
+.TP
+\fBbt\-channel\fR
+integer \(>= 1
+.TP
+\fBmargin\fR
+integer 2\(en127
+.TP
+\fBmodel\fR
+string, see \fB\-\-list\-supported\fR
+.TP
+\fBlp\-dpi\fR, \fBlp\-width\-px\fR
+integer \(>= 1
+.TP
+\fBlp\-options\fR
+string
+.PP
+Print commands (\fB\-t\fR, \fB\-n\fR, \fB\-i\fR, \fB\-I\fR, \fB\-c\fR, \fB\-p\fR, text arguments),
+\fB\-C\fR, \fB\-\-info\fR, \fB\-w\fR and \fB\-\-force\-tape\-width\fR are not allowed.
+The command line wins over the file; \fB\-\-no\-\fR\fIswitch\fR turns off a switch of the file.
+Example:
+.PP
+.nf
+.RS
+font = "Roboto:bold"
+align = "center"
+markdown = true
+transport = "bluetooth"
+bluetooth\-address = "EC:79:49:12:34:56"
+bt\-channel = 1
+.RE
+.fi
+.SH EXAMPLES
+.TP
+\fBpt\-print \-\-info\fR
+Show the printer and the tape.
+.TP
+\fBpt\-print \-\-force\-tape\-width 76 \-w label.png 'Hello\enWorld'\fR
+Write a two\-line label for 12 mm tape at 180 dpi to a PNG file, without a printer.
+.TP
+\fBpt\-print \-t $'Line 1\enLine 2' \-a center\fR
+Print a centered two\-line label.
+.TP
+\fBpt\-print Cable \-c \-p 20 Power\fR
+Two texts as arguments with a cut mark and padding between them.
+.TP
+\fBpt\-print \-m '**Bold** and *italic*'\fR
+Print Markdown.
+.TP
+\fBpt\-print \-i logo.png \-p 30 \-i logo.png\fR
+Print two images in one label.
+.TP
+\fBpt\-print \-B EC:79:49:12:34:56 \-N 1 'Hello'\fR
+Print via Bluetooth on RFCOMM channel 1 (pair the printer with \fBbluetoothctl\fR first).
+.TP
+\fBpt\-print \-L \-\-lp\-options '\-d Label_Printer' 'Layout test'\fR
+Print via \fBlp\fR to a CUPS printer, e.g. to test a layout on paper.
+.TP
+\fBpt\-print \-P 'Hello'\fR
+Show the label in the image viewer and ask before printing.
+.TP
+\fBpt\-print \-\-chain 'Part 1' && pt\-print \-\-chain 'Part 2' && pt\-print \-C\fR
+Print two labels without feed between them, then cut.
+.TP
+\fBpt\-print \-\-config ~/labels/cables.toml 'Cable 7'\fR
+Use another configuration file.
+.SH "EXIT STATUS"
+.TP
+0
+Success (also: nothing to do, help, info).
+.TP
+1
+Invalid options or configuration file; status not readable or printer error before printing;
+text or image not renderable; preview declined; \fBlp\fR failed.
+.TP
+2
+Finishing, cutting or printing failed (including printer errors while printing).
+.TP
+5
+Printer not found or not accessible; Bluetooth connection failed.
+.TP
+64
+Unknown option or syntax error.
+.SH FILES
+.TP
+\fI$XDG_CONFIG_HOME/pt\-print/config.toml\fR
+The configuration file (default \fI~/.config/pt\-print/config.toml\fR).
+.TP
+\fI/etc/udev/rules.d/20\-usb\-pt\-print\-permissions.rules\fR
+Access to the USB printers without root.
+.SH "SEE ALSO"
+\fBlp\fR(1), \fBbluetoothctl\fR(1), \fBxdg\-open\fR(1), \fBptouch\-print\fR(1)

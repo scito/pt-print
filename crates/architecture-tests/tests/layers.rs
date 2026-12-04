@@ -31,6 +31,14 @@ const LAYERS: &[&str] = &[
 /// External crates and the only project crates allowed to depend on them (NFA-12).
 const RESTRICTED: &[(&str, &[&str])] = &[
     ("clap", &["pt-print"]),
+    ("clap_mangen", &["pt-print"]),
+    // Config directory, image viewer: effects of the CLI (FA-CFG-01, FA-PRV-01).
+    ("etcetera", &["pt-print"]),
+    ("opener", &["pt-print"]),
+    // Parsing the configuration and `--lp-options` are rules of the core (FA-CFG, FA-LP-02);
+    // the CLI tests split README examples with it.
+    ("toml", &["pt-print-core"]),
+    ("shlex", &["pt-print-core", "pt-print"]),
     ("nusb", &["pt-print-transport"]),
     ("bluer", &["pt-print-transport"]),
     ("tokio", &["pt-print-transport"]),

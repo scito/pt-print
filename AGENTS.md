@@ -6,7 +6,7 @@ Instructions for AI agents working in this repository. Maintained according to N
 
 `pt-print` prints labels on Brother P-Touch printers via USB, Bluetooth (RFCOMM) or `lp` (CUPS), or writes them as PNG. It is a Rust reimplementation of `ptouch-print` (C) and `pt-p710bt-label-maker` (Python). The command line of `ptouch-print` is kept.
 
-**Status:** Milestones M1–M5 are implemented (2026-12-04): workspace with the layer crates, architecture test, test infrastructure, command line with all version 1 checks, CI, docs skeleton; rendering of text, images and marks and PNG output with `-w`; protocol layer (reference profile PT-P710BT/PT-P750W, device-flag profile), USB transport, printing, `--cut`, `--info`; Markdown (`-m`) with an own inline parser; Bluetooth RFCOMM (`-B`, `bluer`, Linux). `lp` (M6) stops with "… is not implemented yet". Hardware checklists in `docs/device-tests.md` are run by the owner. Implementation of a milestone starts only once no question for its chapters is open (NFA-09).
+**Status:** Milestones M1–M6 are implemented (2026-12-04): workspace with the layer crates, architecture test, test infrastructure, command line with all version 1 checks, CI, docs skeleton; rendering of text, images and marks and PNG output with `-w`; protocol layer (reference profile PT-P710BT/PT-P750W, device-flag profile), USB transport, printing, `--cut`, `--info`; Markdown (`-m`) with an own inline parser; Bluetooth RFCOMM (`-B`, `bluer`, Linux); configuration file, `lp` (`-L`), preview (`-P`), man page, udev rule. The layout modes of chapter 5 follow later. Hardware checklists in `docs/device-tests.md` are run by the owner. Implementation of a milestone starts only once no question for its chapters is open (NFA-09).
 
 Priority: the **PT-P710BT** is the only test device. Features are implemented for it first and verified on it.
 
@@ -48,6 +48,7 @@ Test locations:
 - Unit tests next to the code; CLI tests in `crates/pt-print/tests/` (`CliRunner` in `tests/common/mod.rs`, `assert_cmd` end-to-end tests in `tests/e2e.rs`).
 - Status fixtures: `pt_print_protocol::testing`; real captures as commented hex in `tests/fixtures/status/`.
 - Golden images: `tests/golden/render/<id>-<case>.png`, helper `pt_print_render::testing::assert_golden`; diffs go to `target/golden-diff/`.
+- Generated files, checked by tests in `crates/pt-print/tests/{man,docs}.rs`: `man/pt-print.1` (from `clap` and `man/sections.roff`), `udev/20-usb-pt-print-permissions.rules` (from the device table), the options block in `README.md` (from `--help`). README examples in ```` ```sh test ```` blocks are run by the tests.
 - Test fonts: `tests/fonts/` (Roboto, Apache-2.0). Tests load fonts only from there (`SystemFonts::from_paths`), never from the system, so golden images are reproducible.
 
 - Never put logic in the CLI. Library crates do not write to stdout/stderr, do not call `exit` and read neither arguments nor environment variables.
@@ -67,7 +68,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings   # lints
 cargo llvm-cov                               # coverage
 cargo insta review                           # review and accept snapshots
 cargo deny check                             # licenses, advisories, sources
-UPDATE_GOLDEN=1 cargo test                   # regenerate golden images, then review them
+UPDATE_GOLDEN=1 cargo test                   # regenerate golden images and generated docs, then review them
 scripts/fa-coverage.sh                       # requirement -> test overview; required IDs in scripts/fa-required.txt
 scripts/check-runtime-deps.sh                # NFA-15 allowlist of the release binary
 ```
@@ -92,4 +93,4 @@ scripts/check-runtime-deps.sh                # NFA-15 allowlist of the release b
 
 - PNG output with `--force-tape-width <px> -w <file>`.
 - `MockTransport` with status fixtures from `pt-print-protocol` (feature `testing`).
-- `CliRunner` for in-process CLI tests (NFA-14).
+- `CliRunner` for in-process CLI tests (NFA-14), with mocks for USB, Bluetooth, `lp` (`MockSpooler`), the image viewer (`MockViewer`), terminal and environment variables.

@@ -503,8 +503,8 @@ Jobs werden in Reihenfolge gerendert und horizontal aneinandergehängt. Höhe = 
 
 ### FA-PRV-01 Vorschau `-P`
 - Nach dem Zusammensetzen (inkl. `-M`) und vor jeder Ausgabe wird das Bild angezeigt (temporäres PNG im Standard-Bildbetrachter, z. B. via `xdg-open`).
-- Danach Frage auf stdout `Print this image? [y|N]`; Antwort von stdin, nur `y`/`Y` bestätigt.
-- Nicht bestätigt → nichts schreiben/drucken, Exit 1.
+- Danach Frage auf stdout `Print this image? [Y|n]`; Antwort von stdin. Default ist Ja: Leere Eingabe (Enter), `y` und `Y` bestätigen; jede andere Eingabe und EOF ohne Eingabe gelten als nicht bestätigt.
+- Nicht bestätigt → `aborted` auf stderr, nichts schreiben/drucken, Exit 1 (Q-64).
 - stdin ist kein Terminal → `--preview requires an interactive terminal`, Exit 1.
 - Keine grafische Umgebung (z. B. über SSH; unter Linux weder `DISPLAY` noch `WAYLAND_DISPLAY` gesetzt) → `--preview requires a graphical environment`, Exit 1. Kein Ersatz durch ASCII-Vorschau oder Ausgabe eines Dateipfads (Q-06); für eine Kontrolle ohne grafische Umgebung dient `-w`.
 - Bildbetrachter lässt sich nicht starten → `cannot open image viewer: <Grund>`, Exit 1.
@@ -528,11 +528,12 @@ Referenzmodelle (PT-P710BT, PT-P750W) senden bei `--copies` > 1 in jeder Seite `
 - Kein Druckerzugriff über USB/Bluetooth. `print_width = --lp-width-px` (Default 203), Render-dpi = `--lp-dpi` (Default 203).
 - Das Bild wird vor der Ausgabe um 90° im Uhrzeigersinn gedreht (Q-05): Die Bandbreite (`--lp-width-px`) wird zur Seitenbreite, die Labellänge läuft in Vorschubrichtung, der Labelanfang (linker Bildrand) kommt zuerst. `-w` und die Vorschau (`-P`) zeigen das ungedrehte Bild.
 - Das gedrehte Bild wird als PNG (schwarz auf weiss) in ein temporäres Verzeichnis geschrieben und mit `lp [--lp-options…] [-n <copies>] <datei>` gedruckt (`-n` nur bei `--copies > 1`). Das Verzeichnis wird danach immer gelöscht.
+- Die Ausgabe von `lp` auf stdout (z. B. `request id is PT-12 (1 file(s))`) wird unverändert auf stdout weitergegeben (Q-65).
 - `lp` nicht im `PATH` → `lp command not found`, Exit 1.
 - `lp` Exit ≠ 0 → `lp command exited <n>: <Ausgabe>`, Exit 1.
 
 ### FA-LP-02 `--lp-options`
-Wird wie eine Shell-Argumentliste zerlegt (Anführungszeichen, Backslash), ohne Shell aufzurufen. Leere Zeichenkette → keine Optionen.
+Wird wie eine Shell-Argumentliste zerlegt (Anführungszeichen, Backslash), ohne Shell aufzurufen. Leere Zeichenkette → keine Optionen. Nicht zerlegbar (offenes Anführungszeichen, Backslash am Ende) → `pt-print: invalid value for --lp-options: '<wert>'`, Exit 1 (Q-66).
 
 ---
 
@@ -1096,6 +1097,9 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-61 | 4 | Bild in einer Textzeile (FA-MD-05): Das Bild wird auf `max_height` skaliert und steht mit der Unterkante auf der Grundlinie. Hat der Text der Zeile Unterlängen (`g`, `y`), liegt die Grundlinie um die Unterlänge über der Unterkante der Zeile; das Bild ragt dann oben um diesen Betrag über die Zeile hinaus und wird bei der obersten Zeile abgeschnitten (Golden-Image `fa-md-05-image-in-text`: Rahmen oben fehlt). Die C-Version verhält sich gleich. Optionen: (a) wie spezifiziert lassen (C-kompatibel); (b) Bild auf die Höhe über der Grundlinie skalieren (`max_height − ofs`), Unterkante auf der Grundlinie; (c) Bild auf `max_height` skalieren und an der Oberkante der Zeile ausrichten (Unterkante dann auf der Unterlänge). | beantwortet: (b), FA-MD-05 (2026-12-04) |
 | Q-62 | 4 | Autolink am Zeilenanfang: FA-MD-01 Schritt 3 setzt `\` vor `<` am Zeilenanfang (HTML-Block neutralisieren). Damit erscheint `<https://x.ch>` am Zeilenanfang mit spitzen Klammern, mitten in der Zeile dagegen als URL ohne Klammern (FA-MD-01 "Links … ergeben ihren Text"). Optionen: (a) wie spezifiziert lassen; (b) `<` am Zeilenanfang nur neutralisieren, wenn kein Autolink folgt (Inline-HTML bleibt ohnehin Text). | beantwortet: (b), FA-MD-01 (2026-12-04) |
 | Q-63 | 2, 9 | Default des RFCOMM-Kanals (`-N`, FA-CLI-07): Der Gerätetest am PT-P710BT des Eigentümers (2026-12-04) ergab Kanal 2; auf Kanal 1 gelingt die Verbindung, es kommt aber keine Statusantwort (B1). Der Label Maker verwendet 1 als Default. Optionen: (a) Default 1 lassen, der Hinweis aus FA-BT-01 nennt `-N`; (b) Default 2; (c) ohne `-N` zuerst Kanal 1, bei fehlender Statusantwort automatisch die Kanäle 2…n probieren; (d) Kanal per SDP-Abfrage ermitteln (braucht BlueZ über D-Bus, `bluer`-Feature `bluetoothd`, NFA-15). | beantwortet: (a), Default 1; der Hinweis aus FA-BT-01 nennt `-N` (2026-12-04) |
+| Q-64 | 8 | Vorschau nicht bestätigt (FA-PRV-01): Meldung oder nur Exit 1? | beantwortet: `aborted` auf stderr, Exit 1 (2026-12-04) |
+| Q-65 | 8 | Was geschieht mit der Ausgabe von `lp` bei Erfolg (`request id is …`)? | beantwortet: unverändert auf stdout weitergeben (FA-LP-01, 2026-12-04) |
+| Q-66 | 8 | `--lp-options` lässt sich nicht zerlegen (offenes Anführungszeichen, Backslash am Ende, FA-LP-02): (a) Fehler `pt-print: invalid value for --lp-options: '<wert>'`, Exit 1, wie FA-CLI-10; in der Konfigurationsdatei `invalid value for 'lp-options'` (FA-CFG-04); (b) die Zeichenkette ungeteilt als ein Argument an `lp` geben. | beantwortet: (a) (2026-12-04) |
 
 ---
 

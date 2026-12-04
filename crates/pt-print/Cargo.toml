@@ -19,16 +19,20 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
+etcetera.workspace = true
+opener.workspace = true
 pt-print-core.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
 assert_cmd.workspace = true
+clap_mangen.workspace = true
+shlex.workspace = true
 predicates.workspace = true
 insta.workspace = true
 pt-print-protocol = { workspace = true, features = ["testing"] }
 pt-print-render = { workspace = true, features = ["testing"] }
 pt-print-transport = { workspace = true, features = ["testing"] }
-tempfile.workspace = true
 
 [lints]
 workspace = true

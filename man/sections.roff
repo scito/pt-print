@@ -1,0 +1,139 @@
+.SH "LINE BREAKS"
+A text block is split into lines at the two characters \fB\e\fRn and at real line breaks.
+These calls are equivalent:
+.PP
+.nf
+.RS
+pt\-print \-t 'foo\enbar\enbaz'
+pt\-print 'foo\enbar\enbaz'
+pt\-print \-t $'foo\enbar\enbaz'
+pt\-print \-t foo \-n bar \-n baz
+.RE
+.fi
+.PP
+In \fB$'...'\fR the shell evaluates backslashes itself: double Markdown escapes.
+Texts starting with \fB\-\fR go after \fB\-\-\fR: \fBpt\-print \-\- \-5V\fR.
+.SH CONFIGURATION
+Global options can be stored in a TOML file.
+\fBpt\-print\fR reads \fI$XDG_CONFIG_HOME/pt\-print/config.toml\fR, without \fBXDG_CONFIG_HOME\fR
+\fI~/.config/pt\-print/config.toml\fR.
+A missing file is ignored.
+\fB\-\-config\fR \fIfile\fR reads another file, \fB\-\-no\-config\fR none.
+\fB\-\-help\fR, \fB\-\-usage\fR, \fB\-\-version\fR and \fB\-\-list\-supported\fR read no file.
+.PP
+Keys are the long option names without \fB\-\-\fR:
+.TP
+\fBfont\fR, \fBcode\-font\fR
+string
+.TP
+\fBfont\-size\fR, \fBfont\-margin\fR
+integer \(>= 0
+.TP
+\fBalign\fR
+"left", "center" or "right"
+.TP
+\fBcopies\fR
+integer \(>= 1
+.TP
+\fBtimeout\fR
+integer \(>= 0
+.TP
+\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBprecut\fR, \fBpreview\fR, \fBdebug\fR
+boolean
+.TP
+\fBtransport\fR
+"usb", "bluetooth" or "lp": the transport without \fB\-U\fR, \fB\-B\fR or \fB\-L\fR
+.TP
+\fBbluetooth\-address\fR
+string (MAC address), required by transport "bluetooth"
+.TP
+\fBbt\-channel\fR
+integer \(>= 1
+.TP
+\fBmargin\fR
+integer 2\(en127
+.TP
+\fBmodel\fR
+string, see \fB\-\-list\-supported\fR
+.TP
+\fBlp\-dpi\fR, \fBlp\-width\-px\fR
+integer \(>= 1
+.TP
+\fBlp\-options\fR
+string
+.PP
+Print commands (\fB\-t\fR, \fB\-n\fR, \fB\-i\fR, \fB\-I\fR, \fB\-c\fR, \fB\-p\fR, text arguments),
+\fB\-C\fR, \fB\-\-info\fR, \fB\-w\fR and \fB\-\-force\-tape\-width\fR are not allowed.
+The command line wins over the file; \fB\-\-no\-\fR\fIswitch\fR turns off a switch of the file.
+Example:
+.PP
+.nf
+.RS
+font = "Roboto:bold"
+align = "center"
+markdown = true
+transport = "bluetooth"
+bluetooth\-address = "EC:79:49:12:34:56"
+bt\-channel = 1
+.RE
+.fi
+.SH EXAMPLES
+.TP
+\fBpt\-print \-\-info\fR
+Show the printer and the tape.
+.TP
+\fBpt\-print \-\-force\-tape\-width 76 \-w label.png 'Hello\enWorld'\fR
+Write a two\-line label for 12 mm tape at 180 dpi to a PNG file, without a printer.
+.TP
+\fBpt\-print \-t $'Line 1\enLine 2' \-a center\fR
+Print a centered two\-line label.
+.TP
+\fBpt\-print Cable \-c \-p 20 Power\fR
+Two texts as arguments with a cut mark and padding between them.
+.TP
+\fBpt\-print \-m '**Bold** and *italic*'\fR
+Print Markdown.
+.TP
+\fBpt\-print \-i logo.png \-p 30 \-i logo.png\fR
+Print two images in one label.
+.TP
+\fBpt\-print \-B EC:79:49:12:34:56 \-N 1 'Hello'\fR
+Print via Bluetooth on RFCOMM channel 1 (pair the printer with \fBbluetoothctl\fR first).
+.TP
+\fBpt\-print \-L \-\-lp\-options '\-d Label_Printer' 'Layout test'\fR
+Print via \fBlp\fR to a CUPS printer, e.g. to test a layout on paper.
+.TP
+\fBpt\-print \-P 'Hello'\fR
+Show the label in the image viewer and ask before printing.
+.TP
+\fBpt\-print \-\-chain 'Part 1' && pt\-print \-\-chain 'Part 2' && pt\-print \-C\fR
+Print two labels without feed between them, then cut.
+.TP
+\fBpt\-print \-\-config ~/labels/cables.toml 'Cable 7'\fR
+Use another configuration file.
+.SH "EXIT STATUS"
+.TP
+0
+Success (also: nothing to do, help, info).
+.TP
+1
+Invalid options or configuration file; status not readable or printer error before printing;
+text or image not renderable; preview declined; \fBlp\fR failed.
+.TP
+2
+Finishing, cutting or printing failed (including printer errors while printing).
+.TP
+5
+Printer not found or not accessible; Bluetooth connection failed.
+.TP
+64
+Unknown option or syntax error.
+.SH FILES
+.TP
+\fI$XDG_CONFIG_HOME/pt\-print/config.toml\fR
+The configuration file (default \fI~/.config/pt\-print/config.toml\fR).
+.TP
+\fI/etc/udev/rules.d/20\-usb\-pt\-print\-permissions.rules\fR
+Access to the USB printers without root.
+.SH "SEE ALSO"
+\fBlp\fR(1), \fBbluetoothctl\fR(1), \fBxdg\-open\fR(1), \fBptouch\-print\fR(1)

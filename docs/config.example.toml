@@ -1,0 +1,43 @@
+# Example configuration for pt-print (FA-CFG).
+#
+# Copy to $XDG_CONFIG_HOME/pt-print/config.toml (default ~/.config/pt-print/config.toml)
+# and remove the "#" of the lines you want. Keys are the long option names without "--";
+# options on the command line win. Switches turned on here are turned off with
+# --no-<switch> (e.g. --no-markdown); --no-config ignores this file.
+
+# Font: a name with optional styles, or a font file (default Roboto).
+# font = "Roboto:bold"
+# Font for inline code with markdown (default Roboto Mono).
+# code-font = "Roboto Mono"
+# Font size in pixels; 0 = automatic (default).
+# font-size = 0
+# Top/bottom margin of the text in pixels.
+# font-margin = 0
+# Alignment of multiple lines: "left", "center" or "right".
+# align = "center"
+
+# Switches (true/false).
+# markdown = true
+# middlemark = false
+# chain = false
+# precut = false
+# preview = false
+# debug = false
+
+# Number of copies and status timeout in seconds (0 = wait forever).
+# copies = 1
+# timeout = 1
+# Margin before and after the label in mm (2-127; default: printer default).
+# margin = 2
+
+# Default transport: "usb", "bluetooth" or "lp".
+# transport = "bluetooth"
+# Bluetooth: address of the paired printer, RFCOMM channel and model.
+# bluetooth-address = "EC:79:49:12:34:56"
+# bt-channel = 1
+# model = "PT-P710BT"
+
+# lp (CUPS): render resolution, tape width in pixels and extra lp arguments.
+# lp-dpi = 203
+# lp-width-px = 203
+# lp-options = "-d Label_Printer -o media=Custom.24x100mm"

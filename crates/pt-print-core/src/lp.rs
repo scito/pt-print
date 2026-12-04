@@ -1,0 +1,84 @@
+//! Use case "print via `lp`" (FA-LP-01, FA-LP-02).
+
+use pt_print_render::RenderEvent;
+
+use crate::output::{Ports, UseCaseError, render};
+use crate::preview;
+use crate::request::{LabelRequest, LpTarget};
+
+/// Hands a PNG to the print spooler (port; the CLI runs `lp`, NFA-14).
+pub trait Spooler {
+    /// Writes `png` to a temporary file, runs `lp <args…> <file>` and deletes the file.
+    /// Returns what `lp` wrote to stdout.
+    ///
+    /// # Errors
+    /// [`SpoolError`] if `lp` is missing, fails or the file cannot be written.
+    fn print(&mut self, png: &[u8], args: &[String]) -> Result<Vec<u8>, SpoolError>;
+}
+
+/// Errors of `lp`.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SpoolError {
+    /// `lp` is not in `PATH`.
+    #[error("lp command not found")]
+    NotFound,
+    /// `lp` ended with an exit code other than 0.
+    #[error("lp command exited {code}: {output}")]
+    Exited {
+        /// Exit code.
+        code: i32,
+        /// What `lp` wrote (stderr, or stdout if stderr is empty), trimmed.
+        output: String,
+    },
+    /// Temporary file, start of `lp` or a signal.
+    #[error("lp command failed: {0}")]
+    Failed(String),
+}
+
+/// What the `lp` output produced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Spooled {
+    /// Output of `lp` on stdout, forwarded unchanged (Q-65).
+    pub output: Vec<u8>,
+}
+
+/// Renders at the `lp` width and dpi, rotates by 90° clockwise and runs `lp` (FA-LP-01).
+///
+/// Returns `None` if there is nothing to render.
+pub(crate) fn print(
+    request: &LabelRequest,
+    lp: &LpTarget,
+    ports: &mut Ports<'_>,
+    events: &mut Vec<RenderEvent>,
+) -> Result<Option<Spooled>, UseCaseError> {
+    let Some(label) = render(request, lp.width_px, lp.dpi, ports, events)? else {
+        return Ok(None);
+    };
+    preview::confirm(&request.settings, &label, lp.dpi, ports)?;
+    let png = label
+        .rotate_clockwise()
+        .encode_png(Some(lp.dpi))
+        .map_err(|error| SpoolError::Failed(error.to_string()))?;
+    let output = ports.spooler.print(&png, &arguments(request, lp))?;
+    Ok(Some(Spooled { output }))
+}
+
+/// `[--lp-options…] [-n <copies>]`; `-n` only with more than one copy.
+fn arguments(request: &LabelRequest, lp: &LpTarget) -> Vec<String> {
+    let mut args = lp.options.clone();
+    if request.settings.copies > 1 {
+        args.push("-n".into());
+        args.push(request.settings.copies.to_string());
+    }
+    args
+}
+
+/// A [`Spooler`] for requests without `--lp`: never used.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct NoSpooler;
+
+impl Spooler for NoSpooler {
+    fn print(&mut self, _png: &[u8], _args: &[String]) -> Result<Vec<u8>, SpoolError> {
+        Err(SpoolError::NotFound)
+    }
+}

@@ -11,15 +11,19 @@
 mod arguments;
 mod config;
 mod jobs;
+mod lp;
 mod output;
+mod preview;
 mod printer;
 mod request;
 mod validate;
 
 pub use arguments::{Arguments, OptionId, TransportKind};
-pub use config::ConfigValues;
+pub use config::{ConfigError, ConfigValues, parse_config};
 pub use jobs::JobListBuilder;
+pub use lp::{NoSpooler, SpoolError, Spooled, Spooler};
 pub use output::{FORCED_TAPE_DPI, PngWritten, Ports, UseCaseError, render, write_png};
+pub use preview::{NoPreview, Preview, PreviewError};
 pub use printer::{
     Devices, Event, InfoReport, Outcome, PrinterError, Reporter, execute, raster_image,
 };

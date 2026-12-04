@@ -20,3 +20,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Markdown with `-m` (M4): own inline parser (CommonMark 0.31 inline elements plus `~~` and `++`, ADR 0004) with bold, italic, underline, strikethrough, inline code in `--code-font`, images, links, entities and escapes; horizontal rules between lines.
 - Test fonts Roboto Mono (OFL-1.1) and golden images for Markdown.
 - Bluetooth RFCOMM with `-B` (M5, Linux, `bluer` without D-Bus): `--bt-channel`, device profile from `--model`, waiting for the end of printing; Bluetooth checklist in `docs/device-tests.md`.
+- Configuration file (M6): `$XDG_CONFIG_HOME/pt-print/config.toml`, `--config`, `--no-config`, `--no-<switch>`; every key and value checked; `--debug` names the file. Commented example `docs/config.example.toml`.
+- Printing via `lp` with `-L` (M6): `--lp-width-px`, `--lp-dpi`, `--lp-options` (split like a shell), image turned by 90°, `lp` output passed through.
+- Preview with `-P` (M6): the label in the image viewer, `Print this image? [Y|n]` (Enter confirms), for `-w`, `-L` and printers.
+- Man page `man/pt-print.1` (generated with `clap_mangen`), udev rule `udev/20-usb-pt-print-permissions.rules` (generated from the device table), README with configuration, options from `--help`, installation and troubleshooting; README examples run as tests.

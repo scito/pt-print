@@ -15,6 +15,8 @@ bluetooth = ["pt-print-protocol/bluetooth"]
 pt-print-protocol.workspace = true
 pt-print-render.workspace = true
 thiserror.workspace = true
+shlex.workspace = true
+toml.workspace = true
 
 [lints]
 workspace = true

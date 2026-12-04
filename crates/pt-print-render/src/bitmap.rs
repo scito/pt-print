@@ -73,6 +73,21 @@ impl Bitmap {
         self.pixels.iter().filter(|&&black| black).count()
     }
 
+    /// The image turned by 90° clockwise: the left edge (label start) becomes the top edge and
+    /// the height (tape width) becomes the width (FA-LP-01).
+    #[must_use]
+    pub fn rotate_clockwise(&self) -> Self {
+        let mut rotated = Self::new(self.height, self.width);
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if self.get(x, y) {
+                    rotated.set(self.height - 1 - y, x, true);
+                }
+            }
+        }
+        rotated
+    }
+
     fn index(&self, x: u32, y: u32) -> Option<usize> {
         (x < self.width && y < self.height)
             .then(|| usize::try_from(u64::from(y) * u64::from(self.width) + u64::from(x)).ok())
@@ -161,6 +176,27 @@ mod tests {
         assert!(!bitmap.get(5, 5));
         assert_eq!(bitmap.count_black(), 1);
         assert_eq!(bitmap.to_ascii(), "...\n..#\n");
+    }
+
+    #[test]
+    fn fa_lp_01_rotate_clockwise() {
+        // 3 long, 2 high; black at the label start, top edge.
+        let mut bitmap = Bitmap::new(3, 2);
+        bitmap.set(0, 0, true);
+        bitmap.set(2, 1, true);
+        let rotated = bitmap.rotate_clockwise();
+        assert_eq!((rotated.width(), rotated.height()), (2, 3));
+        // Label start comes first (top), the top edge of the tape goes to the right.
+        assert!(rotated.get(1, 0));
+        assert!(rotated.get(0, 2));
+        assert_eq!(rotated.count_black(), 2);
+        assert_eq!(
+            rotated
+                .rotate_clockwise()
+                .rotate_clockwise()
+                .rotate_clockwise(),
+            bitmap
+        );
     }
 
     #[test]

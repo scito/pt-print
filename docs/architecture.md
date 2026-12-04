@@ -2,7 +2,7 @@
 
 Compact arc42 description of `pt-print` (NFA-06). Requirements are in [`spezifikation.md`](spezifikation.md) (German, single source of truth); decisions in [`adr/`](adr/README.md).
 
-Status: milestone **M5** (skeleton, rules, test infrastructure; rendering and PNG output; protocol, USB, printing, `--cut`, `--info`; Markdown; Bluetooth). Sections marked *(planned)* describe the design for later milestones.
+Status: milestone **M6** (skeleton, rules, test infrastructure; rendering and PNG output; protocol, USB, printing, `--cut`, `--info`; Markdown; Bluetooth; configuration file, `lp`, preview, man page, udev rule). The layout modes of chapter 5 follow later.
 
 ## 1. Goals and constraints
 
@@ -18,7 +18,7 @@ flowchart LR
     User -->|command line| CLI[pt-print]
     Shell -->|argv, stdin| CLI
     CLI -->|USB bulk| Printer[P-Touch printer]
-    CLI -->|RFCOMM via BlueZ/D-Bus| Printer
+    CLI -->|RFCOMM socket| Printer
     CLI -->|lp| CUPS
     CLI -->|dlopen| fontconfig
     CLI -->|xdg-open| Viewer[Image viewer]
@@ -38,13 +38,13 @@ flowchart TD
 
 Allowed edges are checked by `crates/architecture-tests` (ADR 0001). Dev-dependencies may use test doubles of lower layers.
 
-| Crate | Responsibility | Public API (M5) |
+| Crate | Responsibility | Public API (M6) |
 |---|---|---|
 | `pt-print-transport` | Byte stream to the printer; no Brother knowledge | `Transport`, `DeviceDiscovery`, `UsbDeviceInfo`, `UsbDiscovery` (`nusb`), `BluetoothConnector`, `bluetooth_connector`, `RfcommConnector` (`bluer`, feature `bluetooth`, Linux), `NoBluetooth`, `stream::{ByteStream, StreamTransport}`, `TransportError`, `Clock`, `SystemClock`; feature `testing`: `mock::{MockTransport, MockDiscovery, MockConnector, Exchange}`, `MockClock` |
 | `pt-print-protocol` | Brother raster protocol, device and tape tables, status | `device::{DEVICES, find_by_usb_id, find_by_name, supported_names}`, `tape::{TAPES, find_by_mm}`, `status::{Status, StatusKind, error_text, …}`, `command::{Command, annotate_write, annotate_read}`, `packbits`, `raster::{RasterImage, line, REFERENCE_PRINT_AREAS}`, `session::{Session, Printing, Page, Profile, Observer}`; feature `testing`: `StatusBuilder`, `fixtures`, `scenario`, `annotated`, `parse_hex_capture` |
-| `pt-print-render` | Jobs → 1-bit image | `render_label`, `LabelStyle`, `RenderEvent`, `RenderError`, `join`, `Job`, `Bitmap` (PNG in/out, ASCII), `FontProvider` / `SystemFonts` (fontique), `ImageSource` / `FileImageSource`, `text` (swash: measuring, drawing, font size search), `marks`, `Align`, `markdown` (`parse_line`, `Section`, `Style`, `is_rule`, `MarkdownError`); feature `testing`: `assert_golden` |
-| `pt-print-core` | Use cases and all rules | `Arguments`, `OptionId`, `JobListBuilder`, `ConfigValues`, `resolve` → `LabelRequest` / `ValidationError`; `execute` (print, cut, info, PNG) with `Ports`, `Devices`, `Reporter` / `Event` → `Outcome` / `UseCaseError`; `write_png`, `render`, `raster_image` |
-| `pt-print` | CLI adapter | `run(args, &mut Env) -> u8` (`Env`: stdout, stderr, stdin, fonts, USB discovery, clock), `args::parse` |
+| `pt-print-render` | Jobs → 1-bit image | `render_label`, `LabelStyle`, `RenderEvent`, `RenderError`, `join`, `Job`, `Bitmap` (PNG in/out, ASCII, `rotate_clockwise`), `FontProvider` / `SystemFonts` (fontique), `ImageSource` / `FileImageSource`, `text` (swash: measuring, drawing, font size search), `marks`, `Align`, `markdown` (`parse_line`, `Section`, `Style`, `is_rule`, `MarkdownError`); feature `testing`: `assert_golden` |
+| `pt-print-core` | Use cases and all rules | `Arguments`, `OptionId`, `JobListBuilder`, `parse_config` → `ConfigValues` / `ConfigError`, `resolve` → `LabelRequest` / `ValidationError`; `execute` (print, `lp`, cut, info, PNG) with `Ports` (fonts, images, `Preview`, `Spooler`), `Devices`, `Reporter` / `Event` → `Outcome` / `UseCaseError` (`PreviewError`, `SpoolError`); `write_png`, `render`, `raster_image` |
+| `pt-print` | CLI adapter | `run(args, &mut Env) -> u8` (`Env`: stdout, stderr, stdin, fonts, USB discovery, Bluetooth connector, clock, default config path, terminal flag, environment variables, image viewer, spooler), `args::{parse, command}`, `lp::LpCommand`, `preview::{ImageViewer, SystemViewer}`; reads the configuration file (path from `etcetera`) |
 
 Modules follow NFA-05, e.g. `protocol::{device, tape, status, command, raster, packbits, session}`; modules not listed in the table arrive with later milestones.
 
@@ -114,6 +114,30 @@ sequenceDiagram
 
 Over Bluetooth, `transport::stream::StreamTransport` turns the RFCOMM byte stream into whole 32-byte status replies, and every model waits for "printing completed" after the last page (FA-STS-02); reference models wait after every page as over USB.
 
+### `lp` and preview (M6)
+
+```mermaid
+sequenceDiagram
+    participant cli as pt-print::run
+    participant core as core::execute
+    participant pv as Preview (CLI: ConsolePreview)
+    participant sp as Spooler (CLI: LpCommand)
+    cli->>core: LabelRequest, Ports
+    core->>pv: check (with -P): stdin a terminal, DISPLAY or WAYLAND_DISPLAY
+    Note over core: before anything is opened, written or printed
+    core->>core: render (-L: --lp-width-px at --lp-dpi; printer: its tape width)
+    core->>pv: confirm(PNG of the unrotated label)
+    pv->>pv: temporary PNG, xdg-open (opener), "Print this image? [Y|n]" on stdout, answer from stdin
+    pv-->>core: confirmed, else PreviewError::Aborted ("aborted", exit 1)
+    core->>core: -L: turn by 90° clockwise, 1-bit PNG
+    core->>sp: print(PNG, [--lp-options split with shlex, -n copies])
+    sp->>sp: temporary directory, lp <args> <file>, directory removed
+    sp-->>core: stdout of lp, or "lp command not found" / "lp command exited <n>: <output>"
+    core-->>cli: Outcome::Spooled → lp output unchanged on stdout (Q-65)
+```
+
+The preview shares stdout and stdin with the rest of the CLI (`RefCell` in `run_request`), because `main` locks both streams once.
+
 Two protocol profiles (`session::Profile`): the **reference profile** for PT-P710BT and PT-P750W sends the control codes in the order of Ref. 2.1 (`ESC i a`, `ESC i !` on the PT-P710BT, `ESC i z` with flags `84`, optional `ESC i M`, `ESC i d`, `M 02`) and waits for "printing completed" after every page; the **flags profile** sends what the C version sends for the device flags of appendix A and does not wait over USB. Raster lines are the C version's PackBits literal runs (E24) for both. `--cut` prints one white raster line and ends with `1A` (E26).
 
 ## 5. Cross-cutting concepts
@@ -126,7 +150,7 @@ Two protocol profiles (`session::Profile`): the **reference profile** for PT-P71
 - **Protocol profiles**: reference profile (PT-P710BT, PT-P750W) vs. device flags (other models), see the runtime view. Command bytes only in `protocol::command`; each command names its reference section (NFA-13).
 - **Typestate**: `Session::print_page` returns `Printing`, which borrows the session mutably until the page is finished, so no command (not even a status request) can be sent while printing (NFA-13, Ref. 1).
 - **Status evaluation**: 32-byte reply, status types, error bits, phases (spec appendix C, FA-STS-01).
-- **Configuration**: defaults < file < command line (FA-CFG-03), parsed in the core *(planned, M6)*.
+- **Configuration** (ADR 0009): the CLI finds the file (`--config`, `--no-config`, `etcetera` default path) and reads it; `core::parse_config` checks every key and value on a `toml::Table` and returns `ConfigValues`; `resolve` merges defaults < file < command line (FA-CFG-03). The generated documentation (man page from `clap_mangen` and `man/sections.roff`, udev rule from the device table, options in the README from `--help`) is checked by tests and rewritten with `UPDATE_GOLDEN=1`.
 - **Errors and exit codes**: typed errors in libraries (`thiserror`); exit codes 0, 1, 2, 5, 64 mapped in the CLI (`messages::exit`).
 - **Output vs. logging**: libraries never print; use cases report `Event`s to a `Reporter`, the CLI writes them as they happen (notes on stdout, errors on stderr, Q-54). `--debug` shows every command (except raster lines) and status annotated by the protocol decoder (Q-59).
 - **Testing**: unit tests per module; `MockTransport` with scripted, trigger-based replies, fault injection and a transcript of writes and reads; annotated byte stream snapshots with `insta` (`tests/snapshots/`, `cargo insta review`); PackBits property tests with `proptest`; status fixtures and real captures (`tests/fixtures/status/`); golden images (`tests/golden/render/`, `UPDATE_GOLDEN=1`, diffs in `target/golden-diff/`); `CliRunner` for in-process CLI tests; a few `assert_cmd` end-to-end tests; architecture test; requirement coverage script.

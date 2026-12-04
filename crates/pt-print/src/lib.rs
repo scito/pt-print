@@ -5,23 +5,27 @@
 //! All effects go through [`Env`], so tests run [`run`] in-process (NFA-14, `CliRunner`).
 
 pub mod args;
+pub mod lp;
 mod messages;
+pub mod preview;
 
+use std::cell::RefCell;
 use std::ffi::OsString;
 use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 
 use pt_print_core::{
-    BluetoothConnector, Clock, ConfigValues, DeviceDiscovery, Devices, Event, FileImageSource,
-    FontProvider, LabelRequest, Outcome, Ports, Reporter, execute, resolve,
+    BluetoothConnector, Clock, ConfigError, ConfigValues, DeviceDiscovery, Devices, Event,
+    FileImageSource, FontProvider, LabelRequest, Outcome, Ports, Reporter, Spooler, execute,
+    parse_config, resolve,
 };
 
 pub use messages::exit;
 
 use crate::args::{ArgsError, ParseNotes, Parsed};
+use crate::preview::{ConsolePreview, ImageViewer, is_graphical};
 
 /// Everything the CLI touches outside the process (NFA-14).
-///
-/// Environment variables, `lp` and the image viewer are added with the milestones that use them.
 pub struct Env<'a> {
     /// Standard output.
     pub stdout: &'a mut dyn Write,
@@ -37,6 +41,16 @@ pub struct Env<'a> {
     pub bluetooth: &'a mut dyn BluetoothConnector,
     /// Time source for status polling and timeouts (FA-USB-03, FA-STS-02).
     pub clock: &'a dyn Clock,
+    /// The default configuration file (FA-CFG-01); `None` if the home directory is unknown.
+    pub config_path: Option<PathBuf>,
+    /// Whether stdin is a terminal (FA-PRV-01).
+    pub stdin_is_terminal: bool,
+    /// Environment variables (`DISPLAY`, `WAYLAND_DISPLAY`: FA-PRV-01).
+    pub vars: &'a dyn Fn(&str) -> Option<OsString>,
+    /// Image viewer for `--preview` (FA-PRV-01).
+    pub viewer: &'a mut dyn ImageViewer,
+    /// `lp` (FA-LP-01).
+    pub spooler: &'a mut dyn Spooler,
 }
 
 /// Runs `pt-print` with `args` (including the program name) and returns the exit code.
@@ -97,8 +111,21 @@ where
             return Ok(exit::FAILURE);
         }
     };
-    // Reading the configuration file follows in M6 (FA-CFG); until then the defaults apply.
-    let request = match resolve(&arguments, &ConfigValues::default()) {
+    let config = match load_config(&arguments, env.config_path.as_deref()) {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            writeln!(env.stderr, "{error}")?;
+            return Ok(exit::FAILURE);
+        }
+    };
+    if arguments.debug.or(config.debug).unwrap_or(false) {
+        match &config.file {
+            Some(file) => writeln!(env.stdout, "using config file '{}'", file.display())?,
+            None if !arguments.no_config => writeln!(env.stdout, "no config file found")?,
+            None => {}
+        }
+    }
+    let request = match resolve(&arguments, &config) {
         Ok(request) => request,
         Err(error) => {
             writeln!(env.stderr, "{}", messages::validation_error(&error))?;
@@ -108,43 +135,95 @@ where
     run_request(&request, env)
 }
 
-/// Prints events as they happen; remembers the first write error.
-struct StreamReporter<'w> {
-    stdout: &'w mut dyn Write,
-    stderr: &'w mut dyn Write,
+/// Reads the configuration file (FA-CFG-01): `--config <file>`, else the default file if it
+/// exists; nothing with `--no-config`.
+fn load_config(
+    arguments: &pt_print_core::Arguments,
+    default: Option<&Path>,
+) -> Result<ConfigValues, ConfigError> {
+    let none = ConfigValues::default();
+    if arguments.no_config {
+        // with --config too: resolve reports the conflict (FA-CLI-11)
+        return Ok(none);
+    }
+    let (file, must_exist) = match (&arguments.config_file, default) {
+        (Some(file), _) => (file.as_path(), true),
+        (None, Some(file)) => (file, false),
+        (None, None) => return Ok(none),
+    };
+    let text = match std::fs::read_to_string(file) {
+        Ok(text) => text,
+        Err(error) if !must_exist && error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(none);
+        }
+        Err(error) => {
+            return Err(ConfigError::Read {
+                file: file.to_owned(),
+                reason: error.to_string(),
+            });
+        }
+    };
+    parse_config(file, &text)
+}
+
+/// Prints events as they happen; remembers the first write error. Shares stdout with the
+/// preview question.
+struct StreamReporter<'a, 'w> {
+    stdout: &'a RefCell<&'w mut dyn Write>,
+    stderr: &'a mut dyn Write,
     debug: bool,
     error: Option<std::io::Error>,
 }
 
-impl Reporter for StreamReporter<'_> {
+impl Reporter for StreamReporter<'_, '_> {
     fn report(&mut self, event: Event) {
         let Some((stream, text)) = messages::event(&event, self.debug) else {
             return;
         };
-        let target: &mut dyn Write = match stream {
-            messages::Stream::Out => self.stdout,
-            messages::Stream::Err => self.stderr,
+        let result = match stream {
+            messages::Stream::Out => writeln!(self.stdout.borrow_mut(), "{text}"),
+            messages::Stream::Err => writeln!(self.stderr, "{text}"),
         };
-        if let Err(error) = writeln!(target, "{text}") {
+        if let Err(error) = result {
             self.error.get_or_insert(error);
         }
+    }
+}
+
+/// stdin shared between image path `-` and the preview answer.
+struct SharedStdin<'a, 'w>(&'a RefCell<&'w mut dyn Read>);
+
+impl Read for SharedStdin<'_, '_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.borrow_mut().read(buf)
     }
 }
 
 /// Runs the request and maps the outcome to output and exit code.
 fn run_request(request: &LabelRequest, env: &mut Env<'_>) -> std::io::Result<u8> {
     let debug = request.settings.debug;
+    let stdout: RefCell<&mut dyn Write> = RefCell::new(&mut *env.stdout);
+    let stdin: RefCell<&mut dyn Read> = RefCell::new(&mut *env.stdin);
     let mut reporter = StreamReporter {
-        stdout: &mut *env.stdout,
+        stdout: &stdout,
         stderr: &mut *env.stderr,
         debug,
         error: None,
     };
     let result = {
-        let mut images = FileImageSource::new(&mut *env.stdin);
+        let mut images = FileImageSource::new(SharedStdin(&stdin));
+        let mut preview = ConsolePreview {
+            stdout: &stdout,
+            stdin: &stdin,
+            viewer: &mut *env.viewer,
+            terminal: env.stdin_is_terminal,
+            graphical: is_graphical(env.vars),
+        };
         let mut ports = Ports {
             fonts: &mut *env.fonts,
             images: &mut images,
+            preview: &mut preview,
+            spooler: &mut *env.spooler,
         };
         let mut devices = Devices {
             discovery: &mut *env.discovery,
@@ -161,7 +240,11 @@ fn run_request(request: &LabelRequest, env: &mut Env<'_>) -> std::io::Result<u8>
             writeln!(env.stdout, "{}", messages::png_written(&written))?;
         }
         Ok(Outcome::Info(report)) => write!(env.stdout, "{}", messages::info(&report, debug))?,
-        Ok(Outcome::Png(None) | Outcome::Cut | Outcome::Printed { .. }) => {}
+        // Q-65: unchanged, e.g. `request id is PT-12 (1 file(s))`.
+        Ok(Outcome::Spooled(Some(spooled))) => env.stdout.write_all(&spooled.output)?,
+        Ok(
+            Outcome::Png(None) | Outcome::Cut | Outcome::Printed { .. } | Outcome::Spooled(None),
+        ) => {}
         Err(error) => {
             let (text, code) = messages::use_case_error(&error);
             write!(env.stderr, "{text}")?;

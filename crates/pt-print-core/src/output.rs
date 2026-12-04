@@ -6,6 +6,9 @@ use pt_print_render::{
     Bitmap, FontProvider, ImageSource, LabelStyle, RenderError, RenderEvent, render_label,
 };
 
+use crate::lp::{SpoolError, Spooler};
+use crate::preview::{self, Preview, PreviewError};
+use crate::printer::{Reporter, forward};
 use crate::request::{Action, LabelRequest, Settings, WidthSource};
 
 /// Render dpi with `--force-tape-width` (E2: 180 dpi, as the C version renders text).
@@ -20,6 +23,10 @@ pub struct Ports<'a> {
     pub fonts: &'a mut dyn FontProvider,
     /// Image files and stdin.
     pub images: &'a mut dyn ImageSource,
+    /// Image viewer and question for `--preview` (FA-PRV-01).
+    pub preview: &'a mut dyn Preview,
+    /// `lp` (FA-LP-01).
+    pub spooler: &'a mut dyn Spooler,
 }
 
 impl std::fmt::Debug for Ports<'_> {
@@ -43,6 +50,12 @@ pub enum UseCaseError {
     /// Finding, opening or using the printer failed.
     #[error(transparent)]
     Printer(#[from] crate::printer::PrinterError),
+    /// `--preview` not possible or not confirmed (FA-PRV-01).
+    #[error(transparent)]
+    Preview(#[from] PreviewError),
+    /// `lp` failed (FA-LP-01).
+    #[error(transparent)]
+    Spool(#[from] SpoolError),
     /// A part that follows in a later milestone.
     #[error("{0} is not implemented yet")]
     NotImplemented(&'static str),
@@ -59,14 +72,15 @@ pub struct PngWritten {
 
 /// Renders the label of a [`Action::WritePng`] request and writes it (FA-OUT-02).
 ///
-/// Returns `None` if there is nothing to render; then no file is written.
+/// Returns `None` if there is nothing to render; then no file is written. Render events are
+/// reported before the preview (FA-PRV-01).
 ///
 /// # Errors
-/// [`UseCaseError`] for render or write errors.
+/// [`UseCaseError`] for render, preview or write errors.
 pub fn write_png(
     request: &LabelRequest,
     ports: &mut Ports<'_>,
-    events: &mut Vec<RenderEvent>,
+    reporter: &mut dyn Reporter,
 ) -> Result<Option<PngWritten>, UseCaseError> {
     let Action::WritePng { path, width } = &request.action else {
         return Err(UseCaseError::NotImplemented("this output"));
@@ -87,9 +101,13 @@ pub fn write_png(
             ));
         }
     };
-    let Some(label) = render(request, print_width, dpi, ports, events)? else {
+    let mut events = Vec::new();
+    let label = render(request, print_width, dpi, ports, &mut events);
+    forward(reporter, events);
+    let Some(label) = label? else {
         return Ok(None);
     };
+    preview::confirm(&request.settings, &label, dpi, ports)?;
     save_png(&label, path, dpi)?;
     Ok(Some(PngWritten {
         path: path.clone(),
@@ -147,6 +165,7 @@ fn length_mm(label: &Bitmap, dpi: u32) -> f64 {
 mod tests {
     use super::*;
     use crate::{Arguments, ConfigValues, JobListBuilder, OptionId, TransportKind, resolve};
+    use crate::{NoPreview, NoSpooler};
     use pt_print_render::{FileImageSource, SystemFonts};
 
     fn request(args: &[(&str, Option<&str>)], text: &str) -> LabelRequest {
@@ -175,6 +194,8 @@ mod tests {
         let mut ports = Ports {
             fonts: &mut fonts,
             images: &mut images,
+            preview: &mut NoPreview,
+            spooler: &mut NoSpooler,
         };
         write_png(request, &mut ports, &mut Vec::new())
     }
