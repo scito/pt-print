@@ -6,6 +6,7 @@ use pt_print_render::{Align, Job, MAX_LINES, is_font_file, markdown};
 
 use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
+use crate::platform::Platform;
 use crate::request::{
     Action, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_FONT, DEFAULT_LP_DPI,
     DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, DEFAULT_TIMEOUT_S, LabelRequest, LpTarget, OutputTarget,
@@ -24,6 +25,7 @@ const CUT_COMPATIBLE: &[OptionId] = &[
     OptionId::Usb,
     OptionId::BluetoothAddress,
     OptionId::BtChannel,
+    OptionId::BtPort,
     OptionId::Model,
     OptionId::Config,
     OptionId::NoConfig,
@@ -57,11 +59,11 @@ pub enum ValidationError {
     #[error("Only up to 4 lines are supported")]
     TooManyEntries,
     /// V7.
-    #[error("Options --usb, --bluetooth-address and --lp are mutually exclusive")]
-    TransportsExclusive,
+    #[error("Options {} are mutually exclusive", .0.transport_options("and"))]
+    TransportsExclusive(Platform),
     /// V8.
-    #[error("Option --{} requires --bluetooth-address", .0.long())]
-    RequiresBluetooth(OptionId),
+    #[error("Option --{} requires {}", .0.long(), .1.bluetooth_option())]
+    RequiresBluetooth(OptionId, Platform),
     /// V9.
     #[error("Option --{} requires --lp", .0.long())]
     RequiresLp(OptionId),
@@ -69,8 +71,8 @@ pub enum ValidationError {
     #[error("Option --{} can't be used with --lp", .0.long())]
     NotWithLp(OptionId),
     /// V11.
-    #[error("Option --force-tape-width can't be used with --usb, --bluetooth-address or --lp")]
-    ForceTapeWidthWithTransport,
+    #[error("Option --force-tape-width can't be used with {}", .0.transport_options("or"))]
+    ForceTapeWidthWithTransport(Platform),
     /// V12.
     #[error("invalid bluetooth address '{0}'")]
     InvalidBluetoothAddress(String),
@@ -81,11 +83,15 @@ pub enum ValidationError {
     #[error("Option --margin must be between 2 and 127 mm")]
     MarginOutOfRange,
     /// V22.
-    #[error("Option --margin can only be used when printing via --usb or --bluetooth-address")]
-    MarginNotPrinting,
-    /// FA-CFG-04: Bluetooth transport from the configuration file without an address.
-    #[error("transport 'bluetooth' requires 'bluetooth-address'")]
-    BluetoothWithoutAddress,
+    #[error("Option --margin can only be used when printing via --usb or {}", .0.bluetooth_option())]
+    MarginNotPrinting(Platform),
+    /// FA-CFG-04: Bluetooth transport from the configuration file without an address (Windows,
+    /// macOS: without a port).
+    #[error("transport 'bluetooth' requires '{}'", .0.bluetooth_key())]
+    BluetoothWithoutAddress(Platform),
+    /// V25: an option the platform hides (chapter 18).
+    #[error("Option --{} is not supported on this platform", .0.long())]
+    NotSupported(OptionId),
     /// FA-LP-02: unclosed quote or backslash at the end (Q-66).
     #[error("invalid value for --lp-options: '{0}'")]
     InvalidLpOptions(String),
@@ -102,16 +108,17 @@ impl ValidationError {
             Self::MarkdownFontFile => "V4",
             Self::TooManyLines => "V5",
             Self::TooManyEntries => "V6",
-            Self::TransportsExclusive => "V7",
-            Self::RequiresBluetooth(_) => "V8",
+            Self::TransportsExclusive(_) => "V7",
+            Self::RequiresBluetooth(..) => "V8",
             Self::RequiresLp(_) => "V9",
             Self::NotWithLp(_) => "V10",
-            Self::ForceTapeWidthWithTransport => "V11",
+            Self::ForceTapeWidthWithTransport(_) => "V11",
             Self::InvalidBluetoothAddress(_) => "V12",
             Self::UnknownModel(_) => "V13",
             Self::MarginOutOfRange => "V21",
-            Self::MarginNotPrinting => "V22",
-            Self::BluetoothWithoutAddress => "FA-CFG-04",
+            Self::MarginNotPrinting(_) => "V22",
+            Self::BluetoothWithoutAddress(_) => "FA-CFG-04",
+            Self::NotSupported(_) => "V25",
             Self::InvalidLpOptions(_) => "FA-LP-02",
         }
     }
@@ -128,7 +135,7 @@ pub fn is_valid_bluetooth_address(address: &str) -> bool {
 
 /// Applies all rules and merges the command line with the configuration (FA-CLI-06, FA-CFG-03).
 ///
-/// Checks run in this order: `--config`/`--no-config`, V1, V2, V3, V4, V5, V7, V8, V9, V10, V11,
+/// Checks run in this order: `--config`/`--no-config`, V25, V1, V2, V3, V4, V5, V7, V8, V9, V10, V11,
 /// V12, V13, V21, V22; the first violation is returned.
 ///
 /// # Errors
@@ -144,6 +151,15 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
 
     if args.config_file.is_some() && args.no_config {
         return Err(ValidationError::ConfigAndNoConfig);
+    }
+    // V25
+    if let Some(option) = args
+        .given
+        .iter()
+        .copied()
+        .find(|option| !args.platform.supports(*option))
+    {
+        return Err(ValidationError::NotSupported(option));
     }
     // V1, V2
     if forced && args.write_png.is_none() {
@@ -226,14 +242,14 @@ fn check_transport_options(
     kinds.sort_by_key(|kind| *kind as u8);
     kinds.dedup();
     if kinds.len() > 1 {
-        return Err(ValidationError::TransportsExclusive);
+        return Err(ValidationError::TransportsExclusive(args.platform));
     }
     let bluetooth = transport == Some(TransportKind::Bluetooth);
     let lp = transport == Some(TransportKind::Lp);
     if let Some(option) = first_given(args, &[OptionId::BtChannel, OptionId::Model])
         && !bluetooth
     {
-        return Err(ValidationError::RequiresBluetooth(option));
+        return Err(ValidationError::RequiresBluetooth(option, args.platform));
     }
     if let Some(option) = first_given(
         args,
@@ -256,7 +272,7 @@ fn check_transport_options(
     }
     // also with a transport from the configuration file (Q-51)
     if args.force_tape_width != 0 && transport.is_some() {
-        return Err(ValidationError::ForceTapeWidthWithTransport);
+        return Err(ValidationError::ForceTapeWidthWithTransport(args.platform));
     }
     if let Some(address) = &args.bluetooth_address
         && !is_valid_bluetooth_address(address)
@@ -283,7 +299,7 @@ fn check_margin(
         return Err(ValidationError::MarginOutOfRange);
     }
     if args.write_png.is_some() || transport == Some(TransportKind::Lp) {
-        return Err(ValidationError::MarginNotPrinting);
+        return Err(ValidationError::MarginNotPrinting(args.platform));
     }
     Ok(u8::try_from(margin).ok())
 }
@@ -300,11 +316,6 @@ fn printer_target(
     if transport != Some(TransportKind::Bluetooth) {
         return Ok(PrinterTarget::Usb);
     }
-    let address = args
-        .bluetooth_address
-        .clone()
-        .or_else(|| config.bluetooth_address.clone())
-        .ok_or(ValidationError::BluetoothWithoutAddress)?;
     let model_name = args
         .model
         .as_deref()
@@ -312,6 +323,21 @@ fn printer_target(
         .unwrap_or(DEFAULT_MODEL);
     let model = device::find_by_name(model_name)
         .ok_or_else(|| ValidationError::UnknownModel(model_name.to_owned()))?;
+    let missing = ValidationError::BluetoothWithoutAddress(args.platform);
+    if args.platform != Platform::Linux {
+        // FA-PLT-02: a serial port managed by the OS.
+        let port = args
+            .bt_port
+            .clone()
+            .or_else(|| config.bt_port.clone())
+            .ok_or(missing)?;
+        return Ok(PrinterTarget::BluetoothPort { port, model });
+    }
+    let address = args
+        .bluetooth_address
+        .clone()
+        .or_else(|| config.bluetooth_address.clone())
+        .ok_or(missing)?;
     let channel = args
         .bt_channel
         .or(config.bt_channel)
@@ -377,10 +403,18 @@ fn action(
 mod tests {
     use super::*;
 
+    /// Arguments of a Linux command line, whatever platform the tests run on.
+    fn linux() -> Arguments {
+        Arguments {
+            platform: Platform::Linux,
+            ..Arguments::default()
+        }
+    }
+
     fn given(options: &[OptionId]) -> Arguments {
         Arguments {
             given: options.iter().copied().collect(),
-            ..Arguments::default()
+            ..linux()
         }
     }
 
@@ -390,7 +424,7 @@ mod tests {
 
     #[test]
     fn defaults_print_via_usb() {
-        let request = resolve(&Arguments::default(), &ConfigValues::default()).unwrap();
+        let request = resolve(&linux(), &ConfigValues::default()).unwrap();
         assert_eq!(
             request.action,
             Action::Print(OutputTarget::Printer(PrinterTarget::Usb))
@@ -456,19 +490,19 @@ mod tests {
             let args = Arguments {
                 markdown: Some(true),
                 font: Some(font.into()),
-                ..Arguments::default()
+                ..linux()
             };
             assert_eq!(err(&args), ValidationError::MarkdownFontFile, "{font}");
         }
         let args = Arguments {
             markdown: Some(true),
             code_font: Some("mono.ttf".into()),
-            ..Arguments::default()
+            ..linux()
         };
         assert_eq!(err(&args), ValidationError::MarkdownFontFile);
         let args = Arguments {
             font: Some("x.ttf".into()),
-            ..Arguments::default()
+            ..linux()
         };
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
     }
@@ -478,7 +512,7 @@ mod tests {
         let five = Job::Text(["a", "---", "b", "c", "d"].map(String::from).to_vec());
         let mut args = Arguments {
             jobs: vec![five],
-            ..Arguments::default()
+            ..linux()
         };
         assert_eq!(err(&args), ValidationError::TooManyLines);
         args.markdown = Some(true);
@@ -489,11 +523,14 @@ mod tests {
     fn v7_transports_exclusive() {
         let mut args = Arguments {
             transports: vec![TransportKind::Usb, TransportKind::Usb],
-            ..Arguments::default()
+            ..linux()
         };
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
         args.transports = vec![TransportKind::Usb, TransportKind::Lp, TransportKind::Usb];
-        assert_eq!(err(&args), ValidationError::TransportsExclusive);
+        assert_eq!(
+            err(&args),
+            ValidationError::TransportsExclusive(Platform::Linux)
+        );
     }
 
     #[test]
@@ -501,7 +538,7 @@ mod tests {
         let args = given(&[OptionId::Model, OptionId::BtChannel]);
         assert_eq!(
             err(&args),
-            ValidationError::RequiresBluetooth(OptionId::BtChannel)
+            ValidationError::RequiresBluetooth(OptionId::BtChannel, Platform::Linux)
         );
         assert_eq!(
             err(&args).to_string(),
@@ -586,7 +623,10 @@ mod tests {
         args.force_tape_width = 76;
         args.write_png = Some("x.png".into());
         args.transports = vec![TransportKind::Usb];
-        assert_eq!(err(&args), ValidationError::ForceTapeWidthWithTransport);
+        assert_eq!(
+            err(&args),
+            ValidationError::ForceTapeWidthWithTransport(Platform::Linux)
+        );
     }
 
     #[test]
@@ -601,7 +641,7 @@ mod tests {
         };
         assert_eq!(
             resolve(&args, &config).unwrap_err(),
-            ValidationError::ForceTapeWidthWithTransport
+            ValidationError::ForceTapeWidthWithTransport(Platform::Linux)
         );
     }
 
@@ -655,13 +695,19 @@ mod tests {
             write_png: Some("x.png".into()),
             ..given(&[OptionId::Margin, OptionId::WritePng])
         };
-        assert_eq!(err(&args), ValidationError::MarginNotPrinting);
+        assert_eq!(
+            err(&args),
+            ValidationError::MarginNotPrinting(Platform::Linux)
+        );
         let args = Arguments {
             margin: Some(5),
             transports: vec![TransportKind::Lp],
             ..given(&[OptionId::Margin, OptionId::Lp])
         };
-        assert_eq!(err(&args), ValidationError::MarginNotPrinting);
+        assert_eq!(
+            err(&args),
+            ValidationError::MarginNotPrinting(Platform::Linux)
+        );
         let args = Arguments {
             margin: Some(5),
             ..given(&[OptionId::Margin])
@@ -680,7 +726,7 @@ mod tests {
         let args = Arguments {
             config_file: Some("x.toml".into()),
             no_config: true,
-            ..Arguments::default()
+            ..linux()
         };
         assert_eq!(err(&args), ValidationError::ConfigAndNoConfig);
     }
@@ -696,7 +742,7 @@ mod tests {
         let args = Arguments {
             markdown: Some(false),
             copies: Some(2),
-            ..Arguments::default()
+            ..linux()
         };
         let settings = resolve(&args, &config).unwrap().settings;
         assert_eq!(settings.font, "DejaVu Sans");
@@ -708,7 +754,7 @@ mod tests {
     fn fa_out_02_png_width_sources() {
         let args = Arguments {
             write_png: Some("x.png".into()),
-            ..Arguments::default()
+            ..linux()
         };
         assert_eq!(
             resolve(&args, &ConfigValues::default()).unwrap().action,
@@ -720,7 +766,7 @@ mod tests {
         let args = Arguments {
             write_png: Some("x.png".into()),
             transports: vec![TransportKind::Lp],
-            ..Arguments::default()
+            ..linux()
         };
         let Action::WritePng {
             width: WidthSource::Lp(lp),
@@ -730,5 +776,85 @@ mod tests {
             panic!("expected lp width");
         };
         assert_eq!((lp.dpi, lp.width_px), (203, 203));
+    }
+
+    #[test]
+    fn v25_hidden_options_per_platform() {
+        let mut args = given(&[OptionId::BluetoothAddress]);
+        args.transports = vec![TransportKind::Bluetooth];
+        args.bluetooth_address = Some("EC:79:49:12:34:56".into());
+        assert!(resolve(&args, &ConfigValues::default()).is_ok());
+        for platform in [Platform::Windows, Platform::MacOs] {
+            args.platform = platform;
+            let error = err(&args);
+            assert_eq!(error.id(), "V25");
+            assert_eq!(
+                error.to_string(),
+                "Option --bluetooth-address is not supported on this platform"
+            );
+        }
+        let mut args = given(&[OptionId::Lp]);
+        args.transports = vec![TransportKind::Lp];
+        args.platform = Platform::Windows;
+        assert_eq!(err(&args), ValidationError::NotSupported(OptionId::Lp));
+        args.platform = Platform::MacOs;
+        assert!(resolve(&args, &ConfigValues::default()).is_ok());
+        // V25 comes before every other rule (here V1)
+        let mut args = given(&[OptionId::BtPort, OptionId::ForceTapeWidth]);
+        args.force_tape_width = 76;
+        assert_eq!(err(&args), ValidationError::NotSupported(OptionId::BtPort));
+    }
+
+    #[test]
+    fn fa_plt_02_bluetooth_port() {
+        let mut args = given(&[OptionId::BtPort, OptionId::Model]);
+        args.platform = Platform::Windows;
+        args.transports = vec![TransportKind::Bluetooth];
+        args.bt_port = Some("COM5".into());
+        args.model = Some("pt-p710bt".into());
+        let request = resolve(&args, &ConfigValues::default()).unwrap();
+        let Action::Print(OutputTarget::Printer(PrinterTarget::BluetoothPort { port, model })) =
+            request.action
+        else {
+            panic!("expected a bluetooth port: {:?}", request.action);
+        };
+        assert_eq!((port.as_str(), model.name), ("COM5", "PT-P710BT"));
+        // the port from the configuration file
+        let mut args = given(&[]);
+        args.platform = Platform::MacOs;
+        let config = ConfigValues {
+            transport: Some(TransportKind::Bluetooth),
+            bt_port: Some("/dev/cu.PT-P710BT".into()),
+            ..ConfigValues::default()
+        };
+        assert!(resolve(&args, &config).is_ok());
+    }
+
+    #[test]
+    fn v7_v8_v11_v22_messages_name_the_platform_options() {
+        let mut args = given(&[OptionId::Usb, OptionId::BtPort, OptionId::Model]);
+        args.transports = vec![TransportKind::Usb, TransportKind::Bluetooth];
+        args.platform = Platform::Windows;
+        assert_eq!(
+            err(&args).to_string(),
+            "Options --usb and --bt-port are mutually exclusive"
+        );
+        args.platform = Platform::MacOs;
+        assert_eq!(
+            err(&args).to_string(),
+            "Options --usb, --bt-port and --lp are mutually exclusive"
+        );
+        let mut args = given(&[OptionId::Model]);
+        args.platform = Platform::MacOs;
+        assert_eq!(err(&args).to_string(), "Option --model requires --bt-port");
+        let error = ValidationError::ForceTapeWidthWithTransport(Platform::Windows);
+        assert_eq!(
+            error.to_string(),
+            "Option --force-tape-width can't be used with --usb or --bt-port"
+        );
+        assert_eq!(
+            ValidationError::MarginNotPrinting(Platform::MacOs).to_string(),
+            "Option --margin can only be used when printing via --usb or --bt-port"
+        );
     }
 }

@@ -1062,9 +1062,11 @@ name = "pt-print-transport"
 version = "0.1.0"
 dependencies = [
  "bluer",
+ "nix",
  "nusb",
  "thiserror",
  "tokio",
+ "windows-sys",
 ]
 
 [[package]]

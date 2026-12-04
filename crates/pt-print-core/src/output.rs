@@ -169,7 +169,10 @@ mod tests {
     use pt_print_render::{FileImageSource, SystemFonts};
 
     fn request(args: &[(&str, Option<&str>)], text: &str) -> LabelRequest {
-        let mut arguments = Arguments::default();
+        let mut arguments = Arguments {
+            platform: crate::Platform::Linux,
+            ..Arguments::default()
+        };
         for (option, value) in args {
             match *option {
                 "w" => arguments.write_png = value.map(Into::into),

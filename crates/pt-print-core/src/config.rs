@@ -10,7 +10,8 @@ use pt_print_protocol::device;
 use pt_print_render::Align;
 use toml::{Table, Value};
 
-use crate::arguments::TransportKind;
+use crate::arguments::{OptionId, TransportKind};
+use crate::platform::Platform;
 use crate::validate::is_valid_bluetooth_address;
 
 /// Errors of a configuration file (FA-CFG-01, FA-CFG-04); the `Display` text is the message.
@@ -48,11 +49,13 @@ pub enum ConfigError {
         /// The key.
         key: String,
     },
-    /// `transport = "bluetooth"` without `bluetooth-address`.
-    #[error("config file '{}': transport 'bluetooth' requires 'bluetooth-address'", .file.display())]
+    /// `transport = "bluetooth"` without `bluetooth-address` (Windows, macOS: `bt-port`).
+    #[error("config file '{}': transport 'bluetooth' requires '{key}'", .file.display())]
     BluetoothWithoutAddress {
         /// The file.
         file: PathBuf,
+        /// The missing key of the platform.
+        key: &'static str,
     },
 }
 
@@ -62,18 +65,34 @@ pub enum ConfigError {
 /// use pt_print_core::parse_config;
 /// use std::path::Path;
 ///
-/// let values = parse_config(Path::new("c.toml"), "font = \"Roboto:bold\"\ncopies = 2\n").unwrap();
+/// use pt_print_core::Platform;
+///
+/// let values = parse_config(
+///     Path::new("c.toml"),
+///     "font = \"Roboto:bold\"\ncopies = 2\n",
+///     Platform::Linux,
+/// )
+/// .unwrap();
 /// assert_eq!(values.font.as_deref(), Some("Roboto:bold"));
 /// assert_eq!(values.copies, Some(2));
 /// assert_eq!(
-///     parse_config(Path::new("c.toml"), "colour = 1").unwrap_err().to_string(),
+///     parse_config(Path::new("c.toml"), "colour = 1", Platform::Linux)
+///         .unwrap_err()
+///         .to_string(),
 ///     "config file 'c.toml': unknown key 'colour'"
 /// );
 /// ```
 ///
+/// Keys of options that `platform` hides are ignored without error, so one file works on
+/// several platforms (chapter 18); so is `transport = "lp"` on Windows.
+///
 /// # Errors
 /// [`ConfigError`] for syntax errors, unknown keys and invalid values.
-pub fn parse_config(file: &Path, text: &str) -> Result<ConfigValues, ConfigError> {
+pub fn parse_config(
+    file: &Path,
+    text: &str,
+    platform: Platform,
+) -> Result<ConfigValues, ConfigError> {
     let table: Table = text
         .parse()
         .map_err(|error: toml::de::Error| ConfigError::Syntax {
@@ -85,6 +104,9 @@ pub fn parse_config(file: &Path, text: &str) -> Result<ConfigValues, ConfigError
         ..ConfigValues::default()
     };
     for (key, value) in &table {
+        if hidden_key(key).is_some_and(|option| !platform.supports(option)) {
+            continue;
+        }
         let invalid = || ConfigError::InvalidValue {
             file: file.to_owned(),
             key: key.clone(),
@@ -97,12 +119,33 @@ pub fn parse_config(file: &Path, text: &str) -> Result<ConfigValues, ConfigError
             return Err(invalid());
         }
     }
-    if values.transport == Some(TransportKind::Bluetooth) && values.bluetooth_address.is_none() {
+    if values.transport == Some(TransportKind::Lp) && !platform.supports(OptionId::Lp) {
+        values.transport = None;
+    }
+    let target = match platform {
+        Platform::Linux => &values.bluetooth_address,
+        Platform::Windows | Platform::MacOs => &values.bt_port,
+    };
+    if values.transport == Some(TransportKind::Bluetooth) && target.is_none() {
         return Err(ConfigError::BluetoothWithoutAddress {
             file: file.to_owned(),
+            key: platform.bluetooth_key(),
         });
     }
     Ok(values)
+}
+
+/// The option of a key that some platform hides.
+fn hidden_key(key: &str) -> Option<OptionId> {
+    Some(match key {
+        "bluetooth-address" => OptionId::BluetoothAddress,
+        "bt-channel" => OptionId::BtChannel,
+        "bt-port" => OptionId::BtPort,
+        "lp-dpi" => OptionId::LpDpi,
+        "lp-width-px" => OptionId::LpWidthPx,
+        "lp-options" => OptionId::LpOptions,
+        _ => return None,
+    })
 }
 
 /// Sets one key; `None` for an unknown key, `Some(false)` for a wrong type or value.
@@ -143,6 +186,10 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
             string(value).filter(|address| is_valid_bluetooth_address(address)),
         ),
         "bt-channel" => assign(&mut values.bt_channel, int(value, 1, i64::MAX)),
+        "bt-port" => assign(
+            &mut values.bt_port,
+            string(value).filter(|port| !port.is_empty()),
+        ),
         "margin" => assign(&mut values.margin, int(value, 2, 127)),
         "model" => assign(
             &mut values.model,
@@ -213,6 +260,7 @@ pub struct ConfigValues {
     pub transport: Option<TransportKind>,
     pub bluetooth_address: Option<String>,
     pub bt_channel: Option<u32>,
+    pub bt_port: Option<String>,
     pub margin: Option<u8>,
     pub model: Option<String>,
     pub lp_dpi: Option<u32>,
@@ -225,7 +273,7 @@ mod tests {
     use super::*;
 
     fn parse(text: &str) -> Result<ConfigValues, ConfigError> {
-        parse_config(Path::new("c.toml"), text)
+        parse_config(Path::new("c.toml"), text, Platform::Linux)
     }
 
     fn error(text: &str) -> String {
@@ -285,6 +333,7 @@ mod tests {
                 lp_dpi: Some(300),
                 lp_width_px: Some(100),
                 lp_options: Some("-d Label".into()),
+                bt_port: None,
             }
         );
         assert_eq!(
@@ -355,5 +404,51 @@ mod tests {
             "config file 'c.toml': transport 'bluetooth' requires 'bluetooth-address'"
         );
         assert!(parse("bluetooth-address = \"EC:79:49:12:34:56\"").is_ok());
+    }
+
+    #[test]
+    fn fa_plt_02_keys_of_hidden_options_are_ignored() {
+        let text = "bluetooth-address = \"EC:79:49:12:34:56\"\nbt-channel = 2\nbt-port = \"COM5\"\n\
+                    lp-options = \"-d x\"\ntransport = \"lp\"\n";
+        let linux = parse(text).unwrap();
+        assert_eq!(linux.bt_port, None);
+        assert_eq!(linux.bt_channel, Some(2));
+        let windows = parse_config(Path::new("c.toml"), text, Platform::Windows).unwrap();
+        assert_eq!(
+            (
+                windows.bluetooth_address,
+                windows.bt_channel,
+                windows.lp_options
+            ),
+            (None, None, None)
+        );
+        assert_eq!(windows.bt_port.as_deref(), Some("COM5"));
+        // no lp on Windows: the transport falls back to USB
+        assert_eq!(windows.transport, None);
+        let macos = parse_config(Path::new("c.toml"), text, Platform::MacOs).unwrap();
+        assert_eq!(macos.transport, Some(TransportKind::Lp));
+        // hidden keys are not even checked
+        let invalid = "bt-port = 5\n";
+        assert!(parse(invalid).is_ok());
+        assert_eq!(
+            parse_config(Path::new("c.toml"), invalid, Platform::MacOs)
+                .unwrap_err()
+                .to_string(),
+            "config file 'c.toml': invalid value for 'bt-port'"
+        );
+    }
+
+    #[test]
+    fn fa_plt_02_bluetooth_requires_bt_port() {
+        assert_eq!(
+            parse_config(
+                Path::new("c.toml"),
+                "transport = \"bluetooth\"\nbluetooth-address = \"EC:79:49:12:34:56\"",
+                Platform::Windows
+            )
+            .unwrap_err()
+            .to_string(),
+            "config file 'c.toml': transport 'bluetooth' requires 'bt-port'"
+        );
     }
 }

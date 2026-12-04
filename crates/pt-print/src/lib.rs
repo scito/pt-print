@@ -16,8 +16,8 @@ use std::path::{Path, PathBuf};
 
 use pt_print_core::{
     BluetoothConnector, Clock, ConfigError, ConfigValues, DeviceDiscovery, Devices, Event,
-    FileImageSource, FontProvider, LabelRequest, Outcome, Ports, Reporter, Spooler, execute,
-    parse_config, resolve,
+    FileImageSource, FontProvider, LabelRequest, Outcome, Platform, Ports, Reporter, Spooler,
+    execute, parse_config, resolve,
 };
 
 pub use messages::exit;
@@ -41,6 +41,9 @@ pub struct Env<'a> {
     pub bluetooth: &'a mut dyn BluetoothConnector,
     /// Time source for status polling and timeouts (FA-USB-03, FA-STS-02).
     pub clock: &'a dyn Clock,
+    /// The platform whose options, help and rules apply (chapter 18); the binary passes the
+    /// platform it is built for.
+    pub platform: Platform,
     /// The default configuration file (FA-CFG-01); `None` if the home directory is unknown.
     pub config_path: Option<PathBuf>,
     /// Whether stdin is a terminal (FA-PRV-01).
@@ -72,7 +75,7 @@ where
     T: Into<OsString> + Clone,
 {
     let mut notes = ParseNotes::default();
-    let parsed = args::parse(args, &mut notes);
+    let parsed = args::parse(args, env.platform, &mut notes);
     if notes.unknown_alignment {
         writeln!(env.stdout, "unknown alignment, defaulting to left")?;
     }
@@ -82,7 +85,7 @@ where
             return Ok(exit::SUCCESS);
         }
         Ok(Parsed::Usage) => {
-            write!(env.stdout, "{}", args::usage())?;
+            write!(env.stdout, "{}", args::usage(env.platform))?;
             return Ok(exit::SUCCESS);
         }
         Ok(Parsed::ListSupported) => {
@@ -111,7 +114,7 @@ where
             return Ok(exit::FAILURE);
         }
     };
-    let config = match load_config(&arguments, env.config_path.as_deref()) {
+    let config = match load_config(&arguments, env.config_path.as_deref(), env.platform) {
         Ok(loaded) => loaded,
         Err(error) => {
             writeln!(env.stderr, "{error}")?;
@@ -140,6 +143,7 @@ where
 fn load_config(
     arguments: &pt_print_core::Arguments,
     default: Option<&Path>,
+    platform: Platform,
 ) -> Result<ConfigValues, ConfigError> {
     let none = ConfigValues::default();
     if arguments.no_config {
@@ -163,7 +167,7 @@ fn load_config(
             });
         }
     };
-    parse_config(file, &text)
+    parse_config(file, &text, platform)
 }
 
 /// Prints events as they happen; remembers the first write error. Shares stdout with the
@@ -217,7 +221,8 @@ fn run_request(request: &LabelRequest, env: &mut Env<'_>) -> std::io::Result<u8>
             stdin: &stdin,
             viewer: &mut *env.viewer,
             terminal: env.stdin_is_terminal,
-            graphical: is_graphical(env.vars),
+            // FA-PLT-05: only Linux checks for a graphical environment.
+            graphical: !env.platform.checks_graphical_environment() || is_graphical(env.vars),
         };
         let mut ports = Ports {
             fonts: &mut *env.fonts,
@@ -246,7 +251,7 @@ fn run_request(request: &LabelRequest, env: &mut Env<'_>) -> std::io::Result<u8>
             Outcome::Png(None) | Outcome::Cut | Outcome::Printed { .. } | Outcome::Spooled(None),
         ) => {}
         Err(error) => {
-            let (text, code) = messages::use_case_error(&error);
+            let (text, code) = messages::use_case_error(&error, env.platform);
             write!(env.stderr, "{text}")?;
             return Ok(code);
         }

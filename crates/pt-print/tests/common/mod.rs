@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use pt_print::preview::ImageViewer;
-use pt_print_core::{SpoolError, Spooler, SystemFonts};
+use pt_print_core::{Platform, SpoolError, Spooler, SystemFonts};
 use pt_print_protocol::DeviceInfo;
 use pt_print_protocol::device::find_by_name;
 use pt_print_transport::MockClock;
@@ -42,6 +42,7 @@ pub struct CliRunner {
     bluetooth: Option<MockConnector>,
     clock: MockClock,
     config_path: Option<PathBuf>,
+    platform: Option<Platform>,
     terminal: bool,
     vars: Vec<(String, OsString)>,
     viewer: MockViewer,
@@ -170,6 +171,13 @@ impl CliRunner {
         self
     }
 
+    /// The option set and rules of `platform`; Linux by default, whatever the tests run on.
+    #[must_use]
+    pub fn platform(mut self, platform: Platform) -> Self {
+        self.platform = Some(platform);
+        self
+    }
+
     /// stdin is an interactive terminal with a graphical environment (`DISPLAY=:0`), as
     /// `--preview` requires (FA-PRV-01).
     #[must_use]
@@ -263,6 +271,7 @@ impl CliRunner {
                 discovery: &mut discovery,
                 bluetooth: bluetooth.as_mut(),
                 clock: &self.clock,
+                platform: self.platform.unwrap_or(Platform::Linux),
                 config_path: self.config_path.clone(),
                 stdin_is_terminal: self.terminal,
                 vars: &vars,

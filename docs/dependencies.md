@@ -57,7 +57,7 @@ Legend: ✓ met, ✗ not met, ⚠ met, but narrowly or with a caveat.
 | `predicates` | CLI tests | 3.1.4 | MIT OR Apache-2.0 | 213 | 271 M | 2026-02-11 | 2 | 2026-12-01 | 1.74 | ✓ |
 | `insta` | Snapshots | 1.49.0 | Apache-2.0 | 2,997 | 142 M | 2026-10-03 | 21 | 2026-11-28 | 1.66 | ✓ |
 | `proptest` | Property tests | 1.12.0 | MIT OR Apache-2.0 | 2,310 | 272 M | 2026-10-10 | 7 | 2026-10-10 | 1.88 | ✓ |
-| `serialport` | Serial port (chapter 18) | 4.10.1 | MPL-2.0 | 764 | 22.6 M | 2026-09-08 | 5 | 2026-11-23 | 1.59 | ✓ (only from chapter 18) |
+| `serialport` | Serial port (chapter 18) | 4.10.1 | MPL-2.0 | 764 | 22.6 M | 2026-09-08 | 5 | 2026-11-23 | 1.59 | ✓ (chapter 18; rejected at M7 for duplicate crates, ADR 0012) |
 
 All licenses are OSI-approved and compatible with GPL-3.0. All crates come from crates.io.
 
@@ -113,7 +113,7 @@ Native libraries and programs the chosen crates bring in on Linux. Based on the 
 |---|---|---|
 | `bluer` | With feature `rfcomm` only: none (RFCOMM sockets via `libc`; the D-Bus part is feature `bluetoothd`, not used). At runtime the BlueZ daemon for the pairing | Checked at M5 with `cargo tree` and `readelf -d`: no `libdbus-1`; build needs no `dbus-devel`. |
 | `fontique` | `libfontconfig` | Load via `dlopen`, do not link. Missing library: warning according to FA-TXT-03. |
-| `serialport` (chapter 18) | `libudev` via the default feature `libudev` | `default-features = false`. |
+| `serialport` (chapter 18) | `libudev` via the default feature `libudev` | Not used since M7 (ADR 0012). |
 | `vergen` | Depends on the backend: `vergen-git2` links libgit2, `vergen-gitcl` calls `git`, `vergen-gix` is pure Rust | Build time only; do not use `vergen-git2`. |
 | `opener` | Calls `xdg-open` at runtime; optional feature `reveal` pulls in D-Bus | Do not enable `reveal`. |
 | `lp` output (FA-LP) | Program `lp` from CUPS | Only needed for `-L`. |
@@ -142,9 +142,9 @@ Conclusions (adopted in NFA-11):
 - CI checks on every push and daily on a schedule, because new advisories appear without code changes.
 - Crates without an advisory are only found by the regular review according to NFA-11 (this document).
 
-## In use (status M6, 2026-12-04)
+## In use (status M7, 2026-12-04)
 
-Direct dependencies in `Cargo.lock` after milestone M6. Review at M6 (2026-12-04): `bluer` still 0.17.4 (last release 2025-06-06, last push 2026-08-17, no advisory), the exception of ADR 0006 stays; `shlex` 2.0.1 without a newer commit, the commit threshold is exceeded from 2026-12-12 (see above).
+Direct dependencies in `Cargo.lock` after milestone M7. Review at M7 (2026-12-04): new are `windows-sys` and `nix` (ADR 0012, below); `serialport` was rejected. Review at M6 (2026-12-04): `bluer` still 0.17.4 (last release 2025-06-06, last push 2026-08-17, no advisory), the exception of ADR 0006 stays; `shlex` 2.0.1 without a newer commit, the commit threshold is exceeded from 2026-12-12 (see above).
 
 | Crate | Version | Used in | Kind |
 |---|---|---|---|
@@ -157,6 +157,8 @@ Direct dependencies in `Cargo.lock` after milestone M6. Review at M6 (2026-12-04
 | `nusb` | 0.2.9 | `pt-print-transport` | normal (ADR 0007) |
 | `bluer` | 0.17.4 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (only `rfcomm`, ADR 0006) |
 | `tokio` | 1.54.1 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (`rt`, `time`, `io-util`; runtime for `bluer`) |
+| `windows-sys` | 0.61.2 | `pt-print-transport` | normal, Windows only (`usbprint` and COM ports, the only `unsafe` module; ADR 0012). Microsoft, last release 0.101.0 on 2026-11-30, > 2 billion downloads; 0.61 because `nusb`, `etcetera` and `tempfile` already use it (no duplicate) |
+| `nix` | 0.29.0 | `pt-print-transport` | normal, Unix, feature `bluetooth` (`fs`, `poll`, `term`: macOS serial port, tested with a pseudo terminal; ADR 0012). Last release 0.32.0 / 0.31.4 on 2026-11-17, > 1 billion downloads, MSRV 1.69; 0.29 because `bluer` uses it (no duplicate) |
 | `toml` | 1.2.3 | `pt-print-core` | normal (`std`, `parse`, `serde`; no default features; ADR 0009) |
 | `shlex` | 2.0.1 | `pt-print-core`; `pt-print` (dev) | normal (`--lp-options`, FA-LP-02); dev: README examples |
 | `etcetera` | 0.11.0 | `pt-print` | normal (configuration directory, FA-CFG-01) |
@@ -186,3 +188,4 @@ Direct dependencies in `Cargo.lock` after milestone M6. Review at M6 (2026-12-04
 | `font-enumeration` | Not maintained |
 | `ab_glyph`, `fontdue` | Dependency `ttf-parser` unmaintained |
 | `rusb` | No longer maintained |
+| `serialport` | 4.10.1 (MPL-2.0, maintained), but five duplicate crates (`windows-sys` 0.52, `bitflags` 1, `nix` 0.26, `io-kit-sys`, `mach2`) rejected by `cargo deny`; serial ports are own code (ADR 0012) |

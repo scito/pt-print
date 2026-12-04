@@ -1,8 +1,8 @@
 # pt-print
 
-Print labels on Brother P-Touch printers on Linux via USB, Bluetooth or CUPS (`lp`), or write them as PNG.
+Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bluetooth or CUPS (`lp`), or write them as PNG.
 
-> **Status: under development (milestone M6).** All features of version 1 are implemented: rendering of text, Markdown, images and marks; printing, `--cut` and `--info` over USB and Bluetooth (both tested on a PT-P710BT); `lp`; PNG output; preview; configuration file; man page and udev rule. The layout modes of chapter 5 of the specification follow later.
+> **Status: under development (milestone M7).** All features of version 1 are implemented: rendering of text, Markdown, images and marks; printing, `--cut` and `--info` over USB and Bluetooth (both tested on a PT-P710BT under Linux); `lp`; PNG output; preview; configuration file; man page and udev rule. Windows and macOS are supported since M7, but **USB and Bluetooth on Windows and macOS have not been tested on a device yet** (see [Windows](#windows) and [macOS](#macos)). The layout modes of chapter 5 of the specification follow later.
 
 ## About
 
@@ -12,9 +12,10 @@ Print labels on Brother P-Touch printers on Linux via USB, Bluetooth or CUPS (`l
 
 - Text with up to 4 lines, as option (`-t`, `-n`) or positional argument; inline Markdown (`-m`)
 - PNG images (`-i`, `-I`), cut marks (`-c`), padding (`-p`), middle mark (`-M`)
-- Printing via USB (`-U`), Bluetooth RFCOMM (`-B`) or a CUPS printer with `lp` (`-L`)
+- Printing via USB (`-U`), Bluetooth (Linux: RFCOMM with `-B`; Windows and macOS: serial port with `--bt-port`) or a CUPS printer with `lp` (`-L`, not on Windows)
 - PNG output without a printer (`-w`), preview in the image viewer before printing (`-P`)
 - Configuration file for defaults such as font, transport and Bluetooth address
+- Roboto and Roboto Mono built in: labels with the default fonts look the same everywhere
 
 ## Supported printers
 
@@ -99,9 +100,17 @@ pt-print -m -t '![logo](logo.png) Firma'   # single quotes: no history expansion
 
 ## Configuration
 
-Defaults for the global options can be stored in `$XDG_CONFIG_HOME/pt-print/config.toml` (default `~/.config/pt-print/config.toml`). A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
+Defaults for the global options can be stored in a configuration file:
 
-The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `font-margin`, `align`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `precut`, `preview`, `debug`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bluetooth-address`, `bt-channel`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
+| Platform | File |
+|---|---|
+| Linux | `$XDG_CONFIG_HOME/pt-print/config.toml` (default `~/.config/pt-print/config.toml`) |
+| Windows | `%APPDATA%\pt-print\config.toml` |
+| macOS | `~/Library/Application Support/pt-print/config.toml` |
+
+A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
+
+The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `font-margin`, `align`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `precut`, `preview`, `debug`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bluetooth-address`, `bt-channel`, `bt-port`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bluetooth-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`; `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -117,7 +126,7 @@ bt-channel = 1
 
 <!-- generated from pt-print --help -->
 ```text
-pt-print is a command line tool to print labels on Brother P-Touch printers on Linux.
+pt-print is a command line tool to print labels on Brother P-Touch printers.
 
 Usage: pt-print [OPTION...] [TEXT...]
 
@@ -190,7 +199,9 @@ Texts starting with '-' go after '--': pt-print -- -5V
 ```
 <!-- end of pt-print --help -->
 
-The man page `man/pt-print.1` describes the same options, the configuration file and examples.
+These are the options on Linux. On Windows and macOS, `--bt-port <port>` takes the place of `-B` and `-N`; Windows has no `-L` and `--lp-*`. `pt-print --help` shows the options of the platform; an option of another platform stops with `Option --<option> is not supported on this platform`.
+
+The man page `man/pt-print.1` (macOS: `man/macos/pt-print.1`) describes the same options, the configuration file and examples.
 
 ## Exit codes
 
@@ -206,11 +217,11 @@ Scripts should rely on exit codes, not on message texts.
 
 ## Installation
 
-Fedora 45:
+Linux (Fedora 45; Windows and macOS see [below](#windows)):
 
 - Build: `cargo` and `rust` (1.100 or newer). No `-devel` packages are needed. Without Bluetooth: `cargo build --release --no-default-features`.
-- Runtime: the fonts `google-roboto-fonts` (default font) and `google-roboto-mono-fonts` (inline code with `-m`); `bluez` for Bluetooth (preinstalled on Fedora Workstation); `cups-client` for `-L`; `xdg-utils` and an image viewer for `-P`.
-- Debian/Ubuntu (untested): `fonts-roboto`, `bluez`, `cups-client`, `xdg-utils`.
+- Runtime: `bluez` for Bluetooth (preinstalled on Fedora Workstation); `cups-client` for `-L`; `xdg-utils` and an image viewer for `-P`. The default fonts Roboto and Roboto Mono are built in; installed ones (`google-roboto-fonts`, `google-roboto-mono-fonts`) take precedence.
+- Debian/Ubuntu (untested): `bluez`, `cups-client`, `xdg-utils`.
 
 Build and install system-wide (binary, man page, udev rule):
 
@@ -260,6 +271,25 @@ pt-print -B EC:79:49:00:11:22 --model PT-P750W -t Hallo   # other model: device 
 
 Store address and channel in the [configuration file](#configuration) (`transport = "bluetooth"`) to print without `-B`. Over Bluetooth `pt-print` always waits until the printer reports "printing completed" (at most 30 s per message).
 
+### Windows
+
+Windows 11 on x86_64 or ARM64. **Not tested on a device yet**: please report whether USB and Bluetooth work.
+
+- Install: unpack `pt-print-<version>-windows-<arch>.zip` from the GitHub release and put `pt-print.exe` into a folder in `PATH`, or build it with `cargo install --locked --path crates/pt-print` (Rust with the MSVC toolchain). The program is not signed: on first start SmartScreen may warn "Windows protected your PC"; choose "More info" and "Run anyway".
+- USB: no driver change is needed. `pt-print` uses the printer driver Windows installs (`usbprint`); a printer appears as `PT-P710BT found on USB`. If it cannot be opened (`cannot open PT-…`), another program (e.g. P-touch Editor or a running print job in the Windows print queue) may be using it: close it and try again.
+- Bluetooth: pair the printer in Settings → Bluetooth & devices. Windows creates a serial port for it: Settings → Bluetooth & devices → Devices → More Bluetooth settings → COM Ports, the "Outgoing" port of the printer, e.g. `COM5`. Print with `pt-print --bt-port COM5 'Hello'`, or store `transport = "bluetooth"` and `bt-port = "COM5"` in the configuration file.
+- No `-L` (no `lp` on Windows): write a PNG with `-w` instead.
+- Line breaks in PowerShell: `` pt-print "foo`nbar" `` or `pt-print 'foo\nbar'`; in `cmd.exe`: `pt-print "foo\nbar"` or `-n`.
+
+### macOS
+
+macOS 27.2 or newer on Apple Silicon. **Not tested on a device yet**: please report whether USB and Bluetooth work.
+
+- Install with the Homebrew formula [`packaging/homebrew/pt-print.rb`](packaging/homebrew/pt-print.rb) (builds from source, installs the man page): `brew install --formula packaging/homebrew/pt-print.rb`, or with `cargo install --locked --path crates/pt-print` and `man/macos/pt-print.1`.
+- USB: no driver is needed. If the printer cannot be opened (`cannot open PT-…`), another program or driver may be using it: quit P-touch Editor and remove a Brother printer queue for this printer in System Settings → Printers & Scanners.
+- Bluetooth: pair the printer in System Settings → Bluetooth. macOS creates a serial port `/dev/cu.<name>` (`ls /dev/cu.*`); print with `pt-print --bt-port /dev/cu.PT-P710BT… 'Hello'`.
+- `-L` works as on Linux (CUPS `lp` is part of macOS); `-P` opens the label in Preview.
+
 ## Troubleshooting
 
 - **`No P-Touch printer found on USB (remember to put switch to position E)`**: the printer is off, not connected, or in P-Lite mode (switch to "E"). `lsusb -d 04f9:` lists Brother devices.
@@ -267,7 +297,7 @@ Store address and channel in the [configuration file](#configuration) (`transpor
 - **`could not connect to bluetooth device … : Host is down`**: the printer is off, out of range, or Bluetooth is disabled on the printer; check the pairing with `bluetoothctl info <MAC>`.
 - **`no status reply on bluetooth channel N`**: the printer uses another RFCOMM channel (try `-N 2`), or another program or device is connected to it.
 - **`no media`** or another printer error: insert a tape cassette and close the cover.
-- **`font 'Roboto' not found`**: install `google-roboto-fonts` (and `google-roboto-mono-fonts` for `-m`), or choose another font with `--font` (`fc-list` shows the installed fonts).
+- **`font '…' not found`**: the font chosen with `--font`, `--code-font` or in the configuration file is not installed (`fc-list` shows the installed fonts on Linux). Roboto and Roboto Mono are always available.
 - **`lp command not found`**: install `cups-client`. `lp command exited …` shows the message of `lp`, e.g. an unknown printer name in `--lp-options '-d …'` (`lpstat -p` lists the printers).
 - **`--preview requires a graphical environment`**: `-P` needs a desktop session; over SSH write a PNG with `-w` instead.
 
@@ -279,9 +309,10 @@ cargo test --workspace                     # all tests without hardware
 cargo test --workspace --all-features      # also the doc tests of mocks and fixtures
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features --target x86_64-pc-windows-gnu -- -D warnings   # Windows code
 cargo deny check
 scripts/fa-coverage.sh                     # requirement -> test overview
-UPDATE_GOLDEN=1 cargo test                 # regenerate golden images, man page, udev rule and the
+UPDATE_GOLDEN=1 cargo test                 # regenerate golden images, man pages, udev rule and the
                                            # options in this README (review them!)
 ```
 
@@ -293,4 +324,5 @@ GPL-3.0-only, see [`LICENSE`](LICENSE).
 
 - `ptouch-print` by Dominic Radermacher, GPL-3.0.
 - `pt-p710bt-label-maker` by Jason Antman and contributors, CC BY 4.0 (attribution required).
+- Built-in fonts Roboto (Apache-2.0) and Roboto Mono (OFL-1.1) by Google, see [`tests/fonts/`](tests/fonts/README.md).
 - Brother "Software Developer's Manual – Raster Command Reference PT-E550W/P750W/P710BT" 1.02 as protocol reference (not redistributed).

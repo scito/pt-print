@@ -10,7 +10,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Test infrastructure: `MockTransport`, `MockDiscovery`, `MockClock`, status builder and fixtures with a real PT-P710BT capture, golden-image helper, `CliRunner` (NFA-14).
 - Command line with all version 1 checks (V1–V13, V21, V22), positional text arguments, `--help`, `--usage`, `--version`, `--list-supported`.
 - CI workflow, `deny.toml`, runtime-library and requirement-coverage scripts.
-- Documentation: README, architecture, code style, ADRs 0001–0011.
+- Documentation: README, architecture, code style, ADRs 0001–0012.
 - Rendering (M2): text with up to 4 lines, automatic or fixed font size, alignment and font styles (`swash`, font lookup with `fontique`); PNG images from files or stdin, optionally scaled down; cut marks, padding and middle mark; jobs joined in command-line order.
 - PNG output with `-w` (1-bit palette with resolution) and `--force-tape-width`; `printing '<file>' requires X.X mm of tape`.
 - Test fonts (Roboto) and golden images for text, images and marks.
@@ -24,3 +24,6 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Printing via `lp` with `-L` (M6): `--lp-width-px`, `--lp-dpi`, `--lp-options` (split like a shell), image turned by 90°, `lp` output passed through.
 - Preview with `-P` (M6): the label in the image viewer, `Print this image? [Y|n]` (Enter confirms), for `-w`, `-L` and printers.
 - Man page `man/pt-print.1` (generated with `clap_mangen`), udev rule `udev/20-usb-pt-print-permissions.rules` (generated from the device table), README with configuration, options from `--help`, installation and troubleshooting; README examples run as tests.
+- Windows and macOS (M7, chapter 18; not yet tested on a device): USB on Windows through the printer driver `usbprint` (no driver change; the only `unsafe` code, ADR 0012), Bluetooth over the serial port of the paired printer with `--bt-port` (`COM5`, `/dev/cu.…`), configuration file in `%APPDATA%` and `~/Library/Application Support`, man page `man/macos/pt-print.1`. Options a platform does not have are hidden there and rejected (V25); their configuration keys are ignored.
+- Roboto and Roboto Mono are embedded and used when they are not installed (M7).
+- CI on Linux, Windows and macOS (x86_64 and ARM64), release workflow with Windows ZIPs, Homebrew formula `packaging/homebrew/pt-print.rb`, `.gitattributes` (LF).

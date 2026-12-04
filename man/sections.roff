@@ -1,3 +1,5 @@
+.\" Platform blocks: lines between `.\" {linux}` or `.\" {macos}` and `.\" {end}` go only into
+.\" that platform's page (man/pt-print.1, man/macos/pt-print.1); the markers are dropped.
 .SH "LINE BREAKS"
 A text block is split into lines at the two characters \fB\e\fRn and at real line breaks.
 These calls are equivalent:
@@ -15,8 +17,12 @@ In \fB$'...'\fR the shell evaluates backslashes itself: double Markdown escapes.
 Texts starting with \fB\-\fR go after \fB\-\-\fR: \fBpt\-print \-\- \-5V\fR.
 .SH CONFIGURATION
 Global options can be stored in a TOML file.
+.\" {linux}
 \fBpt\-print\fR reads \fI$XDG_CONFIG_HOME/pt\-print/config.toml\fR, without \fBXDG_CONFIG_HOME\fR
 \fI~/.config/pt\-print/config.toml\fR.
+.\" {macos}
+\fBpt\-print\fR reads \fI~/Library/Application Support/pt\-print/config.toml\fR.
+.\" {end}
 A missing file is ignored.
 \fB\-\-config\fR \fIfile\fR reads another file, \fB\-\-no\-config\fR none.
 \fB\-\-help\fR, \fB\-\-usage\fR, \fB\-\-version\fR and \fB\-\-list\-supported\fR read no file.
@@ -42,6 +48,7 @@ integer \(>= 0
 boolean
 .TP
 \fBtransport\fR
+.\" {linux}
 "usb", "bluetooth" or "lp": the transport without \fB\-U\fR, \fB\-B\fR or \fB\-L\fR
 .TP
 \fBbluetooth\-address\fR
@@ -49,6 +56,12 @@ string (MAC address), required by transport "bluetooth"
 .TP
 \fBbt\-channel\fR
 integer \(>= 1
+.\" {macos}
+"usb", "bluetooth" or "lp": the transport without \fB\-U\fR, \fB\-\-bt\-port\fR or \fB\-L\fR
+.TP
+\fBbt\-port\fR
+string (serial port), required by transport "bluetooth"
+.\" {end}
 .TP
 \fBmargin\fR
 integer 2\(en127
@@ -73,8 +86,12 @@ font = "Roboto:bold"
 align = "center"
 markdown = true
 transport = "bluetooth"
+.\" {linux}
 bluetooth\-address = "EC:79:49:12:34:56"
 bt\-channel = 1
+.\" {macos}
+bt\-port = "/dev/cu.PT\-P710BT"
+.\" {end}
 .RE
 .fi
 .SH EXAMPLES
@@ -97,8 +114,13 @@ Print Markdown.
 \fBpt\-print \-i logo.png \-p 30 \-i logo.png\fR
 Print two images in one label.
 .TP
+.\" {linux}
 \fBpt\-print \-B EC:79:49:12:34:56 \-N 1 'Hello'\fR
 Print via Bluetooth on RFCOMM channel 1 (pair the printer with \fBbluetoothctl\fR first).
+.\" {macos}
+\fBpt\-print \-\-bt\-port /dev/cu.PT\-P710BT 'Hello'\fR
+Print via Bluetooth over the serial port of the paired printer (System Settings, Bluetooth).
+.\" {end}
 .TP
 \fBpt\-print \-L \-\-lp\-options '\-d Label_Printer' 'Layout test'\fR
 Print via \fBlp\fR to a CUPS printer, e.g. to test a layout on paper.
@@ -130,6 +152,7 @@ Printer not found or not accessible; Bluetooth connection failed.
 Unknown option or syntax error.
 .SH FILES
 .TP
+.\" {linux}
 \fI$XDG_CONFIG_HOME/pt\-print/config.toml\fR
 The configuration file (default \fI~/.config/pt\-print/config.toml\fR).
 .TP
@@ -137,3 +160,9 @@ The configuration file (default \fI~/.config/pt\-print/config.toml\fR).
 Access to the USB printers without root.
 .SH "SEE ALSO"
 \fBlp\fR(1), \fBbluetoothctl\fR(1), \fBxdg\-open\fR(1), \fBptouch\-print\fR(1)
+.\" {macos}
+\fI~/Library/Application Support/pt\-print/config.toml\fR
+The configuration file.
+.SH "SEE ALSO"
+\fBlp\fR(1), \fBopen\fR(1), \fBptouch\-print\fR(1)
+.\" {end}

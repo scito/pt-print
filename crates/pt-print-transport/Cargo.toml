@@ -10,16 +10,27 @@ publish.workspace = true
 [features]
 # MockTransport, MockDiscovery and MockClock for tests of the upper layers (NFA-14).
 testing = []
-# Bluetooth RFCOMM with `bluer` (Linux only, ADR 0006).
-bluetooth = ["dep:bluer", "dep:tokio"]
+# Bluetooth: RFCOMM with `bluer` on Linux (ADR 0006); serial ports (FA-PLT-02) with `nix` on
+# macOS (`serial.rs`) and with the Windows module (`windows.rs`) on Windows (ADR 0012).
+bluetooth = ["dep:bluer", "dep:tokio", "dep:nix"]
 
 [dependencies]
-nusb.workspace = true
 thiserror.workspace = true
+
+# Windows: usbprint instead of WinUSB (FA-PLT-01, src/windows.rs).
+[target.'cfg(not(windows))'.dependencies]
+nusb.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 bluer = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
+
+# serial.rs is POSIX: used on macOS, tested on every Unix with a pseudo terminal.
+[target.'cfg(unix)'.dependencies]
+nix = { workspace = true, optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Threading", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Communication", "Win32_Security"] }
 
 [lints]
 workspace = true

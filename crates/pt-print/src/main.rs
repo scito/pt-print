@@ -6,10 +6,15 @@ use std::process::ExitCode;
 
 use etcetera::BaseStrategy as _;
 
-/// `$XDG_CONFIG_HOME/pt-print/config.toml`, else `~/.config/pt-print/config.toml` (FA-CFG-01).
+/// The configuration file of the platform (FA-CFG-01, FA-PLT-05): Linux
+/// `$XDG_CONFIG_HOME/pt-print/config.toml` (else `~/.config/…`), Windows
+/// `%APPDATA%\pt-print\config.toml`, macOS `~/Library/Application Support/pt-print/config.toml`.
 fn default_config_path() -> Option<PathBuf> {
-    let strategy = etcetera::choose_base_strategy().ok()?;
-    Some(strategy.config_dir().join("pt-print").join("config.toml"))
+    #[cfg(target_os = "macos")]
+    let dir = etcetera::base_strategy::Apple::new().ok()?.data_dir();
+    #[cfg(not(target_os = "macos"))]
+    let dir = etcetera::choose_base_strategy().ok()?.config_dir();
+    Some(dir.join("pt-print").join("config.toml"))
 }
 
 fn main() -> ExitCode {
@@ -31,6 +36,7 @@ fn main() -> ExitCode {
         discovery: &mut discovery,
         bluetooth: bluetooth.as_mut(),
         clock: &clock,
+        platform: pt_print_core::Platform::current(),
         config_path: default_config_path(),
         stdin_is_terminal,
         vars: &|name| std::env::var_os(name),

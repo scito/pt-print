@@ -3,8 +3,8 @@
 use std::fmt::Write as _;
 
 use pt_print_core::{
-    Event, InfoReport, PngWritten, PrinterError, RenderError, RenderEvent, TextEvent, UseCaseError,
-    ValidationError, media_type_name, raw_dump, tape_color_name, text_color_name,
+    Event, InfoReport, Platform, PngWritten, PrinterError, RenderError, RenderEvent, TextEvent,
+    UseCaseError, ValidationError, media_type_name, raw_dump, tape_color_name, text_color_name,
 };
 
 use crate::args::PROGRAM;
@@ -81,6 +81,8 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         Event::Render(RenderEvent::Text(TextEvent::ChoosingFontSize(size))) => {
             out(format!("choosing font size={size}"))
         }
+        // Bus 0: Windows has no bus and device numbers (FA-PLT-01).
+        Event::Found { name, bus: 0, .. } => Some((Stream::Err, format!("{name} found on USB"))),
         Event::Found { name, bus, address } => Some((
             Stream::Err,
             format!("{name} found on USB bus {bus}, device {address}"),
@@ -89,6 +91,7 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
             Stream::Err,
             format!("connecting to {address} on channel {channel}"),
         )),
+        Event::ConnectingPort(port) => Some((Stream::Err, format!("connecting to {port}"))),
         Event::UntestedBluetoothModel(name) => {
             out(format!("bluetooth support for {name} is untested"))
         }
@@ -151,7 +154,7 @@ pub fn info(report: &InfoReport, debug: bool) -> String {
 }
 
 /// Error lines of a use case (each ending with a newline) and the exit code (chapter 10).
-pub fn use_case_error(error: &UseCaseError) -> (String, u8) {
+pub fn use_case_error(error: &UseCaseError, platform: Platform) -> (String, u8) {
     match error {
         UseCaseError::Render(RenderError::Text(text)) => {
             (format!("{text}\ncould not render text\n"), exit::FAILURE)
@@ -159,21 +162,37 @@ pub fn use_case_error(error: &UseCaseError) -> (String, u8) {
         UseCaseError::NotImplemented(_) | UseCaseError::InvalidTapeWidth(_) => {
             (format!("{PROGRAM}: {error}\n"), exit::FAILURE)
         }
-        UseCaseError::Printer(printer) => printer_error(printer),
+        UseCaseError::Printer(printer) => printer_error(printer, platform),
         _ => (format!("{error}\n"), exit::FAILURE),
     }
 }
 
-fn printer_error(error: &PrinterError) -> (String, u8) {
+/// FA-PLT-01: a USB printer that cannot be opened on Windows or macOS gets a hint to the README.
+fn open_hint(platform: Platform) -> &'static str {
+    match platform {
+        Platform::Linux => "",
+        Platform::Windows => {
+            "the printer may be in use by another program; see section \"Windows\" in the README\n"
+        }
+        Platform::MacOs => {
+            "the printer may be in use by another program or driver; see section \"macOS\" in the \
+             README\n"
+        }
+    }
+}
+
+fn printer_error(error: &PrinterError, platform: Platform) -> (String, u8) {
     let code = match error {
         PrinterError::NotFound
         | PrinterError::PLite
         | PrinterError::UnsupportedRaster
         | PrinterError::Enumerate(_)
         | PrinterError::Open { .. }
-        | PrinterError::Connect { .. } => exit::NO_PRINTER,
+        | PrinterError::Connect { .. }
+        | PrinterError::OpenPort { .. } => exit::NO_PRINTER,
         PrinterError::Status(_)
         | PrinterError::BluetoothNoStatus { .. }
+        | PrinterError::BluetoothPortNoStatus { .. }
         | PrinterError::NotReady(_)
         | PrinterError::TooLarge(_) => exit::FAILURE,
         PrinterError::TurnedOff
@@ -183,12 +202,18 @@ fn printer_error(error: &PrinterError) -> (String, u8) {
     };
     let text = match error {
         PrinterError::Status(_) => format!("{error}\nptouch_getstatus() failed\n"),
+        PrinterError::BluetoothPortNoStatus { port, .. } => format!(
+            "{error}\nptouch_getstatus() failed\n\
+             no status reply on bluetooth port {port}: the port may belong to another device or \
+             another program is connected to the printer\n"
+        ),
         PrinterError::BluetoothNoStatus { channel, .. } => format!(
             "{error}\nptouch_getstatus() failed\n\
              no status reply on bluetooth channel {channel}: the printer may use another \
              channel (option -N/--bt-channel) or another program is connected to it\n"
         ),
         PrinterError::Cut(_) => format!("{error}\ncut failed\n"),
+        PrinterError::Open { .. } => format!("{error}\n{}", open_hint(platform)),
         _ => format!("{error}\n"),
     };
     (text, code)
@@ -234,13 +259,40 @@ mod tests {
     }
 
     #[test]
+    fn fa_plt_01_open_hint() {
+        let error = UseCaseError::Printer(PrinterError::Open {
+            name: "PT-P710BT",
+            error: pt_print_core::TransportError::Io("Access is denied.".into()),
+        });
+        assert_eq!(
+            use_case_error(&error, Platform::Linux),
+            (
+                "cannot open PT-P710BT: Access is denied.\n".to_owned(),
+                exit::NO_PRINTER
+            )
+        );
+        let (text, _) = use_case_error(&error, Platform::Windows);
+        assert!(
+            text.ends_with("see section \"Windows\" in the README\n"),
+            "{text}"
+        );
+        let (text, _) = use_case_error(&error, Platform::MacOs);
+        assert!(
+            text.ends_with("see section \"macOS\" in the README\n"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn fa_cli_06_strerror() {
         assert_eq!(
             validation_error(&ValidationError::WritePngMissing),
             "pt-print: Option --writepng missing: Operation not supported"
         );
         assert_eq!(
-            validation_error(&ValidationError::TransportsExclusive),
+            validation_error(&ValidationError::TransportsExclusive(
+                pt_print_core::Platform::Linux
+            )),
             "pt-print: Options --usb, --bluetooth-address and --lp are mutually exclusive: \
              Invalid argument"
         );

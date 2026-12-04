@@ -1,6 +1,6 @@
 # Test fonts
 
-Fonts for system-independent rendering tests and golden images (NFA-02, ADR 0010).
+Fonts for system-independent rendering tests and golden images (NFA-02, ADR 0010). Since M7 the same files are embedded in `pt-print` and used when Roboto or Roboto Mono is not installed (FA-PLT-03); the Windows ZIP ships both license files.
 
 | File | Font | Source | License |
 |---|---|---|---|

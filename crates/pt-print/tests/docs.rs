@@ -142,3 +142,51 @@ fn nfa_07_readme_examples_run() {
         run_example(&command, dir.path());
     }
 }
+
+/// The files the release workflow and the Homebrew formula ship exist (FA-PLT-06).
+#[test]
+fn fa_plt_06_packaging_files_exist() {
+    let release = std::fs::read_to_string(root().join(".github/workflows/release.yml")).unwrap();
+    for file in [
+        "README.md",
+        "CHANGELOG.md",
+        "LICENSE",
+        "docs/config.example.toml",
+        "tests/fonts/LICENSE-Roboto.txt",
+        "tests/fonts/LICENSE-RobotoMono.txt",
+    ] {
+        assert!(release.contains(file), "release.yml: {file}");
+        assert!(root().join(file).exists(), "{file}");
+    }
+    for target in ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"] {
+        assert!(release.contains(target), "release.yml: {target}");
+    }
+    let formula = std::fs::read_to_string(root().join("packaging/homebrew/pt-print.rb")).unwrap();
+    for file in [
+        "man/macos/pt-print.1",
+        "docs/config.example.toml",
+        "crates/pt-print",
+    ] {
+        assert!(formula.contains(file), "pt-print.rb: {file}");
+        assert!(root().join(file).exists(), "{file}");
+    }
+}
+
+/// CI tests on every platform and architecture of chapter 18; text files are checked out with
+/// LF everywhere (NFA-PLT-01).
+#[test]
+fn nfa_plt_01_ci_matrix_and_line_endings() {
+    let ci = std::fs::read_to_string(root().join(".github/workflows/ci.yml")).unwrap();
+    for runner in [
+        "ubuntu-latest",
+        "ubuntu-24.04-arm",
+        "windows-latest",
+        "windows-11-arm",
+        "macos-latest",
+    ] {
+        assert!(ci.contains(runner), "ci.yml: {runner}");
+    }
+    let attributes = std::fs::read_to_string(root().join(".gitattributes")).unwrap();
+    assert!(attributes.contains("* text=auto eol=lf"));
+    assert!(attributes.contains("*.png binary"));
+}

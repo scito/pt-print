@@ -6,17 +6,18 @@
 use std::ffi::OsString;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use pt_print_core::{Align, Arguments, JobListBuilder, OptionId, TransportKind, ValidationError};
+use pt_print_core::{
+    Align, Arguments, JobListBuilder, OptionId, Platform, TransportKind, ValidationError,
+};
 
 /// Program name used in messages.
 pub const PROGRAM: &str = "pt-print";
 
-const ABOUT: &str =
-    "pt-print is a command line tool to print labels on Brother P-Touch printers on Linux.";
+/// Head of the help text, the same on every platform (FA-CLI-05, Q-74).
+const ABOUT: &str = "pt-print is a command line tool to print labels on Brother P-Touch printers.";
 
-const EPILOG: &str = "\
-Configuration file: $XDG_CONFIG_HOME/pt-print/config.toml (default ~/.config/pt-print/config.toml).
-
+/// Line breaks with a Unix shell (FA-TXT-01a).
+const LINE_BREAKS_UNIX: &str = "\
 Line breaks in text (all equivalent):
   pt-print -t 'foo\\nbar\\nbaz'      the program splits at the literal \\n
   pt-print 'foo\\nbar\\nbaz'         the same as positional argument
@@ -26,6 +27,27 @@ Line breaks in text (all equivalent):
 In $'...' the shell evaluates backslashes itself: double Markdown escapes ($'a\\\\*b' gives a\\*b).
 Inside double quotes, '!' (Markdown images) is subject to bash history expansion.
 Texts starting with '-' go after '--': pt-print -- -5V";
+
+/// Line breaks with PowerShell and cmd.exe (FA-PLT-05).
+const LINE_BREAKS_WINDOWS: &str = "\
+Line breaks in text (all equivalent):
+  pt-print -t 'foo\\nbar\\nbaz'      the program splits at the literal \\n
+  pt-print 'foo\\nbar\\nbaz'         the same as positional argument
+  pt-print -t \"foo`nbar`nbaz\"      PowerShell: real line breaks
+  pt-print -t foo -n bar -n baz    single lines (also in cmd.exe)
+Texts starting with '-' go after '--': pt-print -- -5V";
+
+/// The help epilog: configuration file and line breaks of the platform (FA-CLI-05, FA-PLT-05).
+fn epilog(platform: Platform) -> String {
+    let line_breaks = match platform {
+        Platform::Windows => LINE_BREAKS_WINDOWS,
+        Platform::Linux | Platform::MacOs => LINE_BREAKS_UNIX,
+    };
+    format!(
+        "Configuration file: {}.\n\n{line_breaks}",
+        platform.config_file_hint()
+    )
+}
 
 const OPTIONS: &str = "options";
 const PRINT: &str = "print commands";
@@ -85,13 +107,28 @@ fn appended(arg: Arg) -> Arg {
     arg.action(ArgAction::Append)
 }
 
-/// The `clap` command (FA-CLI-01…11).
-#[allow(clippy::too_many_lines)]
+/// The `clap` command of the platform this program is built for (FA-CLI-01…11).
 pub fn command() -> Command {
+    command_for(Platform::current())
+}
+
+/// The `clap` command of `platform`: options the platform does not support are hidden from help
+/// and usage, but still parsed, so that V25 can name them (chapter 18, Q-78).
+pub fn command_for(platform: Platform) -> Command {
+    OPTION_IDS
+        .iter()
+        .filter(|(_, option)| !platform.supports(*option))
+        .fold(definition(platform), |command, (id, _)| {
+            command.mut_arg(*id, |arg| arg.hide(true))
+        })
+}
+
+#[allow(clippy::too_many_lines)]
+fn definition(platform: Platform) -> Command {
     Command::new(PROGRAM)
         .version(env!("PT_PRINT_VERSION"))
         .about(ABOUT)
-        .after_help(EPILOG)
+        .after_help(epilog(platform))
         .infer_long_args(true)
         .args_override_self(true)
         .disable_version_flag(true)
@@ -181,6 +218,13 @@ pub fn command() -> Command {
             value("bt-channel", "bt-channel", "n")
                 .short('N')
                 .help("RFCOMM channel (default 1)"),
+            appended(value("bt-port", "bt-port", "port")).help(match platform {
+                Platform::MacOs => {
+                    "Print via Bluetooth to the paired printer on serial port <port> \
+                     (e.g. /dev/cu.PT-P710BT)"
+                }
+                _ => "Print via Bluetooth to the paired printer on serial port <port> (e.g. COM5)",
+            }),
             value("model", "model", "name")
                 .help("Printer model for Bluetooth (default PT-P710BT, see --list-supported)"),
             flag("lp", "lp").short('L').help("Print via lp to a CUPS printer"),
@@ -253,6 +297,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("usb", OptionId::Usb),
     ("bluetooth-address", OptionId::BluetoothAddress),
     ("bt-channel", OptionId::BtChannel),
+    ("bt-port", OptionId::BtPort),
     ("model", OptionId::Model),
     ("lp", OptionId::Lp),
     ("lp-dpi", OptionId::LpDpi),
@@ -264,16 +309,17 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("no-config", OptionId::NoConfig),
 ];
 
-/// Parses the command line (including the program name in `args[0]`).
+/// Parses the command line (including the program name in `args[0]`) with the option set of
+/// `platform`.
 ///
 /// # Errors
 /// [`ArgsError`] for syntax errors, invalid numbers of new options and V6.
-pub fn parse<I, T>(args: I, notes: &mut ParseNotes) -> Result<Parsed, ArgsError>
+pub fn parse<I, T>(args: I, platform: Platform, notes: &mut ParseNotes) -> Result<Parsed, ArgsError>
 where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
 {
-    let matches = match command().try_get_matches_from(args) {
+    let matches = match command_for(platform).try_get_matches_from(args) {
         Ok(matches) => matches,
         Err(error) => {
             return match error.kind() {
@@ -290,12 +336,12 @@ where
     if matches.get_flag("usage") {
         return Ok(Parsed::Usage);
     }
-    to_arguments(&matches, notes).map(|args| Parsed::Run(Box::new(args)))
+    to_arguments(&matches, platform, notes).map(|args| Parsed::Run(Box::new(args)))
 }
 
 /// The usage line for `--usage`.
-pub fn usage() -> String {
-    format!("{}\n", command().render_usage())
+pub fn usage(platform: Platform) -> String {
+    format!("{}\n", command_for(platform).render_usage())
 }
 
 fn is_given(matches: &ArgMatches, id: &str) -> bool {
@@ -417,6 +463,7 @@ fn transports(matches: &ArgMatches) -> Vec<TransportKind> {
     for (id, kind) in [
         ("usb", TransportKind::Usb),
         ("bluetooth-address", TransportKind::Bluetooth),
+        ("bt-port", TransportKind::Bluetooth),
         ("lp", TransportKind::Lp),
     ] {
         if is_given(matches, id)
@@ -429,7 +476,11 @@ fn transports(matches: &ArgMatches) -> Vec<TransportKind> {
     found.into_iter().map(|(_, kind)| kind).collect()
 }
 
-fn to_arguments(matches: &ArgMatches, notes: &mut ParseNotes) -> Result<Arguments, ArgsError> {
+fn to_arguments(
+    matches: &ArgMatches,
+    platform: Platform,
+    notes: &mut ParseNotes,
+) -> Result<Arguments, ArgsError> {
     let mut builder = JobListBuilder::new();
     for (_, command) in print_commands(matches) {
         match command {
@@ -487,12 +538,17 @@ fn to_arguments(matches: &ArgMatches, notes: &mut ParseNotes) -> Result<Argument
             .and_then(Iterator::last)
             .cloned(),
         bt_channel: strict_positive(matches, "bt-channel")?,
+        bt_port: matches
+            .get_many::<String>("bt-port")
+            .and_then(Iterator::last)
+            .cloned(),
         model: string(matches, "model"),
         lp_dpi: strict_positive(matches, "lp-dpi")?,
         lp_width_px: strict_positive(matches, "lp-width-px")?,
         lp_options: string(matches, "lp-options"),
         config_file: string(matches, "config").map(Into::into),
         no_config: is_given(matches, "no-config"),
+        platform,
     })
 }
 
@@ -502,7 +558,25 @@ mod tests {
 
     #[test]
     fn command_is_consistent() {
-        command().debug_assert();
+        for platform in Platform::ALL {
+            command_for(platform).debug_assert();
+        }
+    }
+
+    #[test]
+    fn fa_plt_05_hidden_options_and_epilog() {
+        let help = |platform| command_for(platform).render_help().to_string();
+        let linux = help(Platform::Linux);
+        assert!(linux.contains("--bluetooth-address") && !linux.contains("--bt-port"));
+        assert!(linux.contains("~/.config/pt-print/config.toml"));
+        let windows = help(Platform::Windows);
+        assert!(windows.contains("--bt-port") && !windows.contains("--bt-channel"));
+        assert!(!windows.contains("--lp") && windows.contains("PowerShell"));
+        assert!(windows.contains("%APPDATA%\\pt-print\\config.toml"));
+        let macos = help(Platform::MacOs);
+        assert!(macos.contains("--lp-options") && !macos.contains("--bluetooth-address"));
+        assert!(macos.contains("~/Library/Application Support/pt-print/config.toml"));
+        assert!(linux.starts_with(ABOUT) && windows.starts_with(ABOUT));
     }
 
     #[test]

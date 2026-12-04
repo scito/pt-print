@@ -70,6 +70,13 @@ pub enum PrinterTarget {
         /// Device profile (FA-BT-02).
         model: &'static DeviceInfo,
     },
+    /// Bluetooth via a serial port of the OS (Windows, macOS; FA-PLT-02).
+    BluetoothPort {
+        /// Port name, e.g. `COM5` or `/dev/cu.PT-P710BT…`.
+        port: String,
+        /// Device profile (FA-BT-02).
+        model: &'static DeviceInfo,
+    },
 }
 
 /// Output via `lp` (FA-LP-01).

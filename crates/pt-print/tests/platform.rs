@@ -1,0 +1,130 @@
+//! In-process CLI tests of the Windows and macOS rules on any host (chapter 18, Q-78): hidden
+//! options (V25), Bluetooth over a serial port (`--bt-port`), configuration keys of other
+//! platforms, help and messages.
+
+// Test code: helpers outside #[test] functions may panic too.
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use common::CliRunner;
+use pt_print_core::Platform;
+use pt_print_protocol::testing::{STATUS_REQUEST, fixtures};
+use pt_print_transport::TransportError;
+use pt_print_transport::mock::MockTransport;
+
+fn windows() -> CliRunner {
+    CliRunner::new().platform(Platform::Windows)
+}
+
+fn macos() -> CliRunner {
+    CliRunner::new().platform(Platform::MacOs)
+}
+
+#[test]
+fn fa_plt_02_bt_port_info() {
+    for (runner, port) in [(windows(), "COM5"), (macos(), "/dev/cu.PT-P710BT")] {
+        let mock = MockTransport::new();
+        mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+        let runner = runner.bluetooth(&mock);
+        let outcome = runner.invoke(["--bt-port", port, "--info"]);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        assert_eq!(outcome.stderr, format!("connecting to {port}\n"));
+        assert!(
+            outcome.stdout.starts_with("printer has 180 dpi"),
+            "{outcome:?}"
+        );
+        assert_eq!(runner.bluetooth_attempts(), [(port.to_owned(), 0)]);
+    }
+}
+
+#[test]
+fn fa_plt_02_bt_port_open_error_exit_5() {
+    let outcome = windows()
+        .bluetooth_failing(TransportError::NotFound)
+        .invoke(["--bt-port", "COM9", "-t", "x"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (
+            5,
+            "connecting to COM9\ncould not open bluetooth port COM9: device not found\n"
+        )
+    );
+}
+
+#[test]
+fn fa_plt_02_bt_port_without_status_hint() {
+    let mock = MockTransport::new();
+    let outcome = macos()
+        .bluetooth(&mock)
+        .invoke(["--bt-port", "/dev/cu.X", "--info"]);
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+    assert!(
+        outcome.stderr.ends_with(
+            "ptouch_getstatus() failed\nno status reply on bluetooth port /dev/cu.X: the port \
+             may belong to another device or another program is connected to the printer\n"
+        ),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn v25_options_of_other_platforms() {
+    windows()
+        .invoke(["-L", "x"])
+        .assert_einval("Option --lp is not supported on this platform");
+    macos()
+        .invoke(["-B", "EC:79:49:00:11:22", "x"])
+        .assert_einval("Option --bluetooth-address is not supported on this platform");
+    CliRunner::new()
+        .invoke(["--bt-port", "COM5", "x"])
+        .assert_einval("Option --bt-port is not supported on this platform");
+}
+
+#[test]
+fn fa_plt_04_no_lp_on_windows() {
+    let help = windows().invoke(["--help"]).stdout;
+    assert!(!help.contains("--lp"), "{help}");
+    assert!(help.contains("--bt-port") && !help.contains("--bt-channel"));
+    assert!(macos().invoke(["--help"]).stdout.contains("--lp-options"));
+    let usage = windows().invoke(["--usage"]).stdout;
+    assert!(!usage.contains("--lp") && !usage.contains("-L"), "{usage}");
+}
+
+#[test]
+fn fa_plt_04_config_lp_ignored_on_windows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    std::fs::write(
+        &path,
+        "transport = \"lp\"\nlp-dpi = 300\nbluetooth-address = \"EC:79:49:00:11:22\"\n",
+    )
+    .unwrap();
+    // Linux: the lp transport of the file counts for V10
+    let outcome = CliRunner::new().config_path(&path).invoke(["--cut"]);
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+    // Windows: lp and bluetooth-address are ignored, USB is used: no printer
+    let outcome = windows().config_path(&path).invoke(["--cut"]);
+    assert_eq!(outcome.code, 5, "{outcome:?}");
+    assert!(
+        outcome.stderr.starts_with("No P-Touch printer found"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn fa_plt_05_messages_name_the_platform_options() {
+    windows()
+        .invoke(["-U", "--bt-port", "COM5", "x"])
+        .assert_einval("Options --usb and --bt-port are mutually exclusive");
+    macos()
+        .invoke(["--model", "PT-P750W", "x"])
+        .assert_einval("Option --model requires --bt-port");
+    let help = windows().invoke(["--help"]).stdout;
+    assert!(help.contains(r"%APPDATA%\pt-print\config.toml"), "{help}");
+    let help = macos().invoke(["--help"]).stdout;
+    assert!(
+        help.contains("~/Library/Application Support/pt-print/config.toml"),
+        "{help}"
+    );
+}

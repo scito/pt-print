@@ -37,9 +37,14 @@ opener = { version = "0.9", default-features = false }
 shlex = "2.0"
 clap_mangen = "0.3"
 tokio = { version = "1", default-features = false, features = ["rt", "time", "io-util"] }
+nix = { version = "0.29", default-features = false, features = ["fs", "poll", "term"] }
+windows-sys = "0.61"
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# NFA-05: "deny", not "forbid", so that the one Windows module (pt-print-transport
+# src/windows.rs, Q-31, ADR 0012) can allow it; the architecture test checks that no other file
+# does.
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
@@ -48,3 +53,4 @@ must_use_candidate = "allow"
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
+undocumented_unsafe_blocks = "deny"

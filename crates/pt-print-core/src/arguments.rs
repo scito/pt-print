@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use pt_print_render::{Align, Job};
 
+use crate::platform::Platform;
+
 /// Every option (and the positional text) that can be given; used for the combination rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[allow(missing_docs)]
@@ -42,6 +44,8 @@ pub enum OptionId {
     Usb,
     BluetoothAddress,
     BtChannel,
+    /// `--bt-port` (Windows, macOS; FA-PLT-02).
+    BtPort,
     Model,
     Lp,
     LpDpi,
@@ -88,6 +92,7 @@ impl OptionId {
             Self::Usb => "usb",
             Self::BluetoothAddress => "bluetooth-address",
             Self::BtChannel => "bt-channel",
+            Self::BtPort => "bt-port",
             Self::Model => "model",
             Self::Lp => "lp",
             Self::LpDpi => "lp-dpi",
@@ -106,7 +111,7 @@ impl OptionId {
 pub enum TransportKind {
     /// USB (`-U`, default).
     Usb,
-    /// Bluetooth RFCOMM (`-B`).
+    /// Bluetooth: RFCOMM (`-B`, Linux) or serial port (`--bt-port`, Windows, macOS).
     Bluetooth,
     /// CUPS via `lp` (`-L`).
     Lp,
@@ -164,6 +169,8 @@ pub struct Arguments {
     pub bluetooth_address: Option<String>,
     /// `-N`.
     pub bt_channel: Option<u32>,
+    /// `--bt-port` (Windows, macOS; FA-PLT-02).
+    pub bt_port: Option<String>,
     /// `--model`.
     pub model: Option<String>,
     /// `--lp-dpi`.
@@ -176,6 +183,8 @@ pub struct Arguments {
     pub config_file: Option<PathBuf>,
     /// `--no-config`.
     pub no_config: bool,
+    /// The platform whose option set applies (chapter 18, V25).
+    pub platform: Platform,
 }
 
 impl Arguments {

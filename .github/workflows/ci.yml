@@ -1,4 +1,4 @@
-# CI (NFA-02, NFA-03, NFA-10, NFA-11, NFA-12, NFA-15). Runs on every push and pull request;
+# CI (NFA-02, NFA-03, NFA-10, NFA-11, NFA-12, NFA-15, NFA-PLT-01). Runs on every push and pull request;
 # cargo deny additionally runs daily because new advisories appear without code changes.
 name: CI
 
@@ -41,17 +41,28 @@ jobs:
           RUSTDOCFLAGS: -D warnings
 
   test:
-    name: test
+    name: test (${{ matrix.os }})
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
+    # Linux, Windows and macOS on x86_64 and ARM64 (NFA-PLT-01, FA-PLT-06).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
+      # the platform's own code (usbprint, serial ports) with and without Bluetooth
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
       - run: cargo test --workspace
       # feature "testing" also enables the doc tests of the mocks and fixtures
       - run: cargo test --workspace --all-features
       - name: Requirement coverage (NFA-02)
+        if: runner.os == 'Linux'
         run: scripts/fa-coverage.sh
 
   msrv:

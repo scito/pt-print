@@ -71,12 +71,14 @@ fn fa_cfg_01_config_option() {
         dir.path(),
         &["--config", missing.to_str().unwrap(), "-t", "x"],
     );
+    // the operating system's text, e.g. "No such file or directory (os error 2)"
+    let reason = std::fs::read_to_string(&missing).unwrap_err();
     assert_eq!(
         (outcome.code, outcome.stderr),
         (
             1,
             format!(
-                "could not read config file '{}': No such file or directory (os error 2)\n",
+                "could not read config file '{}': {reason}\n",
                 missing.display()
             )
         )
@@ -220,7 +222,7 @@ fn fa_ins_03_example_config_is_valid() {
     ));
     let text = std::fs::read_to_string(file).unwrap();
     // as shipped (all commented out) and with every line switched on
-    pt_print_core::parse_config(file, &text).unwrap();
+    pt_print_core::parse_config(file, &text, pt_print_core::Platform::Linux).unwrap();
     let enabled = text
         .lines()
         .filter_map(|line| line.strip_prefix("# "))
@@ -230,7 +232,8 @@ fn fa_ins_03_example_config_is_valid() {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    let values = pt_print_core::parse_config(file, &enabled).unwrap();
+    let values =
+        pt_print_core::parse_config(file, &enabled, pt_print_core::Platform::Linux).unwrap();
     assert_eq!(
         values.lp_options.as_deref(),
         Some("-d Label_Printer -o media=Custom.24x100mm")

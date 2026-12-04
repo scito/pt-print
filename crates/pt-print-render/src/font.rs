@@ -3,6 +3,7 @@
 //! The style syntax `<family>[:<style>]…` is parsed here, not by fontconfig, so it is the same on
 //! every platform (ADR 0005). Families are found with `fontique` (Linux: fontconfig via dlopen);
 //! the face within a family is chosen by the CSS Fonts Level 4 matching rules of `fontique`.
+//! Roboto and Roboto Mono are embedded and used when they are not installed (FA-PLT-03, Q-34).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -69,11 +70,11 @@ pub enum FontError {
     NotFound(String),
 }
 
-/// Whether a font value is a file path (FA-TXT-03, V4): contains `/` or ends with `.ttf`, `.otf`
-/// or `.ttc` (case-insensitive, Q-50).
+/// Whether a font value is a file path (FA-TXT-03, V4): contains `/` or `\\` (Windows paths,
+/// FA-PLT-03) or ends with `.ttf`, `.otf` or `.ttc` (case-insensitive, Q-50).
 pub fn is_font_file(font: &str) -> bool {
     let lower = font.to_ascii_lowercase();
-    font.contains('/')
+    font.contains(['/', '\\'])
         || [".ttf", ".otf", ".ttc"]
             .iter()
             .any(|ext| lower.ends_with(ext))
@@ -150,13 +151,29 @@ pub trait FontProvider {
     fn lookup_available(&mut self) -> bool;
 }
 
-/// Font lookup with `fontique`: system fonts, or only the given files (tests).
+/// Roboto and Roboto Mono, embedded in the program (FA-PLT-03, Q-34): the files of `tests/fonts`
+/// (Apache-2.0 and OFL-1.1, licenses there).
+const EMBEDDED: [&[u8]; 8] = [
+    include_bytes!("../../../tests/fonts/Roboto-Regular.ttf"),
+    include_bytes!("../../../tests/fonts/Roboto-Bold.ttf"),
+    include_bytes!("../../../tests/fonts/Roboto-Italic.ttf"),
+    include_bytes!("../../../tests/fonts/Roboto-BoldItalic.ttf"),
+    include_bytes!("../../../tests/fonts/RobotoMono-Regular.ttf"),
+    include_bytes!("../../../tests/fonts/RobotoMono-Bold.ttf"),
+    include_bytes!("../../../tests/fonts/RobotoMono-Italic.ttf"),
+    include_bytes!("../../../tests/fonts/RobotoMono-BoldItalic.ttf"),
+];
+
+/// Font lookup with `fontique`: system fonts, or only the given files (tests); then the embedded
+/// fonts, if enabled.
 ///
-/// The font collection is created on first use, so runs without text never touch fontconfig.
+/// The font collections are created on first use, so runs without text never touch fontconfig.
 pub struct SystemFonts {
     source: Vec<PathBuf>,
     system: bool,
+    embedded: bool,
     collection: Option<Collection>,
+    embedded_collection: Option<Collection>,
 }
 
 impl std::fmt::Debug for SystemFonts {
@@ -164,6 +181,7 @@ impl std::fmt::Debug for SystemFonts {
         f.debug_struct("SystemFonts")
             .field("source", &self.source)
             .field("system", &self.system)
+            .field("embedded", &self.embedded)
             .finish_non_exhaustive()
     }
 }
@@ -175,16 +193,20 @@ impl Default for SystemFonts {
 }
 
 impl SystemFonts {
-    /// The fonts of the system (Linux: fontconfig).
+    /// The fonts of the system (Linux: fontconfig, Windows: `DirectWrite`, macOS: `CoreText`),
+    /// then the embedded fonts.
     pub fn system() -> Self {
         Self {
             source: Vec::new(),
             system: true,
+            embedded: true,
             collection: None,
+            embedded_collection: None,
         }
     }
 
-    /// Only the fonts in `paths` (files or directories), no system fonts; for reproducible tests.
+    /// Only the fonts in `paths` (files or directories), no system fonts and no embedded fonts;
+    /// for reproducible tests.
     pub fn from_paths(paths: impl IntoIterator<Item = impl AsRef<Path>>) -> Self {
         Self {
             source: paths
@@ -192,8 +214,17 @@ impl SystemFonts {
                 .map(|path| path.as_ref().to_owned())
                 .collect(),
             system: false,
+            embedded: false,
             collection: None,
+            embedded_collection: None,
         }
+    }
+
+    /// Also looks in the embedded fonts after the others (FA-PLT-03).
+    #[must_use]
+    pub fn with_embedded(mut self) -> Self {
+        self.embedded = true;
+        self
     }
 
     fn collection(&mut self) -> &mut Collection {
@@ -205,6 +236,19 @@ impl SystemFonts {
             });
             if !source.is_empty() {
                 collection.load_fonts_from_paths(source);
+            }
+            collection
+        })
+    }
+
+    fn embedded_collection(&mut self) -> &mut Collection {
+        self.embedded_collection.get_or_insert_with(|| {
+            let mut collection = Collection::new(CollectionOptions {
+                shared: false,
+                system_fonts: false,
+            });
+            for bytes in EMBEDDED {
+                collection.register_fonts(fontique::Blob::new(Arc::new(bytes)), None);
             }
             collection
         })
@@ -233,6 +277,40 @@ fn load_file(path: &Path, weight: u16) -> Result<FontData, FontError> {
     })
 }
 
+/// The face of `family` in `collection` that matches weight and slant best; `None` without such
+/// a family.
+fn find(collection: &mut Collection, family: &str, weight: u16, slant: Slant) -> Option<FontData> {
+    let wanted = normalize(family);
+    let name = collection
+        .family_names()
+        .find(|name| normalize(name) == wanted)
+        .map(str::to_owned)?;
+    let info = collection.family_by_name(&name)?;
+    let style = match slant {
+        Slant::Normal => FontStyle::Normal,
+        Slant::Italic => FontStyle::Italic,
+        Slant::Oblique => FontStyle::Oblique(None),
+    };
+    // No synthetic bold or italic (FA-TXT-03).
+    let font = info.match_font(
+        FontWidth::NORMAL,
+        style,
+        FontWeight::new(f32::from(weight)),
+        false,
+    )?;
+    let path = match font.source().kind() {
+        SourceKind::Path(path) => Some(path.to_path_buf()),
+        SourceKind::Memory(_) => None,
+    };
+    let blob = font.load(None)?;
+    Some(FontData {
+        bytes: blob.as_ref().into(),
+        index: font.index(),
+        path,
+        weight,
+    })
+}
+
 impl FontProvider for SystemFonts {
     fn load(&mut self, spec: &FontSpec) -> Result<FontData, FontError> {
         let (family, weight, slant) = match spec {
@@ -243,45 +321,17 @@ impl FontProvider for SystemFonts {
                 slant,
             } => (family, *weight, *slant),
         };
-        let wanted = normalize(family);
-        let collection = self.collection();
-        let name = collection
-            .family_names()
-            .find(|name| normalize(name) == wanted)
-            .map(str::to_owned)
-            .ok_or_else(|| FontError::NotFound(family.clone()))?;
-        let info = collection
-            .family_by_name(&name)
-            .ok_or_else(|| FontError::NotFound(family.clone()))?;
-        let style = match slant {
-            Slant::Normal => FontStyle::Normal,
-            Slant::Italic => FontStyle::Italic,
-            Slant::Oblique => FontStyle::Oblique(None),
+        let found = find(self.collection(), family, weight, slant);
+        // An installed font wins; the embedded ones only stand in for missing families.
+        let found = match found {
+            None if self.embedded => find(self.embedded_collection(), family, weight, slant),
+            found => found,
         };
-        // No synthetic bold or italic (FA-TXT-03).
-        let font = info
-            .match_font(
-                FontWidth::NORMAL,
-                style,
-                FontWeight::new(f32::from(weight)),
-                false,
-            )
-            .ok_or_else(|| FontError::NotFound(family.clone()))?;
-        let path = match font.source().kind() {
-            SourceKind::Path(path) => Some(path.to_path_buf()),
-            SourceKind::Memory(_) => None,
-        };
-        let blob = font
-            .load(None)
-            .ok_or_else(|| FontError::NotFound(family.clone()))?;
-        Ok(FontData {
-            bytes: blob.as_ref().into(),
-            index: font.index(),
-            path,
-            weight,
-        })
+        found.ok_or_else(|| FontError::NotFound(family.clone()))
     }
 
+    /// Whether the platform lookup (or the given paths) has fonts; the embedded fonts do not
+    /// count.
     fn lookup_available(&mut self) -> bool {
         self.collection().family_names().next().is_some()
     }
@@ -377,5 +427,38 @@ mod tests {
     fn fa_txt_03_lookup_unavailable_without_fonts() {
         let mut fonts = SystemFonts::from_paths(Vec::<PathBuf>::new());
         assert!(!fonts.lookup_available());
+        assert!(!fonts.with_embedded().lookup_available());
+    }
+
+    #[test]
+    fn fa_plt_03_windows_paths_are_files() {
+        assert!(is_font_file(r"C:\Windows\Fonts\arial"));
+        assert!(is_font_file(r"fonts\label"));
+        assert!(!is_font_file("Roboto:bold"));
+    }
+
+    #[test]
+    fn fa_plt_03_embedded_fonts_stand_in() {
+        let mut fonts = SystemFonts::from_paths(Vec::<PathBuf>::new()).with_embedded();
+        for (value, weight) in [
+            ("Roboto", 400),
+            ("roboto:bold:italic", 700),
+            ("Roboto Mono:bold", 700),
+        ] {
+            let font = fonts.load(&FontSpec::parse(value).unwrap()).unwrap();
+            assert_eq!((font.weight, font.path), (weight, None), "{value}");
+            assert!(swash::FontRef::from_index(&font.bytes, 0).is_some());
+        }
+        // no silent replacement of another font
+        assert_eq!(
+            fonts
+                .load(&FontSpec::parse("DejaVu Sans").unwrap())
+                .unwrap_err(),
+            FontError::NotFound("DejaVu Sans".into())
+        );
+        // an installed font wins
+        let mut fonts = test_fonts().with_embedded();
+        let font = fonts.load(&FontSpec::parse("Roboto").unwrap()).unwrap();
+        assert!(font.path.is_some());
     }
 }

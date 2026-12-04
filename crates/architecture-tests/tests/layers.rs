@@ -42,6 +42,9 @@ const RESTRICTED: &[(&str, &[&str])] = &[
     ("nusb", &["pt-print-transport"]),
     ("bluer", &["pt-print-transport"]),
     ("tokio", &["pt-print-transport"]),
+    // Windows and macOS transports (FA-PLT-01, FA-PLT-02, ADR 0012).
+    ("serialport", &["pt-print-transport"]),
+    ("windows-sys", &["pt-print-transport"]),
     ("swash", &["pt-print-render"]),
     ("fontique", &["pt-print-render"]),
     ("image", &["pt-print-render", "pt-print-core"]),
@@ -167,4 +170,66 @@ fn nfa_12_restricted_external_crates() {
         violations.is_empty(),
         "restricted crates used outside their layer: {violations:?}"
     );
+}
+
+/// The one file allowed to contain `unsafe` (NFA-05, Q-31, ADR 0012).
+const UNSAFE_FILE: &str = "crates/pt-print-transport/src/windows.rs";
+
+fn rust_files(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            if path.file_name().is_some_and(|name| name != "target") {
+                rust_files(&path, files);
+            }
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            files.push(path);
+        }
+    }
+}
+
+#[test]
+fn nfa_05_unsafe_only_in_the_windows_module() {
+    let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let mut files = Vec::new();
+    rust_files(&root.join("crates"), &mut files);
+    let mut found = Vec::new();
+    for file in &files {
+        let relative = file
+            .strip_prefix(root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let text = std::fs::read_to_string(file).unwrap();
+        let mentions = text.lines().any(|line| {
+            let code = line.split("//").next().unwrap_or_default();
+            code.contains("unsafe ") || code.contains("unsafe_code") || code.contains("unsafe{")
+        });
+        // this test names `unsafe` in strings
+        if mentions
+            && relative != UNSAFE_FILE
+            && !relative.starts_with("crates/architecture-tests/")
+        {
+            found.push(relative);
+        }
+    }
+    assert!(found.is_empty(), "unsafe outside {UNSAFE_FILE}: {found:?}");
+    let windows = std::fs::read_to_string(root.join(UNSAFE_FILE)).unwrap();
+    assert!(windows.contains("#![allow(unsafe_code)]"));
+    // every unsafe block is explained
+    let lines: Vec<&str> = windows.lines().collect();
+    for (index, line) in lines.iter().enumerate() {
+        if line.contains("unsafe {") {
+            let before = lines[..index]
+                .iter()
+                .rev()
+                .take(4)
+                .any(|l| l.contains("// SAFETY:"));
+            assert!(
+                before,
+                "{UNSAFE_FILE}:{}: unsafe without // SAFETY:",
+                index + 1
+            );
+        }
+    }
 }

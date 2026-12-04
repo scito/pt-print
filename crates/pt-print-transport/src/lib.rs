@@ -10,20 +10,33 @@
 #[cfg(all(feature = "bluetooth", target_os = "linux"))]
 mod bluetooth;
 mod clock;
+mod device_path;
 #[cfg(any(test, feature = "testing"))]
 pub mod mock;
+#[cfg(all(feature = "bluetooth", unix))]
+mod serial;
 pub mod stream;
+#[cfg(not(windows))]
 mod usb;
+#[cfg(windows)]
+mod windows;
 
 use std::time::Duration;
 
 #[cfg(any(test, feature = "testing"))]
 pub use clock::MockClock;
 pub use clock::{Clock, SystemClock};
+#[cfg(not(windows))]
 pub use usb::UsbDiscovery;
+#[cfg(windows)]
+pub use windows::UsbDiscovery;
 
 #[cfg(all(feature = "bluetooth", target_os = "linux"))]
 pub use bluetooth::RfcommConnector;
+#[cfg(all(feature = "bluetooth", target_os = "macos"))]
+pub use serial::SerialConnector;
+#[cfg(all(feature = "bluetooth", windows))]
+pub use windows::ComPortConnector;
 
 /// Errors of the transport layer.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -75,7 +88,7 @@ pub struct UsbDeviceInfo {
     pub vendor_id: u16,
     /// USB product ID.
     pub product_id: u16,
-    /// Bus number.
+    /// Bus number; 0 where the platform has none (Windows, FA-PLT-01).
     pub bus: u8,
     /// Device address on the bus.
     pub address: u8,
@@ -104,6 +117,18 @@ pub trait BluetoothConnector {
     /// [`TransportError`] if the connection could not be made.
     fn connect(&mut self, address: &str, channel: u8)
     -> Result<Box<dyn Transport>, TransportError>;
+
+    /// Opens the serial port of a paired printer (Windows `COM5`, macOS `/dev/cu.…`;
+    /// FA-PLT-02). Without support in this build every attempt fails.
+    ///
+    /// # Errors
+    /// [`TransportError`] if the port could not be opened.
+    fn open_port(&mut self, port: &str) -> Result<Box<dyn Transport>, TransportError> {
+        let _ = port;
+        Err(TransportError::Io(
+            "bluetooth serial ports are not available in this build".to_owned(),
+        ))
+    }
 }
 
 /// The Bluetooth connector of builds without Bluetooth support (feature `bluetooth` off, or not
@@ -119,14 +144,25 @@ impl BluetoothConnector for NoBluetooth {
     }
 }
 
-/// The Bluetooth connector of this build: RFCOMM on Linux with feature `bluetooth`, else
-/// [`NoBluetooth`].
+/// The Bluetooth connector of this build with feature `bluetooth`: RFCOMM on Linux, serial
+/// ports on Windows and macOS (FA-PLT-02); else [`NoBluetooth`].
 pub fn bluetooth_connector() -> Box<dyn BluetoothConnector> {
     #[cfg(all(feature = "bluetooth", target_os = "linux"))]
     {
         Box::new(RfcommConnector::new())
     }
-    #[cfg(not(all(feature = "bluetooth", target_os = "linux")))]
+    #[cfg(all(feature = "bluetooth", target_os = "macos"))]
+    {
+        Box::new(SerialConnector::new())
+    }
+    #[cfg(all(feature = "bluetooth", windows))]
+    {
+        Box::new(ComPortConnector::new())
+    }
+    #[cfg(not(all(
+        feature = "bluetooth",
+        any(target_os = "linux", target_os = "macos", windows)
+    )))]
     {
         Box::new(NoBluetooth)
     }

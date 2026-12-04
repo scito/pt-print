@@ -1,0 +1,69 @@
+# Release (FA-PLT-05, Q-35): on a tag v*, build the Windows ZIPs (x86_64 and ARM64) and attach
+# them to a GitHub release. Not signed (Q-35): SmartScreen warns on first start (README).
+# Linux builds from source (README), macOS through the Homebrew formula
+# (packaging/homebrew/pt-print.rb).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows ${{ matrix.arch }}
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - arch: arm64
+            os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # git describe for --version (NFA-03)
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo test --workspace --all-features
+      - run: cargo build --release --locked --target ${{ matrix.target }} -p pt-print
+      - name: ZIP
+        shell: pwsh
+        run: |
+          $name = "pt-print-${{ github.ref_name }}-windows-${{ matrix.arch }}"
+          New-Item -ItemType Directory $name/licenses | Out-Null
+          Copy-Item target/${{ matrix.target }}/release/pt-print.exe $name/
+          Copy-Item README.md, CHANGELOG.md, docs/config.example.toml $name/
+          Copy-Item LICENSE $name/licenses/LICENSE-pt-print.txt
+          # the embedded fonts (FA-PLT-03)
+          Copy-Item tests/fonts/LICENSE-Roboto.txt, tests/fonts/LICENSE-RobotoMono.txt $name/licenses/
+          Compress-Archive -Path $name -DestinationPath "$name.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: pt-print-*.zip
+
+  release:
+    name: GitHub release
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release with the ZIPs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --notes-file CHANGELOG.md

@@ -41,18 +41,19 @@ Cargo workspace with one crate per layer under `crates/`; dependencies point dow
 | `pt-print-core` | Use cases, `LabelRequest`, all validations, merging the configuration |
 | `pt-print-render` | Text, Markdown, images, marks, composing the 1-bit image |
 | `pt-print-protocol` | Brother raster protocol, device and tape tables, status |
-| `pt-print-transport` | USB, Bluetooth, `MockTransport`/`MockDiscovery`/`MockClock` (feature `testing`) |
+| `pt-print-transport` | USB, Bluetooth, serial ports, the Windows module (`usbprint`, only `unsafe`), `MockTransport`/`MockDiscovery`/`MockClock` (feature `testing`) |
 | `architecture-tests` | Checks the layer rules against `cargo metadata` |
 
 Test locations:
 - Unit tests next to the code; CLI tests in `crates/pt-print/tests/` (`CliRunner` in `tests/common/mod.rs`, `assert_cmd` end-to-end tests in `tests/e2e.rs`).
 - Status fixtures: `pt_print_protocol::testing`; real captures as commented hex in `tests/fixtures/status/`.
 - Golden images: `tests/golden/render/<id>-<case>.png`, helper `pt_print_render::testing::assert_golden`; diffs go to `target/golden-diff/`.
-- Generated files, checked by tests in `crates/pt-print/tests/{man,docs}.rs`: `man/pt-print.1` (from `clap` and `man/sections.roff`), `udev/20-usb-pt-print-permissions.rules` (from the device table), the options block in `README.md` (from `--help`). README examples in ```` ```sh test ```` blocks are run by the tests.
-- Test fonts: `tests/fonts/` (Roboto, Apache-2.0). Tests load fonts only from there (`SystemFonts::from_paths`), never from the system, so golden images are reproducible.
+- Generated files, checked by tests in `crates/pt-print/tests/{man,docs}.rs`: `man/pt-print.1` and `man/macos/pt-print.1` (from `clap` per platform and `man/sections.roff` with `.\" {linux}`/`.\" {macos}` blocks), `udev/20-usb-pt-print-permissions.rules` (from the device table), the options block in `README.md` (from `--help`). README examples in ```` ```sh test ```` blocks are run by the tests.
+- Test fonts: `tests/fonts/` (Roboto, Apache-2.0; Roboto Mono, OFL-1.1); since M7 also embedded in the program (FA-PLT-03). Tests load fonts only from there (`SystemFonts::from_paths`), never from the system, so golden images are reproducible.
 
 - Never put logic in the CLI. Library crates do not write to stdout/stderr, do not call `exit` and read neither arguments nor environment variables.
-- Render and protocol do not know each other. `clap` only in the CLI, `nusb`/`bluer` only in transport.
+- Render and protocol do not know each other. `clap` only in the CLI, `nusb`/`bluer`/`nix`/`windows-sys` only in transport.
+- Platforms: options and messages depend on `core::Platform` (a parameter, tested on Linux for all platforms via `CliRunner::platform`); only transports use `cfg`. Check Windows code with `cargo clippy --workspace --all-targets --all-features --target x86_64-pc-windows-gnu`; macOS only builds in CI.
 - Hardware is accessed only through the `Transport` and `DeviceDiscovery` traits (NFA-14).
 
 ## Commands
@@ -65,6 +66,7 @@ cargo test -p pt-print-protocol <name>       # single test
 cargo test -- --ignored                      # hardware tests (only after asking; printer required)
 cargo fmt --all --check                      # formatting
 cargo clippy --workspace --all-targets --all-features -- -D warnings   # lints
+cargo clippy --workspace --all-targets --all-features --target x86_64-pc-windows-gnu -- -D warnings   # Windows code
 cargo llvm-cov                               # coverage
 cargo insta review                           # review and accept snapshots
 cargo deny check                             # licenses, advisories, sources
@@ -75,7 +77,7 @@ scripts/check-runtime-deps.sh                # NFA-15 allowlist of the release b
 
 ## Conventions
 
-- No `unsafe`; no `unwrap`/`expect`/`panic!` outside tests.
+- No `unsafe`, except in `crates/pt-print-transport/src/windows.rs` (ADR 0012, every block with `// SAFETY:`); no `unwrap`/`expect`/`panic!` outside tests.
 - Errors as types with `thiserror` in libraries, `anyhow` only in the binary.
 - User-facing messages exactly as specified (text, stderr/stdout, exit code).
 - Test names or comments reference the FA ID; every FA ID needs at least one test.

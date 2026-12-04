@@ -13,6 +13,7 @@ mod config;
 mod jobs;
 mod lp;
 mod output;
+mod platform;
 mod preview;
 mod printer;
 mod request;
@@ -23,6 +24,7 @@ pub use config::{ConfigError, ConfigValues, parse_config};
 pub use jobs::JobListBuilder;
 pub use lp::{NoSpooler, SpoolError, Spooled, Spooler};
 pub use output::{FORCED_TAPE_DPI, PngWritten, Ports, UseCaseError, render, write_png};
+pub use platform::Platform;
 pub use preview::{NoPreview, Preview, PreviewError};
 pub use printer::{
     Devices, Event, InfoReport, Outcome, PrinterError, Reporter, execute, raster_image,

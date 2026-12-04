@@ -381,7 +381,8 @@ impl MockConnector {
         }
     }
 
-    /// The `(address, channel)` of every connection attempt.
+    /// The `(address, channel)` of every connection attempt; a serial port appears as
+    /// `(port, 0)`.
     pub fn attempts(&self) -> Vec<(String, u8)> {
         self.attempts.borrow().clone()
     }
@@ -396,6 +397,17 @@ impl BluetoothConnector for MockConnector {
         self.attempts
             .borrow_mut()
             .push((address.to_owned(), channel));
+        self.transport()
+    }
+
+    fn open_port(&mut self, port: &str) -> Result<Box<dyn Transport>, TransportError> {
+        self.attempts.borrow_mut().push((port.to_owned(), 0));
+        self.transport()
+    }
+}
+
+impl MockConnector {
+    fn transport(&self) -> Result<Box<dyn Transport>, TransportError> {
         match &self.result {
             Ok(mock) => Ok(Box::new(mock.clone())),
             Err(error) => Err(error.clone()),

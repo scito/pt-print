@@ -222,6 +222,7 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen und dem Zusammenführen 
 | V13 | `--model` nicht in der Gerätetabelle oder P-Lite/nicht unterstützt | `unknown printer model '<name>' (see --list-supported)` |
 | V21 | `--margin` kleiner als 2 oder grösser als 127 | `Option --margin must be between 2 and 127 mm` |
 | V22 | `--margin` mit `-w` oder `-L` | `Option --margin can only be used when printing via --usb or --bluetooth-address` |
+| V25 | Option, die auf der Plattform ausgeblendet ist (M7, Kapitel 18) | `Option --<option> is not supported on this platform` |
 | V23 | `--quiet` mit `--debug` (M8.3, Q-71) | `Options --quiet and --debug can't be used together` |
 | V14 | Mehr als eine von `--maxlen-px/-mm/-inches` bzw. beide `--cable-diameter-*` | `Only one of --<a>, --<b> [and --<c>] is allowed` |
 | V15 | `-r` und `-R` zusammen | `Options --rotate and --rotate-repeat are mutually exclusive` |
@@ -231,7 +232,7 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen und dem Zusammenführen 
 | V19 | `--cable-diameter-*` oder `--no-fold-marks` ohne `-F` | `Option --<option> can only be used with --flag` |
 | V20 | `-m` mit `-W`, `-r`, `-R` oder `-F` (Einschränkung bei Einführung von Kapitel 5) | `Option --markdown can't be combined with --wrap, --rotate, --rotate-repeat or --flag` |
 
-V14–V20 betreffen die Layout-Optionen (FA-CLI-08, Kapitel 5) und kommen mit diesen, nicht in Version 1. V21 und V22 gehören zu Version 1, V23 zu M8.3.
+V14–V20 betreffen die Layout-Optionen (FA-CLI-08, Kapitel 5) und kommen mit diesen, nicht in Version 1. V21 und V22 gehören zu Version 1, V25 zu M7, V23 zu M8.3.
 
 ### FA-CFG Konfigurationsdatei (neu)
 Default-Werte für globale Optionen können in einer Konfigurationsdatei abgelegt werden. Werte auf der Kommandozeile überschreiben sie.
@@ -1148,6 +1149,10 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-73 | 2 | Bild als Positionsargument (FA-CLI-01, M8.5): wie `-I` (verkleinert, wenn höher als das Band) oder wie `-i` (unskaliert, wie bisher in Q-44 angenommen; zu hohe Bilder scheitern beim Druck)? | beantwortet: wie `-I` (FA-CLI-01, 2026-12-04) |
 | Q-74 | 2, 18 | Hilfetext-Kopf (FA-CLI-05) endet mit `on Linux.`: ab M7 auf allen Plattformen `…on Brother P-Touch printers.` oder plattformabhängig (`on Linux`, `on Windows`, `on macOS`)? | beantwortet: ohne Plattform (FA-CLI-05, 2026-12-04) |
 | Q-75 | 18 | Windows-USB ohne Treiberwechsel (FA-PLT-01, Q-31), Variante: (a) direkt über die Geräteschnittstelle des Windows-Druckertreibers (`usbprint.sys`, `GUID_DEVINTERFACE_USBPRINT`, `CreateFile`/`WriteFile`/`ReadFile`): bidirektional, Statusantwort und damit Bandbreite, Fehler und Druckende wie unter Linux; ob der PT-P710BT so Statusantworten liefert, prüft ein Gerätetest zu Beginn von M7; (b) über den Windows-Spooler als RAW-Druckauftrag: keine Statusantwort, also keine Bandbreite (Vorgabe per Option nötig), keine Fehlermeldungen, kein Warten aufs Druckende, `--info` nicht möglich. | beantwortet: (a); (b) nur als Rückfall, falls (a) im Gerätetest zu Beginn von M7 scheitert (FA-PLT-01, 2026-12-04) |
+| Q-76 | 18 | Welche Testgeräte (Windows-PC, Mac mit PT-P710BT) gibt es für die Gerätetests von M7? | beantwortet: keine; M7 wird ohne Gerätetest umgesetzt, Windows und macOS im README als ungetestet gekennzeichnet, Checkliste für später (Kapitel 18, 2026-12-04) |
+| Q-77 | 18 | CI auf Windows/macOS, Release-ZIP und Homebrew-Formel brauchen ein Remote; das Repository hat keines. | beantwortet: GitHub-Repository folgt; Workflows und Formel werden in M7 geschrieben und laufen ab dem ersten Push (NFA-PLT-01, FA-PLT-06, 2026-12-04) |
+| Q-78 | 18 | Wie werden die plattformabhängigen Optionen (Hilfe, Man-Page, V25) gebaut und getestet: Plattform als Parameter oder `cfg` je Plattform? | beantwortet: Plattform als Parameter, Tests auf Linux für alle Plattformen; Man-Pages `man/pt-print.1` und `man/macos/pt-print.1` (Kapitel 18, 2026-12-04) |
+| Q-79 | 18 | Lokaler Windows-Cross-Build unter Fedora? | beantwortet: ja, `x86_64-pc-windows-gnu` mit `mingw64-gcc` (NFA-PLT-01, 2026-12-04) |
 
 ---
 
@@ -1191,9 +1196,13 @@ Prioritäten in dieser Reihenfolge: **geringer Aufwand und gute Verständlichkei
 
 ## 18. Windows und macOS (CLI: M7; GUI: später mit Kapitel 17)
 
-Die CLI läuft ab M7 auch unter Windows und macOS; die GUI folgt später mit Kapitel 17. Windows-USB über die Geräteschnittstelle des Windows-Druckertreibers (Q-75 (a)); erster Schritt von M7 ist ein Gerätetest, ob der PT-P710BT so Statusantworten liefert.
+Die CLI läuft ab M7 auch unter Windows und macOS; die GUI folgt später mit Kapitel 17. Windows-USB über die Geräteschnittstelle des Windows-Druckertreibers (Q-75 (a)).
 
-Optionen, die auf einer Plattform nicht sinnvoll sind, werden dort ausgeblendet (Q-32): Sie erscheinen nicht in `--help`, `--usage` und der Man-Page dieser Plattform. Werden sie trotzdem angegeben → `Option --<option> is not supported on this platform`, Exit 1. Entsprechende Schlüssel der Konfigurationsdatei werden ohne Fehler ignoriert (FA-CFG-04, gleiche Datei auf mehreren Plattformen).
+Für Windows und macOS steht kein Testgerät zur Verfügung (Q-76): M7 wird ohne Gerätetest umgesetzt. README und `--help` sind davon nicht betroffen; das README kennzeichnet USB und Bluetooth unter Windows und macOS als "am Gerät nicht getestet". Die Gerätetests (darunter Q-75: liefert der PT-P710BT über `usbprint.sys` Statusantworten?) stehen als Checkliste in `docs/device-tests.md` und werden nachgeholt, sobald ein Gerät verfügbar ist; scheitert Q-75 (a), wird der Rückfall (b) gechallenged.
+
+Die Plattform ist ein Parameter der CLI-Definition und der Regeln (Q-78): `--help`, `--usage`, Man-Page, ausgeblendete Optionen und V25 werden für jede Plattform aus derselben Definition erzeugt und auf Linux für alle drei Plattformen getestet. Das ausführbare Programm verwendet die Plattform, für die es gebaut ist.
+
+Optionen, die auf einer Plattform nicht sinnvoll sind, werden dort ausgeblendet (Q-32): Sie erscheinen nicht in `--help`, `--usage` und der Man-Page dieser Plattform. Werden sie trotzdem angegeben → `pt-print: Option --<option> is not supported on this platform: Invalid argument`, Exit 1 (V25, geprüft vor V1). Entsprechende Schlüssel der Konfigurationsdatei werden ohne Fehler ignoriert (FA-CFG-04, gleiche Datei auf mehreren Plattformen).
 
 | Option | Linux | Windows | macOS |
 |---|---|---|---|
@@ -1210,30 +1219,37 @@ Optionen, die auf einer Plattform nicht sinnvoll sind, werden dort ausgeblendet 
 Funktionsumfang, Optionen, Meldungen und Ergebnisse (Bilder, Protokoll-Bytes) sind auf allen Plattformen gleich, ausser wo hier ausdrücklich abweichend festgelegt.
 
 ### FA-PLT-01 USB
-- Gleiche Gerätesuche und gleiches Protokoll wie FA-USB-01 über `nusb`.
+- Gleiche Gerätesuche und gleiches Protokoll wie FA-USB-01; unter Linux und macOS über `nusb`, unter Windows über `usbprint` (unten).
 - "Kernel-Treiber lösen" gibt es nur unter Linux; auf anderen Plattformen entfällt der Schritt ohne Fehler.
-- Windows (Q-31): kein Treiberwechsel. Der Drucker bleibt am Windows-Druckertreiber (`usbprint.sys`); `pt-print` öffnet die Geräteschnittstelle dieses Treibers (`GUID_DEVINTERFACE_USBPRINT`) über die Windows-API und liest und schreibt wie unter Linux, inkl. Statusantworten (Q-75 (a)). Scheitert das im Gerätetest, wird als Rückfall der Windows-Spooler (RAW, ohne Statusantwort) gechallenged. Dafür ist `unsafe` als einzige Ausnahme von NFA-05 erlaubt: nur in einem Windows-Modul von `pt-print-transport` (`cfg(windows)`), hinter einer sicheren Schnittstelle (`Transport`, `DeviceDiscovery`), mit ADR. Alle anderen Module und Crates bleiben ohne `unsafe`; ein Architekturtest prüft, dass `unsafe` nur in diesem Modul vorkommt. Ist der Zugriff nicht möglich, Meldung mit Hinweis auf die Anleitung im README statt nur des Systemfehlers.
-- macOS: Zugriff ohne Zusatztreiber; ist das Gerät von einem anderen Treiber belegt, verständliche Meldung.
+- Meldung unter Windows: `<Name> found on USB` (Windows kennt keine Bus- und Gerätenummer). VID und PID stammen aus dem Pfad der Geräteschnittstelle (`\\?\usb#vid_04f9&pid_2061#…`).
+- Windows (Q-31): kein Treiberwechsel. Der Drucker bleibt am Windows-Druckertreiber (`usbprint.sys`); `pt-print` öffnet die Geräteschnittstelle dieses Treibers (`GUID_DEVINTERFACE_USBPRINT`) über die Windows-API und liest und schreibt wie unter Linux, inkl. Statusantworten (Q-75 (a)). Scheitert das im Gerätetest, wird als Rückfall der Windows-Spooler (RAW, ohne Statusantwort) gechallenged. Dafür ist `unsafe` als einzige Ausnahme von NFA-05 erlaubt: nur in einem Windows-Modul von `pt-print-transport` (`cfg(windows)`), hinter einer sicheren Schnittstelle (`Transport`, `DeviceDiscovery`), mit ADR. Alle anderen Module und Crates bleiben ohne `unsafe`; ein Architekturtest prüft, dass `unsafe` nur in diesem Modul vorkommt. Ist der Zugriff nicht möglich, folgt nach `cannot open <Name>: <Grund>` die Zeile `the printer may be in use by another program; see section "Windows" in the README` (Exit 5).
+- macOS: Zugriff ohne Zusatztreiber; ist das Gerät belegt, folgt nach `cannot open <Name>: <Grund>` die Zeile `the printer may be in use by another program or driver; see section "macOS" in the README` (Exit 5).
 
 ### FA-PLT-02 Bluetooth
 - Bluetooth MUSS auf allen Plattformen funktionieren (Q-32).
-- Unter Windows und macOS erscheint ein gekoppelter Drucker mit Serial Port Profile als serieller Port. Dort wählt `--bt-port <port>` (z. B. `COM5`, `/dev/cu.PT-P710BT…`; Konfigurationsschlüssel `bt-port`, `transport = "bluetooth"` verlangt dann `bt-port`) den Drucker, über die Crate `serialport` (Prüfung nach NFA-11). `-B` und `-N` (inkl. `-N auto`, FA-BT-03) sind dort ausgeblendet, weil das Betriebssystem Adresse und Kanal verwaltet. `--model` gilt wie FA-BT-02. Unter Linux ist `--bt-port` ausgeblendet.
-- Fehler beim Öffnen des Ports → `could not open bluetooth port <port>: <Grund>`, Exit 5.
+- Unter Windows und macOS erscheint ein gekoppelter Drucker mit Serial Port Profile als serieller Port. Dort wählt `--bt-port <port>` (z. B. `COM5`, `/dev/cu.PT-P710BT…`; Konfigurationsschlüssel `bt-port`, `transport = "bluetooth"` verlangt dann `bt-port`) den Drucker. `-B` und `-N` (inkl. `-N auto`, FA-BT-03) sind dort ausgeblendet, weil das Betriebssystem Adresse und Kanal verwaltet. `--model` gilt wie FA-BT-02. Unter Linux ist `--bt-port` ausgeblendet.
+- Umsetzung (M7, ADR 0012): nicht über die Crate `serialport`, die fünf doppelte Crates in den Abhängigkeitsbaum brächte (u. a. eine zweite `windows-sys`-Version, NFA-11). Windows: Der COM-Port (`COM5` wird zu `\\.\COM5`) wird im Windows-Modul von FA-PLT-01 mit derselben Ein-/Ausgabe wie `usbprint` geöffnet, exklusiv. macOS: Der Port wird mit sicheren POSIX-Aufrufen der Crate `nix` (bereits über `bluer` im Baum) im Raw-Modus geöffnet und mit `poll` gelesen; derselbe Code wird auf jedem Unix mit einem Pseudo-Terminal getestet.
+- Meldung auf stderr: `connecting to <port>`. Fehler beim Öffnen des Ports → `could not open bluetooth port <port>: <Grund>`, Exit 5.
+- Keine Statusantwort: nach `ptouch_getstatus() failed` der Hinweis `no status reply on bluetooth port <port>: the port may belong to another device or another program is connected to the printer`, Exit 1.
+- Meldungen der Regeln unter Windows und macOS: V7 `Options --usb, --bt-port and --lp are mutually exclusive` (Windows ohne `--lp`: `Options --usb and --bt-port are mutually exclusive`), V8 `Option --model requires --bt-port`, V11 `Option --force-tape-width can't be used with --usb, --bt-port or --lp` (Windows: `--usb or --bt-port`), V22 `Option --margin can only be used when printing via --usb or --bt-port`, FA-CFG-04 `transport 'bluetooth' requires 'bt-port'`.
+- Warten aufs Druckende wie bei Bluetooth unter Linux (FA-STS-02).
 - macOS: Ob neuere Versionen für Bluetooth-Classic-Geräte noch `/dev/cu.*`-Ports anlegen, wird vor M7 bzw. im Gerätetest geprüft; falls nicht, wird Bluetooth unter macOS neu gechallenged.
 - Protokoll und Statusauswertung wie FA-BT-01, FA-STS.
 
 ### FA-PLT-03 Fonts
 - Font-Suche über die Systemschriften der jeweiligen Plattform (fontconfig, DirectWrite, Core Text); die Syntax von `--font` (Name, `Name:bold`, `Name:italic`, Dateipfad) bleibt gleich.
-- Roboto und Roboto Mono (Apache-2.0, je Regular, Bold, Italic, BoldItalic) sind ab M7 auf allen Plattformen ins Programm eingebettet (Q-34). Sie werden verwendet, wenn der Default-Font (`Roboto` bzw. `Roboto Mono`) nicht installiert ist; ein installierter Font hat Vorrang. Damit sehen Labels mit dem Default überall gleich aus, und unter Linux sind `google-roboto-fonts` und `google-roboto-mono-fonts` keine Pflicht mehr (FA-INS-04).
+- Roboto (Apache-2.0) und Roboto Mono (OFL-1.1), je Regular, Bold, Italic, BoldItalic, zusammen ca. 2 MB, sind ab M7 auf allen Plattformen ins Programm eingebettet (Q-34; dieselben Dateien wie `tests/fonts`, Lizenzen liegen dem Windows-ZIP bei). Sie werden verwendet, wenn der Font `Roboto` bzw. `Roboto Mono` nicht installiert ist, auch wenn er ausdrücklich gewählt ist (`--font Roboto:bold`); ein installierter Font hat Vorrang. `font config not available` bleibt eine Aussage über die Font-Suche des Systems. Damit sehen Labels mit dem Default überall gleich aus, und unter Linux sind `google-roboto-fonts` und `google-roboto-mono-fonts` keine Pflicht mehr (FA-INS-04).
 - Ist ein ausdrücklich gewählter Font (`--font`, `--code-font`, Konfigurationsdatei) nicht vorhanden: `font '<name>' not found`, Exit 1 (kein stiller Ersatz durch den eingebetteten Font).
 
 ### FA-PLT-04 `lp`
 - macOS: `-L` wie unter Linux (CUPS-`lp` vorhanden).
-- Windows: `-L` und die `--lp-*`-Optionen sind ausgeblendet (Q-33); Alternative `-w`.
+- Windows: `-L` und die `--lp-*`-Optionen sind ausgeblendet (Q-33); Alternative `-w`. `transport = "lp"` in der Konfigurationsdatei wird dort wie die `lp-*`-Schlüssel ignoriert (es gilt der Default USB).
 
 ### FA-PLT-05 Ausgabe und Bedienung
 - Vorschau (`-P`) öffnet den Standard-Bildbetrachter der Plattform.
-- Pfade: native Pfadsyntax inkl. Laufwerksbuchstaben und Leerzeichen; `-` für stdin bleibt.
+- Pfade: native Pfadsyntax inkl. Laufwerksbuchstaben und Leerzeichen; `-` für stdin bleibt. Ein Font-Wert mit `\` gilt auf allen Plattformen als Dateipfad (FA-TXT-03, V4), wie einer mit `/`.
+- Die Prüfung auf eine grafische Umgebung (FA-PRV-01) gibt es nur unter Linux; unter Windows und macOS entfällt sie.
+- Der Hilfe-Epilog nennt den Pfad der Konfigurationsdatei der jeweiligen Plattform.
 - Exit-Codes wie Kapitel 10 auf allen Plattformen.
 - Konfigurationsdatei (FA-CFG-01) im Konfigurationsverzeichnis der Plattform: Windows `%APPDATA%\pt-print\config.toml`, macOS `~/Library/Application Support/pt-print/config.toml`. Format, Schlüssel und Vorrang sind gleich.
 - Dokumentation der Zeilenumbrüche (FA-TXT-01a) zusätzlich für PowerShell (`` "foo`nbar" ``) und `cmd.exe` (nur `\n` im Text oder `-n`).
@@ -1242,11 +1258,13 @@ Funktionsumfang, Optionen, Meldungen und Ergebnisse (Bilder, Protokoll-Bytes) si
 - Linux: wie Kapitel 12.
 - M7 ohne Signierung (Q-35):
   - Windows: ZIP mit `pt-print.exe` (Release-Artefakt der CI) oder `cargo install`; Installation in einen Ordner im `PATH` laut README. SmartScreen-Warnung beim ersten Start wird im README erklärt.
-  - macOS: Homebrew-Formel, die aus dem Quellcode baut (inkl. Man-Page), oder `cargo install`; keine Notarisierung nötig.
+  - macOS: Homebrew-Formel, die aus dem Quellcode baut (inkl. Man-Page `man/macos/pt-print.1`), oder `cargo install`; keine Notarisierung nötig. Die Formel liegt in `packaging/homebrew/pt-print.rb`; ihre Quell-URL wird beim ersten Release auf GitHub eingesetzt (Q-77).
+  - Ein Release-Workflow baut bei einem Tag `v*` die ZIP-Dateien für Windows x86_64 und ARM64 (Q-77).
 - Später mit der GUI, nach erneuter Entscheidung über Signierung (Authenticode, Apple-Notarisierung): Installer (MSI über `cargo-wix`, `winget`), GUI im Startmenü, `.app`-Bundle.
 
 ### NFA-PLT-01 Umsetzung und Tests
-- CI baut und testet die CLI (ab M7) und später die GUI auf Linux, Windows und macOS (GitHub-Actions-Matrix) für alle Architekturen der Tabelle oben (wo kein nativer Runner verfügbar ist, mindestens Cross-Build); alle Tests ohne Hardware laufen auf jeder Plattform.
+- CI baut und testet die CLI (ab M7) und später die GUI auf Linux, Windows und macOS (GitHub-Actions-Matrix) für alle Architekturen der Tabelle oben (wo kein nativer Runner verfügbar ist, mindestens Cross-Build); alle Tests ohne Hardware laufen auf jeder Plattform. Das Repository hat noch kein Remote: Die Workflows werden in M7 geschrieben und laufen ab dem ersten Push auf GitHub (Q-77).
+- Lokal wird jede Windows-Änderung mit `cargo clippy --target x86_64-pc-windows-gnu` geprüft (Fedora-Pakete `rust-std-static-x86_64-pc-windows-gnu`, `mingw64-gcc`; Q-79). macOS lässt sich unter Fedora nicht bauen; dafür gibt es nur die CI.
 - Snapshot-Tests verwenden den im Repo mitgelieferten Font, damit Bilder plattformunabhängig gleich sind.
 - Abhängigkeiten werden zusätzlich auf Unterstützung der Zielplattformen geprüft (Ergänzung zu NFA-11); plattformspezifische Crates nur per `cfg`.
 - GUI-Toolkit-Wahl (Q-24) berücksichtigt Windows und macOS (`egui`, `iced` und Slint unterstützen alle drei).

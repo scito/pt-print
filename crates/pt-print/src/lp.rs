@@ -72,6 +72,8 @@ impl Spooler for LpCommand {
 mod tests {
     use super::*;
 
+    // echo, cat, sh and false: not on Windows (CI, FA-PLT-04)
+    #[cfg(unix)]
     #[test]
     fn fa_lp_01_passes_arguments_then_file_and_returns_stdout() {
         let output = LpCommand::with_program("echo")
@@ -82,6 +84,8 @@ mod tests {
         assert!(text.trim_end().ends_with("/label.png"), "{text}");
     }
 
+    // echo, cat, sh and false: not on Windows (CI, FA-PLT-04)
+    #[cfg(unix)]
     #[test]
     fn fa_lp_01_file_holds_the_png_and_is_deleted() {
         let output = LpCommand::with_program("cat")
@@ -101,6 +105,8 @@ mod tests {
         assert_eq!(error.to_string(), "lp command not found");
     }
 
+    // echo, cat, sh and false: not on Windows (CI, FA-PLT-04)
+    #[cfg(unix)]
     #[test]
     fn fa_lp_01_exit_code_and_output() {
         let error = LpCommand::with_program("sh")

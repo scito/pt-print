@@ -15,3 +15,4 @@ Format: [MADR](https://adr.github.io/madr/) (context, options, decision, consequ
 | [0009](0009-configuration-file.md) | Configuration file: TOML under the XDG config directory |
 | [0010](0010-default-font-roboto.md) | Default font Roboto |
 | [0011](0011-png-with-image.md) | PNG input and output with `image` |
+| [0012](0012-windows-macos-transports.md) | Windows and macOS transports: `usbprint` with `unsafe`, serial ports without `serialport` |

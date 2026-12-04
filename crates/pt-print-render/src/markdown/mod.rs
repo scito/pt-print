@@ -1,5 +1,5 @@
 //! Markdown (chapter 4): own inline parser ([`parse_line`], FA-MD-01…03, Q-48, ADR 0004) and
-//! rendering of a text block ([`render_markdown`], FA-MD-04…07).
+//! rendering of a text block (`render_markdown`, FA-MD-04…07).
 
 mod entities;
 mod inline;

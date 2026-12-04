@@ -60,6 +60,8 @@ pub enum Event {
         /// RFCOMM channel.
         channel: u32,
     },
+    /// `connecting to <port>` (FA-PLT-02).
+    ConnectingPort(String),
     /// `--model` other than PT-P710BT over Bluetooth (FA-BT-02).
     UntestedBluetoothModel(&'static str),
     /// Invalidate + initialize could not be sent (FA-USB-02); the job goes on.
@@ -168,6 +170,14 @@ pub enum PrinterError {
         /// Reason.
         error: TransportError,
     },
+    /// FA-PLT-02, exit 5.
+    #[error("could not open bluetooth port {port}: {error}")]
+    OpenPort {
+        /// Serial port.
+        port: String,
+        /// Reason.
+        error: TransportError,
+    },
     /// FA-USB-03, exit 1 (the CLI adds `ptouch_getstatus() failed`).
     #[error(transparent)]
     Status(StatusReadError),
@@ -179,6 +189,15 @@ pub enum PrinterError {
         error: StatusReadError,
         /// RFCOMM channel used.
         channel: u32,
+    },
+    /// No status reply over a Bluetooth serial port (FA-PLT-02), exit 1; the CLI adds
+    /// `ptouch_getstatus() failed` and a hint.
+    #[error("{error}")]
+    BluetoothPortNoStatus {
+        /// The timeout.
+        error: StatusReadError,
+        /// Serial port used.
+        port: String,
     },
     /// Status type `02` or error bits before printing (FA-STS-01, Ref. 1 (3)), exit 1.
     #[error("{0}")]
@@ -241,8 +260,11 @@ pub fn execute(
             channel,
             model,
         } => open_bluetooth(devices.bluetooth, address, *channel, model, reporter)?,
+        PrinterTarget::BluetoothPort { port, model } => {
+            open_bluetooth_port(devices.bluetooth, port, model, reporter)?
+        }
     };
-    let bluetooth = matches!(target, PrinterTarget::Bluetooth { .. });
+    let bluetooth = !matches!(target, PrinterTarget::Usb);
     let debug = RefCell::new(Vec::new());
     let mut observer = DebugSink {
         lines: &debug,
@@ -254,17 +276,28 @@ pub fn execute(
         reporter.report(Event::InitFailed(error));
     }
     let mut result = run_session(request, &mut session, ports, reporter, &debug, bluetooth);
-    if let (
-        Err(UseCaseError::Printer(PrinterError::Status(error @ StatusReadError::Timeout(_)))),
-        PrinterTarget::Bluetooth { channel, .. },
-    ) = (&result, target)
+    if let Err(UseCaseError::Printer(PrinterError::Status(error @ StatusReadError::Timeout(_)))) =
+        &result
     {
         // A wrong channel or a second connection both end here (device tests B1, B7, B10).
-        result = Err(PrinterError::BluetoothNoStatus {
-            error: error.clone(),
-            channel: *channel,
+        let error = error.clone();
+        match target {
+            PrinterTarget::Bluetooth { channel, .. } => {
+                result = Err(PrinterError::BluetoothNoStatus {
+                    error,
+                    channel: *channel,
+                }
+                .into());
+            }
+            PrinterTarget::BluetoothPort { port, .. } => {
+                result = Err(PrinterError::BluetoothPortNoStatus {
+                    error,
+                    port: port.clone(),
+                }
+                .into());
+            }
+            PrinterTarget::Usb => {}
         }
-        .into());
     }
     let _ = session.close();
     flush(reporter, &debug);
@@ -506,6 +539,25 @@ fn open_bluetooth(
     let transport = connector
         .connect(address, rfcomm_channel)
         .map_err(connect_error)?;
+    Ok((*model, transport))
+}
+
+fn open_bluetooth_port(
+    connector: &mut dyn BluetoothConnector,
+    port: &str,
+    model: &'static DeviceInfo,
+    reporter: &mut dyn Reporter,
+) -> Result<(DeviceInfo, Box<dyn Transport>), PrinterError> {
+    if model.name != TESTED_BLUETOOTH_MODEL {
+        reporter.report(Event::UntestedBluetoothModel(model.name));
+    }
+    reporter.report(Event::ConnectingPort(port.to_owned()));
+    let transport = connector
+        .open_port(port)
+        .map_err(|error| PrinterError::OpenPort {
+            port: port.to_owned(),
+            error,
+        })?;
     Ok((*model, transport))
 }
 

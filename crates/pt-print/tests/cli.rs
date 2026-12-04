@@ -16,7 +16,13 @@ fn run(args: &[&str]) -> common::Outcome {
 
 fn arguments(args: &[&str]) -> Arguments {
     let command_line = std::iter::once("pt-print").chain(args.iter().copied());
-    match parse(command_line, &mut ParseNotes::default()).expect("valid command line") {
+    match parse(
+        command_line,
+        pt_print_core::Platform::Linux,
+        &mut ParseNotes::default(),
+    )
+    .expect("valid command line")
+    {
         Parsed::Run(arguments) => *arguments,
         other => panic!("unexpected {other:?}"),
     }
@@ -298,9 +304,11 @@ fn fa_cli_05_list_supported_has_precedence() {
 fn fa_cli_05_help_usage_version() {
     let help = run(&["--help", "--bogus-is-ignored-after-help"]);
     assert_eq!(help.code, 0);
-    assert!(help.stdout.contains(
-        "pt-print is a command line tool to print labels on Brother P-Touch printers on Linux."
-    ));
+    assert!(
+        help.stdout.contains(
+            "pt-print is a command line tool to print labels on Brother P-Touch printers."
+        )
+    );
     assert!(help.stdout.contains("config.toml"));
     assert!(help.stdout.contains(r"pt-print -t $'foo\nbar\nbaz'"));
     let usage = run(&["--usage"]);
