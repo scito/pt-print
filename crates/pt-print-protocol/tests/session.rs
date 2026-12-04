@@ -28,6 +28,7 @@ fn page(image: &RasterImage) -> Page<'_> {
         continued: false,
         chain: false,
         precut: false,
+        auto_cut: false,
         margin_dots: None,
     }
 }
@@ -421,5 +422,25 @@ fn fa_prn_03_precut_only_with_flag() {
         let sent = rig.mock.written();
         let has_precut = sent.windows(4).any(|w| w == [0x1B, 0x69, 0x4D, 0x40]);
         assert_eq!(has_precut, expected, "{name}");
+    }
+}
+
+#[test]
+fn q_60_auto_cut_per_page_only_with_reference_profile() {
+    let image = label();
+    for (name, expected) in [("PT-P710BT", true), ("PT-P750W", true), ("PT-P700", false)] {
+        let rig = Rig::new();
+        rig.run(name, |session| {
+            session
+                .print_page(&Page {
+                    auto_cut: true,
+                    ..page(&image)
+                })
+                .unwrap()
+                .without_waiting();
+        });
+        let sent = rig.mock.written();
+        let has_auto_cut = sent.windows(4).any(|w| w == [0x1B, 0x69, 0x4D, 0x40]);
+        assert_eq!(has_auto_cut, expected, "{name}");
     }
 }

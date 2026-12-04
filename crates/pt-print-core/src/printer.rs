@@ -298,14 +298,18 @@ fn run_session(
     let copies = u32::try_from(settings.copies).unwrap_or(1).max(1);
     for copy in 0..copies {
         let continued = settings.chain || copy + 1 < copies;
-        let page = pages.page(
-            &image,
-            copy,
-            continued,
-            settings.chain,
-            settings.precut,
-            margin,
-        );
+        let page = Page {
+            // Reference models cut every copy (Q-60).
+            auto_cut: copies > 1,
+            ..pages.page(
+                &image,
+                copy,
+                continued,
+                settings.chain,
+                settings.precut,
+                margin,
+            )
+        };
         // A last page ending with 0C (--chain) stays open in the printer (E20): no wait (Q-55).
         let wait = reference && !(continued && copy + 1 == copies);
         print_page(session, &page, reporter, debug, wait, settings.debug)?;
@@ -338,6 +342,7 @@ impl PageInput {
             continued,
             chain,
             precut,
+            auto_cut: false,
             margin_dots,
         }
     }

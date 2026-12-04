@@ -161,6 +161,9 @@ pub struct Page<'i> {
     pub chain: bool,
     /// `--precut` (FA-PRN-03, E19).
     pub precut: bool,
+    /// Cut after this page: `ESC i M 40` with the reference profile, regardless of `PC`
+    /// (`--copies` > 1, Q-60). Ignored by the flags profile.
+    pub auto_cut: bool,
     /// `--margin` in dots; only sent with the reference profile (FA-PRN-05).
     pub margin_dots: Option<u16>,
 }
@@ -342,7 +345,7 @@ impl<'a> Session<'a> {
                     raster_lines: lines,
                     page: u8::from(!page.first),
                 });
-                if page.precut && flags.contains(DeviceFlags::HAS_PRECUT) {
+                if page.auto_cut || (page.precut && flags.contains(DeviceFlags::HAS_PRECUT)) {
                     commands.push(Command::VariousMode(MODE_AUTO_CUT));
                 }
                 if let Some(dots) = page.margin_dots {

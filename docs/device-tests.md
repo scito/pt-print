@@ -149,6 +149,7 @@ The results feed into chapter 13 (E13, E18–E20, E25, E26 from "Vorschlag" (pro
 | Q-39 / E25 | `ESC i d` applies before and after the content. Without the command the result equals 14 dots (2 mm). 0 dots prints across the cut. |
 | Q-40 / E26 | Labels below 31 raster lines (10 lines, 1 blank line) print without error; the printer feeds at least about 25 mm itself. |
 | E17, E22, E27 | `1B 69 61 01`, `1B 69 21 00` and waiting for "printing completed" work on USB. After "printing completed" one more phase change to "receiving" follows. |
+- 2026-12-04, 12 mm, U9: With the tape cover open, the status before printing reports error bit "no media" instead of "cover open"; `pt-print` stops with `no media` before sending any page.
 - 2026-12-04, 12 mm, E17 (test R1): Raster start `1B 69 52 01` (C version, not in the reference) instead of `1B 69 61 01` prints exactly like C2: caption readable, not mirrored, cut after the label, no error.
 
 ## M3 checklist: `pt-print` over USB (NFA-13)
@@ -164,14 +165,14 @@ Tape usage: about 8 labels. Record date, firmware (if known), tape and result.
 
 | Test | Command | Expected | Result |
 |---|---|---|---|
-| U1 | `pt-print --info` | `PT-P710BT found on USB bus …`, dpi 180, max 128 px, tape width and colours match the tape; exit 0 | |
-| U2 | `pt-print --info --debug` | additionally `debug:` lines for `00 × 100`, `ESC @`, `ESC i S`, the status, and 32 raw bytes | |
-| U3 | `pt-print -t Hallo` | one label, cut; `image size (…px x 76px)` on 12 mm; returns after "printing completed" | |
-| U4 | `pt-print --copies 2 -t "Copy"` | two labels cut apart; the second page sent only after the first completed | |
-| U5 | `pt-print --margin 8 -t M` | about 8 mm before and after the text | |
-| U6 | `pt-print --precut -t P` | prints like U3 (auto cut is the default, E19) | |
-| U7 | `pt-print --chain -t C1`, then `pt-print -t C2` | C1 stays in the printer, comes out with C2; the first command returns without waiting (Q-55) | |
-| U8 | `pt-print --cut` | blank piece of about 25 mm, cut (E26) | |
-| U9 | cover open, `pt-print -t X` | `cover open`, exit 1, nothing printed | |
-| U10 | `pt-print -w /tmp/label.png -t PNG` | PNG with the tape width of the inserted tape, nothing printed | |
-| U11 | after the tests: `ls -l /dev/usb/lp0` | `usblp` is bound again after re-plugging (nusb does not reattach it) | |
+| U1 | `pt-print --info` | `PT-P710BT found on USB bus …`, dpi 180, max 128 px, tape width and colours match the tape; exit 0 | OK (2026-12-04) |
+| U2 | `pt-print --info --debug` | additionally `debug:` lines for `00 × 100`, `ESC @`, `ESC i S`, the status, and 32 raw bytes | OK (2026-12-04) |
+| U3 | `pt-print -t Hallo` | one label, cut; `image size (…px x 76px)` on 12 mm; returns after "printing completed" | OK (2026-12-04) |
+| U4 | `pt-print --copies 2 -t "Copy"` | two labels, cut apart (Q-60 (c): `ESC i M 40` per page with copies); the second page sent only after the first completed | 2026-12-04: before Q-60 (c) no cut between the labels; with Q-60 (c) OK, cut apart |
+| U5 | `pt-print --margin 8 -t M` | about 8 mm before and after the text | OK (2026-12-04) |
+| U6 | `pt-print --precut -t P` | prints like U3 (auto cut is the default, E19) | OK (2026-12-04) |
+| U7 | `pt-print --chain -t C1`, then `pt-print -t C2` | C1 stays in the printer, comes out with C2; the first command returns without waiting (Q-55) | OK (2026-12-04) |
+| U8 | `pt-print --cut` | blank piece of about 25 mm, cut (E26) | OK (2026-12-04) |
+| U9 | Open the cover over the tape cassette, then run `pt-print -t X; echo $?` | the status before printing reports the open cover: `cover open` on stderr, `1` from `echo`, nothing printed or fed. Close the cover afterwards | 2026-12-04: error `no media`, nothing printed. With the cover open the PT-P710BT reports "no media" (error 1 bit 0), not "cover open" |
+| U10 | `pt-print -w /tmp/label.png -t PNG` | PNG with the tape width of the inserted tape, nothing printed | OK (2026-12-04) |
+| U11 | Right after any test: `ls -l /dev/usb/lp0` | the file exists: `pt-print` detaches the kernel printer driver `usblp` only while it runs and hands the printer back when it exits (the Python device-test tool and CUPS use `/dev/usb/lp0`). Missing file = driver not reattached | OK (2026-12-04) |

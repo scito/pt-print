@@ -522,6 +522,7 @@ Jobs werden in Reihenfolge gerendert und horizontal aneinandergehängt. Höhe = 
 
 ### FA-OUT-03 Druck
 Für jede Kopie: FA-PRN-02 senden, dann finalisieren mit `chain = --chain ODER nicht letzte Kopie` (FA-PRN-04). Finalisierungsfehler → `ptouch_finalize(<chain>) failed`, Exit 2. Danach bei Bluetooth Druckende abwarten (FA-STS-02).
+Referenzmodelle (PT-P710BT, PT-P750W) senden bei `--copies` > 1 in jeder Seite `ESC i M 40` (Auto-Cut, Ref. 4 "ESC i M"), damit jede Kopie geschnitten wird; ohne diesen Befehl schneidet der PT-P710BT nur nach der letzten Seite (Gerätetest U4, Q-60).
 
 ### FA-LP-01 Ausgabe über `lp` (`-L`)
 - Kein Druckerzugriff über USB/Bluetooth. `print_width = --lp-width-px` (Default 203), Render-dpi = `--lp-dpi` (Default 203).
@@ -1090,6 +1091,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-57 | 9 | FA-USB-01 nennt keine Meldung, wenn das gefundene Gerät nicht geöffnet oder das Interface nicht beansprucht werden kann (z. B. fehlende Rechte). C: `libusb_open error :<Grund>` bzw. `interface claim error: <Grund>`. | beantwortet: `cannot open <Name>: <Grund>` auf stderr, Exit 5 |
 | Q-58 | 9 | PT-P750W hat das Flag `P7`: Die C-Version liest nach `ESC i a 01` eine Statusantwort und verwirft sie. Die Referenz erwähnt keine Antwort auf `ESC i a`. Gilt im Referenzprofil das Verwerfen weiter? | beantwortet: im Referenzprofil kein Verwerfen; eine Antwort vom Typ `00` während des Wartens auf "Printing completed" wird übergangen |
 | Q-59 | 9, 10 | Was gibt `--debug` beim Drucken aus? Die C-Version gibt einzelne Hinweise aus (`enable PackBits mode`, `send print information command` …). | beantwortet: jede gesendete Steuersequenz (ohne Rasterzeilen) und jede gelesene Statusantwort annotiert wie in den Bytestrom-Snapshots, mit Präfix `debug: ` auf stdout; dazu `max_pixels=…, offset=…` (E4) |
+| Q-60 | 8, 9 | Werden Kopien (`--copies`) geschnitten? Gerätetest U4 (PT-P710BT, 2026-12-04): Zwei Kopien als zwei Seiten (`0C`, dann `1A`) ohne `ESC i M` kommen als ein Streifen ohne Schnitt dazwischen; geschnitten wird nur nach der letzten Seite. Gerätetest C4 mit `ESC i M 40` (Auto-Cut) ergab einen Schnitt zwischen den Seiten. Die C-Version sendet `ESC i M 40` nur mit `--precut` (E19), schneidet also ebenfalls nicht zwischen Kopien. Varianten: (a) wie C, kein Schnitt zwischen Kopien; (b) Referenzmodelle senden pro Seite immer `ESC i M 40` (Schnitt nach jeder Kopie, `--precut` bleibt wirkungslos); (c) wie (b), aber nur bei `--copies` > 1 | beantwortet: (c), Referenzmodelle senden bei `--copies` > 1 pro Seite `ESC i M 40`, jede Kopie wird geschnitten (FA-OUT-03); andere Modelle wie C |
 
 ---
 
