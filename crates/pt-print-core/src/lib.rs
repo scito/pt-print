@@ -3,7 +3,8 @@
 //! The CLI (and later the GUI) collects what the user gave into [`Arguments`], merges it with the
 //! configuration file ([`ConfigValues`]) and calls [`resolve`]. `resolve` applies every rule about
 //! option combinations and values (FA-CLI-06: V1–V13, V21, V22) and returns a [`LabelRequest`]
-//! or a typed [`ValidationError`]. Use cases: [`write_png`] (M2); print, cut and info follow in M3.
+//! or a typed [`ValidationError`]. Use cases: [`execute`] runs any request (print, `--cut`, `--info`, PNG output; M3),
+//! [`write_png`] the PNG output without a printer (M2).
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::exit)]
 #![warn(missing_docs)]
 
@@ -11,6 +12,7 @@ mod arguments;
 mod config;
 mod jobs;
 mod output;
+mod printer;
 mod request;
 mod validate;
 
@@ -18,6 +20,14 @@ pub use arguments::{Arguments, OptionId, TransportKind};
 pub use config::ConfigValues;
 pub use jobs::JobListBuilder;
 pub use output::{FORCED_TAPE_DPI, PngWritten, Ports, UseCaseError, render, write_png};
+pub use printer::{
+    Devices, Event, InfoReport, Outcome, PrinterError, Reporter, execute, raster_image,
+};
+pub use pt_print_protocol::session::{PrintError, StatusReadError};
+pub use pt_print_protocol::status::{
+    Status, media_type_name, raw_dump, tape_color_name, text_color_name,
+};
+pub use pt_print_protocol::{Clock, DeviceDiscovery, SystemClock, TransportError, UsbDiscovery};
 pub use pt_print_render::{Align, Job, is_font_file};
 pub use pt_print_render::{
     FileImageSource, FontProvider, ImageSource, RenderError, RenderEvent, SystemFonts, TextEvent,

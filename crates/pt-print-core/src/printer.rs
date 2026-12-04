@@ -1,0 +1,497 @@
+//! Use cases with a printer (FA-USB-01…03, FA-STS-01/02, FA-PRN, FA-CUT, FA-INF-01, FA-OUT-02/03).
+//!
+//! [`execute`] runs any [`LabelRequest`]: it finds and opens the printer, starts the session,
+//! reads the status, and then shows the info, cuts, writes the PNG in the printer's tape width or
+//! prints. Everything the user should see is passed to a [`Reporter`] as an [`Event`]; the CLI
+//! decides about wording and streams.
+
+use std::cell::RefCell;
+
+use pt_print_protocol::device::{DeviceFlags, find_by_usb_id};
+use pt_print_protocol::session::{Observer, Page, PrintError, Profile, Session, StatusReadError};
+use pt_print_protocol::{
+    Clock, DeviceDiscovery, DeviceInfo, RasterImage, Status, StatusKind, Transport, TransportError,
+    raster, tape,
+};
+use pt_print_render::{Bitmap, RenderEvent};
+
+use crate::output::{PngWritten, Ports, UseCaseError, render, save_png, write_png};
+use crate::request::{Action, LabelRequest, OutputTarget, PrinterTarget, WidthSource};
+
+/// Millimetres per inch.
+const MM_PER_INCH: f64 = 25.4;
+
+/// The printer side of the environment (NFA-14).
+pub struct Devices<'a> {
+    /// USB enumeration.
+    pub discovery: &'a mut dyn DeviceDiscovery,
+    /// Time source for polling and timeouts.
+    pub clock: &'a dyn Clock,
+}
+
+impl std::fmt::Debug for Devices<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Devices").finish_non_exhaustive()
+    }
+}
+
+/// Something the user should see, in the order it happens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    /// From rendering (font size, font file, font config warning).
+    Render(RenderEvent),
+    /// `<Name> found on USB bus <b>, device <d>` (FA-USB-01).
+    Found {
+        /// Model name.
+        name: &'static str,
+        /// USB bus.
+        bus: u8,
+        /// Device address.
+        address: u8,
+    },
+    /// Invalidate + initialize could not be sent (FA-USB-02); the job goes on.
+    InitFailed(TransportError),
+    /// The tape width of the status is not in the tape table (FA-USB-03); width 0 px.
+    UnknownTapeWidth(u8),
+    /// The printer's resolution is neither 180 nor 360 dpi (FA-USB-03); width 0 px.
+    UnsupportedDpi(u16),
+    /// `--margin` given for a model without reference (FA-PRN-05).
+    MarginIgnored(&'static str),
+    /// `image size (Wpx x Hpx)` before each page (FA-PRN-02).
+    ImageSize {
+        /// Label length.
+        length: u32,
+        /// Image height.
+        height: u32,
+    },
+    /// `--debug`: head width and offset of the image (E4).
+    Offset {
+        /// Pins of the head.
+        max_px: u16,
+        /// Bit position of the lowest pixel.
+        offset: i64,
+    },
+    /// `--debug`: an annotated command line or status (NFA-14 decoder).
+    Wire(String),
+}
+
+/// Receives [`Event`]s.
+pub trait Reporter {
+    /// One event.
+    fn report(&mut self, event: Event);
+}
+
+impl Reporter for Vec<Event> {
+    fn report(&mut self, event: Event) {
+        self.push(event);
+    }
+}
+
+/// Result of `--info` (FA-INF-01).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InfoReport {
+    /// Resolution of the printer.
+    pub dpi: u16,
+    /// Pins of the print head.
+    pub max_px: u16,
+    /// Printable pixels of the inserted tape.
+    pub tape_px: u32,
+    /// The status reply.
+    pub status: Status,
+}
+
+/// What [`execute`] did.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Outcome {
+    /// `--info`.
+    Info(InfoReport),
+    /// `--cut`.
+    Cut,
+    /// `-w`; `None` if there was nothing to render.
+    Png(Option<PngWritten>),
+    /// Printed `copies` copies, or nothing if there was nothing to render.
+    Printed {
+        /// Pages sent (0 = nothing to render).
+        pages: u32,
+    },
+}
+
+/// Errors with a printer.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PrinterError {
+    /// FA-USB-01, exit 5.
+    #[error("No P-Touch printer found on USB (remember to put switch to position E)")]
+    NotFound,
+    /// FA-USB-01, exit 5.
+    #[error(
+        "Printer is in P-Lite Mode, which is unsupported\n\nTurn off P-Lite mode by changing switch from position EL to position E\nor by pressing the PLite button for ~ 2 seconds (or consult the manual)"
+    )]
+    PLite,
+    /// FA-USB-01, exit 5.
+    #[error(
+        "Unfortunately, that printer currently is unsupported (it has a different raster data transfer)"
+    )]
+    UnsupportedRaster,
+    /// Enumerating USB devices failed, exit 5.
+    #[error("cannot list USB devices: {0}")]
+    Enumerate(TransportError),
+    /// Opening or claiming the device failed, exit 5 (Q-57).
+    #[error("cannot open {name}: {error}")]
+    Open {
+        /// Model name.
+        name: &'static str,
+        /// Reason.
+        error: TransportError,
+    },
+    /// FA-USB-03, exit 1 (the CLI adds `ptouch_getstatus() failed`).
+    #[error(transparent)]
+    Status(StatusReadError),
+    /// Status type `02` or error bits before printing (FA-STS-01, Ref. 1 (3)), exit 1.
+    #[error("{0}")]
+    NotReady(String),
+    /// Status type `04` (FA-STS-01), exit 2.
+    #[error("printer turned off")]
+    TurnedOff,
+    /// Unknown status type (FA-STS-01), exit 2.
+    #[error("invalid status type 0x{0:02x}")]
+    InvalidStatusType(u8),
+    /// The label is higher than the tape (FA-PRN-02 step 1, E5), exit 1.
+    #[error("{0}")]
+    TooLarge(PrintError),
+    /// Sending or printing failed (FA-OUT-03, FA-STS-02), exit 2.
+    #[error("{0}")]
+    Print(PrintError),
+    /// `--cut` failed (FA-CUT), exit 2; the CLI adds `cut failed`.
+    #[error("{0}")]
+    Cut(PrintError),
+}
+
+/// Runs a request (FA-OUT-02/03, FA-CUT, FA-INF-01).
+///
+/// # Errors
+/// [`UseCaseError`] for render, PNG and printer errors.
+pub fn execute(
+    request: &LabelRequest,
+    ports: &mut Ports<'_>,
+    devices: &mut Devices<'_>,
+    reporter: &mut dyn Reporter,
+) -> Result<Outcome, UseCaseError> {
+    let target = match &request.action {
+        Action::WritePng {
+            width: WidthSource::Printer(target),
+            ..
+        }
+        | Action::Cut(target)
+        | Action::Info(target)
+        | Action::Print(OutputTarget::Printer(target)) => target,
+        Action::WritePng { .. } => {
+            let mut events = Vec::new();
+            let result = write_png(request, ports, &mut events);
+            forward(reporter, events);
+            return result.map(Outcome::Png);
+        }
+        Action::Print(OutputTarget::Lp(_)) => return Err(UseCaseError::NotImplemented("--lp")),
+    };
+    match target {
+        PrinterTarget::Usb => {}
+        PrinterTarget::Bluetooth { .. } => {
+            return Err(UseCaseError::NotImplemented("--bluetooth-address"));
+        }
+    }
+    let (device, mut transport) = open_usb(devices.discovery, reporter)?;
+    let debug = RefCell::new(Vec::new());
+    let mut observer = DebugSink {
+        lines: &debug,
+        enabled: request.settings.debug,
+    };
+    let (mut session, init_error) =
+        Session::start(transport.as_mut(), devices.clock, &mut observer, device);
+    if let Some(error) = init_error {
+        reporter.report(Event::InitFailed(error));
+    }
+    let result = run_session(request, &mut session, ports, reporter, &debug);
+    let _ = session.close();
+    flush(reporter, &debug);
+    result
+}
+
+fn run_session(
+    request: &LabelRequest,
+    session: &mut Session<'_>,
+    ports: &mut Ports<'_>,
+    reporter: &mut dyn Reporter,
+    debug: &RefCell<Vec<String>>,
+) -> Result<Outcome, UseCaseError> {
+    let settings = &request.settings;
+    let timeout = u32::try_from(settings.timeout).unwrap_or(u32::MAX);
+    let status = session
+        .request_status(timeout)
+        .map_err(PrinterError::Status);
+    flush(reporter, debug);
+    let status = status?;
+    match status.kind() {
+        StatusKind::Error(text) => return Err(PrinterError::NotReady(text).into()),
+        StatusKind::TurnedOff => return Err(PrinterError::TurnedOff.into()),
+        StatusKind::Invalid(value) => return Err(PrinterError::InvalidStatusType(value).into()),
+        _ => {}
+    }
+    let device = *session.device();
+    let tape_px = tape_width_px(&device, &status, reporter);
+    let dpi = u32::from(device.dpi);
+    match &request.action {
+        Action::Info(_) => {
+            return Ok(Outcome::Info(InfoReport {
+                dpi: device.dpi,
+                max_px: device.max_px,
+                tape_px,
+                status,
+            }));
+        }
+        Action::WritePng { path, .. } => {
+            let mut events = Vec::new();
+            let label = render(request, tape_px, dpi, ports, &mut events);
+            forward(reporter, events);
+            let Some(label) = label? else {
+                return Ok(Outcome::Png(None));
+            };
+            save_png(&label, path, dpi)?;
+            let length_mm = f64::from(label.width()) / f64::from(dpi) * MM_PER_INCH;
+            return Ok(Outcome::Png(Some(PngWritten {
+                path: path.clone(),
+                length_mm,
+            })));
+        }
+        _ => {}
+    }
+    // Ref. 1 (3): print only if no error is reported (Q-56).
+    if let Some(text) = pt_print_protocol::status::error_text(status.errors()) {
+        return Err(PrinterError::NotReady(text).into());
+    }
+    let reference = session.profile().is_reference();
+    let pages = PageInput {
+        tape_px,
+        media_type: status.media_type(),
+        width_mm: status.media_width_mm(),
+    };
+    if let Action::Cut(_) = request.action {
+        // FA-CUT: one white raster line of print_width, then 1A (E26).
+        let image = RasterImage::blank(1, tape_px);
+        let page = pages.page(&image, 0, false, settings.chain, false, None);
+        print_page(session, &page, reporter, debug, reference, settings.debug).map_err(
+            |error| match error {
+                PrinterError::Print(inner) | PrinterError::TooLarge(inner) => {
+                    PrinterError::Cut(inner)
+                }
+                other => other,
+            },
+        )?;
+        return Ok(Outcome::Cut);
+    }
+    let mut events = Vec::new();
+    let label = render(request, tape_px, dpi, ports, &mut events);
+    forward(reporter, events);
+    let Some(label) = label? else {
+        return Ok(Outcome::Printed { pages: 0 });
+    };
+    let image = raster_image(&label);
+    let margin = margin_dots(settings.margin_mm, &device, session.profile(), reporter);
+    let copies = u32::try_from(settings.copies).unwrap_or(1).max(1);
+    for copy in 0..copies {
+        let continued = settings.chain || copy + 1 < copies;
+        let page = pages.page(
+            &image,
+            copy,
+            continued,
+            settings.chain,
+            settings.precut,
+            margin,
+        );
+        // A last page ending with 0C (--chain) stays open in the printer (E20): no wait (Q-55).
+        let wait = reference && !(continued && copy + 1 == copies);
+        print_page(session, &page, reporter, debug, wait, settings.debug)?;
+    }
+    Ok(Outcome::Printed { pages: copies })
+}
+
+struct PageInput {
+    tape_px: u32,
+    media_type: u8,
+    width_mm: u8,
+}
+
+impl PageInput {
+    fn page<'i>(
+        &self,
+        image: &'i RasterImage,
+        index: u32,
+        continued: bool,
+        chain: bool,
+        precut: bool,
+        margin_dots: Option<u16>,
+    ) -> Page<'i> {
+        Page {
+            image,
+            tape_px: self.tape_px,
+            media_type: self.media_type,
+            width_mm: self.width_mm,
+            first: index == 0,
+            continued,
+            chain,
+            precut,
+            margin_dots,
+        }
+    }
+}
+
+fn print_page(
+    session: &mut Session<'_>,
+    page: &Page<'_>,
+    reporter: &mut dyn Reporter,
+    debug: &RefCell<Vec<String>>,
+    wait: bool,
+    debug_on: bool,
+) -> Result<(), PrinterError> {
+    let device = *session.device();
+    if page.image.height() <= page.tape_px {
+        reporter.report(Event::ImageSize {
+            length: page.image.length(),
+            height: page.image.height(),
+        });
+        if debug_on {
+            reporter.report(Event::Offset {
+                max_px: device.max_px,
+                offset: raster::offset(device.max_px, page.image.height(), device.pin_offset),
+            });
+        }
+    }
+    let result = match session.print_page(page) {
+        Ok(printing) if wait => printing.wait_completed(),
+        Ok(printing) => {
+            printing.without_waiting();
+            Ok(())
+        }
+        Err(error) => Err(error),
+    };
+    flush(reporter, debug);
+    result.map_err(|error| match error {
+        PrintError::ImageTooLarge { .. } => PrinterError::TooLarge(error),
+        other => PrinterError::Print(other),
+    })
+}
+
+/// Finds the first device of the table (FA-USB-01) and opens it.
+fn open_usb(
+    discovery: &mut dyn DeviceDiscovery,
+    reporter: &mut dyn Reporter,
+) -> Result<(DeviceInfo, Box<dyn Transport>), PrinterError> {
+    let devices = discovery.devices().map_err(PrinterError::Enumerate)?;
+    for usb in devices {
+        let Some(device) = find_by_usb_id(usb.vendor_id, usb.product_id) else {
+            continue;
+        };
+        reporter.report(Event::Found {
+            name: device.name,
+            bus: usb.bus,
+            address: usb.address,
+        });
+        if device.flags.contains(DeviceFlags::PLITE) {
+            return Err(PrinterError::PLite);
+        }
+        if device.flags.contains(DeviceFlags::UNSUP_RASTER) {
+            return Err(PrinterError::UnsupportedRaster);
+        }
+        let transport = discovery.open(&usb).map_err(|error| PrinterError::Open {
+            name: device.name,
+            error,
+        })?;
+        return Ok((*device, transport));
+    }
+    Err(PrinterError::NotFound)
+}
+
+/// Printable pixels of the tape: tape table by dpi, at most `max_px` (FA-USB-03).
+fn tape_width_px(device: &DeviceInfo, status: &Status, reporter: &mut dyn Reporter) -> u32 {
+    let width_mm = status.media_width_mm();
+    let Some(info) = tape::find_by_mm(width_mm) else {
+        reporter.report(Event::UnknownTapeWidth(width_mm));
+        return 0;
+    };
+    let px = match device.dpi {
+        180 => info.px_180,
+        360 => info.px_360,
+        other => {
+            reporter.report(Event::UnsupportedDpi(other));
+            0
+        }
+    };
+    u32::from(px.min(device.max_px))
+}
+
+/// `--margin` in dots for reference models; a warning and `None` for the others (FA-PRN-05).
+fn margin_dots(
+    margin_mm: Option<u8>,
+    device: &DeviceInfo,
+    profile: Profile,
+    reporter: &mut dyn Reporter,
+) -> Option<u16> {
+    let mm = margin_mm?;
+    if !profile.is_reference() {
+        reporter.report(Event::MarginIgnored(device.name));
+        return None;
+    }
+    let dots = (f64::from(mm) * f64::from(device.dpi) / MM_PER_INCH).round();
+    // 127 mm at 360 dpi is 1800 dots, far below u16::MAX.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    Some(dots as u16)
+}
+
+/// Adapter render image → protocol raster image (NFA-12).
+pub fn raster_image(label: &Bitmap) -> RasterImage {
+    RasterImage::from_fn(label.width(), label.height(), |x, y| label.get(x, y))
+}
+
+fn forward(reporter: &mut dyn Reporter, events: Vec<RenderEvent>) {
+    for event in events {
+        reporter.report(Event::Render(event));
+    }
+}
+
+fn flush(reporter: &mut dyn Reporter, debug: &RefCell<Vec<String>>) {
+    let lines: Vec<String> = debug.borrow_mut().drain(..).collect();
+    for line in lines {
+        reporter.report(Event::Wire(line));
+    }
+}
+
+/// Collects annotated commands and statuses for `--debug` (NFA-14 decoder, Q-59).
+struct DebugSink<'a> {
+    lines: &'a RefCell<Vec<String>>,
+    enabled: bool,
+}
+
+impl Observer for DebugSink<'_> {
+    fn sent(&mut self, bytes: &[u8]) {
+        if self.enabled && bytes.first() != Some(&0x47) {
+            self.lines
+                .borrow_mut()
+                .extend(pt_print_protocol::command::annotate_write(bytes));
+        }
+    }
+
+    fn received(&mut self, status: &Status) {
+        if self.enabled {
+            self.lines
+                .borrow_mut()
+                .push(pt_print_protocol::command::annotate_read(status.raw()));
+        }
+    }
+
+    fn discarded(&mut self, bytes: &[u8]) {
+        if self.enabled {
+            self.lines.borrow_mut().push(format!(
+                "dropped: {}",
+                pt_print_protocol::command::annotate_read(bytes)
+            ));
+        }
+    }
+}

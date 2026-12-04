@@ -19,7 +19,10 @@ pt-print-core.workspace = true
 [dev-dependencies]
 assert_cmd.workspace = true
 predicates.workspace = true
+insta.workspace = true
+pt-print-protocol = { workspace = true, features = ["testing"] }
 pt-print-render = { workspace = true, features = ["testing"] }
+pt-print-transport = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 
 [lints]

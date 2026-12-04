@@ -11,7 +11,8 @@ use std::ffi::OsString;
 use std::io::{Read, Write};
 
 use pt_print_core::{
-    Action, ConfigValues, FileImageSource, FontProvider, LabelRequest, Ports, resolve, write_png,
+    Clock, ConfigValues, DeviceDiscovery, Devices, Event, FileImageSource, FontProvider,
+    LabelRequest, Outcome, Ports, Reporter, execute, resolve,
 };
 
 pub use messages::exit;
@@ -20,8 +21,8 @@ use crate::args::{ArgsError, ParseNotes, Parsed};
 
 /// Everything the CLI touches outside the process (NFA-14).
 ///
-/// Environment variables, transport factories, clock, `lp` and the image viewer are added with
-/// the milestones that use them.
+/// Environment variables, Bluetooth, `lp` and the image viewer are added with the milestones that
+/// use them.
 pub struct Env<'a> {
     /// Standard output.
     pub stdout: &'a mut dyn Write,
@@ -31,6 +32,10 @@ pub struct Env<'a> {
     pub stdin: &'a mut dyn Read,
     /// Font lookup (FA-TXT-03).
     pub fonts: &'a mut dyn FontProvider,
+    /// USB enumeration (FA-USB-01).
+    pub discovery: &'a mut dyn DeviceDiscovery,
+    /// Time source for status polling and timeouts (FA-USB-03, FA-STS-02).
+    pub clock: &'a dyn Clock,
 }
 
 /// Runs `pt-print` with `args` (including the program name) and returns the exit code.
@@ -99,44 +104,67 @@ where
             return Ok(exit::FAILURE);
         }
     };
-    match request.action {
-        Action::WritePng { .. } => run_write_png(&request, env),
-        Action::Cut(_) => not_implemented(env, "--cut"),
-        Action::Info(_) => not_implemented(env, "--info"),
-        Action::Print(_) => not_implemented(env, "printing"),
+    run_request(&request, env)
+}
+
+/// Prints events as they happen; remembers the first write error.
+struct StreamReporter<'w> {
+    stdout: &'w mut dyn Write,
+    stderr: &'w mut dyn Write,
+    debug: bool,
+    error: Option<std::io::Error>,
+}
+
+impl Reporter for StreamReporter<'_> {
+    fn report(&mut self, event: Event) {
+        let Some((stream, text)) = messages::event(&event, self.debug) else {
+            return;
+        };
+        let target: &mut dyn Write = match stream {
+            messages::Stream::Out => self.stdout,
+            messages::Stream::Err => self.stderr,
+        };
+        if let Err(error) = writeln!(target, "{text}") {
+            self.error.get_or_insert(error);
+        }
     }
 }
 
-fn not_implemented(env: &mut Env<'_>, what: &str) -> std::io::Result<u8> {
-    writeln!(
-        env.stderr,
-        "{}: {what} is not implemented yet",
-        args::PROGRAM
-    )?;
-    Ok(exit::FAILURE)
-}
-
-/// `-w` (FA-OUT-02).
-fn run_write_png(request: &LabelRequest, env: &mut Env<'_>) -> std::io::Result<u8> {
-    let mut events = Vec::new();
+/// Runs the request and maps the outcome to output and exit code.
+fn run_request(request: &LabelRequest, env: &mut Env<'_>) -> std::io::Result<u8> {
+    let debug = request.settings.debug;
+    let mut reporter = StreamReporter {
+        stdout: &mut *env.stdout,
+        stderr: &mut *env.stderr,
+        debug,
+        error: None,
+    };
     let result = {
         let mut images = FileImageSource::new(&mut *env.stdin);
         let mut ports = Ports {
             fonts: &mut *env.fonts,
             images: &mut images,
         };
-        write_png(request, &mut ports, &mut events)
+        let mut devices = Devices {
+            discovery: &mut *env.discovery,
+            clock: env.clock,
+        };
+        execute(request, &mut ports, &mut devices, &mut reporter)
     };
-    messages::write_events(env.stdout, &events, request.settings.debug)?;
+    if let Some(error) = reporter.error {
+        return Err(error);
+    }
     match result {
-        Ok(Some(written)) => {
+        Ok(Outcome::Png(Some(written))) => {
             writeln!(env.stdout, "{}", messages::png_written(&written))?;
-            Ok(exit::SUCCESS)
         }
-        Ok(None) => Ok(exit::SUCCESS),
+        Ok(Outcome::Info(report)) => write!(env.stdout, "{}", messages::info(&report, debug))?,
+        Ok(Outcome::Png(None) | Outcome::Cut | Outcome::Printed { .. }) => {}
         Err(error) => {
-            write!(env.stderr, "{}", messages::use_case_error(&error))?;
-            Ok(exit::FAILURE)
+            let (text, code) = messages::use_case_error(&error);
+            write!(env.stderr, "{text}")?;
+            return Ok(code);
         }
     }
+    Ok(exit::SUCCESS)
 }

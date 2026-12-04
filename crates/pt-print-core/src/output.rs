@@ -40,6 +40,9 @@ pub enum UseCaseError {
     /// `--force-tape-width` not a usable width (Q-53).
     #[error("invalid value for --force-tape-width: '{0}'")]
     InvalidTapeWidth(i64),
+    /// Finding, opening or using the printer failed.
+    #[error(transparent)]
+    Printer(#[from] crate::printer::PrinterError),
     /// A part that follows in a later milestone.
     #[error("{0} is not implemented yet")]
     NotImplemented(&'static str),
@@ -78,15 +81,16 @@ pub fn write_png(
         ),
         WidthSource::Lp(lp) => (lp.width_px, lp.dpi),
         WidthSource::Printer(_) => {
+            // Needs the printer: handled by `crate::execute`.
             return Err(UseCaseError::NotImplemented(
-                "reading the tape width from the printer",
+                "the tape width without a printer",
             ));
         }
     };
     let Some(label) = render(request, print_width, dpi, ports, events)? else {
         return Ok(None);
     };
-    save(&label, path, dpi)?;
+    save_png(&label, path, dpi)?;
     Ok(Some(PngWritten {
         path: path.clone(),
         length_mm: length_mm(&label, dpi),
@@ -129,7 +133,7 @@ fn label_style(settings: &Settings, print_width: u32, dpi: u32) -> LabelStyle {
     }
 }
 
-fn save(label: &Bitmap, path: &Path, dpi: u32) -> Result<(), UseCaseError> {
+pub(crate) fn save_png(label: &Bitmap, path: &Path, dpi: u32) -> Result<(), UseCaseError> {
     let png = label
         .encode_png(Some(dpi))
         .map_err(|_| UseCaseError::WritePng(path.to_owned()))?;

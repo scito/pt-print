@@ -1,0 +1,373 @@
+//! In-process CLI tests with a mocked USB printer (M3, NFA-14): `--info`, `--cut`, printing,
+//! `-w` with the printer's tape width; messages, exit codes and annotated byte streams.
+
+// Test code: helpers outside #[test] functions may panic too.
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use common::{CliRunner, Outcome};
+use pt_print_protocol::status::error_bit;
+use pt_print_protocol::testing::{STATUS_REQUEST, StatusBuilder, annotated, fixtures};
+use pt_print_transport::mock::{MockDiscovery, MockTransport};
+use pt_print_transport::{Clock, TransportError};
+
+const NOT_FOUND: &str = "No P-Touch printer found on USB (remember to put switch to position E)\n";
+
+fn ready(mock: &MockTransport, width_mm: u8) {
+    mock.respond_after(STATUS_REQUEST, fixtures::ready(width_mm));
+}
+
+fn page_completes(mock: &MockTransport) {
+    mock.respond(fixtures::phase_printing());
+    mock.respond(fixtures::printing_completed());
+    mock.respond(fixtures::phase_receiving());
+}
+
+fn p710bt(mock: &MockTransport) -> CliRunner {
+    CliRunner::new().usb("PT-P710BT", mock)
+}
+
+#[track_caller]
+fn assert_ok(outcome: &Outcome) {
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+}
+
+#[test]
+fn fa_inf_01_info() {
+    let mock = MockTransport::new();
+    mock.respond_after(
+        STATUS_REQUEST,
+        StatusBuilder::ready().media_width_mm(24).build(),
+    );
+    let outcome = p710bt(&mock).invoke(["--info"]);
+    assert_ok(&outcome);
+    assert_eq!(outcome.stderr, "PT-P710BT found on USB bus 1, device 7\n");
+    assert_eq!(
+        outcome.stdout,
+        "printer has 180 dpi, maximum printing width is 128 px\n\
+         maximum printing width for this tape is 128px\n\
+         media type = 0x01 (Laminated tape)\n\
+         media width = 24 mm\n\
+         tape color = 0x01 (White)\n\
+         text color = 0x08 (Black)\n\
+         error = 0x0000\n"
+    );
+    mock.finish().unwrap();
+    insta::assert_snapshot!(annotated(&mock));
+}
+
+#[test]
+fn fa_inf_01_info_debug_raw_bytes() {
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    let outcome = p710bt(&mock).invoke(["--info", "--debug"]);
+    assert_ok(&outcome);
+    assert!(
+        outcome
+            .stdout
+            .contains("error = 0x0000\n0x80 0x20 0x42 0x30 0x76 "),
+        "{outcome:?}"
+    );
+    assert!(
+        outcome.stdout.contains("debug: 1B 69 53   ESC i S"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn fa_usb_01_no_printer_exit_5() {
+    let outcome = CliRunner::new().invoke(["--info"]);
+    assert_eq!((outcome.code, outcome.stderr.as_str()), (5, NOT_FOUND));
+    // other USB devices are skipped
+    let other = pt_print_transport::UsbDeviceInfo {
+        vendor_id: 0x1234,
+        product_id: 1,
+        bus: 1,
+        address: 2,
+    };
+    let outcome = CliRunner::new()
+        .discovery(MockDiscovery::new().with_device(other, MockTransport::new()))
+        .invoke(["-t", "x"]);
+    assert_eq!((outcome.code, outcome.stderr.as_str()), (5, NOT_FOUND));
+}
+
+#[test]
+fn fa_usb_01_plite_and_unsupported_raster() {
+    let outcome = CliRunner::new()
+        .usb("PT-P700 (PLite Mode)", &MockTransport::new())
+        .invoke(["--info"]);
+    assert_eq!(outcome.code, 5);
+    assert!(outcome.stderr.starts_with(
+        "PT-P700 (PLite Mode) found on USB bus 1, device 7\nPrinter is in P-Lite Mode, which is unsupported\n\n"
+    ), "{outcome:?}");
+    let outcome = CliRunner::new()
+        .usb("PT-E550W", &MockTransport::new())
+        .invoke(["--info"]);
+    assert_eq!(outcome.code, 5);
+    assert!(
+        outcome
+            .stderr
+            .ends_with("(it has a different raster data transfer)\n"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn fa_usb_01_open_error_exit_5() {
+    let info = MockDiscovery::brother(0x20af, 3);
+    let discovery = MockDiscovery::new().with_failing_device(
+        info,
+        TransportError::PermissionDenied("/dev/bus/usb/001/003".into()),
+    );
+    let outcome = CliRunner::new().discovery(discovery).invoke(["--info"]);
+    assert_eq!(outcome.code, 5);
+    assert!(
+        outcome
+            .stderr
+            .ends_with("cannot open PT-P710BT: permission denied: /dev/bus/usb/001/003\n"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn fa_usb_03_status_timeout_exit_1() {
+    let mock = MockTransport::new();
+    let outcome = p710bt(&mock).invoke(["--info", "--timeout", "1"]);
+    assert_eq!(outcome.code, 1);
+    assert!(
+        outcome.stderr.ends_with(
+            "timeout (1 sec) while waiting for status response\nptouch_getstatus() failed\n"
+        ),
+        "{outcome:?}"
+    );
+    assert!(mock.is_closed());
+}
+
+#[test]
+fn fa_usb_02_init_failure_is_only_reported() {
+    let mock = MockTransport::new();
+    mock.fail_next_write(TransportError::Io("broken pipe".into()));
+    ready(&mock, 12);
+    let outcome = p710bt(&mock).invoke(["--info"]);
+    assert_ok(&outcome);
+    assert!(
+        outcome.stderr.ends_with("ptouch_init() failed\n"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn fa_usb_03_unknown_tape_width() {
+    let mock = MockTransport::new();
+    ready(&mock, 5);
+    let outcome = p710bt(&mock).invoke(["--info"]);
+    assert_ok(&outcome);
+    assert!(
+        outcome
+            .stderr
+            .ends_with("unknown tape width of 5mm, please report this.\n")
+    );
+    assert!(
+        outcome
+            .stdout
+            .contains("maximum printing width for this tape is 0px\n")
+    );
+}
+
+#[test]
+fn fa_sts_01_error_before_printing_exit_1() {
+    let mock = MockTransport::new();
+    mock.respond_after(STATUS_REQUEST, fixtures::error(error_bit::COVER_OPEN));
+    let outcome = p710bt(&mock).invoke(["-t", "Hallo"]);
+    assert_eq!(outcome.code, 1);
+    assert!(outcome.stderr.ends_with("\ncover open\n"), "{outcome:?}");
+    // error bits in a normal reply stop printing too (Ref. 1 (3))
+    let mock = MockTransport::new();
+    mock.respond_after(
+        STATUS_REQUEST,
+        StatusBuilder::ready().errors(error_bit::NO_MEDIA).build(),
+    );
+    let outcome = p710bt(&mock).invoke(["-t", "Hallo"]);
+    assert_eq!(outcome.code, 1);
+    assert!(outcome.stderr.ends_with("\nno media\n"), "{outcome:?}");
+}
+
+#[test]
+fn fa_sts_01_turned_off_exit_2() {
+    let mock = MockTransport::new();
+    mock.respond_after(STATUS_REQUEST, fixtures::turned_off());
+    let outcome = p710bt(&mock).invoke(["--info"]);
+    assert_eq!(outcome.code, 2);
+    assert!(outcome.stderr.ends_with("printer turned off\n"));
+}
+
+#[test]
+fn fa_out_03_print_one_page() {
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    page_completes(&mock);
+    let outcome = p710bt(&mock).invoke(["-p", "4", "-c"]);
+    assert_ok(&outcome);
+    assert_eq!(outcome.stdout, "image size (13px x 76px)\n");
+    mock.finish().unwrap();
+    insta::assert_snapshot!(annotated(&mock));
+}
+
+#[test]
+fn fa_out_03_three_copies() {
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    for _ in 0..3 {
+        page_completes(&mock);
+    }
+    let outcome = p710bt(&mock).invoke(["--copies", "3", "-p", "2"]);
+    assert_ok(&outcome);
+    assert_eq!(outcome.stdout.matches("image size").count(), 3);
+    mock.finish().unwrap();
+    insta::assert_snapshot!(annotated(&mock));
+}
+
+#[test]
+fn fa_out_03_chain_precut_margin() {
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    let outcome = p710bt(&mock).invoke(["--chain", "--precut", "--margin", "3", "-p", "2"]);
+    assert_ok(&outcome);
+    // last page ends with 0C: no wait (E20, Q-55)
+    mock.finish().unwrap();
+    insta::assert_snapshot!(annotated(&mock));
+}
+
+#[test]
+fn fa_prn_05_margin_ignored_without_reference() {
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    let outcome = CliRunner::new()
+        .usb("PT-P700", &mock)
+        .invoke(["--margin", "3", "-p", "2"]);
+    assert_ok(&outcome);
+    assert!(
+        outcome
+            .stdout
+            .starts_with("--margin is not supported for PT-P700, ignored\n")
+    );
+    assert!(!annotated(&mock).contains("ESC i d"));
+}
+
+#[test]
+fn fa_sts_02_error_while_printing_exit_2() {
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    mock.respond(fixtures::phase_printing());
+    mock.respond(fixtures::error(error_bit::NO_MEDIA));
+    let outcome = p710bt(&mock).invoke(["-p", "2"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.ends_with("\nno media\n")),
+        (2, true),
+        "{outcome:?}"
+    );
+    assert!(mock.is_closed());
+}
+
+#[test]
+fn fa_sts_02_timeout_exit_2() {
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    let runner = p710bt(&mock);
+    let outcome = runner.invoke(["-p", "2"]);
+    assert_eq!(outcome.code, 2);
+    assert!(
+        outcome
+            .stderr
+            .ends_with("timeout while waiting for printing to complete\n")
+    );
+    assert!(runner.clock().now().as_secs() >= 30);
+}
+
+#[test]
+fn e12_models_without_reference_do_not_wait() {
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    let outcome = CliRunner::new().usb("PT-P700", &mock).invoke(["-p", "2"]);
+    assert_ok(&outcome);
+    mock.finish().unwrap();
+}
+
+#[test]
+fn e5_image_too_large_exit_1() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tall.png");
+    let tall = image_png(4, 100);
+    std::fs::write(&path, tall).unwrap();
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    let outcome = p710bt(&mock).invoke(["-i", path.to_str().unwrap()]);
+    assert_eq!(outcome.code, 1);
+    assert!(
+        outcome.stderr.ends_with(
+            "image is too large (4px x 100px)\nmaximum printing width for this tape is 76px\n"
+        ),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn fa_cut() {
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    page_completes(&mock);
+    let outcome = p710bt(&mock).invoke(["--cut"]);
+    assert_ok(&outcome);
+    assert_eq!(outcome.stdout, "image size (1px x 76px)\n");
+    mock.finish().unwrap();
+    insta::assert_snapshot!(annotated(&mock));
+}
+
+#[test]
+fn fa_cut_failed_exit_2() {
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    mock.respond(fixtures::error(error_bit::CUTTER_JAM));
+    let outcome = p710bt(&mock).invoke(["--cut"]);
+    assert_eq!(outcome.code, 2);
+    assert!(
+        outcome.stderr.ends_with("\ncutter jam\ncut failed\n"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn fa_out_02_png_with_tape_width_of_the_printer() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("label.png");
+    let mock = MockTransport::new();
+    ready(&mock, 24);
+    let outcome = p710bt(&mock).invoke(["-w", out.to_str().unwrap(), "-p", "10"]);
+    assert_ok(&outcome);
+    let label = pt_print_render::Bitmap::from_png(&std::fs::read(&out).unwrap()).unwrap();
+    assert_eq!((label.width(), label.height()), (10, 128));
+    // only invalidate, initialize and the status request were sent
+    assert_eq!(mock.writes().len(), 2);
+    assert!(mock.is_closed());
+}
+
+#[test]
+fn m5_bluetooth_not_implemented_yet() {
+    let outcome = CliRunner::new().invoke(["-B", "00:11:22:33:44:55", "--info"]);
+    assert_eq!(
+        outcome.stderr,
+        "pt-print: --bluetooth-address is not implemented yet\n"
+    );
+}
+
+/// A black PNG of the given size.
+fn image_png(width: u32, height: u32) -> Vec<u8> {
+    let mut bitmap = pt_print_render::Bitmap::new(width, height);
+    for x in 0..width {
+        for y in 0..height {
+            bitmap.set(x, y, true);
+        }
+    }
+    bitmap.to_png().unwrap()
+}

@@ -1,0 +1,17 @@
+---
+source: crates/pt-print/tests/printer.rs
+expression: annotated(&mock)
+---
+00 × 100   invalidate   (Ref. 4 "NULL")
+1B 40   ESC @  initialize   (Ref. 4 "ESC @")
+1B 69 53   ESC i S  status information request   (Ref. 4 "ESC i S")
+<< 80 20 42 30 76 30 00 00 00 00 0C 01 00 00 00 00 00 00 00 00 00 00 00 00 01 08 00 00 00 00 00 00   status: reply, 12 mm, media 0x01, errors 0x0000
+1B 69 61 01   ESC i a  switch to raster mode   (Ref. 4 "ESC i a")
+1B 69 21 00   ESC i !  automatic status notification: notify   (Ref. 4 "ESC i !")
+1B 69 7A 84 01 0C 00 02 00 00 00 00 00   ESC i z  print information: flags 84, media type 01, width 12 mm, 2 raster lines, page 0   (Ref. 4 "ESC i z")
+1B 69 4D 40   ESC i M  various mode: auto cut on   (Ref. 4 "ESC i M")
+1B 69 64 15 00   ESC i d  margin 21 dots   (Ref. 4 "ESC i d")
+4D 02   M  TIFF (PackBits) compression   (Ref. 4 "M")
+47 11 00 0F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00   G  raster line, 17 bytes   (Ref. 4 "G")
+47 11 00 0F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00   G  raster line, 17 bytes   (Ref. 4 "G")
+0C   FF  print, end of page   (Ref. 4 "FF")

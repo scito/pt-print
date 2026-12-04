@@ -10,12 +10,14 @@
 mod clock;
 #[cfg(any(test, feature = "testing"))]
 pub mod mock;
+mod usb;
 
 use std::time::Duration;
 
 #[cfg(any(test, feature = "testing"))]
 pub use clock::MockClock;
 pub use clock::{Clock, SystemClock};
+pub use usb::UsbDiscovery;
 
 /// Errors of the transport layer.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

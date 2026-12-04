@@ -12,6 +12,10 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use pt_print_core::SystemFonts;
+use pt_print_protocol::DeviceInfo;
+use pt_print_protocol::device::find_by_name;
+use pt_print_transport::MockClock;
+use pt_print_transport::mock::{MockDiscovery, MockTransport};
 
 /// Directory of the test fonts (Roboto, Apache-2.0).
 pub fn fonts_dir() -> PathBuf {
@@ -30,6 +34,8 @@ pub struct Outcome {
 #[derive(Debug, Default)]
 pub struct CliRunner {
     stdin: Vec<u8>,
+    discovery: MockDiscovery,
+    clock: MockClock,
 }
 
 impl CliRunner {
@@ -42,6 +48,31 @@ impl CliRunner {
     pub fn stdin(mut self, bytes: impl Into<Vec<u8>>) -> Self {
         self.stdin = bytes.into();
         self
+    }
+
+    /// A USB printer `model` on bus 1, device 7, answering through `mock` (FA-USB-01).
+    #[must_use]
+    pub fn usb(mut self, model: &str, mock: &MockTransport) -> Self {
+        let device: &DeviceInfo = find_by_name(model)
+            .or_else(|| pt_print_protocol::DEVICES.iter().find(|d| d.name == model))
+            .expect("model in the device table");
+        let info = MockDiscovery::brother(device.product_id, 7);
+        self.discovery = self
+            .discovery
+            .with_device(info, mock.clone().with_clock(self.clock.clone()));
+        self
+    }
+
+    /// The device list of the discovery (e.g. empty, failing).
+    #[must_use]
+    pub fn discovery(mut self, discovery: MockDiscovery) -> Self {
+        self.discovery = discovery;
+        self
+    }
+
+    /// The clock the printer side uses.
+    pub fn clock(&self) -> MockClock {
+        self.clock.clone()
     }
 
     /// Runs with `args` (without the program name).
@@ -57,12 +88,15 @@ impl CliRunner {
             .collect();
         let mut stdin = self.stdin.as_slice();
         let mut fonts = SystemFonts::from_paths([fonts_dir()]);
+        let mut discovery = self.discovery.clone();
         let code = {
             let mut env = pt_print::Env {
                 stdout: &mut stdout,
                 stderr: &mut stderr,
                 stdin: &mut stdin,
                 fonts: &mut fonts,
+                discovery: &mut discovery,
+                clock: &self.clock,
             };
             pt_print::run(command_line, &mut env)
         };

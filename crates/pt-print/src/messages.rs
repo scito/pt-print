@@ -2,10 +2,9 @@
 
 use std::fmt::Write as _;
 
-use std::io::Write;
-
 use pt_print_core::{
-    PngWritten, RenderError, RenderEvent, TextEvent, UseCaseError, ValidationError,
+    Event, InfoReport, PngWritten, PrinterError, RenderError, RenderEvent, TextEvent, UseCaseError,
+    ValidationError, media_type_name, raw_dump, tape_color_name, text_color_name,
 };
 
 use crate::args::PROGRAM;
@@ -51,37 +50,56 @@ pub fn syntax_error(error: &clap::Error) -> String {
     )
 }
 
-/// Output of render events on stdout, like the C version (FA-TXT-03, FA-TXT-04); errors go to
-/// stderr (Q-54).
-///
-/// # Errors
-/// If stdout cannot be written.
-pub fn write_events(
-    out: &mut dyn Write,
-    events: &[RenderEvent],
-    debug: bool,
-) -> std::io::Result<()> {
-    for event in events {
-        match event {
-            RenderEvent::FontLookupUnavailable => {
-                writeln!(out, "warning: font config not available")?;
-            }
-            RenderEvent::UsingFontFile(path) if debug => {
-                writeln!(out, "using font file '{}'", path.display())?;
-            }
-            RenderEvent::UsingFontFile(_) => {}
-            RenderEvent::Text(TextEvent::SettingFontSize(size)) => {
-                writeln!(out, "setting font size={size}")?;
-            }
-            RenderEvent::Text(TextEvent::IgnoringFontMargin(margin)) => {
-                writeln!(out, "ignoring setting font margin={margin}")?;
-            }
-            RenderEvent::Text(TextEvent::ChoosingFontSize(size)) => {
-                writeln!(out, "choosing font size={size}")?;
-            }
+/// Output stream of a message (Q-54: notes on stdout, errors on stderr).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stream {
+    /// Standard output.
+    Out,
+    /// Standard error.
+    Err,
+}
+
+/// Text of an event, or `None` if it is not shown (debug-only events without `--debug`).
+pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
+    let out = |text: String| Some((Stream::Out, text));
+    match event {
+        Event::Render(RenderEvent::FontLookupUnavailable) => {
+            out("warning: font config not available".to_owned())
+        }
+        Event::Render(RenderEvent::UsingFontFile(path)) if debug => {
+            out(format!("using font file '{}'", path.display()))
+        }
+        Event::Render(RenderEvent::Text(TextEvent::SettingFontSize(size))) => {
+            out(format!("setting font size={size}"))
+        }
+        Event::Render(RenderEvent::Text(TextEvent::IgnoringFontMargin(margin))) => {
+            out(format!("ignoring setting font margin={margin}"))
+        }
+        Event::Render(RenderEvent::Text(TextEvent::ChoosingFontSize(size))) => {
+            out(format!("choosing font size={size}"))
+        }
+        Event::Found { name, bus, address } => Some((
+            Stream::Err,
+            format!("{name} found on USB bus {bus}, device {address}"),
+        )),
+        Event::InitFailed(_) => Some((Stream::Err, "ptouch_init() failed".to_owned())),
+        Event::UnknownTapeWidth(mm) => Some((
+            Stream::Err,
+            format!("unknown tape width of {mm}mm, please report this."),
+        )),
+        Event::UnsupportedDpi(dpi) => {
+            Some((Stream::Err, format!("printer with {dpi} dpi not supported")))
+        }
+        Event::MarginIgnored(name) => out(format!("--margin is not supported for {name}, ignored")),
+        Event::ImageSize { length, height } => out(format!("image size ({length}px x {height}px)")),
+        Event::Offset { max_px, offset } if debug => {
+            out(format!("max_pixels={max_px}, offset={offset}"))
+        }
+        Event::Wire(line) if debug => out(format!("debug: {line}")),
+        Event::Render(RenderEvent::UsingFontFile(_)) | Event::Offset { .. } | Event::Wire(_) => {
+            None
         }
     }
-    Ok(())
 }
 
 /// `printing '<file>' requires X.X mm of tape` (FA-OUT-02).
@@ -93,18 +111,70 @@ pub fn png_written(written: &PngWritten) -> String {
     )
 }
 
-/// Error lines of a use case, each ending with a newline; a text error is followed by
-/// `could not render text` like in the C version (FA-TXT-05).
-pub fn use_case_error(error: &UseCaseError) -> String {
+/// Output of `--info` (FA-INF-01); with `--debug` the 32 raw bytes follow.
+pub fn info(report: &InfoReport, debug: bool) -> String {
+    let status = &report.status;
+    let mut text = format!(
+        "printer has {} dpi, maximum printing width is {} px\n\
+         maximum printing width for this tape is {}px\n\
+         media type = 0x{:02x} ({})\n\
+         media width = {} mm\n\
+         tape color = 0x{:02x} ({})\n\
+         text color = 0x{:02x} ({})\n\
+         error = 0x{:04x}\n",
+        report.dpi,
+        report.max_px,
+        report.tape_px,
+        status.media_type(),
+        media_type_name(status.media_type()),
+        status.media_width_mm(),
+        status.tape_color(),
+        tape_color_name(status.tape_color()),
+        status.text_color(),
+        text_color_name(status.text_color()),
+        status.errors(),
+    );
+    if debug {
+        text.push_str(&raw_dump(status.raw()));
+    }
+    text
+}
+
+/// Error lines of a use case (each ending with a newline) and the exit code (chapter 10).
+pub fn use_case_error(error: &UseCaseError) -> (String, u8) {
     match error {
         UseCaseError::Render(RenderError::Text(text)) => {
-            format!("{text}\ncould not render text\n")
+            (format!("{text}\ncould not render text\n"), exit::FAILURE)
         }
         UseCaseError::NotImplemented(_) | UseCaseError::InvalidTapeWidth(_) => {
-            format!("{PROGRAM}: {error}\n")
+            (format!("{PROGRAM}: {error}\n"), exit::FAILURE)
         }
-        _ => format!("{error}\n"),
+        UseCaseError::Printer(printer) => printer_error(printer),
+        _ => (format!("{error}\n"), exit::FAILURE),
     }
+}
+
+fn printer_error(error: &PrinterError) -> (String, u8) {
+    let code = match error {
+        PrinterError::NotFound
+        | PrinterError::PLite
+        | PrinterError::UnsupportedRaster
+        | PrinterError::Enumerate(_)
+        | PrinterError::Open { .. } => exit::NO_PRINTER,
+        PrinterError::Status(_) | PrinterError::NotReady(_) | PrinterError::TooLarge(_) => {
+            exit::FAILURE
+        }
+        PrinterError::TurnedOff
+        | PrinterError::InvalidStatusType(_)
+        | PrinterError::Print(_)
+        | PrinterError::Cut(_) => exit::PRINT_FAILED,
+    };
+    let text = match error {
+        PrinterError::Status(_) => format!("{error}\nptouch_getstatus() failed\n"),
+        PrinterError::Cut(_) => format!("{error}\ncut failed\n"),
+        _ => format!("{error}\n"),
+    };
+    (text, code)
 }
 
 /// Output of `--list-supported` (FA-INF-02): 5 tab-separated columns; names shorter than 8

@@ -14,3 +14,6 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Rendering (M2): text with up to 4 lines, automatic or fixed font size, alignment and font styles (`swash`, font lookup with `fontique`); PNG images from files or stdin, optionally scaled down; cut marks, padding and middle mark; jobs joined in command-line order.
 - PNG output with `-w` (1-bit palette with resolution) and `--force-tape-width`; `printing '<file>' requires X.X mm of tape`.
 - Test fonts (Roboto) and golden images for text, images and marks.
+- Protocol layer (M3) per the Brother raster command reference: typed commands with an annotating decoder, PackBits, raster lines, status evaluation, a print session whose type state forbids commands while printing; reference profile for PT-P710BT/PT-P750W and the C version's device-flag profile for all other models.
+- USB transport with `nusb` (no libusb); printing with `--copies`, `--chain`, `--precut`, `--margin`; `--cut`; `--info`; `-w` with the tape width read from the printer.
+- Annotated byte stream snapshots (`insta`) and PackBits property tests (`proptest`).

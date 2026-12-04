@@ -6,7 +6,7 @@ Instructions for AI agents working in this repository. Maintained according to N
 
 `pt-print` prints labels on Brother P-Touch printers via USB, Bluetooth (RFCOMM) or `lp` (CUPS), or writes them as PNG. It is a Rust reimplementation of `ptouch-print` (C) and `pt-p710bt-label-maker` (Python). The command line of `ptouch-print` is kept.
 
-**Status:** Milestones M1 and M2 are implemented (2026-12-04): workspace with the layer crates, architecture test, test infrastructure, command line with all version 1 checks, CI, docs skeleton; rendering of text, images and marks and PNG output with `-w`. Printing, `--cut`, `--info` and `--markdown` stop with "… is not implemented yet" until M3–M5. Implementation of a milestone starts only once no question for its chapters is open (NFA-09).
+**Status:** Milestones M1–M3 are implemented (2026-12-04): workspace with the layer crates, architecture test, test infrastructure, command line with all version 1 checks, CI, docs skeleton; rendering of text, images and marks and PNG output with `-w`; protocol layer (reference profile PT-P710BT/PT-P750W, device-flag profile), USB transport, printing, `--cut`, `--info`. Bluetooth (M5), `--markdown` (M4) and `lp` (M6) stop with "… is not implemented yet". The M3 hardware checklist in `docs/device-tests.md` is run by the owner. Implementation of a milestone starts only once no question for its chapters is open (NFA-09).
 
 Priority: the **PT-P710BT** is the only test device. Features are implemented for it first and verified on it.
 

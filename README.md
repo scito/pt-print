@@ -2,7 +2,7 @@
 
 Print labels on Brother P-Touch printers on Linux via USB, Bluetooth or CUPS (`lp`), or write them as PNG.
 
-> **Status: under development (milestone M2).** The command line, all option checks of version 1, `--list-supported`, rendering of text, images and marks and PNG output with `-w` work. Printing, `--cut`, `--info` and `--markdown` follow in the next milestones; until then `pt-print` stops with "… is not implemented yet".
+> **Status: under development (milestone M3).** The command line, all option checks of version 1, `--list-supported`, rendering of text, images and marks, PNG output with `-w`, and printing, `--cut` and `--info` over USB work (tested against a simulated printer; the hardware checklist is pending). Bluetooth, `--markdown` and `lp` follow in the next milestones; until then `pt-print` stops with "… is not implemented yet".
 
 ## About
 
@@ -62,6 +62,21 @@ Build dependencies on Fedora 45: `cargo` and `rust` (1.100). Runtime: nothing be
 cargo build --release
 install -m 755 target/release/pt-print ~/.local/bin/
 ```
+
+### USB access
+
+`pt-print` opens the printer's USB device node `/dev/bus/usb/<bus>/<device>` directly and detaches the `usblp` kernel driver, so your user needs write access to that node. The bus number depends on the USB controller the port belongs to; the device number is assigned anew every time the printer is plugged in or switched on. Grant access with a udev rule instead of per device node:
+
+```sh
+sudo tee /etc/udev/rules.d/70-pt-print.rules <<'RULES'
+# Brother P-Touch label printers: access for the user logged in at the local seat
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTRS{idVendor}=="04f9", TAG+="uaccess"
+RULES
+sudo udevadm control --reload-rules
+sudo udevadm trigger --subsystem-match=usb --attr-match=idVendor=04f9
+```
+
+The rule covers all Brother USB devices. To limit it to one model, add its product ID, e.g. `ATTRS{idProduct}=="20af"` for the PT-P710BT (`lsusb -d 04f9:` shows it). The file name must sort before `73-seat-late.rules`, which applies `uaccess`. Without a udev rule, a one-off ACL works until the printer is unplugged or switched off: `sudo setfacl -m u:$USER:rw /dev/bus/usb/001/007` (bus and device from `lsusb`).
 
 ## Development
 

@@ -1,7 +1,7 @@
-//! Status reply of 32 bytes (spec appendix C, Ref. 4 "ESC i S").
-//!
-//! M1 provides the layout and a parser of the raw fields; the evaluation (FA-STS-01: error texts,
-//! status types, phases) follows with the print session in M3/M5.
+//! Status reply of 32 bytes (spec appendix C, Ref. 4 "ESC i S") and its evaluation (FA-STS-01,
+//! texts of spec appendix D).
+
+use std::fmt::Write as _;
 
 /// Length of a status reply.
 pub const STATUS_LEN: usize = 32;
@@ -219,6 +219,208 @@ impl Status {
     }
 }
 
+/// What a status reply means (FA-STS-01, Ref. 4 "ESC i S" table (5)).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StatusKind {
+    /// `00`: reply to a status request.
+    Reply,
+    /// `01`: printing completed.
+    PrintingCompleted,
+    /// `02`: error occurred; the text of the first error bit.
+    Error(String),
+    /// `04`: turned off.
+    TurnedOff,
+    /// `05`: notification (byte 22).
+    Notification(u8),
+    /// `06`: phase change (bytes 19–21).
+    PhaseChange {
+        /// Phase type (byte 19).
+        phase_type: u8,
+        /// Phase number (bytes 20–21).
+        phase: u16,
+    },
+    /// Any other status type.
+    Invalid(u8),
+}
+
+/// Error texts in the order they are checked (FA-STS-01): first byte 8, then byte 9.
+const ERROR_TEXTS: &[(u16, &str)] = &[
+    (error_bit::NO_MEDIA, "no media"),
+    (error_bit::CUTTER_JAM, "cutter jam"),
+    (error_bit::WEAK_BATTERIES, "weak batteries"),
+    (error_bit::HIGH_VOLTAGE_ADAPTER, "high-voltage adapter"),
+    (
+        error_bit::WRONG_MEDIA,
+        "wrong media: the tape in the printer does not match the print job; switch the printer off and on, check the tape and print again",
+    ),
+    (error_bit::COVER_OPEN, "cover open"),
+    (error_bit::OVERHEATING, "overheating"),
+];
+
+/// Text of the first error bit set in `errors`, or `unknown printer error 0x<hhhh>`
+/// (FA-STS-01). `None` if no bit is set.
+pub fn error_text(errors: u16) -> Option<String> {
+    if errors == 0 {
+        return None;
+    }
+    Some(
+        ERROR_TEXTS
+            .iter()
+            .find(|(bit, _)| errors & bit != 0)
+            .map_or_else(
+                || format!("unknown printer error 0x{errors:04x}"),
+                |(_, text)| (*text).to_owned(),
+            ),
+    )
+}
+
+/// Name of a media type (spec appendix D).
+pub fn media_type_name(value: u8) -> &'static str {
+    match value {
+        0x00 => "No media",
+        0x01 => "Laminated tape",
+        0x03 => "Non-laminated tape",
+        0x04 => "Fabric tape",
+        0x11 | 0x17 => "Heat-shrink tube",
+        0x13 => "Flexi tape",
+        0x14 => "Flexible ID tape",
+        0x15 => "Satin tape",
+        0xff => "Incompatible tape",
+        _ => "unknown",
+    }
+}
+
+/// Name of a tape colour (spec appendix D).
+pub fn tape_color_name(value: u8) -> &'static str {
+    match value {
+        0x01 => "White",
+        0x02 => "Other",
+        0x03 | 0x09 => "Clear",
+        0x04 => "Red",
+        0x05 | 0x62 => "Blue",
+        0x06 | 0x60 => "Yellow",
+        0x07 => "Green",
+        0x08 => "Black",
+        0x20 => "Matte White",
+        0x21 => "Matte Clear",
+        0x22 => "Matte Silver",
+        0x23 => "Satin Gold",
+        0x24 => "Satin Silver",
+        0x30 => "Blue (TZe-5[345]5)",
+        0x31 => "Red (TZe-435)",
+        0x40 => "Fluorescent Orange",
+        0x41 => "Fluorescent Yellow",
+        0x50 => "Berry Pink (TZe-MQP35)",
+        0x51 => "Light Gray (TZe-MQL35)",
+        0x52 => "Lime Green (TZe-MQG35)",
+        0x61 => "Pink",
+        0x70 => "Heat-shrink Tube",
+        0x71 => "Heat-shrink Tube white",
+        0x90 => "White(Flex. ID)",
+        0x91 => "Yellow(Flex. ID)",
+        0xf0 => "Cleaning",
+        0xf1 => "Stencil",
+        0xff => "Incompatible",
+        _ => "unknown",
+    }
+}
+
+/// Name of a text colour (spec appendix D).
+pub fn text_color_name(value: u8) -> &'static str {
+    match value {
+        0x01 => "White",
+        0x02 => "Other",
+        0x04 => "Red",
+        0x05 => "Blue",
+        0x08 => "Black",
+        0x0a => "Gold",
+        0x62 => "Blue(F)",
+        0xf0 => "Cleaning",
+        0xf1 => "Stencil",
+        0xff => "Incompatible",
+        _ => "unknown",
+    }
+}
+
+/// Text of a phase (Ref. 4 "ESC i S" table (6)).
+pub fn phase_name(phase_type: u8, phase: u16) -> String {
+    match (phase_type, phase) {
+        (phase_type::EDITING, phase::RECEIVING) => "receiving".to_owned(),
+        (phase_type::EDITING, phase::FEED) => "feeding".to_owned(),
+        (phase_type::PRINTING, phase::PRINTING) => "printing".to_owned(),
+        (phase_type::PRINTING, phase::COVER_OPEN_WHILE_RECEIVING) => {
+            "cover open while receiving".to_owned()
+        }
+        _ => format!("phase {phase_type:02x}/{phase:04x}"),
+    }
+}
+
+/// Text of a notification (Ref. 4 "ESC i S" table (7)).
+pub fn notification_name(value: u8) -> String {
+    match value {
+        notification::COVER_OPEN => "cover open".to_owned(),
+        notification::COVER_CLOSED => "cover closed".to_owned(),
+        _ => format!("notification 0x{value:02x}"),
+    }
+}
+
+impl Status {
+    /// Meaning of the status type (FA-STS-01).
+    pub fn kind(&self) -> StatusKind {
+        match self.status_type() {
+            status_type::REPLY => StatusKind::Reply,
+            status_type::PRINTING_COMPLETED => StatusKind::PrintingCompleted,
+            status_type::ERROR => StatusKind::Error(
+                error_text(self.errors())
+                    .unwrap_or_else(|| "unknown printer error 0x0000".to_owned()),
+            ),
+            status_type::TURNED_OFF => StatusKind::TurnedOff,
+            status_type::NOTIFICATION => StatusKind::Notification(self.notification()),
+            status_type::PHASE_CHANGE => StatusKind::PhaseChange {
+                phase_type: self.phase_type(),
+                phase: self.phase(),
+            },
+            other => StatusKind::Invalid(other),
+        }
+    }
+
+    /// One-line description for `--debug` and snapshots.
+    pub fn summary(&self) -> String {
+        let kind = match self.kind() {
+            StatusKind::Reply => "reply".to_owned(),
+            StatusKind::PrintingCompleted => "printing completed".to_owned(),
+            StatusKind::Error(text) => format!("error: {text}"),
+            StatusKind::TurnedOff => "turned off".to_owned(),
+            StatusKind::Notification(value) => {
+                format!("notification: {}", notification_name(value))
+            }
+            StatusKind::PhaseChange { phase_type, phase } => {
+                format!("phase change: {}", phase_name(phase_type, phase))
+            }
+            StatusKind::Invalid(value) => format!("invalid status type 0x{value:02x}"),
+        };
+        format!(
+            "status: {kind}, {} mm, media 0x{:02x}, errors 0x{:04x}",
+            self.media_width_mm(),
+            self.media_type(),
+            self.errors()
+        )
+    }
+}
+
+/// Raw status bytes, 16 per line as `0x%02x` (FA-INF-01 with `--debug`, C `ptouch_rawstatus`).
+pub fn raw_dump(bytes: &[u8]) -> String {
+    let mut text = String::new();
+    for (index, byte) in bytes.iter().enumerate() {
+        let _ = write!(text, "0x{byte:02x} ");
+        if (index + 1) % 16 == 0 {
+            text.push('\n');
+        }
+    }
+    text.push('\n');
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -262,5 +464,65 @@ mod tests {
         assert_eq!(status.phase(), phase::COVER_OPEN_WHILE_RECEIVING);
         assert_eq!(status.notification(), notification::COVER_CLOSED);
         assert_eq!((status.tape_color(), status.text_color()), (0x03, 0x08));
+    }
+
+    #[test]
+    fn fa_sts_01_error_texts() {
+        assert_eq!(error_text(0), None);
+        assert_eq!(
+            error_text(error_bit::NO_MEDIA | error_bit::COVER_OPEN).unwrap(),
+            "no media"
+        );
+        assert_eq!(error_text(error_bit::COVER_OPEN).unwrap(), "cover open");
+        assert!(
+            error_text(error_bit::WRONG_MEDIA)
+                .unwrap()
+                .starts_with("wrong media: ")
+        );
+        assert_eq!(error_text(0x0002).unwrap(), "unknown printer error 0x0002");
+    }
+
+    fn status_with(index: usize, value: u8) -> Status {
+        let mut bytes = [0u8; 32];
+        bytes[0] = 0x80;
+        bytes[1] = 0x20;
+        bytes[index] = value;
+        Status::parse(&bytes).unwrap()
+    }
+
+    #[test]
+    fn fa_sts_01_status_types() {
+        assert_eq!(status_with(18, 0x00).kind(), StatusKind::Reply);
+        assert_eq!(status_with(18, 0x01).kind(), StatusKind::PrintingCompleted);
+        assert_eq!(
+            status_with(18, 0x02).kind(),
+            StatusKind::Error("unknown printer error 0x0000".into())
+        );
+        assert_eq!(status_with(18, 0x04).kind(), StatusKind::TurnedOff);
+        assert_eq!(status_with(18, 0x05).kind(), StatusKind::Notification(0));
+        assert!(matches!(
+            status_with(18, 0x06).kind(),
+            StatusKind::PhaseChange { .. }
+        ));
+        assert_eq!(status_with(18, 0x03).kind(), StatusKind::Invalid(0x03));
+    }
+
+    #[test]
+    fn fa_inf_01_appendix_d_texts() {
+        assert_eq!(media_type_name(0x01), "Laminated tape");
+        assert_eq!(media_type_name(0x42), "unknown");
+        assert_eq!(tape_color_name(0x01), "White");
+        assert_eq!(tape_color_name(0x30), "Blue (TZe-5[345]5)");
+        assert_eq!(text_color_name(0x08), "Black");
+        assert_eq!(text_color_name(0x03), "unknown");
+    }
+
+    #[test]
+    fn fa_inf_01_raw_dump() {
+        let dump = raw_dump(&[0xab; 32]);
+        // like the C version: 2 lines of 16 bytes and an empty line
+        assert_eq!(dump.lines().count(), 3);
+        assert!(dump.ends_with(" \n\n"));
+        assert!(dump.starts_with("0xab 0xab "));
     }
 }

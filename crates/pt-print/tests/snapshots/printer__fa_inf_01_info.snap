@@ -1,0 +1,8 @@
+---
+source: crates/pt-print/tests/printer.rs
+expression: annotated(&mock)
+---
+00 × 100   invalidate   (Ref. 4 "NULL")
+1B 40   ESC @  initialize   (Ref. 4 "ESC @")
+1B 69 53   ESC i S  status information request   (Ref. 4 "ESC i S")
+<< 80 20 42 30 76 30 00 00 00 00 18 01 00 00 00 00 00 00 00 00 00 00 00 00 01 08 00 00 00 00 00 00   status: reply, 24 mm, media 0x01, errors 0x0000

@@ -27,6 +27,7 @@ fn text(lines: &[&str]) -> Job {
 }
 
 const NOT_SUPPORTED: &str = "Operation not supported";
+const NOT_FOUND: &str = "No P-Touch printer found on USB (remember to put switch to position E)\n";
 
 #[test]
 fn v1_force_tape_width_without_write_png() {
@@ -49,9 +50,9 @@ fn v3_cut_with_other_options() {
     run(&["-C", "-c"]).assert_einval(message);
     run(&["-C", "Hallo"]).assert_einval(message);
     run(&["-C", "--font-size", "3"]).assert_einval(message);
-    // allowed combinations reach the (not yet implemented) cut
+    // allowed combinations reach the cut (no printer here)
     let outcome = run(&["-C", "--timeout", "3", "--debug", "-U"]);
-    assert_eq!(outcome.stderr, "pt-print: --cut is not implemented yet\n");
+    assert_eq!(outcome.stderr, NOT_FOUND);
 }
 
 #[test]
@@ -68,10 +69,7 @@ fn v5_more_than_four_lines() {
     run(&["-t", r"1\n---\n2\n3\n4"]).assert_einval(message);
     // with -m rules do not count, -m may come later
     let outcome = run(&["-t", r"1\n---\n2\n3\n4", "-m"]);
-    assert_eq!(
-        outcome.stderr,
-        "pt-print: printing is not implemented yet\n"
-    );
+    assert_eq!(outcome.stderr, NOT_FOUND);
 }
 
 #[test]

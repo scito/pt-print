@@ -1,0 +1,425 @@
+//! Print session against the `MockTransport` (NFA-13, NFA-14): annotated byte stream snapshots per
+//! profile and per device-flag combination of appendix A, waiting for "printing completed",
+//! errors before and during printing, status read errors.
+
+// Test code: helpers outside #[test] functions may panic too.
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+
+use pt_print_protocol::device::find_by_name;
+use pt_print_protocol::session::{NoObserver, Page, PrintError, Profile, Session, StatusReadError};
+use pt_print_protocol::status::error_bit;
+use pt_print_protocol::testing::{STATUS_REQUEST, annotated, fixtures};
+use pt_print_protocol::{DeviceInfo, RasterImage};
+use pt_print_transport::mock::MockTransport;
+use pt_print_transport::{Clock, MockClock};
+
+/// A small label: 3 raster lines, 8 px high, a black frame.
+fn label() -> RasterImage {
+    RasterImage::from_fn(3, 8, |x, y| x != 1 || y == 0 || y == 7)
+}
+
+fn page(image: &RasterImage) -> Page<'_> {
+    Page {
+        image,
+        tape_px: 76,
+        media_type: 0x01,
+        width_mm: 12,
+        first: true,
+        continued: false,
+        chain: false,
+        precut: false,
+        margin_dots: None,
+    }
+}
+
+fn device(name: &str) -> DeviceInfo {
+    *find_by_name(name).expect("device in table")
+}
+
+struct Rig {
+    mock: MockTransport,
+    clock: MockClock,
+}
+
+impl Rig {
+    fn new() -> Self {
+        let clock = MockClock::new();
+        Self {
+            mock: MockTransport::new().with_clock(clock.clone()),
+            clock,
+        }
+    }
+
+    /// Runs `body` on a started session; returns the snapshot of the byte stream.
+    fn run(&self, name: &str, body: impl FnOnce(&mut Session<'_>)) -> String {
+        let mut transport = self.mock.clone();
+        let mut observer = NoObserver;
+        let (mut session, error) =
+            Session::start(&mut transport, &self.clock, &mut observer, device(name));
+        assert_eq!(error, None);
+        body(&mut session);
+        session.close().unwrap();
+        annotated(&self.mock)
+    }
+
+    fn page_completes(&self) {
+        self.mock.respond(fixtures::phase_printing());
+        self.mock.respond(fixtures::printing_completed());
+        self.mock.respond(fixtures::phase_receiving());
+    }
+}
+
+#[test]
+fn nfa_13_profiles() {
+    assert_eq!(
+        Profile::of(&device("PT-P710BT")),
+        Profile::Reference { auto_status: true }
+    );
+    assert_eq!(
+        Profile::of(&device("pt-p750w")),
+        Profile::Reference { auto_status: false }
+    );
+    assert_eq!(Profile::of(&device("PT-P700")), Profile::Flags);
+}
+
+#[test]
+fn nfa_14_reference_one_page_pt_p710bt() {
+    let rig = Rig::new();
+    rig.mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+    rig.page_completes();
+    let image = label();
+    let snapshot = rig.run("PT-P710BT", |session| {
+        let status = session.request_status(1).unwrap();
+        assert_eq!(status.media_width_mm(), 12);
+        session
+            .print_page(&page(&image))
+            .unwrap()
+            .wait_completed()
+            .unwrap();
+    });
+    rig.mock.finish().unwrap();
+    insta::assert_snapshot!(snapshot);
+}
+
+#[test]
+fn nfa_14_reference_three_copies_wait_per_page() {
+    let rig = Rig::new();
+    rig.mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+    let image = label();
+    let snapshot = rig.run("PT-P710BT", |session| {
+        session.request_status(1).unwrap();
+        for copy in 0..3 {
+            rig.page_completes();
+            let page = Page {
+                first: copy == 0,
+                continued: copy < 2,
+                ..page(&image)
+            };
+            session.print_page(&page).unwrap().wait_completed().unwrap();
+        }
+    });
+    rig.mock.finish().unwrap();
+    insta::assert_snapshot!(snapshot);
+}
+
+#[test]
+fn nfa_14_reference_chain_precut_margin() {
+    let rig = Rig::new();
+    let image = label();
+    let snapshot = rig.run("PT-P710BT", |session| {
+        let page = Page {
+            continued: true,
+            chain: true,
+            precut: true,
+            margin_dots: Some(14),
+            ..page(&image)
+        };
+        session.print_page(&page).unwrap().without_waiting();
+    });
+    insta::assert_snapshot!(snapshot);
+}
+
+#[test]
+fn nfa_14_reference_pt_p750w_without_auto_status() {
+    let rig = Rig::new();
+    rig.page_completes();
+    let image = label();
+    let snapshot = rig.run("PT-P750W", |session| {
+        // PT-P750W has no precut flag: --precut sends nothing
+        let page = Page {
+            precut: true,
+            ..page(&image)
+        };
+        session.print_page(&page).unwrap().wait_completed().unwrap();
+    });
+    insta::assert_snapshot!(snapshot);
+}
+
+#[test]
+fn nfa_14_flag_profiles_one_page() {
+    // One model per flag combination of appendix A (without the reference models).
+    let models = [
+        "PT-9200DX",
+        "PT-9700PC",
+        "PT-2420PC",
+        "PT-2700",
+        "PT-1230PC",
+        "PT-P700",
+        "PT-D450",
+        "PT-P900Wc",
+        "PT-D410",
+        "PT-D460BT",
+        "PT-E310BT",
+    ];
+    let image = label();
+    let mut snapshot = String::new();
+    for name in models {
+        let rig = Rig::new();
+        let dev = device(name);
+        let tape_px = u32::from(dev.max_px);
+        snapshot.push_str("== ");
+        snapshot.push_str(name);
+        snapshot.push('\n');
+        snapshot.push_str(&rig.run(name, |session| {
+            let page = Page {
+                tape_px,
+                chain: true,
+                continued: true,
+                precut: true,
+                ..page(&image)
+            };
+            session.print_page(&page).unwrap().without_waiting();
+        }));
+    }
+    insta::assert_snapshot!(snapshot);
+}
+
+#[test]
+fn fa_prn_04_finalize() {
+    let image = label();
+    for (name, continued, end) in [
+        ("PT-P700", false, 0x1A),
+        ("PT-P700", true, 0x0C),
+        // D460BT family always ends with 1A; chain goes via its own command
+        ("PT-D460BT", true, 0x1A),
+    ] {
+        let rig = Rig::new();
+        rig.run(name, |session| {
+            session
+                .print_page(&Page {
+                    continued,
+                    ..page(&image)
+                })
+                .unwrap()
+                .without_waiting();
+        });
+        assert_eq!(
+            rig.mock.written().last(),
+            Some(&end),
+            "{name} continued={continued}"
+        );
+    }
+}
+
+#[test]
+fn fa_prn_02_p7_status_after_raster_mode_is_dropped() {
+    let rig = Rig::new();
+    rig.mock
+        .respond_after(&[0x1B, 0x69, 0x61, 0x01], fixtures::ready(12));
+    let image = label();
+    rig.run("PT-P700", |session| {
+        session.print_page(&page(&image)).unwrap().without_waiting();
+    });
+    rig.mock.finish().unwrap();
+}
+
+#[test]
+fn fa_prn_02_image_too_large_sends_nothing() {
+    let rig = Rig::new();
+    let image = RasterImage::blank(5, 80);
+    rig.run("PT-P710BT", |session| {
+        let error = session.print_page(&page(&image)).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "image is too large (5px x 80px)\nmaximum printing width for this tape is 76px"
+        );
+    });
+    assert_eq!(rig.mock.writes().len(), 1, "only invalidate + initialize");
+}
+
+#[test]
+fn fa_usb_02_one_packet_of_102_bytes() {
+    let rig = Rig::new();
+    rig.run("PT-P710BT", |_| {});
+    assert_eq!(rig.mock.writes()[0].len(), 102);
+}
+
+#[test]
+fn fa_usb_03_timeout() {
+    let rig = Rig::new();
+    rig.run("PT-P710BT", |session| {
+        let error = session.request_status(2).unwrap_err();
+        assert_eq!(error, StatusReadError::Timeout(2));
+        assert_eq!(
+            error.to_string(),
+            "timeout (2 sec) while waiting for status response"
+        );
+    });
+    // 21 polls of 100 ms
+    assert_eq!(rig.clock.now().as_millis(), 2100);
+}
+
+#[test]
+fn fa_usb_03_short_and_invalid_replies() {
+    let rig = Rig::new();
+    rig.mock.respond_after(STATUS_REQUEST, fixtures::short_16());
+    rig.mock.respond_after(STATUS_REQUEST, fixtures::short(7));
+    rig.mock
+        .respond_after(STATUS_REQUEST, fixtures::invalid_header());
+    rig.mock.respond(vec![0u8; 5]);
+    rig.run("PT-P710BT", |session| {
+        let short = session.request_status(1).unwrap_err().to_string();
+        assert!(
+            short.starts_with("got only 16 bytes... wondering what they are:\n0x"),
+            "{short}"
+        );
+        assert!(
+            short.ends_with("\nread error: got 16 instead of 32 bytes"),
+            "{short}"
+        );
+        assert_eq!(
+            session.request_status(1).unwrap_err(),
+            StatusReadError::WrongLength(7)
+        );
+        let strange = session.request_status(1).unwrap_err().to_string();
+        assert!(strange.starts_with("strange status:\n"), "{strange}");
+        assert!(
+            strange.ends_with("trying to flush junk\ngot another 5 bytes. now try again"),
+            "{strange}"
+        );
+    });
+    rig.mock.finish().unwrap();
+}
+
+#[test]
+fn fa_usb_03_notifications_before_the_reply_are_skipped() {
+    let rig = Rig::new();
+    rig.mock
+        .respond_after(STATUS_REQUEST, fixtures::phase_receiving());
+    rig.mock.respond(fixtures::cover_closed());
+    rig.mock.respond(fixtures::ready(24));
+    rig.run("PT-P710BT", |session| {
+        assert_eq!(session.request_status(1).unwrap().media_width_mm(), 24);
+    });
+    rig.mock.finish().unwrap();
+}
+
+#[test]
+fn fa_sts_02_error_while_printing() {
+    let rig = Rig::new();
+    rig.mock.respond(fixtures::phase_printing());
+    rig.mock.respond(fixtures::error(error_bit::NO_MEDIA));
+    let image = label();
+    rig.run("PT-P710BT", |session| {
+        let error = session
+            .print_page(&page(&image))
+            .unwrap()
+            .wait_completed()
+            .unwrap_err();
+        assert_eq!(error, PrintError::Printer("no media".into()));
+    });
+}
+
+#[test]
+fn fa_sts_02_turned_off_and_invalid_type() {
+    let image = label();
+    for (reply, expected) in [
+        (fixtures::turned_off(), "printer turned off"),
+        (fixtures::unknown_status_type(), "invalid status type 0x"),
+    ] {
+        let rig = Rig::new();
+        rig.mock.respond(reply);
+        rig.run("PT-P710BT", |session| {
+            let error = session
+                .print_page(&page(&image))
+                .unwrap()
+                .wait_completed()
+                .unwrap_err();
+            assert!(error.to_string().starts_with(expected), "{error}");
+        });
+    }
+}
+
+#[test]
+fn fa_sts_02_timeout_30_s() {
+    let rig = Rig::new();
+    rig.mock.respond(fixtures::phase_printing());
+    let image = label();
+    rig.run("PT-P710BT", |session| {
+        let error = session
+            .print_page(&page(&image))
+            .unwrap()
+            .wait_completed()
+            .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "timeout while waiting for printing to complete"
+        );
+    });
+    assert_eq!(rig.clock.now().as_secs(), 30);
+}
+
+#[test]
+fn e22_missing_phase_change_after_completion_is_no_error() {
+    let rig = Rig::new();
+    rig.mock.respond(fixtures::printing_completed());
+    let image = label();
+    rig.run("PT-P710BT", |session| {
+        session
+            .print_page(&page(&image))
+            .unwrap()
+            .wait_completed()
+            .unwrap();
+    });
+}
+
+#[test]
+fn fa_cut_blank_line_ref_4() {
+    // FA-CUT: one white raster line of print_width, then 1A (E26)
+    let rig = Rig::new();
+    rig.page_completes();
+    let image = RasterImage::blank(1, 76);
+    let snapshot = rig.run("PT-P710BT", |session| {
+        session
+            .print_page(&page(&image))
+            .unwrap()
+            .wait_completed()
+            .unwrap();
+    });
+    insta::assert_snapshot!(snapshot);
+}
+
+#[test]
+fn fa_prn_03_precut_only_with_flag() {
+    let image = label();
+    for (name, expected) in [
+        ("PT-P710BT", true),
+        ("PT-P750W", false),
+        ("PT-2420PC", false),
+        ("PT-2700", true),
+    ] {
+        let rig = Rig::new();
+        rig.run(name, |session| {
+            session
+                .print_page(&Page {
+                    precut: true,
+                    ..page(&image)
+                })
+                .unwrap()
+                .without_waiting();
+        });
+        let sent = rig.mock.written();
+        let has_precut = sent.windows(4).any(|w| w == [0x1B, 0x69, 0x4D, 0x40]);
+        assert_eq!(has_precut, expected, "{name}");
+    }
+}

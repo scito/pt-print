@@ -10,7 +10,7 @@
 //! assert_eq!(custom[24], 0x01);
 //! ```
 
-use pt_print_transport::mock::MockTransport;
+use pt_print_transport::mock::{Exchange, MockTransport};
 
 use crate::status::{
     STATUS_LEN, error_bit, notification, offset, phase, phase_type, status_type, value,
@@ -258,6 +258,27 @@ pub mod scenario {
         mock.respond_after(PRINT_WITH_FEED, fixtures::phase_printing());
         mock.respond(fixtures::error(crate::status::error_bit::NO_MEDIA));
     }
+}
+
+/// Annotated hexdump of everything written to and read from `mock`: one command per line with
+/// name and reference section, status replies marked with `<<` (NFA-14 byte stream snapshots).
+pub fn annotated(mock: &MockTransport) -> String {
+    let mut text = String::new();
+    for exchange in mock.transcript() {
+        match exchange {
+            Exchange::Write(bytes) => {
+                for line in crate::command::annotate_write(&bytes) {
+                    text.push_str(&line);
+                    text.push('\n');
+                }
+            }
+            Exchange::Read(bytes) => {
+                text.push_str(&crate::command::annotate_read(&bytes));
+                text.push('\n');
+            }
+        }
+    }
+    text
 }
 
 /// Parses a hex capture: whitespace-separated hex bytes; `#` starts a comment.

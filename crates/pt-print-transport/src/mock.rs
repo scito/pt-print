@@ -42,8 +42,18 @@ enum Step {
     Error(TransportError),
 }
 
+/// One entry of the transcript: bytes written or read, in the order they happened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Exchange {
+    /// The bytes of one `write` call.
+    Write(Vec<u8>),
+    /// The bytes returned by one successful `read` call.
+    Read(Vec<u8>),
+}
+
 #[derive(Debug, Default)]
 struct State {
+    transcript: Vec<Exchange>,
     written: Vec<u8>,
     writes: Vec<Vec<u8>>,
     steps: VecDeque<Step>,
@@ -159,6 +169,11 @@ impl MockTransport {
         std::mem::take(&mut state.written)
     }
 
+    /// All writes and successful reads in order (for annotated snapshots, NFA-14).
+    pub fn transcript(&self) -> Vec<Exchange> {
+        self.state.borrow().transcript.clone()
+    }
+
     /// Whether `close` was called successfully.
     pub fn is_closed(&self) -> bool {
         self.state.borrow().closed
@@ -224,6 +239,7 @@ impl Transport for MockTransport {
             Some(WriteFault::ShortAfter(remaining)) if data.len() > remaining => {
                 let accepted = data[..remaining].to_vec();
                 state.written.extend_from_slice(&accepted);
+                state.transcript.push(Exchange::Write(accepted.clone()));
                 state.writes.push(accepted);
                 return Err(TransportError::Io(format!(
                     "incomplete write: {remaining} of {} bytes",
@@ -237,6 +253,7 @@ impl Transport for MockTransport {
         }
         state.written.extend_from_slice(data);
         state.writes.push(data.to_vec());
+        state.transcript.push(Exchange::Write(data.to_vec()));
         Ok(())
     }
 
@@ -260,6 +277,9 @@ impl Transport for MockTransport {
             Some(Step::Data { data, .. }) => {
                 let count = data.len().min(buf.len());
                 buf[..count].copy_from_slice(&data[..count]);
+                state
+                    .transcript
+                    .push(Exchange::Read(data[..count].to_vec()));
                 if count < data.len() {
                     // The rest stays readable without a trigger.
                     state.steps.push_front(Step::Data {

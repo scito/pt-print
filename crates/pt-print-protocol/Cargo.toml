@@ -17,6 +17,8 @@ pt-print-transport.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+insta.workspace = true
+proptest.workspace = true
 pt-print-transport = { workspace = true, features = ["testing"] }
 
 [lints]

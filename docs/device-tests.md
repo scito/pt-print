@@ -150,3 +150,28 @@ The results feed into chapter 13 (E13, E18–E20, E25, E26 from "Vorschlag" (pro
 | Q-40 / E26 | Labels below 31 raster lines (10 lines, 1 blank line) print without error; the printer feeds at least about 25 mm itself. |
 | E17, E22, E27 | `1B 69 61 01`, `1B 69 21 00` and waiting for "printing completed" work on USB. After "printing completed" one more phase change to "receiving" follows. |
 - 2026-12-04, 12 mm, E17 (test R1): Raster start `1B 69 52 01` (C version, not in the reference) instead of `1B 69 61 01` prints exactly like C2: caption readable, not mirrored, cut after the label, no error.
+
+## M3 checklist: `pt-print` over USB (NFA-13)
+
+Run with the release binary (`cargo build --release`). Unlike the Python tool, `pt-print` talks to the USB device node itself (`nusb`), detaching the `usblp` kernel driver. Give your user access to the device node first, either with the udev rule from the README (section "USB access") or once per device node (valid until the printer is unplugged or switched off; bus and device from `lsusb`):
+
+```sh
+lsusb -d 04f9:20af                       # e.g. "Bus 001 Device 007"
+sudo setfacl -m u:$USER:rw /dev/bus/usb/001/007
+```
+
+Tape usage: about 8 labels. Record date, firmware (if known), tape and result.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| U1 | `pt-print --info` | `PT-P710BT found on USB bus …`, dpi 180, max 128 px, tape width and colours match the tape; exit 0 | |
+| U2 | `pt-print --info --debug` | additionally `debug:` lines for `00 × 100`, `ESC @`, `ESC i S`, the status, and 32 raw bytes | |
+| U3 | `pt-print -t Hallo` | one label, cut; `image size (…px x 76px)` on 12 mm; returns after "printing completed" | |
+| U4 | `pt-print --copies 2 -t "Copy"` | two labels cut apart; the second page sent only after the first completed | |
+| U5 | `pt-print --margin 8 -t M` | about 8 mm before and after the text | |
+| U6 | `pt-print --precut -t P` | prints like U3 (auto cut is the default, E19) | |
+| U7 | `pt-print --chain -t C1`, then `pt-print -t C2` | C1 stays in the printer, comes out with C2; the first command returns without waiting (Q-55) | |
+| U8 | `pt-print --cut` | blank piece of about 25 mm, cut (E26) | |
+| U9 | cover open, `pt-print -t X` | `cover open`, exit 1, nothing printed | |
+| U10 | `pt-print -w /tmp/label.png -t PNG` | PNG with the tape width of the inserted tape, nothing printed | |
+| U11 | after the tests: `ls -l /dev/usb/lp0` | `usblp` is bound again after re-plugging (nusb does not reattach it) | |

@@ -1,14 +1,19 @@
 //! Brother P-Touch raster protocol (NFA-12, layer "Protocol"; NFA-13).
 //!
-//! Device table (spec appendix A), tape table (appendix B) and the status reply (appendix C,
-//! Ref. 4 "ESC i S"). Commands, raster encoding and the print session follow in milestone M3.
+//! Device table (spec appendix A), tape table (appendix B), the status reply and its evaluation
+//! (appendix C, Ref. 4 "ESC i S", FA-STS-01), typed commands with an annotating decoder, PackBits,
+//! raster lines and the print session with its two profiles (reference, device flags).
 //!
 //! Protocol details come from the Brother "Raster Command Reference PT-E550W/P750W/P710BT",
 //! version 1.02 ("Ref."), never from memory (NFA-13).
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::exit)]
 #![warn(missing_docs)]
 
+pub mod command;
 pub mod device;
+pub mod packbits;
+pub mod raster;
+pub mod session;
 pub mod status;
 pub mod tape;
 #[cfg(any(test, feature = "testing"))]
@@ -16,6 +21,10 @@ pub mod testing;
 
 pub use device::{BROTHER_VENDOR_ID, DEVICES, DeviceFlags, DeviceInfo};
 /// The transport interface the protocol runs over (NFA-14).
-pub use pt_print_transport::{Transport, TransportError};
-pub use status::{Status, StatusError};
+pub use pt_print_transport::{
+    Clock, DeviceDiscovery, SystemClock, Transport, TransportError, UsbDeviceInfo, UsbDiscovery,
+};
+pub use raster::RasterImage;
+pub use session::{Observer, Page, PrintError, Printing, Profile, Session, StatusReadError};
+pub use status::{Status, StatusError, StatusKind};
 pub use tape::{TAPES, TapeInfo};
