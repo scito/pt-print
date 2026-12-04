@@ -36,7 +36,7 @@ pub enum ValidationError {
     #[error("Option --writepng missing")]
     WritePngMissing,
     /// V2.
-    #[error("Options --force_tape_width and --info can't be used together")]
+    #[error("Options --force-tape-width and --info can't be used together")]
     ForceTapeWidthWithInfo,
     /// V4.
     #[error("Option --markdown requires a font name, not a font file")]
@@ -147,7 +147,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     // A transport from the configuration counts for the checks unless the command line names one
     // (FA-CFG-04).
     let transport = args.transport().or(config.transport);
-    let forced = args.force_tape_width != 0;
+    let forced = args.force_tape_width.is_some();
 
     if args.config_file.is_some() && args.no_config {
         return Err(ValidationError::ConfigAndNoConfig);
@@ -339,7 +339,7 @@ fn check_transport_options(
         }
     }
     // also with a transport from the configuration file (Q-51)
-    if args.force_tape_width != 0 && transport.is_some() {
+    if args.force_tape_width.is_some() && transport.is_some() {
         return Err(ValidationError::ForceTapeWidthWithTransport(args.platform));
     }
     if let Some(address) = &args.bluetooth_address
@@ -447,8 +447,8 @@ fn action(
     }
     let lp = transport == Some(TransportKind::Lp);
     if let Some(path) = &args.write_png {
-        let width = if args.force_tape_width != 0 {
-            WidthSource::Forced(args.force_tape_width)
+        let width = if let Some(px) = args.force_tape_width {
+            WidthSource::Forced(px)
         } else if lp {
             WidthSource::Lp(lp_target(args, config)?)
         } else {
@@ -509,7 +509,7 @@ mod tests {
     #[test]
     fn v1_v2_force_tape_width() {
         let mut args = given(&[OptionId::ForceTapeWidth, OptionId::Info]);
-        args.force_tape_width = 76;
+        args.force_tape_width = Some(76);
         args.info = true;
         assert_eq!(err(&args), ValidationError::WritePngMissing);
         args.write_png = Some("x.png".into());
@@ -523,12 +523,6 @@ mod tests {
                 width: WidthSource::Forced(76)
             }
         );
-    }
-
-    #[test]
-    fn v1_force_tape_width_zero_is_not_set() {
-        let args = given(&[OptionId::ForceTapeWidth]);
-        assert!(resolve(&args, &ConfigValues::default()).is_ok());
     }
 
     #[test]
@@ -551,7 +545,7 @@ mod tests {
         info.info = true;
         assert_eq!(action(&info), Action::Info(PrinterTarget::Usb));
         let mut png = args.clone();
-        png.force_tape_width = 76;
+        png.force_tape_width = Some(76);
         png.transports = vec![];
         png.write_png = Some("x.png".into());
         assert!(matches!(action(&png), Action::WritePng { .. }));
@@ -695,7 +689,7 @@ mod tests {
     #[test]
     fn v11_force_tape_width_with_transport() {
         let mut args = given(&[OptionId::ForceTapeWidth, OptionId::WritePng, OptionId::Usb]);
-        args.force_tape_width = 76;
+        args.force_tape_width = Some(76);
         args.write_png = Some("x.png".into());
         args.transports = vec![TransportKind::Usb];
         assert_eq!(
@@ -707,7 +701,7 @@ mod tests {
     #[test]
     fn v11_force_tape_width_with_transport_from_config() {
         let mut args = given(&[OptionId::ForceTapeWidth, OptionId::WritePng]);
-        args.force_tape_width = 76;
+        args.force_tape_width = Some(76);
         args.write_png = Some("x.png".into());
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
         let config = ConfigValues {
@@ -928,7 +922,7 @@ mod tests {
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
         // V25 comes before every other rule (here V1)
         let mut args = given(&[OptionId::BtPort, OptionId::ForceTapeWidth]);
-        args.force_tape_width = 76;
+        args.force_tape_width = Some(76);
         assert_eq!(err(&args), ValidationError::NotSupported(OptionId::BtPort));
     }
 

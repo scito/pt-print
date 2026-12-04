@@ -7,7 +7,7 @@
 mod common;
 
 use common::CliRunner;
-use pt_print::args::{ParseNotes, Parsed, parse};
+use pt_print::args::{Parsed, parse};
 use pt_print_core::{Arguments, Job, Length};
 
 fn run(args: &[&str]) -> common::Outcome {
@@ -16,13 +16,7 @@ fn run(args: &[&str]) -> common::Outcome {
 
 fn arguments(args: &[&str]) -> Arguments {
     let command_line = std::iter::once("pt-print").chain(args.iter().copied());
-    match parse(
-        command_line,
-        pt_print_core::Platform::Linux,
-        &mut ParseNotes::default(),
-    )
-    .expect("valid command line")
-    {
+    match parse(command_line, pt_print_core::Platform::Linux).expect("valid command line") {
         Parsed::Run(arguments) => *arguments,
         other => panic!("unexpected {other:?}"),
     }
@@ -44,7 +38,7 @@ fn v1_force_tape_width_without_write_png() {
 #[test]
 fn v2_force_tape_width_with_info() {
     run(&["--force-tape-width", "76", "-w", "x.png", "--info"]).assert_validation(
-        "Options --force_tape_width and --info can't be used together",
+        "Options --force-tape-width and --info can't be used together",
         NOT_SUPPORTED,
     );
 }
@@ -347,10 +341,45 @@ fn fa_cfg_03_switch_and_no_switch_last_wins() {
 }
 
 #[test]
-fn fa_cli_02_strtol_values() {
-    let args = arguments(&["--font-size", "12pt", "--copies", "x"]);
-    assert_eq!(args.font_size, Some(12));
-    assert_eq!(args.copies, Some(0));
+fn fa_cli_02_strict_numbers() {
+    // No strtol any more (Q-96): invalid values and values out of range are an error.
+    for (option, value) in [
+        ("--font-size", "12pt"),
+        ("--font-size", "-3"),
+        ("--font-margin", "-10"),
+        ("--font-margin", "x"),
+        ("--copies", "0"),
+        ("--copies", "+2"),
+        ("--copies", "abc"),
+        ("--timeout", "-1"),
+        ("--timeout", " 1"),
+        ("--force-tape-width", "0"),
+        ("--force-tape-width", "76px"),
+    ] {
+        let outcome = run(&[option, value]);
+        assert_eq!(
+            outcome.stderr,
+            format!("pt-print: invalid value for {option}: '{value}'\n"),
+            "{option} {value}"
+        );
+        assert_eq!(outcome.code, 1);
+    }
+    let args = arguments(&[
+        "--font-size",
+        "0",
+        "--font-margin",
+        "3",
+        "--copies",
+        "2",
+        "--timeout",
+        "0",
+        "-t",
+        "x",
+    ]);
+    assert_eq!(
+        (args.font_size, args.font_margin, args.copies, args.timeout),
+        (Some(0), Some(3), Some(2), Some(0))
+    );
 }
 
 #[test]
@@ -387,12 +416,15 @@ fn v27_pad_range() {
 }
 
 #[test]
-fn fa_txt_05_unknown_alignment() {
+fn q_96_unknown_alignment_is_an_error() {
     let outcome = run(&["-a", "middle", "-t", "x"]);
-    assert!(
-        outcome
-            .stdout
-            .starts_with("unknown alignment, defaulting to left\n")
+    assert_eq!(
+        (
+            outcome.code,
+            outcome.stdout.as_str(),
+            outcome.stderr.as_str()
+        ),
+        (1, "", "pt-print: invalid value for --align: 'middle'\n")
     );
 }
 

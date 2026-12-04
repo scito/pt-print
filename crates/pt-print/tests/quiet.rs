@@ -35,11 +35,9 @@ fn config(dir: &Path, text: &str) -> PathBuf {
 fn fa_cli_12_png_without_notes() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("x.png");
-    // choosing font size, unknown alignment and "requires X mm" are all left out
+    // choosing font size and "requires X mm" are left out
     let outcome = CliRunner::new().invoke([
         "-q",
-        "-a",
-        "middle",
         "--force-tape-width",
         "76",
         "-w",

@@ -146,17 +146,17 @@ pub struct Arguments {
     pub font: Option<String>,
     /// `--code-font`.
     pub code_font: Option<String>,
-    /// `--font-size` (`strtol`).
+    /// `--font-size`, ≥ 0 (FA-CLI-10, Q-96).
     pub font_size: Option<i64>,
-    /// `--font-margin` (`strtol`).
+    /// `--font-margin`, ≥ 0 (Q-96).
     pub font_margin: Option<i64>,
     /// `-w`.
     pub write_png: Option<PathBuf>,
-    /// `--force-tape-width` (`strtol`); 0 counts as not set, like the C version.
-    pub force_tape_width: i64,
-    /// `--copies` (`strtol`).
+    /// `--force-tape-width`, ≥ 1 (Q-53, Q-96).
+    pub force_tape_width: Option<u32>,
+    /// `--copies`, ≥ 1 (Q-96).
     pub copies: Option<i64>,
-    /// `--timeout` (`strtol`).
+    /// `--timeout`, ≥ 0 (Q-96).
     pub timeout: Option<i64>,
     /// `-m` / `--no-markdown`.
     pub markdown: Option<bool>,

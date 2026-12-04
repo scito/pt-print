@@ -87,13 +87,6 @@ pub enum ArgsError {
     Validation(ValidationError),
 }
 
-/// Events while parsing that produce output.
-#[derive(Debug, Default)]
-pub struct ParseNotes {
-    /// `-a` with an unknown value (FA-CLI-04).
-    pub unknown_alignment: bool,
-}
-
 fn value(id: &'static str, long: &'static str, value_name: &'static str) -> Arg {
     Arg::new(id)
         .long(long)
@@ -344,8 +337,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
 /// `platform`.
 ///
 /// # Errors
-/// [`ArgsError`] for syntax errors, invalid numbers of new options and V6.
-pub fn parse<I, T>(args: I, platform: Platform, notes: &mut ParseNotes) -> Result<Parsed, ArgsError>
+/// [`ArgsError`] for syntax errors, invalid values (FA-CLI-10, Q-96) and V6, V26.
+pub fn parse<I, T>(args: I, platform: Platform) -> Result<Parsed, ArgsError>
 where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
@@ -377,7 +370,7 @@ where
     if matches.get_flag("usage") {
         return Ok(Parsed::Usage);
     }
-    to_arguments(&matches, platform, notes).map(|args| Parsed::Run(Box::new(args)))
+    to_arguments(&matches, platform).map(|args| Parsed::Run(Box::new(args)))
 }
 
 /// The usage line for `--usage`.
@@ -409,37 +402,36 @@ fn switch(matches: &ArgMatches, on: &str, off: &str) -> Option<bool> {
     }
 }
 
-/// Reads a number like `strtol(…, 10)`: leading whitespace, optional sign, leading digits;
-/// anything else gives 0 (FA-CLI-02). Out-of-range values saturate.
-pub fn strtol(text: &str) -> i64 {
-    let text = text.trim_start();
-    let (negative, digits) = match text.as_bytes().first() {
-        Some(b'-') => (true, &text[1..]),
-        Some(b'+') => (false, &text[1..]),
-        _ => (false, text),
-    };
-    let mut value: i64 = 0;
-    for digit in digits.bytes().take_while(u8::is_ascii_digit) {
-        let digit = i64::from(digit - b'0');
-        value = value
-            .saturating_mul(10)
-            .saturating_add(if negative { -digit } else { digit });
-    }
-    value
-}
-
-/// Strict positive integer for the new options (FA-CLI-10).
-fn strict_positive(matches: &ArgMatches, id: &'static str) -> Result<Option<u32>, ArgsError> {
+/// Strict integer `>= min`: digits only, no sign (FA-CLI-10, Q-96).
+fn strict_number(
+    matches: &ArgMatches,
+    id: &'static str,
+    min: u32,
+) -> Result<Option<u32>, ArgsError> {
     let Some(text) = string(matches, id) else {
         return Ok(None);
     };
     match text.parse::<u32>() {
-        Ok(value) if value > 0 && !text.starts_with('+') => Ok(Some(value)),
+        Ok(value) if value >= min && !text.starts_with('+') => Ok(Some(value)),
         _ => Err(ArgsError::InvalidValue {
             option: id,
             value: text,
         }),
     }
+}
+
+/// Strict positive integer (FA-CLI-10).
+fn strict_positive(matches: &ArgMatches, id: &'static str) -> Result<Option<u32>, ArgsError> {
+    strict_number(matches, id, 1)
+}
+
+/// Strict integer `>= min` for the fields of [`Arguments`] (Q-96).
+fn strict_at_least(
+    matches: &ArgMatches,
+    id: &'static str,
+    min: u32,
+) -> Result<Option<i64>, ArgsError> {
+    Ok(strict_number(matches, id, min)?.map(i64::from))
 }
 
 /// `--qr-ecc`: `L`, `M`, `Q` or `H` (FA-QR-01).
@@ -548,11 +540,7 @@ fn transports(matches: &ArgMatches) -> Vec<TransportKind> {
     found.into_iter().map(|(_, kind)| kind).collect()
 }
 
-fn to_arguments(
-    matches: &ArgMatches,
-    platform: Platform,
-    notes: &mut ParseNotes,
-) -> Result<Arguments, ArgsError> {
+fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, ArgsError> {
     let mut builder = JobListBuilder::new();
     for (_, command) in print_commands(matches) {
         match command {
@@ -579,10 +567,11 @@ fn to_arguments(
                 Ok(())
             }
             PrintCommand::Align(value) => {
-                builder.align(Align::parse(&value).unwrap_or_else(|| {
-                    notes.unknown_alignment = true;
-                    Align::Left
-                }));
+                let align = Align::parse(&value).ok_or(ArgsError::InvalidValue {
+                    option: "align",
+                    value,
+                })?;
+                builder.align(align);
                 Ok(())
             }
         }
@@ -598,12 +587,12 @@ fn to_arguments(
         jobs: builder.build(),
         font: string(matches, "font"),
         code_font: string(matches, "code-font"),
-        font_size: string(matches, "font-size").map(|v| strtol(&v)),
-        font_margin: string(matches, "font-margin").map(|v| strtol(&v)),
+        font_size: strict_at_least(matches, "font-size", 0)?,
+        font_margin: strict_at_least(matches, "font-margin", 0)?,
         write_png: string(matches, "write-png").map(Into::into),
-        force_tape_width: string(matches, "force-tape-width").map_or(0, |v| strtol(&v)),
-        copies: string(matches, "copies").map(|v| strtol(&v)),
-        timeout: string(matches, "timeout").map(|v| strtol(&v)),
+        force_tape_width: strict_number(matches, "force-tape-width", 1)?,
+        copies: strict_at_least(matches, "copies", 1)?,
+        timeout: strict_at_least(matches, "timeout", 0)?,
         markdown: switch(matches, "markdown", "no-markdown"),
         middlemark: switch(matches, "middlemark", "no-middlemark"),
         qr_ecc: qr_ecc(matches)?,
@@ -662,15 +651,5 @@ mod tests {
         assert!(macos.contains("--lp-options") && !macos.contains("--bluetooth-address"));
         assert!(macos.contains("~/Library/Application Support/pt-print/config.toml"));
         assert!(linux.starts_with(ABOUT) && windows.starts_with(ABOUT));
-    }
-
-    #[test]
-    fn fa_cli_02_strtol() {
-        assert_eq!(strtol("42"), 42);
-        assert_eq!(strtol("  -7x"), -7);
-        assert_eq!(strtol("+3"), 3);
-        assert_eq!(strtol("abc"), 0);
-        assert_eq!(strtol(""), 0);
-        assert_eq!(strtol("99999999999999999999999"), i64::MAX);
     }
 }

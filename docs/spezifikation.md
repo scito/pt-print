@@ -99,7 +99,7 @@ flowchart TD
 | | `--timeout` | `<seconds>` | 1 | Wartezeit auf Statusantwort, 0 = unendlich |
 | `-q` | `--quiet` | – | aus | Keine Hinweise im Erfolgsfall (M8.3, FA-CLI-12) |
 
-Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, führende Ziffern werden übernommen. Ausnahme: `-p` nimmt eine Länge an (FA-CLI-13, Q-94).
+Zahlen werden streng gelesen wie in FA-CLI-10 (Q-96): nur Ziffern, ohne Vorzeichen und Leerzeichen; `--font-size`, `--font-margin` und `--timeout` ≥ 0, `--copies` und `--force-tape-width` ≥ 1. Sonst `invalid value for --<option>: '<wert>'`, Exit 1. Abweichung von der C-Version, die `strtol` verwendet (ungültige Eingaben ergeben dort still 0, `12pt` ergibt 12, `--copies 0` druckt 1 Exemplar, `--timeout -1` wartet unendlich). `-p` nimmt eine Länge an (FA-CLI-13, Q-94).
 
 ### FA-CLI-03 Druckbefehle (reihenfolgeabhängig)
 
@@ -129,7 +129,7 @@ Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, füh
 
 `-a` (Q-91) gilt ab seiner Stelle auf der Kommandozeile für alle folgenden Textblöcke (auch mit `-m`), bis zum nächsten `-a`; ein Textblock hat genau eine Ausrichtung. Vor dem ersten `-a` gilt der Konfigurationsschlüssel `align`, sonst `left`. Beispiel: `pt-print -a c 'A\nB' -a r 'C\nD'` zentriert den ersten und richtet den zweiten Block rechts aus. Ein `-a` zwischen einem Textblock und einem `-n`, das diesen Block fortsetzen würde, ist ein Fehler (V26). Abweichung von der C-Version, in der `-a` global gilt (NFA-01).
 
-`-a` mit unbekanntem Wert: Meldung `unknown alignment, defaulting to left`, weiter mit links für die folgenden Textblöcke.
+`-a` mit unbekanntem Wert: `invalid value for --align: '<wert>'`, Exit 1 (Q-96; die C-Version meldet `unknown alignment, defaulting to left` und richtet links aus).
 
 ### FA-CLI-05 Weitere Befehle
 
@@ -199,13 +199,13 @@ Hinweis: Der Label Maker nutzt `-C` für den Bluetooth-Kanal. Hier ist `-C` bere
 ### FA-CLI-12 Ruhiger Modus `-q` / `--quiet` (M8.3)
 - Mit `--quiet` schreibt das Programm im Erfolgsfall nichts auf stdout und stderr. Unterdrückt werden alle Hinweise, u. a. `<Name> found on USB bus …`, `connecting to …`, `choosing font size=…`, `image size (…)`, `printing '<file>' requires X.X mm of tape` und die Ausgabe von `lp` (Q-65, Q-71).
 - Unverändert ausgegeben werden: Fehlermeldungen (stderr) mit Exit-Code nach Kapitel 10, die angeforderten Ausgaben von `--info`, `--list-supported`, `--help`, `--usage`, `--version` und die Frage der Vorschau (FA-PRV-01).
-- Warnungen ohne Abbruch (`bluetooth support for <name> is untested`, `--margin` ohne Wirkung, `unknown alignment, defaulting to left`, Warnungen der Font-Konfiguration) werden ebenfalls unterdrückt (Q-71).
+- Warnungen ohne Abbruch (`bluetooth support for <name> is untested`, `--margin` ohne Wirkung, Warnungen der Font-Konfiguration) werden ebenfalls unterdrückt (Q-71).
 - Ebenso unterdrückt werden die übrigen Meldungen ohne Abbruch auf stderr (`ptouch_init() failed`, `unknown tape width of <n>mm, please report this.`, `printer with <n> dpi not supported`): `--quiet` unterdrückt alles, was nicht Fehler mit Exit-Code ≠ 0 oder angeforderte Ausgabe ist.
 - `--quiet` mit `--debug` auf der Kommandozeile → V23 (`Options --quiet and --debug can't be used together`, Q-71).
 - Konfigurationsschlüssel `quiet` (Boolean), ausschalten mit `--no-quiet` (FA-CFG-03). Die Kommandozeile gewinnt (Q-85): `-q` schaltet ein `debug = true` der Datei aus, `--debug` ein `quiet = true`. Stehen in der Datei `quiet = true` und `debug = true` → `config file '<file>': 'quiet' and 'debug' can't be used together`, Exit 1 (FA-CFG-04).
 
 ### FA-CLI-10 Zahlenwerte neuer Optionen
-Alle in FA-CLI-07…09 neu eingeführten Zahlenoptionen werden **streng** geparst (Ganzzahl bzw. Dezimalzahl mit `.`) und müssen > 0 sein. Sonst: `invalid value for --<option>: '<wert>'`, Exit 1. (Die alten Optionen aus FA-CLI-02 behalten das `strtol`-Verhalten.)
+Alle in FA-CLI-07…09 neu eingeführten Zahlenoptionen werden **streng** geparst (Ganzzahl bzw. Dezimalzahl mit `.`) und müssen > 0 sein. Sonst: `invalid value for --<option>: '<wert>'`, Exit 1. (Seit Q-96 gilt das auch für die alten Optionen aus FA-CLI-02, mit den dort genannten Bereichen.)
 
 ### FA-CLI-13 Längenangaben `--pad`, `--margin` (Q-94)
 - Schreibweise: Zahl, direkt gefolgt von einer optionalen Einheit `mm` oder `px` (Gross-/Kleinschreibung egal, kein Leerzeichen), z. B. `5`, `2.5`, `2,25mm`, `30px`. Ohne Einheit gilt mm.
@@ -219,7 +219,7 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen und dem Zusammenführen 
 | ID | Bedingung | Meldung |
 |---|---|---|
 | V1 | `--force-tape-width` ohne `-w` | `Option --writepng missing` |
-| V2 | `--force-tape-width` mit `--info` | `Options --force_tape_width and --info can't be used together` |
+| V2 | `--force-tape-width` mit `--info` | `Options --force-tape-width and --info can't be used together` (Q-96; die C-Version schreibt `--force_tape_width`) |
 | V3 | entfallen (Q-93): `-C` ohne Druckbefehle ist mit jeder Option kombinierbar, siehe FA-CUT | – |
 | V4 | `-m` und `--font` oder `--code-font` enthält `/` oder endet (case-insensitiv) auf `.ttf`, `.otf`, `.ttc` (Dateipfad wie FA-TXT-03, Q-50) | `Option --markdown requires a font name, not a font file` |
 | V5 | Ein Textblock hat mehr als 4 Textzeilen (mit `-m` zählen Trennlinien nicht mit) | `Only up to 4 lines are supported` |
@@ -550,7 +550,7 @@ Jobs werden in Reihenfolge gerendert und horizontal aneinandergehängt. Höhe = 
 - Bild als 1-Bit/Palette-PNG schreiben; Auflösung = Render-dpi.
 - Ausgabe `printing '<file>' requires X.X mm of tape` (Länge / Auflösung · 25.4).
 - Schreibfehler → `writing image '<file>' failed` auf stderr, Exit 1 (Q-52).
-- `--force-tape-width` kleiner als 1 → `pt-print: invalid value for --force-tape-width: '<n>'` auf stderr, Exit 1 (Q-53).
+- `--force-tape-width` kleiner als 1 (seit Q-96 auch 0, das bisher als "nicht gesetzt" galt) oder keine Zahl → `pt-print: invalid value for --force-tape-width: '<n>'` auf stderr, Exit 1 (Q-53).
 - Hinweise beim Rendern (`setting font size=`, `choosing font size=`, `ignoring setting font margin=`, `warning: font config not available`, mit `--debug` `using font file '<path>'`) und die Längenangabe auf stdout, Fehler auf stderr mit Exit 1 (Q-54).
 - Kein Bild (keine Jobs, kein `-M`) → nichts schreiben, Exit 0.
 - Mit `-U`/`-B` wird der Drucker nur für die Bandbreite abgefragt; mit `-L` gilt `--lp-width-px`. Es wird nicht gedruckt.
@@ -771,7 +771,7 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 ### NFA-01 Kompatibilität
 - Gleiche Optionen, Aliase, Abkürzungen, Validierungen und Exit-Codes wie oben (Ausnahmen nur gemäss Kapitel 13).
 - **Meldungstexte** dürfen gegenüber der C-Version verbessert werden (Q-08): klarer, einheitlich formuliert, mit Kontext (z. B. Dateiname, Option, erwarteter Wert). Massgeblich sind die Texte dieser Spezifikation; heute sind es weitgehend die Texte der C-Version. Verbesserte Texte werden zuerst hier nachgeführt, danach implementiert und getestet; Tests prüfen weiterhin exakt gegen die Spezifikation. README und Man-Page weisen darauf hin, dass Skripte sich auf Exit-Codes verlassen sollen, nicht auf Meldungstexte.
-- Bewusste Abweichungen von der C-Version: Default-Font `Roboto` statt `DejaVuSans` und eigene Syntax für Stile (FA-TXT-03), Programmname `pt-print` (statt `ptouch-print` in `--version` und Meldungen), verbesserte Meldungstexte (siehe oben), Positionsargumente als Text (FA-CLI-01), Konfigurationsdatei (FA-CFG), keine Übersetzung (Kapitel 11), Markdown nach CommonMark mit Inline-Code und `--code-font` (Kapitel 4; Grenzfälle wie `5*3*2`, Escapes und Bildpfade verhalten sich anders als in C).
+- Bewusste Abweichungen von der C-Version: Default-Font `Roboto` statt `DejaVuSans` und eigene Syntax für Stile (FA-TXT-03), Programmname `pt-print` (statt `ptouch-print` in `--version` und Meldungen), verbesserte Meldungstexte (siehe oben), Positionsargumente als Text (FA-CLI-01), Konfigurationsdatei (FA-CFG), keine Übersetzung (Kapitel 11), Markdown nach CommonMark mit Inline-Code und `--code-font` (Kapitel 4; Grenzfälle wie `5*3*2`, Escapes und Bildpfade verhalten sich anders als in C); strenge Zahlen und `-a` mit unbekanntem Wert als Fehler statt `strtol` und stiller Korrekturen (FA-CLI-02, Q-96).
 - Pixelgleichheit mit libgd ist **nicht** gefordert (anderer Rasterizer); gefordert ist gleiche Geometrie im Rahmen von ±1 px bei Layoutformeln und identische Bytefolgen im Druckerprotokoll für gleiche Bilder. Ausnahme: Für Modelle, die von der Brother-Referenz abgedeckt sind, ist die Referenz massgeblich (NFA-13); entschiedene Abweichungen von der C-Version stehen in Kapitel 13.
 
 ### NFA-02 Automatische Tests
@@ -949,7 +949,7 @@ flowchart TD
 | **Protokoll** `pt-print-protocol` | Brother-Raster-Protokoll nach NFA-13: Geräte- und Bandtabelle, Protokollprofile (Referenz bzw. Geräteflags), typisierte Befehle (Invalidate, Initialize, Raster-Modus, Auto-Status, Print-Info, Mode/Advanced-Mode/Margin/Compression, Raster `G`/`Z`, Print/Feed) als reine Funktionen → Bytes, TIFF-PackBits, Rasterkodierung, Statusabfrage und -parsing (32 Bytes, Fehlerbits, Statustypen, Phasen), Ablaufsteuerung einer Druck-Session über `&mut dyn Transport` (Init → Status → Seiten → Druckende abwarten). Eingabe: ein schlankes 1-Bit-Rasterbild-Typ/Trait, das dieses Crate selbst definiert. Zeit (Polling, Timeouts) über ein injizierbares `Clock`-Trait. | Rendering, Fonts, PNG, Kommandozeile, Nutzertexte |
 | **Render** `pt-print-render` | Job- und Segmentmodell, Text, Markdown, Layout-Modi, Bilder, Markierungen, Zusammensetzen zu einem 1-Bit-Bild, PNG lesen/schreiben. Eingaben: Jobs, `print_width`, Render-dpi, Font-Quelle über Trait `FontProvider` (Plattform-Suche bzw. eingebetteter Testfont). | Drucker, Protokoll, Transport, Kommandozeile |
 | **Kern** `pt-print-core` | Anwendungsfälle als Bibliotheks-API: Drucken, nur Rendern (PNG/Vorschau), Schneiden, Info, unterstützte Drucker. Modell `LabelRequest` (Jobs, globale Optionen, Ziel: USB / Bluetooth / `lp` / PNG). Alle fachlichen Regeln, insb. die Kombinationsprüfungen V1–V13, V21, V22 (mit Kapitel 5 zusätzlich V14–V20) als typisierte `ValidationError`. Konfiguration: Inhalt der Konfigurationsdatei (als Text übergeben) parsen, prüfen und mit den Argumenten zusammenführen (FA-CFG-02…04), als reine Funktion, damit die GUI sie wiederverwendet. Ermittlung von `print_width` und Render-dpi (Status, Modell, `--lp-*`, `--force-tape-width`). Adapter Render-Bild → Protokoll-Rasterbild. Ausgabeadapter PNG, Drucker, `lp` (Prozessaufruf hinter Trait, damit testbar). Meldet Fortschritt und Warnungen (z. B. `image size`, `choosing font size`, `connecting to …`, Clipping-Warnungen) als typisierte Ereignisse über ein Trait `Reporter`. | Argument-Parsing, Texte für den Nutzer, `stdout`/`stderr`, `process::exit`, interaktive Ein-/Ausgabe |
-| **CLI** `pt-print` | Parsen mit `clap` inkl. Kompatibilität (FA-CLI-01: Abkürzungen, Reihenfolge der Druckbefehle, `strtol`-Verhalten, Syntaxfehler → Exit 64), Ort der Konfigurationsdatei ermitteln und Datei lesen (FA-CFG-01), Abbildung auf `LabelRequest`, Aufruf des Kerns, Formulieren aller Meldungen exakt wie spezifiziert (aus Fehlern und Ereignissen), Abbildung von Fehlertypen auf Exit-Codes (Kapitel 10), Vorschau (Bildbetrachter, Rückfrage), Hilfe, Man-Page, Logging-Initialisierung. | Render-, Layout-, Validierungs- oder Protokolllogik |
+| **CLI** `pt-print` | Parsen mit `clap` inkl. Kompatibilität (FA-CLI-01: Abkürzungen, Reihenfolge der Druckbefehle, strenge Zahlen, Syntaxfehler → Exit 64), Ort der Konfigurationsdatei ermitteln und Datei lesen (FA-CFG-01), Abbildung auf `LabelRequest`, Aufruf des Kerns, Formulieren aller Meldungen exakt wie spezifiziert (aus Fehlern und Ereignissen), Abbildung von Fehlertypen auf Exit-Codes (Kapitel 10), Vorschau (Bildbetrachter, Rückfrage), Hilfe, Man-Page, Logging-Initialisierung. | Render-, Layout-, Validierungs- oder Protokolllogik |
 
 **Regeln:**
 - Erlaubte Abhängigkeiten: CLI/GUI → Kern → {Render, Protokoll}; Protokoll → Transport. Render und Protokoll kennen sich nicht; Transport hängt von keinem Projekt-Crate ab. Keine Zyklen, keine Abkürzungen (die CLI greift nicht direkt auf Protokoll oder Transport zu).
@@ -1191,6 +1191,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-93 | 2 | FA-CUT: Mit `-C` zwischen Druckbefehlen (Q-92) passt V3 nicht mehr: `-C` ist ein gewöhnlicher Druckbefehl, die Liste der erlaubten Optionen für den eigenständigen Schnitt wirkt willkürlich. Entfällt V3? | beantwortet: V3 entfällt; `-C` ohne Druckbefehle schneidet nur beim Druck über USB oder Bluetooth sofort, mit `--info`, `-w` oder `-L` nicht; Optionen ohne Wirkung werden ignoriert; V10 gilt nicht mehr für `--cut` (FA-CUT, 2026-12-04) |
 | Q-94 | 2, 7, 9 | FA-CLI-13: `--pad` und `--margin` sollen mm und px kennen, Default mm, mm mit Dezimalstellen (Wunsch des Eigentümers). Was gilt bei ungültigen Werten und welche Bereiche? Wie viele Dezimalstellen, welches Dezimalzeichen (Locale)? | beantwortet: ungültig → `invalid value`, Bereiche `--pad` 0,1–100 mm bzw. 1–1000 px (V27), `--margin` 2–127 mm bzw. 14–900 px (V21); bis 2 Dezimalstellen, `.` und `,` immer, unabhängig vom Locale (gleiches Verhalten in Skripten); `-p` bricht damit die Kompatibilität mit C (FA-MRK-02). Der Schlüssel `margin` der Konfigurationsdatei wurde bisher nicht angewendet und gilt jetzt wie FA-CFG-03 (2026-12-04) |
 | Q-95 | 7 | FA-INF-01: Kann `--info` den Ladezustand der Batterie zeigen (Wunsch des Eigentümers)? Die Referenz kennt keinen Ladezustand, nur das Fehlerbit "Weak batteries" (Byte 8, Bit 3); die reservierten Bytes sind fest `00h`. Undokumentierte Bytes auszuwerten widerspricht der Vorgabe, Protokolldetails nur der Referenz zu entnehmen. | beantwortet: kein Ladezustand; `--info` nennt die gesetzten Fehlerbits mit Namen, z. B. `(weak batteries)`. Ob der Drucker das Bit schon bei einer Statusabfrage setzt, zeigt Gerätetest I1 (FA-INF-01, 2026-12-04) |
+| Q-96 | 2 | FA-CLI-02: Überbleibsel aus C ohne Nutzen in Rust: `strtol` bei `--font-size`, `--font-margin`, `--copies`, `--timeout`, `--force-tape-width` (ungültig → still 0, `--copies 0` → 1 Exemplar, `--timeout -1` → fast unendlich, negative `--font-margin` vergrössert die Schrift), `-a` mit unbekanntem Wert nur als Warnung, Tippfehler `--force_tape_width` in V2. Die Konfigurationsdatei prüft dieselben Werte schon streng. | beantwortet: strenge Zahlen mit den Bereichen der Konfigurationsdatei, `-a` mit unbekanntem Wert ist ein Fehler, V2 nennt `--force-tape-width`; die Aliase `--fontsize`, `--fontmargin`, `--writepng` und die Ausgabeformate bleiben (FA-CLI-02, 2026-12-04) |
 
 ---
 

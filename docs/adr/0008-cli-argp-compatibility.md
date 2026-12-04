@@ -32,3 +32,4 @@ The CLI only maps syntax to `pt_print_core::Arguments`; all rules are in `pt_pri
 
 - Help text layout differs from argp (allowed, NFA-01: texts may improve).
 - `clap` error texts differ from argp (`unexpected argument` instead of `unrecognized option`); scripts must rely on exit codes.
+- Update (Q-96): numbers are no longer read like `strtol` and an unknown `-a` value is an error; both are parsed strictly like the new options (FA-CLI-10).

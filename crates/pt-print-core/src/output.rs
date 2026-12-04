@@ -45,9 +45,6 @@ pub enum UseCaseError {
     /// FA-OUT-02; exit 1 unlike the C version (Q-52).
     #[error("writing image '{}' failed", .0.display())]
     WritePng(PathBuf),
-    /// `--force-tape-width` not a usable width (Q-53).
-    #[error("invalid value for --force-tape-width: '{0}'")]
-    InvalidTapeWidth(i64),
     /// Finding, opening or using the printer failed.
     #[error(transparent)]
     Printer(#[from] crate::printer::PrinterError),
@@ -88,13 +85,7 @@ pub fn write_png(
         return Err(UseCaseError::NotImplemented("this output"));
     };
     let (print_width, dpi) = match width {
-        WidthSource::Forced(px) => (
-            u32::try_from(*px)
-                .ok()
-                .filter(|px| *px > 0)
-                .ok_or(UseCaseError::InvalidTapeWidth(*px))?,
-            FORCED_TAPE_DPI,
-        ),
+        WidthSource::Forced(px) => (*px, FORCED_TAPE_DPI),
         WidthSource::Lp(lp) => (lp.width_px, lp.dpi),
         WidthSource::Printer(_) => {
             // Needs the printer: handled by `crate::execute`.
@@ -234,7 +225,7 @@ mod tests {
         for (option, value) in args {
             match *option {
                 "w" => arguments.write_png = value.map(Into::into),
-                "force" => arguments.force_tape_width = value.unwrap().parse().unwrap(),
+                "force" => arguments.force_tape_width = value.map(|v| v.parse().unwrap()),
                 "lp" => arguments.transports.push(TransportKind::Lp),
                 _ => unreachable!(),
             }
@@ -320,14 +311,5 @@ mod tests {
             result.unwrap_err().to_string(),
             "writing image '/no/such/dir/x.png' failed"
         );
-    }
-
-    #[test]
-    fn q_53_negative_forced_width() {
-        let result = run(&request(
-            &[("w", Some("x.png")), ("force", Some("-5"))],
-            "x",
-        ));
-        assert_eq!(result, Err(UseCaseError::InvalidTapeWidth(-5)));
     }
 }

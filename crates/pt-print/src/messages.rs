@@ -175,9 +175,7 @@ pub fn use_case_error(error: &UseCaseError, platform: Platform) -> (String, u8) 
         UseCaseError::Render(RenderError::Text(text)) => {
             (format!("{text}\ncould not render text\n"), exit::FAILURE)
         }
-        UseCaseError::NotImplemented(_) | UseCaseError::InvalidTapeWidth(_) => {
-            (format!("{PROGRAM}: {error}\n"), exit::FAILURE)
-        }
+        UseCaseError::NotImplemented(_) => (format!("{PROGRAM}: {error}\n"), exit::FAILURE),
         UseCaseError::Printer(printer) => printer_error(printer, platform),
         _ => (format!("{error}\n"), exit::FAILURE),
     }

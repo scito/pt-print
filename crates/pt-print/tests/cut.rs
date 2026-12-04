@@ -10,7 +10,7 @@ mod common;
 use std::path::Path;
 
 use common::{CliRunner, Outcome};
-use pt_print::args::{ParseNotes, Parsed, parse};
+use pt_print::args::{Parsed, parse};
 use pt_print_core::{Job, Length};
 use pt_print_protocol::testing::{STATUS_REQUEST, annotated, fixtures};
 use pt_print_render::{Bitmap, join, marks};
@@ -33,13 +33,7 @@ fn assert_ok(outcome: &Outcome) {
 
 fn arguments(args: &[&str]) -> pt_print_core::Arguments {
     let command_line = std::iter::once("pt-print").chain(args.iter().copied());
-    match parse(
-        command_line,
-        pt_print_core::Platform::Linux,
-        &mut ParseNotes::default(),
-    )
-    .unwrap()
-    {
+    match parse(command_line, pt_print_core::Platform::Linux).unwrap() {
         Parsed::Run(arguments) => *arguments,
         other => panic!("unexpected {other:?}"),
     }

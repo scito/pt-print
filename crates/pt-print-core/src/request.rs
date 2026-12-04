@@ -122,8 +122,8 @@ pub enum OutputTarget {
 /// Where the tape width for PNG output comes from (FA-OUT-02).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WidthSource {
-    /// `--force-tape-width` (value as read by `strtol`, not 0).
-    Forced(i64),
+    /// `--force-tape-width`.
+    Forced(u32),
     /// Status of the printer (nothing is printed).
     Printer(PrinterTarget),
     /// `--lp-width-px` and `--lp-dpi`.

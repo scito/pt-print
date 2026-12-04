@@ -22,7 +22,7 @@ use pt_print_core::{
 
 pub use messages::exit;
 
-use crate::args::{ArgsError, ParseNotes, Parsed};
+use crate::args::{ArgsError, Parsed};
 use crate::preview::{ConsolePreview, ImageViewer, is_graphical};
 
 /// Everything the CLI touches outside the process (NFA-14).
@@ -74,18 +74,7 @@ where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
 {
-    let mut notes = ParseNotes::default();
-    let parsed = args::parse(args, env.platform, &mut notes);
-    // the warning waits until `quiet` from the configuration is known (FA-CLI-12)
-    let alignment_note = |out: &mut dyn Write, quiet: bool| {
-        if notes.unknown_alignment && !quiet {
-            writeln!(out, "unknown alignment, defaulting to left")?;
-        }
-        Ok::<(), std::io::Error>(())
-    };
-    if !matches!(parsed, Ok(Parsed::Run(_))) {
-        alignment_note(env.stdout, false)?;
-    }
+    let parsed = args::parse(args, env.platform);
     let arguments = match parsed {
         Ok(Parsed::Text(text)) => {
             write!(env.stdout, "{text}")?;
@@ -136,13 +125,11 @@ where
     let config = match load_config(&arguments, env.config_path.as_deref(), env.platform) {
         Ok(loaded) => loaded,
         Err(error) => {
-            alignment_note(env.stdout, arguments.quiet == Some(true))?;
             writeln!(env.stderr, "{error}")?;
             return Ok(exit::FAILURE);
         }
     };
-    let (debug, quiet) = debug_and_quiet(&arguments, &config);
-    alignment_note(env.stdout, quiet)?;
+    let (debug, _) = debug_and_quiet(&arguments, &config);
     if debug {
         match &config.file {
             Some(file) => writeln!(env.stdout, "using config file '{}'", file.display())?,

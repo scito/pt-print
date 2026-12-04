@@ -297,9 +297,8 @@ pub enum Align {
 }
 
 impl Align {
-    /// Parses `l`/`left`, `c`/`center`, `r`/`right` (case-sensitive like the C version).
-    ///
-    /// `None` for anything else; the caller reports `unknown alignment, defaulting to left`.
+    /// Parses `l`/`left`, `c`/`center`, `r`/`right` (case-sensitive like the C version); `None`
+    /// for anything else, an error for the caller (Q-96).
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "l" | "left" => Some(Self::Left),
