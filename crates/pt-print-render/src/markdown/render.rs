@@ -465,6 +465,7 @@ mod tests {
             font_margin: 0,
             align: Align::Left,
             middlemark: false,
+            qr_ecc: crate::QrEcc::M,
         };
         let name = |s: Style| Variant::of(s).font(&style);
         assert_eq!(name(Style::PLAIN), "Roboto");

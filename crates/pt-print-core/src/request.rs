@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use pt_print_protocol::DeviceInfo;
-use pt_print_render::{Align, Job};
+use pt_print_render::{Align, Job, QrEcc};
 
 /// Default font (FA-TXT-03, Q-45).
 pub const DEFAULT_FONT: &str = "Roboto";
@@ -56,6 +56,8 @@ pub struct Settings {
     pub align: Align,
     pub markdown: bool,
     pub middlemark: bool,
+    /// `--qr-ecc` (FA-QR-01).
+    pub qr_ecc: QrEcc,
     pub chain: bool,
     pub precut: bool,
     pub preview: bool,

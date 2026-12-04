@@ -125,6 +125,7 @@ Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, füh
 | | `--precut` | – | Schnitt vor dem Label | FA-PRN-03 |
 | | `--margin` | `<mm>` | Rand vor und nach dem Label in mm, 2–127 (neu, Q-39); ohne Angabe Default des Druckers | FA-PRN-05 |
 | `-a` | `--align` | `l`/`left`, `c`/`center`, `r`/`right` | Ausrichtung mehrzeiliger Texte | FA-TXT-05 |
+| | `--qr-ecc` | `L`, `M`, `Q`, `H` | Fehlerkorrektur der QR-Codes, Default `M` (M8.4) | FA-QR-01 |
 
 `-a` mit unbekanntem Wert: Meldung `unknown alignment, defaulting to left`, weiter mit links.
 
@@ -1056,16 +1057,17 @@ Vorgabe aus `pt-barcode-label`. FA-QR-01 und der QR-Teil von NFA-BC-01 gehören 
 
 ### FA-QR-01 QR-Code als Druckbefehl (M8.4)
 - `-Q`/`--qrcode <wert>` (Druckbefehl, reihenfolgeabhängig wie `-t`; Q-72) erzeugt ein QR-Segment. Der Wert wird als UTF-8 kodiert; die Kodierungsart (numerisch, alphanumerisch, Byte) und die kleinste passende QR-Version wählt die Bibliothek. Kein Markdown, keine Escapes.
-- Grösse: Modulgrösse `m = floor(print_width / (n + 2))` px bei `n` Modulen je Seite (Ruhezone 1 Modul oben und unten; der Bandrand zählt nicht). Das Segment ist `(n + 2) · m` px lang und quer zum Band zentriert; Module ganzzahlig skaliert, ohne Antialiasing. Vor und nach dem Code liegt je 1 Modul Ruhezone in Längsrichtung.
+- Grösse: Modulgrösse `m = floor(print_width / (n + 2))` px bei `n` Modulen je Seite (Ruhezone 1 Modul oben und unten; der Bandrand zählt nicht). Das Segment ist quer zum Band zentriert; Module ganzzahlig skaliert, ohne Antialiasing. Ruhezone in Längsrichtung: 4 Module zu einem benachbarten Druckbefehl (Text, Bild, QR-Code, Schnittmarke), 1 Modul am Anfang und Ende des Labels und neben `-p` (der Abstand ist dort ausdrücklich gewählt; Q-88). Das Segment ist `(v + n + h) · m` px lang (`v`, `h`: Ruhezone vorne und hinten).
 - `--qr-ecc L|M|Q|H` (global, Default `M`, Konfigurationsschlüssel `qr-ecc`); andere Werte → `invalid value for --qr-ecc: '<wert>'`, Exit 1. Ohne `--qrcode` ohne Wirkung.
 - Leerer Wert → `QR code content must not be empty`, Exit 1.
-- Inhalt zu lang für die Bandbreite (`m < 1`) oder für einen QR-Code überhaupt → `QR code too large for the tape: <n> modules, <print_width> px`, Rendern scheitert, Exit 1.
+- Inhalt zu lang für die Bandbreite (`m < 1`) → `QR code too large for the tape: <n> modules, <print_width> px`, Rendern scheitert, Exit 1.
+- Inhalt zu lang für jeden QR-Code (über Version 40 mit der gewählten ECC) → `QR code content too long for --qr-ecc <ecc>`, Rendern scheitert, Exit 1 (Q-87).
 - Kein `--qr-text` (Q-72): Text wird als eigener Druckbefehl davor oder danach gesetzt (`-Q https://x.ch -t "x.ch"`).
-- Ruhezone 1 Modul statt der 4 Module des QR-Standards (Q-72), damit die Module auf schmalen Bändern grösser bleiben; Gerätetest mit einem Handy-Scanner bei M8.4.
+- Ruhezone quer zum Band 1 Modul statt der 4 Module des QR-Standards (Q-72), damit die Module auf schmalen Bändern grösser bleiben; Gerätetest mit einem Handy-Scanner am 2026-12-04 lesbar auf 12 und 24 mm.
 - Tests: Golden-Images; erzeugte Codes werden mit einem Decoder zurückgelesen (NFA-BC-01).
 
 ### NFA-BC-01 Bibliotheken
-`qrcode` (QR, M8.4), später `barcoders` (1D-Barcodes); Prüfung nach NFA-11 und ADR vor der Verwendung. Tests: erzeugte Codes werden mit einem Decoder (z. B. `rxing`, nur als Dev-Abhängigkeit) zurückgelesen. Die Bibliothek wird nur in `pt-print-render` verwendet (NFA-12).
+`qrcode` (QR, M8.4; erfüllt NFA-11 nicht, Ausnahme per ADR 0013, Q-86), später `barcoders` (1D-Barcodes); Prüfung nach NFA-11 und ADR vor der Verwendung. Tests: erzeugte Codes werden mit dem Decoder `rqrr` (nur als Dev-Abhängigkeit) zurückgelesen. Die Bibliothek wird nur in `pt-print-render` verwendet (NFA-12).
 
 ---
 
@@ -1160,6 +1162,9 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-83 | 4 | FA-MD-08: Wie werden Folgen gleicher Marker-Zeichen gelesen (`*`, `_`)? (a) Eine Folge ist ein Marker: 1 = kursiv, 2 = fett, 3 = fett und kursiv; ein Marker paart nur mit einem gleich langen (`***x***` fett+kursiv, `**a*` bleibt Text, `***x** y*` bleibt Text); längere Folgen sind Text; `~~` und `++` nur genau zweifach. (b) Wie CommonMark: Folgen werden beim Paaren aufgeteilt (`**a*` → `*` + kursiv `a`, `***x** y*` → kursiv mit fettem `x`); aufwendiger. | offen |
 | Q-84 | 4 | FA-MD-08: Was zählt bei der Wortgrenzen-Regel als "Satzzeichen" vor einem Öffner bzw. nach einem Schliesser? (a) jedes Zeichen, das weder Buchstabe noch Ziffer (Unicode) noch Leerzeichen ist, also auch `«`, `»`, `„`, `“`, `–` (`«**x**»` wirkt); (b) nur ASCII-Satzzeichen (`«**x**»` bleibt Text). | offen |
 | Q-85 | 2 | FA-CLI-12: V23 bezieht sich wie alle Kombinationsprüfungen auf die Kommandozeile (FA-CFG-04). Was gilt, wenn `quiet` oder `debug` aus der Konfigurationsdatei kommt? (a) Die Kommandozeile gewinnt: `-q` schaltet ein `debug = true` der Datei aus und `--debug` ein `quiet = true`; stehen beide in der Datei auf `true` → Fehler der Datei `'quiet' and 'debug' can't be used together` (FA-CFG-04, Exit 1); (b) V23 auch dann, wenn einer der beiden Werte aus der Datei kommt. | beantwortet: (a) (FA-CLI-12, 2026-12-04) |
+| Q-86 | 15 | NFA-BC-01: `qrcode` erfüllt NFA-11 nicht (Prüfung 2026-12-04: Releases 0.15.0 am 2026-11-19 und 0.14.1 am 2024-07-05, also nur 1 Release in 24 Monaten). (a) `fast_qr` 0.14 (MIT, Releases 2026-09-01, 2025-06-13, 2025-04-19; 466 000 Downloads; MSRV 1.59) als Encoder, `rqrr` 0.11 (MIT/Apache-2.0 und ISC, Releases 2026-09-02, 2026-01-27; 6 Mio. Downloads) als Decoder nur für Tests statt `rxing`; (b) `qrcode` mit Ausnahme per ADR. | beantwortet: (b) `qrcode` mit Ausnahme (ADR 0013); Decoder für Tests `rqrr` (NFA-BC-01, 2026-12-04) |
+| Q-87 | 15 | FA-QR-01: Inhalt zu lang für jeden QR-Code (über Version 40 mit der gewählten ECC): (a) eigene Meldung `QR code content too long for --qr-ecc <ecc>`, Exit 1; (b) dieselbe Meldung wie bei zu schmalem Band. | beantwortet: (a) (FA-QR-01, 2026-12-04) |
+| Q-88 | 15 | FA-QR-01: Gerätetest Q2 lesbar, aber 1 Modul Abstand zu Text, Bildern oder einem weiteren QR-Code ist zu eng. Wie viel Abstand in Längsrichtung? (a) 4 Module zu Nachbarn, 1 Modul am Labelanfang/-ende; (b) fest 2 mm; (c) immer 4 Module; (d) halbe Codehöhe. | beantwortet: (a); `-p` zählt nicht als Nachbar (FA-QR-01, 2026-12-04) |
 
 ---
 

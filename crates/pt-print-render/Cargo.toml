@@ -15,11 +15,13 @@ testing = []
 fontique.workspace = true
 image.workspace = true
 png.workspace = true
+qrcode.workspace = true
 swash.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+rqrr.workspace = true
 
 [lints]
 workspace = true

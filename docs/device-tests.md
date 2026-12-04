@@ -230,3 +230,16 @@ Run on 2026-12-04 with a PT-P710BT on Bluetooth (USB unplugged), paired as for M
 | A3 | `pt-print -B <MAC> -N auto -t Hallo` | one label, as B3 | OK (2026-12-04) |
 | A4 | Printer off: `pt-print -B <MAC> -N auto --info; echo $?` | stops at channel 1 with `could not connect … Host is down`, `5` (Q-81) | OK (2026-12-04): `could not connect …`, exit 5, as expected |
 | A5 | While A3 prints, `pt-print -B <MAC> -N auto --info` in a second terminal | note the error of channels without service (expected `Connection refused`, so the search goes on, Q-81) and the result: `no status reply on any bluetooth channel (1-30): …` after about 30 s, `1` | OK (2026-12-04): `no status reply on any bluetooth channel (1-30): …` as expected; channels without service did not stop the search (Q-81 confirmed) |
+
+## M8.4 checklist: QR codes (FA-QR-01, Q-72)
+
+Run on 2026-12-04 with a PT-P710BT on USB and a phone camera or QR scanner app. Checks that a quiet zone of 1 module (instead of 4) and the module sizes on narrow tape can be read. Tape usage: 5 labels.
+
+| Test | Tape | Command | Expected | Result |
+|---|---|---|---|---|
+| Q1 | 12 mm | `pt-print -Q https://example.ch` | the phone reads `https://example.ch` from about 10–20 cm | OK (2026-12-04) |
+| Q2 | 12 mm | `pt-print -Q https://example.ch -t example.ch` | as Q1; the text follows the code | OK (2026-12-04) after Q-88; before, with 1 module, the code was read but too close to the text |
+| Q2b | 12 mm | `pt-print -Q https://example.ch -t example.ch -Q https://example.ch` (after Q-88) | 4 modules (about 1.1 mm) between code and text on each side; both codes read | OK (2026-12-04) |
+| Q3 | 12 mm | `pt-print --qr-ecc H -Q 'https://example.ch/a/longer/path?with=query'` | smaller modules; note whether the phone still reads it | OK (2026-12-04) |
+| Q4 | 24 mm | `pt-print -Q https://example.ch` | as Q1, larger modules | OK (2026-12-04) |
+| Q5 | 24 mm | `pt-print -p 20 -Q 'WIFI:T:WPA;S:test;P:secret;;'` | the phone offers to join the network `test` (do not join) | OK (2026-12-04) |

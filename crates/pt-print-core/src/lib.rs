@@ -37,7 +37,7 @@ pub use pt_print_protocol::{
     BluetoothConnector, Clock, DeviceDiscovery, SystemClock, TransportError, UsbDiscovery,
     bluetooth_connector,
 };
-pub use pt_print_render::{Align, Job, is_font_file};
+pub use pt_print_render::{Align, Job, QrEcc, is_font_file};
 pub use pt_print_render::{
     FileImageSource, FontProvider, ImageSource, RenderError, RenderEvent, SystemFonts, TextEvent,
 };

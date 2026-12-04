@@ -7,6 +7,7 @@ use crate::font::{FontError, FontProvider, FontSpec};
 use crate::image::{ImageError, ImageSource};
 use crate::job::Job;
 use crate::markdown::{self, MarkdownError};
+use crate::qr::{self, Neighbours, QrEcc, QrError};
 use crate::text::{Align, Face, TextEngine, TextError, TextEvent, TextStyle, render_text};
 use crate::{image, marks};
 
@@ -31,6 +32,8 @@ pub struct LabelStyle {
     pub align: Align,
     /// `-M`.
     pub middlemark: bool,
+    /// `--qr-ecc` (FA-QR-01).
+    pub qr_ecc: QrEcc,
 }
 
 /// What happened while rendering; the CLI turns events into output.
@@ -59,6 +62,9 @@ pub enum RenderError {
     /// A Markdown text block could not be rendered (FA-MD-04, FA-MD-05).
     #[error(transparent)]
     Markdown(#[from] MarkdownError),
+    /// A QR code could not be rendered (FA-QR-01).
+    #[error(transparent)]
+    Qr(#[from] QrError),
 }
 
 /// What rendering a job needs besides the job and the style.
@@ -118,7 +124,7 @@ pub fn render_label(
         events,
     };
     let mut parts = Vec::with_capacity(jobs.len());
-    for job in jobs {
+    for (index, job) in jobs.iter().enumerate() {
         let part = match job {
             Job::Text(lines) if style.markdown => {
                 markdown::render_markdown(&mut context, lines, style)?
@@ -143,6 +149,12 @@ pub fn render_label(
             }
             Job::Cutmark => marks::cutmark(style.print_width),
             Job::Pad(length) => marks::padding(style.print_width, *length),
+            Job::QrCode(text) => qr::render_qr(
+                text,
+                style.qr_ecc,
+                style.print_width,
+                qr_neighbours(jobs, index),
+            )?,
         };
         parts.push(part);
     }
@@ -152,6 +164,16 @@ pub fn render_label(
     } else {
         label
     })
+}
+
+/// The neighbours of the QR code at `index` (Q-88): every job next to it except padding, whose
+/// space the user chose.
+fn qr_neighbours(jobs: &[Job], index: usize) -> Neighbours {
+    let neighbour = |job: Option<&Job>| job.is_some_and(|job| !matches!(job, Job::Pad(_)));
+    Neighbours {
+        before: neighbour(index.checked_sub(1).and_then(|before| jobs.get(before))),
+        after: neighbour(jobs.get(index + 1)),
+    }
 }
 
 impl LabelStyle {
@@ -222,6 +244,7 @@ mod tests {
             font_margin: 0,
             align: Align::Left,
             middlemark: false,
+            qr_ecc: QrEcc::M,
         }
     }
 
@@ -519,6 +542,56 @@ mod tests {
                 ..tape_12mm()
             };
             assert_golden("fa-mrk-03-compose-middlemark", &label(&jobs, &style));
+        }
+
+        #[test]
+        fn fa_qr_01_compose_with_text() {
+            let jobs = [
+                Job::QrCode("https://example.ch".into()),
+                text(&["example.ch"]),
+            ];
+            assert_golden("fa-qr-01-with-text", &label(&jobs, &tape_12mm()));
+        }
+
+        #[test]
+        fn q_88_two_codes_cutmark_and_pad() {
+            let jobs = [
+                Job::QrCode("1".into()),
+                Job::QrCode("2".into()),
+                Job::Cutmark,
+                Job::Pad(10),
+                Job::QrCode("3".into()),
+            ];
+            assert_golden("q-88-neighbours", &label(&jobs, &tape_12mm()));
+        }
+
+        #[test]
+        fn q_88_neighbours() {
+            let jobs = [
+                Job::QrCode("1".into()),
+                Job::Pad(5),
+                Job::QrCode("2".into()),
+                Job::Cutmark,
+            ];
+            let n = |before, after| Neighbours { before, after };
+            assert_eq!(qr_neighbours(&jobs, 0), n(false, false));
+            assert_eq!(qr_neighbours(&jobs, 2), n(false, true));
+            assert_eq!(
+                qr_neighbours(&[Job::Cutmark, Job::QrCode("x".into())], 1),
+                n(true, false)
+            );
+        }
+
+        #[test]
+        fn fa_qr_01_ecc_h() {
+            let style = LabelStyle {
+                qr_ecc: QrEcc::H,
+                ..tape_12mm()
+            };
+            assert_golden(
+                "fa-qr-01-ecc-h",
+                &label(&[Job::QrCode("https://example.ch".into())], &style),
+            );
         }
     }
 }

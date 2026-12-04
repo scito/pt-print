@@ -16,3 +16,4 @@ Format: [MADR](https://adr.github.io/madr/) (context, options, decision, consequ
 | [0010](0010-default-font-roboto.md) | Default font Roboto |
 | [0011](0011-png-with-image.md) | PNG input and output with `image` |
 | [0012](0012-windows-macos-transports.md) | Windows and macOS transports: `usbprint` with `unsafe`, serial ports without `serialport` |
+| [0013](0013-qr-codes-qrcode.md) | QR codes with `qrcode` (exception from NFA-11) |

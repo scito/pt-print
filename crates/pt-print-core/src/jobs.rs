@@ -67,6 +67,11 @@ impl JobListBuilder {
         self.jobs.push(Job::pad(pixels));
     }
 
+    /// `-Q` (FA-QR-01); the content is checked when rendering.
+    pub fn qrcode(&mut self, content: &str) {
+        self.jobs.push(Job::QrCode(content.to_owned()));
+    }
+
     /// The finished list.
     pub fn build(self) -> Vec<Job> {
         self.jobs

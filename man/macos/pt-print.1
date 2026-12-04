@@ -66,6 +66,12 @@ Print a mark where the tape should be cut
 \fB\-p\fR, \fB\-\-pad\fR \fI<n>\fR
 Add n pixels padding (blank tape)
 .TP
+\fB\-Q\fR, \fB\-\-qrcode\fR \fI<text>\fR
+Print <text> as a QR code across the tape
+.TP
+\fB\-\-qr\-ecc\fR \fI<L|M|Q|H>\fR
+Error correction of QR codes: L, M (default), Q or H
+.TP
 \fB\-m\fR, \fB\-\-markdown\fR
 Interpret texts as Markdown: **bold**, *italic*, ++underline++, ~~strikethrough~~, `code`, \-\-\- (rule between lines), ![alt](file.png)
 .TP
@@ -251,6 +257,9 @@ Print Markdown.
 .TP
 \fBpt\-print \-i logo.png \-p 30 \-i logo.png\fR
 Print two images in one label.
+.TP
+\fBpt\-print \-Q https://example.ch \-t example.ch\fR
+Print a QR code followed by its text; \fB\-\-qr\-ecc H\fR makes it more robust but larger.
 .TP
 \fBpt\-print \-\-bt\-port /dev/cu.PT\-P710BT 'Hello'\fR
 Print via Bluetooth over the serial port of the paired printer (System Settings, Bluetooth).

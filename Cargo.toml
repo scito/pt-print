@@ -39,6 +39,8 @@ clap_mangen = "0.3"
 tokio = { version = "1", default-features = false, features = ["rt", "time", "io-util"] }
 nix = { version = "0.29", default-features = false, features = ["fs", "poll", "term"] }
 windows-sys = "0.61"
+qrcode = { version = "0.15", default-features = false }
+rqrr = { version = "0.11", default-features = false }
 
 [workspace.lints.rust]
 # NFA-05: "deny", not "forbid", so that the one Windows module (pt-print-transport

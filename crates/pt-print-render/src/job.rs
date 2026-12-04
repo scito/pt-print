@@ -30,6 +30,8 @@ pub enum Job {
     Cutmark,
     /// Blank space in pixels (FA-MRK-02).
     Pad(u32),
+    /// A QR code of the given content (FA-QR-01).
+    QrCode(String),
 }
 
 impl Job {

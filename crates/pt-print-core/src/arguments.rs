@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use pt_print_render::{Align, Job};
+use pt_print_render::{Align, Job, QrEcc};
 
 use crate::platform::Platform;
 use crate::request::BtChannel;
@@ -33,6 +33,10 @@ pub enum OptionId {
     ImageScaled,
     Cutmark,
     Pad,
+    /// `-Q` (FA-QR-01).
+    QrCode,
+    /// `--qr-ecc` (FA-QR-01).
+    QrEcc,
     Markdown,
     NoMarkdown,
     Middlemark,
@@ -83,6 +87,8 @@ impl OptionId {
             Self::ImageScaled => "image-scaled",
             Self::Cutmark => "cutmark",
             Self::Pad => "pad",
+            Self::QrCode => "qrcode",
+            Self::QrEcc => "qr-ecc",
             Self::Markdown => "markdown",
             Self::NoMarkdown => "no-markdown",
             Self::Middlemark => "middlemark",
@@ -153,6 +159,8 @@ pub struct Arguments {
     pub markdown: Option<bool>,
     /// `-M` / `--no-middlemark`.
     pub middlemark: Option<bool>,
+    /// `--qr-ecc` (FA-QR-01).
+    pub qr_ecc: Option<QrEcc>,
     /// `--chain` / `--no-chain`.
     pub chain: Option<bool>,
     /// `--precut` / `--no-precut`.

@@ -2,7 +2,7 @@
 
 Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bluetooth or CUPS (`lp`), or write them as PNG.
 
-> **Status: under development (milestone M8.3).** All features of version 1 are implemented: rendering of text, Markdown, images and marks; printing, `--cut` and `--info` over USB and Bluetooth (both tested on a PT-P710BT under Linux); `lp`; PNG output; preview; configuration file; man page and udev rule. Windows and macOS are supported since M7, but **USB and Bluetooth on Windows and macOS have not been tested on a device yet** (see [Windows](#windows) and [macOS](#macos)). The layout modes of chapter 5 of the specification follow later.
+> **Status: under development (milestone M8.4).** All features of version 1 are implemented: rendering of text, Markdown, images and marks; printing, `--cut` and `--info` over USB and Bluetooth (both tested on a PT-P710BT under Linux); `lp`; PNG output; preview; configuration file; man page and udev rule. Windows and macOS are supported since M7, but **USB and Bluetooth on Windows and macOS have not been tested on a device yet** (see [Windows](#windows) and [macOS](#macos)). The layout modes of chapter 5 of the specification follow later.
 
 ## About
 
@@ -43,6 +43,7 @@ pt-print --copies 3 'Port 1'                 # three labels, each cut
 pt-print --chain 'Part 1' && pt-print --chain 'Part 2' && pt-print -C   # no feed between, then cut
 pt-print -P 'Check me'                       # show the label first, print after "y"
 pt-print -q 'Port 1' || echo failed          # no output except errors, for scripts
+pt-print -Q https://example.ch -t example.ch  # QR code followed by text
 ```
 
 Every print starts with about 20–30 mm of blank tape (the distance between cutter and print head). Put several labels into one print with `--pad` and cut marks instead of printing them one by one.
@@ -150,6 +151,8 @@ print commands:
   -I, --image-scaled <file>  Print the given png image (converted to black/white), scaled down if higher than the tape width
   -c, --cutmark              Print a mark where the tape should be cut
   -p, --pad <n>              Add n pixels padding (blank tape)
+  -Q, --qrcode <text>        Print <text> as a QR code across the tape
+      --qr-ecc <L|M|Q|H>     Error correction of QR codes: L, M (default), Q or H
   -m, --markdown             Interpret texts as Markdown: **bold**, *italic*, ++underline++, ~~strikethrough~~, `code`, --- (rule between lines), ![alt](file.png)
   -M, --middlemark           Print a 1mm mark at the top and bottom edge, in the middle of the finished label
   -C, --cut                  Cut the tape immediately (only --timeout, --debug, --config and the --usb/--bluetooth options may be combined)

@@ -47,6 +47,9 @@ const RESTRICTED: &[(&str, &[&str])] = &[
     ("windows-sys", &["pt-print-transport"]),
     ("swash", &["pt-print-render"]),
     ("fontique", &["pt-print-render"]),
+    // QR codes (FA-QR-01, ADR 0013); the decoder only in tests.
+    ("qrcode", &["pt-print-render"]),
+    ("rqrr", &["pt-print-render"]),
     ("image", &["pt-print-render", "pt-print-core"]),
 ];
 

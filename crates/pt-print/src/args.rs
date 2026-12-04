@@ -7,7 +7,8 @@ use std::ffi::OsString;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
-    Align, Arguments, BtChannel, JobListBuilder, OptionId, Platform, TransportKind, ValidationError,
+    Align, Arguments, BtChannel, JobListBuilder, OptionId, Platform, QrEcc, TransportKind,
+    ValidationError,
 };
 
 /// Program name used in messages.
@@ -192,6 +193,10 @@ fn definition(platform: Platform) -> Command {
                 .help("Print a mark where the tape should be cut"),
             appended(value("pad", "pad", "n").short('p'))
                 .help("Add n pixels padding (blank tape)"),
+            appended(value("qrcode", "qrcode", "text").short('Q'))
+                .help("Print <text> as a QR code across the tape"),
+            value("qr-ecc", "qr-ecc", "L|M|Q|H")
+                .help("Error correction of QR codes: L, M (default), Q or H"),
             flag("markdown", "markdown").short('m').help(
                 "Interpret texts as Markdown: **bold**, *italic*, ++underline++, \
                  ~~strikethrough~~, `code`, --- (rule between lines), ![alt](file.png)",
@@ -288,6 +293,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("image-scaled", OptionId::ImageScaled),
     ("cutmark", OptionId::Cutmark),
     ("pad", OptionId::Pad),
+    ("qrcode", OptionId::QrCode),
+    ("qr-ecc", OptionId::QrEcc),
     ("markdown", OptionId::Markdown),
     ("no-markdown", OptionId::NoMarkdown),
     ("middlemark", OptionId::Middlemark),
@@ -407,6 +414,18 @@ fn strict_positive(matches: &ArgMatches, id: &'static str) -> Result<Option<u32>
     }
 }
 
+/// `--qr-ecc`: `L`, `M`, `Q` or `H` (FA-QR-01).
+fn qr_ecc(matches: &ArgMatches) -> Result<Option<QrEcc>, ArgsError> {
+    string(matches, "qr-ecc")
+        .map(|text| {
+            QrEcc::parse(&text).ok_or(ArgsError::InvalidValue {
+                option: "qr-ecc",
+                value: text,
+            })
+        })
+        .transpose()
+}
+
 /// `-N`: a channel ≥ 1 or `auto` (FA-BT-01, FA-BT-03).
 fn bt_channel(matches: &ArgMatches) -> Result<Option<BtChannel>, ArgsError> {
     if string(matches, "bt-channel").as_deref() == Some("auto") {
@@ -442,6 +461,7 @@ enum PrintCommand {
     Image(String, bool),
     Cutmark,
     Pad(i64),
+    QrCode(String),
 }
 
 fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
@@ -463,6 +483,7 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
     values("image", &|path| PrintCommand::Image(path, false));
     values("image-scaled", &|path| PrintCommand::Image(path, true));
     values("pad", &|value| PrintCommand::Pad(strtol(&value)));
+    values("qrcode", &PrintCommand::QrCode);
     if is_given(matches, "cutmark")
         && let Some(indices) = matches.indices_of("cutmark")
     {
@@ -512,6 +533,10 @@ fn to_arguments(
                 builder.pad(pixels);
                 Ok(())
             }
+            PrintCommand::QrCode(content) => {
+                builder.qrcode(&content);
+                Ok(())
+            }
         }
         .map_err(ArgsError::Validation)?;
     }
@@ -538,6 +563,7 @@ fn to_arguments(
         timeout: string(matches, "timeout").map(|v| strtol(&v)),
         markdown: switch(matches, "markdown", "no-markdown"),
         middlemark: switch(matches, "middlemark", "no-middlemark"),
+        qr_ecc: qr_ecc(matches)?,
         chain: switch(matches, "chain", "no-chain"),
         precut: switch(matches, "precut", "no-precut"),
         preview: switch(matches, "preview", "no-preview"),

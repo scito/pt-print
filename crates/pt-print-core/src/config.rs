@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use pt_print_protocol::device;
-use pt_print_render::Align;
+use pt_print_render::{Align, QrEcc};
 use toml::{Table, Value};
 
 use crate::arguments::{OptionId, TransportKind};
@@ -181,6 +181,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         "timeout" => assign(&mut values.timeout, int(value, 0, i64::MAX)),
         "markdown" => assign(&mut values.markdown, value.as_bool()),
         "middlemark" => assign(&mut values.middlemark, value.as_bool()),
+        "qr-ecc" => assign(&mut values.qr_ecc, value.as_str().and_then(QrEcc::parse)),
         "chain" => assign(&mut values.chain, value.as_bool()),
         "precut" => assign(&mut values.precut, value.as_bool()),
         "preview" => assign(&mut values.preview, value.as_bool()),
@@ -274,6 +275,7 @@ pub struct ConfigValues {
     pub timeout: Option<i64>,
     pub markdown: Option<bool>,
     pub middlemark: Option<bool>,
+    pub qr_ecc: Option<QrEcc>,
     pub chain: Option<bool>,
     pub precut: Option<bool>,
     pub preview: Option<bool>,
@@ -333,6 +335,7 @@ mod tests {
             timeout = 0
             markdown = true
             middlemark = false
+            qr-ecc = "Q"
             chain = true
             precut = true
             preview = true
@@ -362,6 +365,7 @@ mod tests {
                 timeout: Some(0),
                 markdown: Some(true),
                 middlemark: Some(false),
+                qr_ecc: Some(QrEcc::Q),
                 chain: Some(true),
                 precut: Some(true),
                 preview: Some(true),
@@ -407,6 +411,8 @@ mod tests {
             ("margin = 128", "margin"),
             ("model = \"PT-0000\"", "model"),
             ("model = \"PT-P700 (PLite Mode)\"", "model"),
+            ("qr-ecc = \"m\"", "qr-ecc"),
+            ("qr-ecc = 1", "qr-ecc"),
             ("lp-dpi = 0", "lp-dpi"),
             ("lp-width-px = 1.5", "lp-width-px"),
             ("lp-options = []", "lp-options"),

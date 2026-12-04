@@ -147,6 +147,7 @@ fn label_style(settings: &Settings, print_width: u32, dpi: u32) -> LabelStyle {
         font_margin: settings.font_margin,
         align: settings.align,
         middlemark: settings.middlemark,
+        qr_ecc: settings.qr_ecc,
     }
 }
 
