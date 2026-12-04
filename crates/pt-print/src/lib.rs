@@ -8,9 +8,11 @@ pub mod args;
 mod messages;
 
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{Read, Write};
 
-use pt_print_core::{Action, ConfigValues, resolve};
+use pt_print_core::{
+    Action, ConfigValues, FileImageSource, FontProvider, LabelRequest, Ports, resolve, write_png,
+};
 
 pub use messages::exit;
 
@@ -18,13 +20,17 @@ use crate::args::{ArgsError, ParseNotes, Parsed};
 
 /// Everything the CLI touches outside the process (NFA-14).
 ///
-/// M1 needs only the output streams; stdin, environment variables, transport factories, clock,
-/// `lp` and the image viewer are added with the milestones that use them.
+/// Environment variables, transport factories, clock, `lp` and the image viewer are added with
+/// the milestones that use them.
 pub struct Env<'a> {
     /// Standard output.
     pub stdout: &'a mut dyn Write,
     /// Standard error.
     pub stderr: &'a mut dyn Write,
+    /// Standard input (image path `-`, FA-IMG-03).
+    pub stdin: &'a mut dyn Read,
+    /// Font lookup (FA-TXT-03).
+    pub fonts: &'a mut dyn FontProvider,
 }
 
 /// Runs `pt-print` with `args` (including the program name) and returns the exit code.
@@ -93,16 +99,44 @@ where
             return Ok(exit::FAILURE);
         }
     };
-    let what = match request.action {
-        Action::Cut(_) => "--cut",
-        Action::Info(_) => "--info",
-        Action::WritePng { .. } => "--write-png",
-        Action::Print(_) => "printing",
-    };
+    match request.action {
+        Action::WritePng { .. } => run_write_png(&request, env),
+        Action::Cut(_) => not_implemented(env, "--cut"),
+        Action::Info(_) => not_implemented(env, "--info"),
+        Action::Print(_) => not_implemented(env, "printing"),
+    }
+}
+
+fn not_implemented(env: &mut Env<'_>, what: &str) -> std::io::Result<u8> {
     writeln!(
         env.stderr,
         "{}: {what} is not implemented yet",
         args::PROGRAM
     )?;
     Ok(exit::FAILURE)
+}
+
+/// `-w` (FA-OUT-02).
+fn run_write_png(request: &LabelRequest, env: &mut Env<'_>) -> std::io::Result<u8> {
+    let mut events = Vec::new();
+    let result = {
+        let mut images = FileImageSource::new(&mut *env.stdin);
+        let mut ports = Ports {
+            fonts: &mut *env.fonts,
+            images: &mut images,
+        };
+        write_png(request, &mut ports, &mut events)
+    };
+    messages::write_events(env.stdout, &events, request.settings.debug)?;
+    match result {
+        Ok(Some(written)) => {
+            writeln!(env.stdout, "{}", messages::png_written(&written))?;
+            Ok(exit::SUCCESS)
+        }
+        Ok(None) => Ok(exit::SUCCESS),
+        Err(error) => {
+            write!(env.stderr, "{}", messages::use_case_error(&error))?;
+            Ok(exit::FAILURE)
+        }
+    }
 }

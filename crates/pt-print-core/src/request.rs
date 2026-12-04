@@ -3,9 +3,7 @@
 use std::path::PathBuf;
 
 use pt_print_protocol::DeviceInfo;
-use pt_print_render::Job;
-
-use crate::arguments::Align;
+use pt_print_render::{Align, Job};
 
 /// Default font (FA-TXT-03, Q-45).
 pub const DEFAULT_FONT: &str = "Roboto";

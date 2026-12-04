@@ -514,7 +514,9 @@ Jobs werden in Reihenfolge gerendert und horizontal aneinandergehängt. Höhe = 
 ### FA-OUT-02 PNG-Ausgabe `-w`
 - Bild als 1-Bit/Palette-PNG schreiben; Auflösung = Render-dpi.
 - Ausgabe `printing '<file>' requires X.X mm of tape` (Länge / Auflösung · 25.4).
-- Schreibfehler → `writing image '<file>' failed`.
+- Schreibfehler → `writing image '<file>' failed` auf stderr, Exit 1 (Q-52).
+- `--force-tape-width` kleiner als 1 → `pt-print: invalid value for --force-tape-width: '<n>'` auf stderr, Exit 1 (Q-53).
+- Hinweise beim Rendern (`setting font size=`, `choosing font size=`, `ignoring setting font margin=`, `warning: font config not available`, mit `--debug` `using font file '<path>'`) und die Längenangabe auf stdout, Fehler auf stderr mit Exit 1 (Q-54).
 - Kein Bild (keine Jobs, kein `-M`) → nichts schreiben, Exit 0.
 - Mit `-U`/`-B` wird der Drucker nur für die Bandbreite abgefragt; mit `-L` gilt `--lp-width-px`. Es wird nicht gedruckt.
 
@@ -1080,6 +1082,9 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-49 | 14 | Welche Laufzeit-Abhängigkeiten ausserhalb einer Standardinstallation sind zulässig? | beantwortet: möglichst keine; Allowlist und Prüfung in CI nach NFA-15 |
 | Q-50 | 2, 3 | V4 nennt als Font-Datei einen Wert mit `/` oder der Endung `.ttf`, `.otf`, `.pfb` (wie die C-Version); FA-TXT-03 definiert einen Dateipfad als Wert mit `/` oder der Endung `.ttf`, `.otf`, `.ttc`. Welche Liste gilt (für beide Stellen)? | beantwortet: `.ttf`, `.otf`, `.ttc` für beide (V4, FA-TXT-03) |
 | Q-51 | 2 | FA-CFG-04: Ein Transport aus der Konfigurationsdatei gilt für die Prüfungen wie auf der Kommandozeile angegeben. Gilt das auch für V11 (`--force-tape-width` mit `-U`, `-B` oder `-L`)? Wörtlich genommen kann dann niemand mit `transport = "usb"` in der Datei `--force-tape-width -w` verwenden. | beantwortet: ja, V11 gilt auch für einen Transport aus der Konfigurationsdatei |
+| Q-52 | 3 | FA-OUT-02: Exit-Code bei `writing image '<file>' failed`? Die C-Version endet trotz Schreibfehler mit Exit 0. | beantwortet: Exit 1 (Meldung auf stderr) |
+| Q-53 | 2, 3 | `--force-tape-width` mit 0 gilt als "nicht gesetzt"; was gilt bei einem negativen Wert? Die C-Version rendert mit einer negativen Breite. | beantwortet: `pt-print: invalid value for --force-tape-width: '<n>'` auf stderr, Exit 1 |
+| Q-54 | 3 | Auf welchen Kanal gehen die Meldungen beim Rendern? Die C-Version schreibt alle auf stdout, auch Fehler (`could not render text`, `failed to load image file`, `Font size N too large for L lines`). | beantwortet: Hinweise (`setting font size=`, `choosing font size=`, `ignoring setting font margin=`, `warning: font config not available`, `printing '<file>' requires X.X mm of tape`, mit `--debug` `using font file '<path>'`) auf stdout, Fehler auf stderr mit Exit 1 |
 
 ---
 

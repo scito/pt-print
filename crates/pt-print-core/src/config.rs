@@ -3,7 +3,9 @@
 
 use std::path::PathBuf;
 
-use crate::arguments::{Align, TransportKind};
+use pt_print_render::Align;
+
+use crate::arguments::TransportKind;
 
 /// Defaults for global options from the configuration file (FA-CFG-02). `None` = not set.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

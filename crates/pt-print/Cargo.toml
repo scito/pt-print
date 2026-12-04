@@ -19,6 +19,8 @@ pt-print-core.workspace = true
 [dev-dependencies]
 assert_cmd.workspace = true
 predicates.workspace = true
+pt-print-render = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -1,8 +1,6 @@
 //! 1-bit image: x runs along the tape (label length), y across the tape (`print_width`).
 
-use std::io::Cursor;
-
-use image::{GrayImage, ImageFormat, Luma};
+use image::{ImageFormat, Luma};
 
 /// Luminance below which a pixel counts as black (FA-IMG-04).
 const BLACK_THRESHOLD: u8 = 128;
@@ -15,12 +13,26 @@ pub struct Bitmap {
     pixels: Vec<bool>,
 }
 
+/// Palette of written PNGs: index 0 white, index 1 black (FA-IMG-04, FA-OUT-02).
+const PALETTE: [u8; 6] = [255, 255, 255, 0, 0, 0];
+
+/// Inch in metres, for the `pHYs` chunk.
+const METRES_PER_INCH: f64 = 0.0254;
+
 /// Errors when reading or writing PNG.
 #[derive(Debug, thiserror::Error)]
 pub enum PngError {
-    /// The PNG could not be decoded or encoded.
+    /// The PNG could not be decoded.
     #[error(transparent)]
-    Image(#[from] image::ImageError),
+    Decode(#[from] image::ImageError),
+    /// The PNG could not be encoded.
+    #[error(transparent)]
+    Encode(#[from] png::EncodingError),
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn dots_per_metre(dpi: u32) -> u32 {
+    (f64::from(dpi) / METRES_PER_INCH).round() as u32
 }
 
 impl Bitmap {
@@ -67,19 +79,49 @@ impl Bitmap {
             .flatten()
     }
 
-    /// Encodes the image as PNG (black on white).
-    ///
-    /// M1 writes 8-bit grayscale; the 1-bit palette PNG with resolution (FA-OUT-02) follows in M2.
+    /// Encodes the image as 1-bit palette PNG (index 0 white, 1 black) without resolution.
     ///
     /// # Errors
     /// [`PngError`] if encoding fails.
     pub fn to_png(&self) -> Result<Vec<u8>, PngError> {
-        let image = GrayImage::from_fn(self.width, self.height, |x, y| {
-            Luma([if self.get(x, y) { 0 } else { 255 }])
-        });
+        self.encode_png(None)
+    }
+
+    /// Encodes the image as 1-bit palette PNG (index 0 white, 1 black); with `dpi` the resolution
+    /// is stored in the `pHYs` chunk (FA-OUT-02).
+    ///
+    /// # Errors
+    /// [`PngError`] if encoding fails.
+    pub fn encode_png(&self, dpi: Option<u32>) -> Result<Vec<u8>, PngError> {
         let mut bytes = Vec::new();
-        image.write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)?;
+        let mut encoder = png::Encoder::new(&mut bytes, self.width, self.height);
+        encoder.set_color(png::ColorType::Indexed);
+        encoder.set_depth(png::BitDepth::One);
+        encoder.set_palette(PALETTE.to_vec());
+        if let Some(dpi) = dpi {
+            let per_metre = dots_per_metre(dpi);
+            encoder.set_pixel_dims(Some(png::PixelDimensions {
+                xppu: per_metre,
+                yppu: per_metre,
+                unit: png::Unit::Meter,
+            }));
+        }
+        let mut writer = encoder.write_header()?;
+        writer.write_image_data(&self.packed_rows())?;
+        writer.finish()?;
         Ok(bytes)
+    }
+
+    /// Rows with 8 pixels per byte, most significant bit first, padded to whole bytes.
+    fn packed_rows(&self) -> Vec<u8> {
+        let row_len = self.width.div_ceil(8) as usize;
+        let mut data = vec![0u8; row_len * self.height as usize];
+        for y in 0..self.height {
+            for x in (0..self.width).filter(|&x| self.get(x, y)) {
+                data[y as usize * row_len + x as usize / 8] |= 0x80 >> (x % 8);
+            }
+        }
+        data
     }
 
     /// Decodes a PNG; luminance below 128 is black.
@@ -128,6 +170,22 @@ mod tests {
         bitmap.set(3, 2, true);
         let png = bitmap.to_png().unwrap();
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        assert_eq!(Bitmap::from_png(&png).unwrap(), bitmap);
+    }
+
+    #[test]
+    fn fa_out_02_one_bit_palette_with_resolution() {
+        let mut bitmap = Bitmap::new(10, 2);
+        bitmap.set(9, 1, true);
+        let png = bitmap.encode_png(Some(180)).unwrap();
+        let decoder = png::Decoder::new(std::io::Cursor::new(&png));
+        let reader = decoder.read_info().unwrap();
+        let info = reader.info();
+        assert_eq!(info.color_type, png::ColorType::Indexed);
+        assert_eq!(info.bit_depth, png::BitDepth::One);
+        assert_eq!(info.palette.as_deref(), Some(&PALETTE[..]));
+        let dims = info.pixel_dims.unwrap();
+        assert_eq!((dims.xppu, dims.unit), (7087, png::Unit::Meter));
         assert_eq!(Bitmap::from_png(&png).unwrap(), bitmap);
     }
 

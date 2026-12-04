@@ -1,0 +1,542 @@
+//! Text blocks (FA-TXT-04, FA-TXT-05): measuring and drawing with `swash`, font size search and
+//! line layout.
+//!
+//! Coordinates follow libgd: the origin is the start of the baseline, y grows downwards. A
+//! [`TextBox`] is the bounding rectangle of the inked pixels of a string drawn at the origin.
+
+use swash::FontRef;
+use swash::scale::{Render, ScaleContext, Source, image::Image};
+use swash::shape::ShapeContext;
+use swash::zeno::{Format, Vector};
+
+use crate::bitmap::Bitmap;
+use crate::font::FontData;
+
+/// Appended to each line for the font size search, so that every line gets the same ascenders
+/// and descenders (FA-TXT-04).
+pub const MEASURE_SUFFIX: &str = "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnoprqstuvwxyz{|}~";
+
+/// Smallest font size tried by the automatic search (FA-TXT-04).
+pub const MIN_FONT_SIZE: u32 = 4;
+
+/// Safety limit of the automatic search; far above any tape width.
+const MAX_FONT_SIZE: u32 = 1000;
+
+/// Coverage from which a pixel is black: rendering without antialiasing (FA-TXT-03).
+const COVERAGE_THRESHOLD: u8 = 128;
+
+/// Points per inch.
+const POINTS_PER_INCH: f32 = 72.0;
+
+/// Character whose bottom edge defines the baseline (FA-TXT-05).
+const BASELINE_REFERENCE: &str = "z";
+
+/// Bounding rectangle of the inked pixels relative to the baseline origin (y down).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TextBox {
+    /// Leftmost pixel column.
+    pub left: i32,
+    /// Topmost pixel row (negative above the baseline).
+    pub top: i32,
+    /// One past the rightmost column.
+    pub right: i32,
+    /// One past the lowest row.
+    pub bottom: i32,
+}
+
+impl TextBox {
+    /// Width (`brect[2] − brect[0]` in libgd).
+    pub fn width(&self) -> i32 {
+        self.right - self.left
+    }
+
+    /// Height (`brect[1] − brect[5]` in libgd).
+    pub fn height(&self) -> i32 {
+        self.bottom - self.top
+    }
+
+    fn union(self, other: Self) -> Self {
+        if self == Self::default() {
+            return other;
+        }
+        Self {
+            left: self.left.min(other.left),
+            top: self.top.min(other.top),
+            right: self.right.max(other.right),
+            bottom: self.bottom.max(other.bottom),
+        }
+    }
+}
+
+/// A font face ready for measuring and drawing.
+#[derive(Debug, Clone)]
+pub struct Face {
+    data: FontData,
+}
+
+impl Face {
+    /// Wraps loaded font data.
+    ///
+    /// # Errors
+    /// `None` if the data is not a usable font.
+    pub fn new(data: FontData) -> Option<Self> {
+        FontRef::from_index(&data.bytes, usize::try_from(data.index).ok()?)?;
+        Some(Self { data })
+    }
+
+    fn font_ref(&self) -> Option<FontRef<'_>> {
+        FontRef::from_index(&self.data.bytes, usize::try_from(self.data.index).ok()?)
+    }
+
+    fn weight(&self) -> f32 {
+        f32::from(self.data.weight)
+    }
+}
+
+/// Measures and draws text; keeps the shaping and scaling caches.
+#[derive(Default)]
+pub struct TextEngine {
+    shape: ShapeContext,
+    scale: ScaleContext,
+}
+
+impl std::fmt::Debug for TextEngine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextEngine").finish_non_exhaustive()
+    }
+}
+
+/// Pixel size of a font size in points at `dpi`.
+#[allow(clippy::cast_precision_loss)]
+fn pixels(size_pt: u32, dpi: u32) -> f32 {
+    size_pt as f32 * dpi as f32 / POINTS_PER_INCH
+}
+
+impl TextEngine {
+    /// A new engine.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Calls `f` with the image and its pixel origin for every glyph of `text`.
+    #[allow(clippy::cast_possible_truncation)]
+    fn for_each_glyph(
+        &mut self,
+        face: &Face,
+        text: &str,
+        size_pt: u32,
+        dpi: u32,
+        mut f: impl FnMut(&Image, i32, i32),
+    ) {
+        let Some(font) = face.font_ref() else {
+            return;
+        };
+        let px = pixels(size_pt, dpi);
+        let variations = [("wght", face.weight())];
+        let mut glyphs = Vec::new();
+        let mut shaper = self
+            .shape
+            .builder(font)
+            .size(px)
+            .variations(variations.iter().copied())
+            .build();
+        shaper.add_str(text);
+        let mut pen = 0.0f32;
+        shaper.shape_with(|cluster| {
+            for glyph in cluster.glyphs {
+                glyphs.push((glyph.id, pen + glyph.x, glyph.y));
+                pen += glyph.advance;
+            }
+        });
+        let mut scaler = self
+            .scale
+            .builder(font)
+            .size(px)
+            .hint(false)
+            .variations(variations.iter().copied())
+            .build();
+        for (id, x, y) in glyphs {
+            let whole = x.floor();
+            let Some(image) = Render::new(&[Source::Outline])
+                .format(Format::Alpha)
+                .offset(Vector::new(x - whole, 0.0))
+                .render(&mut scaler, id)
+            else {
+                continue;
+            };
+            if image.placement.width == 0 || image.placement.height == 0 {
+                continue;
+            }
+            f(
+                &image,
+                whole as i32 + image.placement.left,
+                -(y.round() as i32) - image.placement.top,
+            );
+        }
+    }
+
+    /// Bounding rectangle of `text` at `size_pt` points and `dpi` (libgd `brect`).
+    #[allow(clippy::cast_possible_wrap)]
+    pub fn measure(&mut self, face: &Face, text: &str, size_pt: u32, dpi: u32) -> TextBox {
+        let mut bounds = TextBox::default();
+        self.for_each_glyph(face, text, size_pt, dpi, |image, x, y| {
+            let placement = image.placement;
+            bounds = bounds.union(TextBox {
+                left: x,
+                top: y,
+                right: x + placement.width as i32,
+                bottom: y + placement.height as i32,
+            });
+        });
+        bounds
+    }
+
+    /// Draws `text` in black with the baseline origin at (`x`, `y`); no antialiasing.
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss
+    )]
+    pub fn draw(
+        &mut self,
+        face: &Face,
+        bitmap: &mut Bitmap,
+        x: i32,
+        y: i32,
+        text: &str,
+        size_pt: u32,
+        dpi: u32,
+    ) {
+        self.for_each_glyph(face, text, size_pt, dpi, |image, gx, gy| {
+            let width = image.placement.width as usize;
+            for (index, &coverage) in image.data.iter().enumerate() {
+                if coverage < COVERAGE_THRESHOLD {
+                    continue;
+                }
+                let (Ok(column), Ok(row)) =
+                    (i32::try_from(index % width), i32::try_from(index / width))
+                else {
+                    continue;
+                };
+                let (px, py) = (x + gx + column, y + gy + row);
+                if px >= 0 && py >= 0 {
+                    bitmap.set(px as u32, py as u32, true);
+                }
+            }
+        });
+    }
+
+    /// Largest font size from 4 pt up whose measure text fits into `want_px` (FA-TXT-04).
+    pub fn find_font_size(
+        &mut self,
+        face: &Face,
+        line: &str,
+        want_px: i64,
+        dpi: u32,
+    ) -> Option<u32> {
+        let text = format!("{line}{MEASURE_SUFFIX}");
+        let mut found = None;
+        for size in MIN_FONT_SIZE..=MAX_FONT_SIZE {
+            if i64::from(self.measure(face, &text, size, dpi).height()) > want_px {
+                break;
+            }
+            found = Some(size);
+        }
+        found
+    }
+}
+
+/// Alignment of the lines of a text block (FA-TXT-05).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Align {
+    /// Left (default).
+    #[default]
+    Left,
+    /// Centered.
+    Center,
+    /// Right.
+    Right,
+}
+
+impl Align {
+    /// Parses `l`/`left`, `c`/`center`, `r`/`right` (case-sensitive like the C version).
+    ///
+    /// `None` for anything else; the caller reports `unknown alignment, defaulting to left`.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "l" | "left" => Some(Self::Left),
+            "c" | "center" => Some(Self::Center),
+            "r" | "right" => Some(Self::Right),
+            _ => None,
+        }
+    }
+}
+
+/// Parameters of a text block.
+#[derive(Debug, Clone, Copy)]
+pub struct TextStyle {
+    /// Tape width in pixels.
+    pub print_width: u32,
+    /// Render dpi.
+    pub dpi: u32,
+    /// `--font-size`; 0 or less = automatic.
+    pub font_size: i64,
+    /// `--font-margin` in pixels.
+    pub font_margin: i64,
+    /// `-a`.
+    pub align: Align,
+}
+
+/// What happened while rendering text; the CLI turns it into output (FA-TXT-04).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TextEvent {
+    /// `setting font size=N`.
+    SettingFontSize(i64),
+    /// `ignoring setting font margin=M`.
+    IgnoringFontMargin(i64),
+    /// `choosing font size=N`.
+    ChoosingFontSize(u32),
+}
+
+/// Errors when rendering a text block.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum TextError {
+    /// FA-TXT-04.
+    #[error("could not estimate needed font size")]
+    FontSizeNotFound,
+    /// FA-TXT-05.
+    #[error("Font size {size} too large for {lines} lines")]
+    TooLarge {
+        /// Font size in points.
+        size: u32,
+        /// Number of lines.
+        lines: usize,
+    },
+}
+
+/// Renders a text block to an image of height `print_width` (FA-TXT-04, FA-TXT-05).
+///
+/// # Errors
+/// [`TextError`] if no font size fits.
+#[allow(
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_truncation
+)]
+pub fn render_text(
+    engine: &mut TextEngine,
+    face: &Face,
+    lines: &[String],
+    style: &TextStyle,
+    events: &mut Vec<TextEvent>,
+) -> Result<Bitmap, TextError> {
+    let count = lines.len().max(1);
+    let count_i64 = count as i64;
+    let print_width = i64::from(style.print_width);
+    let size = if style.font_size > 0 {
+        events.push(TextEvent::SettingFontSize(style.font_size));
+        if style.font_margin > 0 {
+            events.push(TextEvent::IgnoringFontMargin(style.font_margin));
+        }
+        u32::try_from(style.font_size).unwrap_or(u32::MAX)
+    } else {
+        let want = (print_width - 2 * style.font_margin) / count_i64;
+        let mut size: Option<u32> = None;
+        for line in lines {
+            let found = engine
+                .find_font_size(face, line, want, style.dpi)
+                .ok_or(TextError::FontSizeNotFound)?;
+            size = Some(size.map_or(found, |s| s.min(found)));
+        }
+        let size = size.ok_or(TextError::FontSizeNotFound)?;
+        events.push(TextEvent::ChoosingFontSize(size));
+        size
+    };
+
+    let boxes: Vec<TextBox> = lines
+        .iter()
+        .map(|line| engine.measure(face, line, size, style.dpi))
+        .collect();
+    let length = boxes.iter().map(TextBox::width).max().unwrap_or(0).max(0);
+    let max_height = i64::from(boxes.iter().map(TextBox::height).max().unwrap_or(0));
+    if max_height * count_i64 > print_width {
+        return Err(TextError::TooLarge { size, lines: count });
+    }
+    let unused = print_width - max_height * count_i64;
+    let z_bottom = engine
+        .measure(face, BASELINE_REFERENCE, size, style.dpi)
+        .bottom;
+
+    let mut bitmap = Bitmap::new(length as u32, style.print_width);
+    for (index, (line, bounds)) in lines.iter().zip(&boxes).enumerate() {
+        let ofs = i64::from(bounds.bottom - z_bottom);
+        let baseline =
+            index as i64 * (print_width / count_i64) + max_height - ofs + (unused / count_i64) / 2;
+        let align_offset = match style.align {
+            Align::Left => 0,
+            Align::Center => (length - bounds.width()) / 2,
+            Align::Right => length - bounds.width(),
+        };
+        engine.draw(
+            face,
+            &mut bitmap,
+            -bounds.left + align_offset,
+            baseline as i32,
+            line,
+            size,
+            style.dpi,
+        );
+    }
+    Ok(bitmap)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::font::{FontProvider, FontSpec, SystemFonts};
+
+    fn roboto() -> Face {
+        let mut fonts =
+            SystemFonts::from_paths([concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fonts")]);
+        Face::new(fonts.load(&FontSpec::parse("Roboto").unwrap()).unwrap()).unwrap()
+    }
+
+    fn style(print_width: u32) -> TextStyle {
+        TextStyle {
+            print_width,
+            dpi: 180,
+            font_size: 0,
+            font_margin: 0,
+            align: Align::Left,
+        }
+    }
+
+    #[test]
+    fn fa_txt_04_measure_grows_with_size() {
+        let face = roboto();
+        let mut engine = TextEngine::new();
+        let small = engine.measure(&face, "Hg", 10, 180);
+        let large = engine.measure(&face, "Hg", 20, 180);
+        assert!(small.height() > 0 && large.height() > small.height());
+        assert!(
+            small.top < 0 && small.bottom > 0,
+            "descender below the baseline: {small:?}"
+        );
+        assert_eq!(engine.measure(&face, "", 10, 180), TextBox::default());
+        assert_eq!(engine.measure(&face, " ", 10, 180).width(), 0);
+    }
+
+    #[test]
+    fn fa_txt_04_font_size_search() {
+        let face = roboto();
+        let mut engine = TextEngine::new();
+        let size = engine.find_font_size(&face, "Hallo", 76, 180).unwrap();
+        let text = format!("Hallo{MEASURE_SUFFIX}");
+        assert!(engine.measure(&face, &text, size, 180).height() <= 76);
+        assert!(engine.measure(&face, &text, size + 1, 180).height() > 76);
+        assert_eq!(engine.find_font_size(&face, "Hallo", 3, 180), None);
+    }
+
+    #[test]
+    fn fa_txt_04_minimum_over_lines_and_events() {
+        let face = roboto();
+        let mut events = Vec::new();
+        let lines = vec!["a".to_owned(), "b".to_owned()];
+        let image = render_text(
+            &mut TextEngine::new(),
+            &face,
+            &lines,
+            &style(76),
+            &mut events,
+        )
+        .unwrap();
+        assert_eq!(image.height(), 76);
+        assert!(matches!(
+            events.as_slice(),
+            [TextEvent::ChoosingFontSize(_)]
+        ));
+    }
+
+    #[test]
+    fn fa_txt_04_fixed_size_ignores_margin() {
+        let face = roboto();
+        let mut events = Vec::new();
+        let fixed = TextStyle {
+            font_size: 12,
+            font_margin: 3,
+            ..style(76)
+        };
+        render_text(
+            &mut TextEngine::new(),
+            &face,
+            &["x".into()],
+            &fixed,
+            &mut events,
+        )
+        .unwrap();
+        assert_eq!(
+            events,
+            vec![
+                TextEvent::SettingFontSize(12),
+                TextEvent::IgnoringFontMargin(3)
+            ]
+        );
+    }
+
+    #[test]
+    fn fa_txt_05_too_large() {
+        let face = roboto();
+        let fixed = TextStyle {
+            font_size: 40,
+            ..style(76)
+        };
+        let error = render_text(
+            &mut TextEngine::new(),
+            &face,
+            &["Hg".into(), "Hg".into()],
+            &fixed,
+            &mut Vec::new(),
+        )
+        .unwrap_err();
+        assert_eq!(error.to_string(), "Font size 40 too large for 2 lines");
+    }
+
+    #[test]
+    fn fa_txt_05_length_is_widest_line_and_alignment() {
+        let face = roboto();
+        let mut engine = TextEngine::new();
+        let lines = vec!["i".to_owned(), "WWWW".to_owned()];
+        for align in [Align::Left, Align::Center, Align::Right] {
+            let image = render_text(
+                &mut engine,
+                &face,
+                &lines,
+                &TextStyle { align, ..style(76) },
+                &mut Vec::new(),
+            )
+            .unwrap();
+            // first line: columns with ink in the upper half
+            let ink: Vec<u32> = (0..image.width())
+                .filter(|&x| (0..38).any(|y| image.get(x, y)))
+                .collect();
+            let (first, last) = (ink[0], ink[ink.len() - 1]);
+            match align {
+                Align::Left => assert!(first <= 1, "{first}"),
+                Align::Right => assert!(last + 2 >= image.width(), "{last}"),
+                Align::Center => {
+                    let middle = u32::midpoint(first, last);
+                    assert!(middle.abs_diff(image.width() / 2) <= 2, "{middle}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fa_cli_04_align_values() {
+        assert_eq!(Align::parse("c"), Some(Align::Center));
+        assert_eq!(Align::parse("center"), Some(Align::Center));
+        assert_eq!(Align::parse("r"), Some(Align::Right));
+        assert_eq!(Align::parse("left"), Some(Align::Left));
+        assert_eq!(Align::parse("Center"), None);
+    }
+}

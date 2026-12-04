@@ -58,3 +58,22 @@ fn fa_cli_01_syntax_error_exit_64() {
             "Try 'pt-print --help' or 'pt-print --usage'",
         ));
 }
+
+#[test]
+fn fa_out_02_write_png_with_font_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("label.png");
+    let font = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fonts/Roboto-Regular.ttf"
+    );
+    pt_print()
+        .args(["--force-tape-width", "76", "--font", font, "-w"])
+        .arg(&out)
+        .args(["-t", "Hallo"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("mm of tape\n"));
+    let label = pt_print_render::Bitmap::from_png(&std::fs::read(&out).unwrap()).unwrap();
+    pt_print_render::testing::assert_golden("fa-txt-05-1-lines", &label);
+}

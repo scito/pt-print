@@ -1,0 +1,214 @@
+//! In-process CLI tests of `-w` (M2): rendering text, images and marks into a PNG file
+//! (FA-OUT-01, FA-OUT-02, FA-TXT-03..05, FA-IMG-03), messages and exit codes.
+
+// Test code: helpers outside #[test] functions may panic too.
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use std::path::Path;
+
+use common::{CliRunner, Outcome};
+use pt_print_render::Bitmap;
+use pt_print_render::testing::assert_golden;
+
+/// Runs `--force-tape-width 76 -w <dir>/out.png <args>` (12 mm tape at 180 dpi).
+fn write(runner: &CliRunner, dir: &Path, args: &[&str]) -> Outcome {
+    let out = dir.join("out.png");
+    let out = out.to_str().unwrap();
+    runner.invoke(
+        ["--force-tape-width", "76", "-w", out]
+            .iter()
+            .chain(args)
+            .copied(),
+    )
+}
+
+fn read_label(dir: &Path) -> Bitmap {
+    Bitmap::from_png(&std::fs::read(dir.join("out.png")).expect("PNG written")).unwrap()
+}
+
+#[test]
+fn fa_out_02_text_label() {
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(&CliRunner::new(), dir.path(), &["-t", "Hallo"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (0, ""),
+        "{outcome:?}"
+    );
+    let label = read_label(dir.path());
+    assert_eq!(label.height(), 76);
+    let mm = f64::from(label.width()) / 180.0 * 25.4;
+    let file = dir.path().join("out.png");
+    assert_eq!(
+        outcome.stdout.lines().last().unwrap(),
+        format!("printing '{}' requires {mm:.1} mm of tape", file.display())
+    );
+    assert!(
+        outcome.stdout.starts_with("choosing font size="),
+        "{outcome:?}"
+    );
+    // the same rendering as the render test of one line
+    assert_golden("fa-txt-05-1-lines", &label);
+}
+
+#[test]
+fn fa_out_02_one_bit_png_with_180_dpi() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(write(&CliRunner::new(), dir.path(), &["-p", "8"]).code, 0);
+    let bytes = std::fs::read(dir.path().join("out.png")).unwrap();
+    // IHDR: bit depth 1, colour type 3 (palette)
+    assert_eq!((bytes[24], bytes[25]), (1, 3));
+    let phys = bytes
+        .windows(4)
+        .position(|w| w == b"pHYs")
+        .expect("pHYs chunk");
+    assert_eq!(&bytes[phys + 4..phys + 8], 7087u32.to_be_bytes());
+}
+
+#[test]
+fn fa_out_01_jobs_in_order_with_middlemark() {
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["-M", "-c", "-t", "Mid", "-p", "10", "-c"],
+    );
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert_golden("fa-mrk-03-compose-middlemark", &read_label(dir.path()));
+}
+
+#[test]
+fn fa_txt_04_fixed_font_size_messages() {
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &[
+            "--font",
+            "Roboto:bold:italic",
+            "--font-size",
+            "20",
+            "-t",
+            "Fix",
+        ],
+    );
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert!(
+        outcome.stdout.starts_with("setting font size=20\n"),
+        "{outcome:?}"
+    );
+    assert_golden("fa-txt-04-fixed-bold-italic", &read_label(dir.path()));
+}
+
+#[test]
+fn fa_txt_04_too_large() {
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["--font-size", "200", "-t", "x"],
+    );
+    assert_eq!(outcome.code, 1);
+    assert_eq!(
+        outcome.stderr,
+        "Font size 200 too large for 1 lines\ncould not render text\n"
+    );
+    assert!(!dir.path().join("out.png").exists());
+}
+
+#[test]
+fn fa_txt_03_unknown_font() {
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["--font", "Comic Sans", "-t", "x"],
+    );
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (1, "font 'Comic Sans' not found\n")
+    );
+}
+
+#[test]
+fn fa_txt_03_debug_names_the_font_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(&CliRunner::new(), dir.path(), &["--debug", "-t", "x"]);
+    assert!(
+        outcome
+            .stdout
+            .lines()
+            .any(|line| line.starts_with("using font file '")
+                && line.ends_with("Roboto-Regular.ttf'")),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn fa_img_03_image_from_stdin() {
+    let dir = tempfile::tempdir().unwrap();
+    let golden =
+        std::fs::read(pt_print_render::testing::golden_path("fa-img-01-unscaled")).unwrap();
+    let outcome = write(&CliRunner::new().stdin(golden), dir.path(), &["-i", "-"]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert_golden("fa-img-01-unscaled", &read_label(dir.path()));
+}
+
+#[test]
+fn fa_img_03_missing_image() {
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(&CliRunner::new(), dir.path(), &["-i", "/no/such.png"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (1, "failed to load image file\n")
+    );
+}
+
+#[test]
+fn q_52_write_error_exits_1() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("missing/out.png");
+    let outcome = CliRunner::new().invoke([
+        "--force-tape-width",
+        "76",
+        "-w",
+        out.to_str().unwrap(),
+        "-t",
+        "x",
+    ]);
+    assert_eq!(outcome.code, 1);
+    assert_eq!(
+        outcome.stderr,
+        format!("writing image '{}' failed\n", out.display())
+    );
+}
+
+#[test]
+fn q_53_non_positive_force_tape_width() {
+    let outcome = CliRunner::new().invoke(["--force-tape-width", "-3", "-w", "x.png", "-t", "x"]);
+    assert_eq!(outcome.code, 1);
+    assert_eq!(
+        outcome.stderr,
+        "pt-print: invalid value for --force-tape-width: '-3'\n"
+    );
+}
+
+#[test]
+fn fa_out_02_nothing_to_render_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(&CliRunner::new(), dir.path(), &[]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert!(!dir.path().join("out.png").exists());
+}
+
+#[test]
+fn m4_markdown_not_implemented_yet() {
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(&CliRunner::new(), dir.path(), &["-m", "-t", "**x**"]);
+    assert_eq!(
+        outcome.stderr,
+        "pt-print: --markdown is not implemented yet\n"
+    );
+}

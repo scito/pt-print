@@ -141,21 +141,25 @@ Conclusions (adopted in NFA-11):
 - CI checks on every push and daily on a schedule, because new advisories appear without code changes.
 - Crates without an advisory are only found by the regular review according to NFA-11 (this document).
 
-## In use (status M1, 2026-12-04)
+## In use (status M2, 2026-12-04)
 
-Direct dependencies in `Cargo.lock` after milestone M1; all others from the table above follow with the milestones that need them.
+Direct dependencies in `Cargo.lock` after milestone M2; all others from the table above follow with the milestones that need them.
 
 | Crate | Version | Used in | Kind |
 |---|---|---|---|
 | `clap` | 4.6.10 | `pt-print` | normal (`std`, `help`, `usage`, `error-context`; no derive, no colour) |
 | `image` | 0.25.10 | `pt-print-render` | normal (PNG only) |
+| `png` | 0.18.1 | `pt-print-render` | normal (1-bit palette PNG with `pHYs`; already in the build via `image`, ADR 0011) |
+| `swash` | 0.2.10 | `pt-print-render` | normal (`std`, `scale`, `render`) |
+| `fontique` | 0.14.0 | `pt-print-render` | normal (`system`, `fontconfig-dlopen`) |
 | `bitflags` | 2.13.2 | `pt-print-protocol` | normal |
 | `thiserror` | 2.0.21 | library crates | normal |
 | `serde_json` | 1.0.154 | `architecture-tests` | dev |
 | `assert_cmd` | 2.2.2 | `pt-print` | dev |
 | `predicates` | 3.1.4 | `pt-print` | dev |
+| `tempfile` | 3.27.0 | `pt-print` | dev |
 
-`cargo deny check` passes (advisories, bans, licenses, sources). Exception in `deny.toml`: `png` 0.18.1 (via `image`) depends on `miniz_oxide` 0.8 directly and on 0.9 via `flate2`; the duplicate is upstream and allowed with `skip` (ADR 0011).
+`cargo deny check` passes (advisories, bans, licenses, sources). Exception in `deny.toml`: `png` 0.18.1 (via `image`) depends on `miniz_oxide` 0.8 directly and on 0.9 via `flate2`; the duplicate is upstream and allowed with `skip` (ADR 0011). Also skipped: `read-fonts` 0.41 (via `swash`/`skrifa`, while `fontique` uses 0.47, see above) and `syn` 2 (build time only; `bytemuck_derive` already uses `syn` 3).
 
 ## Rejected candidates
 

@@ -2,7 +2,7 @@
 
 Compact arc42 description of `pt-print` (NFA-06). Requirements are in [`spezifikation.md`](spezifikation.md) (German, single source of truth); decisions in [`adr/`](adr/README.md).
 
-Status: milestone **M1** (skeleton, rules, test infrastructure). Sections marked *(planned)* describe the design for later milestones.
+Status: milestone **M2** (skeleton, rules, test infrastructure; rendering and PNG output). Sections marked *(planned)* describe the design for later milestones.
 
 ## 1. Goals and constraints
 
@@ -38,13 +38,13 @@ flowchart TD
 
 Allowed edges are checked by `crates/architecture-tests` (ADR 0001). Dev-dependencies may use test doubles of lower layers.
 
-| Crate | Responsibility | Public API (M1) |
+| Crate | Responsibility | Public API (M2) |
 |---|---|---|
 | `pt-print-transport` | Byte stream to the printer; no Brother knowledge | `Transport`, `DeviceDiscovery`, `UsbDeviceInfo`, `TransportError`, `Clock`, `SystemClock`; feature `testing`: `mock::{MockTransport, MockDiscovery}`, `MockClock` |
 | `pt-print-protocol` | Brother raster protocol, device and tape tables, status | `device::{DEVICES, find_by_usb_id, find_by_name, supported_names}`, `tape::{TAPES, find_by_mm}`, `status::{Status, offsets, constants}`; feature `testing`: `StatusBuilder`, `fixtures`, `scenario`, `parse_hex_capture` |
-| `pt-print-render` | Jobs → 1-bit image | `Job`, `Bitmap` (PNG in/out, ASCII), `markdown::is_rule`; feature `testing`: `assert_golden` |
-| `pt-print-core` | Use cases and all rules | `Arguments`, `OptionId`, `JobListBuilder`, `ConfigValues`, `resolve` → `LabelRequest` / `ValidationError` |
-| `pt-print` | CLI adapter | `run(args, &mut Env) -> u8`, `args::parse` |
+| `pt-print-render` | Jobs → 1-bit image | `render_label`, `LabelStyle`, `RenderEvent`, `RenderError`, `join`, `Job`, `Bitmap` (PNG in/out, ASCII), `FontProvider` / `SystemFonts` (fontique), `ImageSource` / `FileImageSource`, `text` (swash: measuring, drawing, font size search), `marks`, `Align`, `markdown::is_rule`; feature `testing`: `assert_golden` |
+| `pt-print-core` | Use cases and all rules | `Arguments`, `OptionId`, `JobListBuilder`, `ConfigValues`, `resolve` → `LabelRequest` / `ValidationError`; `write_png`, `render`, `Ports`, `UseCaseError` |
+| `pt-print` | CLI adapter | `run(args, &mut Env) -> u8` (`Env`: stdout, stderr, stdin, fonts), `args::parse` |
 
 Modules follow NFA-05, e.g. `protocol::{device, tape, status, command, raster, packbits, session}`; modules not listed in the table arrive with later milestones.
 
@@ -66,9 +66,26 @@ sequenceDiagram
     cli-->>main: exit code (0, 1, 64)
 ```
 
-### Printing, PNG, `--cut`, `--info` *(planned, M2/M3/M5)*
+### PNG output (M2)
 
-Render all jobs to one bitmap → for PNG write the file; for a printer: open the transport (USB discovery or Bluetooth), invalidate + initialize, query status, send each page per protocol profile, finalize, wait for "printing completed" where required (FA-STS-02, E22).
+```mermaid
+sequenceDiagram
+    participant cli as pt-print::run
+    participant core as core::write_png
+    participant render as render::render_label
+    cli->>core: LabelRequest, Ports (fonts, images)
+    core->>core: print width and dpi (--force-tape-width: 180 dpi, -L: --lp-*)
+    core->>render: jobs, LabelStyle
+    render->>render: per job: text (font loaded on first text job), image, cutmark, padding; join top-aligned; middle mark
+    render-->>core: Bitmap or nothing to render, RenderEvents
+    core->>core: 1-bit PNG with pHYs
+    core-->>cli: PngWritten (length in mm) or UseCaseError
+    cli->>cli: events and result → stdout / stderr, exit 0 or 1 (Q-52, Q-54)
+```
+
+### Printing, `--cut`, `--info` *(planned, M3/M5)*
+
+Render all jobs to one bitmap as for PNG; for a printer: open the transport (USB discovery or Bluetooth), invalidate + initialize, query status, send each page per protocol profile, finalize, wait for "printing completed" where required (FA-STS-02, E22).
 
 ## 5. Cross-cutting concepts
 

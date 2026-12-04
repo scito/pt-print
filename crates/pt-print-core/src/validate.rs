@@ -2,9 +2,9 @@
 //! (FA-CFG-03).
 
 use pt_print_protocol::device;
-use pt_print_render::{Job, MAX_LINES, markdown};
+use pt_print_render::{Align, Job, MAX_LINES, is_font_file, markdown};
 
-use crate::arguments::{Align, Arguments, OptionId, TransportKind};
+use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
 use crate::request::{
     Action, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_FONT, DEFAULT_LP_DPI,
@@ -111,16 +111,6 @@ impl ValidationError {
             Self::BluetoothWithoutAddress => "FA-CFG-04",
         }
     }
-}
-
-/// Whether a font value is a file path (FA-TXT-03, V4): contains `/` or ends with `.ttf`, `.otf`
-/// or `.ttc` (case-insensitive, Q-50).
-pub fn is_font_file(font: &str) -> bool {
-    let lower = font.to_ascii_lowercase();
-    font.contains('/')
-        || [".ttf", ".otf", ".ttc"]
-            .iter()
-            .any(|ext| lower.ends_with(ext))
 }
 
 /// Whether `address` has the form `XX:XX:XX:XX:XX:XX` with hex digits (V12).
@@ -582,14 +572,6 @@ mod tests {
             resolve(&args, &config).unwrap_err(),
             ValidationError::ForceTapeWidthWithTransport
         );
-    }
-
-    #[test]
-    fn fa_txt_03_font_file_detection() {
-        assert!(is_font_file("fonts/Roboto"));
-        assert!(is_font_file("Roboto.ttc"));
-        assert!(!is_font_file("Roboto:bold"));
-        assert!(!is_font_file("x.pfb"));
     }
 
     #[test]

@@ -6,7 +6,7 @@ Instructions for AI agents working in this repository. Maintained according to N
 
 `pt-print` prints labels on Brother P-Touch printers via USB, Bluetooth (RFCOMM) or `lp` (CUPS), or writes them as PNG. It is a Rust reimplementation of `ptouch-print` (C) and `pt-p710bt-label-maker` (Python). The command line of `ptouch-print` is kept.
 
-**Status:** Milestone M1 is implemented (2026-12-04): workspace with the layer crates, architecture test, test infrastructure, command line with all version 1 checks, CI, docs skeleton. Rendering, PNG output and printing stop with "… is not implemented yet" until M2/M3. Implementation of a milestone starts only once no question for its chapters is open (NFA-09).
+**Status:** Milestones M1 and M2 are implemented (2026-12-04): workspace with the layer crates, architecture test, test infrastructure, command line with all version 1 checks, CI, docs skeleton; rendering of text, images and marks and PNG output with `-w`. Printing, `--cut`, `--info` and `--markdown` stop with "… is not implemented yet" until M3–M5. Implementation of a milestone starts only once no question for its chapters is open (NFA-09).
 
 Priority: the **PT-P710BT** is the only test device. Features are implemented for it first and verified on it.
 
@@ -48,7 +48,7 @@ Test locations:
 - Unit tests next to the code; CLI tests in `crates/pt-print/tests/` (`CliRunner` in `tests/common/mod.rs`, `assert_cmd` end-to-end tests in `tests/e2e.rs`).
 - Status fixtures: `pt_print_protocol::testing`; real captures as commented hex in `tests/fixtures/status/`.
 - Golden images: `tests/golden/render/<id>-<case>.png`, helper `pt_print_render::testing::assert_golden`; diffs go to `target/golden-diff/`.
-- Test fonts (from M2): `tests/fonts/`.
+- Test fonts: `tests/fonts/` (Roboto, Apache-2.0). Tests load fonts only from there (`SystemFonts::from_paths`), never from the system, so golden images are reproducible.
 
 - Never put logic in the CLI. Library crates do not write to stdout/stderr, do not call `exit` and read neither arguments nor environment variables.
 - Render and protocol do not know each other. `clap` only in the CLI, `nusb`/`bluer` only in transport.

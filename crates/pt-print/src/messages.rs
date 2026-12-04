@@ -2,7 +2,11 @@
 
 use std::fmt::Write as _;
 
-use pt_print_core::ValidationError;
+use std::io::Write;
+
+use pt_print_core::{
+    PngWritten, RenderError, RenderEvent, TextEvent, UseCaseError, ValidationError,
+};
 
 use crate::args::PROGRAM;
 
@@ -45,6 +49,62 @@ pub fn syntax_error(error: &clap::Error) -> String {
     format!(
         "{PROGRAM}: {text}\nTry '{PROGRAM} --help' or '{PROGRAM} --usage' for more information.\n"
     )
+}
+
+/// Output of render events on stdout, like the C version (FA-TXT-03, FA-TXT-04); errors go to
+/// stderr (Q-54).
+///
+/// # Errors
+/// If stdout cannot be written.
+pub fn write_events(
+    out: &mut dyn Write,
+    events: &[RenderEvent],
+    debug: bool,
+) -> std::io::Result<()> {
+    for event in events {
+        match event {
+            RenderEvent::FontLookupUnavailable => {
+                writeln!(out, "warning: font config not available")?;
+            }
+            RenderEvent::UsingFontFile(path) if debug => {
+                writeln!(out, "using font file '{}'", path.display())?;
+            }
+            RenderEvent::UsingFontFile(_) => {}
+            RenderEvent::Text(TextEvent::SettingFontSize(size)) => {
+                writeln!(out, "setting font size={size}")?;
+            }
+            RenderEvent::Text(TextEvent::IgnoringFontMargin(margin)) => {
+                writeln!(out, "ignoring setting font margin={margin}")?;
+            }
+            RenderEvent::Text(TextEvent::ChoosingFontSize(size)) => {
+                writeln!(out, "choosing font size={size}")?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `printing '<file>' requires X.X mm of tape` (FA-OUT-02).
+pub fn png_written(written: &PngWritten) -> String {
+    format!(
+        "printing '{}' requires {:.1} mm of tape",
+        written.path.display(),
+        written.length_mm
+    )
+}
+
+/// Error lines of a use case, each ending with a newline; a text error is followed by
+/// `could not render text` like in the C version (FA-TXT-05).
+pub fn use_case_error(error: &UseCaseError) -> String {
+    match error {
+        UseCaseError::Render(RenderError::Text(text)) => {
+            format!("{text}\ncould not render text\n")
+        }
+        UseCaseError::NotImplemented(_) | UseCaseError::InvalidTapeWidth(_) => {
+            format!("{PROGRAM}: {error}\n")
+        }
+        _ => format!("{error}\n"),
+    }
 }
 
 /// Output of `--list-supported` (FA-INF-02): 5 tab-separated columns; names shorter than 8

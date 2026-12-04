@@ -11,3 +11,6 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Command line with all version 1 checks (V1–V13, V21, V22), positional text arguments, `--help`, `--usage`, `--version`, `--list-supported`.
 - CI workflow, `deny.toml`, runtime-library and requirement-coverage scripts.
 - Documentation: README, architecture, code style, ADRs 0001–0011.
+- Rendering (M2): text with up to 4 lines, automatic or fixed font size, alignment and font styles (`swash`, font lookup with `fontique`); PNG images from files or stdin, optionally scaled down; cut marks, padding and middle mark; jobs joined in command-line order.
+- PNG output with `-w` (1-bit palette with resolution) and `--force-tape-width`; `printing '<file>' requires X.X mm of tape`.
+- Test fonts (Roboto) and golden images for text, images and marks.

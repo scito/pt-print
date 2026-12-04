@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use pt_print_render::Job;
+use pt_print_render::{Align, Job};
 
 /// Every option (and the positional text) that can be given; used for the combination rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -112,32 +112,6 @@ pub enum TransportKind {
     Lp,
 }
 
-/// Alignment of multi-line text (FA-TXT-05).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Align {
-    /// Left (default).
-    #[default]
-    Left,
-    /// Centered.
-    Center,
-    /// Right.
-    Right,
-}
-
-impl Align {
-    /// Parses `l`/`left`, `c`/`center`, `r`/`right` (case-sensitive like the C version).
-    ///
-    /// `None` for anything else; the caller reports `unknown alignment, defaulting to left`.
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "l" | "left" => Some(Self::Left),
-            "c" | "center" => Some(Self::Center),
-            "r" | "right" => Some(Self::Right),
-            _ => None,
-        }
-    }
-}
-
 /// Everything given on the command line, syntactically valid, before the rules are applied.
 ///
 /// `None` means "not given"; the value then comes from the configuration file or the default.
@@ -213,20 +187,5 @@ impl Arguments {
     /// The transport given on the command line (the last of `-U`, `-B`, `-L`).
     pub fn transport(&self) -> Option<TransportKind> {
         self.transports.last().copied()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fa_cli_04_align_values() {
-        assert_eq!(Align::parse("c"), Some(Align::Center));
-        assert_eq!(Align::parse("center"), Some(Align::Center));
-        assert_eq!(Align::parse("r"), Some(Align::Right));
-        assert_eq!(Align::parse("left"), Some(Align::Left));
-        assert_eq!(Align::parse("Center"), None);
-        assert_eq!(Align::parse("x"), None);
     }
 }

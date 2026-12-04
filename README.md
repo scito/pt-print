@@ -2,7 +2,7 @@
 
 Print labels on Brother P-Touch printers on Linux via USB, Bluetooth or CUPS (`lp`), or write them as PNG.
 
-> **Status: under development (milestone M1).** The command line, all option checks of version 1 and `--list-supported` work. Rendering, PNG output and printing follow in the next milestones; until then `pt-print` stops with "… is not implemented yet".
+> **Status: under development (milestone M2).** The command line, all option checks of version 1, `--list-supported`, rendering of text, images and marks and PNG output with `-w` work. Printing, `--cut`, `--info` and `--markdown` follow in the next milestones; until then `pt-print` stops with "… is not implemented yet".
 
 ## About
 
@@ -39,7 +39,7 @@ pt-print -t 'foo\nbar'                       # the program splits at the literal
 pt-print -t $'foo\nbar'                      # bash/zsh ANSI-C quoting: real line breaks
 pt-print -t foo -n bar                       # single lines
 pt-print -- -5V                              # text starting with '-'
-pt-print --force-tape-width 76 -w label.png -t Test   # PNG without a printer (from M2)
+pt-print --force-tape-width 76 -w label.png -t Test   # PNG without a printer
 ```
 
 Scripts should rely on exit codes, not on message texts.

@@ -1,11 +1,22 @@
 //! `CliRunner`: runs the CLI in-process and captures exit code and output (NFA-14).
 //!
+//! Uses the fonts of `tests/fonts` instead of the system fonts, so renderings are reproducible.
 //! Grows with the milestones: transport mocks, `lp`, preview input, config directory.
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+// Shared by several test binaries; each uses a part of it.
+#![allow(dead_code)]
 
 use std::ffi::OsString;
+use std::path::PathBuf;
+
+use pt_print_core::SystemFonts;
+
+/// Directory of the test fonts (Roboto, Apache-2.0).
+pub fn fonts_dir() -> PathBuf {
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fonts"))
+}
 
 /// Result of one run.
 #[derive(Debug)]
@@ -17,15 +28,23 @@ pub struct Outcome {
 
 /// Runs `pt_print::run` like the binary, without starting a process.
 #[derive(Debug, Default)]
-pub struct CliRunner;
+pub struct CliRunner {
+    stdin: Vec<u8>,
+}
 
 impl CliRunner {
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    /// Content of stdin (image path `-`).
+    #[must_use]
+    pub fn stdin(mut self, bytes: impl Into<Vec<u8>>) -> Self {
+        self.stdin = bytes.into();
+        self
     }
 
     /// Runs with `args` (without the program name).
-    #[allow(clippy::unused_self)] // the runner gets mocks and settings in later milestones
     pub fn invoke<I, S>(&self, args: I) -> Outcome
     where
         I: IntoIterator<Item = S>,
@@ -36,10 +55,14 @@ impl CliRunner {
         let command_line: Vec<OsString> = std::iter::once("pt-print".into())
             .chain(args.into_iter().map(Into::into))
             .collect();
+        let mut stdin = self.stdin.as_slice();
+        let mut fonts = SystemFonts::from_paths([fonts_dir()]);
         let code = {
             let mut env = pt_print::Env {
                 stdout: &mut stdout,
                 stderr: &mut stderr,
+                stdin: &mut stdin,
+                fonts: &mut fonts,
             };
             pt_print::run(command_line, &mut env)
         };
