@@ -257,3 +257,22 @@ Run with a PT-P710BT on USB, then T3 also on Bluetooth (`-B <MAC>`). Tape usage:
 | T3 | `pt-print --chain Eins -C Zwei`; then `pt-print -C` | cut between Eins and Zwei, Zwei not cut (chain); then the cut | |
 | T4 | `pt-print --chain -C Eins -C` | cut before Eins (like `--precut`) and after it despite `--chain` | |
 | T5 | `pt-print -M -a c $'Lang\nx' -C -t y` | two labels, each with its own middle mark; the first centred | |
+
+## Q-94 checklist: lengths in mm or px (FA-CLI-13)
+
+Run with a PT-P710BT on USB, 12 mm tape. Tape usage: about 3 labels.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| L1 | `pt-print --margin 2,5 -t M` | about 2.5 mm before and after the text | |
+| L2 | `pt-print --margin 20px -t M` | about 2.8 mm before and after the text (20 dots at 180 dpi) | |
+| L3 | `pt-print A -p 10 B` | about 10 mm blank tape between A and B | |
+
+## Q-95 checklist: error names with `--info` (FA-INF-01)
+
+Run with a PT-P710BT on USB or Bluetooth, no tape used.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| I1 | Battery almost empty, no AC adapter: `pt-print --info` | note whether the printer sets the bit: `error = 0x0008 (weak batteries)`, or `error = 0x0000` | |
+| I2 | Cover open: `pt-print --info` | `error = 0x1000 (cover open)` | |

@@ -693,9 +693,11 @@ media type = 0x<hh> (<Text>)
 media width = <mm> mm
 tape color = 0x<hh> (<Text>)
 text color = 0x<hh> (<Text>)
-error = 0x<hhhh>
+error = 0x<hhhh>[ (<fehler>, …)]
 ```
 Mit `--debug` zusätzlich die 32 Rohbytes (16 pro Zeile, `0x%02x`). Texte: Anhang D.
+
+Sind Fehlerbits gesetzt, folgen ihre Namen in Bitreihenfolge in Klammern (Q-95), z. B. `error = 0x1008 (weak batteries, cover open)`; Namen wie in FA-STS-01, `wrong media` ohne den Hinweis. Bits, die die Referenz nicht definiert, erscheinen als `unknown 0x<hhhh>`. Ohne Fehler bleibt die Zeile wie in C (`error = 0x0000`). Einen Ladezustand der Batterie liefert die Statusantwort nicht (Ref. 4 "ESC i S": nur das Bit "Weak batteries").
 
 ### FA-INF-02 `--list-supported`
 Kopfzeile `Supported printers (some might have quirks)`, dann alle Gerätenamen ausser P-Lite-Einträgen, 5 Spalten tab-getrennt (Namen < 8 Zeichen erhalten einen zusätzlichen Tab), abschliessende Leerzeile.
@@ -1188,6 +1190,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-92 | 2, 8 | FA-CUT: `-C` auch zwischen Druckbefehlen (`-t a -C -t b`), eigenständig wie bisher (Wunsch des Eigentümers). Was erzeugen `-w`, `-P`, `-L`: ein Bild mit Schnittmarke, eine Datei pro Abschnitt oder Fehler? Was bedeutet `-C` am Anfang, am Ende, doppelt? Gelten `-M` und `--copies` je Abschnitt oder für die ganze Folge? | beantwortet: eine Datei bzw. ein `lp`-Auftrag pro Abschnitt, Vorschau als ein Bild mit Schnittmarken; `-C` schneidet an seiner Stelle (Anfang wie `--precut`, Ende auch mit `--chain`, doppelt = einfach); `-M` je Abschnitt, `--copies` wiederholt die ganze Folge (FA-CUT, 2026-12-04) |
 | Q-93 | 2 | FA-CUT: Mit `-C` zwischen Druckbefehlen (Q-92) passt V3 nicht mehr: `-C` ist ein gewöhnlicher Druckbefehl, die Liste der erlaubten Optionen für den eigenständigen Schnitt wirkt willkürlich. Entfällt V3? | beantwortet: V3 entfällt; `-C` ohne Druckbefehle schneidet nur beim Druck über USB oder Bluetooth sofort, mit `--info`, `-w` oder `-L` nicht; Optionen ohne Wirkung werden ignoriert; V10 gilt nicht mehr für `--cut` (FA-CUT, 2026-12-04) |
 | Q-94 | 2, 7, 9 | FA-CLI-13: `--pad` und `--margin` sollen mm und px kennen, Default mm, mm mit Dezimalstellen (Wunsch des Eigentümers). Was gilt bei ungültigen Werten und welche Bereiche? Wie viele Dezimalstellen, welches Dezimalzeichen (Locale)? | beantwortet: ungültig → `invalid value`, Bereiche `--pad` 0,1–100 mm bzw. 1–1000 px (V27), `--margin` 2–127 mm bzw. 14–900 px (V21); bis 2 Dezimalstellen, `.` und `,` immer, unabhängig vom Locale (gleiches Verhalten in Skripten); `-p` bricht damit die Kompatibilität mit C (FA-MRK-02). Der Schlüssel `margin` der Konfigurationsdatei wurde bisher nicht angewendet und gilt jetzt wie FA-CFG-03 (2026-12-04) |
+| Q-95 | 7 | FA-INF-01: Kann `--info` den Ladezustand der Batterie zeigen (Wunsch des Eigentümers)? Die Referenz kennt keinen Ladezustand, nur das Fehlerbit "Weak batteries" (Byte 8, Bit 3); die reservierten Bytes sind fest `00h`. Undokumentierte Bytes auszuwerten widerspricht der Vorgabe, Protokolldetails nur der Referenz zu entnehmen. | beantwortet: kein Ladezustand; `--info` nennt die gesetzten Fehlerbits mit Namen, z. B. `(weak batteries)`. Ob der Drucker das Bit schon bei einer Statusabfrage setzt, zeigt Gerätetest I1 (FA-INF-01, 2026-12-04) |
 
 ---
 

@@ -58,6 +58,25 @@ fn fa_inf_01_info() {
 }
 
 #[test]
+fn q_95_info_names_the_error_bits() {
+    let mock = MockTransport::new();
+    mock.respond_after(
+        STATUS_REQUEST,
+        StatusBuilder::ready()
+            .errors(error_bit::WEAK_BATTERIES | error_bit::COVER_OPEN)
+            .build(),
+    );
+    let outcome = p710bt(&mock).invoke(["--info"]);
+    assert_ok(&outcome);
+    assert!(
+        outcome
+            .stdout
+            .ends_with("error = 0x1008 (weak batteries, cover open)\n"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
 fn fa_inf_01_info_debug_raw_bytes() {
     let mock = MockTransport::new();
     ready(&mock, 12);

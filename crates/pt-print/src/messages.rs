@@ -4,8 +4,8 @@ use std::fmt::Write as _;
 
 use pt_print_core::{
     Event, InfoReport, Platform, PngWritten, PrinterError, RenderError, RenderEvent,
-    SerialPortInfo, TextEvent, UseCaseError, ValidationError, media_type_name, raw_dump,
-    tape_color_name, text_color_name,
+    SerialPortInfo, TextEvent, UseCaseError, ValidationError, error_names, media_type_name,
+    raw_dump, tape_color_name, text_color_name,
 };
 
 use crate::args::PROGRAM;
@@ -138,7 +138,7 @@ pub fn info(report: &InfoReport, debug: bool) -> String {
          media width = {} mm\n\
          tape color = 0x{:02x} ({})\n\
          text color = 0x{:02x} ({})\n\
-         error = 0x{:04x}\n",
+         error = 0x{:04x}{}\n",
         report.dpi,
         report.max_px,
         report.tape_px,
@@ -150,11 +150,23 @@ pub fn info(report: &InfoReport, debug: bool) -> String {
         status.text_color(),
         text_color_name(status.text_color()),
         status.errors(),
+        named_errors(status.errors()),
     );
     if debug {
         text.push_str(&raw_dump(status.raw()));
     }
     text
+}
+
+/// ` (weak batteries, cover open)` after the error number of `--info`; empty without errors
+/// (Q-95).
+fn named_errors(errors: u16) -> String {
+    let names = error_names(errors);
+    if names.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", names.join(", "))
+    }
 }
 
 /// Error lines of a use case (each ending with a newline) and the exit code (chapter 10).

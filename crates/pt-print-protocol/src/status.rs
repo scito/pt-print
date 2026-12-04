@@ -243,19 +243,44 @@ pub enum StatusKind {
     Invalid(u8),
 }
 
-/// Error texts in the order they are checked (FA-STS-01): first byte 8, then byte 9.
-const ERROR_TEXTS: &[(u16, &str)] = &[
-    (error_bit::NO_MEDIA, "no media"),
-    (error_bit::CUTTER_JAM, "cutter jam"),
-    (error_bit::WEAK_BATTERIES, "weak batteries"),
-    (error_bit::HIGH_VOLTAGE_ADAPTER, "high-voltage adapter"),
+/// Error bits with name and message, in the order they are checked (FA-STS-01): first byte 8,
+/// then byte 9.
+const ERROR_TEXTS: &[(u16, &str, &str)] = &[
+    (error_bit::NO_MEDIA, "no media", "no media"),
+    (error_bit::CUTTER_JAM, "cutter jam", "cutter jam"),
+    (
+        error_bit::WEAK_BATTERIES,
+        "weak batteries",
+        "weak batteries",
+    ),
+    (
+        error_bit::HIGH_VOLTAGE_ADAPTER,
+        "high-voltage adapter",
+        "high-voltage adapter",
+    ),
     (
         error_bit::WRONG_MEDIA,
+        "wrong media",
         "wrong media: the tape in the printer does not match the print job; switch the printer off and on, check the tape and print again",
     ),
-    (error_bit::COVER_OPEN, "cover open"),
-    (error_bit::OVERHEATING, "overheating"),
+    (error_bit::COVER_OPEN, "cover open", "cover open"),
+    (error_bit::OVERHEATING, "overheating", "overheating"),
 ];
+
+/// Short names of all error bits set in `errors`, in bit order; bits the reference does not
+/// define as `unknown 0x<hhhh>` (FA-INF-01, Q-95). Empty if no bit is set.
+pub fn error_names(errors: u16) -> Vec<String> {
+    let mut names: Vec<String> = ERROR_TEXTS
+        .iter()
+        .filter(|(bit, ..)| errors & bit != 0)
+        .map(|(_, name, _)| (*name).to_owned())
+        .collect();
+    let known = ERROR_TEXTS.iter().fold(0, |all, (bit, ..)| all | bit);
+    if errors & !known != 0 {
+        names.push(format!("unknown 0x{:04x}", errors & !known));
+    }
+    names
+}
 
 /// Text of the first error bit set in `errors`, or `unknown printer error 0x<hhhh>`
 /// (FA-STS-01). `None` if no bit is set.
@@ -266,10 +291,10 @@ pub fn error_text(errors: u16) -> Option<String> {
     Some(
         ERROR_TEXTS
             .iter()
-            .find(|(bit, _)| errors & bit != 0)
+            .find(|(bit, ..)| errors & bit != 0)
             .map_or_else(
                 || format!("unknown printer error 0x{errors:04x}"),
-                |(_, text)| (*text).to_owned(),
+                |(.., text)| (*text).to_owned(),
             ),
     )
 }
@@ -464,6 +489,20 @@ mod tests {
         assert_eq!(status.phase(), phase::COVER_OPEN_WHILE_RECEIVING);
         assert_eq!(status.notification(), notification::COVER_CLOSED);
         assert_eq!((status.tape_color(), status.text_color()), (0x03, 0x08));
+    }
+
+    #[test]
+    fn q_95_error_names() {
+        assert_eq!(error_names(0).len(), 0);
+        assert_eq!(error_names(error_bit::WEAK_BATTERIES), ["weak batteries"]);
+        assert_eq!(
+            error_names(error_bit::COVER_OPEN | error_bit::NO_MEDIA | error_bit::WRONG_MEDIA),
+            ["no media", "wrong media", "cover open"]
+        );
+        assert_eq!(
+            error_names(error_bit::CUTTER_JAM | 0x0082),
+            ["cutter jam", "unknown 0x0082"]
+        );
     }
 
     #[test]
