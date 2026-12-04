@@ -180,6 +180,21 @@ impl CliRunner {
         self
     }
 
+    /// The serial ports the system reports (FA-PLT-02, Q-90); without a Bluetooth printer set up
+    /// before, connections fail with "device not found".
+    #[must_use]
+    pub fn serial_ports(
+        mut self,
+        ports: Result<Vec<pt_print_transport::SerialPortInfo>, TransportError>,
+    ) -> Self {
+        let connector = self
+            .bluetooth
+            .take()
+            .unwrap_or_else(|| MockConnector::failing(TransportError::NotFound));
+        self.bluetooth = Some(connector.with_ports(ports));
+        self
+    }
+
     /// The `(address, channel)` of every Bluetooth connection attempt.
     pub fn bluetooth_attempts(&self) -> Vec<(String, u8)> {
         self.bluetooth

@@ -61,6 +61,13 @@ skip = [
     { crate = "read-fonts@0.41", reason = "swash and fontique pin different read-fonts" },
     # bytemuck_derive uses syn 3, most other proc macros still syn 2 (build time only).
     { crate = "syn@2", reason = "ecosystem migration syn 2 -> 3, build time only" },
+    # serialport 4.10 (Windows and macOS only, ADR 0014) still uses older versions; they go away
+    # when serialport follows. Linux builds do not contain them (only the tests of serial.rs).
+    { crate = "windows-sys@0.52", reason = "serialport 4.10 on Windows" },
+    { crate = "nix@0.26", reason = "serialport 4.10 on macOS" },
+    { crate = "bitflags@1", reason = "nix 0.26 via serialport 4.10 on macOS" },
+    { crate = "io-kit-sys@0.4", reason = "serialport 4.10 on macOS" },
+    { crate = "mach2@0.4", reason = "serialport 4.10 on macOS" },
 ]
 
 [sources]

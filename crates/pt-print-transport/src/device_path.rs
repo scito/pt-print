@@ -1,5 +1,4 @@
-//! Windows device names without system calls, so they are tested on every platform (FA-PLT-01,
-//! FA-PLT-02).
+//! Windows device names without system calls, so they are tested on every platform (FA-PLT-01).
 #![cfg_attr(not(windows), allow(dead_code))]
 
 /// Vendor and product ID from a USB device interface path such as
@@ -12,17 +11,6 @@ pub fn usb_ids(path: &str) -> Option<(u16, u16)> {
         u16::from_str_radix(digits, 16).ok()
     };
     Some((hex("vid_")?, hex("pid_")?))
-}
-
-/// The file name of a serial port: `COM5` becomes `\\.\COM5` (required from `COM10` on); a name
-/// that already starts with `\\` is kept.
-#[cfg_attr(not(feature = "bluetooth"), allow(dead_code))]
-pub fn com_port_path(port: &str) -> String {
-    if port.starts_with(r"\\") {
-        port.to_owned()
-    } else {
-        format!(r"\\.\{port}")
-    }
 }
 
 #[cfg(test)]
@@ -44,12 +32,5 @@ mod tests {
         assert_eq!(usb_ids(r"\\?\usb#vid_04f9#x"), None);
         assert_eq!(usb_ids(r"\\?\usb#vid_zz12&pid_2061"), None);
         assert_eq!(usb_ids("vid_04f"), None);
-    }
-
-    #[test]
-    fn fa_plt_02_com_port_path() {
-        assert_eq!(com_port_path("COM5"), r"\\.\COM5");
-        assert_eq!(com_port_path("COM12"), r"\\.\COM12");
-        assert_eq!(com_port_path(r"\\.\COM12"), r"\\.\COM12");
     }
 }

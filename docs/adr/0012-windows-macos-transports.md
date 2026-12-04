@@ -1,6 +1,6 @@
 # 0012 Windows and macOS transports: `usbprint` with `unsafe`, serial ports without `serialport`
 
-- Status: accepted
+- Status: accepted; the serial port part is superseded by [ADR 0014](0014-serial-ports-serialport.md) (`serialport`)
 - Date: 2026-12-04
 - Requirements: FA-PLT-01, FA-PLT-02, NFA-05, NFA-11, Q-31, Q-32, Q-75
 

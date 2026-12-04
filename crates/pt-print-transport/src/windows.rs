@@ -1,10 +1,10 @@
-//! Windows: USB printers through the system driver `usbprint` and Bluetooth serial ports (`COM5`)
-//! (FA-PLT-01, FA-PLT-02, Q-31, Q-75, ADR 0012).
+//! Windows: USB printers through the system driver `usbprint` (FA-PLT-01, Q-31, Q-75, ADR 0012).
+//! Bluetooth serial ports (`COM5`) are opened with `serialport` in [`crate::serial`] (ADR 0014).
 //!
 //! Windows binds Brother printers to `usbprint`, so `nusb` (`WinUSB`) cannot open them without a
 //! driver change. Instead the printer is found as a device interface
 //! `GUID_DEVINTERFACE_USBPRINT` and opened with `CreateFileW`; status replies are read with
-//! `ReadFile`. A paired Bluetooth printer appears as a COM port and uses the same overlapped I/O.
+//! `ReadFile`.
 //!
 //! This is the only module of `pt-print` with `unsafe` (NFA-05): calls of the Win32 API through
 //! `windows-sys`. Every `unsafe` block states why it is sound. Not covered by automatic tests
@@ -185,8 +185,8 @@ impl Device {
         Ok(())
     }
 
-    /// Reads what arrives within `timeout` (at least one byte). `usbprint` and COM ports may
-    /// finish a read with 0 bytes when nothing is there; then it is tried again.
+    /// Reads what arrives within `timeout` (at least one byte). `usbprint` may finish a read
+    /// with 0 bytes when nothing is there; then it is tried again.
     fn read_some(&self, buf: &mut [u8], timeout: Duration) -> Result<usize, TransportError> {
         let deadline = Instant::now() + timeout;
         let len = u32::try_from(buf.len()).unwrap_or(u32::MAX);
@@ -387,55 +387,5 @@ impl DeviceDiscovery for UsbDiscovery {
             .ok_or(TransportError::NotFound)?;
         let file = open_file(path, FILE_SHARE_READ | FILE_SHARE_WRITE)?;
         Ok(Box::new(UsbPrint(Device::new(file)?)))
-    }
-}
-
-/// Opens the COM port of a paired Bluetooth printer (FA-PLT-02); RFCOMM addresses are not
-/// supported on Windows.
-#[cfg(feature = "bluetooth")]
-#[derive(Debug, Default)]
-pub struct ComPortConnector;
-
-#[cfg(feature = "bluetooth")]
-impl ComPortConnector {
-    /// Creates the connector.
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-#[cfg(feature = "bluetooth")]
-impl crate::BluetoothConnector for ComPortConnector {
-    fn connect(&mut self, _: &str, _: u8) -> Result<Box<dyn Transport>, TransportError> {
-        Err(TransportError::Io(
-            "bluetooth addresses are not supported on this platform, use --bt-port".to_owned(),
-        ))
-    }
-
-    fn open_port(&mut self, port: &str) -> Result<Box<dyn Transport>, TransportError> {
-        use windows_sys::Win32::Devices::Communication::{COMMTIMEOUTS, SetCommTimeouts};
-
-        /// How long one read waits for the first byte before it returns 0 bytes.
-        const READ_WAIT_MS: u32 = 100;
-
-        // COM ports are opened exclusively (share mode 0).
-        let file = open_file(&crate::device_path::com_port_path(port), 0)?;
-        // A read returns as soon as a byte is there, else after READ_WAIT_MS; writes do not
-        // time out.
-        let timeouts = COMMTIMEOUTS {
-            ReadIntervalTimeout: u32::MAX,
-            ReadTotalTimeoutMultiplier: u32::MAX,
-            ReadTotalTimeoutConstant: READ_WAIT_MS,
-            WriteTotalTimeoutMultiplier: 0,
-            WriteTotalTimeoutConstant: 0,
-        };
-        // SAFETY: `file` is a valid handle of a COM port; `timeouts` is fully initialized and
-        // outlives the call.
-        if unsafe { SetCommTimeouts(file.0, &raw const timeouts) } == 0 {
-            return Err(os_error(last_error()));
-        }
-        Ok(Box::new(crate::stream::StreamTransport::new(Device::new(
-            file,
-        )?)))
     }
 }

@@ -34,8 +34,8 @@ pub use pt_print_protocol::status::{
     Status, media_type_name, raw_dump, tape_color_name, text_color_name,
 };
 pub use pt_print_protocol::{
-    BluetoothConnector, Clock, DeviceDiscovery, SystemClock, TransportError, UsbDiscovery,
-    bluetooth_connector,
+    BluetoothConnector, Clock, DeviceDiscovery, SerialPortInfo, SystemClock, TransportError,
+    UsbDiscovery, bluetooth_connector,
 };
 pub use pt_print_render::{Align, Job, QrEcc, is_font_file};
 pub use pt_print_render::{

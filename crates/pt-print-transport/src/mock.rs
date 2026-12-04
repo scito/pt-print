@@ -30,7 +30,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use crate::{
-    BluetoothConnector, DeviceDiscovery, MockClock, Transport, TransportError, UsbDeviceInfo,
+    BluetoothConnector, DeviceDiscovery, MockClock, SerialPortInfo, Transport, TransportError,
+    UsbDeviceInfo,
 };
 
 /// One prepared reaction to a `read` call.
@@ -364,6 +365,7 @@ pub struct MockConnector {
     result: Result<MockTransport, TransportError>,
     channels: Vec<(u8, Result<MockTransport, TransportError>)>,
     attempts: Rc<RefCell<Vec<(String, u8)>>>,
+    ports: Result<Vec<SerialPortInfo>, TransportError>,
 }
 
 impl MockConnector {
@@ -373,6 +375,7 @@ impl MockConnector {
             result: Ok(transport),
             channels: Vec::new(),
             attempts: Rc::default(),
+            ports: Ok(Vec::new()),
         }
     }
 
@@ -382,6 +385,7 @@ impl MockConnector {
             result: Err(error),
             channels: Vec::new(),
             attempts: Rc::default(),
+            ports: Ok(Vec::new()),
         }
     }
 
@@ -393,6 +397,13 @@ impl MockConnector {
         result: Result<MockTransport, TransportError>,
     ) -> Self {
         self.channels.push((channel, result));
+        self
+    }
+
+    /// The serial ports that [`BluetoothConnector::ports`] reports (default: none, Q-90).
+    #[must_use]
+    pub fn with_ports(mut self, ports: Result<Vec<SerialPortInfo>, TransportError>) -> Self {
+        self.ports = ports;
         self
     }
 
@@ -422,6 +433,10 @@ impl BluetoothConnector for MockConnector {
     fn open_port(&mut self, port: &str) -> Result<Box<dyn Transport>, TransportError> {
         self.attempts.borrow_mut().push((port.to_owned(), 0));
         self.transport()
+    }
+
+    fn ports(&mut self) -> Result<Vec<SerialPortInfo>, TransportError> {
+        self.ports.clone()
     }
 }
 

@@ -113,7 +113,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `font-margin`, `align`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `precut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bluetooth-address`, `bt-channel`, `bt-port`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bluetooth-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `font-margin`, `align`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `precut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bluetooth-address`, `bt-channel`, `bt-port`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bluetooth-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`; `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -206,7 +206,7 @@ Texts starting with '-' go after '--': pt-print -- -5V
 ```
 <!-- end of pt-print --help -->
 
-These are the options on Linux. On Windows and macOS, `--bt-port <port>` takes the place of `-B` and `-N`; Windows has no `-L` and `--lp-*`. `pt-print --help` shows the options of the platform; an option of another platform stops with `Option --<option> is not supported on this platform`.
+These are the options on Linux. On Windows and macOS, `--bt-port <port>` takes the place of `-B` and `-N`, and `--list-ports` shows the serial ports; Windows has no `-L` and `--lp-*`. `pt-print --help` shows the options of the platform; an option of another platform stops with `Option --<option> is not supported on this platform`.
 
 The man page `man/pt-print.1` (macOS: `man/macos/pt-print.1`) describes the same options, the configuration file and examples.
 
@@ -287,7 +287,7 @@ Windows 11 on x86_64 or ARM64. **Not tested on a device yet**: please report whe
 
 - Install: unpack `pt-print-<version>-windows-<arch>.zip` from the GitHub release and put `pt-print.exe` into a folder in `PATH`, or build it with `cargo install --locked --path crates/pt-print` (Rust with the MSVC toolchain). The program is not signed: on first start SmartScreen may warn "Windows protected your PC"; choose "More info" and "Run anyway".
 - USB: no driver change is needed. `pt-print` uses the printer driver Windows installs (`usbprint`); a printer appears as `PT-P710BT found on USB`. If it cannot be opened (`cannot open PT-…`), another program (e.g. P-touch Editor or a running print job in the Windows print queue) may be using it: close it and try again.
-- Bluetooth: pair the printer in Settings → Bluetooth & devices. Windows creates a serial port for it: Settings → Bluetooth & devices → Devices → More Bluetooth settings → COM Ports, the "Outgoing" port of the printer, e.g. `COM5`. Print with `pt-print --bt-port COM5 'Hello'`, or store `transport = "bluetooth"` and `bt-port = "COM5"` in the configuration file.
+- Bluetooth: pair the printer in Settings → Bluetooth & devices. Windows creates a serial port for it: Settings → Bluetooth & devices → Devices → More Bluetooth settings → COM Ports, the "Outgoing" port of the printer, e.g. `COM5`; `pt-print --list-ports` lists the ports (Bluetooth ports are marked). Print with `pt-print --bt-port COM5 'Hello'`, or store `transport = "bluetooth"` and `bt-port = "COM5"` in the configuration file.
 - No `-L` (no `lp` on Windows): write a PNG with `-w` instead.
 - Line breaks in PowerShell: `` pt-print "foo`nbar" `` or `pt-print 'foo\nbar'`; in `cmd.exe`: `pt-print "foo\nbar"` or `-n`.
 
@@ -297,7 +297,7 @@ macOS 27.2 or newer on Apple Silicon. **Not tested on a device yet**: please rep
 
 - Install with the Homebrew formula [`packaging/homebrew/pt-print.rb`](packaging/homebrew/pt-print.rb) (builds from source, installs the man page): `brew install --formula packaging/homebrew/pt-print.rb`, or with `cargo install --locked --path crates/pt-print` and `man/macos/pt-print.1`.
 - USB: no driver is needed. If the printer cannot be opened (`cannot open PT-…`), another program or driver may be using it: quit P-touch Editor and remove a Brother printer queue for this printer in System Settings → Printers & Scanners.
-- Bluetooth: pair the printer in System Settings → Bluetooth. macOS creates a serial port `/dev/cu.<name>` (`ls /dev/cu.*`); print with `pt-print --bt-port /dev/cu.PT-P710BT… 'Hello'`.
+- Bluetooth: pair the printer in System Settings → Bluetooth. macOS creates a serial port `/dev/cu.<name>` (`pt-print --list-ports`); print with `pt-print --bt-port /dev/cu.PT-P710BT… 'Hello'`.
 - `-L` works as on Linux (CUPS `lp` is part of macOS); `-P` opens the label in Preview.
 
 ## Troubleshooting

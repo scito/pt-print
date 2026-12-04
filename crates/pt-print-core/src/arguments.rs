@@ -63,6 +63,8 @@ pub enum OptionId {
     NoPreview,
     Config,
     NoConfig,
+    /// `--list-ports` (Windows, macOS; FA-PLT-02, Q-90).
+    ListPorts,
 }
 
 impl OptionId {
@@ -114,6 +116,7 @@ impl OptionId {
             Self::NoPreview => "no-preview",
             Self::Config => "config",
             Self::NoConfig => "no-config",
+            Self::ListPorts => "list-ports",
         }
     }
 }

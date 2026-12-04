@@ -37,7 +37,9 @@ opener = { version = "0.9", default-features = false }
 shlex = "2.0"
 clap_mangen = "0.3"
 tokio = { version = "1", default-features = false, features = ["rt", "time", "io-util"] }
-nix = { version = "0.29", default-features = false, features = ["fs", "poll", "term"] }
+# Serial ports without libudev (NFA-15); only on Windows and macOS (ADR 0014).
+serialport = { version = "4.10", default-features = false }
+nix = { version = "0.29", default-features = false, features = ["term"] }
 windows-sys = "0.61"
 qrcode = { version = "0.15", default-features = false }
 rqrr = { version = "0.11", default-features = false }

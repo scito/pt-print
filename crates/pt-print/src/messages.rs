@@ -3,8 +3,9 @@
 use std::fmt::Write as _;
 
 use pt_print_core::{
-    Event, InfoReport, Platform, PngWritten, PrinterError, RenderError, RenderEvent, TextEvent,
-    UseCaseError, ValidationError, media_type_name, raw_dump, tape_color_name, text_color_name,
+    Event, InfoReport, Platform, PngWritten, PrinterError, RenderError, RenderEvent,
+    SerialPortInfo, TextEvent, UseCaseError, ValidationError, media_type_name, raw_dump,
+    tape_color_name, text_color_name,
 };
 
 use crate::args::PROGRAM;
@@ -221,6 +222,44 @@ fn printer_error(error: &PrinterError, platform: Platform) -> (String, u8) {
         _ => format!("{error}\n"),
     };
     (text, code)
+}
+
+/// Errors after which the serial ports are listed (FA-PLT-02, Q-90).
+pub fn wants_port_hint(error: &UseCaseError) -> bool {
+    matches!(
+        error,
+        UseCaseError::Printer(
+            PrinterError::OpenPort { .. } | PrinterError::BluetoothPortNoStatus { .. }
+        )
+    )
+}
+
+fn port_name(port: &SerialPortInfo) -> String {
+    if port.bluetooth {
+        format!("{} (bluetooth)", port.name)
+    } else {
+        port.name.clone()
+    }
+}
+
+/// The hint line after a serial port error (FA-PLT-02, Q-90).
+pub fn port_hint(ports: &[SerialPortInfo]) -> String {
+    if ports.is_empty() {
+        return "no serial ports found\n".to_owned();
+    }
+    let names: Vec<String> = ports.iter().map(port_name).collect();
+    format!("available serial ports: {}\n", names.join(", "))
+}
+
+/// Output of `--list-ports`: one port per line (FA-PLT-02, Q-90).
+pub fn port_list(ports: &[SerialPortInfo]) -> String {
+    if ports.is_empty() {
+        return "no serial ports found\n".to_owned();
+    }
+    ports.iter().fold(String::new(), |mut text, port| {
+        let _ = writeln!(text, "{}", port_name(port));
+        text
+    })
 }
 
 /// Output of `--list-supported` (FA-INF-02): 5 tab-separated columns; names shorter than 8

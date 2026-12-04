@@ -103,6 +103,18 @@ where
             )?;
             return Ok(exit::SUCCESS);
         }
+        Ok(Parsed::ListPorts) => {
+            return Ok(match env.bluetooth.ports() {
+                Ok(ports) => {
+                    write!(env.stdout, "{}", messages::port_list(&ports))?;
+                    exit::SUCCESS
+                }
+                Err(error) => {
+                    writeln!(env.stderr, "could not list serial ports: {error}")?;
+                    exit::NO_PRINTER
+                }
+            });
+        }
         Ok(Parsed::Run(arguments)) => arguments,
         Err(ArgsError::Syntax(error)) => {
             write!(env.stderr, "{}", messages::syntax_error(&error))?;
@@ -276,6 +288,11 @@ fn run_request(request: &LabelRequest, env: &mut Env<'_>) -> std::io::Result<u8>
         Err(error) => {
             let (text, code) = messages::use_case_error(&error, env.platform);
             write!(env.stderr, "{text}")?;
+            if messages::wants_port_hint(&error)
+                && let Ok(ports) = env.bluetooth.ports()
+            {
+                write!(env.stderr, "{}", messages::port_hint(&ports))?;
+            }
             return Ok(code);
         }
     }

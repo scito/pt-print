@@ -13,7 +13,10 @@ mod clock;
 mod device_path;
 #[cfg(any(test, feature = "testing"))]
 pub mod mock;
-#[cfg(all(feature = "bluetooth", unix))]
+#[cfg(any(
+    all(feature = "bluetooth", any(windows, target_os = "macos")),
+    all(test, unix)
+))]
 mod serial;
 pub mod stream;
 #[cfg(not(windows))]
@@ -33,10 +36,8 @@ pub use windows::UsbDiscovery;
 
 #[cfg(all(feature = "bluetooth", target_os = "linux"))]
 pub use bluetooth::RfcommConnector;
-#[cfg(all(feature = "bluetooth", target_os = "macos"))]
+#[cfg(all(feature = "bluetooth", any(windows, target_os = "macos")))]
 pub use serial::SerialConnector;
-#[cfg(all(feature = "bluetooth", windows))]
-pub use windows::ComPortConnector;
 
 /// Errors of the transport layer.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -133,6 +134,25 @@ pub trait BluetoothConnector {
             "bluetooth serial ports are not available in this build".to_owned(),
         ))
     }
+
+    /// The serial ports of the system, for `--list-ports` and the hints of FA-PLT-02 (Q-90).
+    ///
+    /// # Errors
+    /// [`TransportError`] if the ports cannot be listed or this build has no serial ports.
+    fn ports(&mut self) -> Result<Vec<SerialPortInfo>, TransportError> {
+        Err(TransportError::Io(
+            "bluetooth serial ports are not available in this build".to_owned(),
+        ))
+    }
+}
+
+/// A serial port of the system (FA-PLT-02, Q-90).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SerialPortInfo {
+    /// Name to use with `--bt-port` (`COM5`, `/dev/cu.…`).
+    pub name: String,
+    /// The system reports the port as Bluetooth.
+    pub bluetooth: bool,
 }
 
 /// The Bluetooth connector of builds without Bluetooth support (feature `bluetooth` off, or not
@@ -155,13 +175,9 @@ pub fn bluetooth_connector() -> Box<dyn BluetoothConnector> {
     {
         Box::new(RfcommConnector::new())
     }
-    #[cfg(all(feature = "bluetooth", target_os = "macos"))]
+    #[cfg(all(feature = "bluetooth", any(windows, target_os = "macos")))]
     {
         Box::new(SerialConnector::new())
-    }
-    #[cfg(all(feature = "bluetooth", windows))]
-    {
-        Box::new(ComPortConnector::new())
     }
     #[cfg(not(all(
         feature = "bluetooth",

@@ -10,8 +10,8 @@ mod common;
 use common::CliRunner;
 use pt_print_core::Platform;
 use pt_print_protocol::testing::{STATUS_REQUEST, fixtures};
-use pt_print_transport::TransportError;
 use pt_print_transport::mock::MockTransport;
+use pt_print_transport::{SerialPortInfo, TransportError};
 
 fn windows() -> CliRunner {
     CliRunner::new().platform(Platform::Windows)
@@ -47,9 +47,81 @@ fn fa_plt_02_bt_port_open_error_exit_5() {
         (outcome.code, outcome.stderr.as_str()),
         (
             5,
-            "connecting to COM9\ncould not open bluetooth port COM9: device not found\n"
+            "connecting to COM9\ncould not open bluetooth port COM9: device not found\n\
+             no serial ports found\n"
         )
     );
+}
+
+fn ports() -> Vec<SerialPortInfo> {
+    vec![
+        SerialPortInfo {
+            name: "COM3".into(),
+            bluetooth: false,
+        },
+        SerialPortInfo {
+            name: "COM5".into(),
+            bluetooth: true,
+        },
+    ]
+}
+
+#[test]
+fn q_90_open_error_lists_the_ports() {
+    let outcome = windows()
+        .serial_ports(Ok(ports()))
+        .invoke(["--bt-port", "COM9", "-t", "x"]);
+    assert_eq!(outcome.code, 5, "{outcome:?}");
+    assert!(
+        outcome.stderr.ends_with(
+            "could not open bluetooth port COM9: device not found\n\
+             available serial ports: COM3, COM5 (bluetooth)\n"
+        ),
+        "{outcome:?}"
+    );
+    // No line if the ports cannot be listed; -q keeps errors and the hint.
+    let outcome = windows()
+        .serial_ports(Err(TransportError::Io("denied".into())))
+        .invoke(["-q", "--bt-port", "COM9", "-t", "x"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (5, "could not open bluetooth port COM9: device not found\n")
+    );
+}
+
+#[test]
+fn q_90_list_ports() {
+    for runner in [windows(), macos()] {
+        let outcome = runner.serial_ports(Ok(ports())).invoke(["--list-ports"]);
+        assert_eq!(
+            (
+                outcome.code,
+                outcome.stdout.as_str(),
+                outcome.stderr.as_str()
+            ),
+            (0, "COM3\nCOM5 (bluetooth)\n", "")
+        );
+    }
+    let outcome = macos()
+        .serial_ports(Ok(Vec::new()))
+        .invoke(["--list-ports"]);
+    assert_eq!(
+        (outcome.code, outcome.stdout.as_str()),
+        (0, "no serial ports found\n")
+    );
+    let outcome = windows()
+        .serial_ports(Err(TransportError::Io("denied".into())))
+        .invoke(["--list-ports"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (5, "could not list serial ports: denied\n")
+    );
+    // Like --list-supported: before every other check, no configuration file.
+    let outcome = windows()
+        .serial_ports(Ok(ports()))
+        .config_path("/no/such/config.toml")
+        .invoke(["--list-ports", "-L"]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
 }
 
 #[test]
@@ -62,7 +134,27 @@ fn fa_plt_02_bt_port_without_status_hint() {
     assert!(
         outcome.stderr.ends_with(
             "ptouch_getstatus() failed\nno status reply on bluetooth port /dev/cu.X: the port \
-             may belong to another device or another program is connected to the printer\n"
+             may belong to another device or another program is connected to the printer\n\
+             no serial ports found\n"
+        ),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn q_90_no_status_lists_the_ports() {
+    let mock = MockTransport::new();
+    let outcome = macos()
+        .bluetooth(&mock)
+        .serial_ports(Ok(vec![SerialPortInfo {
+            name: "/dev/cu.PT-P710BT".into(),
+            bluetooth: true,
+        }]))
+        .invoke(["--bt-port", "/dev/cu.X", "--info"]);
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+    assert!(
+        outcome.stderr.ends_with(
+            "connected to the printer\navailable serial ports: /dev/cu.PT-P710BT (bluetooth)\n"
         ),
         "{outcome:?}"
     );
@@ -79,6 +171,11 @@ fn v25_options_of_other_platforms() {
     CliRunner::new()
         .invoke(["--bt-port", "COM5", "x"])
         .assert_einval("Option --bt-port is not supported on this platform");
+    CliRunner::new()
+        .invoke(["--list-ports"])
+        .assert_einval("Option --list-ports is not supported on this platform");
+    let help = CliRunner::new().invoke(["--help"]).stdout;
+    assert!(!help.contains("--list-ports"));
 }
 
 #[test]

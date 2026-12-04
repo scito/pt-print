@@ -65,6 +65,8 @@ pub enum Parsed {
     Usage,
     /// `--list-supported`.
     ListSupported,
+    /// `--list-ports` (Windows, macOS; FA-PLT-02, Q-90).
+    ListPorts,
     /// Normal run.
     Run(Box<Arguments>),
 }
@@ -265,6 +267,8 @@ fn definition(platform: Platform) -> Command {
         .args([
             flag("info", "info").help("Show info about detected tape"),
             flag("list-supported", "list-supported").help("Show printers supported by this version"),
+            flag("list-ports", "list-ports")
+                .help("Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port)"),
             Arg::new("help").short('h').long("help").action(ArgAction::Help).help("Give this help list"),
             flag("usage", "usage").help("Give a short usage message"),
             Arg::new("version")
@@ -323,6 +327,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("no-preview", OptionId::NoPreview),
     ("config", OptionId::Config),
     ("no-config", OptionId::NoConfig),
+    ("list-ports", OptionId::ListPorts),
 ];
 
 /// Parses the command line (including the program name in `args[0]`) with the option set of
@@ -348,6 +353,16 @@ where
     };
     if matches.get_flag("list-supported") {
         return Ok(Parsed::ListSupported);
+    }
+    if matches.get_flag("list-ports") {
+        // V25: hidden on Linux, but parsed to name it.
+        return if platform.supports(OptionId::ListPorts) {
+            Ok(Parsed::ListPorts)
+        } else {
+            Err(ArgsError::Validation(ValidationError::NotSupported(
+                OptionId::ListPorts,
+            )))
+        };
     }
     if matches.get_flag("usage") {
         return Ok(Parsed::Usage);

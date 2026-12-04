@@ -188,7 +188,8 @@ Global options can be stored in a TOML file.
 \fI~/.config/pt\-print/config.toml\fR.
 A missing file is ignored.
 \fB\-\-config\fR \fIfile\fR reads another file, \fB\-\-no\-config\fR none.
-\fB\-\-help\fR, \fB\-\-usage\fR, \fB\-\-version\fR and \fB\-\-list\-supported\fR read no file.
+\fB\-\-help\fR, \fB\-\-usage\fR, \fB\-\-version\fR and \fB\-\-list\-supported\fR
+read no file.
 .PP
 Keys are the long option names without \fB\-\-\fR:
 .TP
@@ -200,6 +201,9 @@ integer \(>= 0
 .TP
 \fBalign\fR
 "left", "center" or "right"
+.TP
+\fBqr\-ecc\fR
+"L", "M", "Q" or "H"
 .TP
 \fBcopies\fR
 integer \(>= 1

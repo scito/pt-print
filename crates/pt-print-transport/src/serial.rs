@@ -1,25 +1,25 @@
-//! Bluetooth over the serial port of a paired printer on macOS (`/dev/cu.…`, FA-PLT-02).
+//! Bluetooth over the serial port of a paired printer on Windows and macOS (`COM5`,
+//! `/dev/cu.…`, FA-PLT-02), with the crate `serialport` (ADR 0014).
 //!
-//! macOS offers the printer's Serial Port Profile as a serial device after pairing; the system
-//! chooses the channel. The port is switched to raw mode (no line discipline: the raster data is
-//! binary) and read with `poll` for the timeout. Only safe POSIX calls of `nix`. The code is
-//! POSIX, so it is tested on every Unix with a pseudo terminal; the connector is used on macOS.
-//! The printer itself is not covered by automatic tests; see `docs/device-tests.md`.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+//! The system offers the printer's Serial Port Profile as a serial port after pairing and chooses
+//! the channel. `serialport` opens the port exclusively in raw mode (8N1, no flow control) and
+//! reads and writes with a timeout. The code is tested on every Unix with a pseudo terminal; the
+//! printer itself is not covered by automatic tests, see `docs/device-tests.md`.
+#![cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 
-use std::fs::{File, OpenOptions};
 use std::io::{self, Read as _, Write as _};
-use std::os::fd::AsFd as _;
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::time::Duration;
 
-use nix::errno::Errno;
-use nix::fcntl::OFlag;
-use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
-use nix::sys::termios::{ControlFlags, SetArg, cfmakeraw, tcdrain, tcgetattr, tcsetattr};
+use serialport::ErrorKind;
 
 use crate::stream::{ByteStream, StreamTransport};
-use crate::{BluetoothConnector, Transport, TransportError};
+use crate::{BluetoothConnector, SerialPortInfo, Transport, TransportError};
+
+/// Line speed of the port. A Bluetooth port ignores it, but `serialport` needs one.
+const BAUD_RATE: u32 = 115_200;
+
+/// How long one write may wait; writes to the printer must not time out like reads do.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Opens the serial ports of paired printers (FA-PLT-02); RFCOMM addresses are not supported.
 #[derive(Debug, Default)]
@@ -42,64 +42,98 @@ impl BluetoothConnector for SerialConnector {
     fn open_port(&mut self, port: &str) -> Result<Box<dyn Transport>, TransportError> {
         Ok(Box::new(StreamTransport::new(SerialPort::open(port)?)))
     }
+
+    fn ports(&mut self) -> Result<Vec<SerialPortInfo>, TransportError> {
+        Ok(port_list(
+            serialport::available_ports().map_err(port_error)?,
+        ))
+    }
 }
 
-/// A serial port in raw mode.
-#[derive(Debug)]
-pub(crate) struct SerialPort(File);
+/// The ports to show (Q-90): macOS lists every port twice, as `/dev/cu.…` (to use) and as
+/// `/dev/tty.…` (waits for carrier); only the first is shown.
+fn port_list(ports: Vec<serialport::SerialPortInfo>) -> Vec<SerialPortInfo> {
+    ports
+        .into_iter()
+        .filter(|port| !port.port_name.starts_with("/dev/tty."))
+        .map(|port| SerialPortInfo {
+            bluetooth: port.port_type == serialport::SerialPortType::BluetoothPort,
+            name: port.port_name,
+        })
+        .collect()
+}
+
+/// A serial port; the timeout is set before each read and write.
+pub(crate) struct SerialPort {
+    port: Box<dyn serialport::SerialPort>,
+    timeout: Duration,
+}
+
+impl std::fmt::Debug for SerialPort {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SerialPort")
+            .field("name", &self.port.name())
+            .finish_non_exhaustive()
+    }
+}
 
 impl SerialPort {
-    /// Opens `path` (not as controlling terminal) and switches it to raw mode.
-    pub(crate) fn open(path: &str) -> Result<Self, TransportError> {
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .custom_flags(OFlag::O_NOCTTY.bits())
-            .open(path)
-            .map_err(|error| io_error(&error))?;
-        let mut termios = tcgetattr(file.as_fd()).map_err(errno)?;
-        cfmakeraw(&mut termios);
-        // no modem lines on a Bluetooth port; enable the receiver
-        termios.control_flags |= ControlFlags::CLOCAL | ControlFlags::CREAD;
-        tcsetattr(file.as_fd(), SetArg::TCSANOW, &termios).map_err(errno)?;
-        Ok(Self(file))
+    /// Opens `port`; on Windows `COM5` and `\\.\COM5` both work.
+    pub(crate) fn open(port: &str) -> Result<Self, TransportError> {
+        let port = serialport::new(port, BAUD_RATE)
+            .timeout(WRITE_TIMEOUT)
+            .open()
+            .map_err(port_error)?;
+        Ok(Self {
+            port,
+            timeout: WRITE_TIMEOUT,
+        })
+    }
+
+    fn set_timeout(&mut self, timeout: Duration) -> Result<(), TransportError> {
+        if self.timeout != timeout {
+            self.port.set_timeout(timeout).map_err(port_error)?;
+            self.timeout = timeout;
+        }
+        Ok(())
     }
 }
 
 impl ByteStream for SerialPort {
     fn write_all(&mut self, data: &[u8]) -> Result<(), TransportError> {
-        self.0.write_all(data).map_err(|error| io_error(&error))
+        self.set_timeout(WRITE_TIMEOUT)?;
+        self.port.write_all(data).map_err(|error| io_error(&error))
     }
 
     fn read_some(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize, TransportError> {
-        let timeout = PollTimeout::try_from(timeout).unwrap_or(PollTimeout::MAX);
+        self.set_timeout(timeout)?;
         loop {
-            let mut fds = [PollFd::new(self.0.as_fd(), PollFlags::POLLIN)];
-            match poll(&mut fds, timeout) {
-                Ok(0) => return Err(TransportError::Timeout),
-                Ok(_) => break,
-                Err(Errno::EINTR) => {}
-                Err(error) => return Err(errno(error)),
+            match self.port.read(buf) {
+                Ok(count) => return Ok(count),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(io_error(&error)),
             }
-        }
-        match self.0.read(buf) {
-            Ok(count) => Ok(count),
-            Err(error) => Err(io_error(&error)),
         }
     }
 
     /// Waits until everything is sent; the port is closed when dropped.
     fn shutdown(&mut self) -> Result<(), TransportError> {
-        tcdrain(self.0.as_fd()).map_err(errno)
+        self.set_timeout(WRITE_TIMEOUT)?;
+        self.port.flush().map_err(|error| io_error(&error))
     }
 }
 
-fn errno(error: Errno) -> TransportError {
-    io_error(&io::Error::from(error))
+fn port_error(error: serialport::Error) -> TransportError {
+    match error.kind {
+        ErrorKind::Io(kind) => io_error(&io::Error::new(kind, error.description)),
+        ErrorKind::NoDevice => TransportError::NotFound,
+        ErrorKind::InvalidInput | ErrorKind::Unknown => TransportError::Io(error.description),
+    }
 }
 
 fn io_error(error: &io::Error) -> TransportError {
     match error.kind() {
+        io::ErrorKind::TimedOut => TransportError::Timeout,
         io::ErrorKind::PermissionDenied => TransportError::PermissionDenied(error.to_string()),
         io::ErrorKind::NotFound => TransportError::NotFound,
         io::ErrorKind::BrokenPipe
@@ -109,9 +143,10 @@ fn io_error(error: &io::Error) -> TransportError {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
-    use std::os::fd::OwnedFd;
+    use std::fs::File;
+    use std::os::fd::{AsFd as _, OwnedFd};
 
     use nix::pty::openpty;
     use nix::unistd::ttyname;
@@ -119,6 +154,7 @@ mod tests {
     use super::*;
 
     /// A pseudo terminal: the "printer" side (master) and the path of the port (slave).
+    #[allow(clippy::unwrap_used)]
     fn pty() -> (File, String, OwnedFd) {
         let pty = openpty(None, None).unwrap();
         let path = ttyname(pty.slave.as_fd()).unwrap();
@@ -156,6 +192,45 @@ mod tests {
         assert_eq!(
             port.read_some(&mut buf, Duration::from_millis(50)),
             Err(TransportError::Timeout)
+        );
+    }
+
+    #[test]
+    fn fa_plt_02_port_is_exclusive() {
+        let (_printer, path, _slave) = pty();
+        let _first = SerialPort::open(&path).unwrap();
+        assert!(SerialPort::open(&path).is_err());
+    }
+
+    #[test]
+    fn q_90_port_list() {
+        let info = |name: &str, port_type| serialport::SerialPortInfo {
+            port_name: name.to_owned(),
+            port_type,
+        };
+        let ports = port_list(vec![
+            info(
+                "/dev/cu.PT-P710BT",
+                serialport::SerialPortType::BluetoothPort,
+            ),
+            info(
+                "/dev/tty.PT-P710BT",
+                serialport::SerialPortType::BluetoothPort,
+            ),
+            info("COM3", serialport::SerialPortType::PciPort),
+        ]);
+        assert_eq!(
+            ports,
+            [
+                SerialPortInfo {
+                    name: "/dev/cu.PT-P710BT".into(),
+                    bluetooth: true
+                },
+                SerialPortInfo {
+                    name: "COM3".into(),
+                    bluetooth: false
+                },
+            ]
         );
     }
 

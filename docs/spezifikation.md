@@ -138,8 +138,9 @@ Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, füh
 | `-V` | `--version` | `pt-print <VERSION>` (aus `git describe`), Exit 0 |
 | | `--info` | Drucker- und Bandinfos ausgeben, Exit 0 (FA-INF) |
 | | `--list-supported` | Unterstützte Drucker auflisten, sofort Exit 0 (FA-INF-02) |
+| | `--list-ports` | Nur Windows und macOS: serielle Ports auflisten, sofort Exit 0 (FA-PLT-02, Q-90) |
 
-Hilfe, Usage, Version und `--list-supported` werden sofort beim Parsen ausgeführt und haben damit Vorrang vor allen Validierungen.
+Hilfe, Usage, Version, `--list-supported` und `--list-ports` werden sofort beim Parsen ausgeführt und haben damit Vorrang vor allen Validierungen.
 
 Hilfetext-Kopf: `pt-print is a command line tool to print labels on Brother P-Touch printers on Linux.`; ab M7 auf allen Plattformen ohne Plattformangabe: `pt-print is a command line tool to print labels on Brother P-Touch printers.` (Q-74).
 Hilfe-Epilog: nennt den Pfad der Konfigurationsdatei (FA-CFG-01) und die Schreibweisen für Zeilenumbrüche (FA-TXT-01a).
@@ -1165,6 +1166,8 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-86 | 15 | NFA-BC-01: `qrcode` erfüllt NFA-11 nicht (Prüfung 2026-12-04: Releases 0.15.0 am 2026-11-19 und 0.14.1 am 2024-07-05, also nur 1 Release in 24 Monaten). (a) `fast_qr` 0.14 (MIT, Releases 2026-09-01, 2025-06-13, 2025-04-19; 466 000 Downloads; MSRV 1.59) als Encoder, `rqrr` 0.11 (MIT/Apache-2.0 und ISC, Releases 2026-09-02, 2026-01-27; 6 Mio. Downloads) als Decoder nur für Tests statt `rxing`; (b) `qrcode` mit Ausnahme per ADR. | beantwortet: (b) `qrcode` mit Ausnahme (ADR 0013); Decoder für Tests `rqrr` (NFA-BC-01, 2026-12-04) |
 | Q-87 | 15 | FA-QR-01: Inhalt zu lang für jeden QR-Code (über Version 40 mit der gewählten ECC): (a) eigene Meldung `QR code content too long for --qr-ecc <ecc>`, Exit 1; (b) dieselbe Meldung wie bei zu schmalem Band. | beantwortet: (a) (FA-QR-01, 2026-12-04) |
 | Q-88 | 15 | FA-QR-01: Gerätetest Q2 lesbar, aber 1 Modul Abstand zu Text, Bildern oder einem weiteren QR-Code ist zu eng. Wie viel Abstand in Längsrichtung? (a) 4 Module zu Nachbarn, 1 Modul am Labelanfang/-ende; (b) fest 2 mm; (c) immer 4 Module; (d) halbe Codehöhe. | beantwortet: (a); `-p` zählt nicht als Nachbar (FA-QR-01, 2026-12-04) |
+| Q-89 | 18 | FA-PLT-02: Serielle Ports mit der Crate `serialport` statt eigenem Code (ADR 0012)? Vorteil: weniger eigener Code, Leitungseinstellungen und Port-Liste aus der Bibliothek; Nachteil: fünf doppelte Crates unter Windows und macOS. | beantwortet: `serialport`, langfristig besser (ADR 0014, 2026-12-04) |
+| Q-90 | 18 | FA-PLT-02: Soll `pt-print` die seriellen Ports auflisten (`serialport::available_ports`), z. B. in der Fehlermeldung bei `--bt-port` oder als `--bt-port auto`? | beantwortet: Hinweis mit Port-Liste bei Fehlern und `--list-ports`, kein `--bt-port auto` (FA-PLT-02, FA-CLI-05, 2026-12-04) |
 
 ---
 
@@ -1240,8 +1243,10 @@ Funktionsumfang, Optionen, Meldungen und Ergebnisse (Bilder, Protokoll-Bytes) si
 ### FA-PLT-02 Bluetooth
 - Bluetooth MUSS auf allen Plattformen funktionieren (Q-32).
 - Unter Windows und macOS erscheint ein gekoppelter Drucker mit Serial Port Profile als serieller Port. Dort wählt `--bt-port <port>` (z. B. `COM5`, `/dev/cu.PT-P710BT…`; Konfigurationsschlüssel `bt-port`, `transport = "bluetooth"` verlangt dann `bt-port`) den Drucker. `-B` und `-N` (inkl. `-N auto`, FA-BT-03) sind dort ausgeblendet, weil das Betriebssystem Adresse und Kanal verwaltet. `--model` gilt wie FA-BT-02. Unter Linux ist `--bt-port` ausgeblendet.
-- Umsetzung (M7, ADR 0012): nicht über die Crate `serialport`, die fünf doppelte Crates in den Abhängigkeitsbaum brächte (u. a. eine zweite `windows-sys`-Version, NFA-11). Windows: Der COM-Port (`COM5` wird zu `\\.\COM5`) wird im Windows-Modul von FA-PLT-01 mit derselben Ein-/Ausgabe wie `usbprint` geöffnet, exklusiv. macOS: Der Port wird mit sicheren POSIX-Aufrufen der Crate `nix` (bereits über `bluer` im Baum) im Raw-Modus geöffnet und mit `poll` gelesen; derselbe Code wird auf jedem Unix mit einem Pseudo-Terminal getestet.
+- Umsetzung (ADR 0014, Q-89; ersetzt den Teil von ADR 0012): Crate `serialport` ohne Default-Features (kein `libudev`), nur unter Windows und macOS. Der Port wird exklusiv im Raw-Modus geöffnet (8N1, ohne Flusssteuerung); `COM5` und `\\.\COM5` gelten beide. Die doppelten Crates, die `serialport` 4.10 mitbringt (u. a. eine zweite `windows-sys`- und `nix`-Version), sind in `deny.toml` als Ausnahme erlaubt. Derselbe Code wird auf jedem Unix mit einem Pseudo-Terminal getestet.
 - Meldung auf stderr: `connecting to <port>`. Fehler beim Öffnen des Ports → `could not open bluetooth port <port>: <Grund>`, Exit 5.
+- Port-Liste (Q-90): Nach den Fehlermeldungen "Port nicht öffenbar" und "keine Statusantwort" folgt die Zeile `available serial ports: <port>, <port> (bluetooth), …` bzw. `no serial ports found`; `(bluetooth)` steht bei Ports, die das Betriebssystem als Bluetooth meldet. Scheitert die Abfrage, entfällt die Zeile. Unter macOS werden nur die `/dev/cu.*`-Ports gelistet, nicht die zugehörigen `/dev/tty.*`.
+- `--list-ports` (FA-CLI-05) gibt dieselbe Liste aus, ein Port je Zeile (`COM5 (bluetooth)`), ohne Ports die Zeile `no serial ports found`; Exit 0. Scheitert die Abfrage: `could not list serial ports: <Grund>`, Exit 5. Unter Linux ausgeblendet (V25).
 - Keine Statusantwort: nach `ptouch_getstatus() failed` der Hinweis `no status reply on bluetooth port <port>: the port may belong to another device or another program is connected to the printer`, Exit 1.
 - Meldungen der Regeln unter Windows und macOS: V7 `Options --usb, --bt-port and --lp are mutually exclusive` (Windows ohne `--lp`: `Options --usb and --bt-port are mutually exclusive`), V8 `Option --model requires --bt-port`, V11 `Option --force-tape-width can't be used with --usb, --bt-port or --lp` (Windows: `--usb or --bt-port`), V22 `Option --margin can only be used when printing via --usb or --bt-port`, FA-CFG-04 `transport 'bluetooth' requires 'bt-port'`.
 - Warten aufs Druckende wie bei Bluetooth unter Linux (FA-STS-02).

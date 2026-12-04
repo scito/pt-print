@@ -156,6 +156,9 @@ Show info about detected tape
 \fB\-\-list\-supported\fR
 Show printers supported by this version
 .TP
+\fB\-\-list\-ports\fR
+Show the serial ports, e.g. of paired Bluetooth printers (for \-\-bt\-port)
+.TP
 \fB\-h\fR, \fB\-\-help\fR
 Give this help list
 .TP
@@ -184,7 +187,9 @@ Global options can be stored in a TOML file.
 \fBpt\-print\fR reads \fI~/Library/Application Support/pt\-print/config.toml\fR.
 A missing file is ignored.
 \fB\-\-config\fR \fIfile\fR reads another file, \fB\-\-no\-config\fR none.
-\fB\-\-help\fR, \fB\-\-usage\fR, \fB\-\-version\fR and \fB\-\-list\-supported\fR read no file.
+\fB\-\-help\fR, \fB\-\-usage\fR, \fB\-\-version\fR and \fB\-\-list\-supported\fR
+and \fB\-\-list\-ports\fR
+read no file.
 .PP
 Keys are the long option names without \fB\-\-\fR:
 .TP
@@ -196,6 +201,9 @@ integer \(>= 0
 .TP
 \fBalign\fR
 "left", "center" or "right"
+.TP
+\fBqr\-ecc\fR
+"L", "M", "Q" or "H"
 .TP
 \fBcopies\fR
 integer \(>= 1
@@ -263,6 +271,9 @@ An argument ending in \fB.png\fR is an image, like \fB\-I\fR; text ending in .pn
 .TP
 \fBpt\-print \-Q https://example.ch \-t example.ch\fR
 Print a QR code followed by its text; \fB\-\-qr\-ecc H\fR makes it more robust but larger.
+.TP
+\fBpt\-print \-\-list\-ports\fR
+Show the serial ports; a paired printer appears as \fI/dev/cu.<name>\fR (bluetooth).
 .TP
 \fBpt\-print \-\-bt\-port /dev/cu.PT\-P710BT 'Hello'\fR
 Print via Bluetooth over the serial port of the paired printer (System Settings, Bluetooth).

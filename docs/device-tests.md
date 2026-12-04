@@ -211,12 +211,14 @@ Not run yet: no Windows or macOS device available (Q-76). Run with the release b
 | P7 | Windows | `pt-print --bt-port COM5 --info` (USB unplugged; port from "More Bluetooth settings → COM Ports", outgoing) | `connecting to COM5`; status as P1; exit 0 | |
 | P8 | Windows | `pt-print --bt-port COM5 -t Hallo` | one label; returns after "printing completed" (FA-STS-02) | |
 | P9 | Windows | `pt-print --bt-port COM5 --info` with the printer off; then with the incoming port | `could not open bluetooth port …` (5) or the no-status hint (1); note which and how long it takes | |
+| P9b | Windows | `pt-print --list-ports`; then `pt-print --bt-port COM99 --info` | the printer's ports with `(bluetooth)`; `could not open bluetooth port COM99: …` followed by `available serial ports: …`, `5` (Q-90) | |
 | P10 | Windows | `pt-print -P Hallo`; `pt-print --font "C:\Windows\Fonts\arial.ttf" -w x.png --force-tape-width 76 x` | the image viewer opens, question as on Linux; PNG with Arial | |
 | P11 | macOS | `pt-print --info` (USB) | `PT-P710BT found on USB bus …`; status as U1; exit 0 | |
 | P12 | macOS | `pt-print -t Hallo`; `pt-print --cut` | as U3 and U8 | |
 | P13 | macOS | Printer with a CUPS queue for it in Printers & Scanners: `pt-print --info` | works, or `cannot open …` plus the README hint; note which | |
 | P14 | macOS | `ls /dev/cu.*` after pairing | a port of the printer exists (chapter 18: newer macOS versions may not create it) | |
 | P15 | macOS | `pt-print --bt-port /dev/cu.<printer> --info`; then `-t Hallo` | `connecting to /dev/cu.…`; status; one label | |
+| P15b | macOS | `pt-print --list-ports` | `/dev/cu.<printer> (bluetooth)` (or without the mark), no `/dev/tty.*` entries (Q-90) | |
 | P16 | macOS | `pt-print -P Hallo`; `pt-print -L 'Layout test'` | Preview opens; `lp` prints on a CUPS printer | |
 
 ## M8.1 checklist: `-N auto` (FA-BT-03, Q-80, Q-81)
