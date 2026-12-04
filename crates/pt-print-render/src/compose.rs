@@ -162,7 +162,7 @@ pub fn render_label(
                 image::load(context.images, path, scaled.then_some(style.print_width))?
             }
             Job::Cutmark => marks::cutmark(style.print_width),
-            Job::Pad(length) => marks::padding(style.print_width, *length),
+            Job::Pad(length) => marks::padding(style.print_width, length.to_px(style.dpi).max(1)),
             Job::QrCode(text) => qr::render_qr(
                 text,
                 style.qr_ecc,
@@ -245,6 +245,7 @@ pub fn join(parts: &[Bitmap]) -> Option<Bitmap> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Length;
     use crate::font::SystemFonts;
     use crate::image::FileImageSource;
 
@@ -276,9 +277,12 @@ mod tests {
 
     #[test]
     fn fa_out_01_join_in_order() {
-        let label = render(&[Job::Cutmark, Job::Pad(3), Job::Cutmark], &style())
-            .unwrap()
-            .unwrap();
+        let label = render(
+            &[Job::Cutmark, Job::Pad(Length::Px(3)), Job::Cutmark],
+            &style(),
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!((label.width(), label.height()), (21, 20));
         assert!(label.get(5, 3) && label.get(17, 3));
     }
@@ -314,7 +318,7 @@ mod tests {
     #[test]
     fn fa_txt_03_fonts_only_loaded_for_text() {
         // no fonts available, but no text job either
-        assert!(render(&[Job::Pad(5)], &style()).is_ok());
+        assert!(render(&[Job::Pad(Length::Px(5))], &style()).is_ok());
         let error = render(&[Job::Text(vec!["x".into()])], &style()).unwrap_err();
         assert_eq!(error.to_string(), "font 'Roboto' not found");
     }
@@ -333,6 +337,7 @@ mod tests {
 
     mod golden {
         use super::*;
+        use crate::Length;
         use crate::image::ImageSource;
         use crate::testing::assert_golden;
 
@@ -551,7 +556,12 @@ mod tests {
 
         #[test]
         fn fa_mrk_compose_with_middlemark() {
-            let jobs = [Job::Cutmark, text(&["Mid"]), Job::Pad(10), Job::Cutmark];
+            let jobs = [
+                Job::Cutmark,
+                text(&["Mid"]),
+                Job::Pad(Length::Px(10)),
+                Job::Cutmark,
+            ];
             let style = LabelStyle {
                 middlemark: true,
                 ..tape_12mm()
@@ -574,7 +584,7 @@ mod tests {
                 Job::QrCode("1".into()),
                 Job::QrCode("2".into()),
                 Job::Cutmark,
-                Job::Pad(10),
+                Job::Pad(Length::Px(10)),
                 Job::QrCode("3".into()),
             ];
             assert_golden("q-88-neighbours", &label(&jobs, &tape_12mm()));
@@ -584,7 +594,7 @@ mod tests {
         fn q_88_neighbours() {
             let jobs = [
                 Job::QrCode("1".into()),
-                Job::Pad(5),
+                Job::Pad(Length::Px(5)),
                 Job::QrCode("2".into()),
                 Job::Cutmark,
             ];

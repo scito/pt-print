@@ -49,7 +49,15 @@ fn fa_lp_01_rotated_image_to_lp_and_its_output_to_stdout() {
 #[test]
 fn fa_lp_01_width_and_dpi() {
     let runner = CliRunner::new();
-    let outcome = runner.invoke(["-L", "--lp-width-px", "100", "--lp-dpi", "300", "-p", "10"]);
+    let outcome = runner.invoke([
+        "-L",
+        "--lp-width-px",
+        "100",
+        "--lp-dpi",
+        "300",
+        "-p",
+        "10px",
+    ]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
     let spooled = Bitmap::from_png(&only_job(&runner).png).unwrap();
     assert_eq!((spooled.width(), spooled.height()), (100, 10));
@@ -69,7 +77,7 @@ fn fa_lp_02_options_and_copies() {
         "--copies",
         "3",
         "-p",
-        "10",
+        "10px",
     ]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
     assert_eq!(
@@ -81,7 +89,7 @@ fn fa_lp_02_options_and_copies() {
 #[test]
 fn fa_lp_02_invalid_options_exit_1() {
     let runner = CliRunner::new();
-    let outcome = runner.invoke(["-L", "--lp-options", "-d 'Label", "-p", "10"]);
+    let outcome = runner.invoke(["-L", "--lp-options", "-d 'Label", "-p", "10px"]);
     assert_eq!(
         (outcome.code, outcome.stderr.as_str()),
         (1, "pt-print: invalid value for --lp-options: '-d 'Label'\n")
@@ -92,7 +100,7 @@ fn fa_lp_02_invalid_options_exit_1() {
 #[test]
 fn fa_lp_01_lp_missing_or_failing_exit_1() {
     let runner = CliRunner::new().lp_result(Err(SpoolError::NotFound));
-    let outcome = runner.invoke(["-L", "-p", "10"]);
+    let outcome = runner.invoke(["-L", "-p", "10px"]);
     assert_eq!(
         (
             outcome.code,
@@ -105,7 +113,7 @@ fn fa_lp_01_lp_missing_or_failing_exit_1() {
         code: 1,
         output: "lp: The printer or class does not exist.".into(),
     }));
-    let outcome = runner.invoke(["-L", "-p", "10"]);
+    let outcome = runner.invoke(["-L", "-p", "10px"]);
     assert_eq!(
         (outcome.code, outcome.stderr.as_str()),
         (
@@ -121,7 +129,7 @@ fn fa_lp_01_transport_and_options_from_the_config_file() {
     let config = dir.path().join("config.toml");
     std::fs::write(&config, "transport = \"lp\"\nlp-options = \"-d Label\"\n").unwrap();
     let runner = CliRunner::new().config_path(&config);
-    let outcome = runner.invoke(["-p", "10"]);
+    let outcome = runner.invoke(["-p", "10px"]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
     assert_eq!(outcome.stdout, REQUEST_ID);
     assert_eq!(only_job(&runner).args, ["-d", "Label"]);

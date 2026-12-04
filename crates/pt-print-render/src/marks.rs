@@ -30,7 +30,7 @@ pub fn cutmark(print_width: u32) -> Bitmap {
     bitmap
 }
 
-/// White space of `length` pixels (FA-MRK-02; the range is enforced by `Job::pad`).
+/// White space of `length` pixels (FA-MRK-02; the range is the rule V27 of the core).
 pub fn padding(print_width: u32, length: u32) -> Bitmap {
     Bitmap::new(length, print_width)
 }

@@ -126,7 +126,7 @@ fn fa_sts_02_print_waits_for_completion() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     page_completes(&mock);
-    let (_, outcome) = run(&mock, &["-p", "4", "-c"]);
+    let (_, outcome) = run(&mock, &["-p", "4px", "-c"]);
     assert_ok(&outcome);
     assert_eq!(outcome.stderr, CONNECTING);
     assert_eq!(outcome.stdout, "image size (13px x 76px)\n");
@@ -139,7 +139,7 @@ fn fa_bt_02_model_profile_waits_after_last_copy() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     last_page_completes(&mock);
-    let (_, outcome) = run(&mock, &["--model", "pt-p700", "--copies", "2", "-p", "2"]);
+    let (_, outcome) = run(&mock, &["--model", "pt-p700", "--copies", "2", "-p", "2px"]);
     assert_ok(&outcome);
     assert!(
         outcome
@@ -155,7 +155,7 @@ fn fa_bt_02_model_profile_waits_after_last_copy() {
 fn fa_sts_02_timeout_exit_2() {
     let mock = MockTransport::new();
     ready(&mock, 12);
-    let (runner, outcome) = run(&mock, &["--model", "PT-P700", "-p", "2"]);
+    let (runner, outcome) = run(&mock, &["--model", "PT-P700", "-p", "2px"]);
     assert_eq!(outcome.code, 2, "{outcome:?}");
     assert!(
         outcome
@@ -173,7 +173,7 @@ fn fa_sts_02_error_while_printing_exit_2() {
     ready(&mock, 12);
     mock.respond(fixtures::phase_printing());
     mock.respond(fixtures::error(error_bit::CUTTER_JAM));
-    let (_, outcome) = run(&mock, &["-p", "2"]);
+    let (_, outcome) = run(&mock, &["-p", "2px"]);
     assert_eq!(outcome.code, 2, "{outcome:?}");
     assert!(outcome.stderr.ends_with("\ncutter jam\n"), "{outcome:?}");
 }
@@ -182,7 +182,7 @@ fn fa_sts_02_error_while_printing_exit_2() {
 fn fa_sts_02_chain_does_not_wait() {
     let mock = MockTransport::new();
     ready(&mock, 12);
-    let (_, outcome) = run(&mock, &["--model", "PT-P700", "--chain", "-p", "2"]);
+    let (_, outcome) = run(&mock, &["--model", "PT-P700", "--chain", "-p", "2px"]);
     assert_ok(&outcome);
     mock.finish().unwrap();
 }

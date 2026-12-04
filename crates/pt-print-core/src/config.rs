@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use pt_print_protocol::device;
-use pt_print_render::{Align, QrEcc};
+use pt_print_render::{Align, Length, QrEcc};
 use toml::{Table, Value};
 
 use crate::arguments::{OptionId, TransportKind};
@@ -212,7 +212,10 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
             &mut values.bt_port,
             string(value).filter(|port| !port.is_empty()),
         ),
-        "margin" => assign(&mut values.margin, int(value, 2, 127)),
+        "margin" => assign(
+            &mut values.margin,
+            length(value).filter(|margin| crate::validate::margin_in_range(*margin)),
+        ),
         "model" => assign(
             &mut values.model,
             string(value).filter(|model| device::find_by_name(model).is_some()),
@@ -236,6 +239,17 @@ fn assign<T>(target: &mut Option<T>, value: Option<T>) -> bool {
 
 fn string(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
+}
+
+/// A length (Q-94): a number in mm (`2`, `2.5`) or a string like `"2.5mm"` or `"20px"`.
+fn length(value: &Value) -> Option<Length> {
+    let text = match value {
+        Value::Integer(number) => number.to_string(),
+        Value::Float(number) => number.to_string(),
+        Value::String(text) => text.clone(),
+        _ => return None,
+    };
+    Length::parse(&text)
 }
 
 /// An integer in `min..=max`, converted to the field type.
@@ -285,7 +299,7 @@ pub struct ConfigValues {
     pub bluetooth_address: Option<String>,
     pub bt_channel: Option<BtChannel>,
     pub bt_port: Option<String>,
-    pub margin: Option<u8>,
+    pub margin: Option<Length>,
     pub model: Option<String>,
     pub lp_dpi: Option<u32>,
     pub lp_width_px: Option<u32>,
@@ -374,7 +388,7 @@ mod tests {
                 transport: Some(TransportKind::Bluetooth),
                 bluetooth_address: Some("EC:79:49:12:34:56".into()),
                 bt_channel: Some(BtChannel::Fixed(2)),
-                margin: Some(5),
+                margin: Some(Length::mm(5)),
                 model: Some("pt-p710bt".into()),
                 lp_dpi: Some(300),
                 lp_width_px: Some(100),
@@ -389,6 +403,18 @@ mod tests {
                 ..ConfigValues::default()
             }
         );
+    }
+
+    #[test]
+    fn fa_cli_13_margin_values() {
+        for (text, margin) in [
+            ("margin = 3", Length::mm(3)),
+            ("margin = 2.5", Length::CentiMm(250)),
+            ("margin = \"2,25mm\"", Length::CentiMm(225)),
+            ("margin = \"20px\"", Length::Px(20)),
+        ] {
+            assert_eq!(parse(text).unwrap().margin, Some(margin), "{text}");
+        }
     }
 
     #[test]
@@ -409,6 +435,9 @@ mod tests {
             ("bt-channel = 5000000000", "bt-channel"),
             ("margin = 1", "margin"),
             ("margin = 128", "margin"),
+            ("margin = 2.555", "margin"),
+            ("margin = \"13px\"", "margin"),
+            ("margin = true", "margin"),
             ("model = \"PT-0000\"", "model"),
             ("model = \"PT-P700 (PLite Mode)\"", "model"),
             ("qr-ecc = \"m\"", "qr-ecc"),

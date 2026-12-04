@@ -99,7 +99,7 @@ flowchart TD
 | | `--timeout` | `<seconds>` | 1 | Wartezeit auf Statusantwort, 0 = unendlich |
 | `-q` | `--quiet` | – | aus | Keine Hinweise im Erfolgsfall (M8.3, FA-CLI-12) |
 
-Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, führende Ziffern werden übernommen.
+Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, führende Ziffern werden übernommen. Ausnahme: `-p` nimmt eine Länge an (FA-CLI-13, Q-94).
 
 ### FA-CLI-03 Druckbefehle (reihenfolgeabhängig)
 
@@ -111,7 +111,7 @@ Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, füh
 | `-i` | `--image` | `<file>` | PNG-Bild, nicht skaliert | FA-IMG-01 |
 | `-I` | `--image-scaled` | `<file>` | PNG-Bild, verkleinert falls höher als Band | FA-IMG-02 |
 | `-c` | `--cutmark` | – | Gestrichelte Schnittmarke | FA-MRK-01 |
-| `-p` | `--pad` | `<n>` | n px Leerraum | FA-MRK-02 |
+| `-p` | `--pad` | `<länge>` | Leerraum in mm (Default) oder px, z. B. `5`, `2,5`, `30px` (Q-94) | FA-MRK-02 |
 | `-Q` | `--qrcode` | `<wert>` | QR-Code (M8.4) | FA-QR-01 |
 | `-C` | `--cut` | – | Zwischen Druckbefehlen: an dieser Stelle schneiden, das Label wird in Abschnitte geteilt (Q-92); ohne Druckbefehle: sofort schneiden (Q-93) | FA-CUT |
 | `-a` | `--align` | `l`/`left`, `c`/`center`, `r`/`right` | Ausrichtung der Zeilen der folgenden Textblöcke bis zum nächsten `-a` (Q-91) | FA-TXT-05 |
@@ -124,7 +124,7 @@ Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, füh
 | `-M` | `--middlemark` | – | Mittenmarkierung oben/unten | FA-MRK-03 |
 | | `--chain` | – | Kein Vorschub/Schnitt am Ende | FA-PRN-04 |
 | | `--precut` | – | Schnitt vor dem Label | FA-PRN-03 |
-| | `--margin` | `<mm>` | Rand vor und nach dem Label in mm, 2–127 (neu, Q-39); ohne Angabe Default des Druckers | FA-PRN-05 |
+| | `--margin` | `<länge>` | Rand vor und nach dem Label in mm (Default) oder px, 2–127 mm bzw. 14–900 px (Q-39, Q-94); ohne Angabe Default des Druckers | FA-PRN-05 |
 | | `--qr-ecc` | `L`, `M`, `Q`, `H` | Fehlerkorrektur der QR-Codes, Default `M` (M8.4) | FA-QR-01 |
 
 `-a` (Q-91) gilt ab seiner Stelle auf der Kommandozeile für alle folgenden Textblöcke (auch mit `-m`), bis zum nächsten `-a`; ein Textblock hat genau eine Ausrichtung. Vor dem ersten `-a` gilt der Konfigurationsschlüssel `align`, sonst `left`. Beispiel: `pt-print -a c 'A\nB' -a r 'C\nD'` zentriert den ersten und richtet den zweiten Block rechts aus. Ein `-a` zwischen einem Textblock und einem `-n`, das diesen Block fortsetzen würde, ist ein Fehler (V26). Abweichung von der C-Version, in der `-a` global gilt (NFA-01).
@@ -207,6 +207,12 @@ Hinweis: Der Label Maker nutzt `-C` für den Bluetooth-Kanal. Hier ist `-C` bere
 ### FA-CLI-10 Zahlenwerte neuer Optionen
 Alle in FA-CLI-07…09 neu eingeführten Zahlenoptionen werden **streng** geparst (Ganzzahl bzw. Dezimalzahl mit `.`) und müssen > 0 sein. Sonst: `invalid value for --<option>: '<wert>'`, Exit 1. (Die alten Optionen aus FA-CLI-02 behalten das `strtol`-Verhalten.)
 
+### FA-CLI-13 Längenangaben `--pad`, `--margin` (Q-94)
+- Schreibweise: Zahl, direkt gefolgt von einer optionalen Einheit `mm` oder `px` (Gross-/Kleinschreibung egal, kein Leerzeichen), z. B. `5`, `2.5`, `2,25mm`, `30px`. Ohne Einheit gilt mm.
+- mm mit bis zu 2 Dezimalstellen; Dezimalzeichen `.` oder `,`, unabhängig vom Locale. px nur ganzzahlig. Vorzeichen, Exponenten und andere Einheiten sind ungültig.
+- Ungültige Schreibweise: `invalid value for --<option>: '<wert>'`, Exit 1 (wie FA-CLI-10). Die Bereiche prüfen V21 und V27.
+- Umrechnung: px = `round(mm · dpi / 25.4)`. Für `--pad` die dpi des Bildes (Drucker, mit `--force-tape-width` 180 dpi, mit `-L` `--lp-dpi`), für `--margin` die dpi des Druckers. px gelten unverändert in dieser Auflösung.
+
 ### FA-CLI-06 Validierung nach dem Parsen
 Alle Prüfungen laufen nach dem Einlesen aller Optionen und dem Zusammenführen mit der Konfigurationsdatei (Reihenfolge unabhängig). Verstösse → Meldung `pt-print: <Text>: <strerror>` auf stderr, Exit 1. Wie Werte aus der Konfigurationsdatei geprüft werden, regelt FA-CFG-04.
 
@@ -225,11 +231,12 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen und dem Zusammenführen 
 | V11 | `--force-tape-width` mit `-U`, `-B` oder `-L` oder mit `transport` aus der Konfigurationsdatei (Q-51) | `Option --force-tape-width can't be used with --usb, --bluetooth-address or --lp` |
 | V12 | Ungültige MAC-Adresse bei `-B` (nicht `XX:XX:XX:XX:XX:XX`, hex) | `invalid bluetooth address '<wert>'` |
 | V13 | `--model` nicht in der Gerätetabelle oder P-Lite/nicht unterstützt | `unknown printer model '<name>' (see --list-supported)` |
-| V21 | `--margin` kleiner als 2 oder grösser als 127 | `Option --margin must be between 2 and 127 mm` |
+| V21 | `--margin` kleiner als 2 mm oder grösser als 127 mm bzw. kleiner als 14 px oder grösser als 900 px (Q-94) | `Option --margin must be between 2 and 127 mm or 14 and 900 px` |
 | V22 | `--margin` mit `-w` oder `-L` | `Option --margin can only be used when printing via --usb or --bluetooth-address` |
 | V25 | Option, die auf der Plattform ausgeblendet ist (M7, Kapitel 18) | `Option --<option> is not supported on this platform` |
 | V23 | `--quiet` mit `--debug` (M8.3, Q-71) | `Options --quiet and --debug can't be used together` |
 | V26 | `-a` zwischen einem Textblock und einem `-n`, das ihn fortsetzt (`-t a -a c -n b`; Q-91, schon beim Parsen) | `Option --align can't be used between --text and --newline` |
+| V27 | `-p` kleiner als 0,1 mm oder grösser als 100 mm bzw. kleiner als 1 px oder grösser als 1000 px (Q-94) | `Option --pad must be between 0.1 and 100 mm or 1 and 1000 px` |
 | V14 | Mehr als eine von `--maxlen-px/-mm/-inches` bzw. beide `--cable-diameter-*` | `Only one of --<a>, --<b> [and --<c>] is allowed` |
 | V15 | `-r` und `-R` zusammen | `Options --rotate and --rotate-repeat are mutually exclusive` |
 | V16 | `-r`, `-R`, `-F` oder `-W` ohne `--maxlen-*` | `Option --<option> requires --maxlen-px, --maxlen-mm or --maxlen-inches` |
@@ -279,7 +286,7 @@ Default-Werte für globale Optionen können in einer Konfigurationsdatei abgeleg
 | `transport` | `usb`, `bluetooth`, `lp` | `-U`, `-B`, `-L` (Default-Transport) |
 | `bluetooth-address` | Zeichenkette (MAC) | Adresse für `-B` |
 | `bt-channel` | Ganzzahl ≥ 1; ab M8.1 auch `"auto"` | `-N` |
-| `margin` | Ganzzahl 2–127 | `--margin` |
+| `margin` | Zahl in mm (bis 2 Dezimalstellen, 2–127) oder Zeichenkette mit Einheit wie `"2.5mm"`, `"20px"` (Q-94) | `--margin` |
 | `model` | Zeichenkette | `--model` |
 | `lp-dpi`, `lp-width-px` | Ganzzahl ≥ 1 | `--lp-dpi`, `--lp-width-px` |
 | `lp-options` | Zeichenkette | `--lp-options` |
@@ -513,8 +520,8 @@ Wie `-i`, aber ist das Bild höher als `print_width`, wird es auf `print_width` 
 ### FA-MRK-01 Cutmark `-c`
 Bild 9 px lang; senkrechte gestrichelte Linie bei x = 5 über die ganze Bandbreite; Muster periodisch 6 px ab y = 0: 3 px weiss, 3 px schwarz (schwarz bei `y mod 6 ∈ {3,4,5}`).
 
-### FA-MRK-02 Padding `-p n`
-Weisses Bild der Länge n; n ausserhalb 1…256 (inkl. nicht numerisch) → 1.
+### FA-MRK-02 Padding `-p <länge>`
+Weisses Bild der angegebenen Länge (FA-CLI-13): in mm (Default) 0,1–100 mm, in px 1–1000 px, sonst V27. mm werden mit der dpi des Bildes in px umgerechnet, mindestens 1 px. Abweichung von der C-Version (Q-94): Dort ist der Wert eine Anzahl px, und Werte ausserhalb 1…256 (inkl. nicht numerisch) ergeben 1 px; `-p 10` ergibt hier 10 mm statt 10 px, ungültige Werte sind ein Fehler.
 
 ### FA-MRK-03 Mittenmarkierung `-M`
 - Wird nach allen Jobs auf das fertige Bild gezeichnet; Position unabhängig von der Stelle auf der Kommandozeile.
@@ -663,7 +670,7 @@ Nur wirksam bei `FLAG_HAS_PRECUT`, sonst ignoriert.
 
 ### FA-PRN-05 Rand `--margin` (neu, Q-39)
 - Ohne `--margin` wird kein Rand-Befehl gesendet (wie C); es gilt der Default des Druckers. Gerätetest PT-P710BT: entspricht 14 Dots (2 mm) vor und nach dem Label.
-- Mit `--margin <mm>` sendet das Programm pro Seite `1B 69 64 n1 n2` mit Rand in Dots = `round(mm · dpi / 25.4)` (n1 + n2·256, Ref. 2.3.3, 4 "ESC i d"); bei 180 dpi 2 mm = 14 Dots, 127 mm = 900 Dots. Der Rand wirkt vor und nach dem Druckbild (Gerätetest M4) und bei `--chain` zwischen den Labels.
+- Mit `--margin <länge>` (FA-CLI-13) sendet das Programm pro Seite `1B 69 64 n1 n2` mit Rand in Dots = `round(mm · dpi / 25.4)` bzw. direkt den Wert in px (n1 + n2·256, Ref. 2.3.3, 4 "ESC i d"); bei 180 dpi 2 mm = 14 Dots, 127 mm = 900 Dots. Der Rand wirkt vor und nach dem Druckbild (Gerätetest M4) und bei `--chain` zwischen den Labels.
 - Nur für Modelle mit Brother-Referenz (PT-P710BT, PT-P750W). Bei anderen Modellen: Warnung `--margin is not supported for <name>, ignored`, weiter ohne Rand-Befehl.
 - `--pad` bleibt unabhängig davon weisser Bildinhalt (FA-MRK-02).
 - Ein Rand unter 2 mm ist nicht möglich (V21): Mit 0 Dots druckt der PT-P710BT über den Schnitt hinaus (Gerätetest M3).
@@ -1180,6 +1187,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-91 | 2 | FA-TXT-05: `-a` gilt nicht mehr global, sondern ab seiner Stelle bis zum nächsten `-a` (Wunsch des Eigentümers). Welche Ausrichtung hat ein Block, wenn `-a` zwischen `-t` und seinem `-n` steht: (a) die am Blockanfang; (b) das letzte `-a` im Block; (c) Fehler? Was gilt vor dem ersten `-a`: (a) Konfiguration, sonst `left`; (b) immer `left`? | beantwortet: (c) Fehler V26; vor dem ersten `-a` Konfiguration, sonst `left` (FA-CLI-03, 2026-12-04) |
 | Q-92 | 2, 8 | FA-CUT: `-C` auch zwischen Druckbefehlen (`-t a -C -t b`), eigenständig wie bisher (Wunsch des Eigentümers). Was erzeugen `-w`, `-P`, `-L`: ein Bild mit Schnittmarke, eine Datei pro Abschnitt oder Fehler? Was bedeutet `-C` am Anfang, am Ende, doppelt? Gelten `-M` und `--copies` je Abschnitt oder für die ganze Folge? | beantwortet: eine Datei bzw. ein `lp`-Auftrag pro Abschnitt, Vorschau als ein Bild mit Schnittmarken; `-C` schneidet an seiner Stelle (Anfang wie `--precut`, Ende auch mit `--chain`, doppelt = einfach); `-M` je Abschnitt, `--copies` wiederholt die ganze Folge (FA-CUT, 2026-12-04) |
 | Q-93 | 2 | FA-CUT: Mit `-C` zwischen Druckbefehlen (Q-92) passt V3 nicht mehr: `-C` ist ein gewöhnlicher Druckbefehl, die Liste der erlaubten Optionen für den eigenständigen Schnitt wirkt willkürlich. Entfällt V3? | beantwortet: V3 entfällt; `-C` ohne Druckbefehle schneidet nur beim Druck über USB oder Bluetooth sofort, mit `--info`, `-w` oder `-L` nicht; Optionen ohne Wirkung werden ignoriert; V10 gilt nicht mehr für `--cut` (FA-CUT, 2026-12-04) |
+| Q-94 | 2, 7, 9 | FA-CLI-13: `--pad` und `--margin` sollen mm und px kennen, Default mm, mm mit Dezimalstellen (Wunsch des Eigentümers). Was gilt bei ungültigen Werten und welche Bereiche? Wie viele Dezimalstellen, welches Dezimalzeichen (Locale)? | beantwortet: ungültig → `invalid value`, Bereiche `--pad` 0,1–100 mm bzw. 1–1000 px (V27), `--margin` 2–127 mm bzw. 14–900 px (V21); bis 2 Dezimalstellen, `.` und `,` immer, unabhängig vom Locale (gleiches Verhalten in Skripten); `-p` bricht damit die Kompatibilität mit C (FA-MRK-02). Der Schlüssel `margin` der Konfigurationsdatei wurde bisher nicht angewendet und gilt jetzt wie FA-CFG-03 (2026-12-04) |
 
 ---
 

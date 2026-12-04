@@ -207,7 +207,7 @@ fn fa_out_03_print_one_page() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     page_completes(&mock);
-    let outcome = p710bt(&mock).invoke(["-p", "4", "-c"]);
+    let outcome = p710bt(&mock).invoke(["-p", "4px", "-c"]);
     assert_ok(&outcome);
     assert_eq!(outcome.stdout, "image size (13px x 76px)\n");
     mock.finish().unwrap();
@@ -221,7 +221,7 @@ fn fa_out_03_three_copies() {
     for _ in 0..3 {
         page_completes(&mock);
     }
-    let outcome = p710bt(&mock).invoke(["--copies", "3", "-p", "2"]);
+    let outcome = p710bt(&mock).invoke(["--copies", "3", "-p", "2px"]);
     assert_ok(&outcome);
     assert_eq!(outcome.stdout.matches("image size").count(), 3);
     mock.finish().unwrap();
@@ -232,11 +232,28 @@ fn fa_out_03_three_copies() {
 fn fa_out_03_chain_precut_margin() {
     let mock = MockTransport::new();
     ready(&mock, 12);
-    let outcome = p710bt(&mock).invoke(["--chain", "--precut", "--margin", "3", "-p", "2"]);
+    let outcome = p710bt(&mock).invoke(["--chain", "--precut", "--margin", "3", "-p", "2px"]);
     assert_ok(&outcome);
     // last page ends with 0C: no wait (E20, Q-55)
     mock.finish().unwrap();
     insta::assert_snapshot!(annotated(&mock));
+}
+
+#[test]
+fn fa_prn_05_margin_in_mm_and_px() {
+    // 3 mm at 180 dpi = 21.3 → 21 dots; 2.95 mm = 20.9 → 21 dots.
+    let bytes = |margin: &str| {
+        let mock = MockTransport::new();
+        ready(&mock, 12);
+        page_completes(&mock);
+        assert_ok(&p710bt(&mock).invoke(["--margin", margin, "-p", "2px"]));
+        mock.finish().unwrap();
+        annotated(&mock)
+    };
+    let three = bytes("3");
+    assert!(three.contains("1B 69 64 15 00"), "{three}");
+    assert_eq!(bytes("21px"), three);
+    assert_eq!(bytes("2,95mm"), three);
 }
 
 #[test]
@@ -245,7 +262,7 @@ fn fa_prn_05_margin_ignored_without_reference() {
     ready(&mock, 12);
     let outcome = CliRunner::new()
         .usb("PT-P700", &mock)
-        .invoke(["--margin", "3", "-p", "2"]);
+        .invoke(["--margin", "3", "-p", "2px"]);
     assert_ok(&outcome);
     assert!(
         outcome
@@ -261,7 +278,7 @@ fn fa_sts_02_error_while_printing_exit_2() {
     ready(&mock, 12);
     mock.respond(fixtures::phase_printing());
     mock.respond(fixtures::error(error_bit::NO_MEDIA));
-    let outcome = p710bt(&mock).invoke(["-p", "2"]);
+    let outcome = p710bt(&mock).invoke(["-p", "2px"]);
     assert_eq!(
         (outcome.code, outcome.stderr.ends_with("\nno media\n")),
         (2, true),
@@ -275,7 +292,7 @@ fn fa_sts_02_timeout_exit_2() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     let runner = p710bt(&mock);
-    let outcome = runner.invoke(["-p", "2"]);
+    let outcome = runner.invoke(["-p", "2px"]);
     assert_eq!(outcome.code, 2);
     assert!(
         outcome
@@ -289,7 +306,7 @@ fn fa_sts_02_timeout_exit_2() {
 fn e12_models_without_reference_do_not_wait() {
     let mock = MockTransport::new();
     ready(&mock, 12);
-    let outcome = CliRunner::new().usb("PT-P700", &mock).invoke(["-p", "2"]);
+    let outcome = CliRunner::new().usb("PT-P700", &mock).invoke(["-p", "2px"]);
     assert_ok(&outcome);
     mock.finish().unwrap();
 }
@@ -343,7 +360,7 @@ fn fa_out_02_png_with_tape_width_of_the_printer() {
     let out = dir.path().join("label.png");
     let mock = MockTransport::new();
     ready(&mock, 24);
-    let outcome = p710bt(&mock).invoke(["-w", out.to_str().unwrap(), "-p", "10"]);
+    let outcome = p710bt(&mock).invoke(["-w", out.to_str().unwrap(), "-p", "10px"]);
     assert_ok(&outcome);
     let label = pt_print_render::Bitmap::from_png(&std::fs::read(&out).unwrap()).unwrap();
     assert_eq!((label.width(), label.height()), (10, 128));

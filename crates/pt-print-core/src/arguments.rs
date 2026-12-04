@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use pt_print_render::{Job, QrEcc};
+use pt_print_render::{Job, Length, QrEcc};
 
 use crate::platform::Platform;
 use crate::request::BtChannel;
@@ -180,8 +180,8 @@ pub struct Arguments {
     pub cuts: Vec<usize>,
     /// `--info`.
     pub info: bool,
-    /// `--margin` in mm (strict integer; range check V21).
-    pub margin: Option<i64>,
+    /// `--margin` in mm or px (Q-94; range check V21).
+    pub margin: Option<Length>,
     /// Every transport option given (`-U`, `-B`, `-L`), for V7; the last one is used.
     pub transports: Vec<TransportKind>,
     /// Address of `-B`.

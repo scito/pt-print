@@ -23,7 +23,7 @@ fn write(runner: &CliRunner, dir: &Path) -> (Outcome, PathBuf) {
         "-w",
         file.to_str().unwrap(),
         "-p",
-        "10",
+        "10px",
     ]);
     (outcome, file)
 }
@@ -139,7 +139,7 @@ fn fa_prv_01_viewer_fails() {
 #[test]
 fn fa_prv_01_lp_shows_the_unrotated_image() {
     let runner = CliRunner::new().interactive().stdin("y\n");
-    let outcome = runner.invoke(["-P", "-L", "-p", "10"]);
+    let outcome = runner.invoke(["-P", "-L", "-p", "10px"]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
     assert_eq!(
         outcome.stdout,
@@ -151,7 +151,7 @@ fn fa_prv_01_lp_shows_the_unrotated_image() {
     assert_eq!(shown.rotate_clockwise(), spooled);
     // declined: lp is not called
     let runner = CliRunner::new().interactive().stdin("n\n");
-    assert_eq!(runner.invoke(["-P", "-L", "-p", "10"]).code, 1);
+    assert_eq!(runner.invoke(["-P", "-L", "-p", "10px"]).code, 1);
     assert_eq!(runner.spooler().jobs(), []);
 }
 
@@ -163,7 +163,7 @@ fn fa_prv_01_printer_declined_prints_nothing() {
         .usb("PT-P710BT", &mock)
         .interactive()
         .stdin("n\n");
-    let outcome = runner.invoke(["-P", "-p", "10"]);
+    let outcome = runner.invoke(["-P", "-p", "10px"]);
     assert_eq!(
         (
             outcome.code,
@@ -187,7 +187,7 @@ fn fa_prv_01_printer_declined_prints_nothing() {
 fn fa_prv_01_checks_before_the_printer_is_opened() {
     let mock = MockTransport::new();
     let runner = CliRunner::new().usb("PT-P710BT", &mock).stdin("y\n");
-    let outcome = runner.invoke(["-P", "-p", "10"]);
+    let outcome = runner.invoke(["-P", "-p", "10px"]);
     assert_eq!(
         (outcome.code, outcome.stderr.as_str()),
         (1, "--preview requires an interactive terminal\n")
@@ -203,11 +203,11 @@ fn fa_cfg_03_preview_from_the_config_file_and_no_preview() {
     let config = dir.path().join("config.toml");
     std::fs::write(&config, "preview = true\n").unwrap();
     let runner = CliRunner::new().config_path(&config);
-    let outcome = runner.invoke(["-L", "-p", "10"]);
+    let outcome = runner.invoke(["-L", "-p", "10px"]);
     assert_eq!(
         outcome.stderr,
         "--preview requires an interactive terminal\n"
     );
-    let outcome = runner.invoke(["--no-preview", "-L", "-p", "10"]);
+    let outcome = runner.invoke(["--no-preview", "-L", "-p", "10px"]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
 }

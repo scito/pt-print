@@ -86,7 +86,9 @@ fn fa_qr_01_order_with_other_print_commands() {
     // Padding is not a neighbour; text and another code are (Q-88).
     let (_, label) = png(
         dir.path(),
-        &["-p", "5", "-Q", "1", "-p", "9", "-Q", "2", "-Q", "3", "x"],
+        &[
+            "-p", "5px", "-Q", "1", "-p", "9px", "-Q", "2", "-Q", "3", "x",
+        ],
     );
     let qr = |content, before, after| {
         render_qr(content, QrEcc::M, 76, Neighbours { before, after }).unwrap()

@@ -8,7 +8,7 @@ mod common;
 
 use common::CliRunner;
 use pt_print::args::{ParseNotes, Parsed, parse};
-use pt_print_core::{Arguments, Job};
+use pt_print_core::{Arguments, Job, Length};
 
 fn run(args: &[&str]) -> common::Outcome {
     CliRunner::new().invoke(args.iter().copied())
@@ -134,9 +134,9 @@ fn v13_unknown_model() {
 
 #[test]
 fn v21_margin_range() {
-    for margin in ["1", "128", "0", "-3"] {
+    for margin in ["1", "128", "0", "1.99", "127.01", "13px", "901px"] {
         run(&["--margin", margin, "-t", "x"])
-            .assert_einval("Option --margin must be between 2 and 127 mm");
+            .assert_einval("Option --margin must be between 2 and 127 mm or 14 and 900 px");
     }
 }
 
@@ -159,7 +159,7 @@ fn fa_cli_10_strict_numbers() {
         ("--bt-channel", "0"),
         ("--lp-dpi", "x"),
         ("--lp-width-px", "-5"),
-        ("--margin", "5mm"),
+        ("--margin", "5in"),
     ] {
         let outcome = run(&[option, value]);
         assert_eq!(
@@ -190,15 +190,19 @@ fn fa_cli_01_unknown_option_exits_64() {
 
 #[test]
 fn fa_cli_01_positional_arguments_are_text_in_order() {
-    let args = arguments(&["Hallo", "-c", "Welt", "-n", "zwei", "-p", "10", "-t", "x"]);
+    let args = arguments(&[
+        "Hallo", "-c", "Welt", "-n", "zwei", "-p", "10", "-t", "x", "-p", "2,5", "-p", "30px",
+    ]);
     assert_eq!(
         args.jobs,
         vec![
             text(&["Hallo"]),
             Job::Cutmark,
             text(&["Welt", "zwei"]),
-            Job::Pad(10),
-            text(&["x"])
+            Job::Pad(Length::mm(10)),
+            text(&["x"]),
+            Job::Pad(Length::CentiMm(250)),
+            Job::Pad(Length::Px(30)),
         ]
     );
 }
@@ -344,10 +348,42 @@ fn fa_cfg_03_switch_and_no_switch_last_wins() {
 
 #[test]
 fn fa_cli_02_strtol_values() {
-    let args = arguments(&["--font-size", "12pt", "--copies", "x", "-p", "abc"]);
+    let args = arguments(&["--font-size", "12pt", "--copies", "x"]);
     assert_eq!(args.font_size, Some(12));
     assert_eq!(args.copies, Some(0));
-    assert_eq!(args.jobs, vec![Job::Pad(1)]);
+}
+
+#[test]
+fn fa_cli_13_pad_and_margin_values() {
+    // No strtol any more for -p (Q-94): invalid values are an error.
+    for (option, value) in [
+        ("-p", "abc"),
+        ("--pad", "2.555"),
+        ("--pad", "-3"),
+        ("--pad", "2.5px"),
+        ("--margin", "5cm"),
+        ("--margin", "-3"),
+        ("--margin", "2 mm"),
+    ] {
+        let outcome = run(&[option, value]);
+        let long = if option == "-p" { "--pad" } else { option };
+        assert_eq!(
+            outcome.stderr,
+            format!("pt-print: invalid value for {long}: '{value}'\n"),
+            "{value}"
+        );
+        assert_eq!(outcome.code, 1);
+    }
+    let args = arguments(&["--margin", "2,25", "-t", "x"]);
+    assert_eq!(args.margin, Some(Length::CentiMm(225)));
+}
+
+#[test]
+fn v27_pad_range() {
+    for pad in ["0", "0.09", "100.01", "0px", "1001px"] {
+        run(&["-p", pad])
+            .assert_einval("Option --pad must be between 0.1 and 100 mm or 1 and 1000 px");
+    }
 }
 
 #[test]

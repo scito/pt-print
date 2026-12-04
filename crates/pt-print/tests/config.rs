@@ -105,7 +105,7 @@ fn fa_cfg_01_debug_names_the_file() {
     let outcome = png(
         &CliRunner::new().config_path(&path),
         dir.path(),
-        &["--debug", "-p", "3"],
+        &["--debug", "-p", "3px"],
     );
     assert!(
         outcome
@@ -118,13 +118,13 @@ fn fa_cfg_01_debug_names_the_file() {
     let outcome = png(
         &CliRunner::new().config_path(&path),
         dir.path(),
-        &["-p", "3"],
+        &["-p", "3px"],
     );
     assert!(
         outcome.stdout.starts_with("using config file"),
         "{outcome:?}"
     );
-    let outcome = png(&CliRunner::new(), dir.path(), &["--debug", "-p", "3"]);
+    let outcome = png(&CliRunner::new(), dir.path(), &["--debug", "-p", "3px"]);
     assert!(
         outcome.stdout.starts_with("no config file found\n"),
         "{outcome:?}"
@@ -150,7 +150,7 @@ fn fa_cfg_03_no_switch_turns_off_the_file() {
     // markdown from the file makes a font file invalid (V4); --no-markdown switches it off
     let (dir, path) = config("markdown = true\n");
     let runner = CliRunner::new().config_path(&path);
-    let outcome = png(&runner, dir.path(), &["--font", "x.ttf", "-p", "3"]);
+    let outcome = png(&runner, dir.path(), &["--font", "x.ttf", "-p", "3px"]);
     assert_eq!(
         (outcome.code, outcome.stderr.as_str()),
         (
@@ -161,7 +161,7 @@ fn fa_cfg_03_no_switch_turns_off_the_file() {
     let outcome = png(
         &runner,
         dir.path(),
-        &["--no-markdown", "--font", "x.ttf", "-p", "3"],
+        &["--no-markdown", "--font", "x.ttf", "-p", "3px"],
     );
     assert_eq!(outcome.code, 0, "{outcome:?}");
 }

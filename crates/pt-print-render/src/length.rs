@@ -1,0 +1,170 @@
+//! Lengths along the tape in millimetres or pixels: `--pad` and `--margin` (FA-MRK-02, FA-PRN-05,
+//! Q-94).
+
+use std::fmt;
+use std::ops::RangeInclusive;
+
+/// Hundredths of a millimetre per inch.
+const CENTI_MM_PER_INCH: u64 = 2540;
+
+/// A length as given: millimetres with up to two decimal places, or pixels (dots).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Length {
+    /// Hundredths of a millimetre (`2.5` → 250).
+    CentiMm(u32),
+    /// Pixels at the render or printer resolution.
+    Px(u32),
+}
+
+impl Length {
+    /// `n` whole millimetres.
+    pub const fn mm(n: u32) -> Self {
+        Self::CentiMm(n * 100)
+    }
+
+    /// Parses `10`, `2.5`, `2,25`, `10mm` or `30px` (unit in any case, no space); without a unit
+    /// millimetres. Millimetres take up to two decimal places after `.` or `,`; pixels none.
+    ///
+    /// ```
+    /// use pt_print_render::Length;
+    ///
+    /// assert_eq!(Length::parse("2,5"), Some(Length::CentiMm(250)));
+    /// assert_eq!(Length::parse("30PX"), Some(Length::Px(30)));
+    /// assert_eq!(Length::parse("2.555"), None);
+    /// ```
+    pub fn parse(text: &str) -> Option<Self> {
+        let lower = text.to_ascii_lowercase();
+        if let Some(number) = lower.strip_suffix("px") {
+            return digits(number)?.parse().ok().map(Self::Px);
+        }
+        let number = lower.strip_suffix("mm").unwrap_or(&lower);
+        let (whole, fraction) = match number.find(['.', ',']) {
+            Some(at) => (&number[..at], digits(&number[at + 1..])?),
+            None => (number, "0"),
+        };
+        if fraction.len() > 2 {
+            return None;
+        }
+        let whole: u32 = digits(whole)?.parse().ok()?;
+        let fraction: u32 = format!("{fraction:0<2}").parse().ok()?;
+        whole
+            .checked_mul(100)?
+            .checked_add(fraction)
+            .map(Self::CentiMm)
+    }
+
+    /// The length in pixels at `dpi`: `round(mm · dpi / 25.4)`.
+    pub fn to_px(self, dpi: u32) -> u32 {
+        match self {
+            Self::Px(px) => px,
+            Self::CentiMm(centi) => {
+                let px =
+                    (u64::from(centi) * u64::from(dpi) + CENTI_MM_PER_INCH / 2) / CENTI_MM_PER_INCH;
+                u32::try_from(px).unwrap_or(u32::MAX)
+            }
+        }
+    }
+
+    /// Whether the length lies in `centi_mm` (hundredths of a millimetre) or `px`, whichever is
+    /// its unit.
+    pub fn within(self, centi_mm: &RangeInclusive<u32>, px: &RangeInclusive<u32>) -> bool {
+        match self {
+            Self::Px(n) => px.contains(&n),
+            Self::CentiMm(centi) => centi_mm.contains(&centi),
+        }
+    }
+}
+
+impl fmt::Display for Length {
+    /// `2.5mm`, `2.25mm`, `10mm`, `30px`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Px(px) => write!(f, "{px}px"),
+            Self::CentiMm(centi) => {
+                let (whole, fraction) = (centi / 100, centi % 100);
+                match fraction {
+                    0 => write!(f, "{whole}mm"),
+                    _ if fraction % 10 == 0 => write!(f, "{whole}.{}mm", fraction / 10),
+                    _ => write!(f, "{whole}.{fraction:02}mm"),
+                }
+            }
+        }
+    }
+}
+
+/// `text` if it is a non-empty run of ASCII digits.
+fn digits(text: &str) -> Option<&str> {
+    (!text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())).then_some(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fa_cli_13_parse() {
+        for (text, length) in [
+            ("10", Length::mm(10)),
+            ("10mm", Length::mm(10)),
+            ("10MM", Length::mm(10)),
+            ("2.5", Length::CentiMm(250)),
+            ("2,5mm", Length::CentiMm(250)),
+            ("2.25", Length::CentiMm(225)),
+            ("0.05", Length::CentiMm(5)),
+            ("007", Length::mm(7)),
+            ("30px", Length::Px(30)),
+            ("30Px", Length::Px(30)),
+        ] {
+            assert_eq!(Length::parse(text), Some(length), "{text}");
+        }
+        for text in [
+            "",
+            "mm",
+            "px",
+            "2.",
+            ".5",
+            "2.555",
+            "2.5px",
+            "-3",
+            "+3",
+            "3 mm",
+            " 3",
+            "3cm",
+            "2,5,0",
+            "1e3",
+            "3pxmm",
+            "99999999999",
+        ] {
+            assert_eq!(Length::parse(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn fa_cli_13_to_px() {
+        assert_eq!(Length::mm(2).to_px(180), 14);
+        assert_eq!(Length::mm(127).to_px(180), 900);
+        assert_eq!(Length::CentiMm(250).to_px(180), 18); // 17.7
+        assert_eq!(Length::CentiMm(250).to_px(360), 35); // 35.4
+        assert_eq!(Length::mm(1).to_px(300), 12); // 11.8
+        assert_eq!(Length::Px(30).to_px(360), 30);
+        assert_eq!(Length::CentiMm(1).to_px(180), 0);
+    }
+
+    #[test]
+    fn fa_cli_13_within_and_display() {
+        let range = |length: Length| length.within(&(200..=12_700), &(14..=900));
+        assert!(range(Length::mm(2)) && range(Length::CentiMm(12_700)) && range(Length::Px(14)));
+        assert!(!range(Length::CentiMm(199)) && !range(Length::CentiMm(12_701)));
+        assert!(!range(Length::Px(13)) && !range(Length::Px(901)));
+        let shown: Vec<String> = [
+            Length::mm(10),
+            Length::CentiMm(250),
+            Length::CentiMm(225),
+            Length::Px(3),
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(shown, ["10mm", "2.5mm", "2.25mm", "3px"]);
+    }
+}

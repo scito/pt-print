@@ -11,7 +11,7 @@ use std::path::Path;
 
 use common::{CliRunner, Outcome};
 use pt_print::args::{ParseNotes, Parsed, parse};
-use pt_print_core::Job;
+use pt_print_core::{Job, Length};
 use pt_print_protocol::testing::{STATUS_REQUEST, annotated, fixtures};
 use pt_print_render::{Bitmap, join, marks};
 use pt_print_transport::mock::MockTransport;
@@ -66,8 +66,11 @@ fn read(path: &Path) -> Bitmap {
 
 #[test]
 fn q_92_cut_positions_and_newline() {
-    let args = arguments(&["a", "-C", "-n", "b", "-C", "-C", "-p", "3"]);
-    assert_eq!(args.jobs, vec![text(&["a"]), text(&["b"]), Job::Pad(3)]);
+    let args = arguments(&["a", "-C", "-n", "b", "-C", "-C", "-p", "3px"]);
+    assert_eq!(
+        args.jobs,
+        vec![text(&["a"]), text(&["b"]), Job::Pad(Length::Px(3))]
+    );
     assert_eq!(args.cuts, [1, 2, 2]);
     assert!(args.cut);
     // -a after a cut: the -n does not continue the block before the cut (no V26).
@@ -168,7 +171,7 @@ fn q_92_sections_printed_as_cut_pages() {
     page_completes(&mock);
     let outcome = CliRunner::new()
         .usb("PT-P710BT", &mock)
-        .invoke(["-p", "2", "-C", "-p", "3"]);
+        .invoke(["-p", "2px", "-C", "-p", "3px"]);
     assert_ok(&outcome);
     assert_eq!(
         outcome.stdout,
@@ -187,7 +190,7 @@ fn q_92_copies_repeat_the_whole_sequence() {
     }
     let outcome = CliRunner::new()
         .usb("PT-P710BT", &mock)
-        .invoke(["--copies", "2", "-p", "2", "-C", "-p", "3"]);
+        .invoke(["--copies", "2", "-p", "2px", "-C", "-p", "3px"]);
     assert_ok(&outcome);
     assert_eq!(
         outcome.stdout,
@@ -203,7 +206,7 @@ fn q_92_cut_at_start_and_end_with_chain() {
     page_completes(&mock);
     let outcome = CliRunner::new()
         .usb("PT-P710BT", &mock)
-        .invoke(["--chain", "-C", "-p", "2", "-C"]);
+        .invoke(["--chain", "-C", "-p", "2px", "-C"]);
     assert_ok(&outcome);
     mock.finish().unwrap();
     let bytes = annotated(&mock);
@@ -217,7 +220,7 @@ fn q_92_models_without_reference_cut_with_1a() {
     ready(&mock);
     let outcome = CliRunner::new()
         .usb("PT-P700", &mock)
-        .invoke(["-p", "2", "-C", "-p", "3"]);
+        .invoke(["-p", "2px", "-C", "-p", "3px"]);
     assert_ok(&outcome);
     mock.finish().unwrap();
     insta::assert_snapshot!(annotated(&mock));
@@ -233,10 +236,10 @@ fn q_92_one_lp_job_per_section_and_copy() {
         "--copies",
         "2",
         "-p",
-        "2",
+        "2px",
         "-C",
         "-p",
-        "3",
+        "3px",
     ]);
     assert_ok(&outcome);
     let jobs = runner.spooler().jobs();
@@ -259,7 +262,7 @@ fn q_92_preview_shows_all_sections_with_cut_marks() {
         &runner,
         dir.path(),
         "x.png",
-        &["-P", "-p", "2", "-C", "-p", "3"],
+        &["-P", "-p", "2px", "-C", "-p", "3px"],
     );
     assert_ok(&outcome);
     let shown = runner.viewer().opened();

@@ -32,7 +32,8 @@
 # Number of copies and status timeout in seconds (0 = wait forever).
 # copies = 1
 # timeout = 1
-# Margin before and after the label in mm (2-127; default: printer default).
+# Margin before and after the label: a number in mm (2-127, e.g. 2.5) or a string with
+# unit, e.g. "2.5mm" or "20px" (14-900 px); default: printer default.
 # margin = 2
 
 # Default transport: "usb", "bluetooth" or "lp".

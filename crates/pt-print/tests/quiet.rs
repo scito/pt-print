@@ -60,7 +60,7 @@ fn fa_cli_12_printing_without_notes() {
     // "found on USB" (stderr) and "image size" (stdout) are left out
     let outcome = CliRunner::new()
         .usb("PT-P710BT", &mock)
-        .invoke(["--quiet", "-p", "4", "-c"]);
+        .invoke(["--quiet", "-p", "4px", "-c"]);
     assert_silent(&outcome);
     mock.finish().unwrap();
 }

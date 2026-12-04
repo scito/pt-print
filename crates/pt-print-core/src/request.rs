@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use pt_print_protocol::DeviceInfo;
-use pt_print_render::{Align, Job, QrEcc};
+use pt_print_render::{Align, Job, Length, QrEcc};
 
 /// Default font (FA-TXT-03, Q-45).
 pub const DEFAULT_FONT: &str = "Roboto";
@@ -72,8 +72,8 @@ pub struct Settings {
     pub copies: i64,
     /// Seconds; 0 = wait forever (FA-USB-03).
     pub timeout: i64,
-    /// `--margin` in mm (2–127); `None` = printer default (FA-PRN-05).
-    pub margin_mm: Option<u8>,
+    /// `--margin` (2–127 mm or 14–900 px, Q-94); `None` = printer default (FA-PRN-05).
+    pub margin: Option<Length>,
 }
 
 /// A printer reached directly (USB or Bluetooth).

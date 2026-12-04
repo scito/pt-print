@@ -56,7 +56,7 @@ fn fa_out_02_text_label() {
 #[test]
 fn fa_out_02_one_bit_png_with_180_dpi() {
     let dir = tempfile::tempdir().unwrap();
-    assert_eq!(write(&CliRunner::new(), dir.path(), &["-p", "8"]).code, 0);
+    assert_eq!(write(&CliRunner::new(), dir.path(), &["-p", "8px"]).code, 0);
     let bytes = std::fs::read(dir.path().join("out.png")).unwrap();
     // IHDR: bit depth 1, colour type 3 (palette)
     assert_eq!((bytes[24], bytes[25]), (1, 3));
@@ -73,7 +73,7 @@ fn fa_out_01_jobs_in_order_with_middlemark() {
     let outcome = write(
         &CliRunner::new(),
         dir.path(),
-        &["-M", "-c", "-t", "Mid", "-p", "10", "-c"],
+        &["-M", "-c", "-t", "Mid", "-p", "10px", "-c"],
     );
     assert_eq!(outcome.code, 0, "{outcome:?}");
     assert_golden("fa-mrk-03-compose-middlemark", &read_label(dir.path()));
@@ -338,4 +338,21 @@ fn fa_md_01_without_markdown_markers_are_text() {
     let markdown = write(&CliRunner::new(), dir.path(), &["-m", "-t", "**x**"]);
     assert_eq!(markdown.code, 0, "{markdown:?}");
     assert!(read_label(dir.path()).width() < plain_label.width());
+}
+
+#[test]
+fn fa_mrk_02_pad_in_mm_and_px() {
+    // 12 mm tape at 180 dpi: 2.5 mm = 17.7 → 18 px, 10 mm = 70.9 → 71 px.
+    for (pad, width) in [
+        ("2,5", 18),
+        ("2.5mm", 18),
+        ("10", 71),
+        ("30px", 30),
+        ("0.1", 1),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let outcome = write(&CliRunner::new(), dir.path(), &["-p", pad]);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        assert_eq!(read_label(dir.path()).width(), width, "{pad}");
+    }
 }

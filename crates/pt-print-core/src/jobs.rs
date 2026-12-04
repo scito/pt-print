@@ -1,6 +1,6 @@
 //! Builds the job list from the print commands in command-line order (FA-CLI-03, FA-TXT-01/02).
 
-use pt_print_render::{Align, Job, MAX_TEXT_ENTRIES};
+use pt_print_render::{Align, Job, Length, MAX_TEXT_ENTRIES};
 
 use crate::ValidationError;
 
@@ -87,9 +87,9 @@ impl JobListBuilder {
         self.jobs.push(Job::Cutmark);
     }
 
-    /// `-p` with the value as read by `atoi` (FA-MRK-02).
-    pub fn pad(&mut self, pixels: i64) {
-        self.jobs.push(Job::pad(pixels));
+    /// `-p` (FA-MRK-02); the range is checked later (V27).
+    pub fn pad(&mut self, length: Length) {
+        self.jobs.push(Job::Pad(length));
     }
 
     /// `-Q` (FA-QR-01); the content is checked when rendering.
@@ -182,14 +182,14 @@ mod tests {
         let mut builder = JobListBuilder::new();
         builder.newline("a").unwrap();
         builder.newline(r"b\nc").unwrap();
-        builder.pad(5);
+        builder.pad(Length::Px(5));
         builder.newline("d").unwrap();
         builder.image("x.png", true);
         assert_eq!(
             builder.build(),
             vec![
                 text(&["a", "b", "c"]),
-                Job::Pad(5),
+                Job::Pad(Length::Px(5)),
                 text(&["d"]),
                 Job::Image {
                     path: "x.png".into(),

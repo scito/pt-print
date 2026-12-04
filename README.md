@@ -58,7 +58,7 @@ pt-print --force-tape-width 76 -w label.png Hallo -c Welt
 pt-print --force-tape-width 76 -w label.png -t 'foo\nbar'     # the program splits at the literal \n
 pt-print --force-tape-width 76 -w label.png -t foo -n bar      # single lines
 pt-print --force-tape-width 76 -w label.png -- -5V             # text starting with '-'
-pt-print --force-tape-width 76 -w label.png -i logo.png -p 30 -c -p 30 -i logo.png
+pt-print --force-tape-width 76 -w label.png -i logo.png -p 4 -c -p 4 -i logo.png
 pt-print --force-tape-width 76 -w label.png -m -t '**Kabel** `L1`' -n '---' -n '++230 V++ ~~400 V~~'
 pt-print -L 'Layout test'
 pt-print -L --lp-options '-d Label_Printer -o fit-to-page' --lp-width-px 300 --copies 2 'Layout test'
@@ -152,7 +152,7 @@ print commands:
   -i, --image <file>         Print the given png image (converted to black/white)
   -I, --image-scaled <file>  Print the given png image (converted to black/white), scaled down if higher than the tape width
   -c, --cutmark              Print a mark where the tape should be cut
-  -p, --pad <n>              Add n pixels padding (blank tape)
+  -p, --pad <length>         Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1-100 mm or 1-1000 px
   -Q, --qrcode <text>        Print <text> as a QR code across the tape
       --qr-ecc <L|M|Q|H>     Error correction of QR codes: L, M (default), Q or H
   -m, --markdown             Interpret texts as Markdown: **bold**, *italic*, ++underline++, ~~strikethrough~~, `code`, --- (rule between lines), ![alt](file.png)
@@ -160,7 +160,7 @@ print commands:
   -C, --cut                  Cut the tape here; without print commands: cut immediately
       --chain                Skip final feed of label and any automatic cut
       --precut               Add a cut before the label (useful in chain mode for cuts with minimal waste)
-      --margin <mm>          Margin before and after the label in mm (2-127); default: printer default
+      --margin <length>      Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px); 2-127 mm or 14-900 px; default: printer default
   -a, --align <l|c|r>        Align the lines of the following texts, until the next --align (default: left)
   [TEXT]...                  Text, like --text at the same position; a file ending in .png is an image, like --image-scaled
 

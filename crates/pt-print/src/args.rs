@@ -7,7 +7,7 @@ use std::ffi::OsString;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
-    Align, Arguments, BtChannel, JobListBuilder, OptionId, Platform, QrEcc, TransportKind,
+    Align, Arguments, BtChannel, JobListBuilder, Length, OptionId, Platform, QrEcc, TransportKind,
     ValidationError,
 };
 
@@ -196,8 +196,10 @@ fn definition(platform: Platform) -> Command {
                 .num_args(0)
                 .default_missing_value("")
                 .help("Print a mark where the tape should be cut"),
-            appended(value("pad", "pad", "n").short('p'))
-                .help("Add n pixels padding (blank tape)"),
+            appended(value("pad", "pad", "length").short('p')).help(
+                "Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1-100 mm or \
+                 1-1000 px",
+            ),
             appended(value("qrcode", "qrcode", "text").short('Q'))
                 .help("Print <text> as a QR code across the tape"),
             value("qr-ecc", "qr-ecc", "L|M|Q|H")
@@ -223,8 +225,10 @@ fn definition(platform: Platform) -> Command {
             flag("precut", "precut").help(
                 "Add a cut before the label (useful in chain mode for cuts with minimal waste)",
             ),
-            value("margin", "margin", "mm")
-                .help("Margin before and after the label in mm (2-127); default: printer default"),
+            value("margin", "margin", "length").help(
+                "Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px); \
+                 2-127 mm or 14-900 px; default: printer default",
+            ),
             appended(value("align", "align", "l|c|r").short('a')).help(
                 "Align the lines of the following texts, until the next --align (default: left)",
             ),
@@ -458,24 +462,9 @@ fn bt_channel(matches: &ArgMatches) -> Result<Option<BtChannel>, ArgsError> {
     Ok(strict_positive(matches, "bt-channel")?.map(BtChannel::Fixed))
 }
 
-/// Strict integer; the range is a rule of the core (V21).
-fn strict_integer(matches: &ArgMatches, id: &'static str) -> Result<Option<i64>, ArgsError> {
-    let Some(text) = string(matches, id) else {
-        return Ok(None);
-    };
-    let digits = text.strip_prefix('-').unwrap_or(&text);
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(ArgsError::InvalidValue {
-            option: id,
-            value: text,
-        });
-    }
-    text.parse::<i64>()
-        .map(Some)
-        .map_err(|_| ArgsError::InvalidValue {
-            option: id,
-            value: text,
-        })
+/// A length in mm or px (Q-94); the range is a rule of the core (V21, V27).
+fn length(option: &'static str, value: String) -> Result<Length, ArgsError> {
+    Length::parse(&value).ok_or(ArgsError::InvalidValue { option, value })
 }
 
 /// A positional argument: an image like `-I` if it ends in `.png` (any case), otherwise text like
@@ -500,7 +489,7 @@ enum PrintCommand {
     Newline(String),
     Image(String, bool),
     Cutmark,
-    Pad(i64),
+    Pad(String),
     QrCode(String),
     Align(String),
     Cut,
@@ -524,7 +513,7 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
     values("newline", &PrintCommand::Newline);
     values("image", &|path| PrintCommand::Image(path, false));
     values("image-scaled", &|path| PrintCommand::Image(path, true));
-    values("pad", &|value| PrintCommand::Pad(strtol(&value)));
+    values("pad", &PrintCommand::Pad);
     values("qrcode", &PrintCommand::QrCode);
     values("align", &PrintCommand::Align);
     for (id, command) in [
@@ -577,8 +566,8 @@ fn to_arguments(
                 builder.cutmark();
                 Ok(())
             }
-            PrintCommand::Pad(pixels) => {
-                builder.pad(pixels);
+            PrintCommand::Pad(value) => {
+                builder.pad(length("pad", value)?);
                 Ok(())
             }
             PrintCommand::QrCode(content) => {
@@ -625,7 +614,9 @@ fn to_arguments(
         quiet: switch(matches, "quiet", "no-quiet"),
         cut: is_given(matches, "cut"),
         info: is_given(matches, "info"),
-        margin: strict_integer(matches, "margin")?,
+        margin: string(matches, "margin")
+            .map(|value| length("margin", value))
+            .transpose()?,
         transports: transports(matches),
         bluetooth_address: matches
             .get_many::<String>("bluetooth-address")

@@ -1,8 +1,10 @@
 //! Rules about option combinations and values (FA-CLI-06) and merging with the configuration
 //! (FA-CFG-03).
 
+use std::ops::RangeInclusive;
+
 use pt_print_protocol::device;
-use pt_print_render::{Align, Job, MAX_LINES, is_font_file, markdown};
+use pt_print_render::{Align, Job, Length, MAX_LINES, is_font_file, markdown};
 
 use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
@@ -13,8 +15,16 @@ use crate::request::{
     OutputTarget, PrinterTarget, Settings, WidthSource,
 };
 
-/// Smallest and largest `--margin` in mm (V21, Ref. 2.3.3).
-const MARGIN_MM: std::ops::RangeInclusive<i64> = 2..=127;
+/// `--margin` in hundredths of a mm and in dots: 2–127 mm, 14–900 dots at 180 dpi (V21, Ref. 2.3.3).
+const MARGIN: (RangeInclusive<u32>, RangeInclusive<u32>) = (200..=12_700, 14..=900);
+
+/// `--pad` in hundredths of a mm and in px: 0.1–100 mm, 1–1000 px (V27, Q-94).
+const PAD: (RangeInclusive<u32>, RangeInclusive<u32>) = (10..=10_000, 1..=1000);
+
+/// Whether a `--margin` lies in its range (V21); also for the configuration file.
+pub(crate) fn margin_in_range(margin: Length) -> bool {
+    margin.within(&MARGIN.0, &MARGIN.1)
+}
 
 /// A violated rule (FA-CLI-06). The `Display` text is the message of the specification.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -62,8 +72,11 @@ pub enum ValidationError {
     #[error("unknown printer model '{0}' (see --list-supported)")]
     UnknownModel(String),
     /// V21.
-    #[error("Option --margin must be between 2 and 127 mm")]
+    #[error("Option --margin must be between 2 and 127 mm or 14 and 900 px")]
     MarginOutOfRange,
+    /// V27 (Q-94).
+    #[error("Option --pad must be between 0.1 and 100 mm or 1 and 1000 px")]
+    PadOutOfRange,
     /// V22.
     #[error("Option --margin can only be used when printing via --usb or {}", .0.bluetooth_option())]
     MarginNotPrinting(Platform),
@@ -101,6 +114,7 @@ impl ValidationError {
             Self::InvalidBluetoothAddress(_) => "V12",
             Self::UnknownModel(_) => "V13",
             Self::MarginOutOfRange => "V21",
+            Self::PadOutOfRange => "V27",
             Self::MarginNotPrinting(_) => "V22",
             Self::QuietAndDebug => "V23",
             Self::BluetoothWithoutAddress(_) => "FA-CFG-04",
@@ -121,8 +135,8 @@ pub fn is_valid_bluetooth_address(address: &str) -> bool {
 
 /// Applies all rules and merges the command line with the configuration (FA-CLI-06, FA-CFG-03).
 ///
-/// Checks run in this order: `--config`/`--no-config`, V25, V1, V2, V4, V5, V7, V8, V9, V10, V11, V12,
-/// V13, V21, V22, V23; the first violation is returned.
+/// Checks run in this order: `--config`/`--no-config`, V25, V1, V2, V4, V27, V5, V7, V8, V9, V10, V11,
+/// V12, V13, V21, V22, V23; the first violation is returned.
 ///
 /// # Errors
 /// The first violated rule as [`ValidationError`].
@@ -163,6 +177,14 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     {
         return Err(ValidationError::MarkdownFontFile);
     }
+    // V27
+    if args
+        .jobs
+        .iter()
+        .any(|job| matches!(job, Job::Pad(pad) if !pad.within(&PAD.0, &PAD.1)))
+    {
+        return Err(ValidationError::PadOutOfRange);
+    }
     // V5
     if args
         .jobs
@@ -172,7 +194,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         return Err(ValidationError::TooManyLines);
     }
     check_transport_options(args, transport)?;
-    let margin_mm = check_margin(args, transport)?;
+    let margin = check_margin(args, config, transport)?;
     if args.quiet == Some(true) && args.debug == Some(true) {
         return Err(ValidationError::QuietAndDebug);
     }
@@ -195,7 +217,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         quiet,
         copies: args.copies.or(config.copies).unwrap_or(DEFAULT_COPIES),
         timeout: args.timeout.or(config.timeout).unwrap_or(DEFAULT_TIMEOUT_S),
-        margin_mm,
+        margin,
     };
     let action = action(args, config, transport)?;
     let (sections, cut_before, cut_after) = sections(&args.jobs, &args.cuts);
@@ -336,18 +358,20 @@ fn check_transport_options(
 /// V21, V22. A margin from the configuration only applies when printing via USB/Bluetooth.
 fn check_margin(
     args: &Arguments,
+    config: &ConfigValues,
     transport: Option<TransportKind>,
-) -> Result<Option<u8>, ValidationError> {
+) -> Result<Option<Length>, ValidationError> {
+    let printing = args.write_png.is_none() && transport != Some(TransportKind::Lp);
     let Some(margin) = args.margin else {
-        return Ok(None);
+        return Ok(config.margin.filter(|_| printing));
     };
-    if !MARGIN_MM.contains(&margin) {
+    if !margin_in_range(margin) {
         return Err(ValidationError::MarginOutOfRange);
     }
-    if args.write_png.is_some() || transport == Some(TransportKind::Lp) {
+    if !printing {
         return Err(ValidationError::MarginNotPrinting(args.platform));
     }
-    Ok(u8::try_from(margin).ok())
+    Ok(Some(margin))
 }
 
 fn first_given(args: &Arguments, options: &[OptionId]) -> Option<OptionId> {
@@ -730,7 +754,18 @@ mod tests {
 
     #[test]
     fn v21_v22_margin() {
-        for (margin, ok) in [(1, false), (2, true), (127, true), (128, false), (0, false)] {
+        for (margin, ok) in [
+            (Length::mm(1), false),
+            (Length::mm(2), true),
+            (Length::CentiMm(199), false),
+            (Length::CentiMm(12_700), true),
+            (Length::CentiMm(12_701), false),
+            (Length::mm(0), false),
+            (Length::Px(13), false),
+            (Length::Px(14), true),
+            (Length::Px(900), true),
+            (Length::Px(901), false),
+        ] {
             let args = Arguments {
                 margin: Some(margin),
                 ..given(&[OptionId::Margin])
@@ -742,7 +777,7 @@ mod tests {
             );
         }
         let args = Arguments {
-            margin: Some(5),
+            margin: Some(Length::mm(5)),
             write_png: Some("x.png".into()),
             ..given(&[OptionId::Margin, OptionId::WritePng])
         };
@@ -751,7 +786,7 @@ mod tests {
             ValidationError::MarginNotPrinting(Platform::Linux)
         );
         let args = Arguments {
-            margin: Some(5),
+            margin: Some(Length::mm(5)),
             transports: vec![TransportKind::Lp],
             ..given(&[OptionId::Margin, OptionId::Lp])
         };
@@ -760,16 +795,57 @@ mod tests {
             ValidationError::MarginNotPrinting(Platform::Linux)
         );
         let args = Arguments {
-            margin: Some(5),
+            margin: Some(Length::mm(5)),
             ..given(&[OptionId::Margin])
         };
         assert_eq!(
             resolve(&args, &ConfigValues::default())
                 .unwrap()
                 .settings
-                .margin_mm,
-            Some(5)
+                .margin,
+            Some(Length::mm(5))
         );
+        // Q-94: the margin of the configuration file applies when printing, else it is ignored.
+        let config = ConfigValues {
+            margin: Some(Length::Px(20)),
+            ..ConfigValues::default()
+        };
+        let margin = |args: &Arguments| resolve(args, &config).unwrap().settings.margin;
+        assert_eq!(margin(&linux()), Some(Length::Px(20)));
+        let png = Arguments {
+            write_png: Some("x.png".into()),
+            ..linux()
+        };
+        assert_eq!(margin(&png), None);
+        let args = Arguments {
+            margin: Some(Length::mm(3)),
+            ..given(&[OptionId::Margin])
+        };
+        assert_eq!(margin(&args), Some(Length::mm(3)));
+    }
+
+    #[test]
+    fn v27_pad_range() {
+        for (pad, ok) in [
+            (Length::CentiMm(10), true),
+            (Length::CentiMm(9), false),
+            (Length::mm(100), true),
+            (Length::CentiMm(10_001), false),
+            (Length::Px(1), true),
+            (Length::Px(0), false),
+            (Length::Px(1000), true),
+            (Length::Px(1001), false),
+        ] {
+            let args = Arguments {
+                jobs: vec![Job::Pad(pad)],
+                ..linux()
+            };
+            let result = resolve(&args, &ConfigValues::default());
+            assert_eq!(result.is_ok(), ok, "{pad}");
+            if !ok {
+                assert_eq!(result.unwrap_err(), ValidationError::PadOutOfRange);
+            }
+        }
     }
 
     #[test]

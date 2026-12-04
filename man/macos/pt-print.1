@@ -63,8 +63,8 @@ Print the given png image (converted to black/white), scaled down if higher than
 \fB\-c\fR, \fB\-\-cutmark\fR
 Print a mark where the tape should be cut
 .TP
-\fB\-p\fR, \fB\-\-pad\fR \fI<n>\fR
-Add n pixels padding (blank tape)
+\fB\-p\fR, \fB\-\-pad\fR \fI<length>\fR
+Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1\-100 mm or 1\-1000 px
 .TP
 \fB\-Q\fR, \fB\-\-qrcode\fR \fI<text>\fR
 Print <text> as a QR code across the tape
@@ -87,8 +87,8 @@ Skip final feed of label and any automatic cut
 \fB\-\-precut\fR
 Add a cut before the label (useful in chain mode for cuts with minimal waste)
 .TP
-\fB\-\-margin\fR \fI<mm>\fR
-Margin before and after the label in mm (2\-127); default: printer default
+\fB\-\-margin\fR \fI<length>\fR
+Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px); 2\-127 mm or 14\-900 px; default: printer default
 .TP
 \fB\-a\fR, \fB\-\-align\fR \fI<l|c|r>\fR
 Align the lines of the following texts, until the next \-\-align (default: left)
@@ -257,13 +257,13 @@ Write a two\-line label for 12 mm tape at 180 dpi to a PNG file, without a print
 \fBpt\-print \-a center \-t $'Line 1\enLine 2' \-a left 'Port\en12'\fR
 A centered two\-line text and a left\-aligned one: \fB\-a\fR applies to the following texts.
 .TP
-\fBpt\-print Cable \-c \-p 20 Power\fR
+\fBpt\-print Cable \-c \-p 3 Power\fR
 Two texts as arguments with a cut mark and padding between them.
 .TP
 \fBpt\-print \-m '**Bold** and *italic*'\fR
 Print Markdown.
 .TP
-\fBpt\-print \-i logo.png \-p 30 \-i logo.png\fR
+\fBpt\-print \-i logo.png \-p 4 \-i logo.png\fR
 Print two images in one label.
 .TP
 \fBpt\-print logo.png 'Room 12'\fR

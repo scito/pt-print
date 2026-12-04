@@ -13,7 +13,7 @@ use pt_print_protocol::{
     BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, RasterImage, Status, StatusKind,
     Transport, TransportError, raster, tape,
 };
-use pt_print_render::{Bitmap, RenderEvent};
+use pt_print_render::{Bitmap, Length, RenderEvent};
 
 use crate::lp::{self, Spooled};
 use crate::output::{PngWritten, Ports, UseCaseError, confirm, render, write_png, write_sections};
@@ -21,9 +21,6 @@ use crate::preview;
 use crate::request::{
     AUTO_BT_CHANNELS, Action, BtChannel, LabelRequest, OutputTarget, PrinterTarget, WidthSource,
 };
-
-/// Millimetres per inch.
-const MM_PER_INCH: f64 = 25.4;
 
 /// The printer side of the environment (NFA-14).
 pub struct Devices<'a> {
@@ -413,7 +410,7 @@ fn run_session(
     }
     confirm(settings, &labels, tape_px, dpi, ports)?;
     let images: Vec<RasterImage> = labels.iter().map(raster_image).collect();
-    let margin = margin_dots(settings.margin_mm, &device, session.profile(), reporter);
+    let margin = margin_dots(settings.margin, &device, session.profile(), reporter);
     let copies = u32::try_from(settings.copies).unwrap_or(1).max(1);
     let sections = u32::try_from(images.len()).unwrap_or(u32::MAX);
     let total = copies.saturating_mul(sections);
@@ -670,20 +667,18 @@ fn tape_width_px(device: &DeviceInfo, status: &Status, reporter: &mut dyn Report
 
 /// `--margin` in dots for reference models; a warning and `None` for the others (FA-PRN-05).
 fn margin_dots(
-    margin_mm: Option<u8>,
+    margin: Option<Length>,
     device: &DeviceInfo,
     profile: Profile,
     reporter: &mut dyn Reporter,
 ) -> Option<u16> {
-    let mm = margin_mm?;
+    let margin = margin?;
     if !profile.is_reference() {
         reporter.report(Event::MarginIgnored(device.name));
         return None;
     }
-    let dots = (f64::from(mm) * f64::from(device.dpi) / MM_PER_INCH).round();
-    // 127 mm at 360 dpi is 1800 dots, far below u16::MAX.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    Some(dots as u16)
+    // 127 mm at 360 dpi is 1800 dots, far below u16::MAX (V21).
+    Some(u16::try_from(margin.to_px(u32::from(device.dpi))).unwrap_or(u16::MAX))
 }
 
 /// Adapter render image → protocol raster image (NFA-12).
