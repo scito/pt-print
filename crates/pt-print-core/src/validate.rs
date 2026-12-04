@@ -16,23 +16,6 @@ use crate::request::{
 /// Smallest and largest `--margin` in mm (V21, Ref. 2.3.3).
 const MARGIN_MM: std::ops::RangeInclusive<i64> = 2..=127;
 
-/// Options that may be combined with `--cut` (V3).
-const CUT_COMPATIBLE: &[OptionId] = &[
-    OptionId::Cut,
-    OptionId::Timeout,
-    OptionId::Debug,
-    OptionId::NoDebug,
-    OptionId::Quiet,
-    OptionId::NoQuiet,
-    OptionId::Usb,
-    OptionId::BluetoothAddress,
-    OptionId::BtChannel,
-    OptionId::BtPort,
-    OptionId::Model,
-    OptionId::Config,
-    OptionId::NoConfig,
-];
-
 /// A violated rule (FA-CLI-06). The `Display` text is the message of the specification.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ValidationError {
@@ -45,12 +28,6 @@ pub enum ValidationError {
     /// V2.
     #[error("Options --force_tape_width and --info can't be used together")]
     ForceTapeWidthWithInfo,
-    /// V3.
-    #[error(
-        "Option --cut can only be combined with --timeout, --debug, --config and the \
-         --usb/--bluetooth options"
-    )]
-    CutCombined,
     /// V4.
     #[error("Option --markdown requires a font name, not a font file")]
     MarkdownFontFile,
@@ -112,7 +89,6 @@ impl ValidationError {
             Self::ConfigAndNoConfig => "FA-CLI-11",
             Self::WritePngMissing => "V1",
             Self::ForceTapeWidthWithInfo => "V2",
-            Self::CutCombined => "V3",
             Self::MarkdownFontFile => "V4",
             Self::TooManyLines => "V5",
             Self::TooManyEntries => "V6",
@@ -145,8 +121,8 @@ pub fn is_valid_bluetooth_address(address: &str) -> bool {
 
 /// Applies all rules and merges the command line with the configuration (FA-CLI-06, FA-CFG-03).
 ///
-/// Checks run in this order: `--config`/`--no-config`, V25, V1, V2, V3, V4, V5, V7, V8, V9, V10, V11,
-/// V12, V13, V21, V22, V23; the first violation is returned.
+/// Checks run in this order: `--config`/`--no-config`, V25, V1, V2, V4, V5, V7, V8, V9, V10, V11, V12,
+/// V13, V21, V22, V23; the first violation is returned.
 ///
 /// # Errors
 /// The first violated rule as [`ValidationError`].
@@ -177,16 +153,6 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     }
     if forced && args.info {
         return Err(ValidationError::ForceTapeWidthWithInfo);
-    }
-    // V3
-    if args.cut
-        && !has_print_commands(args)
-        && args
-            .given
-            .iter()
-            .any(|option| !CUT_COMPATIBLE.contains(option))
-    {
-        return Err(ValidationError::CutCombined);
     }
     // V4
     if markdown
@@ -242,8 +208,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     })
 }
 
-/// Whether there are print commands besides `-a`: then `-C` cuts between them instead of on its
-/// own (FA-CUT, Q-92).
+/// Whether there are print commands besides `-a`; without them `-C` cuts at once (FA-CUT, Q-92).
 fn has_print_commands(args: &Arguments) -> bool {
     args.jobs.iter().any(|job| !matches!(job, Job::Align(_)))
 }
@@ -342,8 +307,6 @@ fn check_transport_options(
     }
     if lp {
         let lp_conflicts = [
-            // -C between print commands splits the lp jobs (Q-92).
-            (args.cut && !has_print_commands(args), OptionId::Cut),
             (args.info, OptionId::Info),
             (args.has(OptionId::Chain), OptionId::Chain),
             (args.has(OptionId::Precut), OptionId::Precut),
@@ -455,9 +418,6 @@ fn action(
     config: &ConfigValues,
     transport: Option<TransportKind>,
 ) -> Result<Action, ValidationError> {
-    if args.cut && !has_print_commands(args) {
-        return Ok(Action::Cut(printer_target(args, config, transport)?));
-    }
     if args.info {
         return Ok(Action::Info(printer_target(args, config, transport)?));
     }
@@ -475,11 +435,16 @@ fn action(
             width,
         });
     }
-    Ok(Action::Print(if lp {
-        OutputTarget::Lp(lp_target(args, config)?)
+    if lp {
+        return Ok(Action::Print(OutputTarget::Lp(lp_target(args, config)?)));
+    }
+    let target = printer_target(args, config, transport)?;
+    // FA-CUT: `-C` without print commands cuts at once; options with nothing to do are ignored.
+    Ok(if args.cut && !has_print_commands(args) {
+        Action::Cut(target)
     } else {
-        OutputTarget::Printer(printer_target(args, config, transport)?)
-    }))
+        Action::Print(OutputTarget::Printer(target))
+    })
 }
 
 #[cfg(test)]
@@ -543,28 +508,33 @@ mod tests {
     }
 
     #[test]
-    fn v3_cut_only_with_compatible_options() {
+    fn q_93_cut_alone_with_any_option() {
+        let action = |args: &Arguments| resolve(args, &ConfigValues::default()).unwrap().action;
+        // Options with nothing to do are ignored (no V3 any more).
         let mut args = given(&[
             OptionId::Cut,
             OptionId::Timeout,
-            OptionId::Debug,
+            OptionId::Copies,
+            OptionId::Margin,
             OptionId::Usb,
         ]);
         args.cut = true;
-        assert_eq!(
-            resolve(&args, &ConfigValues::default()).unwrap().action,
-            Action::Cut(PrinterTarget::Usb)
-        );
-        for option in [
-            OptionId::Positional,
-            OptionId::Cutmark,
-            OptionId::Lp,
-            OptionId::Margin,
-        ] {
-            let mut args = given(&[OptionId::Cut, option]);
-            args.cut = true;
-            assert_eq!(err(&args), ValidationError::CutCombined, "{option:?}");
-        }
+        args.copies = Some(2);
+        args.jobs = vec![Job::Align(Align::Center)];
+        assert_eq!(action(&args), Action::Cut(PrinterTarget::Usb));
+        // --info, -w and -L: no cut, nothing printed or written.
+        let mut info = args.clone();
+        info.info = true;
+        assert_eq!(action(&info), Action::Info(PrinterTarget::Usb));
+        let mut png = args.clone();
+        png.force_tape_width = 76;
+        png.transports = vec![];
+        png.write_png = Some("x.png".into());
+        assert!(matches!(action(&png), Action::WritePng { .. }));
+        let mut lp = linux();
+        lp.cut = true;
+        lp.transports = vec![TransportKind::Lp];
+        assert!(matches!(action(&lp), Action::Print(OutputTarget::Lp(_))));
     }
 
     #[test]
@@ -695,21 +665,6 @@ mod tests {
         assert_eq!(
             err(&args).to_string(),
             "Option --chain can't be used with --lp"
-        );
-        // V3 comes first for --cut
-        args.cut = true;
-        args.given.insert(OptionId::Cut);
-        assert_eq!(err(&args), ValidationError::CutCombined);
-        // with lp from the configuration --cut hits V10
-        let config = ConfigValues {
-            transport: Some(TransportKind::Lp),
-            ..ConfigValues::default()
-        };
-        let mut args = given(&[OptionId::Cut]);
-        args.cut = true;
-        assert_eq!(
-            resolve(&args, &config).unwrap_err().to_string(),
-            "Option --cut can't be used with --lp"
         );
     }
 

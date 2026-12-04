@@ -217,8 +217,7 @@ fn definition(platform: Platform) -> Command {
                 .num_args(0)
                 .default_missing_value("")
                 .help(
-                    "Cut the tape here, between print commands; alone: cut immediately (then \
-                     only --timeout, --debug, --config and the --usb/--bluetooth options)",
+                    "Cut the tape here; without print commands: cut immediately",
                 ),
             flag("chain", "chain").help("Skip final feed of label and any automatic cut"),
             flag("precut", "precut").help(

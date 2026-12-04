@@ -138,7 +138,7 @@ pub enum TransportKind {
 /// Switches are `Some(true)` for e.g. `-m` and `Some(false)` for `--no-markdown` (last one wins).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Arguments {
-    /// Every option that was given at least once (for V3 and messages).
+    /// Every option that was given at least once (for V25 and messages).
     pub given: BTreeSet<OptionId>,
     /// The print commands in order (FA-CLI-03), see [`crate::JobListBuilder`].
     pub jobs: Vec<Job>,

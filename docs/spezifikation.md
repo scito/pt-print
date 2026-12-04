@@ -113,7 +113,7 @@ Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, füh
 | `-c` | `--cutmark` | – | Gestrichelte Schnittmarke | FA-MRK-01 |
 | `-p` | `--pad` | `<n>` | n px Leerraum | FA-MRK-02 |
 | `-Q` | `--qrcode` | `<wert>` | QR-Code (M8.4) | FA-QR-01 |
-| `-C` | `--cut` | – | Zwischen Druckbefehlen: an dieser Stelle schneiden, das Label wird in Abschnitte geteilt (Q-92); ohne Druckbefehle: sofort schneiden, sonst nichts | FA-CUT |
+| `-C` | `--cut` | – | Zwischen Druckbefehlen: an dieser Stelle schneiden, das Label wird in Abschnitte geteilt (Q-92); ohne Druckbefehle: sofort schneiden (Q-93) | FA-CUT |
 | `-a` | `--align` | `l`/`left`, `c`/`center`, `r`/`right` | Ausrichtung der Zeilen der folgenden Textblöcke bis zum nächsten `-a` (Q-91) | FA-TXT-05 |
 
 ### FA-CLI-04 Globale Druckschalter (nicht reihenfolgeabhängig, obwohl in Gruppe "print commands")
@@ -214,14 +214,14 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen und dem Zusammenführen 
 |---|---|---|
 | V1 | `--force-tape-width` ohne `-w` | `Option --writepng missing` |
 | V2 | `--force-tape-width` mit `--info` | `Options --force_tape_width and --info can't be used together` |
-| V3 | `-C` ohne Druckbefehle (eigenständiger Schnitt, Q-92) zusammen mit irgendeiner Option ausser `--timeout`, `--debug`, `-U`, `-B`, `-N`, `--model`, `--config`, `--no-config` (ab M8.3 auch `-q`/`--quiet`) | `Option --cut can only be combined with --timeout, --debug, --config and the --usb/--bluetooth options` |
+| V3 | entfallen (Q-93): `-C` ohne Druckbefehle ist mit jeder Option kombinierbar, siehe FA-CUT | – |
 | V4 | `-m` und `--font` oder `--code-font` enthält `/` oder endet (case-insensitiv) auf `.ttf`, `.otf`, `.ttc` (Dateipfad wie FA-TXT-03, Q-50) | `Option --markdown requires a font name, not a font file` |
 | V5 | Ein Textblock hat mehr als 4 Textzeilen (mit `-m` zählen Trennlinien nicht mit) | `Only up to 4 lines are supported` |
 | V6 | Ein Textblock hat mehr als 7 Einträge (schon beim Parsen) | wie V5 |
 | V7 | Mehr als eine von `-U`, `-B`, `-L` | `Options --usb, --bluetooth-address and --lp are mutually exclusive` |
 | V8 | `-N`/`--bt-channel` oder `--model` ohne Bluetooth-Transport (`-B` oder `transport = "bluetooth"` aus der Konfigurationsdatei) | `Option --<option> requires --bluetooth-address` |
 | V9 | `--lp-dpi`, `--lp-width-px` oder `--lp-options` ohne `lp`-Transport (`-L` oder `transport = "lp"`) | `Option --<option> requires --lp` |
-| V10 | `-L` mit `--cut` ohne Druckbefehle (Q-92), `--info`, `--chain`, `--precut` oder `--timeout` | `Option --<option> can't be used with --lp` |
+| V10 | `-L` mit `--info`, `--chain`, `--precut` oder `--timeout` | `Option --<option> can't be used with --lp` |
 | V11 | `--force-tape-width` mit `-U`, `-B` oder `-L` oder mit `transport` aus der Konfigurationsdatei (Q-51) | `Option --force-tape-width can't be used with --usb, --bluetooth-address or --lp` |
 | V12 | Ungültige MAC-Adresse bei `-B` (nicht `XX:XX:XX:XX:XX:XX`, hex) | `invalid bluetooth address '<wert>'` |
 | V13 | `--model` nicht in der Gerätetabelle oder P-Lite/nicht unterstützt | `unknown printer model '<name>' (see --list-supported)` |
@@ -669,8 +669,8 @@ Nur wirksam bei `FLAG_HAS_PRECUT`, sonst ignoriert.
 - Ein Rand unter 2 mm ist nicht möglich (V21): Mit 0 Dots druckt der PT-P710BT über den Schnitt hinaus (Gerätetest M3).
 
 ### FA-CUT `-C` / `--cut`
-- **Eigenständig** (keine Druckbefehle ausser `-a`): Nach Statusabfrage weisses Bild 1 × `print_width` drucken (FA-PRN-02 ohne chain/precut), dann `1A`. Fehler → `cut failed`, Exit 2. Danach Ende. Nur mit den Optionen aus V3 kombinierbar.
-- **Zwischen Druckbefehlen** (Q-92): `-C` ist ein reihenfolgeabhängiger Druckbefehl (FA-CLI-03) und schneidet an seiner Stelle, z. B. `pt-print -t Kabel1 -C -t Kabel2`. Die Druckbefehle zwischen zwei Schnitten bilden einen **Abschnitt**; jeder Abschnitt ist ein eigenes Label mit eigenem Bild und eigener Mittelmarke (`-M`). `-a` gilt über `-C` hinweg weiter (Q-91). Ein `-n` nach `-C` beginnt einen neuen Textblock. V3 gilt hier nicht.
+- **Eigenständig** (keine Druckbefehle ausser `-a`): Nach Statusabfrage weisses Bild 1 × `print_width` drucken (FA-PRN-02 ohne chain/precut), dann `1A`. Fehler → `cut failed`, Exit 2. Danach Ende. Das gilt nur beim Druck über USB oder Bluetooth (Q-93): Mit `--info` zeigt das Programm nur die Informationen, mit `-w` oder `-L` gibt es nichts aus, weil es nichts zu drucken gibt. Optionen ohne Wirkung (z. B. `--font`, `--copies`, `-M`) werden ignoriert wie Werte aus der Konfigurationsdatei.
+- **Zwischen Druckbefehlen** (Q-92): `-C` ist ein reihenfolgeabhängiger Druckbefehl (FA-CLI-03) und schneidet an seiner Stelle, z. B. `pt-print -t Kabel1 -C -t Kabel2`. Die Druckbefehle zwischen zwei Schnitten bilden einen **Abschnitt**; jeder Abschnitt ist ein eigenes Label mit eigenem Bild und eigener Mittelmarke (`-M`). `-a` gilt über `-C` hinweg weiter (Q-91). Ein `-n` nach `-C` beginnt einen neuen Textblock.
   - `-C` am Anfang wirkt wie `--precut`, `-C` am Ende schneidet auch mit `--chain` (das Label wird nicht verkettet). Mehrere `-C` hintereinander zählen als ein Schnitt; Abschnitte ohne sichtbaren Inhalt (nur `-a`) entfallen.
   - Drucker (FA-OUT-03): jeder Abschnitt ist eine Seite. Referenzmodelle senden in jeder Seite Auto-Cut (`ESC i M 40`) und beenden alle Seiten ausser der letzten mit `0C` (wie `--copies`, Q-60). Modelle ohne Referenz beenden eine Seite vor einem neuen Abschnitt mit `1A` (drucken, Vorschub, schneiden), weil sie Auto-Cut nicht kennen. `--copies n` druckt die ganze Folge n-mal (Abschnitt 1, 2, 1, 2, …). `image size` und die Prüfung "image is too large" gelten je Abschnitt.
   - `-w <datei>`: bei mehr als einem Abschnitt eine Datei pro Abschnitt, `<name>-1.<endung>`, `<name>-2.<endung>` … (ohne Endung `<name>-1` …), je mit `printing '<datei>' requires X.X mm of tape`.
@@ -1179,6 +1179,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-90 | 18 | FA-PLT-02: Soll `pt-print` die seriellen Ports auflisten (`serialport::available_ports`), z. B. in der Fehlermeldung bei `--bt-port` oder als `--bt-port auto`? | beantwortet: Hinweis mit Port-Liste bei Fehlern und `--list-ports`, kein `--bt-port auto` (FA-PLT-02, FA-CLI-05, 2026-12-04) |
 | Q-91 | 2 | FA-TXT-05: `-a` gilt nicht mehr global, sondern ab seiner Stelle bis zum nächsten `-a` (Wunsch des Eigentümers). Welche Ausrichtung hat ein Block, wenn `-a` zwischen `-t` und seinem `-n` steht: (a) die am Blockanfang; (b) das letzte `-a` im Block; (c) Fehler? Was gilt vor dem ersten `-a`: (a) Konfiguration, sonst `left`; (b) immer `left`? | beantwortet: (c) Fehler V26; vor dem ersten `-a` Konfiguration, sonst `left` (FA-CLI-03, 2026-12-04) |
 | Q-92 | 2, 8 | FA-CUT: `-C` auch zwischen Druckbefehlen (`-t a -C -t b`), eigenständig wie bisher (Wunsch des Eigentümers). Was erzeugen `-w`, `-P`, `-L`: ein Bild mit Schnittmarke, eine Datei pro Abschnitt oder Fehler? Was bedeutet `-C` am Anfang, am Ende, doppelt? Gelten `-M` und `--copies` je Abschnitt oder für die ganze Folge? | beantwortet: eine Datei bzw. ein `lp`-Auftrag pro Abschnitt, Vorschau als ein Bild mit Schnittmarken; `-C` schneidet an seiner Stelle (Anfang wie `--precut`, Ende auch mit `--chain`, doppelt = einfach); `-M` je Abschnitt, `--copies` wiederholt die ganze Folge (FA-CUT, 2026-12-04) |
+| Q-93 | 2 | FA-CUT: Mit `-C` zwischen Druckbefehlen (Q-92) passt V3 nicht mehr: `-C` ist ein gewöhnlicher Druckbefehl, die Liste der erlaubten Optionen für den eigenständigen Schnitt wirkt willkürlich. Entfällt V3? | beantwortet: V3 entfällt; `-C` ohne Druckbefehle schneidet nur beim Druck über USB oder Bluetooth sofort, mit `--info`, `-w` oder `-L` nicht; Optionen ohne Wirkung werden ignoriert; V10 gilt nicht mehr für `--cut` (FA-CUT, 2026-12-04) |
 
 ---
 

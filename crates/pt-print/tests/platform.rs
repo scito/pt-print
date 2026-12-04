@@ -198,10 +198,10 @@ fn fa_plt_04_config_lp_ignored_on_windows() {
     )
     .unwrap();
     // Linux: the lp transport of the file counts for V10
-    let outcome = CliRunner::new().config_path(&path).invoke(["--cut"]);
+    let outcome = CliRunner::new().config_path(&path).invoke(["--info"]);
     assert_eq!(outcome.code, 1, "{outcome:?}");
     // Windows: lp and bluetooth-address are ignored, USB is used: no printer
-    let outcome = windows().config_path(&path).invoke(["--cut"]);
+    let outcome = windows().config_path(&path).invoke(["--info"]);
     assert_eq!(outcome.code, 5, "{outcome:?}");
     assert!(
         outcome.stderr.starts_with("No P-Touch printer found"),

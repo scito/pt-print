@@ -157,7 +157,7 @@ print commands:
       --qr-ecc <L|M|Q|H>     Error correction of QR codes: L, M (default), Q or H
   -m, --markdown             Interpret texts as Markdown: **bold**, *italic*, ++underline++, ~~strikethrough~~, `code`, --- (rule between lines), ![alt](file.png)
   -M, --middlemark           Print a 1mm mark at the top and bottom edge, in the middle of the finished label
-  -C, --cut                  Cut the tape here, between print commands; alone: cut immediately (then only --timeout, --debug, --config and the --usb/--bluetooth options)
+  -C, --cut                  Cut the tape here; without print commands: cut immediately
       --chain                Skip final feed of label and any automatic cut
       --precut               Add a cut before the label (useful in chain mode for cuts with minimal waste)
       --margin <mm>          Margin before and after the label in mm (2-127); default: printer default
@@ -291,6 +291,16 @@ Windows 11 on x86_64 or ARM64. **Not tested on a device yet**: please report whe
 - Bluetooth: pair the printer in Settings → Bluetooth & devices. Windows creates a serial port for it: Settings → Bluetooth & devices → Devices → More Bluetooth settings → COM Ports, the "Outgoing" port of the printer, e.g. `COM5`; `pt-print --list-ports` lists the ports (Bluetooth ports are marked). Print with `pt-print --bt-port COM5 'Hello'`, or store `transport = "bluetooth"` and `bt-port = "COM5"` in the configuration file.
 - No `-L` (no `lp` on Windows): write a PNG with `-w` instead.
 - Line breaks in PowerShell: `` pt-print "foo`nbar" `` or `pt-print 'foo\nbar'`; in `cmd.exe`: `pt-print "foo\nbar"` or `-n`.
+
+Cross-build the Windows binary on Linux (Fedora 45, x86_64 only):
+
+```sh
+sudo dnf install rust-std-static-x86_64-pc-windows-gnu mingw64-gcc mingw64-winpthreads-static
+cargo build --release --target x86_64-pc-windows-gnu
+x86_64-w64-mingw32-strip target/x86_64-pc-windows-gnu/release/pt-print.exe   # optional, smaller
+```
+
+The result is `target/x86_64-pc-windows-gnu/release/pt-print.exe`; it needs only DLLs that come with Windows. With `rustup` instead of the Fedora packages, install the target with `rustup target add x86_64-pc-windows-gnu` (`mingw64-gcc` is still needed as linker). The release ZIPs are built natively with the MSVC toolchain (`x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`) by the release workflow; ARM64 cannot be cross-built this way.
 
 ### macOS
 

@@ -1,6 +1,6 @@
 //! In-process CLI tests of `-C` between print commands (FA-CUT, Q-92): sections as pages with a
 //! cut between them, one PNG or `lp` job per section, the preview with cut marks, and `-C` at the
-//! start and end. The cut on its own is tested in `printer.rs`.
+//! start and end. The cut on its own is tested in `printer.rs`, its option combinations (Q-93) here.
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
@@ -270,9 +270,50 @@ fn q_92_preview_shows_all_sections_with_cut_marks() {
 }
 
 #[test]
-fn fa_cut_alone_unchanged() {
-    // No print commands: the immediate cut with its rule V3.
-    let outcome = CliRunner::new().invoke(["-C", "--copies", "2"]);
-    assert_eq!(outcome.code, 1, "{outcome:?}");
-    assert!(outcome.stderr.contains("Option --cut can only be combined"));
+fn q_93_cut_alone_ignores_options_without_effect() {
+    // One cut, the same bytes as `--cut` alone: --copies, -M and --font have nothing to do.
+    let mock = MockTransport::new();
+    ready(&mock);
+    page_completes(&mock);
+    let outcome = CliRunner::new()
+        .usb("PT-P710BT", &mock)
+        .invoke(["-C", "--copies", "2", "-M", "--font", "Roboto", "-a", "c"]);
+    assert_ok(&outcome);
+    assert_eq!(outcome.stdout, "image size (1px x 76px)\n");
+    mock.finish().unwrap();
+    let alone = MockTransport::new();
+    ready(&alone);
+    page_completes(&alone);
+    assert_ok(&CliRunner::new().usb("PT-P710BT", &alone).invoke(["-C"]));
+    alone.finish().unwrap();
+    assert_eq!(annotated(&mock), annotated(&alone));
+}
+
+#[test]
+fn q_93_cut_alone_with_info_png_or_lp_does_not_cut() {
+    // --info: only the information.
+    let mock = MockTransport::new();
+    ready(&mock);
+    let outcome = CliRunner::new()
+        .usb("PT-P710BT", &mock)
+        .invoke(["-C", "--info"]);
+    assert_ok(&outcome);
+    assert!(
+        outcome.stdout.contains("media width = 12 mm"),
+        "{outcome:?}"
+    );
+    mock.finish().unwrap();
+    assert!(
+        !annotated(&mock).contains("Control-Z"),
+        "{}",
+        annotated(&mock)
+    );
+    // -w: nothing to write.
+    let dir = tempfile::tempdir().unwrap();
+    assert_ok(&write(&CliRunner::new(), dir.path(), "x.png", &["-C"]));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    // -L: nothing to print (no V10 any more).
+    let runner = CliRunner::new();
+    assert_ok(&runner.invoke(["-L", "-C"]));
+    assert_eq!(runner.spooler().jobs().len(), 0);
 }

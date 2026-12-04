@@ -112,7 +112,7 @@ fn fa_cli_12_errors_stay() {
             "No P-Touch printer found on USB (remember to put switch to position E)\n"
         )
     );
-    // V3: -q may be combined with --cut
+    // -q with the cut on its own
     assert_eq!(CliRunner::new().invoke(["-q", "-C"]).code, 5);
 }
 

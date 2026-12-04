@@ -169,14 +169,14 @@ fn fa_cfg_03_no_switch_turns_off_the_file() {
 #[test]
 fn fa_cfg_04_transport_from_file_counts_for_checks() {
     let (_dir, path) = config("transport = \"lp\"\n");
-    let outcome = CliRunner::new().config_path(&path).invoke(["--cut"]);
+    let outcome = CliRunner::new().config_path(&path).invoke(["--info"]);
     assert_eq!(outcome.code, 1, "{outcome:?}");
     assert!(
         outcome.stderr.contains("can't be used with --lp"),
         "{outcome:?}"
     );
     // a transport on the command line replaces the one of the file
-    let outcome = CliRunner::new().config_path(&path).invoke(["-U", "--cut"]);
+    let outcome = CliRunner::new().config_path(&path).invoke(["-U", "--info"]);
     assert_eq!(outcome.code, 5, "{outcome:?}");
 }
 
