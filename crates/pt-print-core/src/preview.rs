@@ -28,8 +28,17 @@ pub struct LabelLengths {
     pub dpi: u32,
     /// Length of each label (section, FA-CUT) in pixels.
     pub sections: Vec<u32>,
-    /// Shortest label without blank tape after it, if known (reference models, Q-97).
-    pub minimum: Option<u32>,
+    /// Shortest label without blank tape after it, if known (Q-97, Q-103).
+    pub minimum: Option<MinimumLength>,
+}
+
+/// The shortest label that needs no blank tape after it (Q-97, Q-103).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MinimumLength {
+    /// Length of the label in pixels: the minimum tape length minus both margins.
+    pub px: u32,
+    /// Tape the printer feeds at least, margins included, in hundredths of a millimetre.
+    pub tape_cmm: u32,
 }
 
 /// Why there is no output after `--preview`.

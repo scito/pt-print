@@ -243,17 +243,38 @@ fn q_97_lengths_per_section_and_minimum() {
         printer(&["-P", "--margin", "5", "-p", "100px"])
             .contains("shorter than the minimum of 14.7 mm (104 px)")
     );
-    // models without reference: length only
+    // models without a minimum tape length in the device table: length only (Q-103)
+    assert_eq!(
+        preview_on("PT-D600", &["-P", "-p", "10px"]),
+        "label length: 1.4 mm (10 px)\nPrint this image? [Y|n] "
+    );
+}
+
+/// The preview output on `model` with 12 mm tape, answered with "n".
+fn preview_on(model: &str, args: &[&str]) -> String {
     let mock = MockTransport::new();
     mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
     let runner = CliRunner::new()
-        .usb("PT-P700", &mock)
+        .usb(model, &mock)
         .interactive()
         .stdin("n\n");
-    assert_eq!(
-        runner.invoke(["-P", "-p", "10px"]).stdout,
-        "label length: 1.4 mm (10 px)\nPrint this image? [Y|n] "
-    );
+    runner.invoke(args.iter().copied()).stdout
+}
+
+#[test]
+fn q_103_minimum_tape_length_per_device() {
+    // PT-P700 (flags profile): 24.5 mm, printer default margin 14 dots: 174 - 28 = 146 px
+    assert!(preview_on("PT-P700", &["-P", "-p", "10px"]).contains(
+        "shorter than the minimum of 20.6 mm (146 px); the printer feeds at least 24.5 mm"
+    ));
+    // PT-P900Wc: 27 mm at 360 dpi = 383 dots, margin 14 dots: 383 - 28 = 355 px
+    assert!(preview_on("PT-P900Wc", &["-P", "-p", "10px"]).contains(
+        "shorter than the minimum of 25.0 mm (355 px); the printer feeds at least 27 mm"
+    ));
+    // PT-E560BT (DM, E28): 24.7 mm = 175 dots, margin 1 dot: 175 - 2 = 173 px
+    assert!(preview_on("PT-E560BT", &["-P", "-p", "10px"]).contains(
+        "shorter than the minimum of 24.4 mm (173 px); the printer feeds at least 24.7 mm"
+    ));
 }
 
 #[test]

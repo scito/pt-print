@@ -10,6 +10,7 @@ This document records findings only. Decisions (specification chapter 16, 2026-1
 - Q-100: only Ref-P710 is normative (NFA-13). The other references are documentation; their models keep the protocol by device flags.
 - Q-101: the raster transfer stays `47`; `67` in Ref-P700 is treated as an error of the document.
 - Q-102: the meaning of the `DM` bytes is recorded as E28 (chapter 13); the bytes stay as in the C version.
+- Q-103: the minimum tape output of each reference (2.3.4) is stored per device (`min_tape_cmm`, spec appendix A) and used for the minimum label length of `--info`, the preview and printing.
 
 ## Documents
 

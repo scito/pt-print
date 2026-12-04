@@ -41,9 +41,21 @@ pub struct DeviceInfo {
     pub flags: DeviceFlags,
     /// Shift of the print area in pins.
     pub pin_offset: i16,
+    /// Tape the printer feeds at least, margins included, in hundredths of a millimetre
+    /// (cutter position, Brother raster reference 2.3.4); `None` without a Brother reference
+    /// (spec appendix A, Q-103).
+    pub min_tape_cmm: Option<u16>,
 }
 
 impl DeviceInfo {
+    /// The same device with the minimum tape length in hundredths of a millimetre (Q-103).
+    const fn min_tape(self, cmm: u16) -> Self {
+        Self {
+            min_tape_cmm: Some(cmm),
+            ..self
+        }
+    }
+
     /// Whether the device can be used at all (not P-Lite, no unsupported raster transfer).
     pub fn is_supported(&self) -> bool {
         !self
@@ -67,6 +79,7 @@ const fn device(
         dpi,
         flags,
         pin_offset,
+        min_tape_cmm: None,
     }
 }
 
@@ -101,11 +114,11 @@ pub const DEVICES: &[DeviceInfo] = &[
     device(0x2030, "PT-1230PC (PLite Mode)", 128, 180, PL, 0),
     device(0x2031, "PT-2430PC (PLite Mode)", 128, 180, PL, 0),
     device(0x2041, "PT-2730", 128, 180, NONE, 0),
-    device(0x205e, "PT-H500", 128, 180, PB.union(PC), 0),
-    device(0x205f, "PT-E500", 128, 180, PB, 0),
-    device(0x2060, "PT-E550W", 128, 180, UR, 0),
-    device(0x2061, "PT-P700", 128, 180, PB.union(P7).union(PC), 0),
-    device(0x2062, "PT-P750W", 128, 180, PB.union(P7), 0),
+    device(0x205e, "PT-H500", 128, 180, PB.union(PC), 0).min_tape(2450),
+    device(0x205f, "PT-E500", 128, 180, PB, 0).min_tape(2450),
+    device(0x2060, "PT-E550W", 128, 180, UR, 0).min_tape(2450),
+    device(0x2061, "PT-P700", 128, 180, PB.union(P7).union(PC), 0).min_tape(2450),
+    device(0x2062, "PT-P750W", 128, 180, PB.union(P7), 0).min_tape(2450),
     device(0x2064, "PT-P700 (PLite Mode)", 128, 180, PL, 0),
     device(0x2065, "PT-P750W (PLite Mode)", 128, 180, PL, 0),
     device(0x2073, "PT-D450", 128, 180, IC, 0),
@@ -117,7 +130,8 @@ pub const DEVICES: &[DeviceInfo] = &[
         360,
         PB.union(P7).union(IC).union(PC),
         -8,
-    ),
+    )
+    .min_tape(2700),
     device(
         0x2085,
         "PT-P900Wc",
@@ -125,7 +139,8 @@ pub const DEVICES: &[DeviceInfo] = &[
         360,
         PB.union(P7).union(IC).union(PC),
         -8,
-    ),
+    )
+    .min_tape(2700),
     device(
         0x2086,
         "PT-P950NW",
@@ -133,8 +148,9 @@ pub const DEVICES: &[DeviceInfo] = &[
         360,
         PB.union(P7).union(IC).union(PC),
         -8,
-    ),
-    device(0x20af, "PT-P710BT", 128, 180, PB.union(PC), 0),
+    )
+    .min_tape(2700),
+    device(0x20af, "PT-P710BT", 128, 180, PB.union(PC), 0).min_tape(2450),
     device(
         0x20c7,
         "PT-P910BT",
@@ -142,7 +158,8 @@ pub const DEVICES: &[DeviceInfo] = &[
         360,
         PB.union(P7).union(IC).union(PC),
         -8,
-    ),
+    )
+    .min_tape(2700),
     device(0x20df, "PT-D410", 128, 180, IC.union(PC).union(DM), 0),
     device(
         0x20e0,
@@ -160,8 +177,8 @@ pub const DEVICES: &[DeviceInfo] = &[
         P7.union(IC).union(PC).union(DM),
         0,
     ),
-    device(0x2201, "PT-E310BT", 128, 180, P7.union(IC).union(DM), 0),
-    device(0x2203, "PT-E560BT", 128, 180, P7.union(IC).union(DM), 0),
+    device(0x2201, "PT-E310BT", 128, 180, P7.union(IC).union(DM), 0).min_tape(2470),
+    device(0x2203, "PT-E560BT", 128, 180, P7.union(IC).union(DM), 0).min_tape(2470),
 ];
 
 /// Finds a device by USB IDs.
@@ -249,6 +266,22 @@ mod tests {
                 (p900wc.max_px, p900wc.dpi, p900wc.flags, p900wc.pin_offset)
             );
         }
+    }
+
+    #[test]
+    fn q_103_minimum_tape_per_brother_reference() {
+        let min_tape = |product_id| find_by_usb_id(0x04f9, product_id).unwrap().min_tape_cmm;
+        for product_id in [0x205e, 0x205f, 0x2060, 0x2061, 0x2062, 0x20af] {
+            assert_eq!(min_tape(product_id), Some(2450));
+        }
+        for product_id in [0x2083, 0x2085, 0x2086, 0x20c7] {
+            assert_eq!(min_tape(product_id), Some(2700));
+        }
+        for product_id in [0x2201, 0x2203] {
+            assert_eq!(min_tape(product_id), Some(2470));
+        }
+        let with_value = DEVICES.iter().filter(|d| d.min_tape_cmm.is_some()).count();
+        assert_eq!(with_value, 12);
     }
 
     #[test]

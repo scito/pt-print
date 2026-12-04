@@ -75,8 +75,14 @@ fn q_97_info_minimum_label_length() {
         info("PT-P710BT", &["--info", "--margin", "5"])
             .contains("\nminimum label length = 14.7 mm (104 px) (")
     );
-    // no reference: no minimum
-    assert!(!info("PT-P700", &["--info"]).contains("minimum label length"));
+    // Q-103: minimum tape length from the device table; --margin only for reference models,
+    // the PT-P700 keeps the printer default of 14 dots
+    assert!(info("PT-P700", &["--info", "--margin", "5"]).contains(
+        "\nminimum label length = 20.6 mm (146 px) (the printer feeds at least 24.5 mm of tape, \
+         margins included)\n"
+    ));
+    // no minimum tape length in the device table: no line
+    assert!(!info("PT-D600", &["--info"]).contains("minimum label length"));
 }
 
 #[test]

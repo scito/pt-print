@@ -8,7 +8,7 @@ use pt_print_render::{
 };
 
 use crate::lp::{SpoolError, Spooler};
-use crate::preview::{self, LabelLengths, Preview, PreviewError};
+use crate::preview::{self, LabelLengths, MinimumLength, Preview, PreviewError};
 use crate::printer::{Reporter, forward};
 use crate::request::{Action, LabelRequest, Settings, WidthSource};
 
@@ -115,7 +115,7 @@ pub(crate) fn write_sections(
     settings: &Settings,
     print_width: u32,
     dpi: u32,
-    minimum: Option<u32>,
+    minimum: Option<MinimumLength>,
     ports: &mut Ports<'_>,
 ) -> Result<Vec<PngWritten>, UseCaseError> {
     if labels.is_empty() {
@@ -145,7 +145,7 @@ pub(crate) fn confirm(
     labels: &[Bitmap],
     print_width: u32,
     dpi: u32,
-    minimum: Option<u32>,
+    minimum: Option<MinimumLength>,
     ports: &mut Ports<'_>,
 ) -> Result<(), UseCaseError> {
     let images: Vec<Bitmap> = labels

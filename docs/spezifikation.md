@@ -539,7 +539,7 @@ Jobs werden in Reihenfolge gerendert und horizontal aneinandergehängt. Höhe = 
 
 ### FA-PRV-01 Vorschau `-P`
 - Nach dem Zusammensetzen (inkl. `-M`) und vor jeder Ausgabe wird das Bild angezeigt (temporäres PNG im Standard-Bildbetrachter, z. B. via `xdg-open`).
-- Vor der Frage stehen auf stdout die Längen (Q-97): `label length: <mm> mm (<px> px)` (mm mit einer Dezimalstelle, aus px und Render-dpi), bei mehreren Abschnitten (FA-CUT) je eine Zeile `label <n> length: …`. Ist ein Label kürzer als die Mindestlänge (FA-INF-01), folgt `note: label[ <n>] is shorter than the minimum of <mm> mm (<px> px); the printer feeds at least 24.5 mm of tape, margins included`. Die Mindestlänge gibt es nur, wenn der Drucker bekannt ist und eine Brother-Referenz hat (Drucker oder `-w` mit Bandbreite vom Drucker); mit `--force-tape-width` und `-L` nur die Längen.
+- Vor der Frage stehen auf stdout die Längen (Q-97): `label length: <mm> mm (<px> px)` (mm mit einer Dezimalstelle, aus px und Render-dpi), bei mehreren Abschnitten (FA-CUT) je eine Zeile `label <n> length: …`. Ist ein Label kürzer als die Mindestlänge (FA-INF-01), folgt `note: label[ <n>] is shorter than the minimum of <mm> mm (<px> px); the printer feeds at least <Band> of tape, margins included` (`<Band>` = Mindestbandlänge des Druckers ohne Nullen am Ende, z. B. `24.5 mm`, `27 mm`). Die Mindestlänge gibt es nur, wenn der Drucker bekannt ist und in Anhang A eine Mindestbandlänge hat (Drucker oder `-w` mit Bandbreite vom Drucker, Q-103); mit `--force-tape-width` und `-L` nur die Längen.
 - Danach Frage auf stdout `Print this image? [Y|n]`; Antwort von stdin. Default ist Ja: Leere Eingabe (Enter), `y` und `Y` bestätigen; jede andere Eingabe und EOF ohne Eingabe gelten als nicht bestätigt.
 - Nicht bestätigt → `aborted` auf stderr, nichts schreiben/drucken, Exit 1 (Q-64).
 - stdin ist kein Terminal → `--preview requires an interactive terminal`, Exit 1.
@@ -701,7 +701,7 @@ error = 0x<hhhh>[ (<fehler>, …)]
 ```
 Mit `--debug` zusätzlich die 32 Rohbytes (16 pro Zeile, `0x%02x`). Texte: Anhang D.
 
-Die Zeile `minimum label length` (Q-97) nur für Modelle mit Brother-Referenz: Der Drucker schiebt wegen der Lage des Schneiders immer mindestens 24,5 mm Band aus, Ränder eingeschlossen (Ref. 2.3.4; E26, Gerätetest: etwa 25 mm). Mindestlänge des Labels in px = `round(24,5 mm · dpi / 25,4)` − 2 · Rand in px; Rand = `--margin` bzw. `margin` der Konfigurationsdatei, sonst der Default des Druckers 2 mm (FA-PRN-05). Bei 180 dpi ohne `--margin`: 174 − 2 · 14 = 146 px = 20,6 mm. Kürzere Labels werden gedruckt, danach folgt leeres Band. Sind die Ränder allein länger als 24,5 mm, entfällt die Zeile. Die Druckdaten-Mindestlänge von 4,4 mm (Ref. 2.3.4) wird nicht angezeigt.
+Die Zeile `minimum label length` (Q-97) nur für Modelle mit Mindestbandlänge in Anhang A (Q-103): Der Drucker schiebt wegen der Lage des Schneiders immer mindestens diese Länge Band aus, Ränder eingeschlossen (Brother-Referenzen 2.3.4: 24,5 mm, PT-E310BT/E560BT 24,7 mm, PT-P900-Familie 27 mm; E26, Gerätetest PT-P710BT: etwa 25 mm). Ausgabe: `minimum label length = <mm> mm (<px> px) (the printer feeds at least <Band> of tape, margins included)`. Mindestlänge des Labels in px = `round(Mindestbandlänge · dpi / 25,4)` − 2 · Rand in Dots; Rand = bei Referenzmodellen `--margin` bzw. `margin` der Konfigurationsdatei (FA-PRN-05), bei Modellen mit Flag `DM` 1 Dot (E28), sonst der Default des Druckers 14 Dots (Gerätetest PT-P710BT; Minimum der Brother-Referenzen: 2 mm bei 180 dpi, 1 mm bei 360 dpi). Bei 180 dpi und 24,5 mm ohne `--margin`: 174 − 2 · 14 = 146 px = 20,6 mm; PT-P900Wc: 383 − 2 · 14 = 355 px = 25,0 mm; PT-E560BT: 175 − 2 · 1 = 173 px = 24,4 mm. Kürzere Labels werden gedruckt, danach folgt leeres Band. Sind die Ränder allein länger als die Mindestbandlänge, entfällt die Zeile. Die Druckdaten-Mindestlänge von 4,4 mm (Ref. 2.3.4) wird nicht angezeigt.
 
 Sind Fehlerbits gesetzt, folgen ihre Namen in Bitreihenfolge in Klammern (Q-95), z. B. `error = 0x1008 (weak batteries, cover open)`; Namen wie in FA-STS-01, `wrong media` ohne den Hinweis. Bits, die die Referenz nicht definiert, erscheinen als `unknown 0x<hhhh>`. Ohne Fehler bleibt die Zeile wie in C (`error = 0x0000`). Einen Ladezustand der Batterie liefert die Statusantwort nicht (Ref. 4 "ESC i S": nur das Bit "Weak batteries").
 
@@ -1205,6 +1205,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-100 | 9, 14 | NFA-13: Werden die neuen Referenzen (PT-H500/P700/E500, PT-P900-Familie, PT-E310BT/E510/E560BT) für ihre Modelle normativ wie die Brother-Referenz, mit eigenem Referenzprofil (Unterschiede u. a.: 200 Byte Invalidate, `ESC i z` n9 = `02` für die letzte Seite, `ESC i !` Default "nicht melden", Mindestlänge 24,7 mm bzw. 27 mm, Batteriestand im Status)? Oder bleiben diese Modelle beim Protokoll nach Geräteflags, und die Referenzen dienen nur als Dokumentation? Kein Testgerät vorhanden. | beantwortet: nein; Protokoll nach Geräteflags, Referenzen nur als Dokumentation (2026-12-05) |
 | Q-101 | 9 | Die Referenz PT-H500/P700/E500 nennt für "Raster graphics transfer" `g` = `67`, alle anderen Referenzen und die C-Version `G` = `47`. Bleibt `47` (wie C, bei PT-P700-Besitzern im Einsatz), und wird die Abweichung als vermutlicher Fehler der Referenz dokumentiert? | beantwortet: keine Änderung, `47` bleibt; die Abweichung ist in `docs/brother-references.md` dokumentiert (2026-12-05) |
 | Q-102 | 13 | Die Referenz PT-E310BT/E510/E560BT erklärt die Eigenheiten des Flags `DM`: `1B 69 64 01 00 4D 00` ist `ESC i d` (Rand 1 Dot, unter dem dokumentierten Minimum von 14 Dots) plus `4D 00` (keine Kompression), n9 = `02` bedeutet "letzte Seite". Soll das als neue Eigenheit E28 in Kapitel 13 aufgenommen werden, und gilt für PT-E310BT/E560BT dann die Referenz (Q-100) oder weiter die C-Version? | beantwortet: ja, E28; Bytefolge weiter wie C (Q-100) (2026-12-05) |
+| Q-103 | 7, 8, Anhang A | FA-INF-01, FA-PRV-01: Die Mindestbandlänge (24,5 mm) ist fest im Code und gilt nur für Referenzmodelle, unterscheidet sich aber je Drucker (24,5 / 24,7 / 27 mm). Gehört sie pro Gerät in die Gerätetabelle? Mindestlänge (a) wie bisher nur für PT-P710BT und PT-P750W oder (b) für jedes Modell, dessen Brother-Referenz einen Wert nennt (nur als Daten, das Protokoll bleibt nach Q-100)? | beantwortet: (b); Mindestbandlänge je Gerät in Anhang A; Rand bei Modellen ohne Referenz 14 Dots, bei `DM` 1 Dot (E28) (FA-INF-01, FA-PRV-01, 2026-12-05) |
 
 ---
 
@@ -1387,22 +1388,22 @@ Reihenfolge der Tabelle = Reihenfolge in `--list-supported`.
 
 **Nachtrag 2026-12-05: Brother-Referenzen je Modell** (`docs/brother-references.md`; die Werte der Tabelle oben bleiben unverändert):
 
-| PID | Name | Brother Raster Command Reference | Modellcode Status-Byte 4 |
-|---|---|---|---|
-| 205e | PT-H500 | PT-H500/P700/E500, 1.11 | `64` |
-| 205f | PT-E500 | PT-H500/P700/E500, 1.11 | `65` |
-| 2060 | PT-E550W | PT-E550W/P750W/P710BT, 1.02 (Anhang F) | `66` |
-| 2061 | PT-P700 | PT-H500/P700/E500, 1.11 | `67` |
-| 2062 | PT-P750W | PT-E550W/P750W/P710BT, 1.02 (Anhang F) | `68` |
-| 2083 | PT-P900 | PT-P900/P900W/P950NW/P910BT, 1.02 | `71` |
-| 2085 | PT-P900Wc | PT-P900/P900W/P950NW/P910BT, 1.02 (als "PT-P900W") | `69` |
-| 2086 | PT-P950NW | PT-P900/P900W/P950NW/P910BT, 1.02 | `70` |
-| 20af | PT-P710BT | PT-E550W/P750W/P710BT, 1.02 (Anhang F) | – |
-| 20c7 | PT-P910BT | PT-P900/P900W/P950NW/P910BT, 1.02 | `78` |
-| 2201 | PT-E310BT | PT-E310BT/E510/E560BT, 1.00 | `7D` |
-| 2203 | PT-E560BT | PT-E310BT/E510/E560BT, 1.00 | `7F` |
+| PID | Name | Brother Raster Command Reference | Modellcode Status-Byte 4 | Mindestbandlänge (Q-103) |
+|---|---|---|---|---|
+| 205e | PT-H500 | PT-H500/P700/E500, 1.11 | `64` | 24,5 mm |
+| 205f | PT-E500 | PT-H500/P700/E500, 1.11 | `65` | 24,5 mm |
+| 2060 | PT-E550W | PT-E550W/P750W/P710BT, 1.02 (Anhang F) | `66` | 24,5 mm |
+| 2061 | PT-P700 | PT-H500/P700/E500, 1.11 | `67` | 24,5 mm |
+| 2062 | PT-P750W | PT-E550W/P750W/P710BT, 1.02 (Anhang F) | `68` | 24,5 mm |
+| 2083 | PT-P900 | PT-P900/P900W/P950NW/P910BT, 1.02 | `71` | 27 mm |
+| 2085 | PT-P900Wc | PT-P900/P900W/P950NW/P910BT, 1.02 (als "PT-P900W") | `69` | 27 mm |
+| 2086 | PT-P950NW | PT-P900/P900W/P950NW/P910BT, 1.02 | `70` | 27 mm |
+| 20af | PT-P710BT | PT-E550W/P750W/P710BT, 1.02 (Anhang F) | – | 24,5 mm |
+| 20c7 | PT-P910BT | PT-P900/P900W/P950NW/P910BT, 1.02 | `78` | 27 mm |
+| 2201 | PT-E310BT | PT-E310BT/E510/E560BT, 1.00 | `7D` | 24,7 mm |
+| 2203 | PT-E560BT | PT-E310BT/E510/E560BT, 1.00 | `7F` | 24,7 mm |
 
-Die Referenzen bestätigen die USB-PIDs `205e`, `205f`, `2061` und `2085` sowie beim PT-P900Wc 560 Pins, 360 dpi, die Bandtabelle bei 360 dpi (Anhang B) und `pin_offset` −8 (Ränder links/rechts unterscheiden sich bei jeder Bandbreite um 16 Pins). Nur die Brother-Referenz (Anhang F) ist normativ; die anderen Referenzen sind Dokumentation (Q-100). Für alle übrigen Modelle der Tabelle veröffentlicht Brother keine Raster-Referenz (beim PT-9700PC laut Brother unterstützt, aber nicht freigegeben).
+Die Mindestbandlänge (Ref. 2.3.4, Lage des Schneiders) steht im Code als `min_tape_cmm` in der Gerätetabelle; Modelle ohne Wert zeigen keine Mindestlänge (FA-INF-01, FA-PRV-01, Q-103). Die Referenzen bestätigen die USB-PIDs `205e`, `205f`, `2061` und `2085` sowie beim PT-P900Wc 560 Pins, 360 dpi, die Bandtabelle bei 360 dpi (Anhang B) und `pin_offset` −8 (Ränder links/rechts unterscheiden sich bei jeder Bandbreite um 16 Pins). Nur die Brother-Referenz (Anhang F) ist normativ; die anderen Referenzen sind Dokumentation (Q-100). Für alle übrigen Modelle der Tabelle veröffentlicht Brother keine Raster-Referenz (beim PT-9700PC laut Brother unterstützt, aber nicht freigegeben).
 
 **Aufgenommen nach Q-99** (2026-12-05): PT-P900, PT-P950NW und PT-P910BT mit den Werten und Flags des PT-P900Wc (gleiche Familie, gleiche Referenz: 560 Pins, 360 dpi, Ränder um 8 Pins verschoben); ungetestet. Der PT-P910BT wird über Bluetooth wie die anderen Modelle mit `--model` und Warnung unterstützt (FA-BT-02).
 

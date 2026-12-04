@@ -132,8 +132,7 @@ pub fn png_written(written: &PngWritten) -> String {
 /// Output of `--info` (FA-INF-01); with `--debug` the 32 raw bytes follow.
 pub fn info(report: &InfoReport, debug: bool) -> String {
     let status = &report.status;
-    let mut text =
-        format!(
+    let mut text = format!(
         "printer has {} dpi, maximum printing width is {} px\n\
          maximum printing width for this tape is {}px\n\
          {}media type = 0x{:02x} ({})\n\
@@ -144,10 +143,11 @@ pub fn info(report: &InfoReport, debug: bool) -> String {
         report.dpi,
         report.max_px,
         report.tape_px,
-        report.minimum_px.map_or_else(String::new, |minimum| format!(
-            "minimum label length = {} (the printer feeds at least 24.5 mm of tape, margins \
+        report.minimum.map_or_else(String::new, |minimum| format!(
+            "minimum label length = {} (the printer feeds at least {} of tape, margins \
              included)\n",
-            length(minimum, u32::from(report.dpi))
+            length(minimum.px, u32::from(report.dpi)),
+            tape_mm(minimum.tape_cmm)
         )),
         status.media_type(),
         media_type_name(status.media_type()),
@@ -173,6 +173,12 @@ fn length(px: u32, dpi: u32) -> String {
     )
 }
 
+/// `24.5 mm`, `27 mm`: the minimum tape length of a device (Q-103), without trailing zeros.
+fn tape_mm(cmm: u32) -> String {
+    let text = format!("{}.{:02}", cmm / 100, cmm % 100);
+    format!("{} mm", text.trim_end_matches('0').trim_end_matches('.'))
+}
+
 /// The lines shown with the preview before the question (FA-PRV-01, Q-97): the length of each
 /// label and a note for labels shorter than the minimum.
 pub fn label_lengths(lengths: &LabelLengths) -> String {
@@ -185,12 +191,13 @@ pub fn label_lengths(lengths: &LabelLengths) -> String {
             "label".to_owned()
         };
         let _ = writeln!(text, "{label} length: {}", length(px, lengths.dpi));
-        if let Some(minimum) = lengths.minimum.filter(|minimum| px < *minimum) {
+        if let Some(minimum) = lengths.minimum.filter(|minimum| px < minimum.px) {
             let _ = writeln!(
                 text,
                 "note: {label} is shorter than the minimum of {}; the printer feeds at least \
-                 24.5 mm of tape, margins included",
-                length(minimum, lengths.dpi)
+                 {} of tape, margins included",
+                length(minimum.px, lengths.dpi),
+                tape_mm(minimum.tape_cmm)
             );
         }
     }
