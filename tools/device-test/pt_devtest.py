@@ -29,6 +29,7 @@ REF_AREA = {4: 24, 6: 32, 9: 50, 12: 70, 18: 112, 24: 128}
 C_PX = {4: 24, 6: 32, 9: 52, 12: 76, 18: 120, 24: 128}
 PINS = 128
 LINE_BYTES = 16  # Ref. 4 "G": n = 16 without compression
+CAPTION_PX = 20  # caption font: 8 pt at 180 dpi, to save tape
 
 ERRORS = [
     (0, 0x01, "no media"), (0, 0x04, "cutter jam"), (0, 0x08, "weak batteries"),
@@ -118,14 +119,7 @@ def caption(text, height):
     from PIL import Image, ImageDraw, ImageFont
     font_file = subprocess.run(["fc-match", "-f", "%{file}", "DejaVu Sans"],
                                capture_output=True, text=True).stdout
-    size = max(6, height - 4)
-    while size > 6:
-        font = ImageFont.truetype(font_file, size)
-        box = font.getbbox(text)
-        if box[3] - box[1] <= height - 2:
-            break
-        size -= 1
-    font = ImageFont.truetype(font_file, size)
+    font = ImageFont.truetype(font_file, CAPTION_PX)
     box = font.getbbox(text)
     img = Image.new("1", (box[2] - box[0] + 4, height), 1)
     draw = ImageDraw.Draw(img)
@@ -151,10 +145,11 @@ class Page:
 
 class Case:
     def __init__(self, cid, question, title, expect, build, mode=0x40, adv=0x08,
-                 margin=14, flags=0x84, width_override=None):
+                 margin=14, flags=0x84, width_override=None, raster_start=None):
         self.cid, self.question, self.title, self.expect = cid, question, title, expect
         self.build, self.mode, self.adv, self.margin = build, mode, adv, margin
         self.flags, self.width_override = flags, width_override
+        self.raster_start = raster_start  # None: reference "ESC i a 01"
 
 
 def edge_lines(first, last, length):
@@ -163,26 +158,26 @@ def edge_lines(first, last, length):
 
 def build_w1(mm):
     a, c = REF_AREA[mm], C_PX[mm]
-    gap = blank(20)
-    return [Page(caption(f"W1 {mm}mm R={a} C={c} 128", a) + gap
-                 + block(a, 60) + gap + block(c, 60) + gap + block(PINS, 60))]
+    gap = blank(10)
+    return [Page(caption(f"W1 {mm}mm", a) + gap
+                 + block(a, 30) + gap + block(c, 30) + gap + block(PINS, 30))]
 
 
 def build_w2(mm):
     a, c = REF_AREA[mm], C_PX[mm]
     ra = sorted(centered(a))
     rc = sorted(centered(c))
-    gap = blank(20)
+    gap = blank(10)
     return [Page(caption(f"W2 {mm}mm", a) + gap
-                 + edge_lines(ra[0], ra[-1], 80) + gap
-                 + edge_lines(rc[0], rc[-1], 80))]
+                 + edge_lines(ra[0], ra[-1], 40) + gap
+                 + edge_lines(rc[0], rc[-1], 40))]
 
 
 def text_label(text):
     return lambda mm: [Page(caption(text, REF_AREA[mm]) + blank(10))]
 
 
-def block_label(text, length=200):
+def block_label(text, length=150):
     return lambda mm: [Page(caption(text, REF_AREA[mm]) + blank(10) + block(REF_AREA[mm], length))]
 
 
@@ -205,7 +200,14 @@ CASES = [
          "Both lines of the first pair are visible. For the second pair: visible = C pins print, "
          "missing = cut off.",
          build_w2),
+    # E17: raster start of the C version
+    Case("R1", "E17", "Raster start 1B 69 52 01 (C version) instead of 1B 69 61 01",
+         "Prints normally like C2 (caption readable, cut after the label)?",
+         text_label("R1 1B6952"), raster_start=b"\x1b\x69\x52\x01"),
     # Q-36 / E19, E20: cut and chain
+    Case("C0", "Q-36", "No ESC i M at all (like C without --precut), no chain (K 08), end 1A",
+         "Does the printer cut? (printer default for auto cut)",
+         text_label("C0 noM K08 1A"), mode=None),
     Case("C1", "Q-36", "Auto cut OFF (ESC i M 00), no chain (K 08), end 1A",
          "Does the printer cut? (C without --precut never sets bit 6)",
          text_label("C1 M00 K08 1A"), mode=0x00),
@@ -233,8 +235,8 @@ CASES = [
          "Prints normally (no check without PI_WIDTH).",
          text_label("Z4 flags 80 wrong"), flags=0x80, width_override=wrong_width),
     # Q-39 / E25: margin
-    Case("M1", "Q-39", "No ESC i d (like C), 200-dot block",
-         "Measure: tape before the block, block length (28.2 mm), tape after the block.",
+    Case("M1", "Q-39", "No ESC i d (like C), 150-dot block",
+         "Measure: tape before the caption, block length (21.2 mm), tape after the block.",
          block_label("M1 none"), margin=None),
     Case("M2", "Q-39", "ESC i d 14 (2 mm, reference minimum)", "Measure as M1.",
          block_label("M2 d14"), margin=14),
@@ -250,6 +252,12 @@ CASES = [
          lambda mm: [Page(block(REF_AREA[mm], 31))]),
     Case("L3", "Q-40", "1 empty raster line (C --cut)", "Error status or fed and cut?",
          lambda mm: [Page(blank(1))]),
+    Case("L5", "Q-40", "31-line block at the start, padded with white to 174 lines (24.5 mm)",
+         "One clean 4.4 mm bar at the start?",
+         lambda mm: [Page(block(REF_AREA[mm], 31) + blank(143))]),
+    Case("L6", "Q-40", "40 white lines, 31-line block, padded with white to 174 lines",
+         "One clean 4.4 mm bar about 5.6 mm after the start?",
+         lambda mm: [Page(blank(40) + block(REF_AREA[mm], 31) + blank(103))]),
     Case("L4", "Q-40", "31 empty raster lines (proposed --cut)", "Fed and cut, no error.",
          lambda mm: [Page(blank(31))]),
 ]
@@ -261,10 +269,11 @@ def build_job(case, mm, media_type):
     width = case.width_override(mm) if case.width_override else mm
     job = bytearray(cmd_invalidate() + cmd_initialize())
     for i, page in enumerate(pages):
-        job += cmd_raster_mode()
+        job += case.raster_start if case.raster_start else cmd_raster_mode()
         job += cmd_auto_status(True)
         job += cmd_print_info(case.flags, media_type, width, len(page.columns), 0 if i == 0 else 1)
-        job += cmd_mode(case.mode)
+        if case.mode is not None:
+            job += cmd_mode(case.mode)
         job += cmd_advanced(case.adv)
         if case.margin is not None:
             job += cmd_margin(case.margin)
@@ -332,11 +341,19 @@ def decode(st):
 
 
 def query_status(fd):
+    # Drain notifications left over from the previous job (e.g. the phase change
+    # back to "receiving" that follows "printing completed").
+    while (left := read_status(fd, 0.5)) is not None:
+        print(f"  (late status: {decode(left)})")
     write_all(fd, cmd_invalidate() + cmd_initialize() + cmd_status_request())
-    st = read_status(fd, 2.0)
-    if st is None:
-        sys.exit("no status reply within 2 s")
-    return st
+    deadline = time.monotonic() + 2.0
+    while True:
+        st = read_status(fd, max(0.1, deadline - time.monotonic()))
+        if st is None:
+            sys.exit("no status reply within 2 s")
+        if len(st) == 32 and st[18] in (0x00, 0x02):  # reply, or error state
+            return st
+        print(f"  (skipped status: {decode(st)})")
 
 
 def run_case(fd, case):

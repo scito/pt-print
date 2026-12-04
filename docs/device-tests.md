@@ -24,9 +24,9 @@ Tool: `tools/device-test/pt_devtest.py`. It builds the print jobs by hand accord
 
 4. List the test cases: `./pt_devtest.py list`
 
-Tape usage: about 20 labels of at least 24.5 mm each, so roughly 60 cm. Ideally repeat tests W1 and W2 with every available tape width (9, 12, 18 mm). One tape width is enough for all other tests.
+Tape usage: about 20 labels of at least 24.5 mm each, so roughly 60 cm. Repeat tests W1 and W2 with every available tape width (available: 12 and 24 mm). Captions use a small fixed font (8 pt) to save tape. One tape width is enough for all other tests.
 
-Device in an error state (e.g. after Z3): open and close the cover or switch the printer off and on, then run `status` again.
+Device in an error state (e.g. after Z3): switch the printer off and on, then run `status` again. A new `ESC @` (initialize) does **not** clear the error (observed 2026-12-04).
 
 Without a printer you can inspect the byte sequences: `./pt_devtest.py dump --tape 12 W1 C2 /tmp/jobs` writes `.bin` files (view them e.g. with `xxd`).
 
@@ -61,14 +61,15 @@ Fill in the "Result" column after the test: observation and, where asked for, me
 
 | Test | Content | What to look for | Result |
 |---|---|---|---|
-| W1 | Three black blocks: print area according to the reference (R, e.g. 70 pins at 12 mm), width of the C version (C, 76 pins), all 128 pins | Does R leave a narrow white margin? Are C and 128 as high as R (pins outside are lost), or higher, or do they smear onto the tape edge? | |
-| W2 | Hairlines at the outermost pins of R, then of C | Are both R lines visible? Are the C lines visible (C prints into the margin) or missing? | |
+| W1 | Three black blocks: print area according to the reference (R, e.g. 70 pins at 12 mm), width of the C version (C, 76 pins), all 128 pins | Does R leave a narrow white margin? Are C and 128 as high as R (pins outside are lost), or higher, or do they smear onto the tape edge? || 12 mm: R has a white margin top and bottom; C has a smaller white margin; 128 has no margin, no smearing. Pins outside the reference area print on 12 mm tape. 24 mm: all three blocks equal (R = C = 128 pins), height about 18 mm, white margin about 3 mm top and bottom, symmetric. |
+| W2 | Hairlines at the outermost pins of R, then of C | Are both R lines visible? Are the C lines visible (C prints into the margin) or missing? || 12 mm: both line pairs visible (R and C edges print). 24 mm: both pairs (pins 0 and 127) visible and equally strong. |
 
 Repeat with: 9 mm ☐ 12 mm ☐ 18 mm ☐
 
 ### C: Cut and chain (Q-36, E19, E20)
 
 ```sh
+./pt_devtest.py run C0
 ./pt_devtest.py run C1
 ./pt_devtest.py run C2
 ./pt_devtest.py run C3 C2
@@ -78,11 +79,12 @@ Repeat with: 9 mm ☐ 12 mm ☐ 18 mm ☐
 
 | Test | Content | What to look for | Result |
 |---|---|---|---|
-| C1 | Auto cut off (`4D 00`), no chain, end `1A` | Is the tape cut? (This is how C prints without `--precut`.) | |
-| C2 | Auto cut on (`4D 40`), no chain, end `1A` | Feed and cut as expected? | |
-| C3 + C2 | C3: chain (`4B 00`), end `1A`; then C2 | Does C3 stay in the printer (no feed, no cut) and come out with C2? Is the tape cut between C3 and C2? How much tape does this save compared to two C2? | |
-| C4 | Two pages in one job: `0C` after page 1, `1A` after page 2 | Cut between the pages? "Printing completed" twice? | |
-| C5 + C2 | One page, ending with `0C` only (C with `--chain`); then C2 | Is C5 printed, fed, cut, or does the printer wait? | |
+| C0 | No `ESC i M` at all, no chain, end `1A` | Is the tape cut? (This is how C prints without `--precut`: printer default.) || 12 mm: cut after the label, not before it. Default without `ESC i M` is auto cut on. Caption 8 pt readable, not mirrored. |
+| C1 | Auto cut off (`4D 00`), no chain, end `1A` | Is the tape cut? | 12 mm: not cut |
+| C2 | Auto cut on (`4D 40`), no chain, end `1A` | Feed and cut as expected? || 12 mm: fed and cut (3 labels). |
+| C3 + C2 | C3: chain (`4B 00`), end `1A`; then C2 | Does C3 stay in the printer (no feed, no cut) and come out with C2? Is the tape cut between C3 and C2? How much tape does this save compared to two C2? || 12 mm (repeated): after C3 the label stays in the printer (no feed, no cut) although "printing completed" is reported. With C2 it comes out: C3 and C2 as two separately cut labels, both 23 mm long. Without chain every label additionally feeds about 25 mm of tape (distance print head to cutter); chain printing saves these 25 mm per label. |
+| C4 | Two pages in one job: `0C` after page 1, `1A` after page 2 | Cut between the pages? "Printing completed" twice? || 12 mm: cut between the pages; "printing completed" twice, with a phase change to "receiving" in between. |
+| C5 + C2 | One page, ending with `0C` only (C with `--chain`); then C2 | Is C5 printed, fed, cut, or does the printer wait? || 12 mm, first run (large caption): C5 truncated (last character only ¾ printed). Repeated with 8 pt caption: after C5 only a blank, cut piece of 25 mm comes out; the printer stays in phase "printing" (no phase change back to "receiving"). With the following C2 job, C5 comes out complete (36 mm, trailing margin 12 mm instead of about 4 mm), then C2 (28 mm), cut separately. Conclusion: `0C` as end of the last page leaves the job open; the cut position does not match the label (first run cut through the text). |
 
 ### Z: Validity flags of `ESC i z` (Q-37, E18)
 
@@ -94,10 +96,10 @@ Repeat with: 9 mm ☐ 12 mm ☐ 18 mm ☐
 
 | Test | Content | What to look for | Result |
 |---|---|---|---|
-| Z1 | Flags `84` (width, recover), correct width | Prints normally | |
-| Z2 | Flags `86` (additionally media type), correct type and width | Prints normally, no false alarm | |
-| Z3 | Flags `86` with wrong width | Error "wrong media", no print (protection works) | |
-| Z4 | Flags `80` (recover only) with wrong width | Prints anyway (no check without `PI_WIDTH`) | |
+| Z1 | Flags `84` (width, recover), correct width | Prints normally || 12 mm: prints normally. |
+| Z2 | Flags `86` (additionally media type), correct type and width | Prints normally, no false alarm || 12 mm: prints normally. |
+| Z3 | Flags `86` with wrong width | Error "wrong media", no print (protection works) || 12 mm: error `wrong media` (error 2, bit 0), nothing printed. Error persists after a new `ESC @`; power cycle needed. |
+| Z4 | Flags `80` (recover only) with wrong width | Prints anyway (no check without `PI_WIDTH`) || 12 mm: **deviates from the reference**: error `wrong media`, nothing printed or fed, although `PI_WIDTH` is not set. The PT-P710BT checks n3 (width) always. Power cycle needed. |
 
 ### M: Margin (Q-39, E25)
 
@@ -109,10 +111,10 @@ Each label has a caption followed by a black block of 200 dots (28.2 mm). Measur
 
 | Test | Margin | Before the text (mm) | After the block (mm) | Total length (mm) | Remark |
 |---|---|---|---|---|---|
-| M1 | no `ESC i d` (like C) | | | | |
-| M2 | 14 dots (2 mm, minimum of the reference) | | | | |
-| M3 | 0 dots (like Label Maker, below the minimum) | | | | |
-| M4 | 60 dots (8.5 mm) | | | | |
+| M1 | no `ESC i d` (like C) | ca. 3 | ca. 2 | 40 | 12 mm; block ca. 21 mm (target 21.2) |
+| M2 | 14 dots (2 mm, minimum of the reference) | ca. 3 | ca. 2.8 | ca. 38 | 12 mm; slightly more tape after the block than M1 |
+| M3 | 0 dots (like Label Maker, below the minimum) | ca. 1 | 0 | ca. 32 | 12 mm; no error status although below the minimum; block ends at the cut; about 0.5 mm of the block is printed onto the next piece of tape (visible on the following 25 mm leader). Margin 0 prints across the cut. |
+| M4 | 60 dots (8.5 mm) | ca. 9.8 | ca. 8 | 51 | 12 mm; margin applied before and after the content |
 
 ### L: Minimum length (Q-40, E26)
 
@@ -122,11 +124,29 @@ Each label has a caption followed by a black block of 200 dots (28.2 mm). Measur
 
 | Test | Content | What to look for | Result |
 |---|---|---|---|
-| L1 | Black block, 10 raster lines (below the minimum of 31) | Error status or print? Tape length? | |
-| L2 | Black block, 31 raster lines (minimum) | Prints, tape about 24.5 mm | |
-| L3 | 1 empty raster line (how C cuts with `--cut`) | Error status, or feed and cut? | |
-| L4 | 31 empty raster lines (proposal for `--cut`) | Feed and cut without error | |
+| L1 | Black block, 10 raster lines (below the minimum of 31) | Error status or print? Tape length? || 12 mm (new tape): no error, one piece of about 25 mm with the 1.4 mm bar. The printer pads to its minimum tape length itself. (First run invalid: end-of-tape marking.) |
+| L2 | Black block, 31 raster lines (minimum) | Prints, tape about 24.5 mm || 12 mm (new tape): one piece of about 25 mm with a clean 4.4 mm bar; same length as L1. |
+| L3 | 1 empty raster line (how C cuts with `--cut`) | Error status, or feed and cut? || 12 mm: no error, one blank piece of about 25 mm, cut. The C behaviour of `--cut` works. |
+| L4 | 31 empty raster lines (proposal for `--cut`) | Feed and cut without error || Skipped: not needed, L3 already works. |
 
 ## Evaluation
 
 The results feed into chapter 13 (E13, E18–E20, E25, E26 from "Vorschlag" (proposed) to "Entschieden" (decided)) and into questions Q-03, Q-36, Q-37, Q-39 and Q-40. Deviations from the reference are recorded there with the test date.
+
+## Further observations
+
+- 2026-12-04, 12 mm: After "printing completed" (status type `01`) the printer sends one more status: phase change (`06`) back to phase type `00` "receiving". It arrives after the completion message and must be read (or skipped) before the next status request is answered; otherwise the next request appears to return a phase change instead of the reply (FA-STS-02, E22).
+- 2026-12-04, 12 mm: Every page produces phase changes to "printing" (`01`) before "printing completed".
+- 2026-12-04, 12 mm, margin (M1–M4): The margin from `ESC i d` is applied before and after the content (M4: 9.8 / 8 mm for 8.5 mm). Without `ESC i d` (M1) the result is about the same as with 14 dots (M2): about 3 mm before and 2–3 mm after. With 0 dots (M3) the content runs up to the cut and about 0.5 mm is printed onto the next piece of tape.
+
+## Summary (2026-12-04, PT-P710BT, 12 mm and 24 mm laminated tape)
+
+| Question | Result |
+|---|---|
+| Q-03 / E13 | Reference print area (70 pins at 12 mm, 128 at 24 mm) leaves a white rim (12 mm: about 1 mm, 24 mm: about 3 mm). The C width (76 pins at 12 mm) also prints on the tape, without smearing. |
+| Q-36 / E19, E20 | Without `ESC i M` the printer cuts after the label (default auto cut on); `4D 00` disables the cut. Chain printing via `ESC i K` bit 3 = 0 works: the label stays in the printer and comes out cut with the next job; saves about 25 mm per label. Two pages with `0C`/`1A` in one job are cut apart. `0C` as end of the last page leaves the job open and produces a blank 25 mm piece; a long label is truncated. |
+| Q-37 / E18 | Flags `84` and `86` print normally with the correct width. A wrong width in n3 gives `wrong media` **regardless of the flags** (also `80`). The error is only cleared by switching the printer off and on. |
+| Q-39 / E25 | `ESC i d` applies before and after the content. Without the command the result equals 14 dots (2 mm). 0 dots prints across the cut. |
+| Q-40 / E26 | Labels below 31 raster lines (10 lines, 1 blank line) print without error; the printer feeds at least about 25 mm itself. |
+| E17, E22, E27 | `1B 69 61 01`, `1B 69 21 00` and waiting for "printing completed" work on USB. After "printing completed" one more phase change to "receiving" follows. |
+- 2026-12-04, 12 mm, E17 (test R1): Raster start `1B 69 52 01` (C version, not in the reference) instead of `1B 69 61 01` prints exactly like C2: caption readable, not mirrored, cut after the label, no error.

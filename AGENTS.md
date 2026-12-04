@@ -6,7 +6,7 @@ Instructions for AI agents working in this repository. Maintained according to N
 
 `pt-print` prints labels on Brother P-Touch printers via USB, Bluetooth (RFCOMM) or `lp` (CUPS), or writes them as PNG. It is a Rust reimplementation of `ptouch-print` (C) and `pt-p710bt-label-maker` (Python). The command line of `ptouch-print` is kept.
 
-**Status:** Only the specification exists. It has not been challenged yet; implementation of a milestone starts only once no question for its chapters is open (NFA-09).
+**Status:** Only the specification exists. The challenge for version 1 is complete (2026-12-04); open questions remain only for later chapters (5, 17, 18). Implementation of a milestone starts only once no question for its chapters is open (NFA-09).
 
 Priority: the **PT-P710BT** is the only test device. Features are implemented for it first and verified on it.
 

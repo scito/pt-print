@@ -1,7 +1,7 @@
 # Spezifikation pt-print
 
 Stand: 2026-12-04.
-Status: **Entwurf, noch nicht gechallenged** (siehe NFA-09 und Kapitel 16). Die Umsetzung beginnt erst nach dem Challenge.
+Status: **Challenge für Version 1 abgeschlossen** (2026-12-04, siehe NFA-09 und Kapitel 16). Offen sind nur noch Fragen zu späteren Versionen (Kapitel 5, 17, 18 und der Teil von Q-43 zu Kapitel 5).
 Sprache: Nur diese Spezifikation ist in Deutsch (Schweiz, de-CH) geschrieben: "ss" statt Eszett, Anführungszeichen "…". Alle anderen Dokumente (unter `docs/` inkl. ADRs, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, Man-Page) sowie Code, Code-Kommentare und Commit-Messages sind englisch, sowohl Inhalt als auch Datei- und Verzeichnisnamen (Q-47).
 
 Quellen:
@@ -120,6 +120,7 @@ Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, füh
 | `-C` | `--cut` | – | Sofort schneiden, sonst nichts | FA-CUT |
 | | `--chain` | – | Kein Vorschub/Schnitt am Ende | FA-PRN-04 |
 | | `--precut` | – | Schnitt vor dem Label | FA-PRN-03 |
+| | `--margin` | `<mm>` | Rand vor und nach dem Label in mm, 2–127 (neu, Q-39); ohne Angabe Default des Druckers | FA-PRN-05 |
 | `-a` | `--align` | `l`/`left`, `c`/`center`, `r`/`right` | Ausrichtung mehrzeiliger Texte | FA-TXT-05 |
 
 `-a` mit unbekanntem Wert: Meldung `unknown alignment, defaulting to left`, weiter mit links.
@@ -209,6 +210,8 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen und dem Zusammenführen 
 | V11 | `--force-tape-width` mit `-U`, `-B` oder `-L` | `Option --force-tape-width can't be used with --usb, --bluetooth-address or --lp` |
 | V12 | Ungültige MAC-Adresse bei `-B` (nicht `XX:XX:XX:XX:XX:XX`, hex) | `invalid bluetooth address '<wert>'` |
 | V13 | `--model` nicht in der Gerätetabelle oder P-Lite/nicht unterstützt | `unknown printer model '<name>' (see --list-supported)` |
+| V21 | `--margin` kleiner als 2 oder grösser als 127 | `Option --margin must be between 2 and 127 mm` |
+| V22 | `--margin` mit `-w` oder `-L` | `Option --margin can only be used when printing via --usb or --bluetooth-address` |
 | V14 | Mehr als eine von `--maxlen-px/-mm/-inches` bzw. beide `--cable-diameter-*` | `Only one of --<a>, --<b> [and --<c>] is allowed` |
 | V15 | `-r` und `-R` zusammen | `Options --rotate and --rotate-repeat are mutually exclusive` |
 | V16 | `-r`, `-R`, `-F` oder `-W` ohne `--maxlen-*` | `Option --<option> requires --maxlen-px, --maxlen-mm or --maxlen-inches` |
@@ -217,7 +220,7 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen und dem Zusammenführen 
 | V19 | `--cable-diameter-*` oder `--no-fold-marks` ohne `-F` | `Option --<option> can only be used with --flag` |
 | V20 | `-m` mit `-W`, `-r`, `-R` oder `-F` (Einschränkung bei Einführung von Kapitel 5) | `Option --markdown can't be combined with --wrap, --rotate, --rotate-repeat or --flag` |
 
-V14–V20 betreffen die Layout-Optionen (FA-CLI-08, Kapitel 5) und kommen mit diesen, nicht in Version 1.
+V14–V20 betreffen die Layout-Optionen (FA-CLI-08, Kapitel 5) und kommen mit diesen, nicht in Version 1. V21 und V22 gehören zu Version 1.
 
 ### FA-CFG Konfigurationsdatei (neu)
 Default-Werte für globale Optionen können in einer Konfigurationsdatei abgelegt werden. Werte auf der Kommandozeile überschreiben sie.
@@ -258,6 +261,7 @@ Default-Werte für globale Optionen können in einer Konfigurationsdatei abgeleg
 | `transport` | `usb`, `bluetooth`, `lp` | `-U`, `-B`, `-L` (Default-Transport) |
 | `bluetooth-address` | Zeichenkette (MAC) | Adresse für `-B` |
 | `bt-channel` | Ganzzahl ≥ 1 | `-N` |
+| `margin` | Ganzzahl 2–127 | `--margin` |
 | `model` | Zeichenkette | `--model` |
 | `lp-dpi`, `lp-width-px` | Ganzzahl ≥ 1 | `--lp-dpi`, `--lp-width-px` |
 | `lp-options` | Zeichenkette | `--lp-options` |
@@ -275,7 +279,7 @@ Default-Werte für globale Optionen können in einer Konfigurationsdatei abgeleg
 - Unbekannter Schlüssel → `config file '<file>': unknown key '<key>'`, Exit 1.
 - Falscher Typ oder ungültiger Wert (inkl. ungültige MAC-Adresse und unbekanntes Modell, vgl. V12, V13) → `config file '<file>': invalid value for '<key>'`, Exit 1.
 - `transport = "bluetooth"` ohne `bluetooth-address` → `config file '<file>': transport 'bluetooth' requires 'bluetooth-address'`, Exit 1.
-- Die Kombinationsprüfungen V1–V20 beziehen sich auf die Kommandozeile. Werte aus der Datei, die im gewählten Anwendungsfall nicht wirken, werden ohne Fehler ignoriert (z. B. `font` bei `--cut`, `bt-channel` und `model` ohne Bluetooth, `lp-*` ohne `lp`, `copies` mit `-w`). Ausnahme: Ein Transport aus der Datei gilt für die Prüfungen wie auf der Kommandozeile angegeben (z. B. V10 bei `transport = "lp"` und `--cut`), solange die Kommandozeile keinen Transport angibt.
+- Die Kombinationsprüfungen V1–V13, V21, V22 (mit Kapitel 5 zusätzlich V14–V20) beziehen sich auf die Kommandozeile. Werte aus der Datei, die im gewählten Anwendungsfall nicht wirken, werden ohne Fehler ignoriert (z. B. `font` bei `--cut`, `bt-channel` und `model` ohne Bluetooth, `lp-*` ohne `lp`, `copies` mit `-w`). Ausnahme: Ein Transport aus der Datei gilt für die Prüfungen wie auf der Kommandozeile angegeben (z. B. V10 bei `transport = "lp"` und `--cut`), solange die Kommandozeile keinen Transport angibt.
 
 ---
 
@@ -576,7 +580,7 @@ Bei jeder gültigen Statusantwort wird der Statustyp (Byte 18) ausgewertet:
 | `06` | Phasenwechsel | mit `--debug` ausgeben |
 | sonst | | `invalid status type 0x<hh>`, Exit 2 |
 
-Fehlertexte (erstes passendes Bit, Byte 8 dann Byte 9):
+Fehlertexte (erstes passendes Bit, Byte 8 dann Byte 9). Der Text zu "wrong media" enthält eine Handlungsanweisung, weil der PT-P710BT diesen Fehler erst nach dem Aus- und Einschalten verlässt, auch nicht nach `ESC @` (Gerätetest Z3/Z4, Q-37):
 
 | Byte | Bit | Text |
 |---|---|---|
@@ -584,7 +588,7 @@ Fehlertexte (erstes passendes Bit, Byte 8 dann Byte 9):
 | 8 | `04` | `cutter jam` |
 | 8 | `08` | `weak batteries` |
 | 8 | `40` | `high-voltage adapter` |
-| 9 | `01` | `wrong media` |
+| 9 | `01` | `wrong media: the tape in the printer does not match the print job; switch the printer off and on, check the tape and print again` |
 | 9 | `10` | `cover open` |
 | 9 | `20` | `overheating` |
 | sonst | | `unknown printer error 0x<hhhh>` |
@@ -604,7 +608,7 @@ Fehlertexte (erstes passendes Bit, Byte 8 dann Byte 9):
 2. Ausgabe `image size (WpX x HpX)`.
 3. `FLAG_RASTER_PACKBITS` → `4D 02`.
 4. Rasterstart: mit `FLAG_P700_INIT` `1B 69 61 01` und danach einen Status (32 Bytes, 1 s Timeout) verwerfen; sonst `1B 69 52 01`.
-5. `FLAG_USE_INFO_CMD` → `1B 69 7A n1…n10`: n3 (Byte 5) = Bandbreite mm aus Status, n5…n8 (Bytes 7–10) = Anzahl Rasterzeilen (Bildlänge) little endian, n9 (Byte 11) = `0x02` bei `FLAG_D460BT_MAGIC`, sonst 0.
+5. Referenzmodelle: `1B 69 7A` nach E18 (Q-37). Sonst: `FLAG_USE_INFO_CMD` → `1B 69 7A n1…n10`: n3 (Byte 5) = Bandbreite mm aus Status, n5…n8 (Bytes 7–10) = Anzahl Rasterzeilen (Bildlänge) little endian, n9 (Byte 11) = `0x02` bei `FLAG_D460BT_MAGIC`, sonst 0.
 6. `FLAG_D460BT_MAGIC` → `1B 69 64 01 00 4D 00`.
 7. `FLAG_HAS_PRECUT` und `--precut` → `1B 69 4D 40`.
 8. `FLAG_D460BT_MAGIC` und chain → `1B 69 4B 00 00` (5 Bytes, wie bisher).
@@ -615,6 +619,13 @@ Nur wirksam bei `FLAG_HAS_PRECUT`, sonst ignoriert.
 
 ### FA-PRN-04 Finalisieren
 `chain` und kein `FLAG_D460BT_MAGIC` → `0C` (drucken, nicht schneiden); sonst `1A` (drucken, Vorschub, schneiden).
+
+### FA-PRN-05 Rand `--margin` (neu, Q-39)
+- Ohne `--margin` wird kein Rand-Befehl gesendet (wie C); es gilt der Default des Druckers. Gerätetest PT-P710BT: entspricht 14 Dots (2 mm) vor und nach dem Label.
+- Mit `--margin <mm>` sendet das Programm pro Seite `1B 69 64 n1 n2` mit Rand in Dots = `round(mm · dpi / 25.4)` (n1 + n2·256, Ref. 2.3.3, 4 "ESC i d"); bei 180 dpi 2 mm = 14 Dots, 127 mm = 900 Dots. Der Rand wirkt vor und nach dem Druckbild (Gerätetest M4) und bei `--chain` zwischen den Labels.
+- Nur für Modelle mit Brother-Referenz (PT-P710BT, PT-P750W). Bei anderen Modellen: Warnung `--margin is not supported for <name>, ignored`, weiter ohne Rand-Befehl.
+- `--pad` bleibt unabhängig davon weisser Bildinhalt (FA-MRK-02).
+- Ein Rand unter 2 mm ist nicht möglich (V21): Mit 0 Dots druckt der PT-P710BT über den Schnitt hinaus (Gerätetest M3).
 
 ### FA-CUT `-C` / `--cut`
 Nach Statusabfrage: weisses Bild 1 × `print_width` drucken (FA-PRN-02 ohne chain/precut), dann `1A`. Fehler → `cut failed`, Exit 2. Danach Ende; Jobs werden nicht ausgeführt.
@@ -670,32 +681,32 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 | # | Eigenheit | Vorschlag |
 |---|---|---|
 | E1 | Text wird immer mit 180 dpi gerendert, auch auf 360-dpi-Druckern (Label wird halb so gross) | **Entschieden** (Q-02): K, mit Drucker-dpi rendern |
-| E2 | Im PNG-Modus ohne Drucker wird die Auflösung nicht gesetzt; die mm-Angabe ist dann falsch | K: 180 dpi bzw. Render-dpi verwenden |
-| E3 | Ausgabe `debug: called ptouch_get_dpi() with NULL ptdev` ohne `--debug` | K: entfernen |
-| E4 | `max_pixels=…, offset=…` wird bei jedem Druck ausgegeben | K: nur mit `--debug` |
-| E5 | Rückgabewert des Bilddrucks wird ignoriert; nach "image is too large" wird trotzdem finalisiert | K: abbrechen, Exit 1 |
-| E6 | Übersetzungen werden immer aus `/usr/share/locale` geladen, `TEXTDOMAINDIR` wird ignoriert | Entfällt: keine Übersetzung (Kapitel 11) |
-| E7 | Man-Page nennt Exit 1 für Syntaxfehler, tatsächlich 64 | Ü (64), Doku korrigieren |
-| E8 | `-a` gilt global, obwohl pro Textblock denkbar | Ü |
-| E9 | PNG kürzer als 10 Bytes: Datei-Handle wird nicht geschlossen | K |
-| E10 | Status-Lesen ohne USB-Timeout; nur die Schleife zählt Versuche | K: USB-Timeout 100 ms je Versuch |
-| E11 | Chain-Befehl D460BT sendet 5 statt 4 Bytes | Ü (am Gerät verifiziert) |
+| E2 | Im PNG-Modus ohne Drucker wird die Auflösung nicht gesetzt; die mm-Angabe ist dann falsch | **Entschieden** (Q-02): K: 180 dpi bzw. Render-dpi verwenden |
+| E3 | Ausgabe `debug: called ptouch_get_dpi() with NULL ptdev` ohne `--debug` | **Entschieden** (Q-02): K: entfernen |
+| E4 | `max_pixels=…, offset=…` wird bei jedem Druck ausgegeben | **Entschieden** (Q-02): K: nur mit `--debug` |
+| E5 | Rückgabewert des Bilddrucks wird ignoriert; nach "image is too large" wird trotzdem finalisiert | **Entschieden** (Q-02): K: abbrechen, Exit 1 |
+| E6 | Übersetzungen werden immer aus `/usr/share/locale` geladen, `TEXTDOMAINDIR` wird ignoriert | **Entschieden** (Q-02): Entfällt: keine Übersetzung (Kapitel 11) |
+| E7 | Man-Page nennt Exit 1 für Syntaxfehler, tatsächlich 64 | **Entschieden** (Q-02): Ü (64), Doku korrigieren |
+| E8 | `-a` gilt global, obwohl pro Textblock denkbar | **Entschieden** (Q-02): Ü |
+| E9 | PNG kürzer als 10 Bytes: Datei-Handle wird nicht geschlossen | **Entschieden** (Q-02): K |
+| E10 | Status-Lesen ohne USB-Timeout; nur die Schleife zählt Versuche | **Entschieden** (Q-02): K: USB-Timeout 100 ms je Versuch |
+| E11 | Chain-Befehl D460BT sendet 5 statt 4 Bytes | **Entschieden** (Q-02): Ü (am Gerät verifiziert) |
 | E12 | C wartet nach dem Druck nicht auf "Druck abgeschlossen"; der Label Maker wartet | **Entschieden** (Q-07): Ü für USB bei Modellen ohne Referenz, Warten nur bei Bluetooth (FA-STS-02); für Referenzmodelle siehe E22 |
-| E13 | Bandbreiten in px unterscheiden sich: C 18 mm = 120, 12 mm = 76, 9 mm = 52; Label Maker (P710BT) 112 / 70 / 50 plus Ränder. Die Brother-Referenz (Kap. 2.3.2, 2.3.5) nennt für PT-P710BT/P750W als Druckbereich 24 / 32 / 50 / 70 / 112 / 128 Pins für 3,5 / 6 / 9 / 12 / 18 / 24 mm (Anhang F). Folge: C druckt bei Referenzmodellen über den erlaubten Druckbereich hinaus in die Randpins, da das Bild zentriert wird (FA-PRN-01): bei 18 mm 8 Pins zu viel (je 4 pro Seite), bei 12 mm 6 (je 3), bei 9 mm 2 (je 1) | K für Referenzmodelle: Werte der Referenz; Ü C-Tabelle für alle anderen Modelle; am PT-P710BT verifizieren |
-| E14 | Label Maker verwendet ein eigenes, festes Protokoll für den PT-P710BT (Auto-Notify `1B 69 21 00`, Modus `1B 69 4D 40`, `1B 69 4B 08`, Rand `1B 69 64 00 00`, echte PackBits, Nullzeilen `5A`) | Nicht als Vorlage übernommen. Für Referenzmodelle gilt die Brother-Referenz (NFA-13), die diese Befehle grossteils enthält; für andere Modelle das Protokoll nach Geräteflags (FA-PRN-02) |
-| E15 | Label Maker: Labellänge mind. gleich Bandbreite; 4 px Abstand rechts | Nicht übernommen |
-| E16 | Label Maker: jeder Text wird ein eigenes Label | Hier ein Label aus allen Jobs (C-Verhalten) |
-| E17 | C sendet für den PT-P710BT (ohne Flag `P7`) `1B 69 52 01` als Rasterstart. Referenz (Kap. 2.1, 4 "ESC i a"): Umschalten in den Raster-Modus mit `1B 69 61 01`, pro Seite | K für Referenzmodelle: `1B 69 61 01` |
-| E18 | C sendet für PT-P710BT/P750W (ohne Flag `IC`) keinen Print-Information-Befehl; bei anderen Modellen ist n1 (Gültigkeitsflags), n2 (Medientyp) und n9 (Seite) 0 bzw. Sondercode. Referenz (Kap. 4 "ESC i z"): n1 = Gültigkeitsflags, n2 = Medientyp, n9 = 0 erste Seite / 1 weitere Seiten | K für Referenzmodelle: `ESC i z` nach Referenz senden (Q-37) |
-| E19 | `--precut` sendet `1B 69 4D 40`. Laut Referenz (Kap. 4 "ESC i M") ist Bit 6 "Auto cut", einen Vorschnitt kennt die Referenz nicht | Q-36 |
-| E20 | `--chain` beendet mit `0C`. Referenz (Kap. 2.1, 4 "FF", "Control-Z"): `0C` beendet jede Seite ausser der letzten, `1A` immer die letzte; Kettendruck wird über `ESC i K` Bit 3 ("No chain printing") gesteuert | K für Referenzmodelle: letzte Seite immer `1A`, `--chain` setzt `ESC i K` Bit 3 = 0, sonst 1 (Q-36) |
-| E21 | C schreibt USB-Pakete bis 128 Bytes. Referenz (Anhang A): Bulk-Endpunkte mit max. 64 Byte Paketgrösse | Ü (der USB-Stack teilt Bulk-Transfers selbst auf); in der Transportschicht dokumentieren |
-| E22 | Referenz (Kap. 1, 5): Nach dem Senden der Druckdaten darf bis zur Meldung "Printing completed" kein Befehl gesendet werden, auch keine Statusabfrage; bei mehreren Seiten wird je Seite gewartet. C wartet über USB nicht (E12) | K für Referenzmodelle: auf allen Transporten auf Statustyp `01` warten (beantwortet damit Q-07 für diese Modelle) |
+| E13 | Bandbreiten in px unterscheiden sich: C 18 mm = 120, 12 mm = 76, 9 mm = 52; Label Maker (P710BT) 112 / 70 / 50 plus Ränder. Die Brother-Referenz (Kap. 2.3.2, 2.3.5) nennt für PT-P710BT/P750W als Druckbereich 24 / 32 / 50 / 70 / 112 / 128 Pins für 3,5 / 6 / 9 / 12 / 18 / 24 mm (Anhang F). Folge: C druckt bei Referenzmodellen über den erlaubten Druckbereich hinaus in die Randpins, da das Bild zentriert wird (FA-PRN-01): bei 18 mm 8 Pins zu viel (je 4 pro Seite), bei 12 mm 6 (je 3), bei 9 mm 2 (je 1) | **Entschieden** (Q-03): Ü, Bandtabelle der C-Version (Anhang B) für alle Modelle, auch für Referenzmodelle. Gerätetest 2026-12-04: Auf 12 mm drucken die 76 Pins sauber aufs Band (Referenzbereich 70 Pins lässt etwa 1 mm Rand); 24 mm identisch (128 Pins). 9 mm und 18 mm nicht getestet (`docs/device-tests.md`) |
+| E14 | Label Maker verwendet ein eigenes, festes Protokoll für den PT-P710BT (Auto-Notify `1B 69 21 00`, Modus `1B 69 4D 40`, `1B 69 4B 08`, Rand `1B 69 64 00 00`, echte PackBits, Nullzeilen `5A`) | **Entschieden** (Q-02): Nicht als Vorlage übernommen. Für Referenzmodelle gilt die Brother-Referenz (NFA-13), die diese Befehle grossteils enthält; für andere Modelle das Protokoll nach Geräteflags (FA-PRN-02) |
+| E15 | Label Maker: Labellänge mind. gleich Bandbreite; 4 px Abstand rechts | **Entschieden** (Q-02): Nicht übernommen |
+| E16 | Label Maker: jeder Text wird ein eigenes Label | **Entschieden** (Q-02): Hier ein Label aus allen Jobs (C-Verhalten) |
+| E17 | C sendet für den PT-P710BT (ohne Flag `P7`) `1B 69 52 01` als Rasterstart. Referenz (Kap. 2.1, 4 "ESC i a"): Umschalten in den Raster-Modus mit `1B 69 61 01`, pro Seite | **Entschieden** (Q-02): K für Referenzmodelle: `1B 69 61 01` Gerätetest R1: `1B 69 52 01` der C-Version funktioniert ebenfalls, ist aber nicht in der Referenz dokumentiert (NFA-13). |
+| E18 | C sendet für PT-P710BT/P750W (ohne Flag `IC`) keinen Print-Information-Befehl; bei anderen Modellen ist n1 (Gültigkeitsflags), n2 (Medientyp) und n9 (Seite) 0 bzw. Sondercode. Referenz (Kap. 4 "ESC i z"): n1 = Gültigkeitsflags, n2 = Medientyp, n9 = 0 erste Seite / 1 weitere Seiten | **Entschieden** (Q-37): K für Referenzmodelle: pro Seite `1B 69 7A 84 <Medientyp> <Breite mm> 00 <Rasterzeilen LE> <Seite 00/01> 00`; n1 = `84` (`PI_WIDTH \| PI_RECOVER`, Beispiel der Referenz), Medientyp (Byte 11) und Breite (Byte 10) aus der Statusabfrage direkt vor dem Job. Gerätetest: Der PT-P710BT prüft die Breite unabhängig von den Flags; bei Abweichung Fehler "wrong media" mit Handlungsanweisung (FA-STS-01) |
+| E19 | `--precut` sendet `1B 69 4D 40`. Laut Referenz (Kap. 4 "ESC i M") ist Bit 6 "Auto cut", einen Vorschnitt kennt die Referenz nicht | **Entschieden** (Q-36): Ü wie C. Gerätetest: Ohne `ESC i M` schneidet der PT-P710BT nach dem Label (Auto-Cut ist Default), `--precut` ändert dort also sichtbar nichts |
+| E20 | `--chain` beendet mit `0C`. Referenz (Kap. 2.1, 4 "FF", "Control-Z"): `0C` beendet jede Seite ausser der letzten, `1A` immer die letzte; Kettendruck wird über `ESC i K` Bit 3 ("No chain printing") gesteuert | **Entschieden** (Q-36): Ü wie C (`0C` mit `--chain`). Bekannte Folge beim PT-P710BT (Gerätetest C5): Der Job bleibt offen, es kommt zuerst ein leeres, geschnittenes Stück von etwa 25 mm; das Label erscheint erst mit dem nächsten Job (mit längerem Rand hinten), ein langes Label kann im Text abgeschnitten werden |
+| E21 | C schreibt USB-Pakete bis 128 Bytes. Referenz (Anhang A): Bulk-Endpunkte mit max. 64 Byte Paketgrösse | **Entschieden** (Q-02): Ü (der USB-Stack teilt Bulk-Transfers selbst auf); in der Transportschicht dokumentieren |
+| E22 | Referenz (Kap. 1, 5): Nach dem Senden der Druckdaten darf bis zur Meldung "Printing completed" kein Befehl gesendet werden, auch keine Statusabfrage; bei mehreren Seiten wird je Seite gewartet. C wartet über USB nicht (E12) | **Entschieden** (Q-02): K für Referenzmodelle: auf allen Transporten auf Statustyp `01` warten (beantwortet damit Q-07 für diese Modelle) Gerätetest 2026-12-04: funktioniert über USB; nach "printing completed" folgt noch ein Phasenwechsel auf "empfangsbereit", der gelesen werden muss. |
 | E23 | Referenz (Kap. 3, 4 "ESC i S") vermerkt, dass PT-E550W/PT-P750W die Statusabfrage nicht unterstützen; C (und `--info`) nutzt sie für alle Modelle | **Entschieden** (Q-38): Ü; PT-P750W gilt als ungetestet, bis ein Gerät verfügbar ist |
-| E24 | C sendet jede Rasterzeile als einen unkomprimierten PackBits-Literal-Lauf und nie `5A`. Referenz (Kap. 4 "M", "G", "Z"): echte PackBits-Kompression und `5A` für leere Zeilen sind zulässig; der Literal-Lauf ist ebenfalls gültiges PackBits | Ü (bytegleich zur C-Version); echte Kompression KANN später ergänzt werden |
-| E25 | C sendet keinen Rand (`ESC i d`); Referenz (Kap. 2.1, 2.3.3): Rand 14…900 Dots bei 180 dpi (2 mm…127 mm) | Q-39 |
-| E26 | `--cut` (FA-CUT) druckt eine einzige Rasterzeile. Referenz (Kap. 2.3.4): Mindestlänge 31 Dots (4,4 mm) bei 180 dpi, Höchstlänge 7086 Dots (1000 mm; Schrumpfschlauch 3543) | Q-40 |
-| E27 | C sendet keinen Befehl "Switch automatic status notification" (`1B 69 21 n`); der Label Maker sendet `1B 69 21 00` (E14). Referenz (Kap. 4 "ESC i !"): nur PT-P710BT, `00` = Status automatisch melden (Default), `01` = nicht melden. Das Warten auf "Printing completed" (FA-STS-02, E22) setzt die automatische Meldung voraus | K für PT-P710BT: `1B 69 21 00` pro Seite senden, damit der Default nicht vom Gerätezustand abhängt; nicht für PT-P750W |
+| E24 | C sendet jede Rasterzeile als einen unkomprimierten PackBits-Literal-Lauf und nie `5A`. Referenz (Kap. 4 "M", "G", "Z"): echte PackBits-Kompression und `5A` für leere Zeilen sind zulässig; der Literal-Lauf ist ebenfalls gültiges PackBits | **Entschieden** (Q-02): Ü (bytegleich zur C-Version); echte Kompression KANN später ergänzt werden |
+| E25 | C sendet keinen Rand (`ESC i d`); Referenz (Kap. 2.1, 2.3.3): Rand 14…900 Dots bei 180 dpi (2 mm…127 mm) | **Entschieden** (Q-39): Ü (kein Rand-Befehl, Default des Druckers = 14 Dots); neue Option `--margin <mm>` (FA-PRN-05) |
+| E26 | `--cut` (FA-CUT) druckt eine einzige Rasterzeile. Referenz (Kap. 2.3.4): Mindestlänge 31 Dots (4,4 mm) bei 180 dpi, Höchstlänge 7086 Dots (1000 mm; Schrumpfschlauch 3543) | **Entschieden** (Q-40): Ü wie C, kein Auffüllen, keine Längenprüfung. Gerätetest: Labels unter 31 Rasterzeilen und `--cut` mit einer leeren Zeile werden ohne Fehler gedruckt; der Drucker schiebt selbst mindestens etwa 25 mm vor |
+| E27 | C sendet keinen Befehl "Switch automatic status notification" (`1B 69 21 n`); der Label Maker sendet `1B 69 21 00` (E14). Referenz (Kap. 4 "ESC i !"): nur PT-P710BT, `00` = Status automatisch melden (Default), `01` = nicht melden. Das Warten auf "Printing completed" (FA-STS-02, E22) setzt die automatische Meldung voraus | **Entschieden** (Q-02): K für PT-P710BT: `1B 69 21 00` pro Seite senden, damit der Default nicht vom Gerätezustand abhängt; nicht für PT-P750W |
 
 ---
 
@@ -713,7 +724,7 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 - **Property-Tests** (`proptest`): Parser stürzt bei beliebigem UTF-8 nicht ab; Escapes sind idempotent; Rasterkodierung setzt genau so viele Bits wie schwarze Pixel im Druckbereich; mit Kapitel 5: Word-Wrap verliert keine Wörter und hält `maxlen` ein, wo möglich; PackBits nach NFA-14.
 - **Protokolltests**: ausschliesslich gegen den `MockTransport` (NFA-14); Bytestrom als Snapshot je Geräteflag-Kombination bzw. Referenzprofil (FA-USB-02/03, FA-STS, FA-PRN-*, FA-CUT), zusätzlich die Testvektoren aus NFA-13.
 - **Golden-Images** für das Rendering (NFA-14): erzeugte Bilder für repräsentative Jobs, mit Kapitel 5 inkl. `-W`, `-r`, `-R`, `-F`; Testfonts Roboto und Roboto Mono (Apache-2.0, Q-11, Q-45) im Repo mitliefern (`tests/fonts/` mit Lizenzdatei), damit Tests systemunabhängig sind.
-- **CLI-Tests**: überwiegend in-process mit dem `CliRunner` (NFA-14), wenige End-to-End-Tests des Binaries mit `assert_cmd`: alle Validierungen V1–V20 und FA-CFG-04, Positionsargumente, Konfigurationsdatei mit Vorrang der Kommandozeile, Exit-Codes, `--help`, `--list-supported`, PNG-Ausgabe mit `--force-tape-width`, Drucken über `MockTransport`, `-L` mit Mock-`lp`, Vorschau mit simulierter Eingabe.
+- **CLI-Tests**: überwiegend in-process mit dem `CliRunner` (NFA-14), wenige End-to-End-Tests des Binaries mit `assert_cmd`: alle Validierungen V1–V13, V21, V22 (mit Kapitel 5 zusätzlich V14–V20) und FA-CFG-04, Positionsargumente, Konfigurationsdatei mit Vorrang der Kommandozeile, Exit-Codes, `--help`, `--list-supported`, PNG-Ausgabe mit `--force-tape-width`, Drucken über `MockTransport`, `-L` mit Mock-`lp`, Vorschau mit simulierter Eingabe.
 - **Hardware-Tests** optional, mit `#[ignore]` markiert, manuell auszuführen; sie sind die einzigen Tests mit echtem Transport.
 - CI (z. B. GitHub Actions) führt bei jedem Push aus: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, Coverage mit `cargo llvm-cov` (Ziel ≥ 80 % Zeilen ohne USB-Backend).
 
@@ -875,7 +886,7 @@ flowchart TD
 | **Transport** `pt-print-transport` | Bytestrom zum Drucker öffnen, schreiben, mit Timeout lesen, schliessen. Trait `Transport`; Implementierungen USB (`nusb`: Gerät nach VID/PID bzw. Bus/Adresse öffnen, Kernel-Treiber lösen (Linux), Interface beanspruchen, Bulk-Endpunkte, Aufteilung in Pakete), Bluetooth RFCOMM (`bluer`, Linux), später serieller Port (FA-PLT-02), `MockTransport` (Feature `testing`, NFA-14). USB-Aufzählung hinter Trait `DeviceDiscovery`, liefert nur VID/PID/Bus/Adresse. Typisierter `TransportError` (nicht gefunden, Zugriff verweigert, Timeout, getrennt, I/O). Plattformcode per `cfg`; Features `usb`, `bluetooth`. | Brother-Befehle, Statusgrösse/-format, Gerätetabelle, Bilder |
 | **Protokoll** `pt-print-protocol` | Brother-Raster-Protokoll nach NFA-13: Geräte- und Bandtabelle, Protokollprofile (Referenz bzw. Geräteflags), typisierte Befehle (Invalidate, Initialize, Raster-Modus, Auto-Status, Print-Info, Mode/Advanced-Mode/Margin/Compression, Raster `G`/`Z`, Print/Feed) als reine Funktionen → Bytes, TIFF-PackBits, Rasterkodierung, Statusabfrage und -parsing (32 Bytes, Fehlerbits, Statustypen, Phasen), Ablaufsteuerung einer Druck-Session über `&mut dyn Transport` (Init → Status → Seiten → Druckende abwarten). Eingabe: ein schlankes 1-Bit-Rasterbild-Typ/Trait, das dieses Crate selbst definiert. Zeit (Polling, Timeouts) über ein injizierbares `Clock`-Trait. | Rendering, Fonts, PNG, Kommandozeile, Nutzertexte |
 | **Render** `pt-print-render` | Job- und Segmentmodell, Text, Markdown, Layout-Modi, Bilder, Markierungen, Zusammensetzen zu einem 1-Bit-Bild, PNG lesen/schreiben. Eingaben: Jobs, `print_width`, Render-dpi, Font-Quelle über Trait `FontProvider` (Plattform-Suche bzw. eingebetteter Testfont). | Drucker, Protokoll, Transport, Kommandozeile |
-| **Kern** `pt-print-core` | Anwendungsfälle als Bibliotheks-API: Drucken, nur Rendern (PNG/Vorschau), Schneiden, Info, unterstützte Drucker. Modell `LabelRequest` (Jobs, globale Optionen, Ziel: USB / Bluetooth / `lp` / PNG). Alle fachlichen Regeln, insb. die Kombinationsprüfungen V1–V20 als typisierte `ValidationError`. Konfiguration: Inhalt der Konfigurationsdatei (als Text übergeben) parsen, prüfen und mit den Argumenten zusammenführen (FA-CFG-02…04), als reine Funktion, damit die GUI sie wiederverwendet. Ermittlung von `print_width` und Render-dpi (Status, Modell, `--lp-*`, `--force-tape-width`). Adapter Render-Bild → Protokoll-Rasterbild. Ausgabeadapter PNG, Drucker, `lp` (Prozessaufruf hinter Trait, damit testbar). Meldet Fortschritt und Warnungen (z. B. `image size`, `choosing font size`, `connecting to …`, Clipping-Warnungen) als typisierte Ereignisse über ein Trait `Reporter`. | Argument-Parsing, Texte für den Nutzer, `stdout`/`stderr`, `process::exit`, interaktive Ein-/Ausgabe |
+| **Kern** `pt-print-core` | Anwendungsfälle als Bibliotheks-API: Drucken, nur Rendern (PNG/Vorschau), Schneiden, Info, unterstützte Drucker. Modell `LabelRequest` (Jobs, globale Optionen, Ziel: USB / Bluetooth / `lp` / PNG). Alle fachlichen Regeln, insb. die Kombinationsprüfungen V1–V13, V21, V22 (mit Kapitel 5 zusätzlich V14–V20) als typisierte `ValidationError`. Konfiguration: Inhalt der Konfigurationsdatei (als Text übergeben) parsen, prüfen und mit den Argumenten zusammenführen (FA-CFG-02…04), als reine Funktion, damit die GUI sie wiederverwendet. Ermittlung von `print_width` und Render-dpi (Status, Modell, `--lp-*`, `--force-tape-width`). Adapter Render-Bild → Protokoll-Rasterbild. Ausgabeadapter PNG, Drucker, `lp` (Prozessaufruf hinter Trait, damit testbar). Meldet Fortschritt und Warnungen (z. B. `image size`, `choosing font size`, `connecting to …`, Clipping-Warnungen) als typisierte Ereignisse über ein Trait `Reporter`. | Argument-Parsing, Texte für den Nutzer, `stdout`/`stderr`, `process::exit`, interaktive Ein-/Ausgabe |
 | **CLI** `pt-print` | Parsen mit `clap` inkl. Kompatibilität (FA-CLI-01: Abkürzungen, Reihenfolge der Druckbefehle, `strtol`-Verhalten, Syntaxfehler → Exit 64), Ort der Konfigurationsdatei ermitteln und Datei lesen (FA-CFG-01), Abbildung auf `LabelRequest`, Aufruf des Kerns, Formulieren aller Meldungen exakt wie spezifiziert (aus Fehlern und Ereignissen), Abbildung von Fehlertypen auf Exit-Codes (Kapitel 10), Vorschau (Bildbetrachter, Rückfrage), Hilfe, Man-Page, Logging-Initialisierung. | Render-, Layout-, Validierungs- oder Protokolllogik |
 
 **Regeln:**
@@ -959,7 +970,7 @@ Mit `proptest` (Rust-Gegenstück zu Pythons `hypothesis`, inkl. Shrinking; die R
 #### CLI-Tests mit `CliRunner`
 - Die CLI ist als Funktion `run(args, env) -> ExitCode` aufgebaut; `main` ruft sie nur mit der echten Umgebung auf. `env` bündelt alle Aussenwirkungen: stdin, stdout, stderr, Umgebungsvariablen (`XDG_CONFIG_HOME`, `HOME` …), Transport-/Discovery-Fabrik, Clock, `lp`-Aufruf, Bildbetrachter, Dateisystem-Basisverzeichnis (inkl. Konfigurationsverzeichnis).
 - `CliRunner` (Test-Helfer im CLI-Crate, analog zu Clicks `CliRunner`) ruft `run` in-process auf und liefert Exit-Code, stdout, stderr, die aufgezeichneten Bytes des `MockTransport` und geschriebene Dateien. Beispiel: `CliRunner::new().usb(mock).invoke(["-t", "Hallo"])`.
-- Damit werden ohne Hardware getestet: alle Validierungen V1–V20 mit exakten Meldungen und Exit-Codes, Drucken/`--info`/`--cut` über USB und Bluetooth mit Status-Fixtures, Fehler- und Timeout-Pfade, `-L` mit Mock-`lp` (Argumente und temporäre Datei prüfen), Vorschau mit simulierter Eingabe (`y`, `n`, kein Terminal, keine grafische Umgebung, Bildbetrachter nicht startbar), Positionsargumente gemischt mit Druckbefehlen, Konfigurationsdatei (Default-Ort, `--config`, `--no-config`, Vorrang der Kommandozeile, `--no-<schalter>`, alle Fehler aus FA-CFG-04).
+- Damit werden ohne Hardware getestet: alle Validierungen V1–V13, V21, V22 (mit Kapitel 5 zusätzlich V14–V20) mit exakten Meldungen und Exit-Codes, Drucken/`--info`/`--cut` über USB und Bluetooth mit Status-Fixtures, Fehler- und Timeout-Pfade, `-L` mit Mock-`lp` (Argumente und temporäre Datei prüfen), Vorschau mit simulierter Eingabe (`y`, `n`, kein Terminal, keine grafische Umgebung, Bildbetrachter nicht startbar), Positionsargumente gemischt mit Druckbefehlen, Konfigurationsdatei (Default-Ort, `--config`, `--no-config`, Vorrang der Kommandozeile, `--no-<schalter>`, alle Fehler aus FA-CFG-04).
 - Das Release-Binary enthält keine Test-Schalter (keine versteckten Optionen oder Umgebungsvariablen zum Einschleusen eines Mock-Transports).
 - Eine kleine Zahl End-to-End-Tests startet zusätzlich das echte Binary mit `assert_cmd`: `--help`, `--usage`, `--version`, `--list-supported`, ein Syntaxfehler (Exit 64), PNG-Ausgabe mit `--force-tape-width`, `-L` mit Mock-`lp` im `PATH`.
 
@@ -1019,8 +1030,8 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | ID | Kapitel | Frage | Status |
 |---|---|---|---|
 | Q-01 | 2 | `-C` ist `--cut`; der Label Maker nutzt `-C` für den Bluetooth-Kanal. Bleibt der Kanal nur in Langform? | beantwortet: Kurzoption `-N` (FA-CLI-07) |
-| Q-02 | 13 | Sind die Vorschläge zu E1–E27 so akzeptiert? Besonders E1 (Render-dpi bei 360-dpi-Druckern ändert die Labelgrösse) und E17–E27 (Protokoll nach Brother-Referenz). | teilweise beantwortet: E1 entschieden (K); E12 und E23 über Q-07 und Q-38 entschieden; übrige offen, E13 und E17–E27 nach den Gerätetests (`docs/device-tests.md`) |
-| Q-03 | 9, 13 | Welche Bandbreiten in px gelten für den PT-P710BT (E13)? Wer verifiziert am Gerät? | teilweise beantwortet: Brother-Referenz Kap. 2.3.5 (Anhang F); Verifikation durch den Projektinhaber am eigenen PT-P710BT noch offen (NFA-13). Gerätetest: `docs/device-tests.md`, Test W |
+| Q-02 | 13 | Sind die Vorschläge zu E1–E27 so akzeptiert? Besonders E1 (Render-dpi bei 360-dpi-Druckern ändert die Labelgrösse) und E17–E27 (Protokoll nach Brother-Referenz). | beantwortet: alle E1–E27 in Kapitel 13 entschieden; Gerätetests 2026-12-04 in `docs/device-tests.md` |
+| Q-03 | 9, 13 | Welche Bandbreiten in px gelten für den PT-P710BT (E13)? Wer verifiziert am Gerät? | beantwortet: Bandtabelle der C-Version für alle Modelle (E13), Gerätetest 2026-12-04 auf 12 und 24 mm |
 | Q-04 | 9 | Welche Drucker ausser PT-P710BT sollen über Bluetooth unterstützt werden? Ist eine automatische Modellerkennung (Gerätename `PT-P710BTxxxx`) gewünscht? | beantwortet: Version 1 nur PT-P710BT getestet, andere Modelle mit `--model` und Warnung (FA-BT-02); automatische Modellerkennung später (FA-EXT-01) |
 | Q-05 | 8 | Soll `-L` das Bild gedreht oder ungedreht an `lp` geben (Bandrichtung vs. Papier)? Welche Testdrucker gibt es? | beantwortet: gedreht, Labelanfang zuerst (FA-LP-01) |
 | Q-06 | 8 | Wie soll die Vorschau ohne grafische Umgebung (SSH) funktionieren: Fehler, ASCII-Vorschau im Terminal oder Datei-Pfad ausgeben? | beantwortet: Fehler (FA-PRV-01) |
@@ -1053,11 +1064,11 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-33 | 18 | Ersatz für `-L` unter Windows (kein `lp`): weglassen, Windows-Druckdialog/Spooler, oder nur PNG? | offen |
 | Q-34 | 18 | Soll ein Font (z. B. DejaVu Sans) ins Programm eingebettet werden, damit Ergebnisse auf allen Plattformen gleich aussehen? | offen; Arial Nova scheidet aus (proprietäre Monotype-/Microsoft-Lizenz, keine Weitergabe erlaubt, verstösst gegen NFA-11). Lizenz der Kandidaten (DejaVu: Bitstream-Vera-Lizenz, nicht OSI-anerkannt; Liberation Sans: OFL-1.1) zusammen mit Q-11 gegen NFA-11 klären |
 | Q-35 | 18 | Signierung (Windows Authenticode, macOS Notarisierung): nötig, und wer stellt Zertifikate/Apple-Developer-Konto? | offen |
-| Q-36 | 9, 13 | `--precut` und `--chain` bei Referenzmodellen (E19, E20): Wird `--precut` auf "Auto cut" (`ESC i M` Bit 6) abgebildet, oder entfällt die Option dort? Wird Kettendruck über `ESC i K` Bit 3 gesteuert und die letzte Seite immer mit `1A` beendet? Wie verhält sich der Drucker bei `0C` am Ende (am Gerät prüfen)? | offen; Gerätetest: `docs/device-tests.md`, Test C |
-| Q-37 | 9, 13 | Welche Gültigkeitsflags setzt `ESC i z` (E18)? Mit `PI_KIND`/`PI_WIDTH` meldet der Drucker bei falschem Medium einen Fehler (Ref. 4) – gewünscht als Schutz, oder nur `PI_WIDTH \| PI_RECOVER` wie im Referenzbeispiel (`84`)? | offen; Gerätetest: `docs/device-tests.md`, Test Z |
+| Q-36 | 9, 13 | `--precut` und `--chain` bei Referenzmodellen (E19, E20): Wird `--precut` auf "Auto cut" (`ESC i M` Bit 6) abgebildet, oder entfällt die Option dort? Wird Kettendruck über `ESC i K` Bit 3 gesteuert und die letzte Seite immer mit `1A` beendet? Wie verhält sich der Drucker bei `0C` am Ende (am Gerät prüfen)? | beantwortet: `--precut` und `--chain` wie C (E19, E20); Folgen siehe E20 und `docs/device-tests.md` |
+| Q-37 | 9, 13 | Welche Gültigkeitsflags setzt `ESC i z` (E18)? Mit `PI_KIND`/`PI_WIDTH` meldet der Drucker bei falschem Medium einen Fehler (Ref. 4) – gewünscht als Schutz, oder nur `PI_WIDTH \| PI_RECOVER` wie im Referenzbeispiel (`84`)? | beantwortet: `84` (E18); Fehler "wrong media" mit Handlungsanweisung (FA-STS-01) |
 | Q-38 | 9 | Die Referenz vermerkt, dass PT-E550W/PT-P750W `ESC i S` nicht unterstützen (E23). Druckfehler im Dokument oder echte Einschränkung? Wie erhält `--info` dann Bandbreite und Status? (Am PT-P750W prüfen; aktuell ist kein PT-P750W verfügbar.) | beantwortet: Ü bis zur Verifikation (E23); PT-P750W gilt als ungetestet und wird wieder aufgenommen, sobald ein Gerät verfügbar ist |
-| Q-39 | 9 | Rand (`ESC i d`, E25): Welcher Default (z. B. 14 Dots = 2 mm, Minimum laut Referenz) und soll er per Option einstellbar sein? Wie wirkt er mit `--pad` und `--chain` zusammen? | offen; Gerätetest: `docs/device-tests.md`, Test M |
-| Q-40 | 9 | Grenzwerte der Referenz (E26, NFA-13): Labels unter 31 Dots auffüllen oder Fehler? Gilt das auch für `--cut`? Meldungstexte und Exit-Codes für Längen- und Randverletzungen? | offen; Gerätetest: `docs/device-tests.md`, Test L |
+| Q-39 | 9 | Rand (`ESC i d`, E25): Welcher Default (z. B. 14 Dots = 2 mm, Minimum laut Referenz) und soll er per Option einstellbar sein? Wie wirkt er mit `--pad` und `--chain` zusammen? | beantwortet: Default wie C ohne Rand-Befehl; Option `--margin <mm>` 2–127 (FA-PRN-05, V21, V22) |
+| Q-40 | 9 | Grenzwerte der Referenz (E26, NFA-13): Labels unter 31 Dots auffüllen oder Fehler? Gilt das auch für `--cut`? Meldungstexte und Exit-Codes für Längen- und Randverletzungen? | beantwortet: wie C (E26); keine Meldungen für Längenverletzungen |
 | Q-41 | 9, 14 | Sollen für weitere Modelle (z. B. PT-P700, PT-P900-Serie, PT-D/PT-E) die jeweiligen offiziellen Brother-Referenzen beschafft und wie in NFA-13 eingebunden werden? Welche Modelle haben Priorität? | beantwortet für Version 1: nur PT-P710BT und PT-P750W nach Referenz; weitere Modelle nach Geräteflags (C-Verhalten); Beschaffung weiterer Referenzen später |
 | Q-42 | 14 | Crate-Schnitt nach NFA-12: Fünf Crates (Transport, Protokoll, Render, Kern, CLI) oder Transport und Protokoll als Module eines Crates mit erzwungener Modulgrenze? Gehört `lp` in den Kern (Ausgabeadapter, so spezifiziert) oder als eigener "Transport"? | beantwortet: fünf Crates, `lp` als Ausgabeadapter im Kern (NFA-12) |
 | Q-43 | 2, 5 | Konfigurationsdatei: Sollen mit Kapitel 5 auch Layout-Optionen (z. B. `max-font-size`, `cable-diameter-mm`) als Default erlaubt sein? Braucht es mehrere Profile (z. B. `[profile.buero]`, Auswahl mit `--profile`) für mehrere Drucker? | teilweise beantwortet: keine Profile in Version 1, später FA-EXT-03; Layout-Optionen in der Datei werden mit Kapitel 5 entschieden |
