@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(cargo build:*)",
+      "Bash(cargo check:*)",
+      "Bash(cargo test:*)",
+      "Bash(cargo clippy:*)",
+      "Bash(cargo fmt:*)",
+      "Bash(cargo doc:*)",
+      "Bash(cargo tree:*)",
+      "Bash(cargo metadata:*)",
+      "Bash(cargo deny check:*)",
+      "Bash(cargo insta test:*)",
+      "Bash(cargo insta pending-snapshots:*)",
+      "Bash(cargo llvm-cov:*)",
+      "Bash(scripts/fa-coverage.sh)",
+      "Bash(scripts/check-runtime-deps.sh:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)"
+    ],
+    "ask": [
+      "Bash(cargo test:*--ignored*)",
+      "Bash(cargo insta accept:*)",
+      "Bash(cargo insta review:*)",
+      "Bash(cargo add:*)",
+      "Bash(cargo update:*)",
+      "Bash(target/debug/pt-print:*)",
+      "Bash(target/release/pt-print:*)",
+      "Bash(git commit:*)"
+    ],
+    "deny": [
+      "Bash(git push:*)",
+      "Read(docs/erweiterungen.md)",
+      "Edit(docs/erweiterungen.md)"
+    ]
+  }
+}

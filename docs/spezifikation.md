@@ -200,14 +200,14 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen und dem Zusammenführen 
 | V1 | `--force-tape-width` ohne `-w` | `Option --writepng missing` |
 | V2 | `--force-tape-width` mit `--info` | `Options --force_tape_width and --info can't be used together` |
 | V3 | `-C` zusammen mit einem Positionsargument oder irgendeiner Option ausser `--timeout`, `--debug`, `-U`, `-B`, `-N`, `--model`, `--config`, `--no-config` | `Option --cut can only be combined with --timeout, --debug, --config and the --usb/--bluetooth options` |
-| V4 | `-m` und `--font` oder `--code-font` enthält `/` oder endet (case-insensitiv) auf `.ttf`, `.otf`, `.pfb` | `Option --markdown requires a font name, not a font file` |
+| V4 | `-m` und `--font` oder `--code-font` enthält `/` oder endet (case-insensitiv) auf `.ttf`, `.otf`, `.ttc` (Dateipfad wie FA-TXT-03, Q-50) | `Option --markdown requires a font name, not a font file` |
 | V5 | Ein Textblock hat mehr als 4 Textzeilen (mit `-m` zählen Trennlinien nicht mit) | `Only up to 4 lines are supported` |
 | V6 | Ein Textblock hat mehr als 7 Einträge (schon beim Parsen) | wie V5 |
 | V7 | Mehr als eine von `-U`, `-B`, `-L` | `Options --usb, --bluetooth-address and --lp are mutually exclusive` |
 | V8 | `-N`/`--bt-channel` oder `--model` ohne Bluetooth-Transport (`-B` oder `transport = "bluetooth"` aus der Konfigurationsdatei) | `Option --<option> requires --bluetooth-address` |
 | V9 | `--lp-dpi`, `--lp-width-px` oder `--lp-options` ohne `lp`-Transport (`-L` oder `transport = "lp"`) | `Option --<option> requires --lp` |
 | V10 | `-L` mit `--cut`, `--info`, `--chain`, `--precut` oder `--timeout` | `Option --<option> can't be used with --lp` |
-| V11 | `--force-tape-width` mit `-U`, `-B` oder `-L` | `Option --force-tape-width can't be used with --usb, --bluetooth-address or --lp` |
+| V11 | `--force-tape-width` mit `-U`, `-B` oder `-L` oder mit `transport` aus der Konfigurationsdatei (Q-51) | `Option --force-tape-width can't be used with --usb, --bluetooth-address or --lp` |
 | V12 | Ungültige MAC-Adresse bei `-B` (nicht `XX:XX:XX:XX:XX:XX`, hex) | `invalid bluetooth address '<wert>'` |
 | V13 | `--model` nicht in der Gerätetabelle oder P-Lite/nicht unterstützt | `unknown printer model '<name>' (see --list-supported)` |
 | V21 | `--margin` kleiner als 2 oder grösser als 127 | `Option --margin must be between 2 and 127 mm` |
@@ -279,7 +279,7 @@ Default-Werte für globale Optionen können in einer Konfigurationsdatei abgeleg
 - Unbekannter Schlüssel → `config file '<file>': unknown key '<key>'`, Exit 1.
 - Falscher Typ oder ungültiger Wert (inkl. ungültige MAC-Adresse und unbekanntes Modell, vgl. V12, V13) → `config file '<file>': invalid value for '<key>'`, Exit 1.
 - `transport = "bluetooth"` ohne `bluetooth-address` → `config file '<file>': transport 'bluetooth' requires 'bluetooth-address'`, Exit 1.
-- Die Kombinationsprüfungen V1–V13, V21, V22 (mit Kapitel 5 zusätzlich V14–V20) beziehen sich auf die Kommandozeile. Werte aus der Datei, die im gewählten Anwendungsfall nicht wirken, werden ohne Fehler ignoriert (z. B. `font` bei `--cut`, `bt-channel` und `model` ohne Bluetooth, `lp-*` ohne `lp`, `copies` mit `-w`). Ausnahme: Ein Transport aus der Datei gilt für die Prüfungen wie auf der Kommandozeile angegeben (z. B. V10 bei `transport = "lp"` und `--cut`), solange die Kommandozeile keinen Transport angibt.
+- Die Kombinationsprüfungen V1–V13, V21, V22 (mit Kapitel 5 zusätzlich V14–V20) beziehen sich auf die Kommandozeile. Werte aus der Datei, die im gewählten Anwendungsfall nicht wirken, werden ohne Fehler ignoriert (z. B. `font` bei `--cut`, `bt-channel` und `model` ohne Bluetooth, `lp-*` ohne `lp`, `copies` mit `-w`). Ausnahme: Ein Transport aus der Datei gilt für die Prüfungen wie auf der Kommandozeile angegeben (z. B. V10 bei `transport = "lp"` und `--cut`, V11 bei `transport` und `--force-tape-width`, Q-51), solange die Kommandozeile keinen Transport angibt.
 
 ---
 
@@ -1078,6 +1078,8 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-47 | Kopf, 14 | Welche Dokumente sind deutsch? | beantwortet: nur diese Spezifikation (de-CH); alle anderen Dokumente englisch, inkl. Datei- und Verzeichnisnamen (`docs/architecture.md`, `docs/device-tests.md`, ADRs) |
 | Q-48 | 4, 14 | Markdown mit Bibliothek (`comrak`) oder eigenem Parser? | beantwortet: eigener Parser ohne Abhängigkeit (FA-MD-01, NFA-04, NFA-11); Begründung per ADR |
 | Q-49 | 14 | Welche Laufzeit-Abhängigkeiten ausserhalb einer Standardinstallation sind zulässig? | beantwortet: möglichst keine; Allowlist und Prüfung in CI nach NFA-15 |
+| Q-50 | 2, 3 | V4 nennt als Font-Datei einen Wert mit `/` oder der Endung `.ttf`, `.otf`, `.pfb` (wie die C-Version); FA-TXT-03 definiert einen Dateipfad als Wert mit `/` oder der Endung `.ttf`, `.otf`, `.ttc`. Welche Liste gilt (für beide Stellen)? | beantwortet: `.ttf`, `.otf`, `.ttc` für beide (V4, FA-TXT-03) |
+| Q-51 | 2 | FA-CFG-04: Ein Transport aus der Konfigurationsdatei gilt für die Prüfungen wie auf der Kommandozeile angegeben. Gilt das auch für V11 (`--force-tape-width` mit `-U`, `-B` oder `-L`)? Wörtlich genommen kann dann niemand mit `transport = "usb"` in der Datei `--force-tape-width -w` verwenden. | beantwortet: ja, V11 gilt auch für einen Transport aus der Konfigurationsdatei |
 
 ---
 

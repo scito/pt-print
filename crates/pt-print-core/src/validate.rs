@@ -1,0 +1,721 @@
+//! Rules about option combinations and values (FA-CLI-06) and merging with the configuration
+//! (FA-CFG-03).
+
+use pt_print_protocol::device;
+use pt_print_render::{Job, MAX_LINES, markdown};
+
+use crate::arguments::{Align, Arguments, OptionId, TransportKind};
+use crate::config::ConfigValues;
+use crate::request::{
+    Action, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_FONT, DEFAULT_LP_DPI,
+    DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, DEFAULT_TIMEOUT_S, LabelRequest, LpTarget, OutputTarget,
+    PrinterTarget, Settings, WidthSource,
+};
+
+/// Smallest and largest `--margin` in mm (V21, Ref. 2.3.3).
+const MARGIN_MM: std::ops::RangeInclusive<i64> = 2..=127;
+
+/// Options that may be combined with `--cut` (V3).
+const CUT_COMPATIBLE: &[OptionId] = &[
+    OptionId::Cut,
+    OptionId::Timeout,
+    OptionId::Debug,
+    OptionId::NoDebug,
+    OptionId::Usb,
+    OptionId::BluetoothAddress,
+    OptionId::BtChannel,
+    OptionId::Model,
+    OptionId::Config,
+    OptionId::NoConfig,
+];
+
+/// A violated rule (FA-CLI-06). The `Display` text is the message of the specification.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ValidationError {
+    /// FA-CLI-11.
+    #[error("Options --config and --no-config can't be used together")]
+    ConfigAndNoConfig,
+    /// V1.
+    #[error("Option --writepng missing")]
+    WritePngMissing,
+    /// V2.
+    #[error("Options --force_tape_width and --info can't be used together")]
+    ForceTapeWidthWithInfo,
+    /// V3.
+    #[error(
+        "Option --cut can only be combined with --timeout, --debug, --config and the \
+         --usb/--bluetooth options"
+    )]
+    CutCombined,
+    /// V4.
+    #[error("Option --markdown requires a font name, not a font file")]
+    MarkdownFontFile,
+    /// V5.
+    #[error("Only up to 4 lines are supported")]
+    TooManyLines,
+    /// V6 (detected while building the job list).
+    #[error("Only up to 4 lines are supported")]
+    TooManyEntries,
+    /// V7.
+    #[error("Options --usb, --bluetooth-address and --lp are mutually exclusive")]
+    TransportsExclusive,
+    /// V8.
+    #[error("Option --{} requires --bluetooth-address", .0.long())]
+    RequiresBluetooth(OptionId),
+    /// V9.
+    #[error("Option --{} requires --lp", .0.long())]
+    RequiresLp(OptionId),
+    /// V10.
+    #[error("Option --{} can't be used with --lp", .0.long())]
+    NotWithLp(OptionId),
+    /// V11.
+    #[error("Option --force-tape-width can't be used with --usb, --bluetooth-address or --lp")]
+    ForceTapeWidthWithTransport,
+    /// V12.
+    #[error("invalid bluetooth address '{0}'")]
+    InvalidBluetoothAddress(String),
+    /// V13.
+    #[error("unknown printer model '{0}' (see --list-supported)")]
+    UnknownModel(String),
+    /// V21.
+    #[error("Option --margin must be between 2 and 127 mm")]
+    MarginOutOfRange,
+    /// V22.
+    #[error("Option --margin can only be used when printing via --usb or --bluetooth-address")]
+    MarginNotPrinting,
+    /// FA-CFG-04: Bluetooth transport from the configuration file without an address.
+    #[error("transport 'bluetooth' requires 'bluetooth-address'")]
+    BluetoothWithoutAddress,
+}
+
+impl ValidationError {
+    /// The rule ID of the specification, e.g. `V7`.
+    pub fn id(&self) -> &'static str {
+        match self {
+            Self::ConfigAndNoConfig => "FA-CLI-11",
+            Self::WritePngMissing => "V1",
+            Self::ForceTapeWidthWithInfo => "V2",
+            Self::CutCombined => "V3",
+            Self::MarkdownFontFile => "V4",
+            Self::TooManyLines => "V5",
+            Self::TooManyEntries => "V6",
+            Self::TransportsExclusive => "V7",
+            Self::RequiresBluetooth(_) => "V8",
+            Self::RequiresLp(_) => "V9",
+            Self::NotWithLp(_) => "V10",
+            Self::ForceTapeWidthWithTransport => "V11",
+            Self::InvalidBluetoothAddress(_) => "V12",
+            Self::UnknownModel(_) => "V13",
+            Self::MarginOutOfRange => "V21",
+            Self::MarginNotPrinting => "V22",
+            Self::BluetoothWithoutAddress => "FA-CFG-04",
+        }
+    }
+}
+
+/// Whether a font value is a file path (FA-TXT-03, V4): contains `/` or ends with `.ttf`, `.otf`
+/// or `.ttc` (case-insensitive, Q-50).
+pub fn is_font_file(font: &str) -> bool {
+    let lower = font.to_ascii_lowercase();
+    font.contains('/')
+        || [".ttf", ".otf", ".ttc"]
+            .iter()
+            .any(|ext| lower.ends_with(ext))
+}
+
+/// Whether `address` has the form `XX:XX:XX:XX:XX:XX` with hex digits (V12).
+pub fn is_valid_bluetooth_address(address: &str) -> bool {
+    let groups: Vec<&str> = address.split(':').collect();
+    groups.len() == 6
+        && groups
+            .iter()
+            .all(|group| group.len() == 2 && group.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+/// Applies all rules and merges the command line with the configuration (FA-CLI-06, FA-CFG-03).
+///
+/// Checks run in this order: `--config`/`--no-config`, V1, V2, V3, V4, V5, V7, V8, V9, V10, V11,
+/// V12, V13, V21, V22; the first violation is returned.
+///
+/// # Errors
+/// The first violated rule as [`ValidationError`].
+pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, ValidationError> {
+    let markdown = args.markdown.or(config.markdown).unwrap_or(false);
+    let font = args.font.clone().or_else(|| config.font.clone());
+    let code_font = args.code_font.clone().or_else(|| config.code_font.clone());
+    // A transport from the configuration counts for the checks unless the command line names one
+    // (FA-CFG-04).
+    let transport = args.transport().or(config.transport);
+    let forced = args.force_tape_width != 0;
+
+    if args.config_file.is_some() && args.no_config {
+        return Err(ValidationError::ConfigAndNoConfig);
+    }
+    // V1, V2
+    if forced && args.write_png.is_none() {
+        return Err(ValidationError::WritePngMissing);
+    }
+    if forced && args.info {
+        return Err(ValidationError::ForceTapeWidthWithInfo);
+    }
+    // V3
+    if args.cut
+        && args
+            .given
+            .iter()
+            .any(|option| !CUT_COMPATIBLE.contains(option))
+    {
+        return Err(ValidationError::CutCombined);
+    }
+    // V4
+    if markdown
+        && [&font, &code_font]
+            .into_iter()
+            .flatten()
+            .any(|f| is_font_file(f))
+    {
+        return Err(ValidationError::MarkdownFontFile);
+    }
+    // V5
+    if args
+        .jobs
+        .iter()
+        .any(|job| text_lines(job, markdown) > MAX_LINES)
+    {
+        return Err(ValidationError::TooManyLines);
+    }
+    check_transport_options(args, transport)?;
+    let margin_mm = check_margin(args, transport)?;
+
+    let settings = Settings {
+        font: font.unwrap_or_else(|| DEFAULT_FONT.to_owned()),
+        code_font: code_font.unwrap_or_else(|| DEFAULT_CODE_FONT.to_owned()),
+        font_size: args.font_size.or(config.font_size).unwrap_or(0),
+        font_margin: args.font_margin.or(config.font_margin).unwrap_or(0),
+        align: args.align.or(config.align).unwrap_or(Align::Left),
+        markdown,
+        middlemark: args.middlemark.or(config.middlemark).unwrap_or(false),
+        chain: args.chain.or(config.chain).unwrap_or(false),
+        precut: args.precut.or(config.precut).unwrap_or(false),
+        preview: args.preview.or(config.preview).unwrap_or(false),
+        debug: args.debug.or(config.debug).unwrap_or(false),
+        copies: args.copies.or(config.copies).unwrap_or(DEFAULT_COPIES),
+        timeout: args.timeout.or(config.timeout).unwrap_or(DEFAULT_TIMEOUT_S),
+        margin_mm,
+    };
+    let action = action(args, config, transport)?;
+    Ok(LabelRequest {
+        jobs: args.jobs.clone(),
+        settings,
+        action,
+    })
+}
+
+/// Text lines of a job; with Markdown, rules do not count (V5, FA-MD-04).
+fn text_lines(job: &Job, markdown: bool) -> usize {
+    match job {
+        Job::Text(lines) => lines
+            .iter()
+            .filter(|line| !(markdown && markdown::is_rule(line)))
+            .count(),
+        _ => 0,
+    }
+}
+
+/// V7–V13.
+fn check_transport_options(
+    args: &Arguments,
+    transport: Option<TransportKind>,
+) -> Result<(), ValidationError> {
+    let mut kinds = args.transports.clone();
+    kinds.dedup();
+    kinds.sort_by_key(|kind| *kind as u8);
+    kinds.dedup();
+    if kinds.len() > 1 {
+        return Err(ValidationError::TransportsExclusive);
+    }
+    let bluetooth = transport == Some(TransportKind::Bluetooth);
+    let lp = transport == Some(TransportKind::Lp);
+    if let Some(option) = first_given(args, &[OptionId::BtChannel, OptionId::Model])
+        && !bluetooth
+    {
+        return Err(ValidationError::RequiresBluetooth(option));
+    }
+    if let Some(option) = first_given(
+        args,
+        &[OptionId::LpDpi, OptionId::LpWidthPx, OptionId::LpOptions],
+    ) && !lp
+    {
+        return Err(ValidationError::RequiresLp(option));
+    }
+    if lp {
+        let lp_conflicts = [
+            (args.cut, OptionId::Cut),
+            (args.info, OptionId::Info),
+            (args.has(OptionId::Chain), OptionId::Chain),
+            (args.has(OptionId::Precut), OptionId::Precut),
+            (args.has(OptionId::Timeout), OptionId::Timeout),
+        ];
+        if let Some((_, option)) = lp_conflicts.into_iter().find(|(given, _)| *given) {
+            return Err(ValidationError::NotWithLp(option));
+        }
+    }
+    // also with a transport from the configuration file (Q-51)
+    if args.force_tape_width != 0 && transport.is_some() {
+        return Err(ValidationError::ForceTapeWidthWithTransport);
+    }
+    if let Some(address) = &args.bluetooth_address
+        && !is_valid_bluetooth_address(address)
+    {
+        return Err(ValidationError::InvalidBluetoothAddress(address.clone()));
+    }
+    if let Some(model) = &args.model
+        && device::find_by_name(model).is_none()
+    {
+        return Err(ValidationError::UnknownModel(model.clone()));
+    }
+    Ok(())
+}
+
+/// V21, V22. A margin from the configuration only applies when printing via USB/Bluetooth.
+fn check_margin(
+    args: &Arguments,
+    transport: Option<TransportKind>,
+) -> Result<Option<u8>, ValidationError> {
+    let Some(margin) = args.margin else {
+        return Ok(None);
+    };
+    if !MARGIN_MM.contains(&margin) {
+        return Err(ValidationError::MarginOutOfRange);
+    }
+    if args.write_png.is_some() || transport == Some(TransportKind::Lp) {
+        return Err(ValidationError::MarginNotPrinting);
+    }
+    Ok(u8::try_from(margin).ok())
+}
+
+fn first_given(args: &Arguments, options: &[OptionId]) -> Option<OptionId> {
+    options.iter().copied().find(|option| args.has(*option))
+}
+
+fn printer_target(
+    args: &Arguments,
+    config: &ConfigValues,
+    transport: Option<TransportKind>,
+) -> Result<PrinterTarget, ValidationError> {
+    if transport != Some(TransportKind::Bluetooth) {
+        return Ok(PrinterTarget::Usb);
+    }
+    let address = args
+        .bluetooth_address
+        .clone()
+        .or_else(|| config.bluetooth_address.clone())
+        .ok_or(ValidationError::BluetoothWithoutAddress)?;
+    let model_name = args
+        .model
+        .as_deref()
+        .or(config.model.as_deref())
+        .unwrap_or(DEFAULT_MODEL);
+    let model = device::find_by_name(model_name)
+        .ok_or_else(|| ValidationError::UnknownModel(model_name.to_owned()))?;
+    let channel = args
+        .bt_channel
+        .or(config.bt_channel)
+        .unwrap_or(DEFAULT_BT_CHANNEL);
+    Ok(PrinterTarget::Bluetooth {
+        address,
+        channel,
+        model,
+    })
+}
+
+fn lp_target(args: &Arguments, config: &ConfigValues) -> LpTarget {
+    LpTarget {
+        dpi: args.lp_dpi.or(config.lp_dpi).unwrap_or(DEFAULT_LP_DPI),
+        width_px: args
+            .lp_width_px
+            .or(config.lp_width_px)
+            .unwrap_or(DEFAULT_LP_WIDTH_PX),
+        options: args
+            .lp_options
+            .clone()
+            .or_else(|| config.lp_options.clone())
+            .unwrap_or_default(),
+    }
+}
+
+fn action(
+    args: &Arguments,
+    config: &ConfigValues,
+    transport: Option<TransportKind>,
+) -> Result<Action, ValidationError> {
+    if args.cut {
+        return Ok(Action::Cut(printer_target(args, config, transport)?));
+    }
+    if args.info {
+        return Ok(Action::Info(printer_target(args, config, transport)?));
+    }
+    let lp = transport == Some(TransportKind::Lp);
+    if let Some(path) = &args.write_png {
+        let width = if args.force_tape_width != 0 {
+            WidthSource::Forced(args.force_tape_width)
+        } else if lp {
+            WidthSource::Lp(lp_target(args, config))
+        } else {
+            WidthSource::Printer(printer_target(args, config, transport)?)
+        };
+        return Ok(Action::WritePng {
+            path: path.clone(),
+            width,
+        });
+    }
+    Ok(Action::Print(if lp {
+        OutputTarget::Lp(lp_target(args, config))
+    } else {
+        OutputTarget::Printer(printer_target(args, config, transport)?)
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn given(options: &[OptionId]) -> Arguments {
+        Arguments {
+            given: options.iter().copied().collect(),
+            ..Arguments::default()
+        }
+    }
+
+    fn err(args: &Arguments) -> ValidationError {
+        resolve(args, &ConfigValues::default()).unwrap_err()
+    }
+
+    #[test]
+    fn defaults_print_via_usb() {
+        let request = resolve(&Arguments::default(), &ConfigValues::default()).unwrap();
+        assert_eq!(
+            request.action,
+            Action::Print(OutputTarget::Printer(PrinterTarget::Usb))
+        );
+        assert_eq!(request.settings.font, "Roboto");
+        assert_eq!(request.settings.code_font, "Roboto Mono");
+        assert_eq!((request.settings.copies, request.settings.timeout), (1, 1));
+    }
+
+    #[test]
+    fn v1_v2_force_tape_width() {
+        let mut args = given(&[OptionId::ForceTapeWidth, OptionId::Info]);
+        args.force_tape_width = 76;
+        args.info = true;
+        assert_eq!(err(&args), ValidationError::WritePngMissing);
+        args.write_png = Some("x.png".into());
+        assert_eq!(err(&args), ValidationError::ForceTapeWidthWithInfo);
+        args.info = false;
+        let request = resolve(&args, &ConfigValues::default()).unwrap();
+        assert_eq!(
+            request.action,
+            Action::WritePng {
+                path: "x.png".into(),
+                width: WidthSource::Forced(76)
+            }
+        );
+    }
+
+    #[test]
+    fn v1_force_tape_width_zero_is_not_set() {
+        let args = given(&[OptionId::ForceTapeWidth]);
+        assert!(resolve(&args, &ConfigValues::default()).is_ok());
+    }
+
+    #[test]
+    fn v3_cut_only_with_compatible_options() {
+        let mut args = given(&[
+            OptionId::Cut,
+            OptionId::Timeout,
+            OptionId::Debug,
+            OptionId::Usb,
+        ]);
+        args.cut = true;
+        assert_eq!(
+            resolve(&args, &ConfigValues::default()).unwrap().action,
+            Action::Cut(PrinterTarget::Usb)
+        );
+        for option in [
+            OptionId::Positional,
+            OptionId::Cutmark,
+            OptionId::Lp,
+            OptionId::Margin,
+        ] {
+            let mut args = given(&[OptionId::Cut, option]);
+            args.cut = true;
+            assert_eq!(err(&args), ValidationError::CutCombined, "{option:?}");
+        }
+    }
+
+    #[test]
+    fn v4_markdown_with_font_file() {
+        for font in ["/usr/share/fonts/x.ttf", "Foo.TTF", "x.otf", "x.TTC", "./x"] {
+            let args = Arguments {
+                markdown: Some(true),
+                font: Some(font.into()),
+                ..Arguments::default()
+            };
+            assert_eq!(err(&args), ValidationError::MarkdownFontFile, "{font}");
+        }
+        let args = Arguments {
+            markdown: Some(true),
+            code_font: Some("mono.ttf".into()),
+            ..Arguments::default()
+        };
+        assert_eq!(err(&args), ValidationError::MarkdownFontFile);
+        let args = Arguments {
+            font: Some("x.ttf".into()),
+            ..Arguments::default()
+        };
+        assert!(resolve(&args, &ConfigValues::default()).is_ok());
+    }
+
+    #[test]
+    fn v5_rules_only_skipped_with_markdown() {
+        let five = Job::Text(["a", "---", "b", "c", "d"].map(String::from).to_vec());
+        let mut args = Arguments {
+            jobs: vec![five],
+            ..Arguments::default()
+        };
+        assert_eq!(err(&args), ValidationError::TooManyLines);
+        args.markdown = Some(true);
+        assert!(resolve(&args, &ConfigValues::default()).is_ok());
+    }
+
+    #[test]
+    fn v7_transports_exclusive() {
+        let mut args = Arguments {
+            transports: vec![TransportKind::Usb, TransportKind::Usb],
+            ..Arguments::default()
+        };
+        assert!(resolve(&args, &ConfigValues::default()).is_ok());
+        args.transports = vec![TransportKind::Usb, TransportKind::Lp, TransportKind::Usb];
+        assert_eq!(err(&args), ValidationError::TransportsExclusive);
+    }
+
+    #[test]
+    fn v8_bluetooth_options() {
+        let args = given(&[OptionId::Model, OptionId::BtChannel]);
+        assert_eq!(
+            err(&args),
+            ValidationError::RequiresBluetooth(OptionId::BtChannel)
+        );
+        assert_eq!(
+            err(&args).to_string(),
+            "Option --bt-channel requires --bluetooth-address"
+        );
+        // transport from the configuration counts (FA-CFG-04)
+        let config = ConfigValues {
+            transport: Some(TransportKind::Bluetooth),
+            bluetooth_address: Some("EC:79:49:12:34:56".into()),
+            ..ConfigValues::default()
+        };
+        let mut args = given(&[OptionId::BtChannel]);
+        args.bt_channel = Some(3);
+        let request = resolve(&args, &config).unwrap();
+        let Action::Print(OutputTarget::Printer(PrinterTarget::Bluetooth {
+            channel, model, ..
+        })) = request.action
+        else {
+            panic!("expected bluetooth: {:?}", request.action);
+        };
+        assert_eq!((channel, model.name), (3, "PT-P710BT"));
+    }
+
+    #[test]
+    fn v9_lp_options() {
+        let args = given(&[OptionId::LpOptions]);
+        assert_eq!(err(&args).to_string(), "Option --lp-options requires --lp");
+    }
+
+    #[test]
+    fn v10_not_with_lp() {
+        let mut args = given(&[OptionId::Lp, OptionId::Chain, OptionId::Timeout]);
+        args.transports = vec![TransportKind::Lp];
+        assert_eq!(
+            err(&args).to_string(),
+            "Option --chain can't be used with --lp"
+        );
+        // V3 comes first for --cut
+        args.cut = true;
+        args.given.insert(OptionId::Cut);
+        assert_eq!(err(&args), ValidationError::CutCombined);
+        // with lp from the configuration --cut hits V10
+        let config = ConfigValues {
+            transport: Some(TransportKind::Lp),
+            ..ConfigValues::default()
+        };
+        let mut args = given(&[OptionId::Cut]);
+        args.cut = true;
+        assert_eq!(
+            resolve(&args, &config).unwrap_err().to_string(),
+            "Option --cut can't be used with --lp"
+        );
+    }
+
+    #[test]
+    fn v11_force_tape_width_with_transport() {
+        let mut args = given(&[OptionId::ForceTapeWidth, OptionId::WritePng, OptionId::Usb]);
+        args.force_tape_width = 76;
+        args.write_png = Some("x.png".into());
+        args.transports = vec![TransportKind::Usb];
+        assert_eq!(err(&args), ValidationError::ForceTapeWidthWithTransport);
+    }
+
+    #[test]
+    fn v11_force_tape_width_with_transport_from_config() {
+        let mut args = given(&[OptionId::ForceTapeWidth, OptionId::WritePng]);
+        args.force_tape_width = 76;
+        args.write_png = Some("x.png".into());
+        assert!(resolve(&args, &ConfigValues::default()).is_ok());
+        let config = ConfigValues {
+            transport: Some(TransportKind::Usb),
+            ..ConfigValues::default()
+        };
+        assert_eq!(
+            resolve(&args, &config).unwrap_err(),
+            ValidationError::ForceTapeWidthWithTransport
+        );
+    }
+
+    #[test]
+    fn fa_txt_03_font_file_detection() {
+        assert!(is_font_file("fonts/Roboto"));
+        assert!(is_font_file("Roboto.ttc"));
+        assert!(!is_font_file("Roboto:bold"));
+        assert!(!is_font_file("x.pfb"));
+    }
+
+    #[test]
+    fn v12_bluetooth_address() {
+        assert!(is_valid_bluetooth_address("EC:79:49:12:34:56"));
+        assert!(is_valid_bluetooth_address("ec:79:49:12:34:5f"));
+        for bad in [
+            "EC:79:49:12:34",
+            "EC-79-49-12-34-56",
+            "EC:79:49:12:34:5G",
+            "EC:79:49:12:34:567",
+        ] {
+            assert!(!is_valid_bluetooth_address(bad), "{bad}");
+        }
+        let mut args = given(&[OptionId::BluetoothAddress]);
+        args.transports = vec![TransportKind::Bluetooth];
+        args.bluetooth_address = Some("nope".into());
+        assert_eq!(err(&args).to_string(), "invalid bluetooth address 'nope'");
+    }
+
+    #[test]
+    fn v13_unknown_model() {
+        let mut args = given(&[OptionId::BluetoothAddress, OptionId::Model]);
+        args.transports = vec![TransportKind::Bluetooth];
+        args.bluetooth_address = Some("EC:79:49:12:34:56".into());
+        args.model = Some("PT-P700 (PLite Mode)".into());
+        assert_eq!(
+            err(&args).to_string(),
+            "unknown printer model 'PT-P700 (PLite Mode)' (see --list-supported)"
+        );
+        args.model = Some("pt-p750w".into());
+        assert!(resolve(&args, &ConfigValues::default()).is_ok());
+    }
+
+    #[test]
+    fn v21_v22_margin() {
+        for (margin, ok) in [(1, false), (2, true), (127, true), (128, false), (0, false)] {
+            let args = Arguments {
+                margin: Some(margin),
+                ..given(&[OptionId::Margin])
+            };
+            assert_eq!(
+                resolve(&args, &ConfigValues::default()).is_ok(),
+                ok,
+                "{margin}"
+            );
+        }
+        let args = Arguments {
+            margin: Some(5),
+            write_png: Some("x.png".into()),
+            ..given(&[OptionId::Margin, OptionId::WritePng])
+        };
+        assert_eq!(err(&args), ValidationError::MarginNotPrinting);
+        let args = Arguments {
+            margin: Some(5),
+            transports: vec![TransportKind::Lp],
+            ..given(&[OptionId::Margin, OptionId::Lp])
+        };
+        assert_eq!(err(&args), ValidationError::MarginNotPrinting);
+        let args = Arguments {
+            margin: Some(5),
+            ..given(&[OptionId::Margin])
+        };
+        assert_eq!(
+            resolve(&args, &ConfigValues::default())
+                .unwrap()
+                .settings
+                .margin_mm,
+            Some(5)
+        );
+    }
+
+    #[test]
+    fn fa_cli_11_config_and_no_config() {
+        let args = Arguments {
+            config_file: Some("x.toml".into()),
+            no_config: true,
+            ..Arguments::default()
+        };
+        assert_eq!(err(&args), ValidationError::ConfigAndNoConfig);
+    }
+
+    #[test]
+    fn fa_cfg_03_command_line_wins() {
+        let config = ConfigValues {
+            font: Some("DejaVu Sans".into()),
+            markdown: Some(true),
+            copies: Some(3),
+            ..ConfigValues::default()
+        };
+        let args = Arguments {
+            markdown: Some(false),
+            copies: Some(2),
+            ..Arguments::default()
+        };
+        let settings = resolve(&args, &config).unwrap().settings;
+        assert_eq!(settings.font, "DejaVu Sans");
+        assert!(!settings.markdown);
+        assert_eq!(settings.copies, 2);
+    }
+
+    #[test]
+    fn fa_out_02_png_width_sources() {
+        let args = Arguments {
+            write_png: Some("x.png".into()),
+            ..Arguments::default()
+        };
+        assert_eq!(
+            resolve(&args, &ConfigValues::default()).unwrap().action,
+            Action::WritePng {
+                path: "x.png".into(),
+                width: WidthSource::Printer(PrinterTarget::Usb)
+            }
+        );
+        let args = Arguments {
+            write_png: Some("x.png".into()),
+            transports: vec![TransportKind::Lp],
+            ..Arguments::default()
+        };
+        let Action::WritePng {
+            width: WidthSource::Lp(lp),
+            ..
+        } = resolve(&args, &ConfigValues::default()).unwrap().action
+        else {
+            panic!("expected lp width");
+        };
+        assert_eq!((lp.dpi, lp.width_px), (203, 203));
+    }
+}

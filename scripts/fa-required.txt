@@ -1,0 +1,36 @@
+# IDs that must be covered by at least one test (NFA-02). Grows with every milestone;
+# a test references an ID in its name (fa_cli_01_…, v3_…) or in a comment (FA-CLI-01).
+# M1
+FA-CLI-01
+FA-CLI-02
+FA-CLI-04
+FA-CLI-05
+FA-CLI-06
+FA-CLI-10
+FA-CLI-11
+FA-CFG-03
+FA-TXT-01
+FA-TXT-02
+FA-MD-04
+FA-MRK-02
+FA-INF-02
+FA-USB-03
+FA-STS-01
+FA-OUT-02
+NFA-12
+NFA-14
+V1
+V2
+V3
+V4
+V5
+V6
+V7
+V8
+V9
+V10
+V11
+V12
+V13
+V21
+V22

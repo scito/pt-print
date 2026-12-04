@@ -45,6 +45,8 @@ Legend: ✓ met, ✗ not met, ⚠ met, but narrowly or with a caveat.
 | `etcetera` | Configuration directory | 0.11.0 | MIT OR Apache-2.0 | 155 | 156 M | 2025-10-28 | 3 | 2026-11-14 | 1.87 | ✓ |
 | `directories` | Configuration directory | 6.0.0 | MIT OR Apache-2.0 | 836 | 87.4 M | 2025-01-12 | 1 | 2025-01-12 | – | ✗ repository archived |
 | `thiserror` | Error types | 2.0.21 | MIT OR Apache-2.0 | 5,711 | 2.02 bn | 2026-09-23 | 17 | 2026-11-23 | 1.77 | ✓ |
+| `bitflags` | Device flags (NFA-05) | 2.13.2 | MIT OR Apache-2.0 | 1,276 | 2.45 bn | 2026-09-10 | 14 | 2026-10-17 | 1.56 | ✓ |
+| `serde_json` | Architecture test reads `cargo metadata` (NFA-12, test only) | 1.0.154 | MIT OR Apache-2.0 | 5,758 | 1.75 bn | 2026-10-11 | 21 | 2026-11-16 | 1.71 | ✓ |
 | `anyhow` | Errors in the binary | 1.0.105 | MIT OR Apache-2.0 | 6,806 | 1.26 bn | 2026-11-23 | 11 | 2026-11-23 | 1.68 | ✓ (RUSTSEC-2026-0190 fixed from 1.0.103) |
 | `log` | Logging | 0.4.35 | MIT OR Apache-2.0 | 2,567 | 1.66 bn | 2026-10-30 | 11 | 2026-11-30 | 1.71 | ✓ |
 | `env_logger` | Log output | 0.11.12 | MIT OR Apache-2.0 | 1,064 | 655 M | 2026-11-20 | 7 | 2026-12-01 | 1.85 | ✓ |
@@ -138,6 +140,22 @@ Conclusions (adopted in NFA-11):
 - `deny.toml` sets `unmaintained = "all"`, `unsound = "all"` and `yanked = "deny"`.
 - CI checks on every push and daily on a schedule, because new advisories appear without code changes.
 - Crates without an advisory are only found by the regular review according to NFA-11 (this document).
+
+## In use (status M1, 2026-12-04)
+
+Direct dependencies in `Cargo.lock` after milestone M1; all others from the table above follow with the milestones that need them.
+
+| Crate | Version | Used in | Kind |
+|---|---|---|---|
+| `clap` | 4.6.10 | `pt-print` | normal (`std`, `help`, `usage`, `error-context`; no derive, no colour) |
+| `image` | 0.25.10 | `pt-print-render` | normal (PNG only) |
+| `bitflags` | 2.13.2 | `pt-print-protocol` | normal |
+| `thiserror` | 2.0.21 | library crates | normal |
+| `serde_json` | 1.0.154 | `architecture-tests` | dev |
+| `assert_cmd` | 2.2.2 | `pt-print` | dev |
+| `predicates` | 3.1.4 | `pt-print` | dev |
+
+`cargo deny check` passes (advisories, bans, licenses, sources). Exception in `deny.toml`: `png` 0.18.1 (via `image`) depends on `miniz_oxide` 0.8 directly and on 0.9 via `flate2`; the duplicate is upstream and allowed with `skip` (ADR 0011).
 
 ## Rejected candidates
 

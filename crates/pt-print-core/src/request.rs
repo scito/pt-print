@@ -1,0 +1,124 @@
+//! The resolved request: what to render and where to send it.
+
+use std::path::PathBuf;
+
+use pt_print_protocol::DeviceInfo;
+use pt_print_render::Job;
+
+use crate::arguments::Align;
+
+/// Default font (FA-TXT-03, Q-45).
+pub const DEFAULT_FONT: &str = "Roboto";
+/// Default font for inline code (FA-MD-07).
+pub const DEFAULT_CODE_FONT: &str = "Roboto Mono";
+/// Default number of copies (FA-CLI-02).
+pub const DEFAULT_COPIES: i64 = 1;
+/// Default status timeout in seconds (FA-CLI-02).
+pub const DEFAULT_TIMEOUT_S: i64 = 1;
+/// Default RFCOMM channel (FA-CLI-07).
+pub const DEFAULT_BT_CHANNEL: u32 = 1;
+/// Default device profile for Bluetooth (FA-BT-02).
+pub const DEFAULT_MODEL: &str = "PT-P710BT";
+/// Default render dpi for `lp` (FA-LP-01).
+pub const DEFAULT_LP_DPI: u32 = 203;
+/// Default tape width in pixels for `lp` (FA-LP-01).
+pub const DEFAULT_LP_WIDTH_PX: u32 = 203;
+
+/// A complete, valid request (NFA-12: `LabelRequest`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabelRequest {
+    /// The print commands in order.
+    pub jobs: Vec<Job>,
+    /// Global options.
+    pub settings: Settings,
+    /// What to do.
+    pub action: Action,
+}
+
+/// Global options after merging defaults, configuration file and command line (FA-CFG-03).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools, missing_docs)]
+pub struct Settings {
+    pub font: String,
+    pub code_font: String,
+    /// 0 = automatic (FA-TXT-04).
+    pub font_size: i64,
+    pub font_margin: i64,
+    pub align: Align,
+    pub markdown: bool,
+    pub middlemark: bool,
+    pub chain: bool,
+    pub precut: bool,
+    pub preview: bool,
+    pub debug: bool,
+    pub copies: i64,
+    /// Seconds; 0 = wait forever (FA-USB-03).
+    pub timeout: i64,
+    /// `--margin` in mm (2–127); `None` = printer default (FA-PRN-05).
+    pub margin_mm: Option<u8>,
+}
+
+/// A printer reached directly (USB or Bluetooth).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PrinterTarget {
+    /// First supported USB printer (FA-USB-01).
+    Usb,
+    /// Bluetooth RFCOMM (FA-BT-01).
+    Bluetooth {
+        /// MAC address `XX:XX:XX:XX:XX:XX`.
+        address: String,
+        /// RFCOMM channel.
+        channel: u32,
+        /// Device profile (FA-BT-02).
+        model: &'static DeviceInfo,
+    },
+}
+
+/// Output via `lp` (FA-LP-01).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LpTarget {
+    /// Render dpi.
+    pub dpi: u32,
+    /// Tape width in pixels.
+    pub width_px: u32,
+    /// Additional `lp` arguments, unsplit (FA-LP-02).
+    pub options: String,
+}
+
+/// Where a print goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OutputTarget {
+    /// A printer via USB or Bluetooth.
+    Printer(PrinterTarget),
+    /// CUPS via `lp`.
+    Lp(LpTarget),
+}
+
+/// Where the tape width for PNG output comes from (FA-OUT-02).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WidthSource {
+    /// `--force-tape-width` (value as read by `strtol`, not 0).
+    Forced(i64),
+    /// Status of the printer (nothing is printed).
+    Printer(PrinterTarget),
+    /// `--lp-width-px` and `--lp-dpi`.
+    Lp(LpTarget),
+}
+
+/// What the request does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    /// Cut immediately (FA-CUT).
+    Cut(PrinterTarget),
+    /// Show printer and tape information (FA-INF-01).
+    Info(PrinterTarget),
+    /// Write a PNG instead of printing (FA-OUT-02).
+    WritePng {
+        /// Output file.
+        path: PathBuf,
+        /// Source of the tape width.
+        width: WidthSource,
+    },
+    /// Print (FA-OUT-03, FA-LP-01).
+    Print(OutputTarget),
+}

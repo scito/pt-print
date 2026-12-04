@@ -1,0 +1,216 @@
+//! Device table (spec appendix A).
+
+use bitflags::bitflags;
+
+/// USB vendor ID of all supported devices (Brother).
+pub const BROTHER_VENDOR_ID: u16 = 0x04f9;
+
+bitflags! {
+    /// Protocol flags of a device (spec appendix A).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct DeviceFlags: u8 {
+        /// `PB`: raster lines are sent as PackBits runs (`4D 02`).
+        const RASTER_PACKBITS = 1 << 0;
+        /// `PC`: the device supports `--precut`.
+        const HAS_PRECUT = 1 << 1;
+        /// `P7`: raster start with `1B 69 61 01` plus status.
+        const P700_INIT = 1 << 2;
+        /// `IC`: the device needs the print information command.
+        const USE_INFO_CMD = 1 << 3;
+        /// `DM`: PT-D460BT family specifics.
+        const D460BT_MAGIC = 1 << 4;
+        /// `PL`: device is in P-Lite mode (not supported).
+        const PLITE = 1 << 5;
+        /// `UR`: different raster transfer (not supported).
+        const UNSUP_RASTER = 1 << 6;
+    }
+}
+
+/// One entry of the device table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeviceInfo {
+    /// USB product ID.
+    pub product_id: u16,
+    /// Model name, e.g. `PT-P710BT`.
+    pub name: &'static str,
+    /// Width of the print head in pixels.
+    pub max_px: u16,
+    /// Resolution in dpi.
+    pub dpi: u16,
+    /// Protocol flags.
+    pub flags: DeviceFlags,
+    /// Shift of the print area in pins.
+    pub pin_offset: i16,
+}
+
+impl DeviceInfo {
+    /// Whether the device can be used at all (not P-Lite, no unsupported raster transfer).
+    pub fn is_supported(&self) -> bool {
+        !self
+            .flags
+            .intersects(DeviceFlags::PLITE | DeviceFlags::UNSUP_RASTER)
+    }
+}
+
+const fn device(
+    product_id: u16,
+    name: &'static str,
+    max_px: u16,
+    dpi: u16,
+    flags: DeviceFlags,
+    pin_offset: i16,
+) -> DeviceInfo {
+    DeviceInfo {
+        product_id,
+        name,
+        max_px,
+        dpi,
+        flags,
+        pin_offset,
+    }
+}
+
+const PB: DeviceFlags = DeviceFlags::RASTER_PACKBITS;
+const PC: DeviceFlags = DeviceFlags::HAS_PRECUT;
+const P7: DeviceFlags = DeviceFlags::P700_INIT;
+const IC: DeviceFlags = DeviceFlags::USE_INFO_CMD;
+const DM: DeviceFlags = DeviceFlags::D460BT_MAGIC;
+const PL: DeviceFlags = DeviceFlags::PLITE;
+const UR: DeviceFlags = DeviceFlags::UNSUP_RASTER;
+const NONE: DeviceFlags = DeviceFlags::empty();
+
+/// All known devices; the order is the order of `--list-supported` (spec appendix A).
+pub const DEVICES: &[DeviceInfo] = &[
+    device(0x2001, "PT-9200DX", 384, 360, PB.union(PC), 0),
+    device(0x2002, "PT-9200DX", 384, 360, PB.union(PC), 0),
+    device(
+        0x203c,
+        "PT-9700PC",
+        384,
+        360,
+        PB.union(PC).union(P7).union(IC),
+        0,
+    ),
+    device(0x2004, "PT-2300", 112, 180, PB.union(PC), 0),
+    device(0x2007, "PT-2420PC", 128, 180, PB, 0),
+    device(0x2011, "PT-2450PC", 128, 180, PB, 0),
+    device(0x2019, "PT-1950", 112, 180, PB, 0),
+    device(0x201f, "PT-2700", 128, 180, PC, 0),
+    device(0x202c, "PT-1230PC", 128, 180, NONE, 0),
+    device(0x202d, "PT-2430PC", 128, 180, NONE, 0),
+    device(0x2030, "PT-1230PC (PLite Mode)", 128, 180, PL, 0),
+    device(0x2031, "PT-2430PC (PLite Mode)", 128, 180, PL, 0),
+    device(0x2041, "PT-2730", 128, 180, NONE, 0),
+    device(0x205e, "PT-H500", 128, 180, PB.union(PC), 0),
+    device(0x205f, "PT-E500", 128, 180, PB, 0),
+    device(0x2060, "PT-E550W", 128, 180, UR, 0),
+    device(0x2061, "PT-P700", 128, 180, PB.union(P7).union(PC), 0),
+    device(0x2062, "PT-P750W", 128, 180, PB.union(P7), 0),
+    device(0x2064, "PT-P700 (PLite Mode)", 128, 180, PL, 0),
+    device(0x2065, "PT-P750W (PLite Mode)", 128, 180, PL, 0),
+    device(0x2073, "PT-D450", 128, 180, IC, 0),
+    device(0x2074, "PT-D600", 128, 180, PB, 0),
+    device(
+        0x2085,
+        "PT-P900Wc",
+        560,
+        360,
+        PB.union(P7).union(IC).union(PC),
+        -8,
+    ),
+    device(0x20af, "PT-P710BT", 128, 180, PB.union(PC), 0),
+    device(0x20df, "PT-D410", 128, 180, IC.union(PC).union(DM), 0),
+    device(
+        0x20e0,
+        "PT-D460BT",
+        128,
+        180,
+        P7.union(IC).union(PC).union(DM),
+        0,
+    ),
+    device(
+        0x20e1,
+        "PT-D610BT",
+        128,
+        180,
+        P7.union(IC).union(PC).union(DM),
+        0,
+    ),
+    device(0x2201, "PT-E310BT", 128, 180, P7.union(IC).union(DM), 0),
+    device(0x2203, "PT-E560BT", 128, 180, P7.union(IC).union(DM), 0),
+];
+
+/// Finds a device by USB IDs.
+pub fn find_by_usb_id(vendor_id: u16, product_id: u16) -> Option<&'static DeviceInfo> {
+    if vendor_id != BROTHER_VENDOR_ID {
+        return None;
+    }
+    DEVICES
+        .iter()
+        .find(|device| device.product_id == product_id)
+}
+
+/// Finds a usable device by name, ignoring case (FA-BT-02, V13).
+///
+/// P-Lite entries and devices with an unsupported raster transfer are not found.
+pub fn find_by_name(name: &str) -> Option<&'static DeviceInfo> {
+    DEVICES
+        .iter()
+        .find(|device| device.is_supported() && device.name.eq_ignore_ascii_case(name))
+}
+
+/// Names for `--list-supported`: every entry except P-Lite entries, in table order (FA-INF-02).
+pub fn supported_names() -> impl Iterator<Item = &'static str> {
+    DEVICES
+        .iter()
+        .filter(|device| !device.flags.contains(DeviceFlags::PLITE))
+        .map(|device| device.name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn appendix_a_has_29_entries() {
+        assert_eq!(DEVICES.len(), 29);
+    }
+
+    #[test]
+    fn p710bt_profile() {
+        let device = find_by_usb_id(0x04f9, 0x20af).unwrap();
+        assert_eq!(device.name, "PT-P710BT");
+        assert_eq!(
+            (device.max_px, device.dpi, device.pin_offset),
+            (128, 180, 0)
+        );
+        assert_eq!(
+            device.flags,
+            DeviceFlags::RASTER_PACKBITS | DeviceFlags::HAS_PRECUT
+        );
+    }
+
+    #[test]
+    fn v13_find_by_name_ignores_case() {
+        assert_eq!(
+            find_by_name("pt-p710bt").map(|d| d.product_id),
+            Some(0x20af)
+        );
+        assert!(find_by_name("PT-1230PC (PLite Mode)").is_none());
+        assert!(find_by_name("PT-E550W").is_none());
+        assert!(find_by_name("PT-XYZ").is_none());
+    }
+
+    #[test]
+    fn fa_inf_02_names_skip_plite() {
+        let names: Vec<_> = supported_names().collect();
+        assert_eq!(names.len(), 25);
+        assert!(names.iter().all(|name| !name.contains("PLite")));
+        assert!(names.contains(&"PT-E550W"));
+    }
+
+    #[test]
+    fn other_vendor_is_unknown() {
+        assert!(find_by_usb_id(0x1234, 0x20af).is_none());
+    }
+}

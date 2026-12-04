@@ -1,0 +1,334 @@
+//! In-process CLI tests with `CliRunner` (NFA-14): validations V1–V13, V21, V22 with exact
+//! messages and exit codes, syntax errors, positional arguments and the order of print commands.
+
+// Test code: helpers outside #[test] functions may panic too.
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use common::CliRunner;
+use pt_print::args::{ParseNotes, Parsed, parse};
+use pt_print_core::{Arguments, Job};
+
+fn run(args: &[&str]) -> common::Outcome {
+    CliRunner::new().invoke(args.iter().copied())
+}
+
+fn arguments(args: &[&str]) -> Arguments {
+    let command_line = std::iter::once("pt-print").chain(args.iter().copied());
+    match parse(command_line, &mut ParseNotes::default()).expect("valid command line") {
+        Parsed::Run(arguments) => *arguments,
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+fn text(lines: &[&str]) -> Job {
+    Job::Text(lines.iter().map(|&line| line.to_owned()).collect())
+}
+
+const NOT_SUPPORTED: &str = "Operation not supported";
+
+#[test]
+fn v1_force_tape_width_without_write_png() {
+    run(&["--force-tape-width", "76", "-t", "x"])
+        .assert_validation("Option --writepng missing", NOT_SUPPORTED);
+}
+
+#[test]
+fn v2_force_tape_width_with_info() {
+    run(&["--force-tape-width", "76", "-w", "x.png", "--info"]).assert_validation(
+        "Options --force_tape_width and --info can't be used together",
+        NOT_SUPPORTED,
+    );
+}
+
+#[test]
+fn v3_cut_with_other_options() {
+    let message = "Option --cut can only be combined with --timeout, --debug, --config and the \
+                   --usb/--bluetooth options";
+    run(&["-C", "-c"]).assert_einval(message);
+    run(&["-C", "Hallo"]).assert_einval(message);
+    run(&["-C", "--font-size", "3"]).assert_einval(message);
+    // allowed combinations reach the (not yet implemented) cut
+    let outcome = run(&["-C", "--timeout", "3", "--debug", "-U"]);
+    assert_eq!(outcome.stderr, "pt-print: --cut is not implemented yet\n");
+}
+
+#[test]
+fn v4_markdown_with_font_file() {
+    let message = "Option --markdown requires a font name, not a font file";
+    run(&["-m", "--font", "/usr/share/fonts/a.ttf", "-t", "x"]).assert_einval(message);
+    run(&["-m", "--code-font", "Mono.OTF", "-t", "x"]).assert_einval(message);
+}
+
+#[test]
+fn v5_more_than_four_lines() {
+    let message = "Only up to 4 lines are supported";
+    run(&["-t", r"1\n2\n3\n4\n5"]).assert_einval(message);
+    run(&["-t", r"1\n---\n2\n3\n4"]).assert_einval(message);
+    // with -m rules do not count, -m may come later
+    let outcome = run(&["-t", r"1\n---\n2\n3\n4", "-m"]);
+    assert_eq!(
+        outcome.stderr,
+        "pt-print: printing is not implemented yet\n"
+    );
+}
+
+#[test]
+fn v6_more_than_seven_entries() {
+    run(&["-m", "-t", r"1\n-\n2\n-\n3\n-\n4", "-n", "x"])
+        .assert_einval("Only up to 4 lines are supported");
+}
+
+#[test]
+fn v7_transports_exclusive() {
+    run(&["-U", "-L", "-t", "x"])
+        .assert_einval("Options --usb, --bluetooth-address and --lp are mutually exclusive");
+    run(&["-B", "EC:79:49:12:34:56", "-U"])
+        .assert_einval("Options --usb, --bluetooth-address and --lp are mutually exclusive");
+}
+
+#[test]
+fn v8_requires_bluetooth() {
+    run(&["-N", "2", "-t", "x"]).assert_einval("Option --bt-channel requires --bluetooth-address");
+    run(&["--model", "PT-P710BT"]).assert_einval("Option --model requires --bluetooth-address");
+}
+
+#[test]
+fn v9_requires_lp() {
+    run(&["--lp-dpi", "300"]).assert_einval("Option --lp-dpi requires --lp");
+    run(&["--lp-width-px", "100"]).assert_einval("Option --lp-width-px requires --lp");
+    run(&["--lp-options", "-d x"]).assert_einval("Option --lp-options requires --lp");
+}
+
+#[test]
+fn v10_not_with_lp() {
+    for option in ["--info", "--chain", "--precut"] {
+        run(&["-L", option]).assert_einval(&format!("Option {option} can't be used with --lp"));
+    }
+    run(&["-L", "--timeout", "2"]).assert_einval("Option --timeout can't be used with --lp");
+}
+
+#[test]
+fn v11_force_tape_width_with_transport() {
+    run(&["--force-tape-width", "76", "-w", "x.png", "-U"]).assert_einval(
+        "Option --force-tape-width can't be used with --usb, --bluetooth-address or --lp",
+    );
+}
+
+#[test]
+fn v12_invalid_bluetooth_address() {
+    run(&["-B", "EC:79:49:12:34"]).assert_einval("invalid bluetooth address 'EC:79:49:12:34'");
+}
+
+#[test]
+fn v13_unknown_model() {
+    run(&["-B", "EC:79:49:12:34:56", "--model", "PT-XYZ"])
+        .assert_einval("unknown printer model 'PT-XYZ' (see --list-supported)");
+}
+
+#[test]
+fn v21_margin_range() {
+    for margin in ["1", "128", "0", "-3"] {
+        run(&["--margin", margin, "-t", "x"])
+            .assert_einval("Option --margin must be between 2 and 127 mm");
+    }
+}
+
+#[test]
+fn v22_margin_only_when_printing() {
+    let message = "Option --margin can only be used when printing via --usb or --bluetooth-address";
+    run(&["--margin", "5", "-w", "x.png", "-t", "x"]).assert_einval(message);
+    run(&["--margin", "5", "-L", "-t", "x"]).assert_einval(message);
+}
+
+#[test]
+fn fa_cli_11_config_and_no_config() {
+    run(&["--config", "x.toml", "--no-config"])
+        .assert_einval("Options --config and --no-config can't be used together");
+}
+
+#[test]
+fn fa_cli_10_strict_numbers() {
+    for (option, value) in [
+        ("--bt-channel", "0"),
+        ("--lp-dpi", "x"),
+        ("--lp-width-px", "-5"),
+        ("--margin", "5mm"),
+    ] {
+        let outcome = run(&[option, value]);
+        assert_eq!(
+            outcome.stderr,
+            format!("pt-print: invalid value for {option}: '{value}'\n")
+        );
+        assert_eq!(outcome.code, 1);
+    }
+}
+
+#[test]
+fn fa_cli_01_unknown_option_exits_64() {
+    let outcome = run(&["--bogus"]);
+    assert_eq!(outcome.code, 64);
+    assert!(
+        outcome.stderr.starts_with("pt-print: "),
+        "{}",
+        outcome.stderr
+    );
+    assert!(
+        outcome
+            .stderr
+            .ends_with("Try 'pt-print --help' or 'pt-print --usage' for more information.\n")
+    );
+    assert_eq!(run(&["-t"]).code, 64, "missing value");
+    assert_eq!(run(&["--no"]).code, 64, "ambiguous abbreviation");
+}
+
+#[test]
+fn fa_cli_01_positional_arguments_are_text_in_order() {
+    let args = arguments(&["Hallo", "-c", "Welt", "-n", "zwei", "-p", "10", "-t", "x"]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            text(&["Hallo"]),
+            Job::Cutmark,
+            text(&["Welt", "zwei"]),
+            Job::Pad(10),
+            text(&["x"])
+        ]
+    );
+}
+
+#[test]
+fn fa_cli_01_double_dash() {
+    let args = arguments(&["-t", "a", "--", "-5V", "-n"]);
+    assert_eq!(args.jobs, vec![text(&["a"]), text(&["-5V"]), text(&["-n"])]);
+}
+
+#[test]
+fn fa_cli_01_option_values_may_start_with_dash() {
+    let args = arguments(&["-t", "-5V", "-n", "--x"]);
+    assert_eq!(args.jobs, vec![text(&["-5V", "--x"])]);
+}
+
+#[test]
+fn fa_cli_01_short_forms_and_combined_flags() {
+    let args = arguments(&["-tA", "-cM", "--text=B", "-i", "a.png", "-Ib.png", "-c"]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            text(&["A"]),
+            Job::Cutmark,
+            text(&["B"]),
+            Job::Image {
+                path: "a.png".into(),
+                scaled: false
+            },
+            Job::Image {
+                path: "b.png".into(),
+                scaled: true
+            },
+            Job::Cutmark,
+        ]
+    );
+    assert_eq!(args.middlemark, Some(true));
+}
+
+#[test]
+fn fa_cli_01_abbreviations_and_aliases() {
+    let args = arguments(&[
+        "--middle",
+        "--fontsize",
+        "12",
+        "--writepng",
+        "x.png",
+        "--font",
+        "F",
+    ]);
+    assert_eq!(args.middlemark, Some(true));
+    assert_eq!(args.font_size, Some(12));
+    assert_eq!(args.write_png, Some("x.png".into()));
+    assert_eq!(args.font.as_deref(), Some("F"));
+}
+
+#[test]
+fn fa_cli_01_last_global_option_wins() {
+    let args = arguments(&["--copies", "2", "--copies", "3", "-a", "c", "-a", "r"]);
+    assert_eq!(args.copies, Some(3));
+    assert_eq!(args.align, Some(pt_print_core::Align::Right));
+}
+
+#[test]
+fn fa_cfg_03_switch_and_no_switch_last_wins() {
+    assert_eq!(arguments(&["-m", "--no-markdown"]).markdown, Some(false));
+    assert_eq!(arguments(&["--no-markdown", "-m"]).markdown, Some(true));
+    assert_eq!(arguments(&["-t", "x"]).markdown, None);
+}
+
+#[test]
+fn fa_cli_02_strtol_values() {
+    let args = arguments(&["--font-size", "12pt", "--copies", "x", "-p", "abc"]);
+    assert_eq!(args.font_size, Some(12));
+    assert_eq!(args.copies, Some(0));
+    assert_eq!(args.jobs, vec![Job::Pad(1)]);
+}
+
+#[test]
+fn fa_cli_04_unknown_alignment() {
+    let outcome = run(&["-a", "middle", "-t", "x"]);
+    assert!(
+        outcome
+            .stdout
+            .starts_with("unknown alignment, defaulting to left\n")
+    );
+}
+
+#[test]
+fn fa_cli_05_list_supported_has_precedence() {
+    let outcome = run(&["-U", "-L", "--list-supported"]);
+    assert_eq!(outcome.code, 0);
+    assert!(
+        outcome
+            .stdout
+            .starts_with("Supported printers (some might have quirks)\nPT-9200DX\t")
+    );
+    assert!(outcome.stdout.contains("PT-P710BT"));
+    assert!(!outcome.stdout.contains("PLite"));
+    assert!(outcome.stdout.ends_with('\n'));
+}
+
+#[test]
+fn fa_cli_05_help_usage_version() {
+    let help = run(&["--help", "--bogus-is-ignored-after-help"]);
+    assert_eq!(help.code, 0);
+    assert!(help.stdout.contains(
+        "pt-print is a command line tool to print labels on Brother P-Touch printers on Linux."
+    ));
+    assert!(help.stdout.contains("config.toml"));
+    assert!(help.stdout.contains(r"pt-print -t $'foo\nbar\nbaz'"));
+    let usage = run(&["--usage"]);
+    assert_eq!(usage.code, 0);
+    assert!(usage.stdout.contains("pt-print"));
+    let version = run(&["-V"]);
+    assert_eq!(version.code, 0);
+    assert!(
+        version.stdout.starts_with("pt-print "),
+        "{}",
+        version.stdout
+    );
+}
+
+#[test]
+fn fa_cli_05_help_wins_over_validation() {
+    assert_eq!(run(&["-U", "-L", "-h"]).code, 0);
+}
+
+#[test]
+fn nfa_07_readme_lists_the_supported_printers() {
+    let readme = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../README.md"))
+        .expect("README.md");
+    let list = run(&["--list-supported"]).stdout;
+    assert!(
+        readme.contains(list.trim_end()),
+        "README is out of date:\n{list}"
+    );
+}

@@ -1,0 +1,5 @@
+# Status reply (ESC i S) of a ready PT-P710BT, captured with tools/device-test/pt_devtest.py
+# Model: PT-P710BT; transport: USB; date: 2026-12-04
+# Tape: 12 mm laminated, clear tape (0x03), black text (0x08)
+80 20 42 30 76 30 00 00 00 00 0c 01 01 00 00 00
+00 00 00 00 00 00 00 00 03 08 00 00 00 00 00 00

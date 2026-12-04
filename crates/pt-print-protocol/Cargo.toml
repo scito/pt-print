@@ -1,0 +1,23 @@
+[package]
+name = "pt-print-protocol"
+description = "Brother P-Touch raster protocol: device and tape tables, status, commands (NFA-12, NFA-13)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Status builder, named status fixtures and scenario helpers for tests (NFA-14).
+testing = ["pt-print-transport/testing"]
+
+[dependencies]
+bitflags.workspace = true
+pt-print-transport.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+pt-print-transport = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

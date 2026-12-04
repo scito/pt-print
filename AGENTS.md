@@ -6,7 +6,7 @@ Instructions for AI agents working in this repository. Maintained according to N
 
 `pt-print` prints labels on Brother P-Touch printers via USB, Bluetooth (RFCOMM) or `lp` (CUPS), or writes them as PNG. It is a Rust reimplementation of `ptouch-print` (C) and `pt-p710bt-label-maker` (Python). The command line of `ptouch-print` is kept.
 
-**Status:** Only the specification exists. The challenge for version 1 is complete (2026-12-04); open questions remain only for later chapters (5, 17, 18). Implementation of a milestone starts only once no question for its chapters is open (NFA-09).
+**Status:** Milestone M1 is implemented (2026-12-04): workspace with the layer crates, architecture test, test infrastructure, command line with all version 1 checks, CI, docs skeleton. Rendering, PNG output and printing stop with "… is not implemented yet" until M2/M3. Implementation of a milestone starts only once no question for its chapters is open (NFA-09).
 
 Priority: the **PT-P710BT** is the only test device. Features are implemented for it first and verified on it.
 
@@ -15,9 +15,9 @@ Priority: the **PT-P710BT** is the only test device. Features are implemented fo
 | Document | Content |
 |---|---|
 | `docs/spezifikation.md` | Single source of truth: requirements (`FA-…`, `NFA-…`), open questions (chapter 16) |
-| `docs/architecture.md` | Architecture following arc42 (planned, NFA-06) |
-| `docs/adr/` | Architecture decision records in MADR format (planned) |
-| `docs/code-style.md` | Rules for code, tests, Git (planned, NFA-10) |
+| `docs/architecture.md` | Architecture following arc42 (NFA-06) |
+| `docs/adr/` | Architecture decision records in MADR format, index in `docs/adr/README.md` |
+| `docs/code-style.md` | Rules for code, tests, Git (NFA-10) |
 | `docs/dependencies.md` | Review of all dependencies (NFA-11) |
 | `docs/device-tests.md` | Manual device tests on the PT-P710BT for open protocol questions; tool: `tools/device-test/pt_devtest.py` (throwaway Python helper, not part of `pt-print`) |
 
@@ -30,9 +30,9 @@ Rules live in these documents and are not duplicated here. If anything conflicts
 - Only `docs/spezifikation.md` is German (Switzerland, de-CH): "ss" instead of Eszett, quotation marks "…".
 - Everything else is English, both content and file/directory names: all other documents under `docs/` (including ADRs), `README.md`, `AGENTS.md`, `CLAUDE.md`, code, code comments, commit messages, help texts and program messages. There are no translations.
 
-## Workspace layout (planned, NFA-12)
+## Workspace layout (NFA-12)
 
-Cargo workspace with one crate per layer; dependencies point downwards only:
+Cargo workspace with one crate per layer under `crates/`; dependencies point downwards only:
 
 | Crate | Responsibility |
 |---|---|
@@ -41,24 +41,35 @@ Cargo workspace with one crate per layer; dependencies point downwards only:
 | `pt-print-core` | Use cases, `LabelRequest`, all validations, merging the configuration |
 | `pt-print-render` | Text, Markdown, images, marks, composing the 1-bit image |
 | `pt-print-protocol` | Brother raster protocol, device and tape tables, status |
-| `pt-print-transport` | USB, Bluetooth, `MockTransport` (feature `testing`) |
+| `pt-print-transport` | USB, Bluetooth, `MockTransport`/`MockDiscovery`/`MockClock` (feature `testing`) |
+| `architecture-tests` | Checks the layer rules against `cargo metadata` |
+
+Test locations:
+- Unit tests next to the code; CLI tests in `crates/pt-print/tests/` (`CliRunner` in `tests/common/mod.rs`, `assert_cmd` end-to-end tests in `tests/e2e.rs`).
+- Status fixtures: `pt_print_protocol::testing`; real captures as commented hex in `tests/fixtures/status/`.
+- Golden images: `tests/golden/render/<id>-<case>.png`, helper `pt_print_render::testing::assert_golden`; diffs go to `target/golden-diff/`.
+- Test fonts (from M2): `tests/fonts/`.
 
 - Never put logic in the CLI. Library crates do not write to stdout/stderr, do not call `exit` and read neither arguments nor environment variables.
 - Render and protocol do not know each other. `clap` only in the CLI, `nusb`/`bluer` only in transport.
 - Hardware is accessed only through the `Transport` and `DeviceDiscovery` traits (NFA-14).
 
-## Commands (planned)
+## Commands
 
 ```sh
 cargo build                                  # build
-cargo test                                   # all tests without hardware
+cargo test --workspace                       # all tests without hardware
+cargo test --workspace --all-features        # plus doc tests of mocks/fixtures (CI runs both)
 cargo test -p pt-print-protocol <name>       # single test
 cargo test -- --ignored                      # hardware tests (only after asking; printer required)
-cargo fmt --check                            # formatting
-cargo clippy --all-targets -- -D warnings    # lints
+cargo fmt --all --check                      # formatting
+cargo clippy --workspace --all-targets --all-features -- -D warnings   # lints
 cargo llvm-cov                               # coverage
 cargo insta review                           # review and accept snapshots
 cargo deny check                             # licenses, advisories, sources
+UPDATE_GOLDEN=1 cargo test                   # regenerate golden images, then review them
+scripts/fa-coverage.sh                       # requirement -> test overview; required IDs in scripts/fa-required.txt
+scripts/check-runtime-deps.sh                # NFA-15 allowlist of the release binary
 ```
 
 ## Conventions

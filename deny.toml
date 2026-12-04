@@ -1,0 +1,66 @@
+# cargo-deny configuration (NFA-11, NFA-15). Exceptions need a comment, the advisory ID (if any)
+# and a reference to an ADR.
+
+[graph]
+all-features = true
+
+[advisories]
+# Vulnerabilities are always errors; unmaintained and unsound also for transitive crates.
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+ignore = []
+
+[licenses]
+# OSI-approved licenses compatible with GPL-3.0 (NFA-11).
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "GPL-3.0-only",
+    "GPL-3.0-or-later",
+    "ISC",
+    "LGPL-2.1-or-later",
+    "LGPL-3.0-or-later",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.9
+# The list covers licenses expected with the planned crates (docs/dependencies.md).
+unused-allowed-license = "allow"
+
+[licenses.private]
+# The workspace crates (GPL-3.0-only) are not published.
+ignore = true
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+allow-wildcard-paths = true
+# NFA-15: no C libraries outside the allowlist (glibc, libdbus-1, libfontconfig via dlopen).
+deny = [
+    { crate = "freetype-sys", reason = "NFA-15: freetype not allowed at runtime" },
+    { crate = "harfbuzz-sys", reason = "NFA-15: harfbuzz not allowed at runtime" },
+    { crate = "libgit2-sys", reason = "NFA-15: libgit2 not allowed at runtime" },
+    { crate = "libudev-sys", reason = "NFA-15: libudev not allowed at runtime" },
+    { crate = "libusb1-sys", reason = "NFA-15: USB via nusb, not libusb" },
+    { crate = "libz-sys", reason = "NFA-15: zlib not allowed at runtime" },
+    { crate = "onig_sys", reason = "NFA-15: oniguruma not allowed at runtime" },
+    { crate = "openssl-sys", reason = "NFA-15: openssl not allowed at runtime" },
+    { crate = "rusb", reason = "Q-46: replaced by nusb" },
+]
+skip = [
+    # png 0.18 depends on miniz_oxide 0.8 directly and on 0.9 via flate2; upstream, not fixable
+    # here (docs/dependencies.md, ADR 0011).
+    { crate = "miniz_oxide@0.8", reason = "duplicate inside png 0.18 (image)" },
+]
+
+[sources]
+# Only crates.io (NFA-11: no git or path dependencies besides the workspace).
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

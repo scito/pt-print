@@ -1,0 +1,19 @@
+[package]
+name = "pt-print-render"
+description = "Rendering of labels into a 1-bit image: jobs, text, Markdown, images, marks (NFA-12)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Golden-image helper for rendering tests (NFA-14).
+testing = []
+
+[dependencies]
+image.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

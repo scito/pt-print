@@ -1,0 +1,34 @@
+# 0008 argp-compatible command line with `clap`
+
+- Status: accepted
+- Date: 2026-12-04
+- Requirements: FA-CLI-01…11, NFA-01, NFA-12
+
+## Context
+
+`pt-print` keeps the command line of `ptouch-print` (GNU argp): short and long forms, unambiguous abbreviations of long options, aliases, last value wins, print commands keep their order, `strtol` numbers, syntax errors exit 64, validation errors `pt-print: <text>: <strerror>` exit 1. New: positional arguments are text.
+
+## Options
+
+1. Own parser.
+2. `clap` derive.
+3. `clap` builder API.
+
+## Decision
+
+`clap` builder API (derive cannot express the order across different options):
+
+- `infer_long_args` for abbreviations, `alias` for `--fontsize`, `--fontmargin`, `--writepng`.
+- `args_override_self` so the last value of a global option wins.
+- Print commands (`-t`, positional, `-n`, `-i`, `-I`, `-c`, `-p`) as `Append` arguments; the order comes from `ArgMatches::indices_of`. `-c` is an `Append` argument without value, because `Count` keeps only the last index.
+- Switch pairs (`-m`/`--no-markdown`, …) compare their last index.
+- `allow_hyphen_values` on value options, so `-t -5V` works like getopt.
+- Help and version are rendered by `clap`; `--usage` and `--list-supported` are own flags.
+- Errors are reformatted to `pt-print: <message>` plus the hint to `--help`/`--usage`, exit 64.
+
+The CLI only maps syntax to `pt_print_core::Arguments`; all rules are in `pt_print_core::resolve`.
+
+## Consequences
+
+- Help text layout differs from argp (allowed, NFA-01: texts may improve).
+- `clap` error texts differ from argp (`unexpected argument` instead of `unrecognized option`); scripts must rely on exit codes.
