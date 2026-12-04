@@ -1,7 +1,7 @@
 # Spezifikation pt-print
 
 Stand: 2026-12-04.
-Status: **Challenge für Version 1 abgeschlossen** (2026-12-04, siehe NFA-09 und Kapitel 16). Offen sind nur noch Fragen zu späteren Versionen (Kapitel 5, 17, 18 und der Teil von Q-43 zu Kapitel 5).
+Status: **Version 1 umgesetzt** (M1–M6, 2026-12-04). Geplant sind M7 (CLI unter Windows und macOS) und M8 (Erweiterungen in den Teilschritten M8.1–M8.5, NFA-09). Die Fragen zu M7 und M8 sind beantwortet; offen sind nur die Fragen zu späteren Versionen (Kapitel 5, 17, 19 und der Teil von Q-43 zu Kapitel 5).
 Sprache: Nur diese Spezifikation ist in Deutsch (Schweiz, de-CH) geschrieben: "ss" statt Eszett, Anführungszeichen "…". Alle anderen Dokumente (unter `docs/` inkl. ADRs, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, Man-Page) sowie Code, Code-Kommentare und Commit-Messages sind englisch, sowohl Inhalt als auch Datei- und Verzeichnisnamen (Q-47).
 
 Quellen:
@@ -12,9 +12,10 @@ Quellen:
 Zweck: Grundlage für eine Neuimplementierung in Rust. Das Programm heisst **`pt-print`**. Die Kommandozeile von `ptouch-print` bleibt erhalten und wird um die Funktionen des Label Makers, Positionsargumente für Text (FA-CLI-01) und eine Konfigurationsdatei (FA-CFG) ergänzt.
 
 Versionen:
-- **Version 1** (initiale Version): alle Anforderungen ausser Kapitel 5, 15, 17, 18 und 19. Plattform: Linux.
-- **Später**: Layout-Modi für Textblöcke (Kapitel 5), Barcodes und QR-Codes (Kapitel 15), grafische Oberfläche (Kapitel 17), weitere Erweiterungen (Kapitel 19).
-- **Weitere Phase**: CLI und GUI auch unter Windows und macOS (Kapitel 18).
+- **Version 1** (initiale Version, M1–M6): alle Anforderungen ausser Kapitel 5, 15, 17, 18 und 19 und ausser den mit M8.x gekennzeichneten. Plattform: Linux.
+- **M7**: CLI auch unter Windows und macOS (Kapitel 18 ohne GUI).
+- **M8**: Erweiterungen in einzeln umgesetzten Teilschritten: M8.1 automatische Suche des Bluetooth-Kanals (FA-BT-03), M8.2 vereinfachtes Markdown (FA-MD-08), M8.3 `--quiet` (FA-CLI-12), M8.4 QR-Codes (FA-QR-01), M8.5 Bilder als Positionsargumente (FA-CLI-01).
+- **Später**: Layout-Modi für Textblöcke (Kapitel 5), Barcodes (FA-BC-01), grafische Oberfläche auf allen Plattformen (Kapitel 17), weitere Erweiterungen (Kapitel 19).
 
 Priorität Drucker: Der **PT-P710BT** hat Vorrang. Er ist das einzige verfügbare Testgerät; jede Funktion wird zuerst für ihn umgesetzt und an ihm verifiziert (USB und Bluetooth). Andere Modelle werden nach Gerätetabelle (Anhang A) unterstützt, aber nicht am Gerät getestet.
 
@@ -78,7 +79,7 @@ flowchart TD
   - Ein folgendes `-n` hängt an den Textblock eines Positionsarguments an (FA-TXT-02).
   - Texte, die mit `-` beginnen, stehen nach `--` (`pt-print -- -5V`); alles nach `--` ist Positionsargument.
   - Abweichung von der C-Version, die Positionsargumente mit `No arguments supported` (Exit 1) ablehnt (siehe NFA-01).
-  - **Spätere Version (nicht Version 1, Q-44)**: Positionsargumente mit der Endung `.png` (Gross-/Kleinschreibung egal) sind Bilder und wirken wie `-i <argument>` an derselben Stelle (FA-IMG-01). Entscheidend ist nur die Endung: Fehlt die Datei, gilt der Ladefehler aus FA-IMG-03 (kein stiller Rückfall auf Text). Ein Text, der auf `.png` endet, wird mit `-t` angegeben. In Version 1 sind Positionsargumente immer Text.
+  - **Bilder als Positionsargumente (M8.5, Q-44, Q-73)**: Positionsargumente mit der Endung `.png` (Gross-/Kleinschreibung egal) sind Bilder und wirken wie `-I <argument>` an derselben Stelle (FA-IMG-02, Q-73): Bilder, die höher als das Band sind, werden verkleinert. Entscheidend ist nur die Endung: Fehlt die Datei, gilt der Ladefehler aus FA-IMG-03 (kein stiller Rückfall auf Text). Ein Text, der auf `.png` endet, wird mit `-t` angegeben. Ein folgendes `-n` nach einem Bild-Positionsargument verhält sich wie nach `-I` (FA-TXT-02). Bis M8.5 sind Positionsargumente immer Text.
 - Unbekannte Optionen → Fehlermeldung + Hinweis auf `--help`/`--usage`, Exit 64.
 - Die **Reihenfolge** der Druckbefehle (Gruppe "print commands", siehe FA-CLI-03) MUSS erhalten bleiben; sie bestimmt die Reihenfolge auf dem Label.
 - Globale Optionen (alle ausser Druckbefehlen) gelten für den ganzen Ausdruck, egal wo sie stehen. Bei Mehrfachangabe gewinnt die **letzte**.
@@ -96,6 +97,7 @@ flowchart TD
 | | `--force-tape-width` | `<px>` | 0 | Bandbreite in px vorgeben (ohne Drucker) |
 | | `--copies` | `<number>` | 1 | Anzahl identischer Ausdrucke |
 | | `--timeout` | `<seconds>` | 1 | Wartezeit auf Statusantwort, 0 = unendlich |
+| `-q` | `--quiet` | – | aus | Keine Hinweise im Erfolgsfall (M8.3, FA-CLI-12) |
 
 Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, führende Ziffern werden übernommen.
 
@@ -110,6 +112,7 @@ Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, füh
 | `-I` | `--image-scaled` | `<file>` | PNG-Bild, verkleinert falls höher als Band | FA-IMG-02 |
 | `-c` | `--cutmark` | – | Gestrichelte Schnittmarke | FA-MRK-01 |
 | `-p` | `--pad` | `<n>` | n px Leerraum | FA-MRK-02 |
+| `-Q` | `--qrcode` | `<wert>` | QR-Code (M8.4) | FA-QR-01 |
 
 ### FA-CLI-04 Globale Druckschalter (nicht reihenfolgeabhängig, obwohl in Gruppe "print commands")
 
@@ -137,7 +140,7 @@ Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, füh
 
 Hilfe, Usage, Version und `--list-supported` werden sofort beim Parsen ausgeführt und haben damit Vorrang vor allen Validierungen.
 
-Hilfetext-Kopf: `pt-print is a command line tool to print labels on Brother P-Touch printers on Linux.`.
+Hilfetext-Kopf: `pt-print is a command line tool to print labels on Brother P-Touch printers on Linux.`; ab M7 auf allen Plattformen ohne Plattformangabe: `pt-print is a command line tool to print labels on Brother P-Touch printers.` (Q-74).
 Hilfe-Epilog: nennt den Pfad der Konfigurationsdatei (FA-CFG-01) und die Schreibweisen für Zeilenumbrüche (FA-TXT-01a).
 
 ### FA-CLI-07 Transport (neu)
@@ -147,7 +150,7 @@ Hilfe-Epilog: nennt den Pfad der Konfigurationsdatei (FA-CFG-01) und die Schreib
 |---|---|---|---|---|---|
 | `-U` | `--usb` | – | (implizit) | USB-Drucker automatisch suchen | FA-USB-01 |
 | `-B` | `--bluetooth-address` | `<MAC>` | – | Bluetooth (RFCOMM) zu gekoppeltem Drucker | FA-BT |
-| `-N` | `--bt-channel` | `<n>` | 1 | RFCOMM-Kanal | FA-BT-01 |
+| `-N` | `--bt-channel` | `<n>` oder `auto` | 1 | RFCOMM-Kanal; `auto` sucht ihn (M8.1, FA-BT-03) | FA-BT-01 |
 | | `--model` | `<name>` | `PT-P710BT` | Geräteprofil bei Bluetooth | FA-BT-02 |
 | `-L` | `--lp` | – | – | Ausgabe über `lp` an einen CUPS-Drucker | FA-LP |
 | | `--lp-dpi` | `<dpi>` | 203 | Render-dpi für `lp` | FA-LP-01 |
@@ -185,9 +188,16 @@ Hinweis: Der Label Maker nutzt `-C` für den Bluetooth-Kanal. Hier ist `-C` bere
 |---|---|---|---|---|
 | | `--config` | `<file>` | Diese Konfigurationsdatei statt der Default-Datei lesen | FA-CFG-01 |
 | | `--no-config` | – | Keine Konfigurationsdatei lesen | FA-CFG-01 |
-| | `--no-markdown`, `--no-middlemark`, `--no-chain`, `--no-precut`, `--no-preview`, `--no-debug` | – | Schalter ausschalten, der in der Konfigurationsdatei eingeschaltet ist | FA-CFG-03 |
+| | `--no-markdown`, `--no-middlemark`, `--no-chain`, `--no-precut`, `--no-preview`, `--no-debug`; mit M8.3 `--no-quiet` | – | Schalter ausschalten, der in der Konfigurationsdatei eingeschaltet ist | FA-CFG-03 |
 
 `--config` und `--no-config` zusammen → `Options --config and --no-config can't be used together`, Exit 1.
+
+### FA-CLI-12 Ruhiger Modus `-q` / `--quiet` (M8.3)
+- Mit `--quiet` schreibt das Programm im Erfolgsfall nichts auf stdout und stderr. Unterdrückt werden alle Hinweise, u. a. `<Name> found on USB bus …`, `connecting to …`, `choosing font size=…`, `image size (…)`, `printing '<file>' requires X.X mm of tape` und die Ausgabe von `lp` (Q-65, Q-71).
+- Unverändert ausgegeben werden: Fehlermeldungen (stderr) mit Exit-Code nach Kapitel 10, die angeforderten Ausgaben von `--info`, `--list-supported`, `--help`, `--usage`, `--version` und die Frage der Vorschau (FA-PRV-01).
+- Warnungen ohne Abbruch (`bluetooth support for <name> is untested`, `--margin` ohne Wirkung, `unknown alignment, defaulting to left`, Warnungen der Font-Konfiguration) werden ebenfalls unterdrückt (Q-71).
+- `--quiet` mit `--debug` → V23 (`Options --quiet and --debug can't be used together`, Q-71).
+- Konfigurationsschlüssel `quiet` (Boolean), ausschalten mit `--no-quiet` (FA-CFG-03).
 
 ### FA-CLI-10 Zahlenwerte neuer Optionen
 Alle in FA-CLI-07…09 neu eingeführten Zahlenoptionen werden **streng** geparst (Ganzzahl bzw. Dezimalzahl mit `.`) und müssen > 0 sein. Sonst: `invalid value for --<option>: '<wert>'`, Exit 1. (Die alten Optionen aus FA-CLI-02 behalten das `strtol`-Verhalten.)
@@ -199,7 +209,7 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen und dem Zusammenführen 
 |---|---|---|
 | V1 | `--force-tape-width` ohne `-w` | `Option --writepng missing` |
 | V2 | `--force-tape-width` mit `--info` | `Options --force_tape_width and --info can't be used together` |
-| V3 | `-C` zusammen mit einem Positionsargument oder irgendeiner Option ausser `--timeout`, `--debug`, `-U`, `-B`, `-N`, `--model`, `--config`, `--no-config` | `Option --cut can only be combined with --timeout, --debug, --config and the --usb/--bluetooth options` |
+| V3 | `-C` zusammen mit einem Positionsargument oder irgendeiner Option ausser `--timeout`, `--debug`, `-U`, `-B`, `-N`, `--model`, `--config`, `--no-config` (ab M8.3 auch `-q`/`--quiet`) | `Option --cut can only be combined with --timeout, --debug, --config and the --usb/--bluetooth options` |
 | V4 | `-m` und `--font` oder `--code-font` enthält `/` oder endet (case-insensitiv) auf `.ttf`, `.otf`, `.ttc` (Dateipfad wie FA-TXT-03, Q-50) | `Option --markdown requires a font name, not a font file` |
 | V5 | Ein Textblock hat mehr als 4 Textzeilen (mit `-m` zählen Trennlinien nicht mit) | `Only up to 4 lines are supported` |
 | V6 | Ein Textblock hat mehr als 7 Einträge (schon beim Parsen) | wie V5 |
@@ -212,6 +222,7 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen und dem Zusammenführen 
 | V13 | `--model` nicht in der Gerätetabelle oder P-Lite/nicht unterstützt | `unknown printer model '<name>' (see --list-supported)` |
 | V21 | `--margin` kleiner als 2 oder grösser als 127 | `Option --margin must be between 2 and 127 mm` |
 | V22 | `--margin` mit `-w` oder `-L` | `Option --margin can only be used when printing via --usb or --bluetooth-address` |
+| V23 | `--quiet` mit `--debug` (M8.3, Q-71) | `Options --quiet and --debug can't be used together` |
 | V14 | Mehr als eine von `--maxlen-px/-mm/-inches` bzw. beide `--cable-diameter-*` | `Only one of --<a>, --<b> [and --<c>] is allowed` |
 | V15 | `-r` und `-R` zusammen | `Options --rotate and --rotate-repeat are mutually exclusive` |
 | V16 | `-r`, `-R`, `-F` oder `-W` ohne `--maxlen-*` | `Option --<option> requires --maxlen-px, --maxlen-mm or --maxlen-inches` |
@@ -220,7 +231,7 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen und dem Zusammenführen 
 | V19 | `--cable-diameter-*` oder `--no-fold-marks` ohne `-F` | `Option --<option> can only be used with --flag` |
 | V20 | `-m` mit `-W`, `-r`, `-R` oder `-F` (Einschränkung bei Einführung von Kapitel 5) | `Option --markdown can't be combined with --wrap, --rotate, --rotate-repeat or --flag` |
 
-V14–V20 betreffen die Layout-Optionen (FA-CLI-08, Kapitel 5) und kommen mit diesen, nicht in Version 1. V21 und V22 gehören zu Version 1.
+V14–V20 betreffen die Layout-Optionen (FA-CLI-08, Kapitel 5) und kommen mit diesen, nicht in Version 1. V21 und V22 gehören zu Version 1, V23 zu M8.3.
 
 ### FA-CFG Konfigurationsdatei (neu)
 Default-Werte für globale Optionen können in einer Konfigurationsdatei abgelegt werden. Werte auf der Kommandozeile überschreiben sie.
@@ -260,11 +271,13 @@ Default-Werte für globale Optionen können in einer Konfigurationsdatei abgeleg
 | `markdown`, `middlemark`, `chain`, `precut`, `preview`, `debug` | Boolean | `-m`, `-M`, `--chain`, `--precut`, `-P`, `--debug` |
 | `transport` | `usb`, `bluetooth`, `lp` | `-U`, `-B`, `-L` (Default-Transport) |
 | `bluetooth-address` | Zeichenkette (MAC) | Adresse für `-B` |
-| `bt-channel` | Ganzzahl ≥ 1 | `-N` |
+| `bt-channel` | Ganzzahl ≥ 1; ab M8.1 auch `"auto"` | `-N` |
 | `margin` | Ganzzahl 2–127 | `--margin` |
 | `model` | Zeichenkette | `--model` |
 | `lp-dpi`, `lp-width-px` | Ganzzahl ≥ 1 | `--lp-dpi`, `--lp-width-px` |
 | `lp-options` | Zeichenkette | `--lp-options` |
+| `quiet` | Boolean | `-q` (M8.3) |
+| `qr-ecc` | `L`, `M`, `Q`, `H` | `--qr-ecc` (M8.4) |
 
 - Nicht erlaubt sind Druckbefehle (`-t`, `-n`, `-i`, `-I`, `-c`, `-p`, Positionsargumente), einmalige Befehle (`-C`, `--info`, `--help` …), `-w` und `--force-tape-width`.
 - Die Layout-Optionen aus Kapitel 5 (z. B. `max-font-size`) werden mit Kapitel 5 ergänzt (Q-43).
@@ -405,6 +418,14 @@ Hinweise, die mit dokumentiert werden:
 - Unter- und Durchstreichen wirken auch auf Code-Abschnitte.
 - Automatische Fontgrösse (FA-TXT-04) und `max_height` (FA-MD-06): Code-Abschnitte werden mit dem Code-Font gemessen; die Fontgrösse ist für Text und Code gleich.
 - Code-Blöcke gibt es nicht (Zeilen werden einzeln geparst; ` ``` ` am Zeilenanfang ist Text, FA-MD-01).
+
+### FA-MD-08 Vereinfachung (M8.2)
+Ziel: nur die nötige Inline-Funktionalität, weniger und einfacherer Code. Mit M8.2 ändern sich FA-MD-01…07 wie folgt (Umfang Q-69, Marker-Regeln Q-70); danach werden FA-MD-01…07 entsprechend umgeschrieben und ADR 0004 nachgeführt.
+- **Keine Block-Syntax, kein Neutralisieren**: Schritt 3 von FA-MD-01 entfällt. Der Parser kennt nur Inline-Elemente; `# x`, `> x`, `- x`, `1. Lager`, ` ``` ` usw. sind deshalb ohne Sonderbehandlung Text. Q-62 ist damit gegenstandslos.
+- **Bleibt**: fett, kursiv, unterstrichen, durchgestrichen (FA-MD-02), Code (FA-MD-07), Bilder (FA-MD-05), Escapes (FA-MD-03), Trennlinie (FA-MD-04).
+- **Entfällt** (Q-69): Links `[a](b)` und Autolinks `<https://…>` (bleiben wörtlicher Text), Entities (`&amp;` bleibt wörtlich; die generierte HTML5-Entity-Tabelle wird entfernt), Sonderregeln für Inline-HTML.
+- **Marker-Regeln** (Q-70, bewusst nicht mehr CommonMark): Für alle Marker (`**`, `__`, `*`, `_`, `++`, `~~`) gilt dieselbe Wortgrenzen-Regel. Ein Marker öffnet nur am Wortanfang (am Zeilenanfang oder nach Leerzeichen bzw. Satzzeichen) und wenn ein Nicht-Leerzeichen folgt; er schliesst nur am Wortende (nach einem Nicht-Leerzeichen) und wenn Zeilenende, Leerzeichen oder ein Satzzeichen folgt. Öffner und Schliesser derselben Art werden mit einem einfachen Stack gepaart; Marker ohne Partner sind Text. Folgen: `snake_case`, `C++ und C++`, `**offen x`, `5*3*2` und `foo**bar**baz` bleiben Text; `***x***`, `~~**x**~~` und `**fett**.` wirken wie bisher; `*a *b*` setzt nur `b` kursiv. Der Hinweis in FA-MD-02 zu `5*3*2` entfällt.
+- Bestehende Markdown-Tests und Golden-Images gelten weiter, ausser für die entfallenen Elemente.
 
 ---
 
@@ -561,6 +582,14 @@ Für die von der Brother-Referenz abgedeckten Modelle (PT-P710BT, PT-P750W) gilt
 ### FA-BT-02 Geräteprofil bei Bluetooth
 Bluetooth liefert keine VID/PID. Flags, dpi, `max_px` und `pin_offset` kommen aus dem Eintrag `--model` der Gerätetabelle (Default `PT-P710BT`, Vergleich ohne Gross-/Kleinschreibung). Für Modelle ausser PT-P710BT: Warnung `bluetooth support for <name> is untested`. Eine automatische Erkennung des Modells ist nicht Teil von Version 1 (FA-EXT-01, Q-04).
 
+### FA-BT-03 Automatische Kanalsuche `-N auto` (M8.1)
+- Mit `-N auto` (`--bt-channel auto`, Konfiguration `bt-channel = "auto"`, Q-67) sucht das Programm den RFCOMM-Kanal selbst: Kanäle 1 bis 30 aufsteigend (Q-68). Andere Werte als eine Ganzzahl ≥ 1 oder `auto` → `invalid value for --bt-channel: '<wert>'`, Exit 1 (FA-CLI-10); in der Konfigurationsdatei `invalid value for 'bt-channel'` (FA-CFG-04). Wie bei allen globalen Optionen gewinnt die letzte Angabe.
+- Je Kanal: verbinden (Meldung `connecting to <MAC> on channel <n>` wie FA-BT-01), Statusanfrage senden, Antwort mit dem Timeout aus FA-USB-03 (`--timeout`) abwarten. Kommt eine gültige Statusantwort, wird dieser Kanal für den ganzen Ablauf verwendet und auf stderr `found printer on channel <n>` gemeldet.
+- Verbindung auf einem Kanal abgelehnt oder keine Statusantwort: Verbindung schliessen, nächster Kanal. Ist das Gerät nicht erreichbar (`Host is down`), bricht die Suche sofort mit dem Fehler aus FA-BT-01 ab, Exit 5.
+- Kein Kanal antwortet → `no status reply on any bluetooth channel (1-30)`, Exit 1.
+- Ohne `auto` gilt FA-BT-01 (fester Kanal, Default 1, Q-63).
+- Tests ohne Hardware über den `BluetoothConnector`-Mock (NFA-14); Gerätetest am PT-P710BT (Kanal 2).
+
 ### FA-USB-02 Initialisierung
 100 × `0x00` gefolgt von `1B 40` (ESC @), ein Paket (102 Bytes). Fehler nur als Meldung `ptouch_init() failed`, kein Abbruch.
 
@@ -668,14 +697,14 @@ Kopfzeile `Supported printers (some might have quirks)`, dann alle Gerätenamen 
 ## 11. Dokumentation
 
 - Meldungen und Hilfetexte sind englisch. Eine Übersetzung ist derzeit nicht vorgesehen; die `.po`-Dateien der C-Version werden nicht übernommen.
-- FA-DOC-01: Man-Page und README beschreiben alle Optionen und die Konfigurationsdatei (FA-CFG) und enthalten Beispiele für: mehrzeiligen Text (FA-TXT-01a), Positionsargumente, Markdown, Bluetooth, `lp`, Konfigurationsdatei, Vorschau; mit Kapitel 5 zusätzlich Flag-Label mit Kabeldurchmesser, Rotate/Repeat, Wrap.
+- FA-DOC-01: Man-Page und README beschreiben alle Optionen und die Konfigurationsdatei (FA-CFG) und enthalten Beispiele für: mehrzeiligen Text (FA-TXT-01a), Positionsargumente, Markdown, Bluetooth, `lp`, Konfigurationsdatei, Vorschau; mit Kapitel 5 zusätzlich Flag-Label mit Kabeldurchmesser, Rotate/Repeat, Wrap; mit M8 zusätzlich automatische Kanalsuche, `--quiet`, QR-Code und Bild als Positionsargument.
 
 ## 12. Installation
 
 - FA-INS-01: Binary `pt-print` nach `/usr/bin`, Man-Page `pt-print.1` nach `man1`. Der Name kollidiert nicht mit der C-Version (`ptouch-print`); beide können parallel installiert sein.
 - FA-INS-02: udev-Regel `20-usb-pt-print-permissions.rules`: für jede VID/PID der Gerätetabelle `MODE="0660", TAG+="uaccess"`, damit kein root nötig ist.
 - FA-INS-03: Es wird keine Konfigurationsdatei installiert. Ein kommentiertes Beispiel liegt als `docs/config.example.toml` im Repository und wird im README gezeigt.
-- FA-INS-04: Für Version 1 MUSS das Projekt unter **Fedora 45** (x86_64, aarch64) bauen und laufen. Andere Distributionen sind nicht gefordert (best effort). Distributionspakete (rpm/deb) sind für Version 1 nicht gefordert, eventuell später (Q-10). Laufzeit-Voraussetzung für die Default-Fonts: `google-roboto-fonts` und `google-roboto-mono-fonts` (README).
+- FA-INS-04: Für Version 1 MUSS das Projekt unter **Fedora 45** (x86_64, aarch64) bauen und laufen. Andere Distributionen sind nicht gefordert (best effort). Distributionspakete (rpm/deb) sind für Version 1 nicht gefordert, eventuell später (Q-10). Laufzeit-Voraussetzung für die Default-Fonts: `google-roboto-fonts` und `google-roboto-mono-fonts` (README); ab M7 optional, weil die Fonts eingebettet sind (FA-PLT-03, Q-34).
 
 ---
 
@@ -735,7 +764,7 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 
 ### NFA-03 Best Practices
 - Stabile Rust-Edition, festgelegte MSRV in `Cargo.toml` (`rust-version`): für Version 1 die Rust-Version, die Fedora 45 ausliefert (Q-10, FA-INS-04). CI prüft den Build zusätzlich mit der MSRV.
-- Kein `unsafe` im eigenen Code (`#![forbid(unsafe_code)]`).
+- Kein `unsafe` im eigenen Code. Einzige Ausnahme: das Windows-USB-Modul aus FA-PLT-01 (Q-31, ab M7). Dafür wird der Workspace-Lint `unsafe_code` von `forbid` auf `deny` gesenkt und nur in diesem Modul mit `#[allow(unsafe_code)]` erlaubt; jede `unsafe`-Stelle trägt einen `// SAFETY:`-Kommentar.
 - Keine `unwrap()`/`expect()` ausserhalb von Tests; Fehler als Typen mit `thiserror` in der Bibliothek, `anyhow` nur im Binary.
 - Logging über `log` + `env_logger` (bzw. `tracing`); `--debug` setzt Level `debug`. Nutzerausgaben bleiben `println!`/`eprintln!` mit den spezifizierten Texten.
 - Abhängigkeiten mit `cargo deny` (Lizenzen, Advisories) prüfen; Lizenz des Projekts bleibt GPL-3.0.
@@ -831,8 +860,14 @@ Vorschlag; jede Abhängigkeit muss die Kriterien aus NFA-11 erfüllen, Alternati
   - **M4** Markdown
   - **M5** Bluetooth (PT-P710BT), Statusauswertung, Druckende abwarten
   - **M6** Konfigurationsdatei (FA-CFG), `lp`, Vorschau, Man-Page, Paketierung
-  - **später** Layout-Modi (Kapitel 5: `--maxlen-*`, `-W`, `-r`, `-R`, `-F`), Barcodes und QR-Codes (Kapitel 15), grafische Oberfläche (Kapitel 17), weitere Erweiterungen (Kapitel 19)
-  - **weitere Phase** Windows und macOS für CLI und GUI (Kapitel 18)
+  - **M7** CLI unter Windows und macOS (Kapitel 18 ohne GUI: FA-PLT-01…06 soweit die CLI betroffen ist, NFA-PLT-01)
+  - **M8** Erweiterungen; die Teilschritte werden einzeln gechallenged, umgesetzt und committet, in dieser Reihenfolge:
+    - **M8.1** automatische Suche des Bluetooth-Kanals mit eigener Option (FA-BT-03)
+    - **M8.2** Markdown vereinfachen: nur die nötige Inline-Funktionalität, keine Block-Syntax und kein Neutralisieren, schlankerer Code (FA-MD-08)
+    - **M8.3** ruhiger Modus `--quiet` (FA-CLI-12)
+    - **M8.4** QR-Codes (FA-QR-01)
+    - **M8.5** Bilder als Positionsargumente (FA-CLI-01, Q-44)
+  - **später** Layout-Modi (Kapitel 5: `--maxlen-*`, `-W`, `-r`, `-R`, `-F`), Barcodes (FA-BC-01), grafische Oberfläche auf allen Plattformen (Kapitel 17, 18), weitere Erweiterungen (Kapitel 19)
 
 ### NFA-10 Code-Style und Projektregeln
 - `docs/code-style.md` MUSS die im Projekt geltenden Regeln beschreiben, jeweils mit kurzer Begründung und Verweis, wo sie automatisch geprüft werden:
@@ -1002,9 +1037,9 @@ Ziel: Das Binary läuft auf einer Standardinstallation (Fedora 45 Workstation) o
 
 ---
 
-## 15. Barcodes und QR-Codes (spätere Version, nicht Version 1)
+## 15. Barcodes und QR-Codes (QR-Codes M8.4, Barcodes später)
 
-Vorgabe aus `pt-barcode-label`; Details werden vor der Umsetzung festgelegt. Optionsnamen sind Vorschläge, die keine bestehenden Kurzoptionen belegen.
+Vorgabe aus `pt-barcode-label`. FA-QR-01 und der QR-Teil von NFA-BC-01 gehören zu M8.4 (Q-72); FA-BC-01 folgt später und wird vorher gechallenged. Optionsnamen sind Vorschläge.
 
 ### FA-BC-01 Barcode als Druckbefehl
 - `--barcode <wert>` (reihenfolgeabhängig wie `-t`) erzeugt ein Barcode-Segment.
@@ -1017,14 +1052,18 @@ Vorgabe aus `pt-barcode-label`; Details werden vor der Umsetzung festgelegt. Opt
 - Mit `-F`: zwei gedrehte Barcodes an den beiden Enden des Labels.
 - `--maxlen-*` und `--fixed-len-px` gelten wie bei Text.
 
-### FA-QR-01 QR-Code als Druckbefehl
-- `--qrcode <wert>` erzeugt ein quadratisches QR-Segment mit Kantenlänge `print_width`, Module ganzzahlig skaliert, ohne Antialiasing, Ruhezone mindestens 1 Modul (Bandrand zählt nicht).
-- `--qr-ecc L|M|Q|H` (Default `M`).
-- Optional Text daneben (Vorschlag `--qr-text`).
-- Inhalt zu lang für die Bandbreite (Modul < 1 px) → Fehler, Exit 1.
+### FA-QR-01 QR-Code als Druckbefehl (M8.4)
+- `-Q`/`--qrcode <wert>` (Druckbefehl, reihenfolgeabhängig wie `-t`; Q-72) erzeugt ein QR-Segment. Der Wert wird als UTF-8 kodiert; die Kodierungsart (numerisch, alphanumerisch, Byte) und die kleinste passende QR-Version wählt die Bibliothek. Kein Markdown, keine Escapes.
+- Grösse: Modulgrösse `m = floor(print_width / (n + 2))` px bei `n` Modulen je Seite (Ruhezone 1 Modul oben und unten; der Bandrand zählt nicht). Das Segment ist `(n + 2) · m` px lang und quer zum Band zentriert; Module ganzzahlig skaliert, ohne Antialiasing. Vor und nach dem Code liegt je 1 Modul Ruhezone in Längsrichtung.
+- `--qr-ecc L|M|Q|H` (global, Default `M`, Konfigurationsschlüssel `qr-ecc`); andere Werte → `invalid value for --qr-ecc: '<wert>'`, Exit 1. Ohne `--qrcode` ohne Wirkung.
+- Leerer Wert → `QR code content must not be empty`, Exit 1.
+- Inhalt zu lang für die Bandbreite (`m < 1`) oder für einen QR-Code überhaupt → `QR code too large for the tape: <n> modules, <print_width> px`, Rendern scheitert, Exit 1.
+- Kein `--qr-text` (Q-72): Text wird als eigener Druckbefehl davor oder danach gesetzt (`-Q https://x.ch -t "x.ch"`).
+- Ruhezone 1 Modul statt der 4 Module des QR-Standards (Q-72), damit die Module auf schmalen Bändern grösser bleiben; Gerätetest mit einem Handy-Scanner bei M8.4.
+- Tests: Golden-Images; erzeugte Codes werden mit einem Decoder zurückgelesen (NFA-BC-01).
 
 ### NFA-BC-01 Bibliotheken
-`barcoders` (1D-Barcodes), `qrcode` (QR). Tests: erzeugte Codes werden mit einem Decoder (z. B. `rxing`) zurückgelesen.
+`qrcode` (QR, M8.4), später `barcoders` (1D-Barcodes); Prüfung nach NFA-11 und ADR vor der Verwendung. Tests: erzeugte Codes werden mit einem Decoder (z. B. `rxing`, nur als Dev-Abhängigkeit) zurückgelesen. Die Bibliothek wird nur in `pt-print-render` verwendet (NFA-12).
 
 ---
 
@@ -1064,11 +1103,11 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-28 | 17 | Wird X11 überhaupt getestet (z. B. nur manuell vor Releases) oder nur "best effort"? | offen |
 | Q-29 | 18 | Welche Zielarchitekturen: Linux x86_64/aarch64, Windows x86_64 (auch ARM64?), macOS Apple Silicon (auch Intel?) | beantwortet: Linux x86_64/aarch64, Windows x86_64/ARM64, macOS Apple Silicon; kein macOS Intel (Kapitel 18) |
 | Q-30 | 18 | Mindestversionen: Windows 10 oder 11? macOS ab welcher Version? | beantwortet: Windows 11, macOS 27.2 (Kapitel 18) |
-| Q-31 | 18 | USB unter Windows: WinUSB-Treiber per Zadig dokumentieren, eigenen Treiber-Installer mitliefern oder über den Brother-Druckertreiber/Spooler gehen? | offen |
-| Q-32 | 18 | Bluetooth unter Windows/macOS: über den virtuellen seriellen Port (COM-Port bzw. `/dev/cu.*`) oder native APIs? | offen |
-| Q-33 | 18 | Ersatz für `-L` unter Windows (kein `lp`): weglassen, Windows-Druckdialog/Spooler, oder nur PNG? | offen |
-| Q-34 | 18 | Soll ein Font (z. B. DejaVu Sans) ins Programm eingebettet werden, damit Ergebnisse auf allen Plattformen gleich aussehen? | offen; Arial Nova scheidet aus (proprietäre Monotype-/Microsoft-Lizenz, keine Weitergabe erlaubt, verstösst gegen NFA-11). Lizenz der Kandidaten (DejaVu: Bitstream-Vera-Lizenz, nicht OSI-anerkannt; Liberation Sans: OFL-1.1) zusammen mit Q-11 gegen NFA-11 klären |
-| Q-35 | 18 | Signierung (Windows Authenticode, macOS Notarisierung): nötig, und wer stellt Zertifikate/Apple-Developer-Konto? | offen |
+| Q-31 | 18 | USB unter Windows: WinUSB-Treiber per Zadig dokumentieren, eigenen Treiber-Installer mitliefern oder über den Brother-Druckertreiber/Spooler gehen? | beantwortet: (c) kein Treiberwechsel, Zugriff über die Windows-API; `unsafe` nur dort als dokumentierte Ausnahme (FA-PLT-01, NFA-05, 2026-12-04); Variante: Q-75 |
+| Q-32 | 18 | Bluetooth unter Windows/macOS: über den virtuellen seriellen Port (COM-Port bzw. `/dev/cu.*`) oder native APIs? | beantwortet: (a) virtueller serieller Port mit `--bt-port`; nicht sinnvolle Optionen (`-B`, `-N`) werden auf der Plattform ausgeblendet (FA-PLT-02, Kapitel 18, 2026-12-04) |
+| Q-33 | 18 | Ersatz für `-L` unter Windows (kein `lp`): weglassen, Windows-Druckdialog/Spooler, oder nur PNG? | beantwortet: (a) unter Windows ausgeblendet, Alternative `-w` (FA-PLT-04, 2026-12-04) |
+| Q-34 | 18 | Soll ein Font (z. B. DejaVu Sans) ins Programm eingebettet werden, damit Ergebnisse auf allen Plattformen gleich aussehen? | beantwortet: Roboto und Roboto Mono eingebettet, nur wenn nicht installiert; kein Ersatz für ausdrücklich gewählte Fonts (FA-PLT-03, 2026-12-04) |
+| Q-35 | 18 | Signierung (Windows Authenticode, macOS Notarisierung): nötig, und wer stellt Zertifikate/Apple-Developer-Konto? | beantwortet: M7 ohne Signierung (Windows ZIP/`cargo install`, macOS Homebrew aus Quellcode/`cargo install`); Signierung und Installer später mit der GUI (FA-PLT-06, 2026-12-04) |
 | Q-36 | 9, 13 | `--precut` und `--chain` bei Referenzmodellen (E19, E20): Wird `--precut` auf "Auto cut" (`ESC i M` Bit 6) abgebildet, oder entfällt die Option dort? Wird Kettendruck über `ESC i K` Bit 3 gesteuert und die letzte Seite immer mit `1A` beendet? Wie verhält sich der Drucker bei `0C` am Ende (am Gerät prüfen)? | beantwortet: `--precut` und `--chain` wie C (E19, E20); Folgen siehe E20 und `docs/device-tests.md` |
 | Q-37 | 9, 13 | Welche Gültigkeitsflags setzt `ESC i z` (E18)? Mit `PI_KIND`/`PI_WIDTH` meldet der Drucker bei falschem Medium einen Fehler (Ref. 4) – gewünscht als Schutz, oder nur `PI_WIDTH \| PI_RECOVER` wie im Referenzbeispiel (`84`)? | beantwortet: `84` (E18); Fehler "wrong media" mit Handlungsanweisung (FA-STS-01) |
 | Q-38 | 9 | Die Referenz vermerkt, dass PT-E550W/PT-P750W `ESC i S` nicht unterstützen (E23). Druckfehler im Dokument oder echte Einschränkung? Wie erhält `--info` dann Bandbreite und Status? (Am PT-P750W prüfen; aktuell ist kein PT-P750W verfügbar.) | beantwortet: Ü bis zur Verifikation (E23); PT-P750W gilt als ungetestet und wird wieder aufgenommen, sobald ein Gerät verfügbar ist |
@@ -1100,6 +1139,15 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-64 | 8 | Vorschau nicht bestätigt (FA-PRV-01): Meldung oder nur Exit 1? | beantwortet: `aborted` auf stderr, Exit 1 (2026-12-04) |
 | Q-65 | 8 | Was geschieht mit der Ausgabe von `lp` bei Erfolg (`request id is …`)? | beantwortet: unverändert auf stdout weitergeben (FA-LP-01, 2026-12-04) |
 | Q-66 | 8 | `--lp-options` lässt sich nicht zerlegen (offenes Anführungszeichen, Backslash am Ende, FA-LP-02): (a) Fehler `pt-print: invalid value for --lp-options: '<wert>'`, Exit 1, wie FA-CLI-10; in der Konfigurationsdatei `invalid value for 'lp-options'` (FA-CFG-04); (b) die Zeichenkette ungeteilt als ein Argument an `lp` geben. | beantwortet: (a) (2026-12-04) |
+| Q-67 | 9 | Name der Option für die automatische Kanalsuche (FA-BT-03, M8.1): (a) `--bt-auto-channel` ohne Kurzoption, Schlüssel `bt-auto-channel` (Boolean); (b) Wert `auto` für `-N` (`-N auto`, `bt-channel = "auto"`); (c) anderer Name. | beantwortet: (b) `-N auto`, `bt-channel = "auto"` (FA-BT-03, 2026-12-04) |
+| Q-68 | 9 | Ablauf der Kanalsuche (FA-BT-03): Bereich 1–30 aufsteigend mit dem `--timeout` je Kanal; bei nicht erreichbarem Gerät sofort abbrechen (Exit 5); `--bt-auto-channel` mit `-N` → Fehler V24. Alternativen: zuerst den Kanal aus `-N`/`bt-channel` probieren, dann die übrigen; Kanal per SDP-Abfrage (braucht D-Bus, NFA-15, vgl. Q-63 (d)). | beantwortet: Kanäle 1–30 je mit `--timeout`, Abbruch bei nicht erreichbarem Gerät (FA-BT-03); die Frage zu `-N` entfällt mit Q-67 (b) (2026-12-04) |
+| Q-69 | 4 | Umfang des vereinfachten Markdowns (FA-MD-08, M8.2): (a) bleiben fett, kursiv, unterstrichen, durchgestrichen, Code, Bilder, Escapes und Trennlinie `---`; entfallen Links, Autolinks, Entities und Inline-HTML-Regeln (wörtlicher Text); (b) wie (a), zusätzlich entfällt die Trennlinie (Blockelement); (c) wie (a), Links ergeben weiterhin ihren Text. | beantwortet: (a) (FA-MD-08, 2026-12-04) |
+| Q-70 | 4 | Marker-Regeln im vereinfachten Markdown (FA-MD-08): (a) weiterhin CommonMark-Flanking-Regeln (`snake_case`, `C++ und C++` bleiben Text, `5*3*2` setzt `3` kursiv), Umsetzung vereinfacht; (b) einfache Paare: Marker öffnet nur am Wortanfang und schliesst nur am Wortende (einfacher, weicht von CommonMark ab: `5*3*2` bleibt Text). | beantwortet: (b) einfache Wortgrenzen-Regel (FA-MD-08, 2026-12-04) |
+| Q-71 | 2 | `--quiet` (FA-CLI-12, M8.3): Werden auch Warnungen ohne Abbruch (untested model, `--margin` ohne Wirkung, unknown alignment, Font-Konfiguration) und die Ausgabe von `lp` unterdrückt? Was gilt mit `--debug`: (a) Fehler V23; (b) `--debug` gewinnt; (c) die letzte Angabe gewinnt? | beantwortet: Warnungen und `lp`-Ausgabe unterdrücken; mit `--debug` Fehler V23 (FA-CLI-12, 2026-12-04) |
+| Q-72 | 15 | QR-Codes (FA-QR-01, M8.4): Kurzoption `-Q` (frei) oder nur Langform? `--qr-text` in M8.4 oder Text als eigener Druckbefehl? Ruhezone 1 Modul und Default-ECC `M` so übernehmen? | beantwortet: `-Q`, kein `--qr-text`, Ruhezone 1 Modul, Default `M` (FA-QR-01, 2026-12-04) |
+| Q-73 | 2 | Bild als Positionsargument (FA-CLI-01, M8.5): wie `-I` (verkleinert, wenn höher als das Band) oder wie `-i` (unskaliert, wie bisher in Q-44 angenommen; zu hohe Bilder scheitern beim Druck)? | beantwortet: wie `-I` (FA-CLI-01, 2026-12-04) |
+| Q-74 | 2, 18 | Hilfetext-Kopf (FA-CLI-05) endet mit `on Linux.`: ab M7 auf allen Plattformen `…on Brother P-Touch printers.` oder plattformabhängig (`on Linux`, `on Windows`, `on macOS`)? | beantwortet: ohne Plattform (FA-CLI-05, 2026-12-04) |
+| Q-75 | 18 | Windows-USB ohne Treiberwechsel (FA-PLT-01, Q-31), Variante: (a) direkt über die Geräteschnittstelle des Windows-Druckertreibers (`usbprint.sys`, `GUID_DEVINTERFACE_USBPRINT`, `CreateFile`/`WriteFile`/`ReadFile`): bidirektional, Statusantwort und damit Bandbreite, Fehler und Druckende wie unter Linux; ob der PT-P710BT so Statusantworten liefert, prüft ein Gerätetest zu Beginn von M7; (b) über den Windows-Spooler als RAW-Druckauftrag: keine Statusantwort, also keine Bandbreite (Vorgabe per Option nötig), keine Fehlermeldungen, kein Warten aufs Druckende, `--info` nicht möglich. | beantwortet: (a); (b) nur als Rückfall, falls (a) im Gerätetest zu Beginn von M7 scheitert (FA-PLT-01, 2026-12-04) |
 
 ---
 
@@ -1141,9 +1189,17 @@ Prioritäten in dieser Reihenfolge: **geringer Aufwand und gute Verständlichkei
 
 ---
 
-## 18. Windows und macOS (weitere Phase)
+## 18. Windows und macOS (CLI: M7; GUI: später mit Kapitel 17)
 
-CLI und GUI sollen nach Linux auch unter Windows und macOS laufen.
+Die CLI läuft ab M7 auch unter Windows und macOS; die GUI folgt später mit Kapitel 17. Windows-USB über die Geräteschnittstelle des Windows-Druckertreibers (Q-75 (a)); erster Schritt von M7 ist ein Gerätetest, ob der PT-P710BT so Statusantworten liefert.
+
+Optionen, die auf einer Plattform nicht sinnvoll sind, werden dort ausgeblendet (Q-32): Sie erscheinen nicht in `--help`, `--usage` und der Man-Page dieser Plattform. Werden sie trotzdem angegeben → `Option --<option> is not supported on this platform`, Exit 1. Entsprechende Schlüssel der Konfigurationsdatei werden ohne Fehler ignoriert (FA-CFG-04, gleiche Datei auf mehreren Plattformen).
+
+| Option | Linux | Windows | macOS |
+|---|---|---|---|
+| `-B`/`--bluetooth-address`, `-N`/`--bt-channel` | ja | ausgeblendet | ausgeblendet |
+| `--bt-port` | ausgeblendet | ja | ja |
+| `-L`, `--lp-dpi`, `--lp-width-px`, `--lp-options` | ja | ausgeblendet (Q-33) | ja |
 
 | Plattform | Architekturen (Q-29) | Mindestversion (Q-30) |
 |---|---|---|
@@ -1156,21 +1212,24 @@ Funktionsumfang, Optionen, Meldungen und Ergebnisse (Bilder, Protokoll-Bytes) si
 ### FA-PLT-01 USB
 - Gleiche Gerätesuche und gleiches Protokoll wie FA-USB-01 über `nusb`.
 - "Kernel-Treiber lösen" gibt es nur unter Linux; auf anderen Plattformen entfällt der Schritt ohne Fehler.
-- Windows: `nusb` benötigt den WinUSB-Treiber für den Drucker (Vorgehen nach Q-31). Ist der Zugriff nicht möglich, Meldung mit Hinweis auf die Anleitung im README statt nur des USB-Fehlers.
+- Windows (Q-31): kein Treiberwechsel. Der Drucker bleibt am Windows-Druckertreiber (`usbprint.sys`); `pt-print` öffnet die Geräteschnittstelle dieses Treibers (`GUID_DEVINTERFACE_USBPRINT`) über die Windows-API und liest und schreibt wie unter Linux, inkl. Statusantworten (Q-75 (a)). Scheitert das im Gerätetest, wird als Rückfall der Windows-Spooler (RAW, ohne Statusantwort) gechallenged. Dafür ist `unsafe` als einzige Ausnahme von NFA-05 erlaubt: nur in einem Windows-Modul von `pt-print-transport` (`cfg(windows)`), hinter einer sicheren Schnittstelle (`Transport`, `DeviceDiscovery`), mit ADR. Alle anderen Module und Crates bleiben ohne `unsafe`; ein Architekturtest prüft, dass `unsafe` nur in diesem Modul vorkommt. Ist der Zugriff nicht möglich, Meldung mit Hinweis auf die Anleitung im README statt nur des Systemfehlers.
 - macOS: Zugriff ohne Zusatztreiber; ist das Gerät von einem anderen Treiber belegt, verständliche Meldung.
 
 ### FA-PLT-02 Bluetooth
-- `-B` MUSS auf allen Plattformen funktionieren; Umsetzung nach Q-32.
-- Unter Windows und macOS erscheint ein gekoppelter Drucker mit Serial Port Profile als serieller Port. Vorschlag: zusätzliche Option `--bt-port <port>` (z. B. `COM5`, `/dev/cu.PT-P710BT…`) als Alternative zur MAC-Adresse; unter Linux optional für `/dev/rfcomm*`.
+- Bluetooth MUSS auf allen Plattformen funktionieren (Q-32).
+- Unter Windows und macOS erscheint ein gekoppelter Drucker mit Serial Port Profile als serieller Port. Dort wählt `--bt-port <port>` (z. B. `COM5`, `/dev/cu.PT-P710BT…`; Konfigurationsschlüssel `bt-port`, `transport = "bluetooth"` verlangt dann `bt-port`) den Drucker, über die Crate `serialport` (Prüfung nach NFA-11). `-B` und `-N` (inkl. `-N auto`, FA-BT-03) sind dort ausgeblendet, weil das Betriebssystem Adresse und Kanal verwaltet. `--model` gilt wie FA-BT-02. Unter Linux ist `--bt-port` ausgeblendet.
+- Fehler beim Öffnen des Ports → `could not open bluetooth port <port>: <Grund>`, Exit 5.
+- macOS: Ob neuere Versionen für Bluetooth-Classic-Geräte noch `/dev/cu.*`-Ports anlegen, wird vor M7 bzw. im Gerätetest geprüft; falls nicht, wird Bluetooth unter macOS neu gechallenged.
 - Protokoll und Statusauswertung wie FA-BT-01, FA-STS.
 
 ### FA-PLT-03 Fonts
 - Font-Suche über die Systemschriften der jeweiligen Plattform (fontconfig, DirectWrite, Core Text); die Syntax von `--font` (Name, `Name:bold`, `Name:italic`, Dateipfad) bleibt gleich.
-- Default-Font `Roboto` ist unter Windows/macOS meist nicht installiert: Vorgehen nach Q-34 (eingebetteter Font als Default oder plattformabhängiger Default). Ist der gewünschte Font nicht vorhanden: `font '<name>' not found`, Exit 1 (kein stiller Ersatz).
+- Roboto und Roboto Mono (Apache-2.0, je Regular, Bold, Italic, BoldItalic) sind ab M7 auf allen Plattformen ins Programm eingebettet (Q-34). Sie werden verwendet, wenn der Default-Font (`Roboto` bzw. `Roboto Mono`) nicht installiert ist; ein installierter Font hat Vorrang. Damit sehen Labels mit dem Default überall gleich aus, und unter Linux sind `google-roboto-fonts` und `google-roboto-mono-fonts` keine Pflicht mehr (FA-INS-04).
+- Ist ein ausdrücklich gewählter Font (`--font`, `--code-font`, Konfigurationsdatei) nicht vorhanden: `font '<name>' not found`, Exit 1 (kein stiller Ersatz durch den eingebetteten Font).
 
 ### FA-PLT-04 `lp`
 - macOS: `-L` wie unter Linux (CUPS-`lp` vorhanden).
-- Windows: Verhalten nach Q-33; bis zur Entscheidung `Option --lp is not supported on this platform`, Exit 1.
+- Windows: `-L` und die `--lp-*`-Optionen sind ausgeblendet (Q-33); Alternative `-w`.
 
 ### FA-PLT-05 Ausgabe und Bedienung
 - Vorschau (`-P`) öffnet den Standard-Bildbetrachter der Plattform.
@@ -1181,12 +1240,13 @@ Funktionsumfang, Optionen, Meldungen und Ergebnisse (Bilder, Protokoll-Bytes) si
 
 ### FA-PLT-06 Installation und Verteilung
 - Linux: wie Kapitel 12.
-- Windows: Installer (z. B. MSI über `cargo-wix`) oder `winget`; CLI im `PATH`, GUI im Startmenü.
-- macOS: GUI als `.app`-Bundle (z. B. `cargo-bundle`), CLI über Homebrew; Man-Page über Homebrew.
-- Signierung nach Q-35.
+- M7 ohne Signierung (Q-35):
+  - Windows: ZIP mit `pt-print.exe` (Release-Artefakt der CI) oder `cargo install`; Installation in einen Ordner im `PATH` laut README. SmartScreen-Warnung beim ersten Start wird im README erklärt.
+  - macOS: Homebrew-Formel, die aus dem Quellcode baut (inkl. Man-Page), oder `cargo install`; keine Notarisierung nötig.
+- Später mit der GUI, nach erneuter Entscheidung über Signierung (Authenticode, Apple-Notarisierung): Installer (MSI über `cargo-wix`, `winget`), GUI im Startmenü, `.app`-Bundle.
 
 ### NFA-PLT-01 Umsetzung und Tests
-- CI baut und testet CLI und GUI auf Linux, Windows und macOS (GitHub-Actions-Matrix) für alle Architekturen der Tabelle oben (wo kein nativer Runner verfügbar ist, mindestens Cross-Build); alle Tests ohne Hardware laufen auf jeder Plattform.
+- CI baut und testet die CLI (ab M7) und später die GUI auf Linux, Windows und macOS (GitHub-Actions-Matrix) für alle Architekturen der Tabelle oben (wo kein nativer Runner verfügbar ist, mindestens Cross-Build); alle Tests ohne Hardware laufen auf jeder Plattform.
 - Snapshot-Tests verwenden den im Repo mitgelieferten Font, damit Bilder plattformunabhängig gleich sind.
 - Abhängigkeiten werden zusätzlich auf Unterstützung der Zielplattformen geprüft (Ergänzung zu NFA-11); plattformspezifische Crates nur per `cfg`.
 - GUI-Toolkit-Wahl (Q-24) berücksichtigt Windows und macOS (`egui`, `iced` und Slint unterstützen alle drei).
