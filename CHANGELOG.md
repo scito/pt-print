@@ -36,5 +36,6 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `--info` names the error bits set, e.g. `error = 0x0008 (weak batteries)` (Q-95). The printer does not report a battery level.
 - `--font-size`, `--font-margin`, `--copies`, `--timeout` and `--force-tape-width` are parsed strictly (Q-96): `12pt`, `-1`, `--copies 0` and the like are an error instead of being corrected silently as in `ptouch-print`; `-a` with an unknown value is an error instead of a warning; V2 names `--force-tape-width`.
 - The preview shows the length of each label in mm and px and a note if it is shorter than the minimum; `--info` shows the minimum label length (Q-97): 24.5 mm of tape the printer feeds minus both margins, for models with Brother reference.
+- Printing via USB or Bluetooth shows the same lengths and note before the first page (Q-98); not again after the preview, not with `--quiet`.
 - Roboto and Roboto Mono are embedded and used when they are not installed (M7).
 - CI on Linux, Windows and macOS (x86_64 and ARM64), release workflow with Windows ZIPs, Homebrew formula `packaging/homebrew/pt-print.rb`, `.gitattributes` (LF).

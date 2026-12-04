@@ -286,3 +286,4 @@ Run with a PT-P710BT on USB, 12 mm tape. Answer `n` to every preview question, n
 | M1 | `pt-print --info` | `minimum label length = 20.6 mm (146 px) (…)` after the tape width | |
 | M2 | `pt-print -P Hi` | `label length: … mm (… px)` and the note `shorter than the minimum of 20.6 mm (146 px)`, then the question | |
 | M3 | `pt-print -P -p 25 Hi -C Hallo` | `label 1 length: …` without a note, `label 2 length: …` with the note | |
+| M4 | `pt-print Hi` (uses about 25 mm of tape) | before `image size …`: `label length: …` and the note, as in M2 | |

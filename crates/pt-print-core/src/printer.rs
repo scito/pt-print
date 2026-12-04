@@ -17,7 +17,7 @@ use pt_print_render::{Bitmap, Length, RenderEvent};
 
 use crate::lp::{self, Spooled};
 use crate::output::{PngWritten, Ports, UseCaseError, confirm, render, write_png, write_sections};
-use crate::preview;
+use crate::preview::{self, LabelLengths};
 use crate::request::{
     AUTO_BT_CHANNELS, Action, BtChannel, LabelRequest, OutputTarget, PrinterTarget, WidthSource,
 };
@@ -73,6 +73,9 @@ pub enum Event {
     UnsupportedDpi(u16),
     /// `--margin` given for a model without reference (FA-PRN-05).
     MarginIgnored(&'static str),
+    /// The length of each label and the note on the minimum length before printing, as with the
+    /// preview (Q-98); not with `--preview`, which shows them already.
+    LabelLengths(LabelLengths),
     /// `image size (Wpx x Hpx)` before each page (FA-PRN-02).
     ImageSize {
         /// Label length.
@@ -435,6 +438,13 @@ fn run_session(
     confirm(settings, &labels, tape_px, dpi, minimum, ports)?;
     let images: Vec<RasterImage> = labels.iter().map(raster_image).collect();
     let margin = margin_dots(settings.margin, &device, session.profile(), reporter);
+    if !settings.preview {
+        reporter.report(Event::LabelLengths(LabelLengths {
+            dpi,
+            sections: labels.iter().map(Bitmap::width).collect(),
+            minimum,
+        }));
+    }
     let copies = u32::try_from(settings.copies).unwrap_or(1).max(1);
     let sections = u32::try_from(images.len()).unwrap_or(u32::MAX);
     let total = copies.saturating_mul(sections);

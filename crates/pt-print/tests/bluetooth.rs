@@ -129,7 +129,13 @@ fn fa_sts_02_print_waits_for_completion() {
     let (_, outcome) = run(&mock, &["-p", "4px", "-c"]);
     assert_ok(&outcome);
     assert_eq!(outcome.stderr, CONNECTING);
-    assert_eq!(outcome.stdout, "image size (13px x 76px)\n");
+    assert_eq!(
+        outcome.stdout,
+        "label length: 1.8 mm (13 px)\n\
+         note: label is shorter than the minimum of 20.6 mm (146 px); the printer feeds at least \
+         24.5 mm of tape, margins included\n\
+         image size (13px x 76px)\n"
+    );
     mock.finish().unwrap();
     insta::assert_snapshot!(annotated(&mock));
 }

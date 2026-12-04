@@ -26,6 +26,21 @@ fn page_completes(mock: &MockTransport) {
     mock.respond(fixtures::phase_receiving());
 }
 
+/// The lengths shown before printing `-p 2px -C -p 3px` (Q-98).
+fn lengths_2_3() -> String {
+    let note = |n| {
+        format!(
+            "note: label {n} is shorter than the minimum of 20.6 mm (146 px); the printer feeds \
+             at least 24.5 mm of tape, margins included\n"
+        )
+    };
+    format!(
+        "label 1 length: 0.3 mm (2 px)\n{}label 2 length: 0.4 mm (3 px)\n{}",
+        note(1),
+        note(2)
+    )
+}
+
 #[track_caller]
 fn assert_ok(outcome: &Outcome) {
     assert_eq!(outcome.code, 0, "{outcome:?}");
@@ -169,7 +184,10 @@ fn q_92_sections_printed_as_cut_pages() {
     assert_ok(&outcome);
     assert_eq!(
         outcome.stdout,
-        "image size (2px x 76px)\nimage size (3px x 76px)\n"
+        format!(
+            "{}image size (2px x 76px)\nimage size (3px x 76px)\n",
+            lengths_2_3()
+        )
     );
     mock.finish().unwrap();
     insta::assert_snapshot!(annotated(&mock));
@@ -186,9 +204,14 @@ fn q_92_copies_repeat_the_whole_sequence() {
         .usb("PT-P710BT", &mock)
         .invoke(["--copies", "2", "-p", "2px", "-C", "-p", "3px"]);
     assert_ok(&outcome);
+    // the lengths once, the pages twice
     assert_eq!(
         outcome.stdout,
-        "image size (2px x 76px)\nimage size (3px x 76px)\n".repeat(2)
+        format!(
+            "{}{}",
+            lengths_2_3(),
+            "image size (2px x 76px)\nimage size (3px x 76px)\n".repeat(2)
+        )
     );
     mock.finish().unwrap();
 }

@@ -255,3 +255,22 @@ fn q_97_lengths_per_section_and_minimum() {
         "label length: 1.4 mm (10 px)\nPrint this image? [Y|n] "
     );
 }
+
+#[test]
+fn q_98_lengths_once_when_printing_after_the_preview() {
+    let mock = MockTransport::new();
+    mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+    mock.respond(fixtures::phase_printing());
+    mock.respond(fixtures::printing_completed());
+    mock.respond(fixtures::phase_receiving());
+    let runner = CliRunner::new()
+        .usb("PT-P710BT", &mock)
+        .interactive()
+        .stdin("y\n");
+    let outcome = runner.invoke(["-P", "-p", "150px"]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert_eq!(
+        outcome.stdout,
+        "label length: 21.2 mm (150 px)\nPrint this image? [Y|n] image size (150px x 76px)\n"
+    );
+}
