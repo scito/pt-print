@@ -60,6 +60,9 @@ pub enum ValidationError {
     /// V6 (detected while building the job list).
     #[error("Only up to 4 lines are supported")]
     TooManyEntries,
+    /// V26: `-a` between a text block and its `-n` (Q-91; detected while building the job list).
+    #[error("Option --align can't be used between --text and --newline")]
+    AlignInsideBlock,
     /// V7.
     #[error("Options {} are mutually exclusive", .0.transport_options("and"))]
     TransportsExclusive(Platform),
@@ -113,6 +116,7 @@ impl ValidationError {
             Self::MarkdownFontFile => "V4",
             Self::TooManyLines => "V5",
             Self::TooManyEntries => "V6",
+            Self::AlignInsideBlock => "V26",
             Self::TransportsExclusive(_) => "V7",
             Self::RequiresBluetooth(..) => "V8",
             Self::RequiresLp(_) => "V9",
@@ -212,7 +216,8 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         code_font: code_font.unwrap_or_else(|| DEFAULT_CODE_FONT.to_owned()),
         font_size: args.font_size.or(config.font_size).unwrap_or(0),
         font_margin: args.font_margin.or(config.font_margin).unwrap_or(0),
-        align: args.align.or(config.align).unwrap_or(Align::Left),
+        // Alignment before the first `-a` (Q-91).
+        align: config.align.unwrap_or(Align::Left),
         markdown,
         middlemark: args.middlemark.or(config.middlemark).unwrap_or(false),
         qr_ecc: args.qr_ecc.or(config.qr_ecc).unwrap_or_default(),

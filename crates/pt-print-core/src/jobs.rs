@@ -1,6 +1,6 @@
 //! Builds the job list from the print commands in command-line order (FA-CLI-03, FA-TXT-01/02).
 
-use pt_print_render::{Job, MAX_TEXT_ENTRIES};
+use pt_print_render::{Align, Job, MAX_TEXT_ENTRIES};
 
 use crate::ValidationError;
 
@@ -44,9 +44,26 @@ impl JobListBuilder {
     /// `-n`: appends to the last job if it is a text block, else starts one (FA-TXT-02).
     ///
     /// # Errors
-    /// [`ValidationError::TooManyEntries`] (V6) if the block gets more than 7 entries.
+    /// [`ValidationError::TooManyEntries`] (V6) if the block gets more than 7 entries;
+    /// [`ValidationError::AlignInsideBlock`] (V26) if an `-a` stands between the block and this
+    /// `-n`.
     pub fn newline(&mut self, text: &str) -> Result<(), ValidationError> {
+        if let Some(Job::Align(_)) = self.jobs.last() {
+            let before = self
+                .jobs
+                .iter()
+                .rev()
+                .find(|job| !matches!(job, Job::Align(_)));
+            if let Some(Job::Text(_)) = before {
+                return Err(ValidationError::AlignInsideBlock);
+            }
+        }
         self.add_text(text, false)
+    }
+
+    /// `-a`: alignment of the following text blocks until the next `-a` (FA-TXT-05, Q-91).
+    pub fn align(&mut self, align: Align) {
+        self.jobs.push(Job::Align(align));
     }
 
     /// `-i` / `-I`.

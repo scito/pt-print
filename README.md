@@ -37,7 +37,7 @@ With a printer on USB:
 ```sh
 pt-print --info                              # printer, tape width and colors
 pt-print Hallo -c Welt                       # positional arguments are text, like -t
-pt-print -t $'foo\nbar' -a center           # bash/zsh ANSI-C quoting: real line breaks
+pt-print -a center -t $'foo\nbar'           # bash/zsh ANSI-C quoting: real line breaks
 pt-print -i logo.png                         # print an image
 pt-print logo.png Office                     # positional .png files are images, like -I
 pt-print --copies 3 'Port 1'                 # three labels, each cut
@@ -160,7 +160,7 @@ print commands:
       --chain                Skip final feed of label and any automatic cut
       --precut               Add a cut before the label (useful in chain mode for cuts with minimal waste)
       --margin <mm>          Margin before and after the label in mm (2-127); default: printer default
-  -a, --align <l|c|r>        Align text (when printing multiple lines)
+  -a, --align <l|c|r>        Align the lines of the following texts, until the next --align (default: left)
   [TEXT]...                  Text, like --text at the same position; a file ending in .png is an image, like --image-scaled
 
 transport:

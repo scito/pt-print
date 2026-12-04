@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use crate::text::Align;
+
 /// Maximum number of text lines in one text block (FA-TXT, V5).
 pub const MAX_LINES: usize = 4;
 
@@ -32,6 +34,9 @@ pub enum Job {
     Pad(u32),
     /// A QR code of the given content (FA-QR-01).
     QrCode(String),
+    /// Alignment of the following text blocks until the next one (`-a`, FA-TXT-05, Q-91); renders
+    /// nothing.
+    Align(Align),
 }
 
 impl Job {

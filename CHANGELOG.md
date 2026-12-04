@@ -30,5 +30,6 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - QR codes with `-Q`/`--qrcode` (M8.4, FA-QR-01): a print command like `-t`, centred across the tape with a quiet zone of 1 module, 4 modules along the tape towards other print commands except `-p` (Q-88); `--qr-ecc L|M|Q|H` (default `M`) and configuration key `qr-ecc`; `qrcode` as a new dependency (ADR 0013), codes decoded back with `rqrr` in the tests.
 - Images as positional arguments (M8.5, FA-CLI-01, Q-44, Q-73): an argument ending in `.png` (any case) is an image like `-I`; text ending in `.png` is given with `-t`.
 - `--list-ports` (Windows, macOS) lists the serial ports; errors of `--bt-port` end with the list of available ports (Q-90, FA-PLT-02).
+- `-a`/`--align` applies from its position on the command line to the following text blocks until the next `-a` (Q-91; in `ptouch-print` it applies to the whole label); the configuration key `align` is the alignment before the first `-a`; `-a` between a text block and its `-n` is rejected (V26).
 - Roboto and Roboto Mono are embedded and used when they are not installed (M7).
 - CI on Linux, Windows and macOS (x86_64 and ARM64), release workflow with Windows ZIPs, Homebrew formula `packaging/homebrew/pt-print.rb`, `.gitattributes` (LF).

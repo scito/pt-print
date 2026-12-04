@@ -113,6 +113,7 @@ Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, füh
 | `-c` | `--cutmark` | – | Gestrichelte Schnittmarke | FA-MRK-01 |
 | `-p` | `--pad` | `<n>` | n px Leerraum | FA-MRK-02 |
 | `-Q` | `--qrcode` | `<wert>` | QR-Code (M8.4) | FA-QR-01 |
+| `-a` | `--align` | `l`/`left`, `c`/`center`, `r`/`right` | Ausrichtung der Zeilen der folgenden Textblöcke bis zum nächsten `-a` (Q-91) | FA-TXT-05 |
 
 ### FA-CLI-04 Globale Druckschalter (nicht reihenfolgeabhängig, obwohl in Gruppe "print commands")
 
@@ -124,10 +125,11 @@ Zahlen werden wie `strtol(…, 10)` gelesen: ungültige Eingaben ergeben 0, füh
 | | `--chain` | – | Kein Vorschub/Schnitt am Ende | FA-PRN-04 |
 | | `--precut` | – | Schnitt vor dem Label | FA-PRN-03 |
 | | `--margin` | `<mm>` | Rand vor und nach dem Label in mm, 2–127 (neu, Q-39); ohne Angabe Default des Druckers | FA-PRN-05 |
-| `-a` | `--align` | `l`/`left`, `c`/`center`, `r`/`right` | Ausrichtung mehrzeiliger Texte | FA-TXT-05 |
 | | `--qr-ecc` | `L`, `M`, `Q`, `H` | Fehlerkorrektur der QR-Codes, Default `M` (M8.4) | FA-QR-01 |
 
-`-a` mit unbekanntem Wert: Meldung `unknown alignment, defaulting to left`, weiter mit links.
+`-a` (Q-91) gilt ab seiner Stelle auf der Kommandozeile für alle folgenden Textblöcke (auch mit `-m`), bis zum nächsten `-a`; ein Textblock hat genau eine Ausrichtung. Vor dem ersten `-a` gilt der Konfigurationsschlüssel `align`, sonst `left`. Beispiel: `pt-print -a c 'A\nB' -a r 'C\nD'` zentriert den ersten und richtet den zweiten Block rechts aus. Ein `-a` zwischen einem Textblock und einem `-n`, das diesen Block fortsetzen würde, ist ein Fehler (V26). Abweichung von der C-Version, in der `-a` global gilt (NFA-01).
+
+`-a` mit unbekanntem Wert: Meldung `unknown alignment, defaulting to left`, weiter mit links für die folgenden Textblöcke.
 
 ### FA-CLI-05 Weitere Befehle
 
@@ -227,6 +229,7 @@ Alle Prüfungen laufen nach dem Einlesen aller Optionen und dem Zusammenführen 
 | V22 | `--margin` mit `-w` oder `-L` | `Option --margin can only be used when printing via --usb or --bluetooth-address` |
 | V25 | Option, die auf der Plattform ausgeblendet ist (M7, Kapitel 18) | `Option --<option> is not supported on this platform` |
 | V23 | `--quiet` mit `--debug` (M8.3, Q-71) | `Options --quiet and --debug can't be used together` |
+| V26 | `-a` zwischen einem Textblock und einem `-n`, das ihn fortsetzt (`-t a -a c -n b`; Q-91, schon beim Parsen) | `Option --align can't be used between --text and --newline` |
 | V14 | Mehr als eine von `--maxlen-px/-mm/-inches` bzw. beide `--cable-diameter-*` | `Only one of --<a>, --<b> [and --<c>] is allowed` |
 | V15 | `-r` und `-R` zusammen | `Options --rotate and --rotate-repeat are mutually exclusive` |
 | V16 | `-r`, `-R`, `-F` oder `-W` ohne `--maxlen-*` | `Option --<option> requires --maxlen-px, --maxlen-mm or --maxlen-inches` |
@@ -269,7 +272,7 @@ Default-Werte für globale Optionen können in einer Konfigurationsdatei abgeleg
 | `font` | Zeichenkette | `--font` |
 | `code-font` | Zeichenkette | `--code-font` |
 | `font-size`, `font-margin` | Ganzzahl ≥ 0 | `--font-size`, `--font-margin` |
-| `align` | `left`, `center`, `right` | `-a` |
+| `align` | `left`, `center`, `right` | `-a` vor dem ersten `-a` der Kommandozeile (Q-91) |
 | `copies` | Ganzzahl ≥ 1 | `--copies` |
 | `timeout` | Ganzzahl ≥ 0 | `--timeout` |
 | `markdown`, `middlemark`, `chain`, `precut`, `preview`, `debug` | Boolean | `-m`, `-M`, `--chain`, `--precut`, `-P`, `--debug` |
@@ -1168,6 +1171,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-88 | 15 | FA-QR-01: Gerätetest Q2 lesbar, aber 1 Modul Abstand zu Text, Bildern oder einem weiteren QR-Code ist zu eng. Wie viel Abstand in Längsrichtung? (a) 4 Module zu Nachbarn, 1 Modul am Labelanfang/-ende; (b) fest 2 mm; (c) immer 4 Module; (d) halbe Codehöhe. | beantwortet: (a); `-p` zählt nicht als Nachbar (FA-QR-01, 2026-12-04) |
 | Q-89 | 18 | FA-PLT-02: Serielle Ports mit der Crate `serialport` statt eigenem Code (ADR 0012)? Vorteil: weniger eigener Code, Leitungseinstellungen und Port-Liste aus der Bibliothek; Nachteil: fünf doppelte Crates unter Windows und macOS. | beantwortet: `serialport`, langfristig besser (ADR 0014, 2026-12-04) |
 | Q-90 | 18 | FA-PLT-02: Soll `pt-print` die seriellen Ports auflisten (`serialport::available_ports`), z. B. in der Fehlermeldung bei `--bt-port` oder als `--bt-port auto`? | beantwortet: Hinweis mit Port-Liste bei Fehlern und `--list-ports`, kein `--bt-port auto` (FA-PLT-02, FA-CLI-05, 2026-12-04) |
+| Q-91 | 2 | FA-TXT-05: `-a` gilt nicht mehr global, sondern ab seiner Stelle bis zum nächsten `-a` (Wunsch des Eigentümers). Welche Ausrichtung hat ein Block, wenn `-a` zwischen `-t` und seinem `-n` steht: (a) die am Blockanfang; (b) das letzte `-a` im Block; (c) Fehler? Was gilt vor dem ersten `-a`: (a) Konfiguration, sonst `left`; (b) immer `left`? | beantwortet: (c) Fehler V26; vor dem ersten `-a` Konfiguration, sonst `left` (FA-CLI-03, 2026-12-04) |
 
 ---
 
@@ -1422,7 +1426,7 @@ Zuordnung der Optionen aus `pt-label-maker` / `pt-label-printer` / `pt-barcode-l
 | `--no-fold-marks` | gleich | |
 | `-W`, `--wrap` | `-W`, `--wrap` | |
 | `-f`, `--font-filename`, Umgebung `PT_FONT_FILE` | `--font` | `PT_FONT_FILE` wird nicht ausgewertet |
-| `-a`, `--align` (Default `center`) | `-a`, `--align` (Default `left`) | Default von `ptouch-print` bleibt |
+| `-a`, `--align` (Default `center`) | `-a`, `--align` (Default `left`) | Default von `ptouch-print` bleibt; gilt ab seiner Stelle bis zum nächsten `-a` (Q-91) |
 | `-p`, `--patch-panel` | – | Nicht übernommen (`-p` ist `--pad`); bei Bedarf später als `--patch-panel` |
 | Positionsargumente (Texte, Bilder) | Positionsargumente (nur Text), `-t`, `-n`, `-i`, `-I` | Version 1: Positionsargumente sind immer Text, Bilder mit `-i`/`-I`; später erkennen Positionsargumente Bilder an der Endung `.png` (FA-CLI-01, Q-44) |
 | Barcode: `-S`, `-t`/`--no-text`, `-R`/`--barcode-ratio`, `-M`/`--max-text`, `--min-bar-height-mm`, `-F` | Kapitel 15 (später) | Langformen mit Präfix `--barcode-…` |

@@ -293,9 +293,45 @@ fn fa_cli_01_abbreviations_and_aliases() {
 
 #[test]
 fn fa_cli_01_last_global_option_wins() {
-    let args = arguments(&["--copies", "2", "--copies", "3", "-a", "c", "-a", "r"]);
+    let args = arguments(&["--copies", "2", "--copies", "3"]);
     assert_eq!(args.copies, Some(3));
-    assert_eq!(args.align, Some(pt_print_core::Align::Right));
+}
+
+#[test]
+fn q_91_align_applies_from_its_position() {
+    use pt_print_core::Align;
+    let args = arguments(&[
+        "a", "-n", "b", "-a", "c", "-t", "x", "-n", "y", "z", "--align", "right", "-i", "p.png",
+        "-n", "w", "-a", "l",
+    ]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            text(&["a", "b"]),
+            Job::Align(Align::Center),
+            text(&["x", "y"]),
+            text(&["z"]),
+            Job::Align(Align::Right),
+            Job::Image {
+                path: "p.png".into(),
+                scaled: false
+            },
+            text(&["w"]),
+            Job::Align(Align::Left),
+        ]
+    );
+    // -n after an -a starts a new block when there is no text block to extend.
+    assert_eq!(
+        arguments(&["-a", "c", "-n", "x"]).jobs,
+        vec![Job::Align(Align::Center), text(&["x"])]
+    );
+}
+
+#[test]
+fn v26_align_inside_a_text_block() {
+    let message = "Option --align can't be used between --text and --newline";
+    run(&["-t", "a", "-a", "c", "-n", "b"]).assert_einval(message);
+    run(&["a", "-a", "c", "-a", "r", "-n", "b"]).assert_einval(message);
 }
 
 #[test]
@@ -314,7 +350,7 @@ fn fa_cli_02_strtol_values() {
 }
 
 #[test]
-fn fa_cli_04_unknown_alignment() {
+fn fa_txt_05_unknown_alignment() {
     let outcome = run(&["-a", "middle", "-t", "x"]);
     assert!(
         outcome

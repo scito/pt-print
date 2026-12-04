@@ -109,8 +109,8 @@ Show the printer and the tape.
 \fBpt\-print \-\-force\-tape\-width 76 \-w label.png 'Hello\enWorld'\fR
 Write a two\-line label for 12 mm tape at 180 dpi to a PNG file, without a printer.
 .TP
-\fBpt\-print \-t $'Line 1\enLine 2' \-a center\fR
-Print a centered two\-line label.
+\fBpt\-print \-a center \-t $'Line 1\enLine 2' \-a left 'Port\en12'\fR
+A centered two\-line text and a left\-aligned one: \fB\-a\fR applies to the following texts.
 .TP
 \fBpt\-print Cable \-c \-p 20 Power\fR
 Two texts as arguments with a cut mark and padding between them.

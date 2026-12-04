@@ -198,6 +198,26 @@ fn fa_cli_01_positional_png_missing_is_a_load_error() {
 }
 
 #[test]
+fn q_91_config_align_until_the_first_a() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "align = \"right\"\n").unwrap();
+    let block = r"Lang\nx";
+    let render = |runner: &CliRunner, args: &[&str]| {
+        let outcome = write(runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        read_label(dir.path())
+    };
+    let plain = CliRunner::new();
+    let expected = render(&plain, &["-a", "r", block, "-a", "c", block]);
+    // From the configuration: right until -a c.
+    let configured = CliRunner::new().config_path(&config);
+    assert_eq!(render(&configured, &[block, "-a", "c", block]), expected);
+    // Without -a and configuration: left.
+    assert_ne!(render(&plain, &[block, "-a", "c", block]), expected);
+}
+
+#[test]
 fn q_52_write_error_exits_1() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("missing/out.png");

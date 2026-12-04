@@ -13,7 +13,8 @@
 # font-size = 0
 # Top/bottom margin of the text in pixels.
 # font-margin = 0
-# Alignment of multiple lines: "left", "center" or "right".
+# Alignment of multiple lines: "left", "center" or "right"; applies until the first -a
+# on the command line.
 # align = "center"
 # Error correction of QR codes (-Q): "L", "M" (default), "Q" or "H".
 # qr-ecc = "M"

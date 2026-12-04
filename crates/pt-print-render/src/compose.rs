@@ -124,11 +124,22 @@ pub fn render_label(
         events,
     };
     let mut parts = Vec::with_capacity(jobs.len());
+    // `style.align` is the alignment before the first `-a` (Q-91).
+    let mut align = style.align;
     for (index, job) in jobs.iter().enumerate() {
         let part = match job {
-            Job::Text(lines) if style.markdown => {
-                markdown::render_markdown(&mut context, lines, style)?
+            Job::Align(next) => {
+                align = *next;
+                continue;
             }
+            Job::Text(lines) if style.markdown => markdown::render_markdown(
+                &mut context,
+                lines,
+                &LabelStyle {
+                    align,
+                    ..style.clone()
+                },
+            )?,
             Job::Text(lines) => {
                 let face = context.face(&style.font)?;
                 let mut text_events = Vec::new();
@@ -136,7 +147,10 @@ pub fn render_label(
                     context.engine,
                     &face,
                     lines,
-                    &style.text_style(),
+                    &TextStyle {
+                        align,
+                        ..style.text_style()
+                    },
                     &mut text_events,
                 );
                 context
@@ -166,13 +180,14 @@ pub fn render_label(
     })
 }
 
-/// The neighbours of the QR code at `index` (Q-88): every job next to it except padding, whose
-/// space the user chose.
+/// The neighbours of the QR code at `index` (Q-88): the next job on each side that renders
+/// something (`-a` does not), except padding, whose space the user chose.
 fn qr_neighbours(jobs: &[Job], index: usize) -> Neighbours {
+    let visible = |job: &&Job| !matches!(job, Job::Align(_));
     let neighbour = |job: Option<&Job>| job.is_some_and(|job| !matches!(job, Job::Pad(_)));
     Neighbours {
-        before: neighbour(index.checked_sub(1).and_then(|before| jobs.get(before))),
-        after: neighbour(jobs.get(index + 1)),
+        before: neighbour(jobs.iter().take(index).rev().find(visible)),
+        after: neighbour(jobs.iter().skip(index + 1).find(visible)),
     }
 }
 
@@ -579,6 +594,59 @@ mod tests {
             assert_eq!(
                 qr_neighbours(&[Job::Cutmark, Job::QrCode("x".into())], 1),
                 n(true, false)
+            );
+            let aligned = [
+                Job::QrCode("x".into()),
+                Job::Align(Align::Center),
+                Job::Text(vec!["y".into()]),
+                Job::Align(Align::Right),
+            ];
+            assert_eq!(qr_neighbours(&aligned, 0), n(false, true));
+            assert_eq!(
+                qr_neighbours(&[Job::Align(Align::Right), Job::QrCode("x".into())], 1),
+                n(false, false)
+            );
+        }
+
+        #[test]
+        fn q_91_alignment_per_block() {
+            // Two blocks, the first left (style), the second right: like two labels joined.
+            let style = tape_12mm();
+            let jobs = [
+                text(&["Lang", "x"]),
+                Job::Align(Align::Right),
+                text(&["Lang", "x"]),
+            ];
+            let left = label(&[text(&["Lang", "x"])], &style);
+            let right = label(
+                &[text(&["Lang", "x"])],
+                &LabelStyle {
+                    align: Align::Right,
+                    ..style.clone()
+                },
+            );
+            assert_ne!(left, right);
+            assert_eq!(label(&jobs, &style), join(&[left, right]).unwrap());
+            // Markdown follows -a too.
+            let md = LabelStyle {
+                markdown: true,
+                ..style.clone()
+            };
+            let md_right = label(
+                &[text(&["**Lang**", "x"])],
+                &LabelStyle {
+                    align: Align::Right,
+                    ..md.clone()
+                },
+            );
+            assert_eq!(
+                label(&[Job::Align(Align::Right), text(&["**Lang**", "x"])], &md),
+                md_right
+            );
+            // An -a without a following text block changes nothing.
+            assert_eq!(
+                label(&[text(&["a"]), Job::Align(Align::Center)], &style),
+                label(&[text(&["a"])], &style)
             );
         }
 

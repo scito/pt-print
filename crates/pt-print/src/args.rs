@@ -219,9 +219,9 @@ fn definition(platform: Platform) -> Command {
             ),
             value("margin", "margin", "mm")
                 .help("Margin before and after the label in mm (2-127); default: printer default"),
-            value("align", "align", "l|c|r")
-                .short('a')
-                .help("Align text (when printing multiple lines)"),
+            appended(value("align", "align", "l|c|r").short('a')).help(
+                "Align the lines of the following texts, until the next --align (default: left)",
+            ),
         ])
         .next_help_heading(TRANSPORT)
         .args([
@@ -495,6 +495,7 @@ enum PrintCommand {
     Cutmark,
     Pad(i64),
     QrCode(String),
+    Align(String),
 }
 
 fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
@@ -517,6 +518,7 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
     values("image-scaled", &|path| PrintCommand::Image(path, true));
     values("pad", &|value| PrintCommand::Pad(strtol(&value)));
     values("qrcode", &PrintCommand::QrCode);
+    values("align", &PrintCommand::Align);
     if is_given(matches, "cutmark")
         && let Some(indices) = matches.indices_of("cutmark")
     {
@@ -570,15 +572,16 @@ fn to_arguments(
                 builder.qrcode(&content);
                 Ok(())
             }
+            PrintCommand::Align(value) => {
+                builder.align(Align::parse(&value).unwrap_or_else(|| {
+                    notes.unknown_alignment = true;
+                    Align::Left
+                }));
+                Ok(())
+            }
         }
         .map_err(ArgsError::Validation)?;
     }
-    let align = string(matches, "align").map(|value| {
-        Align::parse(&value).unwrap_or_else(|| {
-            notes.unknown_alignment = true;
-            Align::Left
-        })
-    });
     Ok(Arguments {
         given: OPTION_IDS
             .iter()
@@ -605,7 +608,6 @@ fn to_arguments(
         cut: is_given(matches, "cut"),
         info: is_given(matches, "info"),
         margin: strict_integer(matches, "margin")?,
-        align,
         transports: transports(matches),
         bluetooth_address: matches
             .get_many::<String>("bluetooth-address")
