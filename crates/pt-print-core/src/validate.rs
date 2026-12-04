@@ -8,9 +8,9 @@ use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
 use crate::platform::Platform;
 use crate::request::{
-    Action, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_FONT, DEFAULT_LP_DPI,
-    DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, DEFAULT_TIMEOUT_S, LabelRequest, LpTarget, OutputTarget,
-    PrinterTarget, Settings, WidthSource,
+    Action, BtChannel, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_FONT,
+    DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, DEFAULT_TIMEOUT_S, LabelRequest, LpTarget,
+    OutputTarget, PrinterTarget, Settings, WidthSource,
 };
 
 /// Smallest and largest `--margin` in mm (V21, Ref. 2.3.3).
@@ -341,7 +341,7 @@ fn printer_target(
     let channel = args
         .bt_channel
         .or(config.bt_channel)
-        .unwrap_or(DEFAULT_BT_CHANNEL);
+        .unwrap_or(BtChannel::Fixed(DEFAULT_BT_CHANNEL));
     Ok(PrinterTarget::Bluetooth {
         address,
         channel,
@@ -551,7 +551,7 @@ mod tests {
             ..ConfigValues::default()
         };
         let mut args = given(&[OptionId::BtChannel]);
-        args.bt_channel = Some(3);
+        args.bt_channel = Some(BtChannel::Fixed(3));
         let request = resolve(&args, &config).unwrap();
         let Action::Print(OutputTarget::Printer(PrinterTarget::Bluetooth {
             channel, model, ..
@@ -559,7 +559,20 @@ mod tests {
         else {
             panic!("expected bluetooth: {:?}", request.action);
         };
-        assert_eq!((channel, model.name), (3, "PT-P710BT"));
+        assert_eq!((channel, model.name), (BtChannel::Fixed(3), "PT-P710BT"));
+        // FA-BT-03: auto from the configuration file
+        let config = ConfigValues {
+            bt_channel: Some(BtChannel::Auto),
+            ..config
+        };
+        let request = resolve(&given(&[]), &config).unwrap();
+        assert!(matches!(
+            request.action,
+            Action::Print(OutputTarget::Printer(PrinterTarget::Bluetooth {
+                channel: BtChannel::Auto,
+                ..
+            }))
+        ));
     }
 
     #[test]

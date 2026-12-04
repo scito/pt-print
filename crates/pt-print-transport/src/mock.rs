@@ -355,12 +355,14 @@ impl MockDiscovery {
     }
 }
 
-/// A [`BluetoothConnector`] that hands out one prepared transport or fails (NFA-14).
+/// A [`BluetoothConnector`] that hands out one prepared transport or fails (NFA-14); single
+/// RFCOMM channels can behave differently ([`MockConnector::with_channel`], FA-BT-03).
 ///
 /// Clones share the list of connection attempts.
 #[derive(Debug, Clone)]
 pub struct MockConnector {
     result: Result<MockTransport, TransportError>,
+    channels: Vec<(u8, Result<MockTransport, TransportError>)>,
     attempts: Rc<RefCell<Vec<(String, u8)>>>,
 }
 
@@ -369,6 +371,7 @@ impl MockConnector {
     pub fn new(transport: MockTransport) -> Self {
         Self {
             result: Ok(transport),
+            channels: Vec::new(),
             attempts: Rc::default(),
         }
     }
@@ -377,8 +380,20 @@ impl MockConnector {
     pub fn failing(error: TransportError) -> Self {
         Self {
             result: Err(error),
+            channels: Vec::new(),
             attempts: Rc::default(),
         }
+    }
+
+    /// Connections to RFCOMM `channel` give `result` instead of the default.
+    #[must_use]
+    pub fn with_channel(
+        mut self,
+        channel: u8,
+        result: Result<MockTransport, TransportError>,
+    ) -> Self {
+        self.channels.push((channel, result));
+        self
     }
 
     /// The `(address, channel)` of every connection attempt; a serial port appears as
@@ -397,7 +412,11 @@ impl BluetoothConnector for MockConnector {
         self.attempts
             .borrow_mut()
             .push((address.to_owned(), channel));
-        self.transport()
+        match self.channels.iter().find(|(number, _)| *number == channel) {
+            Some((_, Ok(mock))) => Ok(Box::new(mock.clone())),
+            Some((_, Err(error))) => Err(error.clone()),
+            None => self.transport(),
+        }
     }
 
     fn open_port(&mut self, port: &str) -> Result<Box<dyn Transport>, TransportError> {

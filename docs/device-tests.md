@@ -218,3 +218,15 @@ Not run yet: no Windows or macOS device available (Q-76). Run with the release b
 | P14 | macOS | `ls /dev/cu.*` after pairing | a port of the printer exists (chapter 18: newer macOS versions may not create it) | |
 | P15 | macOS | `pt-print --bt-port /dev/cu.<printer> --info`; then `-t Hallo` | `connecting to /dev/cu.…`; status; one label | |
 | P16 | macOS | `pt-print -P Hallo`; `pt-print -L 'Layout test'` | Preview opens; `lp` prints on a CUPS printer | |
+
+## M8.1 checklist: `-N auto` (FA-BT-03, Q-80, Q-81)
+
+Run on 2026-12-04 with a PT-P710BT on Bluetooth (USB unplugged), paired as for M5; the owner's printer is on channel 2. Tape usage: 1 label.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| A1 | `pt-print -B <MAC> -N auto --info` | `connecting … on channel 1`, `… channel 2`, `found printer on channel 2`; status as B1; exit 0. Note how long channel 1 takes (connects, no reply: about 1 s) | OK (2026-12-04): channel 1 about 1 s, then `found printer on channel 2` |
+| A2 | `pt-print -B <MAC> -N auto --info --debug` | probe of channel 1 without reply, probe of channel 2 with the status, then the normal run | OK (2026-12-04) |
+| A3 | `pt-print -B <MAC> -N auto -t Hallo` | one label, as B3 | OK (2026-12-04) |
+| A4 | Printer off: `pt-print -B <MAC> -N auto --info; echo $?` | stops at channel 1 with `could not connect … Host is down`, `5` (Q-81) | OK (2026-12-04): `could not connect …`, exit 5, as expected |
+| A5 | While A3 prints, `pt-print -B <MAC> -N auto --info` in a second terminal | note the error of channels without service (expected `Connection refused`, so the search goes on, Q-81) and the result: `no status reply on any bluetooth channel (1-30): …` after about 30 s, `1` | OK (2026-12-04): `no status reply on any bluetooth channel (1-30): …` as expected; channels without service did not stop the search (Q-81 confirmed) |

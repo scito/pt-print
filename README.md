@@ -2,7 +2,7 @@
 
 Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bluetooth or CUPS (`lp`), or write them as PNG.
 
-> **Status: under development (milestone M7).** All features of version 1 are implemented: rendering of text, Markdown, images and marks; printing, `--cut` and `--info` over USB and Bluetooth (both tested on a PT-P710BT under Linux); `lp`; PNG output; preview; configuration file; man page and udev rule. Windows and macOS are supported since M7, but **USB and Bluetooth on Windows and macOS have not been tested on a device yet** (see [Windows](#windows) and [macOS](#macos)). The layout modes of chapter 5 of the specification follow later.
+> **Status: under development (milestone M8.1).** All features of version 1 are implemented: rendering of text, Markdown, images and marks; printing, `--cut` and `--info` over USB and Bluetooth (both tested on a PT-P710BT under Linux); `lp`; PNG output; preview; configuration file; man page and udev rule. Windows and macOS are supported since M7, but **USB and Bluetooth on Windows and macOS have not been tested on a device yet** (see [Windows](#windows) and [macOS](#macos)). The layout modes of chapter 5 of the specification follow later.
 
 ## About
 
@@ -160,7 +160,7 @@ print commands:
 transport:
   -U, --usb                      Print via USB (default)
   -B, --bluetooth-address <MAC>  Print via Bluetooth (RFCOMM) to the paired printer <MAC>
-  -N, --bt-channel <n>           RFCOMM channel (default 1)
+  -N, --bt-channel <n|auto>      RFCOMM channel (default 1), or auto to search channels 1-30
       --model <name>             Printer model for Bluetooth (default PT-P710BT, see --list-supported)
   -L, --lp                       Print via lp to a CUPS printer
       --lp-dpi <dpi>             Render resolution for --lp (default 203)
@@ -266,8 +266,11 @@ Then print with the address (channel 1 unless `-N` says otherwise):
 ```sh
 pt-print -B EC:79:49:00:11:22 --info
 pt-print -B EC:79:49:00:11:22 -N 2 -t Hallo                 # printer on RFCOMM channel 2
+pt-print -B EC:79:49:00:11:22 -N auto --info               # search the channel (1-30)
 pt-print -B EC:79:49:00:11:22 --model PT-P750W -t Hallo   # other model: device profile, untested
 ```
+
+`-N auto` tries channels 1 to 30 and reports `found printer on channel <n>`; a channel that connects but does not answer costs `--timeout` seconds (at least 1 s). Put the channel it finds into `-N` or the configuration file to skip the search next time.
 
 Store address and channel in the [configuration file](#configuration) (`transport = "bluetooth"`) to print without `-B`. Over Bluetooth `pt-print` always waits until the printer reports "printing completed" (at most 30 s per message).
 
@@ -295,7 +298,8 @@ macOS 27.2 or newer on Apple Silicon. **Not tested on a device yet**: please rep
 - **`No P-Touch printer found on USB (remember to put switch to position E)`**: the printer is off, not connected, or in P-Lite mode (switch to "E"). `lsusb -d 04f9:` lists Brother devices.
 - **`cannot open PT-…: permission denied: /dev/bus/usb/…`** (exit code 5): the udev rule is missing or not yet applied; see [USB access](#usb-access). Unplug and plug in the printer after installing the rule.
 - **`could not connect to bluetooth device … : Host is down`**: the printer is off, out of range, or Bluetooth is disabled on the printer; check the pairing with `bluetoothctl info <MAC>`.
-- **`no status reply on bluetooth channel N`**: the printer uses another RFCOMM channel (try `-N 2`), or another program or device is connected to it.
+- **`no status reply on bluetooth channel N`**: the printer uses another RFCOMM channel (try `-N 2` or `-N auto`), or another program or device is connected to it.
+- **`no status reply on any bluetooth channel (1-30)`** (`-N auto`): the printer is busy printing, or another program or device is connected to it.
 - **`no media`** or another printer error: insert a tape cassette and close the cover.
 - **`font '…' not found`**: the font chosen with `--font`, `--code-font` or in the configuration file is not installed (`fc-list` shows the installed fonts on Linux). Roboto and Roboto Mono are always available.
 - **`lp command not found`**: install `cups-client`. `lp command exited …` shows the message of `lp`, e.g. an unknown printer name in `--lp-options '-d …'` (`lpstat -p` lists the printers).

@@ -55,7 +55,7 @@ boolean
 string (MAC address), required by transport "bluetooth"
 .TP
 \fBbt\-channel\fR
-integer \(>= 1
+integer \(>= 1, or "auto" (search channels 1\(en30)
 .\" {macos}
 "usb", "bluetooth" or "lp": the transport without \fB\-U\fR, \fB\-\-bt\-port\fR or \fB\-L\fR
 .TP
@@ -117,6 +117,9 @@ Print two images in one label.
 .\" {linux}
 \fBpt\-print \-B EC:79:49:12:34:56 \-N 1 'Hello'\fR
 Print via Bluetooth on RFCOMM channel 1 (pair the printer with \fBbluetoothctl\fR first).
+.TP
+\fBpt\-print \-B EC:79:49:12:34:56 \-N auto \-\-info\fR
+Search the RFCOMM channel of the printer (channels 1\(en30) and show it.
 .\" {macos}
 \fBpt\-print \-\-bt\-port /dev/cu.PT\-P710BT 'Hello'\fR
 Print via Bluetooth over the serial port of the paired printer (System Settings, Bluetooth).

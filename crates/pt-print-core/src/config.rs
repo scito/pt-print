@@ -12,6 +12,7 @@ use toml::{Table, Value};
 
 use crate::arguments::{OptionId, TransportKind};
 use crate::platform::Platform;
+use crate::request::BtChannel;
 use crate::validate::is_valid_bluetooth_address;
 
 /// Errors of a configuration file (FA-CFG-01, FA-CFG-04); the `Display` text is the message.
@@ -185,7 +186,14 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
             &mut values.bluetooth_address,
             string(value).filter(|address| is_valid_bluetooth_address(address)),
         ),
-        "bt-channel" => assign(&mut values.bt_channel, int(value, 1, i64::MAX)),
+        // FA-BT-03: a number or "auto"
+        "bt-channel" => assign(
+            &mut values.bt_channel,
+            match value.as_str() {
+                Some("auto") => Some(BtChannel::Auto),
+                _ => int(value, 1, i64::MAX).map(BtChannel::Fixed),
+            },
+        ),
         "bt-port" => assign(
             &mut values.bt_port,
             string(value).filter(|port| !port.is_empty()),
@@ -259,7 +267,7 @@ pub struct ConfigValues {
     pub debug: Option<bool>,
     pub transport: Option<TransportKind>,
     pub bluetooth_address: Option<String>,
-    pub bt_channel: Option<u32>,
+    pub bt_channel: Option<BtChannel>,
     pub bt_port: Option<String>,
     pub margin: Option<u8>,
     pub model: Option<String>,
@@ -278,6 +286,14 @@ mod tests {
 
     fn error(text: &str) -> String {
         parse(text).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn fa_bt_03_config_auto() {
+        assert_eq!(
+            parse("bt-channel = \"auto\"").unwrap().bt_channel,
+            Some(BtChannel::Auto)
+        );
     }
 
     #[test]
@@ -327,7 +343,7 @@ mod tests {
                 debug: Some(false),
                 transport: Some(TransportKind::Bluetooth),
                 bluetooth_address: Some("EC:79:49:12:34:56".into()),
-                bt_channel: Some(2),
+                bt_channel: Some(BtChannel::Fixed(2)),
                 margin: Some(5),
                 model: Some("pt-p710bt".into()),
                 lp_dpi: Some(300),
@@ -358,6 +374,8 @@ mod tests {
             ("transport = \"serial\"", "transport"),
             ("bluetooth-address = \"EC:79:49\"", "bluetooth-address"),
             ("bt-channel = 0", "bt-channel"),
+            ("bt-channel = \"Auto\"", "bt-channel"),
+            ("bt-channel = \"2\"", "bt-channel"),
             ("bt-channel = 5000000000", "bt-channel"),
             ("margin = 1", "margin"),
             ("margin = 128", "margin"),
@@ -412,7 +430,7 @@ mod tests {
                     lp-options = \"-d x\"\ntransport = \"lp\"\n";
         let linux = parse(text).unwrap();
         assert_eq!(linux.bt_port, None);
-        assert_eq!(linux.bt_channel, Some(2));
+        assert_eq!(linux.bt_channel, Some(BtChannel::Fixed(2)));
         let windows = parse_config(Path::new("c.toml"), text, Platform::Windows).unwrap();
         assert_eq!(
             (

@@ -25,5 +25,6 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Preview with `-P` (M6): the label in the image viewer, `Print this image? [Y|n]` (Enter confirms), for `-w`, `-L` and printers.
 - Man page `man/pt-print.1` (generated with `clap_mangen`), udev rule `udev/20-usb-pt-print-permissions.rules` (generated from the device table), README with configuration, options from `--help`, installation and troubleshooting; README examples run as tests.
 - Windows and macOS (M7, chapter 18; not yet tested on a device): USB on Windows through the printer driver `usbprint` (no driver change; the only `unsafe` code, ADR 0012), Bluetooth over the serial port of the paired printer with `--bt-port` (`COM5`, `/dev/cu.…`), configuration file in `%APPDATA%` and `~/Library/Application Support`, man page `man/macos/pt-print.1`. Options a platform does not have are hidden there and rejected (V25); their configuration keys are ignored.
+- Bluetooth channel search with `-N auto` / `bt-channel = "auto"` (M8.1, FA-BT-03): channels 1–30, `found printer on channel <n>`.
 - Roboto and Roboto Mono are embedded and used when they are not installed (M7).
 - CI on Linux, Windows and macOS (x86_64 and ARM64), release workflow with Windows ZIPs, Homebrew formula `packaging/homebrew/pt-print.rb`, `.gitattributes` (LF).

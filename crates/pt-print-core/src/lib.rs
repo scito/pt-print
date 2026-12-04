@@ -42,9 +42,9 @@ pub use pt_print_render::{
     FileImageSource, FontProvider, ImageSource, RenderError, RenderEvent, SystemFonts, TextEvent,
 };
 pub use request::{
-    Action, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_FONT, DEFAULT_LP_DPI,
-    DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, DEFAULT_TIMEOUT_S, LabelRequest, LpTarget, OutputTarget,
-    PrinterTarget, Settings, WidthSource,
+    AUTO_BT_CHANNELS, Action, BtChannel, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES,
+    DEFAULT_FONT, DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, DEFAULT_TIMEOUT_S,
+    LabelRequest, LpTarget, OutputTarget, PrinterTarget, Settings, WidthSource,
 };
 pub use validate::{ValidationError, is_valid_bluetooth_address, resolve};
 

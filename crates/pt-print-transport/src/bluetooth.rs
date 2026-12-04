@@ -85,6 +85,7 @@ impl ByteStream for Rfcomm {
 fn io_error(error: &io::Error) -> TransportError {
     match error.kind() {
         io::ErrorKind::PermissionDenied => TransportError::PermissionDenied(error.to_string()),
+        io::ErrorKind::ConnectionRefused => TransportError::Refused(error.to_string()),
         io::ErrorKind::BrokenPipe
         | io::ErrorKind::ConnectionReset
         | io::ErrorKind::ConnectionAborted => TransportError::Disconnected,

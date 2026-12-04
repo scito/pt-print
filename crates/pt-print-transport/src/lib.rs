@@ -53,6 +53,10 @@ pub enum TransportError {
     /// The connection was closed by the device.
     #[error("disconnected")]
     Disconnected,
+    /// The device refused the connection, e.g. no service on this RFCOMM channel (FA-BT-03:
+    /// the channel search goes on); the text of the operating system.
+    #[error("{0}")]
+    Refused(String),
     /// Any other I/O error.
     #[error("{0}")]
     Io(String),

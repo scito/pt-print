@@ -585,9 +585,9 @@ Bluetooth liefert keine VID/PID. Flags, dpi, `max_px` und `pin_offset` kommen au
 
 ### FA-BT-03 Automatische Kanalsuche `-N auto` (M8.1)
 - Mit `-N auto` (`--bt-channel auto`, Konfiguration `bt-channel = "auto"`, Q-67) sucht das Programm den RFCOMM-Kanal selbst: Kanäle 1 bis 30 aufsteigend (Q-68). Andere Werte als eine Ganzzahl ≥ 1 oder `auto` → `invalid value for --bt-channel: '<wert>'`, Exit 1 (FA-CLI-10); in der Konfigurationsdatei `invalid value for 'bt-channel'` (FA-CFG-04). Wie bei allen globalen Optionen gewinnt die letzte Angabe.
-- Je Kanal: verbinden (Meldung `connecting to <MAC> on channel <n>` wie FA-BT-01), Statusanfrage senden, Antwort mit dem Timeout aus FA-USB-03 (`--timeout`) abwarten. Kommt eine gültige Statusantwort, wird dieser Kanal für den ganzen Ablauf verwendet und auf stderr `found printer on channel <n>` gemeldet.
-- Verbindung auf einem Kanal abgelehnt oder keine Statusantwort: Verbindung schliessen, nächster Kanal. Ist das Gerät nicht erreichbar (`Host is down`), bricht die Suche sofort mit dem Fehler aus FA-BT-01 ab, Exit 5.
-- Kein Kanal antwortet → `no status reply on any bluetooth channel (1-30)`, Exit 1.
+- Je Kanal: verbinden (Meldung `connecting to <MAC> on channel <n>` wie FA-BT-01), initialisieren und Statusanfrage senden wie beim normalen Ablauf (FA-USB-02, FA-USB-03), Antwort mit dem Timeout aus FA-USB-03 (`--timeout`) abwarten; während der Suche gilt je Kanal mindestens 1 s, auch bei `--timeout 0` (Q-80); danach gilt `--timeout` wieder wie angegeben. Kommt eine gültige Statusantwort, wird die Verbindung dieses Kanals für den ganzen Ablauf weiterverwendet und auf stderr `found printer on channel <n>` gemeldet.
+- Verbindung abgelehnt (`Connection refused`: kein Dienst auf dem Kanal), keine Statusantwort oder eine ungültige Antwort (Byte 0 ≠ `0x80` oder Byte 1 ≠ `0x20`, fremder Dienst): Verbindung schliessen, nächster Kanal. Jeder andere Verbindungsfehler (z. B. `Host is down`, `No route to host`, `Permission denied`) bricht die Suche sofort mit dem Fehler aus FA-BT-01 ab, Exit 5 (Q-81).
+- Kein Kanal antwortet → `no status reply on any bluetooth channel (1-30): the printer may be busy or another program is connected to it`, Exit 1 (Q-82).
 - Ohne `auto` gilt FA-BT-01 (fester Kanal, Default 1, Q-63).
 - Tests ohne Hardware über den `BluetoothConnector`-Mock (NFA-14); Gerätetest am PT-P710BT (Kanal 2).
 
@@ -1153,6 +1153,9 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-77 | 18 | CI auf Windows/macOS, Release-ZIP und Homebrew-Formel brauchen ein Remote; das Repository hat keines. | beantwortet: GitHub-Repository folgt; Workflows und Formel werden in M7 geschrieben und laufen ab dem ersten Push (NFA-PLT-01, FA-PLT-06, 2026-12-04) |
 | Q-78 | 18 | Wie werden die plattformabhängigen Optionen (Hilfe, Man-Page, V25) gebaut und getestet: Plattform als Parameter oder `cfg` je Plattform? | beantwortet: Plattform als Parameter, Tests auf Linux für alle Plattformen; Man-Pages `man/pt-print.1` und `man/macos/pt-print.1` (Kapitel 18, 2026-12-04) |
 | Q-79 | 18 | Lokaler Windows-Cross-Build unter Fedora? | beantwortet: ja, `x86_64-pc-windows-gnu` mit `mingw64-gcc` (NFA-PLT-01, 2026-12-04) |
+| Q-80 | 9 | FA-BT-03 mit `--timeout 0` (unendlich): Auf einem falschen Kanal gelingt die Verbindung, aber es kommt nie eine Antwort (Gerätetest B1); die Suche bliebe auf Kanal 1 hängen. (a) Bei `auto` gilt je Kanal mindestens 1 s, `--timeout 0` wirkt erst nach der Suche; (b) Fehler (neue Regel V26) bei `-N auto` mit `--timeout 0`; (c) wie spezifiziert (hängt). | beantwortet: (a) je Kanal mindestens 1 s (FA-BT-03, 2026-12-04) |
+| Q-81 | 9 | FA-BT-03: Welche Verbindungsfehler führen zum nächsten Kanal, welche brechen ab? Spezifiziert ist nur "Host is down" → Abbruch. Vorschlag: nur "Connection refused" (Kanal ohne Dienst) → nächster Kanal; jeder andere Verbindungsfehler (Host is down, No route to host, Permission denied, …) → sofort Abbruch mit FA-BT-01, Exit 5. Eine ungültige Statusantwort (Byte 0 ≠ `0x80`, fremder Dienst) zählt wie keine Antwort → nächster Kanal. | beantwortet: wie Vorschlag (FA-BT-03, 2026-12-04) |
+| Q-82 | 9 | FA-BT-03: Meldung, wenn kein Kanal antwortet. Gerätetest B10 zeigt, dass während eines Drucks auf dem richtigen Kanal keine Antwort kommt. (a) wie spezifiziert `no status reply on any bluetooth channel (1-30)`; (b) mit Hinweis: `no status reply on any bluetooth channel (1-30): the printer may be busy or another program is connected to it`. | beantwortet: (b) (FA-BT-03, 2026-12-04) |
 
 ---
 

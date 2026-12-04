@@ -18,7 +18,9 @@ use pt_print_render::{Bitmap, RenderEvent};
 use crate::lp::{self, Spooled};
 use crate::output::{PngWritten, Ports, UseCaseError, render, save_png, write_png};
 use crate::preview;
-use crate::request::{Action, LabelRequest, OutputTarget, PrinterTarget, WidthSource};
+use crate::request::{
+    AUTO_BT_CHANNELS, Action, BtChannel, LabelRequest, OutputTarget, PrinterTarget, WidthSource,
+};
 
 /// Millimetres per inch.
 const MM_PER_INCH: f64 = 25.4;
@@ -62,6 +64,8 @@ pub enum Event {
     },
     /// `connecting to <port>` (FA-PLT-02).
     ConnectingPort(String),
+    /// `found printer on channel <n>`: the channel search found the printer (FA-BT-03).
+    FoundChannel(u32),
     /// `--model` other than PT-P710BT over Bluetooth (FA-BT-02).
     UntestedBluetoothModel(&'static str),
     /// Invalidate + initialize could not be sent (FA-USB-02); the job goes on.
@@ -190,6 +194,12 @@ pub enum PrinterError {
         /// RFCOMM channel used.
         channel: u32,
     },
+    /// `-N auto`: no channel of 1–30 answered (FA-BT-03, Q-82), exit 1.
+    #[error(
+        "no status reply on any bluetooth channel (1-30): the printer may be busy or another \
+         program is connected to it"
+    )]
+    NoChannel,
     /// No status reply over a Bluetooth serial port (FA-PLT-02), exit 1; the CLI adds
     /// `ptouch_getstatus() failed` and a hint.
     #[error("{error}")]
@@ -253,19 +263,44 @@ pub fn execute(
     if matches!(request.action, Action::WritePng { .. } | Action::Print(_)) {
         preview::check(&request.settings, ports)?;
     }
-    let (device, mut transport) = match target {
-        PrinterTarget::Usb => open_usb(devices.discovery, reporter)?,
+    let debug = RefCell::new(Vec::new());
+    // `channel`: the RFCOMM channel used, also when found by `-N auto` (FA-BT-03).
+    let (device, mut transport, channel) = match target {
+        PrinterTarget::Usb => {
+            let (device, transport) = open_usb(devices.discovery, reporter)?;
+            (device, transport, None)
+        }
         PrinterTarget::Bluetooth {
             address,
-            channel,
+            channel: BtChannel::Fixed(channel),
             model,
-        } => open_bluetooth(devices.bluetooth, address, *channel, model, reporter)?,
+        } => {
+            let (device, transport) =
+                open_bluetooth(devices.bluetooth, address, *channel, model, reporter)?;
+            (device, transport, Some(*channel))
+        }
+        PrinterTarget::Bluetooth {
+            address,
+            channel: BtChannel::Auto,
+            model,
+        } => {
+            let probe = Probe {
+                clock: devices.clock,
+                debug: &debug,
+                enabled: request.settings.debug,
+                timeout_s: u32::try_from(request.settings.timeout).unwrap_or(u32::MAX),
+            };
+            let (channel, transport) =
+                search_channel(devices.bluetooth, address, model, &probe, reporter)?;
+            (**model, transport, Some(channel))
+        }
         PrinterTarget::BluetoothPort { port, model } => {
-            open_bluetooth_port(devices.bluetooth, port, model, reporter)?
+            let (device, transport) =
+                open_bluetooth_port(devices.bluetooth, port, model, reporter)?;
+            (device, transport, None)
         }
     };
     let bluetooth = !matches!(target, PrinterTarget::Usb);
-    let debug = RefCell::new(Vec::new());
     let mut observer = DebugSink {
         lines: &debug,
         enabled: request.settings.debug,
@@ -281,22 +316,18 @@ pub fn execute(
     {
         // A wrong channel or a second connection both end here (device tests B1, B7, B10).
         let error = error.clone();
-        match target {
-            PrinterTarget::Bluetooth { channel, .. } => {
-                result = Err(PrinterError::BluetoothNoStatus {
-                    error,
-                    channel: *channel,
-                }
-                .into());
+        match (target, channel) {
+            (PrinterTarget::Bluetooth { .. }, Some(channel)) => {
+                result = Err(PrinterError::BluetoothNoStatus { error, channel }.into());
             }
-            PrinterTarget::BluetoothPort { port, .. } => {
+            (PrinterTarget::BluetoothPort { port, .. }, _) => {
                 result = Err(PrinterError::BluetoothPortNoStatus {
                     error,
                     port: port.clone(),
                 }
                 .into());
             }
-            PrinterTarget::Usb => {}
+            _ => {}
         }
     }
     let _ = session.close();
@@ -519,9 +550,7 @@ fn open_bluetooth(
     model: &'static DeviceInfo,
     reporter: &mut dyn Reporter,
 ) -> Result<(DeviceInfo, Box<dyn Transport>), PrinterError> {
-    if model.name != TESTED_BLUETOOTH_MODEL {
-        reporter.report(Event::UntestedBluetoothModel(model.name));
-    }
+    report_untested(model, reporter);
     reporter.report(Event::Connecting {
         address: address.to_owned(),
         channel,
@@ -542,15 +571,77 @@ fn open_bluetooth(
     Ok((*model, transport))
 }
 
+/// What a channel probe needs besides the connector (FA-BT-03).
+struct Probe<'a> {
+    clock: &'a dyn Clock,
+    debug: &'a RefCell<Vec<String>>,
+    enabled: bool,
+    timeout_s: u32,
+}
+
+/// `-N auto` (FA-BT-03): tries channels 1–30 until one answers the status request (init and
+/// `ESC i S` as in the normal run) and returns it with its open connection. A refused connection,
+/// a missing or invalid status go on to the next channel (Q-81); any other connection error
+/// stops. Each channel waits at least 1 s, also with `--timeout 0` (Q-80).
+fn search_channel(
+    connector: &mut dyn BluetoothConnector,
+    address: &str,
+    model: &'static DeviceInfo,
+    probe: &Probe<'_>,
+    reporter: &mut dyn Reporter,
+) -> Result<(u32, Box<dyn Transport>), PrinterError> {
+    report_untested(model, reporter);
+    let timeout_s = probe.timeout_s.max(1);
+    for rfcomm_channel in AUTO_BT_CHANNELS {
+        let channel = u32::from(rfcomm_channel);
+        reporter.report(Event::Connecting {
+            address: address.to_owned(),
+            channel,
+        });
+        let mut transport = match connector.connect(address, rfcomm_channel) {
+            Ok(transport) => transport,
+            Err(TransportError::Refused(_)) => continue,
+            Err(error) => {
+                return Err(PrinterError::Connect {
+                    address: address.to_owned(),
+                    channel,
+                    error,
+                });
+            }
+        };
+        let answered = {
+            let mut observer = DebugSink {
+                lines: probe.debug,
+                enabled: probe.enabled,
+            };
+            let (mut session, _) =
+                Session::start(transport.as_mut(), probe.clock, &mut observer, *model);
+            session.request_status(timeout_s).is_ok()
+        };
+        flush(reporter, probe.debug);
+        if answered {
+            reporter.report(Event::FoundChannel(channel));
+            return Ok((channel, transport));
+        }
+        let _ = transport.close();
+    }
+    Err(PrinterError::NoChannel)
+}
+
+/// Warning for Bluetooth models other than the tested one (FA-BT-02).
+fn report_untested(model: &DeviceInfo, reporter: &mut dyn Reporter) {
+    if model.name != TESTED_BLUETOOTH_MODEL {
+        reporter.report(Event::UntestedBluetoothModel(model.name));
+    }
+}
+
 fn open_bluetooth_port(
     connector: &mut dyn BluetoothConnector,
     port: &str,
     model: &'static DeviceInfo,
     reporter: &mut dyn Reporter,
 ) -> Result<(DeviceInfo, Box<dyn Transport>), PrinterError> {
-    if model.name != TESTED_BLUETOOTH_MODEL {
-        reporter.report(Event::UntestedBluetoothModel(model.name));
-    }
+    report_untested(model, reporter);
     reporter.report(Event::ConnectingPort(port.to_owned()));
     let transport = connector
         .open_port(port)

@@ -94,8 +94,8 @@ Print via USB (default)
 \fB\-B\fR, \fB\-\-bluetooth\-address\fR \fI<MAC>\fR
 Print via Bluetooth (RFCOMM) to the paired printer <MAC>
 .TP
-\fB\-N\fR, \fB\-\-bt\-channel\fR \fI<n>\fR
-RFCOMM channel (default 1)
+\fB\-N\fR, \fB\-\-bt\-channel\fR \fI<n|auto>\fR
+RFCOMM channel (default 1), or auto to search channels 1\-30
 .TP
 \fB\-\-model\fR \fI<name>\fR
 Printer model for Bluetooth (default PT\-P710BT, see \-\-list\-supported)
@@ -205,7 +205,7 @@ boolean
 string (MAC address), required by transport "bluetooth"
 .TP
 \fBbt\-channel\fR
-integer \(>= 1
+integer \(>= 1, or "auto" (search channels 1\(en30)
 .TP
 \fBmargin\fR
 integer 2\(en127
@@ -256,6 +256,9 @@ Print two images in one label.
 .TP
 \fBpt\-print \-B EC:79:49:12:34:56 \-N 1 'Hello'\fR
 Print via Bluetooth on RFCOMM channel 1 (pair the printer with \fBbluetoothctl\fR first).
+.TP
+\fBpt\-print \-B EC:79:49:12:34:56 \-N auto \-\-info\fR
+Search the RFCOMM channel of the printer (channels 1\(en30) and show it.
 .TP
 \fBpt\-print \-L \-\-lp\-options '\-d Label_Printer' 'Layout test'\fR
 Print via \fBlp\fR to a CUPS printer, e.g. to test a layout on paper.

@@ -150,6 +150,29 @@ impl CliRunner {
         self
     }
 
+    /// RFCOMM channels behave differently (FA-BT-03): `default` for every channel not in
+    /// `channels`; a transport answers, an error fails the connection.
+    #[must_use]
+    pub fn bluetooth_channels(
+        mut self,
+        default: Result<&MockTransport, TransportError>,
+        channels: &[(u8, Result<&MockTransport, TransportError>)],
+    ) -> Self {
+        let clocked = |result: &Result<&MockTransport, TransportError>| match result {
+            Ok(mock) => Ok((*mock).clone().with_clock(self.clock.clone())),
+            Err(error) => Err(error.clone()),
+        };
+        let mut connector = match default {
+            Ok(mock) => MockConnector::new(mock.clone().with_clock(self.clock.clone())),
+            Err(error) => MockConnector::failing(error),
+        };
+        for (channel, result) in channels {
+            connector = connector.with_channel(*channel, clocked(result));
+        }
+        self.bluetooth = Some(connector);
+        self
+    }
+
     /// Bluetooth connections fail with `error`.
     #[must_use]
     pub fn bluetooth_failing(mut self, error: TransportError) -> Self {

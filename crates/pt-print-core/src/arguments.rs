@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use pt_print_render::{Align, Job};
 
 use crate::platform::Platform;
+use crate::request::BtChannel;
 
 /// Every option (and the positional text) that can be given; used for the combination rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -167,8 +168,8 @@ pub struct Arguments {
     pub transports: Vec<TransportKind>,
     /// Address of `-B`.
     pub bluetooth_address: Option<String>,
-    /// `-N`.
-    pub bt_channel: Option<u32>,
+    /// `-N`: a number or `auto` (FA-BT-03).
+    pub bt_channel: Option<BtChannel>,
     /// `--bt-port` (Windows, macOS; FA-PLT-02).
     pub bt_port: Option<String>,
     /// `--model`.

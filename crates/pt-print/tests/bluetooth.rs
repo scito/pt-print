@@ -6,6 +6,8 @@
 
 mod common;
 
+use std::fmt::Write as _;
+
 use common::{CliRunner, Outcome};
 use pt_print_protocol::status::error_bit;
 use pt_print_protocol::testing::{PRINT_WITH_FEED, STATUS_REQUEST, annotated, fixtures};
@@ -212,4 +214,137 @@ fn fa_bt_01_no_status_hints_at_the_channel() {
         )
     );
     assert!(mock.is_closed());
+}
+
+/// The found channel answers the probe and the status request of the run (FA-BT-03).
+fn found(printer: &MockTransport) {
+    ready(printer, 12);
+    ready(printer, 12);
+}
+
+fn refused() -> TransportError {
+    TransportError::Refused("Connection refused (os error 111)".into())
+}
+
+fn connecting(channels: std::ops::RangeInclusive<u32>) -> String {
+    channels.fold(String::new(), |mut text, channel| {
+        let _ = writeln!(text, "connecting to {ADDRESS} on channel {channel}");
+        text
+    })
+}
+
+#[test]
+fn fa_bt_03_auto_finds_the_channel() {
+    // channel 1 connects but stays silent (device test B1), the printer is on channel 2
+    let silent = MockTransport::new();
+    let printer = MockTransport::new();
+    found(&printer);
+    let runner = CliRunner::new().bluetooth_channels(Ok(&silent), &[(2, Ok(&printer))]);
+    let outcome = runner.invoke(["-B", ADDRESS, "-N", "auto", "--info"]);
+    assert_ok(&outcome);
+    assert_eq!(
+        outcome.stderr,
+        format!("{}found printer on channel 2\n", connecting(1..=2))
+    );
+    assert_eq!(
+        runner.bluetooth_attempts(),
+        [(ADDRESS.to_owned(), 1), (ADDRESS.to_owned(), 2)]
+    );
+    assert!(
+        outcome.stdout.starts_with("printer has 180 dpi"),
+        "{outcome:?}"
+    );
+    assert!(printer.is_closed());
+}
+
+#[test]
+fn fa_bt_03_auto_skips_refused_channels() {
+    let printer = MockTransport::new();
+    found(&printer);
+    let runner = CliRunner::new().bluetooth_channels(Err(refused()), &[(5, Ok(&printer))]);
+    let outcome = runner.invoke(["-B", ADDRESS, "--bt-channel", "auto", "--info"]);
+    assert_ok(&outcome);
+    assert_eq!(
+        outcome.stderr,
+        format!("{}found printer on channel 5\n", connecting(1..=5))
+    );
+}
+
+#[test]
+fn fa_bt_03_auto_stops_when_the_device_is_unreachable() {
+    let runner = CliRunner::new().bluetooth_channels(
+        Err(refused()),
+        &[(
+            3,
+            Err(TransportError::Io("Host is down (os error 112)".into())),
+        )],
+    );
+    let outcome = runner.invoke(["-B", ADDRESS, "-N", "auto", "-t", "x"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr),
+        (
+            5,
+            format!(
+                "{}could not connect to bluetooth device {ADDRESS} on channel 3: Host is down \
+                 (os error 112)\n",
+                connecting(1..=3)
+            )
+        )
+    );
+    assert_eq!(runner.bluetooth_attempts().len(), 3);
+}
+
+#[test]
+fn fa_bt_03_auto_no_channel_answers() {
+    // silent, refused or another service with a strange reply
+    let silent = MockTransport::new();
+    let other = MockTransport::new();
+    other.respond_after(STATUS_REQUEST, vec![0x41; 32]);
+    let runner =
+        CliRunner::new().bluetooth_channels(Ok(&silent), &[(2, Err(refused())), (3, Ok(&other))]);
+    // --timeout 0 would wait forever: the search waits 1 s per channel (Q-80)
+    let outcome = runner.invoke(["-B", ADDRESS, "-N", "auto", "--timeout", "0", "--info"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr),
+        (
+            1,
+            format!(
+                "{}no status reply on any bluetooth channel (1-30): the printer may be busy or \
+                 another program is connected to it\n",
+                connecting(1..=30)
+            )
+        )
+    );
+    assert_eq!(runner.bluetooth_attempts().len(), 30);
+    assert!(silent.is_closed());
+}
+
+#[test]
+fn fa_bt_03_auto_debug_shows_every_probe() {
+    let silent = MockTransport::new();
+    let printer = MockTransport::new();
+    found(&printer);
+    let runner = CliRunner::new().bluetooth_channels(Ok(&silent), &[(2, Ok(&printer))]);
+    let outcome = runner.invoke(["-B", ADDRESS, "-N", "auto", "--debug", "--info"]);
+    assert_ok(&outcome);
+    // init and status request on both channels, the status once found and once in the run
+    assert!(
+        outcome.stdout.matches("debug: ").count() >= 10,
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn fa_bt_03_invalid_values() {
+    for value in ["0", "Auto", "auto1", "-1"] {
+        let outcome = CliRunner::new().invoke(["-B", ADDRESS, "-N", value, "x"]);
+        assert_eq!(
+            (outcome.code, outcome.stderr),
+            (
+                1,
+                format!("pt-print: invalid value for --bt-channel: '{value}'\n")
+            ),
+            "{value}"
+        );
+    }
 }

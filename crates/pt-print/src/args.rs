@@ -7,7 +7,7 @@ use std::ffi::OsString;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
-    Align, Arguments, JobListBuilder, OptionId, Platform, TransportKind, ValidationError,
+    Align, Arguments, BtChannel, JobListBuilder, OptionId, Platform, TransportKind, ValidationError,
 };
 
 /// Program name used in messages.
@@ -215,9 +215,9 @@ fn definition(platform: Platform) -> Command {
             flag("usb", "usb").short('U').help("Print via USB (default)"),
             appended(value("bluetooth-address", "bluetooth-address", "MAC").short('B'))
                 .help("Print via Bluetooth (RFCOMM) to the paired printer <MAC>"),
-            value("bt-channel", "bt-channel", "n")
+            value("bt-channel", "bt-channel", "n|auto")
                 .short('N')
-                .help("RFCOMM channel (default 1)"),
+                .help("RFCOMM channel (default 1), or auto to search channels 1-30"),
             appended(value("bt-port", "bt-port", "port")).help(match platform {
                 Platform::MacOs => {
                     "Print via Bluetooth to the paired printer on serial port <port> \
@@ -401,6 +401,14 @@ fn strict_positive(matches: &ArgMatches, id: &'static str) -> Result<Option<u32>
     }
 }
 
+/// `-N`: a channel ≥ 1 or `auto` (FA-BT-01, FA-BT-03).
+fn bt_channel(matches: &ArgMatches) -> Result<Option<BtChannel>, ArgsError> {
+    if string(matches, "bt-channel").as_deref() == Some("auto") {
+        return Ok(Some(BtChannel::Auto));
+    }
+    Ok(strict_positive(matches, "bt-channel")?.map(BtChannel::Fixed))
+}
+
 /// Strict integer; the range is a rule of the core (V21).
 fn strict_integer(matches: &ArgMatches, id: &'static str) -> Result<Option<i64>, ArgsError> {
     let Some(text) = string(matches, id) else {
@@ -537,7 +545,7 @@ fn to_arguments(
             .get_many::<String>("bluetooth-address")
             .and_then(Iterator::last)
             .cloned(),
-        bt_channel: strict_positive(matches, "bt-channel")?,
+        bt_channel: bt_channel(matches)?,
         bt_port: matches
             .get_many::<String>("bt-port")
             .and_then(Iterator::last)

@@ -15,6 +15,17 @@ pub const DEFAULT_COPIES: i64 = 1;
 pub const DEFAULT_TIMEOUT_S: i64 = 1;
 /// Default RFCOMM channel (FA-CLI-07).
 pub const DEFAULT_BT_CHANNEL: u32 = 1;
+/// Channels tried by `-N auto`, in this order (FA-BT-03, Q-68).
+pub const AUTO_BT_CHANNELS: std::ops::RangeInclusive<u8> = 1..=30;
+
+/// The RFCOMM channel of `-N`/`bt-channel` (FA-BT-01, FA-BT-03).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BtChannel {
+    /// A fixed channel (≥ 1).
+    Fixed(u32),
+    /// `auto`: search channels 1–30 ([`AUTO_BT_CHANNELS`]).
+    Auto,
+}
 /// Default device profile for Bluetooth (FA-BT-02).
 pub const DEFAULT_MODEL: &str = "PT-P710BT";
 /// Default render dpi for `lp` (FA-LP-01).
@@ -65,8 +76,8 @@ pub enum PrinterTarget {
     Bluetooth {
         /// MAC address `XX:XX:XX:XX:XX:XX`.
         address: String,
-        /// RFCOMM channel.
-        channel: u32,
+        /// RFCOMM channel, or `auto` (FA-BT-03).
+        channel: BtChannel,
         /// Device profile (FA-BT-02).
         model: &'static DeviceInfo,
     },

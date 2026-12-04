@@ -92,6 +92,9 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
             format!("connecting to {address} on channel {channel}"),
         )),
         Event::ConnectingPort(port) => Some((Stream::Err, format!("connecting to {port}"))),
+        Event::FoundChannel(channel) => {
+            Some((Stream::Err, format!("found printer on channel {channel}")))
+        }
         Event::UntestedBluetoothModel(name) => {
             out(format!("bluetooth support for {name} is untested"))
         }
@@ -193,6 +196,7 @@ fn printer_error(error: &PrinterError, platform: Platform) -> (String, u8) {
         PrinterError::Status(_)
         | PrinterError::BluetoothNoStatus { .. }
         | PrinterError::BluetoothPortNoStatus { .. }
+        | PrinterError::NoChannel
         | PrinterError::NotReady(_)
         | PrinterError::TooLarge(_) => exit::FAILURE,
         PrinterError::TurnedOff
