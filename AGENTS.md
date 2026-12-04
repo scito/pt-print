@@ -18,7 +18,8 @@ Priority: the **PT-P710BT** is the only test device. Features are implemented fo
 | `docs/architektur.md` | Architecture following arc42 (planned, NFA-06) |
 | `docs/adr/` | Architecture decision records in MADR format (planned) |
 | `docs/code-style.md` | Rules for code, tests, Git (planned, NFA-10) |
-| `docs/dependencies.md` | Review of all dependencies (planned, NFA-11) |
+| `docs/dependencies.md` | Review of all dependencies (NFA-11) |
+| `docs/geraetetests.md` | Manual device tests on the PT-P710BT for open protocol questions; tool: `tools/device-test/pt_devtest.py` (throwaway Python helper, not part of `pt-print`) |
 
 Rules live in these documents and are not duplicated here. If anything conflicts, the specification wins.
 
@@ -41,7 +42,7 @@ Cargo workspace with one crate per layer; dependencies point downwards only:
 | `pt-print-transport` | USB, Bluetooth, `MockTransport` (feature `testing`) |
 
 - Never put logic in the CLI. Library crates do not write to stdout/stderr, do not call `exit` and read neither arguments nor environment variables.
-- Render and protocol do not know each other. `clap` only in the CLI, `rusb`/`bluer` only in transport.
+- Render and protocol do not know each other. `clap` only in the CLI, `nusb`/`bluer` only in transport.
 - Hardware is accessed only through the `Transport` and `DeviceDiscovery` traits (NFA-14).
 
 ## Commands (planned)

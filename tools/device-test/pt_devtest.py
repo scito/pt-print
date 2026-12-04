@@ -1,0 +1,413 @@
+#!/usr/bin/env python3
+"""Device tests for the PT-P710BT (see docs/geraetetests.md).
+
+Sends hand-built raster jobs following the Brother reference
+("Software Developer's Manual - Raster Command Reference
+PT-E550W/P750W/P710BT", version 1.02) to answer the open questions
+Q-03, Q-36, Q-37, Q-39 and Q-40 of the specification.
+
+This is a throwaway test helper, not part of pt-print. It needs Python 3
+and Pillow (only for the small text captions).
+
+Usage:
+    pt_devtest.py status                    # query and decode the status
+    pt_devtest.py list                      # list all test cases
+    pt_devtest.py run W1 C2 ...             # print test cases
+    pt_devtest.py dump --tape 12 W1 OUTDIR  # write the jobs as .bin files
+"""
+
+import argparse
+import os
+import select
+import subprocess
+import sys
+import time
+
+# Ref. 2.3.5: TZe print area per tape width (status mm -> pins)
+REF_AREA = {4: 24, 6: 32, 9: 50, 12: 70, 18: 112, 24: 128}
+# C version / spec appendix B: px @ 180 dpi
+C_PX = {4: 24, 6: 32, 9: 52, 12: 76, 18: 120, 24: 128}
+PINS = 128
+LINE_BYTES = 16  # Ref. 4 "G": n = 16 without compression
+
+ERRORS = [
+    (0, 0x01, "no media"), (0, 0x04, "cutter jam"), (0, 0x08, "weak batteries"),
+    (0, 0x40, "high-voltage adapter"), (1, 0x01, "wrong media"),
+    (1, 0x10, "cover open"), (1, 0x20, "overheating"),
+]
+STATUS_TYPES = {0x00: "reply to status request", 0x01: "printing completed",
+                0x02: "error", 0x04: "turned off", 0x05: "notification",
+                0x06: "phase change"}
+
+
+# --------------------------------------------------------------------------
+# Commands (Ref. 2.1, 4)
+# --------------------------------------------------------------------------
+
+def cmd_invalidate():
+    return bytes(100)                                   # Ref. 4 "Invalidate"
+
+
+def cmd_initialize():
+    return b"\x1b\x40"                                  # Ref. 4 "ESC @"
+
+
+def cmd_status_request():
+    return b"\x1b\x69\x53"                              # Ref. 4 "ESC i S"
+
+
+def cmd_raster_mode():
+    return b"\x1b\x69\x61\x01"                          # Ref. 4 "ESC i a"
+
+
+def cmd_auto_status(on=True):
+    return b"\x1b\x69\x21" + (b"\x00" if on else b"\x01")  # Ref. 4 "ESC i !"
+
+
+def cmd_print_info(flags, media_type, width_mm, lines, page):
+    # Ref. 4 "ESC i z": n1 flags, n2 type, n3 width, n4 length, n5-n8 lines LE, n9 page, n10 0
+    return (b"\x1b\x69\x7a" + bytes([flags, media_type, width_mm, 0])
+            + lines.to_bytes(4, "little") + bytes([page, 0]))
+
+
+def cmd_mode(n):
+    return b"\x1b\x69\x4d" + bytes([n])                 # Ref. 4 "ESC i M"
+
+
+def cmd_advanced(n):
+    return b"\x1b\x69\x4b" + bytes([n])                 # Ref. 4 "ESC i K"
+
+
+def cmd_margin(dots):
+    return b"\x1b\x69\x64" + dots.to_bytes(2, "little")  # Ref. 4 "ESC i d"
+
+
+def cmd_no_compression():
+    return b"\x4d\x00"                                  # Ref. 4 "M"
+
+
+def cmd_raster_line(pins):
+    """pins: set of pin numbers 0..127 to switch on (Ref. 2.3.5, MSB first, pin 0 in last byte)."""
+    buf = bytearray(LINE_BYTES)
+    for p in pins:
+        if 0 <= p < PINS:
+            buf[LINE_BYTES - 1 - p // 8] |= 1 << (p % 8)
+    return b"\x47" + LINE_BYTES.to_bytes(2, "little") + bytes(buf)  # Ref. 4 "G"
+
+
+# --------------------------------------------------------------------------
+# Images: a label is a list of columns; each column is a set of pins.
+# --------------------------------------------------------------------------
+
+def centered(height):
+    """Pins of a block `height` pins high, centered on the head like the C version."""
+    start = PINS // 2 - height // 2
+    return set(range(start, start + height))
+
+
+def block(height, length):
+    return [centered(height)] * length
+
+
+def blank(length):
+    return [set()] * length
+
+
+def caption(text, height):
+    """Render `text` into columns `height` pins high (centered on the head)."""
+    from PIL import Image, ImageDraw, ImageFont
+    font_file = subprocess.run(["fc-match", "-f", "%{file}", "DejaVu Sans"],
+                               capture_output=True, text=True).stdout
+    size = max(6, height - 4)
+    while size > 6:
+        font = ImageFont.truetype(font_file, size)
+        box = font.getbbox(text)
+        if box[3] - box[1] <= height - 2:
+            break
+        size -= 1
+    font = ImageFont.truetype(font_file, size)
+    box = font.getbbox(text)
+    img = Image.new("1", (box[2] - box[0] + 4, height), 1)
+    draw = ImageDraw.Draw(img)
+    draw.fontmode = "1"
+    draw.text((2 - box[0], (height - (box[3] - box[1])) // 2 - box[1]), text, font=font, fill=0)
+    start = PINS // 2 - height // 2
+    cols = []
+    for x in range(img.width):
+        # bottom image row = lowest pin (spec FA-PRN-01)
+        cols.append({start + (height - 1 - y) for y in range(height) if img.getpixel((x, y)) == 0})
+    return cols
+
+
+# --------------------------------------------------------------------------
+# Test cases
+# --------------------------------------------------------------------------
+
+class Page:
+    def __init__(self, columns, end=0x1A):
+        self.columns = columns
+        self.end = end
+
+
+class Case:
+    def __init__(self, cid, question, title, expect, build, mode=0x40, adv=0x08,
+                 margin=14, flags=0x84, width_override=None):
+        self.cid, self.question, self.title, self.expect = cid, question, title, expect
+        self.build, self.mode, self.adv, self.margin = build, mode, adv, margin
+        self.flags, self.width_override = flags, width_override
+
+
+def edge_lines(first, last, length):
+    return [{first, last}] * length
+
+
+def build_w1(mm):
+    a, c = REF_AREA[mm], C_PX[mm]
+    gap = blank(20)
+    return [Page(caption(f"W1 {mm}mm R={a} C={c} 128", a) + gap
+                 + block(a, 60) + gap + block(c, 60) + gap + block(PINS, 60))]
+
+
+def build_w2(mm):
+    a, c = REF_AREA[mm], C_PX[mm]
+    ra = sorted(centered(a))
+    rc = sorted(centered(c))
+    gap = blank(20)
+    return [Page(caption(f"W2 {mm}mm", a) + gap
+                 + edge_lines(ra[0], ra[-1], 80) + gap
+                 + edge_lines(rc[0], rc[-1], 80))]
+
+
+def text_label(text):
+    return lambda mm: [Page(caption(text, REF_AREA[mm]) + blank(10))]
+
+
+def block_label(text, length=200):
+    return lambda mm: [Page(caption(text, REF_AREA[mm]) + blank(10) + block(REF_AREA[mm], length))]
+
+
+def two_pages(text):
+    return lambda mm: [Page(caption(text + " page 1", REF_AREA[mm]), end=0x0C),
+                       Page(caption(text + " page 2", REF_AREA[mm]), end=0x1A)]
+
+
+def wrong_width(mm):
+    return 24 if mm != 24 else 12
+
+
+CASES = [
+    # Q-03 / E13: print area
+    Case("W1", "Q-03", "Blocks: reference area, C width, all 128 pins",
+         "Block R fills the tape up to a small white rim. If C and 128 look as high as R, "
+         "the extra pins are lost; if they are higher or smear onto the edge, C prints into the margin.",
+         build_w1),
+    Case("W2", "Q-03", "Hairlines at the outer pins of the reference area and the C width",
+         "Both lines of the first pair are visible. For the second pair: visible = C pins print, "
+         "missing = cut off.",
+         build_w2),
+    # Q-36 / E19, E20: cut and chain
+    Case("C1", "Q-36", "Auto cut OFF (ESC i M 00), no chain (K 08), end 1A",
+         "Does the printer cut? (C without --precut never sets bit 6)",
+         text_label("C1 M00 K08 1A"), mode=0x00),
+    Case("C2", "Q-36", "Auto cut ON (M 40), no chain (K 08), end 1A",
+         "Label is fed and cut (reference behaviour).",
+         text_label("C2 M40 K08 1A")),
+    Case("C3", "Q-36", "Auto cut ON (M 40), chain (K 00), end 1A; run C2 right after",
+         "C3 stays in the printer (no feed/cut); it comes out together with C2.",
+         text_label("C3 M40 K00 1A"), adv=0x00),
+    Case("C4", "Q-36", "Two pages in one job: 0C after page 1, 1A after page 2",
+         "Is there a cut between the pages? Does the printer report 'printing completed' twice?",
+         two_pages("C4")),
+    Case("C5", "Q-36", "Single page ending with 0C only (C with --chain); run C2 right after",
+         "What happens: is the label printed, fed, cut, or does the printer wait?",
+         lambda mm: [Page(caption("C5 M40 K08 0C", REF_AREA[mm]), end=0x0C)]),
+    # Q-37 / E18: print information flags
+    Case("Z1", "Q-37", "ESC i z flags 84 (width + recover), correct width",
+         "Prints normally.", text_label("Z1 flags 84"), flags=0x84),
+    Case("Z2", "Q-37", "ESC i z flags 86 (type + width + recover), correct type and width",
+         "Prints normally.", text_label("Z2 flags 86"), flags=0x86),
+    Case("Z3", "Q-37", "ESC i z flags 86 with a WRONG width",
+         "Printer reports error 'wrong media' and prints nothing (protection works).",
+         text_label("Z3 wrong width"), flags=0x86, width_override=wrong_width),
+    Case("Z4", "Q-37", "ESC i z flags 80 (recover only) with a WRONG width",
+         "Prints normally (no check without PI_WIDTH).",
+         text_label("Z4 flags 80 wrong"), flags=0x80, width_override=wrong_width),
+    # Q-39 / E25: margin
+    Case("M1", "Q-39", "No ESC i d (like C), 200-dot block",
+         "Measure: tape before the block, block length (28.2 mm), tape after the block.",
+         block_label("M1 none"), margin=None),
+    Case("M2", "Q-39", "ESC i d 14 (2 mm, reference minimum)", "Measure as M1.",
+         block_label("M2 d14"), margin=14),
+    Case("M3", "Q-39", "ESC i d 0 (label maker, below minimum)", "Measure as M1; error?",
+         block_label("M3 d0"), margin=0),
+    Case("M4", "Q-39", "ESC i d 60 (8.5 mm)", "Measure as M1; margin clearly larger?",
+         block_label("M4 d60"), margin=60),
+    # Q-40 / E26: minimum length
+    Case("L1", "Q-40", "10 raster lines (below the minimum of 31)",
+         "Error status or printed? Tape length?",
+         lambda mm: [Page(block(REF_AREA[mm], 10))]),
+    Case("L2", "Q-40", "31 raster lines (minimum)", "Printed, tape about 24.5 mm.",
+         lambda mm: [Page(block(REF_AREA[mm], 31))]),
+    Case("L3", "Q-40", "1 empty raster line (C --cut)", "Error status or fed and cut?",
+         lambda mm: [Page(blank(1))]),
+    Case("L4", "Q-40", "31 empty raster lines (proposed --cut)", "Fed and cut, no error.",
+         lambda mm: [Page(blank(31))]),
+]
+CASE_BY_ID = {c.cid: c for c in CASES}
+
+
+def build_job(case, mm, media_type):
+    pages = case.build(mm)
+    width = case.width_override(mm) if case.width_override else mm
+    job = bytearray(cmd_invalidate() + cmd_initialize())
+    for i, page in enumerate(pages):
+        job += cmd_raster_mode()
+        job += cmd_auto_status(True)
+        job += cmd_print_info(case.flags, media_type, width, len(page.columns), 0 if i == 0 else 1)
+        job += cmd_mode(case.mode)
+        job += cmd_advanced(case.adv)
+        if case.margin is not None:
+            job += cmd_margin(case.margin)
+        job += cmd_no_compression()
+        for col in page.columns:
+            job += cmd_raster_line(col)
+        job += bytes([page.end])
+    return bytes(job), len(pages)
+
+
+# --------------------------------------------------------------------------
+# Device I/O
+# --------------------------------------------------------------------------
+
+def open_device(path):
+    try:
+        return os.open(path, os.O_RDWR | os.O_NONBLOCK)
+    except PermissionError:
+        sys.exit(f"no permission for {path}; see docs/geraetetests.md (setfacl)")
+    except FileNotFoundError:
+        sys.exit(f"{path} not found; is the printer switched on and connected via USB?")
+
+
+def write_all(fd, data):
+    view = memoryview(data)
+    while view:
+        try:
+            n = os.write(fd, view)
+            view = view[n:]
+        except BlockingIOError:
+            select.select([], [fd], [], 1.0)
+
+
+def read_status(fd, timeout):
+    buf = bytearray()
+    deadline = time.monotonic() + timeout
+    while len(buf) < 32:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return None
+        ready, _, _ = select.select([fd], [], [], min(left, 0.1))
+        if ready:
+            try:
+                chunk = os.read(fd, 32 - len(buf))
+            except BlockingIOError:
+                chunk = b""
+            buf += chunk
+        if not buf:
+            time.sleep(0.05)
+    return bytes(buf)
+
+
+def decode(st):
+    if len(st) != 32 or st[0] != 0x80 or st[1] != 0x20:
+        return f"invalid status: {st.hex(' ')}"
+    err = [t for (b, bit, t) in ERRORS if st[8 + b] & bit]
+    stype = STATUS_TYPES.get(st[18], f"unknown 0x{st[18]:02x}")
+    parts = [f"type={stype}", f"width={st[10]}mm", f"media=0x{st[11]:02x}",
+             f"phase={st[19]:02x}/{st[20]:02x}{st[21]:02x}"]
+    if st[22]:
+        parts.append(f"notification=0x{st[22]:02x}")
+    if err or st[8] or st[9]:
+        parts.append(f"errors=0x{st[9]:02x}{st[8]:02x} {err}")
+    return ", ".join(parts)
+
+
+def query_status(fd):
+    write_all(fd, cmd_invalidate() + cmd_initialize() + cmd_status_request())
+    st = read_status(fd, 2.0)
+    if st is None:
+        sys.exit("no status reply within 2 s")
+    return st
+
+
+def run_case(fd, case):
+    st = query_status(fd)
+    print(f"  status before: {decode(st)}")
+    if st[8] or st[9]:
+        print("  printer reports an error; fix it first (see docs/geraetetests.md)")
+        return
+    mm, media = st[10], st[11]
+    if mm not in REF_AREA:
+        print(f"  tape width {mm} mm not supported by this test")
+        return
+    job, pages = build_job(case, mm, media)
+    print(f"  sending {len(job)} bytes, {pages} page(s)")
+    write_all(fd, job)
+    done = 0
+    while done < pages:
+        st = read_status(fd, 15.0)
+        if st is None:
+            print("  no further status within 15 s")
+            break
+        print(f"  status: {decode(st)}")
+        if st[18] == 0x01:
+            done += 1
+        elif st[18] in (0x02, 0x04):
+            break
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--device", default="/dev/usb/lp0")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status")
+    sub.add_parser("list")
+    r = sub.add_parser("run")
+    r.add_argument("cases", nargs="+")
+    d = sub.add_parser("dump")
+    d.add_argument("--tape", type=int, required=True, choices=sorted(REF_AREA))
+    d.add_argument("--media", type=lambda v: int(v, 16), default=0x01)
+    d.add_argument("cases", nargs="+")
+    d.add_argument("outdir")
+    args = ap.parse_args()
+
+    if args.cmd == "list":
+        for c in CASES:
+            print(f"{c.cid}  {c.question}  {c.title}\n      expect: {c.expect}")
+        return
+    if args.cmd == "dump":
+        os.makedirs(args.outdir, exist_ok=True)
+        for cid in args.cases:
+            job, _ = build_job(CASE_BY_ID[cid.upper()], args.tape, args.media)
+            with open(os.path.join(args.outdir, f"{cid.upper()}-{args.tape}mm.bin"), "wb") as f:
+                f.write(job)
+        return
+    unknown = [c for c in getattr(args, "cases", []) if c.upper() not in CASE_BY_ID]
+    if unknown:
+        sys.exit(f"unknown case(s): {' '.join(unknown)} (see 'list')")
+    fd = open_device(args.device)
+    try:
+        if args.cmd == "status":
+            print(decode(query_status(fd)))
+            return
+        for cid in args.cases:
+            case = CASE_BY_ID[cid.upper()]
+            print(f"{case.cid} ({case.question}): {case.title}")
+            print(f"  expect: {case.expect}")
+            run_case(fd, case)
+            time.sleep(1.0)
+    finally:
+        os.close(fd)
+
+
+if __name__ == "__main__":
+    main()
