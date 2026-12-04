@@ -137,6 +137,9 @@ fn definition(platform: Platform) -> Command {
         .next_help_heading(OPTIONS)
         .args([
             flag("debug", "debug").help("Enable debug output"),
+            flag("quiet", "quiet")
+                .short('q')
+                .help("Print nothing but errors and the requested output"),
             value("font", "font", "file>|<name")
                 .help("Use font <file> or <name>[:<style>...] (default Roboto)"),
             value("code-font", "code-font", "name")
@@ -248,6 +251,7 @@ fn definition(platform: Platform) -> Command {
             flag("no-precut", "no-precut").help("Switch off precut from the configuration"),
             flag("no-preview", "no-preview").help("Switch off preview from the configuration"),
             flag("no-debug", "no-debug").help("Switch off debug from the configuration"),
+            flag("no-quiet", "no-quiet").help("Switch off quiet from the configuration"),
         ])
         .next_help_heading(OTHER)
         .args([
@@ -267,6 +271,8 @@ fn definition(platform: Platform) -> Command {
 const OPTION_IDS: &[(&str, OptionId)] = &[
     ("debug", OptionId::Debug),
     ("no-debug", OptionId::NoDebug),
+    ("quiet", OptionId::Quiet),
+    ("no-quiet", OptionId::NoQuiet),
     ("font", OptionId::Font),
     ("code-font", OptionId::CodeFont),
     ("font-size", OptionId::FontSize),
@@ -536,6 +542,7 @@ fn to_arguments(
         precut: switch(matches, "precut", "no-precut"),
         preview: switch(matches, "preview", "no-preview"),
         debug: switch(matches, "debug", "no-debug"),
+        quiet: switch(matches, "quiet", "no-quiet"),
         cut: is_given(matches, "cut"),
         info: is_given(matches, "info"),
         margin: strict_integer(matches, "margin")?,

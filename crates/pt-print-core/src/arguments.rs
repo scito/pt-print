@@ -14,6 +14,9 @@ use crate::request::BtChannel;
 pub enum OptionId {
     Debug,
     NoDebug,
+    /// `-q` (FA-CLI-12).
+    Quiet,
+    NoQuiet,
     Font,
     CodeFont,
     FontSize,
@@ -64,6 +67,8 @@ impl OptionId {
         match self {
             Self::Debug => "debug",
             Self::NoDebug => "no-debug",
+            Self::Quiet => "quiet",
+            Self::NoQuiet => "no-quiet",
             Self::Font => "font",
             Self::CodeFont => "code-font",
             Self::FontSize => "font-size",
@@ -156,6 +161,8 @@ pub struct Arguments {
     pub preview: Option<bool>,
     /// `--debug` / `--no-debug`.
     pub debug: Option<bool>,
+    /// `-q`/`--no-quiet` (FA-CLI-12).
+    pub quiet: Option<bool>,
     /// `-C`.
     pub cut: bool,
     /// `--info`.

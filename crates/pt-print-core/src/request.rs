@@ -60,6 +60,8 @@ pub struct Settings {
     pub precut: bool,
     pub preview: bool,
     pub debug: bool,
+    /// `-q`: no notes and warnings (FA-CLI-12).
+    pub quiet: bool,
     pub copies: i64,
     /// Seconds; 0 = wait forever (FA-USB-03).
     pub timeout: i64,

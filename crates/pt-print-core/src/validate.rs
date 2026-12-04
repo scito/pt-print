@@ -22,6 +22,8 @@ const CUT_COMPATIBLE: &[OptionId] = &[
     OptionId::Timeout,
     OptionId::Debug,
     OptionId::NoDebug,
+    OptionId::Quiet,
+    OptionId::NoQuiet,
     OptionId::Usb,
     OptionId::BluetoothAddress,
     OptionId::BtChannel,
@@ -85,6 +87,9 @@ pub enum ValidationError {
     /// V22.
     #[error("Option --margin can only be used when printing via --usb or {}", .0.bluetooth_option())]
     MarginNotPrinting(Platform),
+    /// V23 (FA-CLI-12).
+    #[error("Options --quiet and --debug can't be used together")]
+    QuietAndDebug,
     /// FA-CFG-04: Bluetooth transport from the configuration file without an address (Windows,
     /// macOS: without a port).
     #[error("transport 'bluetooth' requires '{}'", .0.bluetooth_key())]
@@ -117,6 +122,7 @@ impl ValidationError {
             Self::UnknownModel(_) => "V13",
             Self::MarginOutOfRange => "V21",
             Self::MarginNotPrinting(_) => "V22",
+            Self::QuietAndDebug => "V23",
             Self::BluetoothWithoutAddress(_) => "FA-CFG-04",
             Self::NotSupported(_) => "V25",
             Self::InvalidLpOptions(_) => "FA-LP-02",
@@ -136,7 +142,7 @@ pub fn is_valid_bluetooth_address(address: &str) -> bool {
 /// Applies all rules and merges the command line with the configuration (FA-CLI-06, FA-CFG-03).
 ///
 /// Checks run in this order: `--config`/`--no-config`, V25, V1, V2, V3, V4, V5, V7, V8, V9, V10, V11,
-/// V12, V13, V21, V22; the first violation is returned.
+/// V12, V13, V21, V22, V23; the first violation is returned.
 ///
 /// # Errors
 /// The first violated rule as [`ValidationError`].
@@ -196,6 +202,10 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     }
     check_transport_options(args, transport)?;
     let margin_mm = check_margin(args, transport)?;
+    if args.quiet == Some(true) && args.debug == Some(true) {
+        return Err(ValidationError::QuietAndDebug);
+    }
+    let (debug, quiet) = debug_and_quiet(args, config);
 
     let settings = Settings {
         font: font.unwrap_or_else(|| DEFAULT_FONT.to_owned()),
@@ -208,7 +218,8 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         chain: args.chain.or(config.chain).unwrap_or(false),
         precut: args.precut.or(config.precut).unwrap_or(false),
         preview: args.preview.or(config.preview).unwrap_or(false),
-        debug: args.debug.or(config.debug).unwrap_or(false),
+        debug,
+        quiet,
         copies: args.copies.or(config.copies).unwrap_or(DEFAULT_COPIES),
         timeout: args.timeout.or(config.timeout).unwrap_or(DEFAULT_TIMEOUT_S),
         margin_mm,
@@ -219,6 +230,21 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         settings,
         action,
     })
+}
+
+/// `--debug` and `--quiet` after merging (FA-CLI-12, Q-85): the command line wins, and switching
+/// one on there switches the other one of the file off. V23 and the file check keep both from
+/// being on.
+pub fn debug_and_quiet(args: &Arguments, config: &ConfigValues) -> (bool, bool) {
+    let merged = |own: Option<bool>, other: Option<bool>, file: Option<bool>| match (own, other) {
+        (Some(value), _) => value,
+        (None, Some(true)) => false,
+        (None, _) => file.unwrap_or(false),
+    };
+    (
+        merged(args.debug, args.quiet, config.debug),
+        merged(args.quiet, args.debug, config.quiet),
+    )
 }
 
 /// Text lines of a job; with Markdown, rules do not count (V5, FA-MD-04).

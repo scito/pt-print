@@ -46,7 +46,7 @@ pub use request::{
     DEFAULT_FONT, DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, DEFAULT_TIMEOUT_S,
     LabelRequest, LpTarget, OutputTarget, PrinterTarget, Settings, WidthSource,
 };
-pub use validate::{ValidationError, is_valid_bluetooth_address, resolve};
+pub use validate::{ValidationError, debug_and_quiet, is_valid_bluetooth_address, resolve};
 
 /// Names of all supported printers for `--list-supported` (FA-INF-02).
 pub fn supported_printers() -> impl Iterator<Item = &'static str> {

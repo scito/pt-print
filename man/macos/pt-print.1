@@ -20,6 +20,9 @@ pt\-print is a command line tool to print labels on Brother P\-Touch printers.
 \fB\-\-debug\fR
 Enable debug output
 .TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Print nothing but errors and the requested output
+.TP
 \fB\-\-font\fR \fI<file>|<name>\fR
 Use font <file> or <name>[:<style>...] (default Roboto)
 .TP
@@ -136,6 +139,9 @@ Switch off preview from the configuration
 .TP
 \fB\-\-no\-debug\fR
 Switch off debug from the configuration
+.TP
+\fB\-\-no\-quiet\fR
+Switch off quiet from the configuration
 .SH "OTHER COMMANDS"
 .TP
 \fB\-\-info\fR
@@ -191,7 +197,7 @@ integer \(>= 1
 \fBtimeout\fR
 integer \(>= 0
 .TP
-\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBprecut\fR, \fBpreview\fR, \fBdebug\fR
+\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBprecut\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
 boolean
 .TP
 \fBtransport\fR
@@ -257,6 +263,9 @@ Show the label in the image viewer and ask before printing.
 .TP
 \fBpt\-print \-\-chain 'Part 1' && pt\-print \-\-chain 'Part 2' && pt\-print \-C\fR
 Print two labels without feed between them, then cut.
+.TP
+\fBpt\-print \-q 'Cable 7' || echo failed\fR
+Print without any output except errors, e.g. in scripts.
 .TP
 \fBpt\-print \-\-config ~/labels/cables.toml 'Cable 7'\fR
 Use another configuration file.

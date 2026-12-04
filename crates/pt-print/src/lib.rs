@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use pt_print_core::{
     BluetoothConnector, Clock, ConfigError, ConfigValues, DeviceDiscovery, Devices, Event,
     FileImageSource, FontProvider, LabelRequest, Outcome, Platform, Ports, Reporter, Spooler,
-    execute, parse_config, resolve,
+    debug_and_quiet, execute, parse_config, resolve,
 };
 
 pub use messages::exit;
@@ -76,8 +76,15 @@ where
 {
     let mut notes = ParseNotes::default();
     let parsed = args::parse(args, env.platform, &mut notes);
-    if notes.unknown_alignment {
-        writeln!(env.stdout, "unknown alignment, defaulting to left")?;
+    // the warning waits until `quiet` from the configuration is known (FA-CLI-12)
+    let alignment_note = |out: &mut dyn Write, quiet: bool| {
+        if notes.unknown_alignment && !quiet {
+            writeln!(out, "unknown alignment, defaulting to left")?;
+        }
+        Ok::<(), std::io::Error>(())
+    };
+    if !matches!(parsed, Ok(Parsed::Run(_))) {
+        alignment_note(env.stdout, false)?;
     }
     let arguments = match parsed {
         Ok(Parsed::Text(text)) => {
@@ -117,11 +124,14 @@ where
     let config = match load_config(&arguments, env.config_path.as_deref(), env.platform) {
         Ok(loaded) => loaded,
         Err(error) => {
+            alignment_note(env.stdout, arguments.quiet == Some(true))?;
             writeln!(env.stderr, "{error}")?;
             return Ok(exit::FAILURE);
         }
     };
-    if arguments.debug.or(config.debug).unwrap_or(false) {
+    let (debug, quiet) = debug_and_quiet(&arguments, &config);
+    alignment_note(env.stdout, quiet)?;
+    if debug {
         match &config.file {
             Some(file) => writeln!(env.stdout, "using config file '{}'", file.display())?,
             None if !arguments.no_config => writeln!(env.stdout, "no config file found")?,
@@ -176,11 +186,16 @@ struct StreamReporter<'a, 'w> {
     stdout: &'a RefCell<&'w mut dyn Write>,
     stderr: &'a mut dyn Write,
     debug: bool,
+    /// FA-CLI-12: no event is shown.
+    quiet: bool,
     error: Option<std::io::Error>,
 }
 
 impl Reporter for StreamReporter<'_, '_> {
     fn report(&mut self, event: Event) {
+        if self.quiet {
+            return;
+        }
         let Some((stream, text)) = messages::event(&event, self.debug) else {
             return;
         };
@@ -206,12 +221,14 @@ impl Read for SharedStdin<'_, '_> {
 /// Runs the request and maps the outcome to output and exit code.
 fn run_request(request: &LabelRequest, env: &mut Env<'_>) -> std::io::Result<u8> {
     let debug = request.settings.debug;
+    let quiet = request.settings.quiet;
     let stdout: RefCell<&mut dyn Write> = RefCell::new(&mut *env.stdout);
     let stdin: RefCell<&mut dyn Read> = RefCell::new(&mut *env.stdin);
     let mut reporter = StreamReporter {
         stdout: &stdout,
         stderr: &mut *env.stderr,
         debug,
+        quiet,
         error: None,
     };
     let result = {
@@ -242,11 +259,17 @@ fn run_request(request: &LabelRequest, env: &mut Env<'_>) -> std::io::Result<u8>
     }
     match result {
         Ok(Outcome::Png(Some(written))) => {
-            writeln!(env.stdout, "{}", messages::png_written(&written))?;
+            if !quiet {
+                writeln!(env.stdout, "{}", messages::png_written(&written))?;
+            }
         }
         Ok(Outcome::Info(report)) => write!(env.stdout, "{}", messages::info(&report, debug))?,
         // Q-65: unchanged, e.g. `request id is PT-12 (1 file(s))`.
-        Ok(Outcome::Spooled(Some(spooled))) => env.stdout.write_all(&spooled.output)?,
+        Ok(Outcome::Spooled(Some(spooled))) => {
+            if !quiet {
+                env.stdout.write_all(&spooled.output)?;
+            }
+        }
         Ok(
             Outcome::Png(None) | Outcome::Cut | Outcome::Printed { .. } | Outcome::Spooled(None),
         ) => {}

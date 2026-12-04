@@ -239,5 +239,5 @@ fn fa_ins_03_example_config_is_valid() {
         Some("-d Label_Printer -o media=Custom.24x100mm")
     );
     // every key of FA-CFG-02
-    assert_eq!(enabled.lines().count(), 21);
+    assert_eq!(enabled.lines().count(), 22);
 }

@@ -1,0 +1,194 @@
+//! In-process CLI tests of `-q`/`--quiet` (M8.3, FA-CLI-12, V23, Q-71, Q-85): no notes and
+//! warnings on success; errors, requested output and the preview question stay.
+
+// Test code: helpers outside #[test] functions may panic too.
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use common::{CliRunner, Outcome};
+use pt_print_protocol::testing::{STATUS_REQUEST, fixtures};
+use pt_print_transport::mock::MockTransport;
+
+#[track_caller]
+fn assert_silent(outcome: &Outcome) {
+    assert_eq!(
+        (
+            outcome.code,
+            outcome.stdout.as_str(),
+            outcome.stderr.as_str()
+        ),
+        (0, "", ""),
+        "{outcome:?}"
+    );
+}
+
+fn config(dir: &Path, text: &str) -> PathBuf {
+    let path = dir.join("config.toml");
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+#[test]
+fn fa_cli_12_png_without_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("x.png");
+    // choosing font size, unknown alignment and "requires X mm" are all left out
+    let outcome = CliRunner::new().invoke([
+        "-q",
+        "-a",
+        "middle",
+        "--force-tape-width",
+        "76",
+        "-w",
+        out.to_str().unwrap(),
+        "Hallo",
+    ]);
+    assert_silent(&outcome);
+    assert!(out.exists());
+}
+
+#[test]
+fn fa_cli_12_printing_without_notes() {
+    let mock = MockTransport::new();
+    mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+    mock.respond(fixtures::phase_printing());
+    mock.respond(fixtures::printing_completed());
+    mock.respond(fixtures::phase_receiving());
+    // "found on USB" (stderr) and "image size" (stdout) are left out
+    let outcome = CliRunner::new()
+        .usb("PT-P710BT", &mock)
+        .invoke(["--quiet", "-p", "4", "-c"]);
+    assert_silent(&outcome);
+    mock.finish().unwrap();
+}
+
+#[test]
+fn fa_cli_12_warnings_left_out() {
+    // untested Bluetooth model (stdout), connecting (stderr)
+    let mock = MockTransport::new();
+    mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+    let outcome = CliRunner::new().bluetooth(&mock).invoke([
+        "-q",
+        "-B",
+        "EC:79:49:00:11:22",
+        "--model",
+        "PT-P750W",
+        "--info",
+    ]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (0, ""),
+        "{outcome:?}"
+    );
+    // the requested info stays
+    assert!(
+        outcome.stdout.starts_with("printer has 180 dpi"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn fa_cli_12_lp_output_left_out() {
+    let runner = CliRunner::new();
+    assert_silent(&runner.invoke(["-q", "-L", "Hallo"]));
+    assert_eq!(runner.spooler().jobs().len(), 1);
+}
+
+#[test]
+fn fa_cli_12_errors_stay() {
+    let outcome = CliRunner::new().invoke(["-q", "Hallo"]);
+    assert_eq!(
+        (
+            outcome.code,
+            outcome.stdout.as_str(),
+            outcome.stderr.as_str()
+        ),
+        (
+            5,
+            "",
+            "No P-Touch printer found on USB (remember to put switch to position E)\n"
+        )
+    );
+    // V3: -q may be combined with --cut
+    assert_eq!(CliRunner::new().invoke(["-q", "-C"]).code, 5);
+}
+
+#[test]
+fn fa_cli_12_requested_output_stays() {
+    for args in [
+        &["-q", "--help"][..],
+        &["-q", "--list-supported"],
+        &["-q", "--version"],
+    ] {
+        let outcome = CliRunner::new().invoke(args.iter().copied());
+        assert_eq!(outcome.code, 0, "{args:?}");
+        assert!(!outcome.stdout.is_empty(), "{args:?}");
+    }
+}
+
+#[test]
+fn fa_cli_12_preview_question_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("x.png");
+    let outcome = CliRunner::new().interactive().stdin("y\n").invoke([
+        "-q",
+        "-P",
+        "--force-tape-width",
+        "76",
+        "-w",
+        out.to_str().unwrap(),
+        "x",
+    ]);
+    assert_eq!(
+        (outcome.code, outcome.stdout.as_str()),
+        (0, "Print this image? [Y|n] "),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn v23_quiet_and_debug() {
+    CliRunner::new()
+        .invoke(["-q", "--debug", "x"])
+        .assert_einval("Options --quiet and --debug can't be used together");
+}
+
+#[test]
+fn fa_cli_12_command_line_wins_over_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("x.png");
+    let png = |config: &Path, extra: &[&str]| {
+        let mut args = vec!["--force-tape-width", "76", "-w", out.to_str().unwrap()];
+        args.extend_from_slice(extra);
+        args.push("x");
+        CliRunner::new().config_path(config).invoke(args)
+    };
+    // quiet from the file
+    let quiet = config(dir.path(), "quiet = true\n");
+    assert_silent(&png(&quiet, &[]));
+    let outcome = png(&quiet, &["--no-quiet"]);
+    assert!(outcome.stdout.contains("requires"), "{outcome:?}");
+    // --debug switches the file's quiet off (Q-85)
+    let outcome = png(&quiet, &["--debug"]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert!(
+        outcome.stdout.starts_with("using config file"),
+        "{outcome:?}"
+    );
+    // -q switches the file's debug off
+    let debug = config(dir.path(), "debug = true\n");
+    assert_silent(&png(&debug, &["-q"]));
+    // both in the file: error of the file
+    let both = config(dir.path(), "quiet = true\ndebug = true\n");
+    let outcome = png(&both, &[]);
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+    assert!(
+        outcome
+            .stderr
+            .ends_with("'quiet' and 'debug' can't be used together\n"),
+        "{outcome:?}"
+    );
+}

@@ -23,6 +23,8 @@
 # precut = false
 # preview = false
 # debug = false
+# Print nothing but errors and requested output (-q); not together with debug.
+# quiet = false
 
 # Number of copies and status timeout in seconds (0 = wait forever).
 # copies = 1

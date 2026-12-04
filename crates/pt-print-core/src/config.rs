@@ -50,6 +50,12 @@ pub enum ConfigError {
         /// The key.
         key: String,
     },
+    /// `quiet = true` and `debug = true` (FA-CLI-12, Q-85).
+    #[error("config file '{}': 'quiet' and 'debug' can't be used together", .file.display())]
+    QuietAndDebug {
+        /// The file.
+        file: PathBuf,
+    },
     /// `transport = "bluetooth"` without `bluetooth-address` (Windows, macOS: `bt-port`).
     #[error("config file '{}': transport 'bluetooth' requires '{key}'", .file.display())]
     BluetoothWithoutAddress {
@@ -120,6 +126,12 @@ pub fn parse_config(
             return Err(invalid());
         }
     }
+    // FA-CLI-12, Q-85
+    if values.quiet == Some(true) && values.debug == Some(true) {
+        return Err(ConfigError::QuietAndDebug {
+            file: file.to_owned(),
+        });
+    }
     if values.transport == Some(TransportKind::Lp) && !platform.supports(OptionId::Lp) {
         values.transport = None;
     }
@@ -173,6 +185,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         "precut" => assign(&mut values.precut, value.as_bool()),
         "preview" => assign(&mut values.preview, value.as_bool()),
         "debug" => assign(&mut values.debug, value.as_bool()),
+        "quiet" => assign(&mut values.quiet, value.as_bool()),
         "transport" => assign(
             &mut values.transport,
             value.as_str().and_then(|transport| match transport {
@@ -265,6 +278,7 @@ pub struct ConfigValues {
     pub precut: Option<bool>,
     pub preview: Option<bool>,
     pub debug: Option<bool>,
+    pub quiet: Option<bool>,
     pub transport: Option<TransportKind>,
     pub bluetooth_address: Option<String>,
     pub bt_channel: Option<BtChannel>,
@@ -286,6 +300,16 @@ mod tests {
 
     fn error(text: &str) -> String {
         parse(text).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn fa_cli_12_quiet_and_debug_in_the_file() {
+        assert_eq!(parse("quiet = true").unwrap().quiet, Some(true));
+        assert_eq!(
+            parse("quiet = true\ndebug = true").unwrap_err().to_string(),
+            "config file 'c.toml': 'quiet' and 'debug' can't be used together"
+        );
+        assert!(parse("quiet = true\ndebug = false").is_ok());
     }
 
     #[test]
@@ -313,6 +337,7 @@ mod tests {
             precut = true
             preview = true
             debug = false
+            quiet = false
             transport = "bluetooth"
             bluetooth-address = "EC:79:49:12:34:56"
             bt-channel = 2
@@ -341,6 +366,7 @@ mod tests {
                 precut: Some(true),
                 preview: Some(true),
                 debug: Some(false),
+                quiet: Some(false),
                 transport: Some(TransportKind::Bluetooth),
                 bluetooth_address: Some("EC:79:49:12:34:56".into()),
                 bt_channel: Some(BtChannel::Fixed(2)),
