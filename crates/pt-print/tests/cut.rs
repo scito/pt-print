@@ -1,0 +1,278 @@
+//! In-process CLI tests of `-C` between print commands (FA-CUT, Q-92): sections as pages with a
+//! cut between them, one PNG or `lp` job per section, the preview with cut marks, and `-C` at the
+//! start and end. The cut on its own is tested in `printer.rs`.
+
+// Test code: helpers outside #[test] functions may panic too.
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use std::path::Path;
+
+use common::{CliRunner, Outcome};
+use pt_print::args::{ParseNotes, Parsed, parse};
+use pt_print_core::Job;
+use pt_print_protocol::testing::{STATUS_REQUEST, annotated, fixtures};
+use pt_print_render::{Bitmap, join, marks};
+use pt_print_transport::mock::MockTransport;
+
+fn ready(mock: &MockTransport) {
+    mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+}
+
+fn page_completes(mock: &MockTransport) {
+    mock.respond(fixtures::phase_printing());
+    mock.respond(fixtures::printing_completed());
+    mock.respond(fixtures::phase_receiving());
+}
+
+#[track_caller]
+fn assert_ok(outcome: &Outcome) {
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+}
+
+fn arguments(args: &[&str]) -> pt_print_core::Arguments {
+    let command_line = std::iter::once("pt-print").chain(args.iter().copied());
+    match parse(
+        command_line,
+        pt_print_core::Platform::Linux,
+        &mut ParseNotes::default(),
+    )
+    .unwrap()
+    {
+        Parsed::Run(arguments) => *arguments,
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+fn text(lines: &[&str]) -> Job {
+    Job::Text(lines.iter().map(|&line| line.to_owned()).collect())
+}
+
+/// `--force-tape-width 76 -w <dir>/<name> <args>`.
+fn write(runner: &CliRunner, dir: &Path, name: &str, args: &[&str]) -> Outcome {
+    let out = dir.join(name);
+    runner.invoke(
+        ["--force-tape-width", "76", "-w", out.to_str().unwrap()]
+            .iter()
+            .chain(args)
+            .copied(),
+    )
+}
+
+fn read(path: &Path) -> Bitmap {
+    Bitmap::from_png(&std::fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn q_92_cut_positions_and_newline() {
+    let args = arguments(&["a", "-C", "-n", "b", "-C", "-C", "-p", "3"]);
+    assert_eq!(args.jobs, vec![text(&["a"]), text(&["b"]), Job::Pad(3)]);
+    assert_eq!(args.cuts, [1, 2, 2]);
+    assert!(args.cut);
+    // -a after a cut: the -n does not continue the block before the cut (no V26).
+    let args = arguments(&["a", "-C", "-a", "c", "-n", "b"]);
+    assert_eq!(args.jobs.len(), 3);
+}
+
+#[test]
+fn q_92_one_png_per_section() {
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        "label.png",
+        &["-M", "Eins", "-C", "-C", "Zwei"],
+    );
+    assert_ok(&outcome);
+    let first = dir.path().join("label-1.png");
+    let second = dir.path().join("label-2.png");
+    assert!(!dir.path().join("label.png").exists());
+    let lines: Vec<&str> = outcome.stdout.lines().collect();
+    assert!(
+        lines[lines.len() - 2].starts_with(&format!("printing '{}' requires", first.display()))
+            && lines[lines.len() - 1]
+                .starts_with(&format!("printing '{}' requires", second.display())),
+        "{outcome:?}"
+    );
+    // Each section is a label of its own, with its own middle mark.
+    let single = tempfile::tempdir().unwrap();
+    assert_ok(&write(
+        &CliRunner::new(),
+        single.path(),
+        "x.png",
+        &["-M", "Eins"],
+    ));
+    assert_eq!(read(&first), read(&single.path().join("x.png")));
+    assert_ok(&write(
+        &CliRunner::new(),
+        single.path(),
+        "y",
+        &["-M", "Zwei"],
+    ));
+    assert_eq!(read(&second), read(&single.path().join("y")));
+}
+
+#[test]
+fn q_92_section_names_without_extension() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_ok(&write(
+        &CliRunner::new(),
+        dir.path(),
+        "label",
+        &["a", "-C", "b"],
+    ));
+    assert!(dir.path().join("label-1").exists() && dir.path().join("label-2").exists());
+}
+
+#[test]
+fn q_92_cut_at_start_or_end_keeps_one_file() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_ok(&write(
+        &CliRunner::new(),
+        dir.path(),
+        "x.png",
+        &["-C", "a", "-C"],
+    ));
+    assert!(dir.path().join("x.png").exists());
+    assert!(!dir.path().join("x-1.png").exists());
+}
+
+#[test]
+fn q_92_alignment_continues_across_cuts() {
+    let dir = tempfile::tempdir().unwrap();
+    let block = r"Lang\nx";
+    assert_ok(&write(
+        &CliRunner::new(),
+        dir.path(),
+        "x.png",
+        &["-a", "r", block, "-C", block],
+    ));
+    assert_ok(&write(
+        &CliRunner::new(),
+        dir.path(),
+        "r.png",
+        &["-a", "r", block],
+    ));
+    assert_eq!(
+        read(&dir.path().join("x-2.png")),
+        read(&dir.path().join("r.png"))
+    );
+}
+
+#[test]
+fn q_92_sections_printed_as_cut_pages() {
+    let mock = MockTransport::new();
+    ready(&mock);
+    page_completes(&mock);
+    page_completes(&mock);
+    let outcome = CliRunner::new()
+        .usb("PT-P710BT", &mock)
+        .invoke(["-p", "2", "-C", "-p", "3"]);
+    assert_ok(&outcome);
+    assert_eq!(
+        outcome.stdout,
+        "image size (2px x 76px)\nimage size (3px x 76px)\n"
+    );
+    mock.finish().unwrap();
+    insta::assert_snapshot!(annotated(&mock));
+}
+
+#[test]
+fn q_92_copies_repeat_the_whole_sequence() {
+    let mock = MockTransport::new();
+    ready(&mock);
+    for _ in 0..4 {
+        page_completes(&mock);
+    }
+    let outcome = CliRunner::new()
+        .usb("PT-P710BT", &mock)
+        .invoke(["--copies", "2", "-p", "2", "-C", "-p", "3"]);
+    assert_ok(&outcome);
+    assert_eq!(
+        outcome.stdout,
+        "image size (2px x 76px)\nimage size (3px x 76px)\n".repeat(2)
+    );
+    mock.finish().unwrap();
+}
+
+#[test]
+fn q_92_cut_at_start_and_end_with_chain() {
+    let mock = MockTransport::new();
+    ready(&mock);
+    page_completes(&mock);
+    let outcome = CliRunner::new()
+        .usb("PT-P710BT", &mock)
+        .invoke(["--chain", "-C", "-p", "2", "-C"]);
+    assert_ok(&outcome);
+    mock.finish().unwrap();
+    let bytes = annotated(&mock);
+    // -C at the start: like --precut; at the end: cut (1A) even with --chain.
+    insta::assert_snapshot!(bytes);
+}
+
+#[test]
+fn q_92_models_without_reference_cut_with_1a() {
+    let mock = MockTransport::new();
+    ready(&mock);
+    let outcome = CliRunner::new()
+        .usb("PT-P700", &mock)
+        .invoke(["-p", "2", "-C", "-p", "3"]);
+    assert_ok(&outcome);
+    mock.finish().unwrap();
+    insta::assert_snapshot!(annotated(&mock));
+}
+
+#[test]
+fn q_92_one_lp_job_per_section_and_copy() {
+    let runner = CliRunner::new().lp_result(Ok(b"request id is PT-1\n"));
+    let outcome = runner.invoke([
+        "-L",
+        "--lp-options",
+        "-d Label",
+        "--copies",
+        "2",
+        "-p",
+        "2",
+        "-C",
+        "-p",
+        "3",
+    ]);
+    assert_ok(&outcome);
+    let jobs = runner.spooler().jobs();
+    assert_eq!(jobs.len(), 4);
+    let widths: Vec<u32> = jobs
+        .iter()
+        .map(|job| Bitmap::from_png(&job.png).unwrap().height())
+        .collect();
+    // rotated: the label length is the height
+    assert_eq!(widths, [2, 3, 2, 3]);
+    assert!(jobs.iter().all(|job| job.args == ["-d", "Label"]));
+    assert_eq!(outcome.stdout, "request id is PT-1\n".repeat(4));
+}
+
+#[test]
+fn q_92_preview_shows_all_sections_with_cut_marks() {
+    let dir = tempfile::tempdir().unwrap();
+    let runner = CliRunner::new().interactive().stdin("y\n");
+    let outcome = write(
+        &runner,
+        dir.path(),
+        "x.png",
+        &["-P", "-p", "2", "-C", "-p", "3"],
+    );
+    assert_ok(&outcome);
+    let shown = runner.viewer().opened();
+    assert_eq!(shown.len(), 1);
+    let expected = join(&[Bitmap::new(2, 76), marks::cutmark(76), Bitmap::new(3, 76)]).unwrap();
+    assert_eq!(Bitmap::from_png(&shown[0]).unwrap(), expected);
+    assert!(dir.path().join("x-1.png").exists());
+}
+
+#[test]
+fn fa_cut_alone_unchanged() {
+    // No print commands: the immediate cut with its rule V3.
+    let outcome = CliRunner::new().invoke(["-C", "--copies", "2"]);
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+    assert!(outcome.stderr.contains("Option --cut can only be combined"));
+}

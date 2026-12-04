@@ -180,6 +180,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     }
     // V3
     if args.cut
+        && !has_print_commands(args)
         && args
             .given
             .iter()
@@ -231,11 +232,60 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         margin_mm,
     };
     let action = action(args, config, transport)?;
+    let (sections, cut_before, cut_after) = sections(&args.jobs, &args.cuts);
     Ok(LabelRequest {
-        jobs: args.jobs.clone(),
+        sections,
+        cut_before,
+        cut_after,
         settings,
         action,
     })
+}
+
+/// Whether there are print commands besides `-a`: then `-C` cuts between them instead of on its
+/// own (FA-CUT, Q-92).
+fn has_print_commands(args: &Arguments) -> bool {
+    args.jobs.iter().any(|job| !matches!(job, Job::Align(_)))
+}
+
+/// Splits the jobs at the cuts into sections (FA-CUT, Q-92): sections without visible jobs are
+/// dropped (so `-C -C` is one cut), each section starts with the alignment in effect (Q-91).
+/// Returns the sections and whether a cut stands before the first and after the last one.
+fn sections(jobs: &[Job], cuts: &[usize]) -> (Vec<Vec<Job>>, bool, bool) {
+    let visible = |job: &Job| !matches!(job, Job::Align(_));
+    let (Some(first), Some(last)) = (
+        jobs.iter().position(visible),
+        jobs.iter().rposition(visible),
+    ) else {
+        return (vec![jobs.to_vec()], false, false);
+    };
+    let mut sections = Vec::new();
+    let mut align = None;
+    let mut start = 0;
+    for end in cuts.iter().copied().chain([jobs.len()]) {
+        let part = jobs.get(start..end).unwrap_or_default();
+        if part.iter().any(visible) {
+            sections.push(
+                align
+                    .map(Job::Align)
+                    .into_iter()
+                    .chain(part.iter().cloned())
+                    .collect(),
+            );
+        }
+        align = part
+            .iter()
+            .rev()
+            .find_map(|job| match job {
+                Job::Align(align) => Some(*align),
+                _ => None,
+            })
+            .or(align);
+        start = end.max(start);
+    }
+    let cut_before = cuts.iter().any(|&cut| cut <= first);
+    let cut_after = cuts.iter().any(|&cut| cut > last);
+    (sections, cut_before, cut_after)
 }
 
 /// `--debug` and `--quiet` after merging (FA-CLI-12, Q-85): the command line wins, and switching
@@ -292,7 +342,8 @@ fn check_transport_options(
     }
     if lp {
         let lp_conflicts = [
-            (args.cut, OptionId::Cut),
+            // -C between print commands splits the lp jobs (Q-92).
+            (args.cut && !has_print_commands(args), OptionId::Cut),
             (args.info, OptionId::Info),
             (args.has(OptionId::Chain), OptionId::Chain),
             (args.has(OptionId::Precut), OptionId::Precut),
@@ -404,7 +455,7 @@ fn action(
     config: &ConfigValues,
     transport: Option<TransportKind>,
 ) -> Result<Action, ValidationError> {
-    if args.cut {
+    if args.cut && !has_print_commands(args) {
         return Ok(Action::Cut(printer_target(args, config, transport)?));
     }
     if args.info {

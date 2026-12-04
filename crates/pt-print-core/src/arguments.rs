@@ -176,6 +176,8 @@ pub struct Arguments {
     pub quiet: Option<bool>,
     /// `-C`.
     pub cut: bool,
+    /// Positions of `-C` between print commands: the number of jobs before each (Q-92).
+    pub cuts: Vec<usize>,
     /// `--info`.
     pub info: bool,
     /// `--margin` in mm (strict integer; range check V21).

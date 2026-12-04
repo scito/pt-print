@@ -245,3 +245,15 @@ Run on 2026-12-04 with a PT-P710BT on USB and a phone camera or QR scanner app. 
 | Q3 | 12 mm | `pt-print --qr-ecc H -Q 'https://example.ch/a/longer/path?with=query'` | smaller modules; note whether the phone still reads it | OK (2026-12-04) |
 | Q4 | 24 mm | `pt-print -Q https://example.ch` | as Q1, larger modules | OK (2026-12-04) |
 | Q5 | 24 mm | `pt-print -p 20 -Q 'WIFI:T:WPA;S:test;P:secret;;'` | the phone offers to join the network `test` (do not join) | OK (2026-12-04) |
+
+## Q-92 checklist: `-C` between print commands (FA-CUT)
+
+Run with a PT-P710BT on USB, then T3 also on Bluetooth (`-B <MAC>`). Tape usage: about 8 labels.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| T1 | `pt-print Eins -C Zwei` | two labels, cut between them and after the last; one feed at the start only | |
+| T2 | `pt-print --copies 2 A -C B` | four labels A, B, A, B, each cut | |
+| T3 | `pt-print --chain Eins -C Zwei`; then `pt-print -C` | cut between Eins and Zwei, Zwei not cut (chain); then the cut | |
+| T4 | `pt-print --chain -C Eins -C` | cut before Eins (like `--precut`) and after it despite `--chain` | |
+| T5 | `pt-print -M -a c $'Lang\nx' -C -t y` | two labels, each with its own middle mark; the first centred | |

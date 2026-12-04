@@ -209,10 +209,17 @@ fn definition(platform: Platform) -> Command {
             flag("middlemark", "middlemark").short('M').help(
                 "Print a 1mm mark at the top and bottom edge, in the middle of the finished label",
             ),
-            flag("cut", "cut").short('C').help(
-                "Cut the tape immediately (only --timeout, --debug, --config and the \
-                 --usb/--bluetooth options may be combined)",
-            ),
+            // Append without value, like --cutmark: one index per occurrence (Q-92).
+            Arg::new("cut")
+                .short('C')
+                .long("cut")
+                .action(ArgAction::Append)
+                .num_args(0)
+                .default_missing_value("")
+                .help(
+                    "Cut the tape here, between print commands; alone: cut immediately (then \
+                     only --timeout, --debug, --config and the --usb/--bluetooth options)",
+                ),
             flag("chain", "chain").help("Skip final feed of label and any automatic cut"),
             flag("precut", "precut").help(
                 "Add a cut before the label (useful in chain mode for cuts with minimal waste)",
@@ -488,6 +495,7 @@ fn positional(argument: String) -> PrintCommand {
 }
 
 /// A print command with its position on the command line.
+#[derive(Clone)]
 enum PrintCommand {
     Text(String),
     Newline(String),
@@ -496,6 +504,7 @@ enum PrintCommand {
     Pad(i64),
     QrCode(String),
     Align(String),
+    Cut,
 }
 
 fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
@@ -519,10 +528,15 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
     values("pad", &|value| PrintCommand::Pad(strtol(&value)));
     values("qrcode", &PrintCommand::QrCode);
     values("align", &PrintCommand::Align);
-    if is_given(matches, "cutmark")
-        && let Some(indices) = matches.indices_of("cutmark")
-    {
-        commands.extend(indices.map(|index| (index, PrintCommand::Cutmark)));
+    for (id, command) in [
+        ("cutmark", PrintCommand::Cutmark),
+        ("cut", PrintCommand::Cut),
+    ] {
+        if is_given(matches, id)
+            && let Some(indices) = matches.indices_of(id)
+        {
+            commands.extend(indices.map(|index| (index, command.clone())));
+        }
     }
     commands.sort_by_key(|(index, _)| *index);
     commands
@@ -572,6 +586,10 @@ fn to_arguments(
                 builder.qrcode(&content);
                 Ok(())
             }
+            PrintCommand::Cut => {
+                builder.cut();
+                Ok(())
+            }
             PrintCommand::Align(value) => {
                 builder.align(Align::parse(&value).unwrap_or_else(|| {
                     notes.unknown_alignment = true;
@@ -588,6 +606,7 @@ fn to_arguments(
             .filter(|(id, _)| is_given(matches, id))
             .map(|(_, option)| *option)
             .collect(),
+        cuts: builder.cuts().to_vec(),
         jobs: builder.build(),
         font: string(matches, "font"),
         code_font: string(matches, "code-font"),

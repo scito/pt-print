@@ -3,7 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use pt_print_render::{
-    Bitmap, FontProvider, ImageSource, LabelStyle, RenderError, RenderEvent, render_label,
+    Bitmap, FontProvider, ImageSource, LabelStyle, RenderError, RenderEvent, join, marks,
+    render_label,
 };
 
 use crate::lp::{SpoolError, Spooler};
@@ -70,10 +71,11 @@ pub struct PngWritten {
     pub length_mm: f64,
 }
 
-/// Renders the label of a [`Action::WritePng`] request and writes it (FA-OUT-02).
+/// Renders the label of a [`Action::WritePng`] request and writes it (FA-OUT-02); one file per
+/// section (FA-CUT, Q-92).
 ///
-/// Returns `None` if there is nothing to render; then no file is written. Render events are
-/// reported before the preview (FA-PRV-01).
+/// Returns no file if there is nothing to render. Render events are reported before the preview
+/// (FA-PRV-01).
 ///
 /// # Errors
 /// [`UseCaseError`] for render, preview or write errors.
@@ -81,7 +83,7 @@ pub fn write_png(
     request: &LabelRequest,
     ports: &mut Ports<'_>,
     reporter: &mut dyn Reporter,
-) -> Result<Option<PngWritten>, UseCaseError> {
+) -> Result<Vec<PngWritten>, UseCaseError> {
     let Action::WritePng { path, width } = &request.action else {
         return Err(UseCaseError::NotImplemented("this output"));
     };
@@ -102,20 +104,75 @@ pub fn write_png(
         }
     };
     let mut events = Vec::new();
-    let label = render(request, print_width, dpi, ports, &mut events);
+    let labels = render(request, print_width, dpi, ports, &mut events);
     forward(reporter, events);
-    let Some(label) = label? else {
-        return Ok(None);
-    };
-    preview::confirm(&request.settings, &label, dpi, ports)?;
-    save_png(&label, path, dpi)?;
-    Ok(Some(PngWritten {
-        path: path.clone(),
-        length_mm: length_mm(&label, dpi),
-    }))
+    write_sections(&labels?, path, &request.settings, print_width, dpi, ports)
 }
 
-/// Renders all jobs of `request` (FA-OUT-01).
+/// Shows the preview and writes one PNG per label (FA-OUT-02, FA-CUT).
+pub(crate) fn write_sections(
+    labels: &[Bitmap],
+    path: &Path,
+    settings: &Settings,
+    print_width: u32,
+    dpi: u32,
+    ports: &mut Ports<'_>,
+) -> Result<Vec<PngWritten>, UseCaseError> {
+    if labels.is_empty() {
+        return Ok(Vec::new());
+    }
+    confirm(settings, labels, print_width, dpi, ports)?;
+    let mut written = Vec::with_capacity(labels.len());
+    for (index, label) in labels.iter().enumerate() {
+        let path = if labels.len() == 1 {
+            path.to_owned()
+        } else {
+            section_path(path, index + 1)
+        };
+        save_png(label, &path, dpi)?;
+        written.push(PngWritten {
+            length_mm: length_mm(label, dpi),
+            path,
+        });
+    }
+    Ok(written)
+}
+
+/// The preview of all labels in one image, with a cut mark between two sections (FA-PRV-01,
+/// FA-CUT).
+pub(crate) fn confirm(
+    settings: &Settings,
+    labels: &[Bitmap],
+    print_width: u32,
+    dpi: u32,
+    ports: &mut Ports<'_>,
+) -> Result<(), UseCaseError> {
+    let images: Vec<Bitmap> = labels
+        .iter()
+        .enumerate()
+        .flat_map(|(index, label)| {
+            let mark = (index > 0).then(|| marks::cutmark(print_width));
+            mark.into_iter().chain([label.clone()])
+        })
+        .collect();
+    if let Some(image) = join(&images) {
+        preview::confirm(settings, &image, dpi, ports)?;
+    }
+    Ok(())
+}
+
+/// `label.png` → `label-2.png`; without an extension `label` → `label-2` (FA-CUT).
+pub(crate) fn section_path(path: &Path, number: usize) -> PathBuf {
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let name = match path.extension() {
+        Some(extension) => format!("{stem}-{number}.{}", extension.to_string_lossy()),
+        None => format!("{stem}-{number}"),
+    };
+    path.with_file_name(name)
+}
+
+/// Renders every section of `request` into one label each (FA-OUT-01, FA-CUT); sections that
+/// render nothing are left out.
 ///
 /// # Errors
 /// [`UseCaseError::Render`].
@@ -125,15 +182,15 @@ pub fn render(
     dpi: u32,
     ports: &mut Ports<'_>,
     events: &mut Vec<RenderEvent>,
-) -> Result<Option<Bitmap>, UseCaseError> {
+) -> Result<Vec<Bitmap>, UseCaseError> {
     let style = label_style(&request.settings, print_width, dpi);
-    Ok(render_label(
-        &request.jobs,
-        &style,
-        ports.fonts,
-        ports.images,
-        events,
-    )?)
+    let mut labels = Vec::new();
+    for section in &request.sections {
+        if let Some(label) = render_label(section, &style, ports.fonts, ports.images, events)? {
+            labels.push(label);
+        }
+    }
+    Ok(labels)
 }
 
 fn label_style(settings: &Settings, print_width: u32, dpi: u32) -> LabelStyle {
@@ -201,7 +258,7 @@ mod tests {
             preview: &mut NoPreview,
             spooler: &mut NoSpooler,
         };
-        write_png(request, &mut ports, &mut Vec::new())
+        write_png(request, &mut ports, &mut Vec::new()).map(|written| written.into_iter().next())
     }
 
     fn temp_png(name: &str) -> PathBuf {

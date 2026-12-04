@@ -53,9 +53,10 @@ fn v2_force_tape_width_with_info() {
 fn v3_cut_with_other_options() {
     let message = "Option --cut can only be combined with --timeout, --debug, --config and the \
                    --usb/--bluetooth options";
-    run(&["-C", "-c"]).assert_einval(message);
-    run(&["-C", "Hallo"]).assert_einval(message);
+    // Only a cut on its own (no print commands, Q-92).
     run(&["-C", "--font-size", "3"]).assert_einval(message);
+    run(&["-C", "-M"]).assert_einval(message);
+    run(&["-C", "-a", "c"]).assert_einval(message);
     // allowed combinations reach the cut (no printer here)
     let outcome = run(&["-C", "--timeout", "3", "--debug", "-U"]);
     assert_eq!(outcome.stderr, NOT_FOUND);

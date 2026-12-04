@@ -16,7 +16,7 @@ use pt_print_protocol::{
 use pt_print_render::{Bitmap, RenderEvent};
 
 use crate::lp::{self, Spooled};
-use crate::output::{PngWritten, Ports, UseCaseError, render, save_png, write_png};
+use crate::output::{PngWritten, Ports, UseCaseError, confirm, render, write_png, write_sections};
 use crate::preview;
 use crate::request::{
     AUTO_BT_CHANNELS, Action, BtChannel, LabelRequest, OutputTarget, PrinterTarget, WidthSource,
@@ -126,8 +126,8 @@ pub enum Outcome {
     Info(InfoReport),
     /// `--cut`.
     Cut,
-    /// `-w`; `None` if there was nothing to render.
-    Png(Option<PngWritten>),
+    /// `-w`: the files written, one per section (FA-CUT); empty if there was nothing to render.
+    Png(Vec<PngWritten>),
     /// Printed `copies` copies, or nothing if there was nothing to render.
     Printed {
         /// Pages sent (0 = nothing to render).
@@ -370,18 +370,11 @@ fn run_session(
         }
         Action::WritePng { path, .. } => {
             let mut events = Vec::new();
-            let label = render(request, tape_px, dpi, ports, &mut events);
+            let labels = render(request, tape_px, dpi, ports, &mut events);
             forward(reporter, events);
-            let Some(label) = label? else {
-                return Ok(Outcome::Png(None));
-            };
-            preview::confirm(settings, &label, dpi, ports)?;
-            save_png(&label, path, dpi)?;
-            let length_mm = f64::from(label.width()) / f64::from(dpi) * MM_PER_INCH;
-            return Ok(Outcome::Png(Some(PngWritten {
-                path: path.clone(),
-                length_mm,
-            })));
+            return Ok(Outcome::Png(write_sections(
+                &labels?, path, settings, tape_px, dpi, ports,
+            )?));
         }
         _ => {}
     }
@@ -412,37 +405,39 @@ fn run_session(
         return Ok(Outcome::Cut);
     }
     let mut events = Vec::new();
-    let label = render(request, tape_px, dpi, ports, &mut events);
+    let labels = render(request, tape_px, dpi, ports, &mut events);
     forward(reporter, events);
-    let Some(label) = label? else {
+    let labels = labels?;
+    if labels.is_empty() {
         return Ok(Outcome::Printed { pages: 0 });
-    };
-    preview::confirm(settings, &label, dpi, ports)?;
-    let image = raster_image(&label);
+    }
+    confirm(settings, &labels, tape_px, dpi, ports)?;
+    let images: Vec<RasterImage> = labels.iter().map(raster_image).collect();
     let margin = margin_dots(settings.margin_mm, &device, session.profile(), reporter);
     let copies = u32::try_from(settings.copies).unwrap_or(1).max(1);
-    for copy in 0..copies {
-        let continued = settings.chain || copy + 1 < copies;
+    let sections = u32::try_from(images.len()).unwrap_or(u32::MAX);
+    let total = copies.saturating_mul(sections);
+    // -C after the last section cuts even with --chain (Q-92).
+    let chain = settings.chain && !request.cut_after;
+    // -C before the first section works like --precut (Q-92).
+    let precut = settings.precut || request.cut_before;
+    for (index, image) in (0..total).zip(images.iter().cycle()) {
+        let last = index + 1 == total;
+        // Without a reference, a page before a new section ends with 1A to be cut (FA-CUT).
+        let cut_section = !reference && sections > 1 && !last;
+        let continued = (chain || !last) && !cut_section;
         let page = Page {
-            // Reference models cut every copy (Q-60).
-            auto_cut: copies > 1,
-            ..pages.page(
-                &image,
-                copy,
-                continued,
-                settings.chain,
-                settings.precut,
-                margin,
-            )
+            // Reference models cut every page: copies (Q-60) and sections (Q-92).
+            auto_cut: total > 1,
+            ..pages.page(image, index, continued, chain, precut, margin)
         };
         // Reference models wait after every page; over Bluetooth every model waits after the
         // last one (FA-STS-02). A last page ending with 0C (--chain) stays open in the printer
         // (E20): no wait (Q-55).
-        let last = copy + 1 == copies;
         let wait = (reference || (bluetooth && last)) && !(continued && last);
         print_page(session, &page, reporter, debug, wait, settings.debug)?;
     }
-    Ok(Outcome::Printed { pages: copies })
+    Ok(Outcome::Printed { pages: total })
 }
 
 struct PageInput {

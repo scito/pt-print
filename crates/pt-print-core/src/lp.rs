@@ -2,8 +2,7 @@
 
 use pt_print_render::RenderEvent;
 
-use crate::output::{Ports, UseCaseError, render};
-use crate::preview;
+use crate::output::{Ports, UseCaseError, confirm, render};
 use crate::request::{LabelRequest, LpTarget};
 
 /// Hands a PNG to the print spooler (port; the CLI runs `lp`, NFA-14).
@@ -42,7 +41,8 @@ pub struct Spooled {
     pub output: Vec<u8>,
 }
 
-/// Renders at the `lp` width and dpi, rotates by 90° clockwise and runs `lp` (FA-LP-01).
+/// Renders at the `lp` width and dpi, rotates by 90° clockwise and runs `lp` (FA-LP-01); one
+/// `lp` job per section and copy if `-C` splits the label (FA-CUT, Q-92).
 ///
 /// Returns `None` if there is nothing to render.
 pub(crate) fn print(
@@ -51,15 +51,29 @@ pub(crate) fn print(
     ports: &mut Ports<'_>,
     events: &mut Vec<RenderEvent>,
 ) -> Result<Option<Spooled>, UseCaseError> {
-    let Some(label) = render(request, lp.width_px, lp.dpi, ports, events)? else {
+    let labels = render(request, lp.width_px, lp.dpi, ports, events)?;
+    if labels.is_empty() {
         return Ok(None);
-    };
-    preview::confirm(&request.settings, &label, lp.dpi, ports)?;
-    let png = label
-        .rotate_clockwise()
-        .encode_png(Some(lp.dpi))
-        .map_err(|error| SpoolError::Failed(error.to_string()))?;
-    let output = ports.spooler.print(&png, &arguments(request, lp))?;
+    }
+    confirm(&request.settings, &labels, lp.width_px, lp.dpi, ports)?;
+    let pngs = labels
+        .iter()
+        .map(|label| {
+            label
+                .rotate_clockwise()
+                .encode_png(Some(lp.dpi))
+                .map_err(|error| SpoolError::Failed(error.to_string()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut output = Vec::new();
+    if let [png] = pngs.as_slice() {
+        output = ports.spooler.print(png, &arguments(request, lp))?;
+    } else {
+        let copies = usize::try_from(request.settings.copies).unwrap_or(1).max(1);
+        for png in std::iter::repeat_n(&pngs, copies).flatten() {
+            output.extend(ports.spooler.print(png, &lp.options)?);
+        }
+    }
     Ok(Some(Spooled { output }))
 }
 

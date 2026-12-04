@@ -147,6 +147,9 @@ Print via \fBlp\fR to a CUPS printer, e.g. to test a layout on paper.
 \fBpt\-print \-P 'Hello'\fR
 Show the label in the image viewer and ask before printing.
 .TP
+\fBpt\-print 'Port 1' \-C 'Port 2' \-C 'Port 3'\fR
+Print three labels in one print and cut between them; with \fB\-w\fR one PNG file per label.
+.TP
 \fBpt\-print \-\-chain 'Part 1' && pt\-print \-\-chain 'Part 2' && pt\-print \-C\fR
 Print two labels without feed between them, then cut.
 .TP

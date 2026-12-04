@@ -132,13 +132,3 @@ fn fa_qr_01_errors() {
         "QR code too large for the tape: 21 modules, 20 px"
     );
 }
-
-#[test]
-fn v3_cut_with_qrcode() {
-    let outcome = CliRunner::new().invoke(["-C", "-Q", "x"]);
-    assert_eq!(outcome.code, 1, "{outcome:?}");
-    assert!(
-        outcome.stderr.contains("Option --cut can only be combined"),
-        "{outcome:?}"
-    );
-}

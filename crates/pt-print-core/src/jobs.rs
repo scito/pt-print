@@ -25,6 +25,8 @@ use crate::ValidationError;
 #[derive(Debug, Clone, Default)]
 pub struct JobListBuilder {
     jobs: Vec<Job>,
+    /// `-C` between print commands: number of jobs before each cut (Q-92).
+    cuts: Vec<usize>,
 }
 
 impl JobListBuilder {
@@ -48,17 +50,23 @@ impl JobListBuilder {
     /// [`ValidationError::AlignInsideBlock`] (V26) if an `-a` stands between the block and this
     /// `-n`.
     pub fn newline(&mut self, text: &str) -> Result<(), ValidationError> {
-        if let Some(Job::Align(_)) = self.jobs.last() {
-            let before = self
-                .jobs
-                .iter()
-                .rev()
-                .find(|job| !matches!(job, Job::Align(_)));
-            if let Some(Job::Text(_)) = before {
-                return Err(ValidationError::AlignInsideBlock);
-            }
+        if self
+            .open_block()
+            .is_some_and(|index| index + 1 < self.jobs.len())
+        {
+            return Err(ValidationError::AlignInsideBlock);
         }
         self.add_text(text, false)
+    }
+
+    /// `-C` between print commands: cut here (FA-CUT, Q-92); a following `-n` starts a new block.
+    pub fn cut(&mut self) {
+        self.cuts.push(self.jobs.len());
+    }
+
+    /// Positions of the cuts: the number of jobs before each `-C`, in order (Q-92).
+    pub fn cuts(&self) -> &[usize] {
+        &self.cuts
     }
 
     /// `-a`: alignment of the following text blocks until the next `-a` (FA-TXT-05, Q-91).
@@ -94,11 +102,23 @@ impl JobListBuilder {
         self.jobs
     }
 
+    /// The text block an `-n` would continue: the last job that is not `-a`, if it is a text
+    /// block and no `-C` follows it.
+    fn open_block(&self) -> Option<usize> {
+        let index = self
+            .jobs
+            .iter()
+            .rposition(|job| !matches!(job, Job::Align(_)))?;
+        let cut_after = self.cuts.last().is_some_and(|&cut| cut > index);
+        (matches!(self.jobs.get(index), Some(Job::Text(_))) && !cut_after).then_some(index)
+    }
+
     fn add_text(&mut self, text: &str, new_block: bool) -> Result<(), ValidationError> {
         for (index, line) in split_lines(text).into_iter().enumerate() {
             let starts_block = new_block && index == 0;
+            let open = self.open_block() == Some(self.jobs.len().wrapping_sub(1));
             match self.jobs.last_mut() {
-                Some(Job::Text(lines)) if !starts_block => {
+                Some(Job::Text(lines)) if !starts_block && open => {
                     if lines.len() >= MAX_TEXT_ENTRIES {
                         return Err(ValidationError::TooManyEntries);
                     }

@@ -41,13 +41,14 @@ pt-print -a center -t $'foo\nbar'           # bash/zsh ANSI-C quoting: real line
 pt-print -i logo.png                         # print an image
 pt-print logo.png Office                     # positional .png files are images, like -I
 pt-print --copies 3 'Port 1'                 # three labels, each cut
+pt-print 'Port 1' -C 'Port 2' -C 'Port 3'    # three labels in one print, cut between them
 pt-print --chain 'Part 1' && pt-print --chain 'Part 2' && pt-print -C   # no feed between, then cut
 pt-print -P 'Check me'                       # show the label first, print after "y"
 pt-print -q 'Port 1' || echo failed          # no output except errors, for scripts
 pt-print -Q https://example.ch -t example.ch  # QR code followed by text
 ```
 
-Every print starts with about 20–30 mm of blank tape (the distance between cutter and print head). Put several labels into one print with `--pad` and cut marks instead of printing them one by one.
+Every print starts with about 20–30 mm of blank tape (the distance between cutter and print head). Put several labels into one print instead of printing them one by one: `-C` between them cuts the tape there (each part is a label of its own), `--pad` and cut marks (`-c`) leave them on one strip to cut by hand.
 
 Without a printer: write a PNG for a 12 mm tape (76 px at 180 dpi) and look at it, or send the label to a CUPS printer with `lp`, e.g. to check a layout on paper. These examples are run by the tests:
 
@@ -156,7 +157,7 @@ print commands:
       --qr-ecc <L|M|Q|H>     Error correction of QR codes: L, M (default), Q or H
   -m, --markdown             Interpret texts as Markdown: **bold**, *italic*, ++underline++, ~~strikethrough~~, `code`, --- (rule between lines), ![alt](file.png)
   -M, --middlemark           Print a 1mm mark at the top and bottom edge, in the middle of the finished label
-  -C, --cut                  Cut the tape immediately (only --timeout, --debug, --config and the --usb/--bluetooth options may be combined)
+  -C, --cut                  Cut the tape here, between print commands; alone: cut immediately (then only --timeout, --debug, --config and the --usb/--bluetooth options)
       --chain                Skip final feed of label and any automatic cut
       --precut               Add a cut before the label (useful in chain mode for cuts with minimal waste)
       --margin <mm>          Margin before and after the label in mm (2-127); default: printer default

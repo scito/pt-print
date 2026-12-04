@@ -270,9 +270,11 @@ fn run_request(request: &LabelRequest, env: &mut Env<'_>) -> std::io::Result<u8>
         return Err(error);
     }
     match result {
-        Ok(Outcome::Png(Some(written))) => {
+        Ok(Outcome::Png(written)) => {
             if !quiet {
-                writeln!(env.stdout, "{}", messages::png_written(&written))?;
+                for written in &written {
+                    writeln!(env.stdout, "{}", messages::png_written(written))?;
+                }
             }
         }
         Ok(Outcome::Info(report)) => write!(env.stdout, "{}", messages::info(&report, debug))?,
@@ -282,9 +284,7 @@ fn run_request(request: &LabelRequest, env: &mut Env<'_>) -> std::io::Result<u8>
                 env.stdout.write_all(&spooled.output)?;
             }
         }
-        Ok(
-            Outcome::Png(None) | Outcome::Cut | Outcome::Printed { .. } | Outcome::Spooled(None),
-        ) => {}
+        Ok(Outcome::Cut | Outcome::Printed { .. } | Outcome::Spooled(None)) => {}
         Err(error) => {
             let (text, code) = messages::use_case_error(&error, env.platform);
             write!(env.stderr, "{text}")?;

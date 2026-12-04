@@ -36,8 +36,13 @@ pub const DEFAULT_LP_WIDTH_PX: u32 = 203;
 /// A complete, valid request (NFA-12: `LabelRequest`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LabelRequest {
-    /// The print commands in order.
-    pub jobs: Vec<Job>,
+    /// The print commands in order, split at `-C` into sections; each section is a label of its
+    /// own (FA-CUT, Q-92). Without `-C` between print commands there is one section.
+    pub sections: Vec<Vec<Job>>,
+    /// `-C` before the first section: like `--precut` (Q-92).
+    pub cut_before: bool,
+    /// `-C` after the last section: cut even with `--chain` (Q-92).
+    pub cut_after: bool,
     /// Global options.
     pub settings: Settings,
     /// What to do.
