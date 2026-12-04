@@ -2,7 +2,7 @@
 
 Print labels on Brother P-Touch printers on Linux via USB, Bluetooth or CUPS (`lp`), or write them as PNG.
 
-> **Status: under development (milestone M4).** The command line, all option checks of version 1, `--list-supported`, rendering of text, Markdown, images and marks, PNG output with `-w`, and printing, `--cut` and `--info` over USB work (printing tested on a PT-P710BT). Bluetooth and `lp` follow in the next milestones; until then `pt-print` stops with "… is not implemented yet".
+> **Status: under development (milestone M5).** The command line, all option checks of version 1, `--list-supported`, rendering of text, Markdown, images and marks, PNG output with `-w`, and printing, `--cut` and `--info` over USB (tested on a PT-P710BT) and Bluetooth (tested against a simulated printer; the hardware checklist is pending) work. `lp` follows in the next milestone; until then `pt-print -L` stops with "… is not implemented yet".
 
 ## About
 
@@ -79,7 +79,7 @@ Scripts should rely on exit codes, not on message texts.
 
 ## Installation
 
-Build dependencies on Fedora 45: `cargo` and `rust` (1.100). Runtime: the fonts `google-roboto-fonts` (default font) and `google-roboto-mono-fonts` (inline code with `-m`); later milestones add BlueZ (Bluetooth) and CUPS (`-L`).
+Build dependencies on Fedora 45: `cargo` and `rust` (1.100). Runtime: the fonts `google-roboto-fonts` (default font) and `google-roboto-mono-fonts` (inline code with `-m`); for Bluetooth the BlueZ daemon (`bluez`, preinstalled on Fedora Workstation); a later milestone adds CUPS (`-L`). No `-devel` packages are needed to build. Without Bluetooth: `cargo build --release --no-default-features`.
 
 ```sh
 cargo build --release
@@ -100,6 +100,28 @@ sudo udevadm trigger --subsystem-match=usb --attr-match=idVendor=04f9
 ```
 
 The rule covers all Brother USB devices. To limit it to one model, add its product ID, e.g. `ATTRS{idProduct}=="20af"` for the PT-P710BT (`lsusb -d 04f9:` shows it). The file name must sort before `73-seat-late.rules`, which applies `uaccess`. Without a udev rule, a one-off ACL works until the printer is unplugged or switched off: `sudo setfacl -m u:$USER:rw /dev/bus/usb/001/007` (bus and device from `lsusb`).
+
+### Bluetooth
+
+`pt-print` connects over RFCOMM to a printer that is already paired. Pair it once with `bluetoothctl` (printer switched on, Bluetooth enabled on the printer):
+
+```sh
+bluetoothctl
+[bluetooth]# scan on                 # wait until "PT-P710BT…" appears with its address
+[bluetooth]# pair EC:79:49:00:11:22
+[bluetooth]# trust EC:79:49:00:11:22
+[bluetooth]# quit
+```
+
+Then print with the address (channel 1 unless `-N` says otherwise):
+
+```sh
+pt-print -B EC:79:49:00:11:22 --info
+pt-print -B EC:79:49:00:11:22 -t Hallo
+pt-print -B EC:79:49:00:11:22 --model PT-P750W -t Hallo   # other model: device profile, untested
+```
+
+Over Bluetooth `pt-print` always waits until the printer reports "printing completed" (at most 30 s per message).
 
 ## Development
 

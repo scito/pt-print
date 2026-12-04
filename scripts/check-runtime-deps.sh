@@ -4,7 +4,8 @@
 set -eu
 
 binary="${1:-target/release/pt-print}"
-# glibc and libgcc_s (Rust std), libdbus-1 (Bluetooth via bluer, feature "bluetooth").
+# glibc and libgcc_s (Rust std). libdbus-1 is on the NFA-15 allowlist, but bluer's RFCOMM part
+# does not link it (checked at M5).
 # libfontconfig is loaded with dlopen and must not appear here.
 allowed='^(libc\.so\.6|libm\.so\.6|libgcc_s\.so\.1|ld-linux-[a-z0-9_-]+\.so\.[0-9]+|libdbus-1\.so\.3)$'
 

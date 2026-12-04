@@ -33,6 +33,7 @@ const RESTRICTED: &[(&str, &[&str])] = &[
     ("clap", &["pt-print"]),
     ("nusb", &["pt-print-transport"]),
     ("bluer", &["pt-print-transport"]),
+    ("tokio", &["pt-print-transport"]),
     ("swash", &["pt-print-render"]),
     ("fontique", &["pt-print-render"]),
     ("image", &["pt-print-render", "pt-print-core"]),

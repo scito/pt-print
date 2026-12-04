@@ -554,6 +554,7 @@ Für die von der Brother-Referenz abgedeckten Modelle (PT-P710BT, PT-P750W) gilt
 - Meldung auf stderr: `connecting to <MAC> on channel <n>`.
 - Fehler → `could not connect to bluetooth device <MAC> on channel <n>: <Grund>`, Exit 5.
 - Datenstrom ohne Paketgrenzen: Senden ohne 128-Byte-Limit; Lesen sammelt Bytes, bis 32 Bytes vorliegen (Timeout wie FA-USB-03).
+- Kommt über Bluetooth keine Statusantwort (Timeout nach FA-USB-03), folgt nach `ptouch_getstatus() failed` der Hinweis `no status reply on bluetooth channel <n>: the printer may use another channel (option -N/--bt-channel) or another program is connected to it`, Exit 1. Ursache ist ein falscher Kanal (die Verbindung gelingt trotzdem) oder eine zweite Verbindung während eines Drucks (Gerätetests B1, B7, B10).
 - Verbindung wird nach dem Druckende (FA-STS-02) bzw. beim Programmende geschlossen.
 
 ### FA-BT-02 Geräteprofil bei Bluetooth
@@ -989,12 +990,12 @@ Ziel: Das Binary läuft auf einer Standardinstallation (Fedora 45 Workstation) o
 | Bibliothek | Grund | Art |
 |---|---|---|
 | glibc (`libc`, `libm`) und `libgcc_s` | Rust-Standardbibliothek | gelinkt |
-| `libdbus-1` | Bluetooth über BlueZ (`bluer`) | gelinkt; nur mit Feature `bluetooth` |
+| `libdbus-1` | Bluetooth über BlueZ (`bluer`) | zulässig, aber nicht gelinkt: `bluer` nur mit Feature `rfcomm` braucht kein D-Bus (geprüft mit M5) |
 | `libfontconfig` | Font-Suche (`fontique`, FA-TXT-03) | per `dlopen`, nicht gelinkt; fehlt sie, gilt FA-TXT-03 (Warnung, nur Dateipfade) |
 
 - Nicht zulässig zur Laufzeit u. a.: `libusb` (USB über `nusb`), `libudev`, `libgd`, `libpng`/`zlib`, `freetype`, `harfbuzz`, `libgit2`, `oniguruma`, `openssl`.
 - **Externe Programme und Dienste** nur für die Funktion, die sie braucht, und mit klarer Meldung, wenn sie fehlen: `lp` (CUPS, nur `-L`), Standardbetrachter über `xdg-open` (nur `-P`), BlueZ-Daemon (nur `-B`). Drucken über USB und PNG-Ausgabe brauchen nichts davon.
-- **Build**: SOLL ohne `-devel`-Pakete ausser `dbus-devel` und `pkg-config` (für `bluer`) möglich sein; das README listet die Build-Abhängigkeiten (NFA-07).
+- **Build**: SOLL ohne `-devel`-Pakete möglich sein (`bluer` mit Feature `rfcomm` braucht kein `dbus-devel`, geprüft mit M5); das README listet die Build-Abhängigkeiten (NFA-07).
 - **Prüfung in CI**: Das Release-Binary wird mit `readelf -d` (Einträge `NEEDED`) gegen die Allowlist geprüft; eine nicht gelistete Bibliothek lässt den Build fehlschlagen. `cargo deny` verbietet zusätzlich bekannte `-sys`-Crates ausserhalb der Allowlist (`bans.deny`, z. B. `libusb1-sys`, `libudev-sys`, `libgit2-sys`, `onig_sys`, `freetype-sys`).
 - Eine Erweiterung der Allowlist braucht ein ADR. Für Windows und macOS gilt sinngemäss: nur Systembibliotheken der Plattform (Kapitel 18).
 
@@ -1094,6 +1095,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-60 | 8, 9 | Werden Kopien (`--copies`) geschnitten? Gerätetest U4 (PT-P710BT, 2026-12-04): Zwei Kopien als zwei Seiten (`0C`, dann `1A`) ohne `ESC i M` kommen als ein Streifen ohne Schnitt dazwischen; geschnitten wird nur nach der letzten Seite. Gerätetest C4 mit `ESC i M 40` (Auto-Cut) ergab einen Schnitt zwischen den Seiten. Die C-Version sendet `ESC i M 40` nur mit `--precut` (E19), schneidet also ebenfalls nicht zwischen Kopien. Varianten: (a) wie C, kein Schnitt zwischen Kopien; (b) Referenzmodelle senden pro Seite immer `ESC i M 40` (Schnitt nach jeder Kopie, `--precut` bleibt wirkungslos); (c) wie (b), aber nur bei `--copies` > 1 | beantwortet: (c), Referenzmodelle senden bei `--copies` > 1 pro Seite `ESC i M 40`, jede Kopie wird geschnitten (FA-OUT-03); andere Modelle wie C |
 | Q-61 | 4 | Bild in einer Textzeile (FA-MD-05): Das Bild wird auf `max_height` skaliert und steht mit der Unterkante auf der Grundlinie. Hat der Text der Zeile Unterlängen (`g`, `y`), liegt die Grundlinie um die Unterlänge über der Unterkante der Zeile; das Bild ragt dann oben um diesen Betrag über die Zeile hinaus und wird bei der obersten Zeile abgeschnitten (Golden-Image `fa-md-05-image-in-text`: Rahmen oben fehlt). Die C-Version verhält sich gleich. Optionen: (a) wie spezifiziert lassen (C-kompatibel); (b) Bild auf die Höhe über der Grundlinie skalieren (`max_height − ofs`), Unterkante auf der Grundlinie; (c) Bild auf `max_height` skalieren und an der Oberkante der Zeile ausrichten (Unterkante dann auf der Unterlänge). | beantwortet: (b), FA-MD-05 (2026-12-04) |
 | Q-62 | 4 | Autolink am Zeilenanfang: FA-MD-01 Schritt 3 setzt `\` vor `<` am Zeilenanfang (HTML-Block neutralisieren). Damit erscheint `<https://x.ch>` am Zeilenanfang mit spitzen Klammern, mitten in der Zeile dagegen als URL ohne Klammern (FA-MD-01 "Links … ergeben ihren Text"). Optionen: (a) wie spezifiziert lassen; (b) `<` am Zeilenanfang nur neutralisieren, wenn kein Autolink folgt (Inline-HTML bleibt ohnehin Text). | beantwortet: (b), FA-MD-01 (2026-12-04) |
+| Q-63 | 2, 9 | Default des RFCOMM-Kanals (`-N`, FA-CLI-07): Der Gerätetest am PT-P710BT des Eigentümers (2026-12-04) ergab Kanal 2; auf Kanal 1 gelingt die Verbindung, es kommt aber keine Statusantwort (B1). Der Label Maker verwendet 1 als Default. Optionen: (a) Default 1 lassen, der Hinweis aus FA-BT-01 nennt `-N`; (b) Default 2; (c) ohne `-N` zuerst Kanal 1, bei fehlender Statusantwort automatisch die Kanäle 2…n probieren; (d) Kanal per SDP-Abfrage ermitteln (braucht BlueZ über D-Bus, `bluer`-Feature `bluetoothd`, NFA-15). | beantwortet: (a), Default 1; der Hinweis aus FA-BT-01 nennt `-N` (2026-12-04) |
 
 ---
 

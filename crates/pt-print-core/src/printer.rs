@@ -10,8 +10,8 @@ use std::cell::RefCell;
 use pt_print_protocol::device::{DeviceFlags, find_by_usb_id};
 use pt_print_protocol::session::{Observer, Page, PrintError, Profile, Session, StatusReadError};
 use pt_print_protocol::{
-    Clock, DeviceDiscovery, DeviceInfo, RasterImage, Status, StatusKind, Transport, TransportError,
-    raster, tape,
+    BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, RasterImage, Status, StatusKind,
+    Transport, TransportError, raster, tape,
 };
 use pt_print_render::{Bitmap, RenderEvent};
 
@@ -25,6 +25,8 @@ const MM_PER_INCH: f64 = 25.4;
 pub struct Devices<'a> {
     /// USB enumeration.
     pub discovery: &'a mut dyn DeviceDiscovery,
+    /// Bluetooth RFCOMM connections (FA-BT-01).
+    pub bluetooth: &'a mut dyn BluetoothConnector,
     /// Time source for polling and timeouts.
     pub clock: &'a dyn Clock,
 }
@@ -49,6 +51,15 @@ pub enum Event {
         /// Device address.
         address: u8,
     },
+    /// `connecting to <MAC> on channel <n>` (FA-BT-01).
+    Connecting {
+        /// MAC address.
+        address: String,
+        /// RFCOMM channel.
+        channel: u32,
+    },
+    /// `--model` other than PT-P710BT over Bluetooth (FA-BT-02).
+    UntestedBluetoothModel(&'static str),
     /// Invalidate + initialize could not be sent (FA-USB-02); the job goes on.
     InitFailed(TransportError),
     /// The tape width of the status is not in the tape table (FA-USB-03); width 0 px.
@@ -143,9 +154,28 @@ pub enum PrinterError {
         /// Reason.
         error: TransportError,
     },
+    /// FA-BT-01, exit 5.
+    #[error("could not connect to bluetooth device {address} on channel {channel}: {error}")]
+    Connect {
+        /// MAC address.
+        address: String,
+        /// RFCOMM channel.
+        channel: u32,
+        /// Reason.
+        error: TransportError,
+    },
     /// FA-USB-03, exit 1 (the CLI adds `ptouch_getstatus() failed`).
     #[error(transparent)]
     Status(StatusReadError),
+    /// No status reply over Bluetooth (FA-BT-01), exit 1; the CLI adds `ptouch_getstatus()
+    /// failed` and a hint on the channel.
+    #[error("{error}")]
+    BluetoothNoStatus {
+        /// The timeout.
+        error: StatusReadError,
+        /// RFCOMM channel used.
+        channel: u32,
+    },
     /// Status type `02` or error bits before printing (FA-STS-01, Ref. 1 (3)), exit 1.
     #[error("{0}")]
     NotReady(String),
@@ -192,13 +222,15 @@ pub fn execute(
         }
         Action::Print(OutputTarget::Lp(_)) => return Err(UseCaseError::NotImplemented("--lp")),
     };
-    match target {
-        PrinterTarget::Usb => {}
-        PrinterTarget::Bluetooth { .. } => {
-            return Err(UseCaseError::NotImplemented("--bluetooth-address"));
-        }
-    }
-    let (device, mut transport) = open_usb(devices.discovery, reporter)?;
+    let (device, mut transport) = match target {
+        PrinterTarget::Usb => open_usb(devices.discovery, reporter)?,
+        PrinterTarget::Bluetooth {
+            address,
+            channel,
+            model,
+        } => open_bluetooth(devices.bluetooth, address, *channel, model, reporter)?,
+    };
+    let bluetooth = matches!(target, PrinterTarget::Bluetooth { .. });
     let debug = RefCell::new(Vec::new());
     let mut observer = DebugSink {
         lines: &debug,
@@ -209,7 +241,19 @@ pub fn execute(
     if let Some(error) = init_error {
         reporter.report(Event::InitFailed(error));
     }
-    let result = run_session(request, &mut session, ports, reporter, &debug);
+    let mut result = run_session(request, &mut session, ports, reporter, &debug, bluetooth);
+    if let (
+        Err(UseCaseError::Printer(PrinterError::Status(error @ StatusReadError::Timeout(_)))),
+        PrinterTarget::Bluetooth { channel, .. },
+    ) = (&result, target)
+    {
+        // A wrong channel or a second connection both end here (device tests B1, B7, B10).
+        result = Err(PrinterError::BluetoothNoStatus {
+            error: error.clone(),
+            channel: *channel,
+        }
+        .into());
+    }
     let _ = session.close();
     flush(reporter, &debug);
     result
@@ -221,6 +265,7 @@ fn run_session(
     ports: &mut Ports<'_>,
     reporter: &mut dyn Reporter,
     debug: &RefCell<Vec<String>>,
+    bluetooth: bool,
 ) -> Result<Outcome, UseCaseError> {
     let settings = &request.settings;
     let timeout = u32::try_from(settings.timeout).unwrap_or(u32::MAX);
@@ -277,14 +322,16 @@ fn run_session(
         // FA-CUT: one white raster line of print_width, then 1A (E26).
         let image = RasterImage::blank(1, tape_px);
         let page = pages.page(&image, 0, false, settings.chain, false, None);
-        print_page(session, &page, reporter, debug, reference, settings.debug).map_err(
-            |error| match error {
+        // Bluetooth always waits for the end of printing (FA-STS-02).
+        let wait = reference || bluetooth;
+        print_page(session, &page, reporter, debug, wait, settings.debug).map_err(|error| {
+            match error {
                 PrinterError::Print(inner) | PrinterError::TooLarge(inner) => {
                     PrinterError::Cut(inner)
                 }
                 other => other,
-            },
-        )?;
+            }
+        })?;
         return Ok(Outcome::Cut);
     }
     let mut events = Vec::new();
@@ -310,8 +357,11 @@ fn run_session(
                 margin,
             )
         };
-        // A last page ending with 0C (--chain) stays open in the printer (E20): no wait (Q-55).
-        let wait = reference && !(continued && copy + 1 == copies);
+        // Reference models wait after every page; over Bluetooth every model waits after the
+        // last one (FA-STS-02). A last page ending with 0C (--chain) stays open in the printer
+        // (E20): no wait (Q-55).
+        let last = copy + 1 == copies;
+        let wait = (reference || (bluetooth && last)) && !(continued && last);
         print_page(session, &page, reporter, debug, wait, settings.debug)?;
     }
     Ok(Outcome::Printed { pages: copies })
@@ -413,6 +463,40 @@ fn open_usb(
     }
     Err(PrinterError::NotFound)
 }
+
+/// Connects over RFCOMM with the device profile of `--model` (FA-BT-01, FA-BT-02).
+fn open_bluetooth(
+    connector: &mut dyn BluetoothConnector,
+    address: &str,
+    channel: u32,
+    model: &'static DeviceInfo,
+    reporter: &mut dyn Reporter,
+) -> Result<(DeviceInfo, Box<dyn Transport>), PrinterError> {
+    if model.name != TESTED_BLUETOOTH_MODEL {
+        reporter.report(Event::UntestedBluetoothModel(model.name));
+    }
+    reporter.report(Event::Connecting {
+        address: address.to_owned(),
+        channel,
+    });
+    let connect_error = |error| PrinterError::Connect {
+        address: address.to_owned(),
+        channel,
+        error,
+    };
+    let rfcomm_channel = u8::try_from(channel).map_err(|_| {
+        connect_error(TransportError::Io(format!(
+            "invalid RFCOMM channel {channel}"
+        )))
+    })?;
+    let transport = connector
+        .connect(address, rfcomm_channel)
+        .map_err(connect_error)?;
+    Ok((*model, transport))
+}
+
+/// The only model tested over Bluetooth (FA-BT-02).
+const TESTED_BLUETOOTH_MODEL: &str = "PT-P710BT";
 
 /// Printable pixels of the tape: tape table by dpi, at most `max_px` (FA-USB-03).
 fn tape_width_px(device: &DeviceInfo, status: &Status, reporter: &mut dyn Reporter) -> u32 {

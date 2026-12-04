@@ -19,3 +19,4 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Annotated byte stream snapshots (`insta`) and PackBits property tests (`proptest`).
 - Markdown with `-m` (M4): own inline parser (CommonMark 0.31 inline elements plus `~~` and `++`, ADR 0004) with bold, italic, underline, strikethrough, inline code in `--code-font`, images, links, entities and escapes; horizontal rules between lines.
 - Test fonts Roboto Mono (OFL-1.1) and golden images for Markdown.
+- Bluetooth RFCOMM with `-B` (M5, Linux, `bluer` without D-Bus): `--bt-channel`, device profile from `--model`, waiting for the end of printing; Bluetooth checklist in `docs/device-tests.md`.

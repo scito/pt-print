@@ -2,7 +2,7 @@
 
 Compact arc42 description of `pt-print` (NFA-06). Requirements are in [`spezifikation.md`](spezifikation.md) (German, single source of truth); decisions in [`adr/`](adr/README.md).
 
-Status: milestone **M4** (skeleton, rules, test infrastructure; rendering and PNG output; protocol, USB, printing, `--cut`, `--info`; Markdown). Sections marked *(planned)* describe the design for later milestones.
+Status: milestone **M5** (skeleton, rules, test infrastructure; rendering and PNG output; protocol, USB, printing, `--cut`, `--info`; Markdown; Bluetooth). Sections marked *(planned)* describe the design for later milestones.
 
 ## 1. Goals and constraints
 
@@ -38,9 +38,9 @@ flowchart TD
 
 Allowed edges are checked by `crates/architecture-tests` (ADR 0001). Dev-dependencies may use test doubles of lower layers.
 
-| Crate | Responsibility | Public API (M4) |
+| Crate | Responsibility | Public API (M5) |
 |---|---|---|
-| `pt-print-transport` | Byte stream to the printer; no Brother knowledge | `Transport`, `DeviceDiscovery`, `UsbDeviceInfo`, `UsbDiscovery` (`nusb`), `TransportError`, `Clock`, `SystemClock`; feature `testing`: `mock::{MockTransport, MockDiscovery, Exchange}`, `MockClock` |
+| `pt-print-transport` | Byte stream to the printer; no Brother knowledge | `Transport`, `DeviceDiscovery`, `UsbDeviceInfo`, `UsbDiscovery` (`nusb`), `BluetoothConnector`, `bluetooth_connector`, `RfcommConnector` (`bluer`, feature `bluetooth`, Linux), `NoBluetooth`, `stream::{ByteStream, StreamTransport}`, `TransportError`, `Clock`, `SystemClock`; feature `testing`: `mock::{MockTransport, MockDiscovery, MockConnector, Exchange}`, `MockClock` |
 | `pt-print-protocol` | Brother raster protocol, device and tape tables, status | `device::{DEVICES, find_by_usb_id, find_by_name, supported_names}`, `tape::{TAPES, find_by_mm}`, `status::{Status, StatusKind, error_text, …}`, `command::{Command, annotate_write, annotate_read}`, `packbits`, `raster::{RasterImage, line, REFERENCE_PRINT_AREAS}`, `session::{Session, Printing, Page, Profile, Observer}`; feature `testing`: `StatusBuilder`, `fixtures`, `scenario`, `annotated`, `parse_hex_capture` |
 | `pt-print-render` | Jobs → 1-bit image | `render_label`, `LabelStyle`, `RenderEvent`, `RenderError`, `join`, `Job`, `Bitmap` (PNG in/out, ASCII), `FontProvider` / `SystemFonts` (fontique), `ImageSource` / `FileImageSource`, `text` (swash: measuring, drawing, font size search), `marks`, `Align`, `markdown` (`parse_line`, `Section`, `Style`, `is_rule`, `MarkdownError`); feature `testing`: `assert_golden` |
 | `pt-print-core` | Use cases and all rules | `Arguments`, `OptionId`, `JobListBuilder`, `ConfigValues`, `resolve` → `LabelRequest` / `ValidationError`; `execute` (print, cut, info, PNG) with `Ports`, `Devices`, `Reporter` / `Event` → `Outcome` / `UseCaseError`; `write_png`, `render`, `raster_image` |
@@ -85,6 +85,8 @@ sequenceDiagram
 
 ### Printing, `--cut`, `--info`, `-w` with a printer (M3; Bluetooth M5)
 
+The printer is opened either by USB discovery (first device of the device table) or, with `-B`, by the `BluetoothConnector` (RFCOMM to the paired address, device profile from `--model`, FA-BT-02). Everything after opening is the same for both.
+
 ```mermaid
 sequenceDiagram
     participant core as core::execute
@@ -110,6 +112,8 @@ sequenceDiagram
     core->>s: close
 ```
 
+Over Bluetooth, `transport::stream::StreamTransport` turns the RFCOMM byte stream into whole 32-byte status replies, and every model waits for "printing completed" after the last page (FA-STS-02); reference models wait after every page as over USB.
+
 Two protocol profiles (`session::Profile`): the **reference profile** for PT-P710BT and PT-P750W sends the control codes in the order of Ref. 2.1 (`ESC i a`, `ESC i !` on the PT-P710BT, `ESC i z` with flags `84`, optional `ESC i M`, `ESC i d`, `M 02`) and waits for "printing completed" after every page; the **flags profile** sends what the C version sends for the device flags of appendix A and does not wait over USB. Raster lines are the C version's PackBits literal runs (E24) for both. `--cut` prints one white raster line and ends with `1A` (E26).
 
 ## 5. Cross-cutting concepts
@@ -118,7 +122,7 @@ Two protocol profiles (`session::Profile`): the **reference profile** for PT-P71
 - **Job model**: `Job::{Text, Image, Cutmark, Pad}` in command-line order; `-n` appends to the last text job. Up to 7 entries per text block (4 lines + 3 Markdown rules, V6), 4 text lines (V5).
 - **Markdown** (`render::markdown`, ADR 0004): each line of a text block is parsed on its own (`parse_line`: trim, neutralize block syntax, inline parser) into sections (text with `Style` bits, image). Rules (`is_rule`) take no line space. Rendering uses the faces `<font>[:bold][:italic]` and `<code-font>[:bold][:italic]`, measures runs of different faces one after the other (`TextEngine::measure_runs`, `advance`) and follows the C layout (font size from the plain text, bold if the line has bold; `max_height` from the regular faces).
 - **Validation**: syntax (unknown option, missing value, number format of new options) in the CLI; combination rules in `core::resolve`, checked in a fixed order (first violation wins). Messages are the `Display` texts of `ValidationError`; the CLI adds `pt-print:` and the `strerror` text.
-- **Transport trait**: write, read with timeout, close. All hardware access goes through it and `DeviceDiscovery` (NFA-14).
+- **Transport trait**: write, read with timeout, close. All hardware access goes through it, `DeviceDiscovery` (USB) and `BluetoothConnector` (RFCOMM, `bluer` with a single-threaded `tokio` runtime per connection; ADR 0006) (NFA-14).
 - **Protocol profiles**: reference profile (PT-P710BT, PT-P750W) vs. device flags (other models), see the runtime view. Command bytes only in `protocol::command`; each command names its reference section (NFA-13).
 - **Typestate**: `Session::print_page` returns `Printing`, which borrows the session mutably until the page is finished, so no command (not even a status request) can be sent while printing (NFA-13, Ref. 1).
 - **Status evaluation**: 32-byte reply, status types, error bits, phases (spec appendix C, FA-STS-01).

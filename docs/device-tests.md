@@ -176,3 +176,22 @@ Tape usage: about 8 labels. Record date, firmware (if known), tape and result.
 | U9 | Open the cover over the tape cassette, then run `pt-print -t X; echo $?` | the status before printing reports the open cover: `cover open` on stderr, `1` from `echo`, nothing printed or fed. Close the cover afterwards | 2026-12-04: error `no media`, nothing printed. With the cover open the PT-P710BT reports "no media" (error 1 bit 0), not "cover open" |
 | U10 | `pt-print -w /tmp/label.png -t PNG` | PNG with the tape width of the inserted tape, nothing printed | OK (2026-12-04) |
 | U11 | Right after any test: `ls -l /dev/usb/lp0` | the file exists: `pt-print` detaches the kernel printer driver `usblp` only while it runs and hands the printer back when it exits (the Python device-test tool and CUPS use `/dev/usb/lp0`). Missing file = driver not reattached | OK (2026-12-04) |
+
+## M5 checklist: `pt-print` over Bluetooth (FA-BT-01, FA-BT-02, FA-STS-02)
+
+Run with the release binary (`cargo build --release`). Pair the printer first (README, section "Bluetooth"); `<MAC>` is its address from `bluetoothctl devices`. Unplug the USB cable, so the printer is only reachable over Bluetooth.
+
+Tape usage: about 5 labels. Record date, firmware (if known), tape and result.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| B1 | `pt-print -B <MAC> --info` | `connecting to <MAC> on channel 1` on stderr; dpi 180, max 128 px, tape width and colours as in U1; exit 0 | 2026-12-04: the owner's PT-P710BT is on channel 2. On channel 1 the connection succeeds, but no status comes: `ptouch_getstatus() failed`. Since then a hint names `-N`/`--bt-channel` (FA-BT-01); default channel stays 1 (Q-63 (a)). With `-N 2` OK |
+| B2 | `pt-print -B <MAC> --info --debug` | additionally `debug:` lines for `00 × 100`, `ESC @`, `ESC i S` and the status (FA-BT-01: the 32 bytes arrive complete although RFCOMM has no packets) | OK (2026-12-04, channel 2) |
+| B3 | `pt-print -B <MAC> -t Hallo` | one label, cut; returns only after the label is out ("printing completed", FA-STS-02) | OK (2026-12-04, channel 2) |
+| B4 | `pt-print -B <MAC> --copies 2 -t Copy` | two labels, cut apart (Q-60), as U4 | OK (2026-12-04, channel 2) |
+| B5 | `pt-print -B <MAC> --cut` | blank piece, cut, as U8 | OK (2026-12-04, channel 2) |
+| B6 | Printer switched off: `pt-print -B <MAC> --info; echo $?` | `could not connect to bluetooth device <MAC> on channel 1: <reason>`, `5`; note how long it takes and the reason | OK (2026-12-04): `could not connect to bluetooth device B4:22:00:EB:CF:83 on channel 2: Host is down (os error 112)` |
+| B7 | `pt-print -B <MAC> -N 5 --info; echo $?` | connection refused or similar on a wrong channel, `5` | 2026-12-04: as B1, the connection succeeds and the status times out (exit 1); now with the channel hint |
+| B8 | Open the cover, then `pt-print -B <MAC> -t X; echo $?` | as U9: error from the status before printing, `1`, nothing printed | OK (2026-12-04): `no media`, as U9 (the PT-P710BT reports an open cover as "no media") |
+| B9 | `pt-print -B <MAC> -w /tmp/label.png -t PNG` | PNG with the tape width of the inserted tape, nothing printed | OK (2026-12-04, channel 2) |
+| B10 | While B3 prints, run `pt-print -B <MAC> --info` in a second terminal | note what happens (second RFCOMM connection refused or waiting) | 2026-12-04: the second connection succeeds, but no status comes: `timeout (1 sec) while waiting for status response`, `ptouch_getstatus() failed`; now with the hint (FA-BT-01) |

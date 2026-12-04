@@ -10,10 +10,16 @@ publish.workspace = true
 [features]
 # MockTransport, MockDiscovery and MockClock for tests of the upper layers (NFA-14).
 testing = []
+# Bluetooth RFCOMM with `bluer` (Linux only, ADR 0006).
+bluetooth = ["dep:bluer", "dep:tokio"]
 
 [dependencies]
 nusb.workspace = true
 thiserror.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+bluer = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
 
 [lints]
 workspace = true

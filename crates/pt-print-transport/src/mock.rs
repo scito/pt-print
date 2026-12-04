@@ -1,4 +1,5 @@
-//! Scriptable test doubles for [`Transport`] and [`DeviceDiscovery`] (NFA-14).
+//! Scriptable test doubles for [`Transport`], [`DeviceDiscovery`] and [`BluetoothConnector`]
+//! (NFA-14).
 //!
 //! The mock knows nothing about Brother commands: it records bytes and plays back prepared
 //! responses. Clones share their state, so a test keeps one clone for inspection and hands
@@ -28,7 +29,9 @@ use std::fmt::Write as _;
 use std::rc::Rc;
 use std::time::Duration;
 
-use crate::{DeviceDiscovery, MockClock, Transport, TransportError, UsbDeviceInfo};
+use crate::{
+    BluetoothConnector, DeviceDiscovery, MockClock, Transport, TransportError, UsbDeviceInfo,
+};
 
 /// One prepared reaction to a `read` call.
 #[derive(Debug, Clone)]
@@ -348,6 +351,54 @@ impl MockDiscovery {
             product_id,
             bus: 1,
             address,
+        }
+    }
+}
+
+/// A [`BluetoothConnector`] that hands out one prepared transport or fails (NFA-14).
+///
+/// Clones share the list of connection attempts.
+#[derive(Debug, Clone)]
+pub struct MockConnector {
+    result: Result<MockTransport, TransportError>,
+    attempts: Rc<RefCell<Vec<(String, u8)>>>,
+}
+
+impl MockConnector {
+    /// Connections succeed with `transport`.
+    pub fn new(transport: MockTransport) -> Self {
+        Self {
+            result: Ok(transport),
+            attempts: Rc::default(),
+        }
+    }
+
+    /// Connections fail with `error`.
+    pub fn failing(error: TransportError) -> Self {
+        Self {
+            result: Err(error),
+            attempts: Rc::default(),
+        }
+    }
+
+    /// The `(address, channel)` of every connection attempt.
+    pub fn attempts(&self) -> Vec<(String, u8)> {
+        self.attempts.borrow().clone()
+    }
+}
+
+impl BluetoothConnector for MockConnector {
+    fn connect(
+        &mut self,
+        address: &str,
+        channel: u8,
+    ) -> Result<Box<dyn Transport>, TransportError> {
+        self.attempts
+            .borrow_mut()
+            .push((address.to_owned(), channel));
+        match &self.result {
+            Ok(mock) => Ok(Box::new(mock.clone())),
+            Err(error) => Err(error.clone()),
         }
     }
 }

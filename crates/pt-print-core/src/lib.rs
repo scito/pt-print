@@ -27,7 +27,10 @@ pub use pt_print_protocol::session::{PrintError, StatusReadError};
 pub use pt_print_protocol::status::{
     Status, media_type_name, raw_dump, tape_color_name, text_color_name,
 };
-pub use pt_print_protocol::{Clock, DeviceDiscovery, SystemClock, TransportError, UsbDiscovery};
+pub use pt_print_protocol::{
+    BluetoothConnector, Clock, DeviceDiscovery, SystemClock, TransportError, UsbDiscovery,
+    bluetooth_connector,
+};
 pub use pt_print_render::{Align, Job, is_font_file};
 pub use pt_print_render::{
     FileImageSource, FontProvider, ImageSource, RenderError, RenderEvent, SystemFonts, TextEvent,

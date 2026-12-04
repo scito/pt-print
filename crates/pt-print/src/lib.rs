@@ -11,8 +11,8 @@ use std::ffi::OsString;
 use std::io::{Read, Write};
 
 use pt_print_core::{
-    Clock, ConfigValues, DeviceDiscovery, Devices, Event, FileImageSource, FontProvider,
-    LabelRequest, Outcome, Ports, Reporter, execute, resolve,
+    BluetoothConnector, Clock, ConfigValues, DeviceDiscovery, Devices, Event, FileImageSource,
+    FontProvider, LabelRequest, Outcome, Ports, Reporter, execute, resolve,
 };
 
 pub use messages::exit;
@@ -21,8 +21,7 @@ use crate::args::{ArgsError, ParseNotes, Parsed};
 
 /// Everything the CLI touches outside the process (NFA-14).
 ///
-/// Environment variables, Bluetooth, `lp` and the image viewer are added with the milestones that
-/// use them.
+/// Environment variables, `lp` and the image viewer are added with the milestones that use them.
 pub struct Env<'a> {
     /// Standard output.
     pub stdout: &'a mut dyn Write,
@@ -34,6 +33,8 @@ pub struct Env<'a> {
     pub fonts: &'a mut dyn FontProvider,
     /// USB enumeration (FA-USB-01).
     pub discovery: &'a mut dyn DeviceDiscovery,
+    /// Bluetooth RFCOMM connections (FA-BT-01).
+    pub bluetooth: &'a mut dyn BluetoothConnector,
     /// Time source for status polling and timeouts (FA-USB-03, FA-STS-02).
     pub clock: &'a dyn Clock,
 }
@@ -147,6 +148,7 @@ fn run_request(request: &LabelRequest, env: &mut Env<'_>) -> std::io::Result<u8>
         };
         let mut devices = Devices {
             discovery: &mut *env.discovery,
+            bluetooth: &mut *env.bluetooth,
             clock: env.clock,
         };
         execute(request, &mut ports, &mut devices, &mut reporter)

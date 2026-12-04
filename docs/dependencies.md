@@ -28,6 +28,7 @@ Legend: ✓ met, ✗ not met, ⚠ met, but narrowly or with a caveat.
 | `rusb` | USB | 0.9.4 | MIT | 500 | 10.7 M | 2024-04-27 | 0 | 2025-12-29 | – | ✗ release, releases, commit |
 | `nusb` | USB (alternative) | 0.2.9 | Apache-2.0 OR MIT | 552 | 2.6 M | 2026-10-24 | 14 | 2026-11-15 | 1.85 | ✓ |
 | `bluer` | Bluetooth RFCOMM | 0.17.4 | BSD-2-Clause | 455 | 4.1 M | 2025-06-06 | 1 | 2026-08-17 | 1.75 | ✗ release, releases |
+| `tokio` | Async runtime for `bluer` (M5) | 1.54.1 | MIT | 33,923 | 1.29 bn | 2026-10-21 | 40 | 2026-12-04 | 1.85 | ✓ |
 | `shlex` | Split `lp` options | 2.0.1 | MIT OR Apache-2.0 | 161 | 1.21 bn | 2026-05-17 | 2 | 2026-06-12 | 1.46 | ⚠ commit borderline (exceeds the threshold from 2026-12-12) |
 | `opener` | Open preview | 0.9.0 | MIT OR Apache-2.0 | 75 | 47.7 M | 2026-09-29 | 7 | 2026-11-01 | 1.77 | ✓ |
 | `tempfile` | Temporary files | 3.27.0 | MIT OR Apache-2.0 | 1,479 | 1.08 bn | 2026-03-11 | 15 | 2026-12-04 | 1.63 | ✓ |
@@ -80,7 +81,7 @@ The decisions are recorded in ADRs.
 | Crate | Problem | Decision |
 |---|---|---|
 | `rusb` | No release since 2024-04, last commit 2025-12 | **Decided**: replaced by **`nusb`** (pure Rust without libusb, actively maintained). To verify in the ADR: detaching the kernel driver, bulk transfers with timeout, enumeration by VID/PID (FA-USB-01). |
-| `bluer` | Last release 2025-06, only 1 release in 24 months; commits and issues continue | **Decided**: exception via ADR (official binding of the BlueZ project, no equivalent alternative for RFCOMM without `unsafe` or own D-Bus code). Re-check at every milestone. |
+| `bluer` | Last release 2025-06, only 1 release in 24 months; commits and issues continue | **Decided**: exception via ADR (official binding of the BlueZ project, no equivalent alternative for RFCOMM without `unsafe` or own D-Bus code). Re-check at every milestone. Re-checked at M5 (2026-12-04): still 0.17.4, last push 2026-08-17, no advisory; exception stays. |
 | `ab_glyph`, `fontdue` | Depend on `ttf-parser`, which is reported as unmaintained | **Decided**: replaced by **`swash`** (uses `skrifa` from Google fontations). Rendering without antialiasing by applying a threshold to the grayscale mask; verify in the ADR with a golden image. |
 | `font-kit`, `fontdb` | Too few releases | **Decided**: replaced by **`fontique`**, see below |
 | `directories` | Repository archived | **Decided**: **`etcetera`** |
@@ -110,7 +111,7 @@ Native libraries and programs the chosen crates bring in on Linux. Based on the 
 
 | Crate | Native dependency | Handling |
 |---|---|---|
-| `bluer` | `libdbus-1` (via `dbus`/`libdbus-sys`); at runtime the BlueZ daemon | Allowed (NFA-15 allowlist), only with feature `bluetooth`. Build needs `dbus-devel` and `pkg-config`. |
+| `bluer` | With feature `rfcomm` only: none (RFCOMM sockets via `libc`; the D-Bus part is feature `bluetoothd`, not used). At runtime the BlueZ daemon for the pairing | Checked at M5 with `cargo tree` and `readelf -d`: no `libdbus-1`; build needs no `dbus-devel`. |
 | `fontique` | `libfontconfig` | Load via `dlopen`, do not link. Missing library: warning according to FA-TXT-03. |
 | `serialport` (chapter 18) | `libudev` via the default feature `libudev` | `default-features = false`. |
 | `vergen` | Depends on the backend: `vergen-git2` links libgit2, `vergen-gitcl` calls `git`, `vergen-gix` is pure Rust | Build time only; do not use `vergen-git2`. |
@@ -141,9 +142,9 @@ Conclusions (adopted in NFA-11):
 - CI checks on every push and daily on a schedule, because new advisories appear without code changes.
 - Crates without an advisory are only found by the regular review according to NFA-11 (this document).
 
-## In use (status M3, 2026-12-04)
+## In use (status M5, 2026-12-04)
 
-Direct dependencies in `Cargo.lock` after milestone M3; all others from the table above follow with the milestones that need them.
+Direct dependencies in `Cargo.lock` after milestone M5; all others from the table above follow with the milestones that need them.
 
 | Crate | Version | Used in | Kind |
 |---|---|---|---|
@@ -154,6 +155,8 @@ Direct dependencies in `Cargo.lock` after milestone M3; all others from the tabl
 | `fontique` | 0.14.0 | `pt-print-render` | normal (`system`, `fontconfig-dlopen`) |
 | `bitflags` | 2.13.2 | `pt-print-protocol` | normal |
 | `nusb` | 0.2.9 | `pt-print-transport` | normal (ADR 0007) |
+| `bluer` | 0.17.4 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (only `rfcomm`, ADR 0006) |
+| `tokio` | 1.54.1 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (`rt`, `time`, `io-util`; runtime for `bluer`) |
 | `thiserror` | 2.0.21 | library crates | normal |
 | `serde_json` | 1.0.154 | `architecture-tests` | dev |
 | `assert_cmd` | 2.2.2 | `pt-print` | dev |

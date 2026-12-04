@@ -8,6 +8,11 @@ license.workspace = true
 publish.workspace = true
 build = "build.rs"
 
+[features]
+default = ["bluetooth"]
+# Bluetooth RFCOMM (FA-BT-01); on other platforms than Linux it has no effect.
+bluetooth = ["pt-print-core/bluetooth"]
+
 [[bin]]
 name = "pt-print"
 path = "src/main.rs"

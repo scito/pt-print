@@ -352,15 +352,6 @@ fn fa_out_02_png_with_tape_width_of_the_printer() {
     assert!(mock.is_closed());
 }
 
-#[test]
-fn m5_bluetooth_not_implemented_yet() {
-    let outcome = CliRunner::new().invoke(["-B", "00:11:22:33:44:55", "--info"]);
-    assert_eq!(
-        outcome.stderr,
-        "pt-print: --bluetooth-address is not implemented yet\n"
-    );
-}
-
 /// A black PNG of the given size.
 fn image_png(width: u32, height: u32) -> Vec<u8> {
     let mut bitmap = pt_print_render::Bitmap::new(width, height);

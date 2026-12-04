@@ -82,6 +82,13 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
             Stream::Err,
             format!("{name} found on USB bus {bus}, device {address}"),
         )),
+        Event::Connecting { address, channel } => Some((
+            Stream::Err,
+            format!("connecting to {address} on channel {channel}"),
+        )),
+        Event::UntestedBluetoothModel(name) => {
+            out(format!("bluetooth support for {name} is untested"))
+        }
         Event::InitFailed(_) => Some((Stream::Err, "ptouch_init() failed".to_owned())),
         Event::UnknownTapeWidth(mm) => Some((
             Stream::Err,
@@ -160,10 +167,12 @@ fn printer_error(error: &PrinterError) -> (String, u8) {
         | PrinterError::PLite
         | PrinterError::UnsupportedRaster
         | PrinterError::Enumerate(_)
-        | PrinterError::Open { .. } => exit::NO_PRINTER,
-        PrinterError::Status(_) | PrinterError::NotReady(_) | PrinterError::TooLarge(_) => {
-            exit::FAILURE
-        }
+        | PrinterError::Open { .. }
+        | PrinterError::Connect { .. } => exit::NO_PRINTER,
+        PrinterError::Status(_)
+        | PrinterError::BluetoothNoStatus { .. }
+        | PrinterError::NotReady(_)
+        | PrinterError::TooLarge(_) => exit::FAILURE,
         PrinterError::TurnedOff
         | PrinterError::InvalidStatusType(_)
         | PrinterError::Print(_)
@@ -171,6 +180,11 @@ fn printer_error(error: &PrinterError) -> (String, u8) {
     };
     let text = match error {
         PrinterError::Status(_) => format!("{error}\nptouch_getstatus() failed\n"),
+        PrinterError::BluetoothNoStatus { channel, .. } => format!(
+            "{error}\nptouch_getstatus() failed\n\
+             no status reply on bluetooth channel {channel}: the printer may use another \
+             channel (option -N/--bt-channel) or another program is connected to it\n"
+        ),
         PrinterError::Cut(_) => format!("{error}\ncut failed\n"),
         _ => format!("{error}\n"),
     };

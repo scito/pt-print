@@ -15,7 +15,8 @@ use pt_print_core::SystemFonts;
 use pt_print_protocol::DeviceInfo;
 use pt_print_protocol::device::find_by_name;
 use pt_print_transport::MockClock;
-use pt_print_transport::mock::{MockDiscovery, MockTransport};
+use pt_print_transport::mock::{MockConnector, MockDiscovery, MockTransport};
+use pt_print_transport::{NoBluetooth, TransportError};
 
 /// Directory of the test fonts (Roboto, Apache-2.0).
 pub fn fonts_dir() -> PathBuf {
@@ -35,6 +36,7 @@ pub struct Outcome {
 pub struct CliRunner {
     stdin: Vec<u8>,
     discovery: MockDiscovery,
+    bluetooth: Option<MockConnector>,
     clock: MockClock,
 }
 
@@ -63,6 +65,30 @@ impl CliRunner {
         self
     }
 
+    /// A paired Bluetooth printer answering through `mock` (FA-BT-01); returns the connector to
+    /// inspect the connection attempts.
+    #[must_use]
+    pub fn bluetooth(mut self, mock: &MockTransport) -> Self {
+        self.bluetooth = Some(MockConnector::new(
+            mock.clone().with_clock(self.clock.clone()),
+        ));
+        self
+    }
+
+    /// Bluetooth connections fail with `error`.
+    #[must_use]
+    pub fn bluetooth_failing(mut self, error: TransportError) -> Self {
+        self.bluetooth = Some(MockConnector::failing(error));
+        self
+    }
+
+    /// The `(address, channel)` of every Bluetooth connection attempt.
+    pub fn bluetooth_attempts(&self) -> Vec<(String, u8)> {
+        self.bluetooth
+            .as_ref()
+            .map_or_else(Vec::new, MockConnector::attempts)
+    }
+
     /// The device list of the discovery (e.g. empty, failing).
     #[must_use]
     pub fn discovery(mut self, discovery: MockDiscovery) -> Self {
@@ -89,6 +115,10 @@ impl CliRunner {
         let mut stdin = self.stdin.as_slice();
         let mut fonts = SystemFonts::from_paths([fonts_dir()]);
         let mut discovery = self.discovery.clone();
+        let mut bluetooth: Box<dyn pt_print_transport::BluetoothConnector> = match &self.bluetooth {
+            Some(connector) => Box::new(connector.clone()),
+            None => Box::new(NoBluetooth),
+        };
         let code = {
             let mut env = pt_print::Env {
                 stdout: &mut stdout,
@@ -96,6 +126,7 @@ impl CliRunner {
                 stdin: &mut stdin,
                 fonts: &mut fonts,
                 discovery: &mut discovery,
+                bluetooth: bluetooth.as_mut(),
                 clock: &self.clock,
             };
             pt_print::run(command_line, &mut env)

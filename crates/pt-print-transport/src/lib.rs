@@ -7,9 +7,12 @@
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::exit)]
 #![warn(missing_docs)]
 
+#[cfg(all(feature = "bluetooth", target_os = "linux"))]
+mod bluetooth;
 mod clock;
 #[cfg(any(test, feature = "testing"))]
 pub mod mock;
+pub mod stream;
 mod usb;
 
 use std::time::Duration;
@@ -18,6 +21,9 @@ use std::time::Duration;
 pub use clock::MockClock;
 pub use clock::{Clock, SystemClock};
 pub use usb::UsbDiscovery;
+
+#[cfg(all(feature = "bluetooth", target_os = "linux"))]
+pub use bluetooth::RfcommConnector;
 
 /// Errors of the transport layer.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -88,4 +94,40 @@ pub trait DeviceDiscovery {
     /// # Errors
     /// [`TransportError`] if the device could not be opened.
     fn open(&mut self, device: &UsbDeviceInfo) -> Result<Box<dyn Transport>, TransportError>;
+}
+
+/// Opens Bluetooth RFCOMM connections to paired printers (FA-BT-01).
+pub trait BluetoothConnector {
+    /// Connects to `address` (`XX:XX:XX:XX:XX:XX`) on RFCOMM `channel`.
+    ///
+    /// # Errors
+    /// [`TransportError`] if the connection could not be made.
+    fn connect(&mut self, address: &str, channel: u8)
+    -> Result<Box<dyn Transport>, TransportError>;
+}
+
+/// The Bluetooth connector of builds without Bluetooth support (feature `bluetooth` off, or not
+/// Linux): every connection fails.
+#[derive(Debug, Default)]
+pub struct NoBluetooth;
+
+impl BluetoothConnector for NoBluetooth {
+    fn connect(&mut self, _: &str, _: u8) -> Result<Box<dyn Transport>, TransportError> {
+        Err(TransportError::Io(
+            "bluetooth support is not available in this build".to_owned(),
+        ))
+    }
+}
+
+/// The Bluetooth connector of this build: RFCOMM on Linux with feature `bluetooth`, else
+/// [`NoBluetooth`].
+pub fn bluetooth_connector() -> Box<dyn BluetoothConnector> {
+    #[cfg(all(feature = "bluetooth", target_os = "linux"))]
+    {
+        Box::new(RfcommConnector::new())
+    }
+    #[cfg(not(all(feature = "bluetooth", target_os = "linux")))]
+    {
+        Box::new(NoBluetooth)
+    }
 }

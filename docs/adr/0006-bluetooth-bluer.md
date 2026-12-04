@@ -20,5 +20,8 @@ Option 1: `bluer` with feature `rfcomm`, as Linux-only dependency of `pt-print-t
 
 ## Consequences
 
-- Runtime library `libdbus-1` (allowlisted in NFA-15), build needs `dbus-devel` and `pkg-config`.
+- Only the feature `rfcomm` is used. It opens RFCOMM sockets directly and needs no D-Bus: no `libdbus-1` at runtime, no `dbus-devel` for the build (checked at M5 with `readelf -d`). The original assumption that `libdbus-1` is linked was wrong.
+- `bluer` is asynchronous: each connection runs a single-threaded `tokio` runtime (`rt`, `time`, `io-util`) and blocks on it, so the other layers stay synchronous. `tokio` is allowed only in `pt-print-transport` (architecture test).
+- The byte stream has no packet boundaries; `transport::stream::StreamTransport` collects 32-byte status replies (FA-BT-01) and is tested without hardware.
+- Review at M5 (2026-12-04): no new release, last push 2026-08-17, no advisory; the exception stays.
 - If `bluer` gets an advisory or stays without release, option 3 or a successor crate is evaluated.
