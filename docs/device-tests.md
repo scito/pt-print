@@ -276,3 +276,13 @@ Run with a PT-P710BT on USB or Bluetooth, no tape used.
 |---|---|---|---|
 | I1 | Battery almost empty, no AC adapter: `pt-print --info` | note whether the printer sets the bit: `error = 0x0008 (weak batteries)`, or `error = 0x0000` | |
 | I2 | Cover open: `pt-print --info` | `error = 0x1000 (cover open)` | |
+
+## Q-97 checklist: label lengths in the preview and `--info` (FA-PRV-01, FA-INF-01)
+
+Run with a PT-P710BT on USB, 12 mm tape. Answer `n` to every preview question, no tape used.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| M1 | `pt-print --info` | `minimum label length = 20.6 mm (146 px) (…)` after the tape width | |
+| M2 | `pt-print -P Hi` | `label length: … mm (… px)` and the note `shorter than the minimum of 20.6 mm (146 px)`, then the question | |
+| M3 | `pt-print -P -p 25 Hi -C Hallo` | `label 1 length: …` without a note, `label 2 length: …` with the note | |

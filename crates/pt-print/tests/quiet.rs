@@ -140,9 +140,11 @@ fn fa_cli_12_preview_question_stays() {
         out.to_str().unwrap(),
         "x",
     ]);
-    assert_eq!(
-        (outcome.code, outcome.stdout.as_str()),
-        (0, "Print this image? [Y|n] "),
+    // the lengths belong to the preview (Q-97)
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert!(
+        outcome.stdout.starts_with("label length: ")
+            && outcome.stdout.ends_with("\nPrint this image? [Y|n] "),
         "{outcome:?}"
     );
 }

@@ -198,7 +198,7 @@ Hinweis: Der Label Maker nutzt `-C` für den Bluetooth-Kanal. Hier ist `-C` bere
 
 ### FA-CLI-12 Ruhiger Modus `-q` / `--quiet` (M8.3)
 - Mit `--quiet` schreibt das Programm im Erfolgsfall nichts auf stdout und stderr. Unterdrückt werden alle Hinweise, u. a. `<Name> found on USB bus …`, `connecting to …`, `choosing font size=…`, `image size (…)`, `printing '<file>' requires X.X mm of tape` und die Ausgabe von `lp` (Q-65, Q-71).
-- Unverändert ausgegeben werden: Fehlermeldungen (stderr) mit Exit-Code nach Kapitel 10, die angeforderten Ausgaben von `--info`, `--list-supported`, `--help`, `--usage`, `--version` und die Frage der Vorschau (FA-PRV-01).
+- Unverändert ausgegeben werden: Fehlermeldungen (stderr) mit Exit-Code nach Kapitel 10, die angeforderten Ausgaben von `--info`, `--list-supported`, `--help`, `--usage`, `--version` und die Frage der Vorschau mit den Längen davor (FA-PRV-01, Q-97).
 - Warnungen ohne Abbruch (`bluetooth support for <name> is untested`, `--margin` ohne Wirkung, Warnungen der Font-Konfiguration) werden ebenfalls unterdrückt (Q-71).
 - Ebenso unterdrückt werden die übrigen Meldungen ohne Abbruch auf stderr (`ptouch_init() failed`, `unknown tape width of <n>mm, please report this.`, `printer with <n> dpi not supported`): `--quiet` unterdrückt alles, was nicht Fehler mit Exit-Code ≠ 0 oder angeforderte Ausgabe ist.
 - `--quiet` mit `--debug` auf der Kommandozeile → V23 (`Options --quiet and --debug can't be used together`, Q-71).
@@ -538,6 +538,7 @@ Jobs werden in Reihenfolge gerendert und horizontal aneinandergehängt. Höhe = 
 
 ### FA-PRV-01 Vorschau `-P`
 - Nach dem Zusammensetzen (inkl. `-M`) und vor jeder Ausgabe wird das Bild angezeigt (temporäres PNG im Standard-Bildbetrachter, z. B. via `xdg-open`).
+- Vor der Frage stehen auf stdout die Längen (Q-97): `label length: <mm> mm (<px> px)` (mm mit einer Dezimalstelle, aus px und Render-dpi), bei mehreren Abschnitten (FA-CUT) je eine Zeile `label <n> length: …`. Ist ein Label kürzer als die Mindestlänge (FA-INF-01), folgt `note: label[ <n>] is shorter than the minimum of <mm> mm (<px> px); the printer feeds at least 24.5 mm of tape, margins included`. Die Mindestlänge gibt es nur, wenn der Drucker bekannt ist und eine Brother-Referenz hat (Drucker oder `-w` mit Bandbreite vom Drucker); mit `--force-tape-width` und `-L` nur die Längen.
 - Danach Frage auf stdout `Print this image? [Y|n]`; Antwort von stdin. Default ist Ja: Leere Eingabe (Enter), `y` und `Y` bestätigen; jede andere Eingabe und EOF ohne Eingabe gelten als nicht bestätigt.
 - Nicht bestätigt → `aborted` auf stderr, nichts schreiben/drucken, Exit 1 (Q-64).
 - stdin ist kein Terminal → `--preview requires an interactive terminal`, Exit 1.
@@ -689,6 +690,7 @@ Ausgabe (danach Exit 0):
 ```
 printer has <dpi> dpi, maximum printing width is <max_px> px
 maximum printing width for this tape is <tape_px>px
+[minimum label length = <mm> mm (<px> px) (the printer feeds at least 24.5 mm of tape, margins included)]
 media type = 0x<hh> (<Text>)
 media width = <mm> mm
 tape color = 0x<hh> (<Text>)
@@ -696,6 +698,8 @@ text color = 0x<hh> (<Text>)
 error = 0x<hhhh>[ (<fehler>, …)]
 ```
 Mit `--debug` zusätzlich die 32 Rohbytes (16 pro Zeile, `0x%02x`). Texte: Anhang D.
+
+Die Zeile `minimum label length` (Q-97) nur für Modelle mit Brother-Referenz: Der Drucker schiebt wegen der Lage des Schneiders immer mindestens 24,5 mm Band aus, Ränder eingeschlossen (Ref. 2.3.4; E26, Gerätetest: etwa 25 mm). Mindestlänge des Labels in px = `round(24,5 mm · dpi / 25,4)` − 2 · Rand in px; Rand = `--margin` bzw. `margin` der Konfigurationsdatei, sonst der Default des Druckers 2 mm (FA-PRN-05). Bei 180 dpi ohne `--margin`: 174 − 2 · 14 = 146 px = 20,6 mm. Kürzere Labels werden gedruckt, danach folgt leeres Band. Sind die Ränder allein länger als 24,5 mm, entfällt die Zeile. Die Druckdaten-Mindestlänge von 4,4 mm (Ref. 2.3.4) wird nicht angezeigt.
 
 Sind Fehlerbits gesetzt, folgen ihre Namen in Bitreihenfolge in Klammern (Q-95), z. B. `error = 0x1008 (weak batteries, cover open)`; Namen wie in FA-STS-01, `wrong media` ohne den Hinweis. Bits, die die Referenz nicht definiert, erscheinen als `unknown 0x<hhhh>`. Ohne Fehler bleibt die Zeile wie in C (`error = 0x0000`). Einen Ladezustand der Batterie liefert die Statusantwort nicht (Ref. 4 "ESC i S": nur das Bit "Weak batteries").
 
@@ -1192,6 +1196,7 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-94 | 2, 7, 9 | FA-CLI-13: `--pad` und `--margin` sollen mm und px kennen, Default mm, mm mit Dezimalstellen (Wunsch des Eigentümers). Was gilt bei ungültigen Werten und welche Bereiche? Wie viele Dezimalstellen, welches Dezimalzeichen (Locale)? | beantwortet: ungültig → `invalid value`, Bereiche `--pad` 0,1–100 mm bzw. 1–1000 px (V27), `--margin` 2–127 mm bzw. 14–900 px (V21); bis 2 Dezimalstellen, `.` und `,` immer, unabhängig vom Locale (gleiches Verhalten in Skripten); `-p` bricht damit die Kompatibilität mit C (FA-MRK-02). Der Schlüssel `margin` der Konfigurationsdatei wurde bisher nicht angewendet und gilt jetzt wie FA-CFG-03 (2026-12-04) |
 | Q-95 | 7 | FA-INF-01: Kann `--info` den Ladezustand der Batterie zeigen (Wunsch des Eigentümers)? Die Referenz kennt keinen Ladezustand, nur das Fehlerbit "Weak batteries" (Byte 8, Bit 3); die reservierten Bytes sind fest `00h`. Undokumentierte Bytes auszuwerten widerspricht der Vorgabe, Protokolldetails nur der Referenz zu entnehmen. | beantwortet: kein Ladezustand; `--info` nennt die gesetzten Fehlerbits mit Namen, z. B. `(weak batteries)`. Ob der Drucker das Bit schon bei einer Statusabfrage setzt, zeigt Gerätetest I1 (FA-INF-01, 2026-12-04) |
 | Q-96 | 2 | FA-CLI-02: Überbleibsel aus C ohne Nutzen in Rust: `strtol` bei `--font-size`, `--font-margin`, `--copies`, `--timeout`, `--force-tape-width` (ungültig → still 0, `--copies 0` → 1 Exemplar, `--timeout -1` → fast unendlich, negative `--font-margin` vergrössert die Schrift), `-a` mit unbekanntem Wert nur als Warnung, Tippfehler `--force_tape_width` in V2. Die Konfigurationsdatei prüft dieselben Werte schon streng. | beantwortet: strenge Zahlen mit den Bereichen der Konfigurationsdatei, `-a` mit unbekanntem Wert ist ein Fehler, V2 nennt `--force-tape-width`; die Aliase `--fontsize`, `--fontmargin`, `--writepng` und die Ausgabeformate bleiben (FA-CLI-02, 2026-12-04) |
+| Q-97 | 7, 8 | FA-PRV-01, FA-INF-01: Die Vorschau soll die Länge in mm und px zeigen und auf die Mindestlänge hinweisen; `--info` soll die Mindestlänge zeigen (Wunsch des Eigentümers). Welche Mindestlänge (Ref. 2.3.4: Druckdaten 4,4 mm oder 24,5 mm Band, das der Drucker immer ausschiebt)? Was ohne bekanntes Referenzmodell? Gesamtlänge oder je Abschnitt? | beantwortet: 24,5 mm Band abzüglich beider Ränder; nur für Modelle mit Referenz, sonst nur die Länge; Länge und Hinweis je Abschnitt; die Längen gehören zur Vorschau und bleiben mit `--quiet` (FA-PRV-01, FA-INF-01, 2026-12-04) |
 
 ---
 

@@ -55,7 +55,7 @@ pub(crate) fn print(
     if labels.is_empty() {
         return Ok(None);
     }
-    confirm(&request.settings, &labels, lp.width_px, lp.dpi, ports)?;
+    confirm(&request.settings, &labels, lp.width_px, lp.dpi, None, ports)?;
     let pngs = labels
         .iter()
         .map(|label| {

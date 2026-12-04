@@ -13,11 +13,23 @@ pub trait Preview {
     /// [`PreviewError::NotInteractive`] or [`PreviewError::NoGraphicalEnvironment`].
     fn check(&mut self) -> Result<(), PreviewError>;
 
-    /// Shows the PNG and asks `Print this image? [Y|n]`; `true` if confirmed.
+    /// Shows the PNG, the length of each label and asks `Print this image? [Y|n]`; `true` if
+    /// confirmed.
     ///
     /// # Errors
     /// [`PreviewError::Viewer`] if the image viewer cannot be started.
-    fn confirm(&mut self, png: &[u8]) -> Result<bool, PreviewError>;
+    fn confirm(&mut self, png: &[u8], lengths: &LabelLengths) -> Result<bool, PreviewError>;
+}
+
+/// Lengths shown with the preview (FA-PRV-01, Q-97).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabelLengths {
+    /// Resolution of the labels.
+    pub dpi: u32,
+    /// Length of each label (section, FA-CUT) in pixels.
+    pub sections: Vec<u32>,
+    /// Shortest label without blank tape after it, if known (reference models, Q-97).
+    pub minimum: Option<u32>,
 }
 
 /// Why there is no output after `--preview`.
@@ -45,20 +57,20 @@ pub(crate) fn check(settings: &Settings, ports: &mut Ports<'_>) -> Result<(), Us
     Ok(())
 }
 
-/// Shows the unrotated label at `dpi` if `--preview` is set; error unless confirmed.
+/// Shows the unrotated label at `lengths.dpi` if `--preview` is set; error unless confirmed.
 pub(crate) fn confirm(
     settings: &Settings,
     label: &Bitmap,
-    dpi: u32,
+    lengths: &LabelLengths,
     ports: &mut Ports<'_>,
 ) -> Result<(), UseCaseError> {
     if !settings.preview {
         return Ok(());
     }
     let png = label
-        .encode_png(Some(dpi))
+        .encode_png(Some(lengths.dpi))
         .map_err(|error| PreviewError::Viewer(error.to_string()))?;
-    if ports.preview.confirm(&png)? {
+    if ports.preview.confirm(&png, lengths)? {
         Ok(())
     } else {
         Err(PreviewError::Aborted.into())
@@ -74,7 +86,7 @@ impl Preview for NoPreview {
         Err(PreviewError::NotInteractive)
     }
 
-    fn confirm(&mut self, _png: &[u8]) -> Result<bool, PreviewError> {
+    fn confirm(&mut self, _png: &[u8], _lengths: &LabelLengths) -> Result<bool, PreviewError> {
         Err(PreviewError::NotInteractive)
     }
 }

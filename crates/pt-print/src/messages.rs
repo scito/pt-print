@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use pt_print_core::{
-    Event, InfoReport, Platform, PngWritten, PrinterError, RenderError, RenderEvent,
+    Event, InfoReport, LabelLengths, Platform, PngWritten, PrinterError, RenderError, RenderEvent,
     SerialPortInfo, TextEvent, UseCaseError, ValidationError, error_names, media_type_name,
     raw_dump, tape_color_name, text_color_name,
 };
@@ -131,10 +131,11 @@ pub fn png_written(written: &PngWritten) -> String {
 /// Output of `--info` (FA-INF-01); with `--debug` the 32 raw bytes follow.
 pub fn info(report: &InfoReport, debug: bool) -> String {
     let status = &report.status;
-    let mut text = format!(
+    let mut text =
+        format!(
         "printer has {} dpi, maximum printing width is {} px\n\
          maximum printing width for this tape is {}px\n\
-         media type = 0x{:02x} ({})\n\
+         {}media type = 0x{:02x} ({})\n\
          media width = {} mm\n\
          tape color = 0x{:02x} ({})\n\
          text color = 0x{:02x} ({})\n\
@@ -142,6 +143,11 @@ pub fn info(report: &InfoReport, debug: bool) -> String {
         report.dpi,
         report.max_px,
         report.tape_px,
+        report.minimum_px.map_or_else(String::new, |minimum| format!(
+            "minimum label length = {} (the printer feeds at least 24.5 mm of tape, margins \
+             included)\n",
+            length(minimum, u32::from(report.dpi))
+        )),
         status.media_type(),
         media_type_name(status.media_type()),
         status.media_width_mm(),
@@ -154,6 +160,38 @@ pub fn info(report: &InfoReport, debug: bool) -> String {
     );
     if debug {
         text.push_str(&raw_dump(status.raw()));
+    }
+    text
+}
+
+/// `12.3 mm (87 px)`: a length along the tape (Q-97).
+fn length(px: u32, dpi: u32) -> String {
+    format!(
+        "{:.1} mm ({px} px)",
+        f64::from(px) * 25.4 / f64::from(dpi.max(1))
+    )
+}
+
+/// The lines shown with the preview before the question (FA-PRV-01, Q-97): the length of each
+/// label and a note for labels shorter than the minimum.
+pub fn label_lengths(lengths: &LabelLengths) -> String {
+    let mut text = String::new();
+    let several = lengths.sections.len() > 1;
+    for (index, &px) in lengths.sections.iter().enumerate() {
+        let label = if several {
+            format!("label {}", index + 1)
+        } else {
+            "label".to_owned()
+        };
+        let _ = writeln!(text, "{label} length: {}", length(px, lengths.dpi));
+        if let Some(minimum) = lengths.minimum.filter(|minimum| px < *minimum) {
+            let _ = writeln!(
+                text,
+                "note: {label} is shorter than the minimum of {}; the printer feeds at least \
+                 24.5 mm of tape, margins included",
+                length(minimum, lengths.dpi)
+            );
+        }
     }
     text
 }

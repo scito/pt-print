@@ -8,7 +8,7 @@ use pt_print_render::{
 };
 
 use crate::lp::{SpoolError, Spooler};
-use crate::preview::{self, Preview, PreviewError};
+use crate::preview::{self, LabelLengths, Preview, PreviewError};
 use crate::printer::{Reporter, forward};
 use crate::request::{Action, LabelRequest, Settings, WidthSource};
 
@@ -97,7 +97,15 @@ pub fn write_png(
     let mut events = Vec::new();
     let labels = render(request, print_width, dpi, ports, &mut events);
     forward(reporter, events);
-    write_sections(&labels?, path, &request.settings, print_width, dpi, ports)
+    write_sections(
+        &labels?,
+        path,
+        &request.settings,
+        print_width,
+        dpi,
+        None,
+        ports,
+    )
 }
 
 /// Shows the preview and writes one PNG per label (FA-OUT-02, FA-CUT).
@@ -107,12 +115,13 @@ pub(crate) fn write_sections(
     settings: &Settings,
     print_width: u32,
     dpi: u32,
+    minimum: Option<u32>,
     ports: &mut Ports<'_>,
 ) -> Result<Vec<PngWritten>, UseCaseError> {
     if labels.is_empty() {
         return Ok(Vec::new());
     }
-    confirm(settings, labels, print_width, dpi, ports)?;
+    confirm(settings, labels, print_width, dpi, minimum, ports)?;
     let mut written = Vec::with_capacity(labels.len());
     for (index, label) in labels.iter().enumerate() {
         let path = if labels.len() == 1 {
@@ -130,12 +139,13 @@ pub(crate) fn write_sections(
 }
 
 /// The preview of all labels in one image, with a cut mark between two sections (FA-PRV-01,
-/// FA-CUT).
+/// FA-CUT), and their lengths; `minimum` is the shortest label without blank tape (Q-97).
 pub(crate) fn confirm(
     settings: &Settings,
     labels: &[Bitmap],
     print_width: u32,
     dpi: u32,
+    minimum: Option<u32>,
     ports: &mut Ports<'_>,
 ) -> Result<(), UseCaseError> {
     let images: Vec<Bitmap> = labels
@@ -147,7 +157,12 @@ pub(crate) fn confirm(
         })
         .collect();
     if let Some(image) = join(&images) {
-        preview::confirm(settings, &image, dpi, ports)?;
+        let lengths = LabelLengths {
+            dpi,
+            sections: labels.iter().map(Bitmap::width).collect(),
+            minimum,
+        };
+        preview::confirm(settings, &image, &lengths, ports)?;
     }
     Ok(())
 }

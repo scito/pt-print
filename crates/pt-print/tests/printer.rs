@@ -47,6 +47,8 @@ fn fa_inf_01_info() {
         outcome.stdout,
         "printer has 180 dpi, maximum printing width is 128 px\n\
          maximum printing width for this tape is 128px\n\
+         minimum label length = 20.6 mm (146 px) (the printer feeds at least 24.5 mm of tape, \
+         margins included)\n\
          media type = 0x01 (Laminated tape)\n\
          media width = 24 mm\n\
          tape color = 0x01 (White)\n\
@@ -55,6 +57,26 @@ fn fa_inf_01_info() {
     );
     mock.finish().unwrap();
     insta::assert_snapshot!(annotated(&mock));
+}
+
+#[test]
+fn q_97_info_minimum_label_length() {
+    let info = |model: &str, args: &[&str]| {
+        let mock = MockTransport::new();
+        ready(&mock, 12);
+        let outcome = CliRunner::new()
+            .usb(model, &mock)
+            .invoke(args.iter().copied());
+        assert_ok(&outcome);
+        outcome.stdout
+    };
+    // --margin 5: 174 - 2 * 35 dots
+    assert!(
+        info("PT-P710BT", &["--info", "--margin", "5"])
+            .contains("\nminimum label length = 14.7 mm (104 px) (")
+    );
+    // no reference: no minimum
+    assert!(!info("PT-P700", &["--info"]).contains("minimum label length"));
 }
 
 #[test]

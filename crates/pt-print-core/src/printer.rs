@@ -112,8 +112,30 @@ pub struct InfoReport {
     pub max_px: u16,
     /// Printable pixels of the inserted tape.
     pub tape_px: u32,
+    /// Shortest label without blank tape after it, for reference models (Q-97).
+    pub minimum_px: Option<u32>,
     /// The status reply.
     pub status: Status,
+}
+
+/// Tape the printer feeds at least, margins included (Ref. 2.3.4: cutter position).
+const MIN_TAPE: Length = Length::CentiMm(2450);
+
+/// Margin without `--margin`: the printer default, 14 dots at 180 dpi (FA-PRN-05, device test).
+const DEFAULT_MARGIN: Length = Length::mm(2);
+
+/// The shortest label that needs no blank tape after it: the minimum tape length minus both
+/// margins (Q-97). Only for models with Brother reference; `None` otherwise or if the margins
+/// alone are longer.
+pub(crate) fn minimum_label_px(profile: Profile, dpi: u32, margin: Option<Length>) -> Option<u32> {
+    if !profile.is_reference() {
+        return None;
+    }
+    let margin = margin.unwrap_or(DEFAULT_MARGIN).to_px(dpi);
+    MIN_TAPE
+        .to_px(dpi)
+        .checked_sub(2 * margin)
+        .filter(|px| *px > 0)
 }
 
 /// What [`execute`] did.
@@ -356,12 +378,14 @@ fn run_session(
     let device = *session.device();
     let tape_px = tape_width_px(&device, &status, reporter);
     let dpi = u32::from(device.dpi);
+    let minimum = minimum_label_px(session.profile(), dpi, settings.margin);
     match &request.action {
         Action::Info(_) => {
             return Ok(Outcome::Info(InfoReport {
                 dpi: device.dpi,
                 max_px: device.max_px,
                 tape_px,
+                minimum_px: minimum,
                 status,
             }));
         }
@@ -370,7 +394,7 @@ fn run_session(
             let labels = render(request, tape_px, dpi, ports, &mut events);
             forward(reporter, events);
             return Ok(Outcome::Png(write_sections(
-                &labels?, path, settings, tape_px, dpi, ports,
+                &labels?, path, settings, tape_px, dpi, minimum, ports,
             )?));
         }
         _ => {}
@@ -408,7 +432,7 @@ fn run_session(
     if labels.is_empty() {
         return Ok(Outcome::Printed { pages: 0 });
     }
-    confirm(settings, &labels, tape_px, dpi, ports)?;
+    confirm(settings, &labels, tape_px, dpi, minimum, ports)?;
     let images: Vec<RasterImage> = labels.iter().map(raster_image).collect();
     let margin = margin_dots(settings.margin, &device, session.profile(), reporter);
     let copies = u32::try_from(settings.copies).unwrap_or(1).max(1);

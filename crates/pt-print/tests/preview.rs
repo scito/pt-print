@@ -14,6 +14,9 @@ use pt_print_transport::mock::MockTransport;
 
 const QUESTION: &str = "Print this image? [Y|n] ";
 
+/// The length line and question for `-p 10px` at 180 dpi (Q-97).
+const ASKED: &str = "label length: 1.4 mm (10 px)\nPrint this image? [Y|n] ";
+
 fn write(runner: &CliRunner, dir: &Path) -> (Outcome, PathBuf) {
     let file = dir.join("out.png");
     let outcome = runner.invoke([
@@ -38,7 +41,7 @@ fn fa_prv_01_confirmed_writes() {
         (0, ""),
         "{outcome:?}"
     );
-    assert!(outcome.stdout.starts_with(QUESTION), "{outcome:?}");
+    assert!(outcome.stdout.starts_with(ASKED), "{outcome:?}");
     assert!(outcome.stdout.contains("requires"), "{outcome:?}");
     // the viewer got the same image that was written
     assert_eq!(runner.viewer().opened(), [std::fs::read(&file).unwrap()]);
@@ -64,7 +67,7 @@ fn fa_prv_01_enter_and_y_confirm() {
                 outcome.stdout.as_str(),
                 outcome.stderr.as_str()
             ),
-            (1, QUESTION, "aborted\n"),
+            (1, ASKED, "aborted\n"),
             "{answer:?}"
         );
         assert!(!file.exists());
@@ -143,7 +146,8 @@ fn fa_prv_01_lp_shows_the_unrotated_image() {
     assert_eq!(outcome.code, 0, "{outcome:?}");
     assert_eq!(
         outcome.stdout,
-        format!("{QUESTION}request id is PT-12 (1 file(s))\n")
+        // lp renders at 203 dpi
+        format!("label length: 1.3 mm (10 px)\n{QUESTION}request id is PT-12 (1 file(s))\n")
     );
     let shown = Bitmap::from_png(&runner.viewer().opened()[0]).unwrap();
     let spooled = Bitmap::from_png(&runner.spooler().jobs()[0].png).unwrap();
@@ -172,7 +176,9 @@ fn fa_prv_01_printer_declined_prints_nothing() {
         ),
         (
             1,
-            QUESTION,
+            "label length: 1.4 mm (10 px)\nnote: label is shorter than the minimum of 20.6 mm \
+             (146 px); the printer feeds at least 24.5 mm of tape, margins included\n\
+             Print this image? [Y|n] ",
             "PT-P710BT found on USB bus 1, device 7\naborted\n"
         )
     );
@@ -210,4 +216,42 @@ fn fa_cfg_03_preview_from_the_config_file_and_no_preview() {
     );
     let outcome = runner.invoke(["--no-preview", "-L", "-p", "10px"]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
+}
+
+#[test]
+fn q_97_lengths_per_section_and_minimum() {
+    let printer = |args: &[&str]| {
+        let mock = MockTransport::new();
+        mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+        let runner = CliRunner::new()
+            .usb("PT-P710BT", &mock)
+            .interactive()
+            .stdin("n\n");
+        runner.invoke(args.iter().copied()).stdout
+    };
+    // two sections: each with its length; only the short one gets the note
+    assert_eq!(
+        printer(&["-P", "-p", "146px", "-C", "-p", "145px"]),
+        "label 1 length: 20.6 mm (146 px)\n\
+         label 2 length: 20.5 mm (145 px)\n\
+         note: label 2 is shorter than the minimum of 20.6 mm (146 px); the printer feeds at \
+         least 24.5 mm of tape, margins included\n\
+         Print this image? [Y|n] "
+    );
+    // --margin 5: 174 - 2 * 35 = 104 px
+    assert!(
+        printer(&["-P", "--margin", "5", "-p", "100px"])
+            .contains("shorter than the minimum of 14.7 mm (104 px)")
+    );
+    // models without reference: length only
+    let mock = MockTransport::new();
+    mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+    let runner = CliRunner::new()
+        .usb("PT-P700", &mock)
+        .interactive()
+        .stdin("n\n");
+    assert_eq!(
+        runner.invoke(["-P", "-p", "10px"]).stdout,
+        "label length: 1.4 mm (10 px)\nPrint this image? [Y|n] "
+    );
 }

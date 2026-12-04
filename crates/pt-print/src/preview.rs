@@ -5,7 +5,9 @@ use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::Path;
 
-use pt_print_core::{Preview, PreviewError};
+use pt_print_core::{LabelLengths, Preview, PreviewError};
+
+use crate::messages;
 
 /// Question on stdout; Enter, `y` and `Y` confirm (default yes).
 pub const QUESTION: &str = "Print this image? [Y|n] ";
@@ -56,7 +58,7 @@ impl Preview for ConsolePreview<'_, '_> {
         Ok(())
     }
 
-    fn confirm(&mut self, png: &[u8]) -> Result<bool, PreviewError> {
+    fn confirm(&mut self, png: &[u8], lengths: &LabelLengths) -> Result<bool, PreviewError> {
         let viewer = |error: std::io::Error| PreviewError::Viewer(error.to_string());
         // The viewer reads the file after `open` returns: keep it until the answer.
         let dir = tempfile::Builder::new()
@@ -69,7 +71,7 @@ impl Preview for ConsolePreview<'_, '_> {
         {
             let mut stdout = self.stdout.borrow_mut();
             // An unwritable stdout or stdin counts as "not confirmed".
-            if write!(stdout, "{QUESTION}")
+            if write!(stdout, "{}{QUESTION}", messages::label_lengths(lengths))
                 .and_then(|()| stdout.flush())
                 .is_err()
             {

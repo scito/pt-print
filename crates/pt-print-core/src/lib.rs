@@ -25,7 +25,7 @@ pub use jobs::JobListBuilder;
 pub use lp::{NoSpooler, SpoolError, Spooled, Spooler};
 pub use output::{FORCED_TAPE_DPI, PngWritten, Ports, UseCaseError, render, write_png};
 pub use platform::Platform;
-pub use preview::{NoPreview, Preview, PreviewError};
+pub use preview::{LabelLengths, NoPreview, Preview, PreviewError};
 pub use printer::{
     Devices, Event, InfoReport, Outcome, PrinterError, Reporter, execute, raster_image,
 };
