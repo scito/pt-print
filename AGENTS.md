@@ -19,6 +19,7 @@ Priority: the **PT-P710BT** is the only test device. Features are implemented fo
 | `docs/adr/` | Architecture decision records in MADR format, index in `docs/adr/README.md` |
 | `docs/code-style.md` | Rules for code, tests, Git (NFA-10) |
 | `docs/dependencies.md` | Review of all dependencies (NFA-11) |
+| `docs/brother-references.md` | Brother raster command references per model (URLs, SHA-256, findings); the PDFs are local only (`docs/*_local.pdf`, in `.gitignore`) |
 | `docs/device-tests.md` | Manual device tests on the PT-P710BT for open protocol questions; tool: `tools/device-test/pt_devtest.py` (throwaway Python helper, not part of `pt-print`) |
 
 `docs/erweiterungen.md` holds personal notes of the project owner: it is not tracked in Git (`.gitignore`), not part of the project, and agents ignore it (do not read, translate, edit or reference it).

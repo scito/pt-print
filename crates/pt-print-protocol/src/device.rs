@@ -111,6 +111,14 @@ pub const DEVICES: &[DeviceInfo] = &[
     device(0x2073, "PT-D450", 128, 180, IC, 0),
     device(0x2074, "PT-D600", 128, 180, PB, 0),
     device(
+        0x2083,
+        "PT-P900",
+        560,
+        360,
+        PB.union(P7).union(IC).union(PC),
+        -8,
+    ),
+    device(
         0x2085,
         "PT-P900Wc",
         560,
@@ -118,7 +126,23 @@ pub const DEVICES: &[DeviceInfo] = &[
         PB.union(P7).union(IC).union(PC),
         -8,
     ),
+    device(
+        0x2086,
+        "PT-P950NW",
+        560,
+        360,
+        PB.union(P7).union(IC).union(PC),
+        -8,
+    ),
     device(0x20af, "PT-P710BT", 128, 180, PB.union(PC), 0),
+    device(
+        0x20c7,
+        "PT-P910BT",
+        560,
+        360,
+        PB.union(P7).union(IC).union(PC),
+        -8,
+    ),
     device(0x20df, "PT-D410", 128, 180, IC.union(PC).union(DM), 0),
     device(
         0x20e0,
@@ -172,8 +196,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn appendix_a_has_29_entries() {
-        assert_eq!(DEVICES.len(), 29);
+    fn appendix_a_has_32_entries() {
+        assert_eq!(DEVICES.len(), 32);
     }
 
     #[test]
@@ -204,9 +228,27 @@ mod tests {
     #[test]
     fn fa_inf_02_names_skip_plite() {
         let names: Vec<_> = supported_names().collect();
-        assert_eq!(names.len(), 25);
+        assert_eq!(names.len(), 28);
         assert!(names.iter().all(|name| !name.contains("PLite")));
         assert!(names.contains(&"PT-E550W"));
+    }
+
+    #[test]
+    fn p900_family_matches_p900wc() {
+        // Brother raster reference PT-P900/P900W/P950NW/P910BT 1.02, appendix A and 2.3.5 (Q-99).
+        let p900wc = find_by_usb_id(0x04f9, 0x2085).unwrap();
+        for (product_id, name) in [
+            (0x2083, "PT-P900"),
+            (0x2086, "PT-P950NW"),
+            (0x20c7, "PT-P910BT"),
+        ] {
+            let device = find_by_usb_id(0x04f9, product_id).unwrap();
+            assert_eq!(device.name, name);
+            assert_eq!(
+                (device.max_px, device.dpi, device.flags, device.pin_offset),
+                (p900wc.max_px, p900wc.dpi, p900wc.flags, p900wc.pin_offset)
+            );
+        }
     }
 
     #[test]

@@ -6,6 +6,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Added
 
+- Printers PT-P900 (`04f9:2083`), PT-P950NW (`04f9:2086`) and PT-P910BT (`04f9:20c7`) with the values and flags of the PT-P900Wc, per the Brother raster command reference PT-P900/P900W/P950NW/P910BT (untested; Q-99). `docs/brother-references.md` lists the Brother raster references per model.
 - Cargo workspace with the layer crates `pt-print`, `pt-print-core`, `pt-print-render`, `pt-print-protocol`, `pt-print-transport` and an architecture test (NFA-12).
 - Test infrastructure: `MockTransport`, `MockDiscovery`, `MockClock`, status builder and fixtures with a real PT-P710BT capture, golden-image helper, `CliRunner` (NFA-14).
 - Command line with all version 1 checks (V1–V13, V21, V22), positional text arguments, `--help`, `--usage`, `--version`, `--list-supported`.

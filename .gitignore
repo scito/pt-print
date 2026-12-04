@@ -3,6 +3,9 @@
 !.gitattributes
 
 docs/cv_pte550wp750wp710bt_eng_raster_102_local.pdf
+docs/cv_pth500p700e500_eng_raster_111_local.pdf
+docs/cv_ptp900_eng_raster_102_local.pdf
+docs/cv_pte3e5_eng_raster_100_local.pdf
 .claude/settings.local.json
 
 # Personal notes, not part of the project

@@ -8,6 +8,7 @@ Quellen:
 - `ptouch-print` (C, Branch `halfmark_1`): Kommandozeile, Rendering, Druckerprotokoll.
 - `pt-p710bt-label-maker` (Python, `pt-label-maker`, `pt-barcode-label`): Bluetooth, `lp`, Layout-Modi (Flag, Rotate, Wrap), Vorschau, Barcodes.
 - **Brother "Software Developer's Manual – Raster Command Reference PT-E550W/P750W/P710BT", Version 1.02** (im Folgenden "Brother-Referenz"): normative Quelle für das Druckerprotokoll der abgedeckten Modelle (NFA-13, Anhang F).
+- Weitere Brother Raster Command References (abgerufen 2026-12-05, Übersicht und Analyse in `docs/brother-references.md`): PT-H500/P700/E500 Version 1.11, PT-P900/P900W/P950NW/P910BT Version 1.02, PT-E310BT/E510/E560BT Version 1.00. Sie sind nicht normativ: Ihre Modelle bleiben beim Protokoll nach Geräteflags (FA-PRN-02), die Referenzen dienen nur als Dokumentation (Q-100).
 
 Zweck: Grundlage für eine Neuimplementierung in Rust. Das Programm heisst **`pt-print`**. Die Kommandozeile von `ptouch-print` bleibt erhalten und wird um die Funktionen des Label Makers, Positionsargumente für Text (FA-CLI-01) und eine Konfigurationsdatei (FA-CFG) ergänzt.
 
@@ -19,7 +20,7 @@ Versionen:
 
 Priorität Drucker: Der **PT-P710BT** hat Vorrang. Er ist das einzige verfügbare Testgerät; jede Funktion wird zuerst für ihn umgesetzt und an ihm verifiziert (USB und Bluetooth). Andere Modelle werden nach Gerätetabelle (Anhang A) unterstützt, aber nicht am Gerät getestet.
 
-Zugehörige Dokumente (NFA-06…13, alle englisch, Q-47): `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/architecture.md`, `docs/adr/`, `docs/code-style.md`, `docs/dependencies.md`, `docs/device-tests.md`.
+Zugehörige Dokumente (NFA-06…13, alle englisch, Q-47): `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/architecture.md`, `docs/adr/`, `docs/code-style.md`, `docs/dependencies.md`, `docs/device-tests.md`, `docs/brother-references.md`.
 
 Begriffe:
 - **MUSS / SOLL / KANN** nach RFC 2119.
@@ -768,6 +769,7 @@ Für jede Zeile ist festzulegen, ob die Rust-Version sie **übernimmt (Ü)** ode
 | E25 | C sendet keinen Rand (`ESC i d`); Referenz (Kap. 2.1, 2.3.3): Rand 14…900 Dots bei 180 dpi (2 mm…127 mm) | **Entschieden** (Q-39): Ü (kein Rand-Befehl, Default des Druckers = 14 Dots); neue Option `--margin <mm>` (FA-PRN-05) |
 | E26 | `--cut` (FA-CUT) druckt eine einzige Rasterzeile. Referenz (Kap. 2.3.4): Mindestlänge 31 Dots (4,4 mm) bei 180 dpi, Höchstlänge 7086 Dots (1000 mm; Schrumpfschlauch 3543) | **Entschieden** (Q-40): Ü wie C, kein Auffüllen, keine Längenprüfung. Gerätetest: Labels unter 31 Rasterzeilen und `--cut` mit einer leeren Zeile werden ohne Fehler gedruckt; der Drucker schiebt selbst mindestens etwa 25 mm vor |
 | E27 | C sendet keinen Befehl "Switch automatic status notification" (`1B 69 21 n`); der Label Maker sendet `1B 69 21 00` (E14). Referenz (Kap. 4 "ESC i !"): nur PT-P710BT, `00` = Status automatisch melden (Default), `01` = nicht melden. Das Warten auf "Printing completed" (FA-STS-02, E22) setzt die automatische Meldung voraus | **Entschieden** (Q-02): K für PT-P710BT: `1B 69 21 00` pro Seite senden, damit der Default nicht vom Gerätezustand abhängt; nicht für PT-P750W |
+| E28 | Flag `DM` (PT-D410, PT-D460BT, PT-D610BT, PT-E310BT, PT-E560BT): C sendet `1B 69 64 01 00 4D 00` ("n3 must be 0x4D") und im Print-Information-Befehl n9 = `02`. Laut Referenz PT-E310BT/E510/E560BT (Kap. 2.1, 5) ist das `ESC i d 01 00` (Rand 1 Dot, unter dem dokumentierten Minimum von 14 Dots) gefolgt von `4D 00` (Kompression aus); n9 = `02` bedeutet "letzte Seite" (bei Jobs mit einer Seite immer `02`); `1B 69 4B 00` für `--chain` ist `ESC i K` ohne gesetzte Bits (Kettendruck) | **Entschieden** (Q-102): Ü, Bytefolge wie C (Q-100: keine Referenz-Profile für diese Modelle); die Bedeutung ist hier und in `docs/brother-references.md` dokumentiert |
 
 ---
 
@@ -1199,6 +1201,10 @@ Startliste aus der Erstellung dieser Spezifikation; wird beim Challenge (NFA-09)
 | Q-96 | 2 | FA-CLI-02: Überbleibsel aus C ohne Nutzen in Rust: `strtol` bei `--font-size`, `--font-margin`, `--copies`, `--timeout`, `--force-tape-width` (ungültig → still 0, `--copies 0` → 1 Exemplar, `--timeout -1` → fast unendlich, negative `--font-margin` vergrössert die Schrift), `-a` mit unbekanntem Wert nur als Warnung, Tippfehler `--force_tape_width` in V2. Die Konfigurationsdatei prüft dieselben Werte schon streng. | beantwortet: strenge Zahlen mit den Bereichen der Konfigurationsdatei, `-a` mit unbekanntem Wert ist ein Fehler, V2 nennt `--force-tape-width`; die Aliase `--fontsize`, `--fontmargin`, `--writepng` und die Ausgabeformate bleiben (FA-CLI-02, 2026-12-04) |
 | Q-97 | 7, 8 | FA-PRV-01, FA-INF-01: Die Vorschau soll die Länge in mm und px zeigen und auf die Mindestlänge hinweisen; `--info` soll die Mindestlänge zeigen (Wunsch des Eigentümers). Welche Mindestlänge (Ref. 2.3.4: Druckdaten 4,4 mm oder 24,5 mm Band, das der Drucker immer ausschiebt)? Was ohne bekanntes Referenzmodell? Gesamtlänge oder je Abschnitt? | beantwortet: 24,5 mm Band abzüglich beider Ränder; nur für Modelle mit Referenz, sonst nur die Länge; Länge und Hinweis je Abschnitt; die Längen gehören zur Vorschau und bleiben mit `--quiet` (FA-PRV-01, FA-INF-01, 2026-12-04) |
 | Q-98 | 8, 9 | FA-PRN-02: Die Längen und der Hinweis auf die Mindestlänge (Q-97) sollen auch beim Drucken erscheinen (Wunsch des Eigentümers). Mit `--preview` doppelt? Mit `--quiet`? Auch bei `-L` und `-w`? | entschieden: vor der ersten Seite, einmal für alle Kopien; nicht doppelt nach der Vorschau; `--quiet` unterdrückt sie; nur beim Druck über USB oder Bluetooth (`-w` hat seine Längenangabe, `-L` kennt keine Mindestlänge) (FA-PRN-02, 2026-12-05) |
+| Q-99 | Anhang A | Sollen die Kandidaten aus den Brother-Referenzen (PT-P900 `2083`, PT-P950NW `2086`, PT-P910BT `20c7`, PT-E510) in die Gerätetabelle und damit in `--list-supported` und die udev-Regel? Mit welchen Flags: (a) wie das nächste Modell der C-Version (PT-P900Wc bzw. PT-E560BT), ungetestet; (b) erst, wenn ein Besitzer das Modell testet? Der PT-E510 braucht ausserdem seine USB-PID. Gilt für den PT-P910BT Bluetooth wie für andere Modelle mit `--model` und Warnung (FA-BT-02)? | beantwortet: ja, (a): PT-P900, PT-P950NW, PT-P910BT mit den Flags des PT-P900Wc in Anhang A, ungetestet; PT-P910BT über Bluetooth nach FA-BT-02; PT-E510 folgt mit bekannter PID (Anhang A, 2026-12-05) |
+| Q-100 | 9, 14 | NFA-13: Werden die neuen Referenzen (PT-H500/P700/E500, PT-P900-Familie, PT-E310BT/E510/E560BT) für ihre Modelle normativ wie die Brother-Referenz, mit eigenem Referenzprofil (Unterschiede u. a.: 200 Byte Invalidate, `ESC i z` n9 = `02` für die letzte Seite, `ESC i !` Default "nicht melden", Mindestlänge 24,7 mm bzw. 27 mm, Batteriestand im Status)? Oder bleiben diese Modelle beim Protokoll nach Geräteflags, und die Referenzen dienen nur als Dokumentation? Kein Testgerät vorhanden. | beantwortet: nein; Protokoll nach Geräteflags, Referenzen nur als Dokumentation (2026-12-05) |
+| Q-101 | 9 | Die Referenz PT-H500/P700/E500 nennt für "Raster graphics transfer" `g` = `67`, alle anderen Referenzen und die C-Version `G` = `47`. Bleibt `47` (wie C, bei PT-P700-Besitzern im Einsatz), und wird die Abweichung als vermutlicher Fehler der Referenz dokumentiert? | beantwortet: keine Änderung, `47` bleibt; die Abweichung ist in `docs/brother-references.md` dokumentiert (2026-12-05) |
+| Q-102 | 13 | Die Referenz PT-E310BT/E510/E560BT erklärt die Eigenheiten des Flags `DM`: `1B 69 64 01 00 4D 00` ist `ESC i d` (Rand 1 Dot, unter dem dokumentierten Minimum von 14 Dots) plus `4D 00` (keine Kompression), n9 = `02` bedeutet "letzte Seite". Soll das als neue Eigenheit E28 in Kapitel 13 aufgenommen werden, und gilt für PT-E310BT/E560BT dann die Referenz (Q-100) oder weiter die C-Version? | beantwortet: ja, E28; Bytefolge weiter wie C (Q-100) (2026-12-05) |
 
 ---
 
@@ -1366,8 +1372,11 @@ Flags: `PB` = RASTER_PACKBITS, `PC` = HAS_PRECUT, `P7` = P700_INIT, `IC` = USE_I
 | 2065 | PT-P750W (PLite Mode) | 128 | 180 | PL | 0 |
 | 2073 | PT-D450 | 128 | 180 | IC | 0 |
 | 2074 | PT-D600 | 128 | 180 | PB | 0 |
+| 2083 | PT-P900 | 560 | 360 | PB P7 IC PC | −8 |
 | 2085 | PT-P900Wc | 560 | 360 | PB P7 IC PC | −8 |
+| 2086 | PT-P950NW | 560 | 360 | PB P7 IC PC | −8 |
 | 20af | PT-P710BT | 128 | 180 | PB PC | 0 |
+| 20c7 | PT-P910BT | 560 | 360 | PB P7 IC PC | −8 |
 | 20df | PT-D410 | 128 | 180 | IC PC DM | 0 |
 | 20e0 | PT-D460BT | 128 | 180 | P7 IC PC DM | 0 |
 | 20e1 | PT-D610BT | 128 | 180 | P7 IC PC DM | 0 |
@@ -1375,6 +1384,29 @@ Flags: `PB` = RASTER_PACKBITS, `PC` = HAS_PRECUT, `P7` = P700_INIT, `IC` = USE_I
 | 2203 | PT-E560BT | 128 | 180 | P7 IC DM | 0 |
 
 Reihenfolge der Tabelle = Reihenfolge in `--list-supported`.
+
+**Nachtrag 2026-12-05: Brother-Referenzen je Modell** (`docs/brother-references.md`; die Werte der Tabelle oben bleiben unverändert):
+
+| PID | Name | Brother Raster Command Reference | Modellcode Status-Byte 4 |
+|---|---|---|---|
+| 205e | PT-H500 | PT-H500/P700/E500, 1.11 | `64` |
+| 205f | PT-E500 | PT-H500/P700/E500, 1.11 | `65` |
+| 2060 | PT-E550W | PT-E550W/P750W/P710BT, 1.02 (Anhang F) | `66` |
+| 2061 | PT-P700 | PT-H500/P700/E500, 1.11 | `67` |
+| 2062 | PT-P750W | PT-E550W/P750W/P710BT, 1.02 (Anhang F) | `68` |
+| 2083 | PT-P900 | PT-P900/P900W/P950NW/P910BT, 1.02 | `71` |
+| 2085 | PT-P900Wc | PT-P900/P900W/P950NW/P910BT, 1.02 (als "PT-P900W") | `69` |
+| 2086 | PT-P950NW | PT-P900/P900W/P950NW/P910BT, 1.02 | `70` |
+| 20af | PT-P710BT | PT-E550W/P750W/P710BT, 1.02 (Anhang F) | – |
+| 20c7 | PT-P910BT | PT-P900/P900W/P950NW/P910BT, 1.02 | `78` |
+| 2201 | PT-E310BT | PT-E310BT/E510/E560BT, 1.00 | `7D` |
+| 2203 | PT-E560BT | PT-E310BT/E510/E560BT, 1.00 | `7F` |
+
+Die Referenzen bestätigen die USB-PIDs `205e`, `205f`, `2061` und `2085` sowie beim PT-P900Wc 560 Pins, 360 dpi, die Bandtabelle bei 360 dpi (Anhang B) und `pin_offset` −8 (Ränder links/rechts unterscheiden sich bei jeder Bandbreite um 16 Pins). Nur die Brother-Referenz (Anhang F) ist normativ; die anderen Referenzen sind Dokumentation (Q-100). Für alle übrigen Modelle der Tabelle veröffentlicht Brother keine Raster-Referenz (beim PT-9700PC laut Brother unterstützt, aber nicht freigegeben).
+
+**Aufgenommen nach Q-99** (2026-12-05): PT-P900, PT-P950NW und PT-P910BT mit den Werten und Flags des PT-P900Wc (gleiche Familie, gleiche Referenz: 560 Pins, 360 dpi, Ränder um 8 Pins verschoben); ungetestet. Der PT-P910BT wird über Bluetooth wie die anderen Modelle mit `--model` und Warnung unterstützt (FA-BT-02).
+
+**Kandidat** (noch nicht in der Tabelle, Q-99): PT-E510, 128 Pins, 180 dpi, Flags wie PT-E560BT (P7 IC DM), `pin_offset` 0, Modellcode `7E` (Referenz PT-E310BT/E510/E560BT). Die USB-PID steht weder in der Referenz noch in `usb.ids`; der Eintrag folgt, sobald sie von einem Gerät (`lsusb`) bekannt ist.
 
 ## Anhang B: Bandtabelle
 
