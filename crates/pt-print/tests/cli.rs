@@ -203,6 +203,43 @@ fn fa_cli_01_positional_arguments_are_text_in_order() {
 }
 
 #[test]
+fn fa_cli_01_positional_png_is_an_image_like_capital_i() {
+    let image = |path: &str| Job::Image {
+        path: path.into(),
+        scaled: true,
+    };
+    let args = arguments(&[
+        "logo.png", "-n", "x", "A.PNG", "Raum", "b.Png", "-t", "c.png",
+    ]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            image("logo.png"),
+            text(&["x"]),
+            image("A.PNG"),
+            text(&["Raum"]),
+            image("b.Png"),
+            text(&["c.png"]),
+        ]
+    );
+    // -n after a positional image behaves like after -I.
+    assert_eq!(
+        arguments(&["-I", "logo.png", "-n", "x"]).jobs,
+        vec![image("logo.png"), text(&["x"])]
+    );
+    // Only the ending counts; also after --.
+    assert_eq!(
+        arguments(&["png", "x.png.txt", "--", "-.png", ".png"]).jobs,
+        vec![
+            text(&["png"]),
+            text(&["x.png.txt"]),
+            image("-.png"),
+            image(".png"),
+        ]
+    );
+}
+
+#[test]
 fn fa_cli_01_double_dash() {
     let args = arguments(&["-t", "a", "--", "-5V", "-n"]);
     assert_eq!(args.jobs, vec![text(&["a"]), text(&["-5V"]), text(&["-n"])]);

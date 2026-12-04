@@ -94,7 +94,7 @@ Margin before and after the label in mm (2\-127); default: printer default
 Align text (when printing multiple lines)
 .TP
 [\fITEXT\fR]
-Text, like \-\-text at the same position
+Text, like \-\-text at the same position; a file ending in .png is an image, like \-\-image\-scaled
 .SH TRANSPORT
 .TP
 \fB\-U\fR, \fB\-\-usb\fR
@@ -257,6 +257,9 @@ Print Markdown.
 .TP
 \fBpt\-print \-i logo.png \-p 30 \-i logo.png\fR
 Print two images in one label.
+.TP
+\fBpt\-print logo.png 'Room 12'\fR
+An argument ending in \fB.png\fR is an image, like \fB\-I\fR; text ending in .png needs \fB\-t\fR.
 .TP
 \fBpt\-print \-Q https://example.ch \-t example.ch\fR
 Print a QR code followed by its text; \fB\-\-qr\-ecc H\fR makes it more robust but larger.

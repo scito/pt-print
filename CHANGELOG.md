@@ -28,5 +28,6 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Bluetooth channel search with `-N auto` / `bt-channel = "auto"` (M8.1, FA-BT-03): channels 1–30, `found printer on channel <n>`.
 - Quiet mode `-q`/`--quiet` (M8.3, FA-CLI-12): no notes, warnings or `lp` output on success; errors, requested output and the preview question stay; not together with `--debug` (V23); configuration key `quiet`, `--no-quiet`.
 - QR codes with `-Q`/`--qrcode` (M8.4, FA-QR-01): a print command like `-t`, centred across the tape with a quiet zone of 1 module, 4 modules along the tape towards other print commands except `-p` (Q-88); `--qr-ecc L|M|Q|H` (default `M`) and configuration key `qr-ecc`; `qrcode` as a new dependency (ADR 0013), codes decoded back with `rqrr` in the tests.
+- Images as positional arguments (M8.5, FA-CLI-01, Q-44, Q-73): an argument ending in `.png` (any case) is an image like `-I`; text ending in `.png` is given with `-t`.
 - Roboto and Roboto Mono are embedded and used when they are not installed (M7).
 - CI on Linux, Windows and macOS (x86_64 and ARM64), release workflow with Windows ZIPs, Homebrew formula `packaging/homebrew/pt-print.rb`, `.gitattributes` (LF).

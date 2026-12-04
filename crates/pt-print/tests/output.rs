@@ -167,6 +167,37 @@ fn fa_img_03_missing_image() {
 }
 
 #[test]
+fn fa_cli_01_positional_png_renders_like_capital_i() {
+    let dir = tempfile::tempdir().unwrap();
+    // 100 px high: scaled down to the 76 px tape like -I (Q-73).
+    let mut image = Bitmap::new(30, 100);
+    for i in 0..30 {
+        image.set(i, i * 3, true);
+    }
+    let path = dir.path().join("Tall.PNG");
+    std::fs::write(&path, image.to_png().unwrap()).unwrap();
+    let path = path.to_str().unwrap();
+
+    let outcome = write(&CliRunner::new(), dir.path(), &["-I", path, "-t", "x"]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    let expected = read_label(dir.path());
+    assert_eq!(expected.height(), 76);
+    let outcome = write(&CliRunner::new(), dir.path(), &[path, "x"]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert_eq!(read_label(dir.path()), expected);
+}
+
+#[test]
+fn fa_cli_01_positional_png_missing_is_a_load_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(&CliRunner::new(), dir.path(), &["/no/such.png"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (1, "failed to load image file\n")
+    );
+}
+
+#[test]
 fn q_52_write_error_exits_1() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("missing/out.png");

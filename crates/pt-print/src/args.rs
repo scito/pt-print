@@ -172,7 +172,10 @@ fn definition(platform: Platform) -> Command {
                 .value_name("TEXT")
                 .action(ArgAction::Append)
                 .num_args(1..)
-                .help("Text, like --text at the same position"),
+                .help(
+                    "Text, like --text at the same position; a file ending in .png is an image, \
+                     like --image-scaled",
+                ),
             appended(value("newline", "newline", "text").short('n')).help(
                 "Add text in a new line (up to 4 lines). \\n will be replaced by a newline",
             ),
@@ -454,6 +457,21 @@ fn strict_integer(matches: &ArgMatches, id: &'static str) -> Result<Option<i64>,
         })
 }
 
+/// A positional argument: an image like `-I` if it ends in `.png` (any case), otherwise text like
+/// `-t` (FA-CLI-01, Q-44, Q-73). Only the ending counts; a missing file is a load error.
+fn positional(argument: String) -> PrintCommand {
+    let is_png = argument
+        .len()
+        .checked_sub(4)
+        .and_then(|start| argument.get(start..))
+        .is_some_and(|end| end.eq_ignore_ascii_case(".png"));
+    if is_png {
+        PrintCommand::Image(argument, true)
+    } else {
+        PrintCommand::Text(argument)
+    }
+}
+
 /// A print command with its position on the command line.
 enum PrintCommand {
     Text(String),
@@ -478,7 +496,7 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         }
     };
     values("text", &PrintCommand::Text);
-    values("positional", &PrintCommand::Text);
+    values("positional", &positional);
     values("newline", &PrintCommand::Newline);
     values("image", &|path| PrintCommand::Image(path, false));
     values("image-scaled", &|path| PrintCommand::Image(path, true));

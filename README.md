@@ -2,7 +2,7 @@
 
 Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bluetooth or CUPS (`lp`), or write them as PNG.
 
-> **Status: under development (milestone M8.4).** All features of version 1 are implemented: rendering of text, Markdown, images and marks; printing, `--cut` and `--info` over USB and Bluetooth (both tested on a PT-P710BT under Linux); `lp`; PNG output; preview; configuration file; man page and udev rule. Windows and macOS are supported since M7, but **USB and Bluetooth on Windows and macOS have not been tested on a device yet** (see [Windows](#windows) and [macOS](#macos)). The layout modes of chapter 5 of the specification follow later.
+> **Status: under development (milestone M8.5).** All features of version 1 are implemented: rendering of text, Markdown, images and marks; printing, `--cut` and `--info` over USB and Bluetooth (both tested on a PT-P710BT under Linux); `lp`; PNG output; preview; configuration file; man page and udev rule. Windows and macOS are supported since M7, but **USB and Bluetooth on Windows and macOS have not been tested on a device yet** (see [Windows](#windows) and [macOS](#macos)). The layout modes of chapter 5 of the specification follow later.
 
 ## About
 
@@ -11,7 +11,7 @@ Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bl
 ## Features
 
 - Text with up to 4 lines, as option (`-t`, `-n`) or positional argument; inline Markdown (`-m`)
-- PNG images (`-i`, `-I`), cut marks (`-c`), padding (`-p`), middle mark (`-M`)
+- PNG images (`-i`, `-I`, or a positional argument ending in `.png`), QR codes (`-Q`), cut marks (`-c`), padding (`-p`), middle mark (`-M`)
 - Printing via USB (`-U`), Bluetooth (Linux: RFCOMM with `-B`; Windows and macOS: serial port with `--bt-port`) or a CUPS printer with `lp` (`-L`, not on Windows)
 - PNG output without a printer (`-w`), preview in the image viewer before printing (`-P`)
 - Configuration file for defaults such as font, transport and Bluetooth address
@@ -39,6 +39,7 @@ pt-print --info                              # printer, tape width and colors
 pt-print Hallo -c Welt                       # positional arguments are text, like -t
 pt-print -t $'foo\nbar' -a center           # bash/zsh ANSI-C quoting: real line breaks
 pt-print -i logo.png                         # print an image
+pt-print logo.png Office                     # positional .png files are images, like -I
 pt-print --copies 3 'Port 1'                 # three labels, each cut
 pt-print --chain 'Part 1' && pt-print --chain 'Part 2' && pt-print -C   # no feed between, then cut
 pt-print -P 'Check me'                       # show the label first, print after "y"
@@ -160,7 +161,7 @@ print commands:
       --precut               Add a cut before the label (useful in chain mode for cuts with minimal waste)
       --margin <mm>          Margin before and after the label in mm (2-127); default: printer default
   -a, --align <l|c|r>        Align text (when printing multiple lines)
-  [TEXT]...                  Text, like --text at the same position
+  [TEXT]...                  Text, like --text at the same position; a file ending in .png is an image, like --image-scaled
 
 transport:
   -U, --usb                      Print via USB (default)
