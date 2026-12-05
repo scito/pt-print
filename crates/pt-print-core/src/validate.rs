@@ -231,6 +231,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         precut: args.precut.or(config.precut).unwrap_or(false),
         high_resolution,
         mirror: args.mirror.or(config.mirror).unwrap_or(false),
+        cut_every: args.cut_every.or(config.cut_every).unwrap_or(1),
         preview: args.preview.or(config.preview).unwrap_or(false),
         debug,
         quiet,
@@ -352,6 +353,7 @@ fn check_transport_options(
             (args.has(OptionId::Chain), OptionId::Chain),
             (args.has(OptionId::Precut), OptionId::Precut),
             (args.has(OptionId::Timeout), OptionId::Timeout),
+            (args.has(OptionId::CutEvery), OptionId::CutEvery),
             (args.has(OptionId::HighResolution), OptionId::HighResolution),
         ];
         if let Some((_, option)) = lp_conflicts.into_iter().find(|(given, _)| *given) {

@@ -32,7 +32,7 @@ State of the comparison: 2026-12-05 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px (`--margin`, `--feed` in dots) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
-| Several labels | `--copies`, `-C` (cut between labels in one print), `--chain`, `--precut` | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
+| Several labels | `--copies`, `--cut-every`, `-C` (cut between labels in one print), `--chain`, `--precut` | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
 | High resolution | `--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
 | Without printer | PNG (`-w`), preview (`-P`), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
@@ -196,6 +196,7 @@ print commands:
       --chain                Skip final feed of label and any automatic cut
       --precut               Add a cut before the label (useful in chain mode for cuts with minimal waste)
       --margin <length>      Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px); 2-127 mm or 14-900 px (28-1800 px with --high-resolution); default: printer default
+      --cut-every <n>        With --copies, cut after every <n> labels (0-99, default 1; 0: only at the end)
       --mirror               Mirror the label along the tape, e.g. for clear tape read through a window
       --feed <dots>          Margin before and after the label in dots, like --margin <dots>px
       --high-resolution      Print with twice the resolution along the tape (printers that support it); the label keeps its length

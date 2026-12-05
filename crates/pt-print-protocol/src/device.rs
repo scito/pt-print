@@ -30,6 +30,9 @@ bitflags! {
         /// `HL`: high resolution only on laminated tape, `ESC i z` media type `09` (Ref-P900,
         /// Ref-E5 4 "ESC i z"; FR-PRN-07).
         const HIGH_RESOLUTION_LAMINATED = 1 << 8;
+        /// `CA`: `ESC i A`, cut each n labels (Ref-P900, Ref-E5 4 "ESC i A"; FR-OUT-05; not in
+        /// the C version's table).
+        const CUT_EACH = 1 << 9;
     }
 }
 
@@ -111,6 +114,7 @@ const PL: DeviceFlags = DeviceFlags::PLITE;
 const UR: DeviceFlags = DeviceFlags::UNSUP_RASTER;
 const HR: DeviceFlags = DeviceFlags::HIGH_RESOLUTION;
 const HL: DeviceFlags = DeviceFlags::HIGH_RESOLUTION_LAMINATED;
+const CA: DeviceFlags = DeviceFlags::CUT_EACH;
 const NONE: DeviceFlags = DeviceFlags::empty();
 
 /// All known devices; the order is the order of `--list-supported` (spec appendix A).
@@ -150,7 +154,12 @@ pub const DEVICES: &[DeviceInfo] = &[
         "PT-P900",
         560,
         360,
-        PB.union(P7).union(IC).union(PC).union(HR).union(HL),
+        PB.union(P7)
+            .union(IC)
+            .union(PC)
+            .union(CA)
+            .union(HR)
+            .union(HL),
         -8,
     )
     .min_tape(2700),
@@ -159,7 +168,12 @@ pub const DEVICES: &[DeviceInfo] = &[
         "PT-P900Wc",
         560,
         360,
-        PB.union(P7).union(IC).union(PC).union(HR).union(HL),
+        PB.union(P7)
+            .union(IC)
+            .union(PC)
+            .union(CA)
+            .union(HR)
+            .union(HL),
         -8,
     )
     .min_tape(2700),
@@ -168,7 +182,12 @@ pub const DEVICES: &[DeviceInfo] = &[
         "PT-P950NW",
         560,
         360,
-        PB.union(P7).union(IC).union(PC).union(HR).union(HL),
+        PB.union(P7)
+            .union(IC)
+            .union(PC)
+            .union(CA)
+            .union(HR)
+            .union(HL),
         -8,
     )
     .min_tape(2700),
@@ -178,7 +197,7 @@ pub const DEVICES: &[DeviceInfo] = &[
         "PT-P910BT",
         560,
         360,
-        PB.union(P7).union(IC).union(PC),
+        PB.union(P7).union(IC).union(PC).union(CA),
         -8,
     )
     .min_tape(2700),
@@ -199,14 +218,22 @@ pub const DEVICES: &[DeviceInfo] = &[
         P7.union(IC).union(PC).union(DM),
         0,
     ),
-    device(0x2201, "PT-E310BT", 128, 180, P7.union(IC).union(DM), 0).min_tape(2470),
+    device(
+        0x2201,
+        "PT-E310BT",
+        128,
+        180,
+        P7.union(IC).union(DM).union(CA),
+        0,
+    )
+    .min_tape(2470),
     // Busy about 2.2 s after a label (ptouch-print upstream 41c4af0, Q-110).
     device(
         0x2203,
         "PT-E560BT",
         128,
         180,
-        P7.union(IC).union(DM).union(HR).union(HL),
+        P7.union(IC).union(DM).union(CA).union(HR).union(HL),
         0,
     )
     .min_tape(2470)
@@ -357,6 +384,27 @@ mod tests {
             .filter(|d| d.flags.contains(DeviceFlags::HIGH_RESOLUTION))
             .count();
         assert_eq!(with_flag, 7);
+    }
+
+    #[test]
+    fn fr_out_05_cut_each_per_brother_reference() {
+        // Ref-P900 and Ref-E5 have ESC i A, Ref-P710 not for the PT-P710BT (Q-121).
+        let with_flag: Vec<_> = DEVICES
+            .iter()
+            .filter(|d| d.flags.contains(DeviceFlags::CUT_EACH))
+            .map(|d| d.name)
+            .collect();
+        assert_eq!(
+            with_flag,
+            [
+                "PT-P900",
+                "PT-P900Wc",
+                "PT-P950NW",
+                "PT-P910BT",
+                "PT-E310BT",
+                "PT-E560BT"
+            ]
+        );
     }
 
     #[test]

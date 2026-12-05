@@ -173,6 +173,8 @@ pub struct Page<'i> {
     /// `--high-resolution`, already checked against the device (FR-PRN-07): `ESC i K` with
     /// bit 6; the image has twice the raster lines.
     pub high_resolution: bool,
+    /// `--cut-every` on models with flag `CA`: auto cut and `ESC i A n` (FR-OUT-05).
+    pub cut_each: Option<u8>,
 }
 
 impl Page<'_> {
@@ -363,9 +365,13 @@ impl<'a> Session<'a> {
                     raster_lines: lines,
                     page: u8::from(!page.first),
                 });
-                if page.auto_cut || (page.precut && flags.contains(DeviceFlags::HAS_PRECUT)) {
+                if page.auto_cut
+                    || page.cut_each.is_some()
+                    || (page.precut && flags.contains(DeviceFlags::HAS_PRECUT))
+                {
                     commands.push(Command::VariousMode(MODE_AUTO_CUT));
                 }
+                commands.extend(page.cut_each.map(Command::CutEach));
                 commands.extend(page.advanced_mode());
                 if let Some(dots) = page.margin_dots {
                     commands.push(Command::Margin(dots));
@@ -404,9 +410,13 @@ impl<'a> Session<'a> {
                 if magic {
                     commands.push(Command::D460btMagic);
                 }
-                if page.precut && flags.contains(DeviceFlags::HAS_PRECUT) {
+                // FR-OUT-05: ESC i A works with auto cut on (as C).
+                if page.cut_each.is_some()
+                    || (page.precut && flags.contains(DeviceFlags::HAS_PRECUT))
+                {
                     commands.push(Command::VariousMode(MODE_AUTO_CUT));
                 }
+                commands.extend(page.cut_each.map(Command::CutEach));
                 // FR-PRN-02 step 8: `ESC i K` replaces the chain command (FR-PRN-07).
                 if let Some(advanced) = page.advanced_mode() {
                     commands.push(advanced);
@@ -416,6 +426,17 @@ impl<'a> Session<'a> {
             }
         }
         commands
+    }
+
+    /// Starts the next job in the same session: invalidate + initialize (FR-USB-02), e.g. for
+    /// the next strip of `--cut-every` (FR-OUT-05, device test A3).
+    ///
+    /// # Errors
+    /// [`PrintError::Write`].
+    pub fn next_job(&mut self) -> Result<(), PrintError> {
+        self.link
+            .send(&Command::InvalidateAndInitialize)
+            .map_err(PrintError::Write)
     }
 
     /// Closes the transport.

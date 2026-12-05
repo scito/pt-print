@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 
 use pt_print_core::{
     Event, InfoReport, LabelLengths, LongLabel, Platform, PngWritten, PrinterError, RenderError,
-    RenderEvent, SerialPortInfo, TextEvent, UseCaseError, ValidationError, error_names,
+    RenderEvent, SerialPortInfo, Strips, TextEvent, UseCaseError, ValidationError, error_names,
     media_type_name, raw_dump, tape_color_name, text_color_name,
 };
 
@@ -109,6 +109,12 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
             Some((Stream::Err, format!("printer with {dpi} dpi not supported")))
         }
         Event::MarginIgnored(name) => out(format!("--margin is not supported for {name}, ignored")),
+        Event::PrecutIgnored(false) => {
+            out("--precut is ignored with strips of several labels".to_owned())
+        }
+        Event::PrecutIgnored(true) => {
+            out("-C before the label is ignored with strips of several labels".to_owned())
+        }
         Event::HighResolutionIgnored(name) => out(format!(
             "--high-resolution is not supported for {name}, ignored"
         )),
@@ -187,6 +193,21 @@ fn tape_mm(cmm: u32) -> String {
     format!("{} mm", text.trim_end_matches('0').trim_end_matches('.'))
 }
 
+/// `note: 3 strips of 2 labels`, `note: 2 strips of 3 labels and 1 strip of 1 label`
+/// (FR-OUT-05).
+fn strips_note(strips: Strips) -> String {
+    let count = |n: u32, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
+    let strip = |strips: u32, labels: u32| {
+        format!("{} of {}", count(strips, "strip"), count(labels, "label"))
+    };
+    let (full, rest) = strips.counts();
+    let mut text = format!("note: {}", strip(full, strips.size));
+    if rest > 0 {
+        let _ = write!(text, " and {}", strip(1, rest));
+    }
+    text
+}
+
 /// The lines shown with the preview before the question (FR-PRV-01, Q-97): the length of each
 /// label and a note for labels shorter than the minimum.
 pub fn label_lengths(lengths: &LabelLengths) -> String {
@@ -211,6 +232,9 @@ pub fn label_lengths(lengths: &LabelLengths) -> String {
     }
     for label in lengths.too_long() {
         let _ = writeln!(text, "{}", longer_than_maximum(&label));
+    }
+    if let Some(strips) = lengths.strips {
+        let _ = writeln!(text, "{}", strips_note(strips));
     }
     text
 }

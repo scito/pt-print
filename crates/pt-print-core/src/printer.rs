@@ -21,7 +21,7 @@ use crate::lp::{self, Spooled};
 use crate::output::{
     Lengths, PngWritten, Ports, UseCaseError, confirm, render, write_png, write_sections,
 };
-use crate::preview::{self, LabelLengths, LongLabel, MinimumLength};
+use crate::preview::{self, LabelLengths, LongLabel, MinimumLength, Strips};
 use crate::request::{
     AUTO_BT_CHANNELS, Action, BtChannel, LabelRequest, OutputTarget, PrinterTarget, Settings,
     WidthSource,
@@ -78,6 +78,9 @@ pub enum Event {
     UnsupportedDpi(u16),
     /// `--margin` given for a model without reference (FR-PRN-05).
     MarginIgnored(&'static str),
+    /// `--precut` (`false`) or `-C` before the label (`true`) ignored with strips of several
+    /// copies (FR-OUT-05, Q-123 (2)).
+    PrecutIgnored(bool),
     /// `--high-resolution` given for a model without high resolution (FR-PRN-07).
     HighResolutionIgnored(&'static str),
     /// `--high-resolution` on a model that prints it on laminated tape only, with other tape
@@ -450,7 +453,7 @@ fn run_session(
     }
     let resolution = resolution(settings, &device, &status, reporter);
     pages.high_resolution = resolution.stretch() > 1;
-    let lengths = lengths_at(resolution);
+    let mut lengths = lengths_at(resolution);
     let mut events = Vec::new();
     let labels = render(request, tape_px, resolution, ports, &mut events);
     forward(reporter, events);
@@ -458,6 +461,10 @@ fn run_session(
     if labels.is_empty() {
         return Ok(Outcome::Printed { pages: 0 });
     }
+    let copies = u32::try_from(settings.copies).unwrap_or(1).max(1);
+    let sections = u32::try_from(labels.len()).unwrap_or(u32::MAX);
+    let strips = Strips::new(copies, settings.cut_every, sections);
+    lengths.strips = strips.several().then_some(strips);
     // FR-PRN-06: before the preview and before anything is sent.
     if let Some(label) = lengths.of(&labels).too_long().next() {
         return Err(PrinterError::TooLong(label).into());
@@ -465,33 +472,123 @@ fn run_session(
     confirm(settings, &labels, tape_px, lengths, ports)?;
     let images: Vec<RasterImage> = labels.iter().map(raster_image).collect();
     let margin = margin_dots(settings.margin, &device, profile, resolution, reporter);
+    // FR-OUT-05: models with ESC i A cut between copies with it.
+    let cut_each =
+        (!reference && device.flags.contains(DeviceFlags::CUT_EACH) && strips.size < copies)
+            .then(|| u8::try_from(strips.size).unwrap_or(u8::MAX));
+    let precut = precut(settings, request, &device, strips, cut_each, reporter);
     if !settings.preview {
         reporter.report(Event::LabelLengths(lengths.of(&labels)));
     }
-    let copies = u32::try_from(settings.copies).unwrap_or(1).max(1);
+    let plan = Plan {
+        pages: &pages,
+        images: &images,
+        copies,
+        strips,
+        margin,
+        cut_each,
+        precut,
+        // -C after the last section cuts even with --chain (Q-92).
+        chain: settings.chain && !request.cut_after,
+        reference,
+        bluetooth,
+    };
+    print_pages(session, &plan, reporter, debug, settings.debug)
+}
+
+/// What the page loop needs (FR-OUT-03, FR-OUT-05).
+#[allow(clippy::struct_excessive_bools)] // independent switches of the request and transport
+struct Plan<'p> {
+    pages: &'p PageInput,
+    images: &'p [RasterImage],
+    copies: u32,
+    strips: Strips,
+    margin: Option<u16>,
+    cut_each: Option<u8>,
+    precut: bool,
+    chain: bool,
+    reference: bool,
+    bluetooth: bool,
+}
+
+/// Sends every copy of every section (FR-OUT-03), cut as `-C` and `--cut-every` say (FR-CUT,
+/// FR-OUT-05).
+fn print_pages(
+    session: &mut Session<'_>,
+    plan: &Plan<'_>,
+    reporter: &mut dyn Reporter,
+    debug: &RefCell<Vec<String>>,
+    debug_on: bool,
+) -> Result<Outcome, UseCaseError> {
+    let Plan {
+        pages,
+        images,
+        copies,
+        strips,
+        margin,
+        cut_each,
+        precut,
+        chain,
+        reference,
+        bluetooth,
+    } = *plan;
     let sections = u32::try_from(images.len()).unwrap_or(u32::MAX);
     let total = copies.saturating_mul(sections);
-    // -C after the last section cuts even with --chain (Q-92).
-    let chain = settings.chain && !request.cut_after;
-    // -C before the first section works like --precut (Q-92).
-    let precut = settings.precut || request.cut_before;
+    let mut new_job = false;
     for (index, image) in (0..total).zip(images.iter().cycle()) {
         let last = index + 1 == total;
-        // Without a reference, a page before a new section ends with 1A to be cut (FR-CUT).
-        let cut_section = !reference && sections > 1 && !last;
-        let continued = (chain || !last) && !cut_section;
+        let (copy, section) = (index / sections, index % sections);
+        // -C cuts between sections, --cut-every between copies (FR-CUT, FR-OUT-05).
+        let cut_after = !last && (section + 1 < sections || strips.ends_strip(copy));
+        let continued = if last {
+            chain
+        } else if reference {
+            // Strips of one copy: auto cut in every page (Q-60, Q-92); longer strips: one job
+            // per strip, ended with 1A (Q-121 (a)).
+            !strips.several() || !cut_after
+        } else {
+            // ESC i A cuts by itself; otherwise 1A ends a strip (FR-CUT).
+            cut_each.is_some() || !cut_after
+        };
+        if new_job {
+            session.next_job().map_err(PrinterError::Print)?;
+        }
         let page = Page {
-            // Reference models cut every page: copies (Q-60) and sections (Q-92).
-            auto_cut: total > 1,
+            first: index == 0 || new_job,
+            auto_cut: total > 1 && !strips.several(),
+            cut_each,
             ..pages.page(image, index, continued, chain, precut, margin)
         };
         // Reference models wait after every page; over Bluetooth every model waits after the
         // last one (FR-STS-02). A last page ending with 0C (--chain) stays open in the printer
         // (E20): no wait (Q-55).
         let wait = (reference || (bluetooth && last)) && !(continued && last);
-        print_page(session, &page, reporter, debug, wait, settings.debug)?;
+        print_page(session, &page, reporter, debug, wait, debug_on)?;
+        new_job = reference && strips.several() && cut_after;
     }
     Ok(Outcome::Printed { pages: total })
+}
+
+/// `--precut` or `-C` before the first section (Q-92); ignored with a warning in strips of
+/// several copies without `ESC i A`, whose first page must not cut (FR-OUT-05, Q-123 (2)).
+fn precut(
+    settings: &Settings,
+    request: &LabelRequest,
+    device: &DeviceInfo,
+    strips: Strips,
+    cut_each: Option<u8>,
+    reporter: &mut dyn Reporter,
+) -> bool {
+    let precut = settings.precut || request.cut_before;
+    if precut
+        && strips.several()
+        && cut_each.is_none()
+        && device.flags.contains(DeviceFlags::HAS_PRECUT)
+    {
+        reporter.report(Event::PrecutIgnored(!settings.precut));
+        return false;
+    }
+    precut
 }
 
 /// Cuts at once (FR-CUT): one white raster line of `print_width`, then 1A (E26).
@@ -540,6 +637,7 @@ impl PageInput {
             auto_cut: false,
             margin_dots,
             high_resolution: self.high_resolution,
+            cut_each: None,
         }
     }
 }

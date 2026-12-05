@@ -8,8 +8,8 @@ use std::ffi::OsString;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
-    Align, Arguments, BtChannel, JobListBuilder, Length, OptionId, Platform, QrEcc, TransportKind,
-    ValidationError,
+    Align, Arguments, BtChannel, JobListBuilder, Length, MAX_CUT_EVERY, OptionId, Platform, QrEcc,
+    TransportKind, ValidationError,
 };
 
 /// Program name used in messages.
@@ -226,6 +226,9 @@ fn definition(platform: Platform) -> Command {
                  2-127 mm or 14-900 px (28-1800 px with --high-resolution); default: printer \
                  default",
             ),
+            value("cut-every", "cut-every", "n").help(
+                "With --copies, cut after every <n> labels (0-99, default 1; 0: only at the end)",
+            ),
             flag("mirror", "mirror").help(
                 "Mirror the label along the tape, e.g. for clear tape read through a window",
             ),
@@ -333,6 +336,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("margin", OptionId::Margin),
     // `--feed` is `--margin <n>px` (Q-107).
     ("feed", OptionId::Margin),
+    ("cut-every", OptionId::CutEvery),
     ("mirror", OptionId::Mirror),
     ("no-mirror", OptionId::NoMirror),
     ("high-resolution", OptionId::HighResolution),
@@ -474,6 +478,17 @@ fn bt_channel(matches: &ArgMatches) -> Result<Option<BtChannel>, ArgsError> {
         return Ok(Some(BtChannel::Auto));
     }
     Ok(strict_positive(matches, "bt-channel")?.map(BtChannel::Fixed))
+}
+
+/// `--cut-every`: 0–99 (FR-OUT-05).
+fn cut_every(matches: &ArgMatches) -> Result<Option<u32>, ArgsError> {
+    match strict_number(matches, "cut-every", 0)? {
+        Some(n) if n > MAX_CUT_EVERY => Err(ArgsError::InvalidValue {
+            option: "cut-every",
+            value: n.to_string(),
+        }),
+        n => Ok(n),
+    }
 }
 
 /// `--margin <length>` or `--feed <dots>` (= `--margin <dots>px`, Q-107), the later one wins.
@@ -636,6 +651,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         chain: switch(matches, "chain", "no-chain"),
         precut: switch(matches, "precut", "no-precut"),
         mirror: switch(matches, "mirror", "no-mirror"),
+        cut_every: cut_every(matches)?,
         high_resolution: switch(matches, "high-resolution", "no-high-resolution"),
         preview: switch(matches, "preview", "no-preview"),
         debug: switch(matches, "debug", "no-debug"),

@@ -13,7 +13,7 @@ use toml::{Table, Value};
 
 use crate::arguments::{OptionId, TransportKind};
 use crate::platform::Platform;
-use crate::request::BtChannel;
+use crate::request::{BtChannel, MAX_CUT_EVERY};
 use crate::validate::is_valid_bluetooth_address;
 
 /// Errors of a configuration file (FR-CFG-01, FR-CFG-04); the `Display` text is the message.
@@ -187,6 +187,10 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         "precut" => assign(&mut values.precut, value.as_bool()),
         "high-resolution" => assign(&mut values.high_resolution, value.as_bool()),
         "mirror" => assign(&mut values.mirror, value.as_bool()),
+        "cut-every" => assign(
+            &mut values.cut_every,
+            int(value, 0, i64::from(MAX_CUT_EVERY)),
+        ),
         "preview" => assign(&mut values.preview, value.as_bool()),
         "debug" => assign(&mut values.debug, value.as_bool()),
         "quiet" => assign(&mut values.quiet, value.as_bool()),
@@ -295,6 +299,8 @@ pub struct ConfigValues {
     pub qr_ecc: Option<QrEcc>,
     pub chain: Option<bool>,
     pub precut: Option<bool>,
+    /// `cut-every` (FR-OUT-05).
+    pub cut_every: Option<u32>,
     /// `mirror` (FR-OUT-04).
     pub mirror: Option<bool>,
     /// `high-resolution` (FR-PRN-07).
@@ -361,6 +367,7 @@ mod tests {
             precut = true
             high-resolution = true
             mirror = true
+            cut-every = 0
             preview = true
             debug = false
             quiet = false
@@ -393,6 +400,7 @@ mod tests {
                 precut: Some(true),
                 high_resolution: Some(true),
                 mirror: Some(true),
+                cut_every: Some(0),
                 preview: Some(true),
                 debug: Some(false),
                 quiet: Some(false),
@@ -451,6 +459,8 @@ mod tests {
             ("margin = \"1801px\"", "margin"),
             ("high-resolution = 1", "high-resolution"),
             ("mirror = \"yes\"", "mirror"),
+            ("cut-every = 100", "cut-every"),
+            ("cut-every = -1", "cut-every"),
             ("margin = true", "margin"),
             ("model = \"PT-0000\"", "model"),
             ("model = \"PT-P700 (PLite Mode)\"", "model"),

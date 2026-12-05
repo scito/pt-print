@@ -34,6 +34,48 @@ pub struct LabelLengths {
     pub minimum: Option<MinimumLength>,
     /// Longest label the printer prints (FR-PRN-06).
     pub maximum: MaximumLength,
+    /// Strips of several copies when printing (FR-OUT-05); `None` if every copy is cut.
+    pub strips: Option<Strips>,
+}
+
+/// Copies printed together without a cut between them (FR-OUT-05).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Strips {
+    /// Number of copies.
+    pub copies: u32,
+    /// Copies per strip; the last strip may have fewer.
+    pub size: u32,
+}
+
+impl Strips {
+    /// The strips of `copies` with `--cut-every`; with several sections every copy is cut
+    /// (Q-123 (3)), `0` or a value ≥ `copies` gives one strip.
+    pub fn new(copies: u32, cut_every: u32, sections: u32) -> Self {
+        let copies = copies.max(1);
+        let size = if sections > 1 {
+            1
+        } else if cut_every == 0 || cut_every >= copies {
+            copies
+        } else {
+            cut_every
+        };
+        Self { copies, size }
+    }
+
+    /// Whether a strip holds more than one copy.
+    pub fn several(self) -> bool {
+        self.size > 1
+    }
+
+    /// Whether the copy `copy` (from 0) is the last one of its strip.
+    pub fn ends_strip(self, copy: u32) -> bool {
+        (copy + 1).is_multiple_of(self.size) || copy + 1 == self.copies
+    }
+
+    /// Number of full strips and the copies of the last, shorter strip (0 if none).
+    pub fn counts(self) -> (u32, u32) {
+        (self.copies / self.size, self.copies % self.size)
+    }
 }
 
 impl LabelLengths {
@@ -163,5 +205,24 @@ impl Preview for NoPreview {
 
     fn confirm(&mut self, _png: &[u8], _lengths: &LabelLengths) -> Result<bool, PreviewError> {
         Err(PreviewError::NotInteractive)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fr_out_05_strips() {
+        let strips = Strips::new(7, 3, 1);
+        assert_eq!((strips.size, strips.counts()), (3, (2, 1)));
+        let ends: Vec<_> = (0..7).filter(|&copy| strips.ends_strip(copy)).collect();
+        assert_eq!(ends, [2, 5, 6]);
+        assert_eq!(Strips::new(7, 0, 1).size, 7);
+        assert_eq!(Strips::new(7, 99, 1).size, 7);
+        assert!(!Strips::new(7, 1, 1).several());
+        // -C decides alone (Q-123 (3)).
+        assert!(!Strips::new(7, 3, 2).several());
+        assert!(!Strips::new(1, 0, 1).several());
     }
 }

@@ -26,7 +26,9 @@ pub use jobs::JobListBuilder;
 pub use lp::{NoSpooler, SpoolError, Spooled, Spooler};
 pub use output::{FORCED_TAPE_DPI, PngWritten, Ports, UseCaseError, render, write_png};
 pub use platform::Platform;
-pub use preview::{LabelLengths, LongLabel, MinimumLength, NoPreview, Preview, PreviewError};
+pub use preview::{
+    LabelLengths, LongLabel, MinimumLength, NoPreview, Preview, PreviewError, Strips,
+};
 pub use printer::{
     Devices, Event, InfoReport, Outcome, PrinterError, Reporter, execute, raster_image,
 };
@@ -45,7 +47,7 @@ pub use pt_print_render::{
 pub use request::{
     AUTO_BT_CHANNELS, Action, BtChannel, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES,
     DEFAULT_FONT, DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, DEFAULT_TIMEOUT_S,
-    LabelRequest, LpTarget, OutputTarget, PrinterTarget, Settings, WidthSource,
+    LabelRequest, LpTarget, MAX_CUT_EVERY, OutputTarget, PrinterTarget, Settings, WidthSource,
 };
 pub use validate::{ValidationError, debug_and_quiet, is_valid_bluetooth_address, resolve};
 

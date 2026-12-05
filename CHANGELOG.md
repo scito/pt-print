@@ -15,6 +15,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `scripts/release.sh`: the tag annotation holds the changelog entries of the release (`-m` to replace, `-e` to edit); the draft release uses it as release notes.
 - SPDX license identifiers in all source files, `REUSE.toml` and `LICENSES/` (REUSE 3.3), `reuse lint` in CI.
 - README: comparison with `ptouch-print` and `pt-p710bt-label-maker`, updating dependencies, releases.
+- `--cut-every <n>` (configuration key `cut-every`, 0–99; FR-OUT-05, M9.4, Q-114, Q-121, Q-123): with `--copies`, cut only after every n copies; `0` never between copies. The PT-P710BT and PT-P750W print one job per strip (device test A3), the PT-P900 family, PT-E310BT and PT-E560BT use `ESC i A` (flag `CA`), the other models end a strip with `1A`. `--precut` in strips of several copies is ignored with a warning; with `-C` sections every copy is cut as before; not with `-L` (V10).
 - `--mirror` (configuration key `mirror`, `--no-mirror`; FR-OUT-04, M9.3, Q-117): mirrors every label along the tape, e.g. for clear tape read through a window; done when rendering, so `-w`, `-L`, the preview and every printer model show the same mirrored image; with `-C` every section on its own.
 - `--feed <dots>` as in `ptouch-print` (FR-PRN-05, M9.2, Q-107): the same as `--margin <dots>px`, with its limits and checks (2–127 mm or 14–900 px, `--feed 0` is an error); of `--margin` and `--feed` the last one wins.
 - `--high-resolution` (alias `--hires`, configuration key `high-resolution`, `--no-high-resolution`; FR-PRN-07, M9.8, Q-111, Q-122): twice the resolution along the tape (180 × 360 dpi, PT-P900 family 360 × 720 dpi) with `ESC i K` bit 6. Unlike `ptouch-print` the label keeps its length: texts are rasterized finer, images, QR codes and cut marks keep their size, lengths in mm stay, `--margin` counts dots at the higher resolution (28–1800 px). Models without high resolution in their Brother reference get a warning; the PT-P900 family and the PT-E560BT need laminated tape. `-w` writes the PNG with 360 × 180 dpi, the preview shows the real proportions; not with `-L` (V10).
@@ -24,6 +25,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - PT-2430PC: `--precut` works (flag `PC`, as `ptouch-print`, tested there on the device; Q-108).
 
 ### Changed
+
+- `--copies` cuts every copy on all models (default `--cut-every 1`, FR-OUT-05, Q-123); models without Brother reference used to print all copies as one strip, as `ptouch-print` does.
 
 - Markdown (`-m`) simplified (M8.2, FR-MD-08): only inline formatting, images, escapes and horizontal rules. Markers open and close only at word boundaries (`5*3*2`, `foo**bar**baz` stay text); links, autolinks, entities and inline HTML are literal text; block syntax needs no special handling. The HTML5 entity table is gone; parser and table shrink from about 2,900 to about 400 lines.
 - The MSRV follows the Rust version Fedora 45 ships as stable update (NFR-03, Q-104); the CI job MSRV reads it from `Cargo.toml`.

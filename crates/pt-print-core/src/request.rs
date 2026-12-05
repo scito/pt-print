@@ -12,6 +12,9 @@ pub const DEFAULT_FONT: &str = "Roboto";
 pub const DEFAULT_CODE_FONT: &str = "Roboto Mono";
 /// Default number of copies (FR-CLI-02).
 pub const DEFAULT_COPIES: i64 = 1;
+
+/// Largest `--cut-every` (FR-OUT-05, as C).
+pub const MAX_CUT_EVERY: u32 = 99;
 /// Default status timeout in seconds (FR-CLI-02); a device may need more (Q-110).
 pub const DEFAULT_TIMEOUT_S: i64 = 1;
 /// Default RFCOMM channel (FR-CLI-07).
@@ -68,6 +71,8 @@ pub struct Settings {
     pub precut: bool,
     /// `--mirror` (FR-OUT-04).
     pub mirror: bool,
+    /// `--cut-every`: cut after every n copies, 0 = never between copies (FR-OUT-05).
+    pub cut_every: u32,
     /// `--high-resolution` (FR-PRN-07); the printer decides whether it applies.
     pub high_resolution: bool,
     pub preview: bool,
@@ -182,6 +187,7 @@ mod tests {
             chain: false,
             precut: false,
             mirror: false,
+            cut_every: 1,
             high_resolution: false,
             preview: false,
             debug: false,

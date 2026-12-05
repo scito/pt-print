@@ -10,7 +10,7 @@ use pt_print_render::{
 };
 
 use crate::lp::{SpoolError, Spooler};
-use crate::preview::{self, LabelLengths, MinimumLength, Preview, PreviewError};
+use crate::preview::{self, LabelLengths, MinimumLength, Preview, PreviewError, Strips};
 use crate::printer::{Event, Reporter, forward};
 use crate::request::{Action, LabelRequest, Settings, WidthSource};
 
@@ -125,6 +125,8 @@ pub(crate) struct Lengths {
     pub minimum: Option<MinimumLength>,
     /// Longest label the printer prints (FR-PRN-06).
     pub maximum: MaximumLength,
+    /// Strips of several copies (FR-OUT-05).
+    pub strips: Option<Strips>,
 }
 
 impl Lengths {
@@ -138,6 +140,7 @@ impl Lengths {
             resolution,
             minimum,
             maximum: MaximumLength::new(resolution.along, media_type),
+            strips: None,
         }
     }
 
@@ -148,6 +151,7 @@ impl Lengths {
             sections: labels.iter().map(Bitmap::width).collect(),
             minimum: self.minimum,
             maximum: self.maximum,
+            strips: self.strips,
         }
     }
 }

@@ -70,6 +70,8 @@ pub enum Command {
     },
     /// `ESC i M n` (Ref. 4 "ESC i M"; `--precut` sends auto cut, E19).
     VariousMode(u8),
+    /// `ESC i A n`: cut each n labels with auto cut (Ref-P900, Ref-E5 4 "ESC i A"; FR-OUT-05).
+    CutEach(u8),
     /// `ESC i K n`: advanced mode settings (Ref. 4 "ESC i K"; FR-PRN-07).
     AdvancedMode(u8),
     /// `ESC i d n1 n2`: margin in dots (Ref. 2.3.3, 4 "ESC i d"; FR-PRN-05).
@@ -123,6 +125,7 @@ impl Command {
                 bytes
             }
             Self::VariousMode(mode) => vec![0x1B, 0x69, 0x4D, *mode],
+            Self::CutEach(n) => vec![0x1B, 0x69, 0x41, *n],
             Self::AdvancedMode(mode) => vec![0x1B, 0x69, 0x4B, *mode],
             Self::Margin(dots) => {
                 let [low, high] = dots.to_le_bytes();
@@ -241,7 +244,11 @@ fn describe(bytes: &[u8]) -> (usize, String) {
                 on_off(n & ADVANCED_HIGH_RESOLUTION)
             ),
         ),
-        [0x1B, 0x69, 0x41, ..] => fixed(4, "ESC i A", "cut each * labels   (Ref. 4 \"ESC i A\")"),
+        [0x1B, 0x69, 0x41, n, ..] => fixed(
+            4,
+            "ESC i A",
+            &format!("cut each {n} labels   (Ref. 4 \"ESC i A\")"),
+        ),
         [0x1B, 0x69, 0x64, low, high, ..] => {
             let dots = u16::from_le_bytes([*low, *high]);
             fixed(
