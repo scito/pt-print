@@ -155,8 +155,8 @@ Ref. 2.3.1 gives 180 × 360 dpi (twice the resolution along the tape) with `ESC 
 
 | Test | Content | What to look for | Result |
 |---|---|---|---|
-| H1 | Normal: caption, black block of 100 dots (14.1 mm), 20 hairlines, margin 14 dots | Block length; margin before the caption and after the hairlines; total length | |
-| H2 | `ESC i K 48` (no chain, high resolution), the same label with every length doubled in raster lines | Block as long as in H1 (14.1 mm)? Caption and hairlines finer than in H1? Margins as in H1 (2 mm) or half (1 mm)? Error status? | |
+| H1 | Normal: caption, black block of 100 dots (14.1 mm), 20 hairlines, margin 14 dots | Block length; margin before the caption and after the hairlines; total length | 2026-12-05, 12 mm: before the caption about 3 mm, after the hairlines about 2 mm. |
+| H2 | `ESC i K 48` (no chain, high resolution), the same label with every length doubled in raster lines | Block as long as in H1 (14.1 mm)? Caption and hairlines finer than in H1? Margins as in H1 (2 mm) or half (1 mm)? Error status? | 2026-12-05, 12 mm: block as long as in H1; caption and hairlines finer; margins about half: before about 2 mm, after about 1 mm. In high resolution `ESC i d` counts dots at 360 dpi along the tape. |
 
 ### X: Mirror printing (Q-117)
 
