@@ -136,12 +136,14 @@ According to the reference (ref. 3, appendix F) the PT-P710BT does not support `
 ```sh
 ./pt_devtest.py run A1
 ./pt_devtest.py run A2
+./pt_devtest.py run A3 A3
 ```
 
 | Test | Content | What to look for | Result |
 |---|---|---|---|
-| A1 | Four pages in one job (`0C`, `0C`, `0C`, `1A`), each with `ESC i M 40` and `ESC i A 02` | Two strips of two labels (cut after pages 2 and 4) = supported; four cut labels = ignored; error status? "Printing completed" four times? | |
-| A2 | Four pages without `ESC i A`, `ESC i M` per page `00`, `40`, `00`, `40` | Two strips of two labels (the mode of each page decides about the cut after it)? Or does only the first page count (no cut until the end)? | |
+| A1 | Four pages in one job (`0C`, `0C`, `0C`, `1A`), each with `ESC i M 40` and `ESC i A 02` | Two strips of two labels (cut after pages 2 and 4) = supported; four cut labels = ignored; error status? "Printing completed" four times? | 2026-12-05: four separately cut labels: `ESC i A 02` is **ignored**, as ref. 3 says. |
+| A2 | Four pages without `ESC i A`, `ESC i M` per page `00`, `40`, `00`, `40` | Two strips of two labels (the mode of each page decides about the cut after it)? Or does only the first page count (no cut until the end)? | 2026-12-05: **fails**. One cut at the first page, then the caption "A2" six times with large white gaps; the tape kept feeding (about 1 m) until the job was aborted by hand. Switching auto cut per page within one job is not usable. |
+| A3 + A3 | Two jobs, each two pages without `ESC i M` (`0C`, `1A`), for Q-121 (a) | Each job one strip of two labels, cut only at its end? Blank pieces or extra feed? | |
 
 ### X: Mirror printing (Q-117)
 

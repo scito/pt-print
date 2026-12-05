@@ -332,6 +332,11 @@ CASES = [
          "Fallback for --cut-every: two strips of two labels each (cut after pages 2 and 4)? "
          "Or does the printer use only the mode of the first page?",
          four_pages("A2 M00/40", modes=(0x00, 0x40, 0x00, 0x40))),
+    # Q-121: one job per strip, pages without ESC i M (as device test U4); run "A3 A3"
+    Case("A3", "Q-121", "Two pages without ESC i M (0C, 1A); run twice for two strips",
+         "Each run: one strip of two labels, not cut between them, cut at the end. "
+         "Blank pieces or extra feed between the two runs?",
+         two_pages("A3 noM"), mode=None),
     # Q-117: mirror printing (ESC i M bit 7)
     Case("X1", "Q-117", "Auto cut and mirror printing (ESC i M C0)",
          "Caption mirrored (readable from the back of the tape or in a mirror), cut as C2? "
