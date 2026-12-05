@@ -18,4 +18,4 @@ Format: [MADR](https://adr.github.io/madr/) (context, options, decision, consequ
 | [0012](0012-windows-macos-transports.md) | Windows and macOS transports: `usbprint` with `unsafe`, serial ports without `serialport` |
 | [0013](0013-qr-codes-qrcode.md) | QR codes with `qrcode` (exception from NFR-11) |
 | [0014](0014-serial-ports-serialport.md) | Serial ports with `serialport` (supersedes part of 0012) |
-| [0015](0015-windows-versioninfo-winresource.md) | Windows VERSIONINFO with `winresource` |
+| [0015](0015-windows-versioninfo-winresource.md) | Windows VERSIONINFO, icon and manifest with `winresource` |

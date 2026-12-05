@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Version from `git describe` (NFR-03); falls back to the package version.
-//! On Windows targets also the VERSIONINFO resource of `pt-print.exe` (NFR-16, ADR 0015).
+//! On Windows targets also the resources of `pt-print.exe`: version information, icon and
+//! application manifest (NFR-PLT-02, ADR 0015).
 
 use std::process::Command;
 
@@ -24,9 +25,22 @@ fn main() {
     }
 }
 
+const ICON: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../packaging/windows/pt-print.ico"
+);
+const MANIFEST: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../packaging/windows/pt-print.manifest"
+);
+
 /// `VERSIONINFO` (Explorer → Properties → Details): the numeric `FILEVERSION`/`PRODUCTVERSION` come
 /// from `Cargo.toml` (`major.minor.patch.0`), the text `ProductVersion` from `git describe`.
+/// Icon: `packaging/windows/make_icon.py`. Manifest: `asInvoker`, Windows 10/11, UTF-8 code page,
+/// long paths.
 fn windows_resource(version: &str) {
+    println!("cargo:rerun-if-changed={ICON}");
+    println!("cargo:rerun-if-changed={MANIFEST}");
     let mut resource = winresource::WindowsResource::new();
     resource
         .set("ProductName", "pt-print")
@@ -38,9 +52,11 @@ fn windows_resource(version: &str) {
         .set("ProductVersion", version)
         .set("InternalName", "pt-print")
         .set("OriginalFilename", "pt-print.exe")
-        .set("LegalCopyright", "The pt-print contributors, GPL-3.0-only");
+        .set("LegalCopyright", "The pt-print contributors, GPL-3.0-only")
+        .set_icon(ICON)
+        .set_manifest_file(MANIFEST);
     if let Err(error) = resource.compile() {
         // Without a resource compiler (rc.exe, windres, llvm-rc) the build stops (ADR 0015).
-        println!("cargo::error=Windows resource (VERSIONINFO) not compiled: {error}");
+        println!("cargo::error=Windows resources (version, icon, manifest) not compiled: {error}");
     }
 }

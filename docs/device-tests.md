@@ -213,6 +213,7 @@ Not run yet: no Windows or macOS device available (Q-76). Run with the release b
 | P9 | Windows | `pt-print --bt-port COM5 --info` with the printer off; then with the incoming port | `could not open bluetooth port …` (5) or the no-status hint (1); note which and how long it takes | |
 | P9b | Windows | `pt-print --list-ports`; then `pt-print --bt-port COM99 --info` | the printer's ports with `(bluetooth)`; `could not open bluetooth port COM99: …` followed by `available serial ports: …`, `5` (Q-90) | |
 | P10 | Windows | `pt-print -P Hallo`; `pt-print --font "C:\Windows\Fonts\arial.ttf" -w x.png --force-tape-width 76 x` | the image viewer opens, question as on Linux; PNG with Arial | |
+| P10b | Windows | Explorer: Properties → Details of `pt-print.exe`; `mkdir C:\Temp\Bücher; pt-print -w C:\Temp\Bücher\ä.png --force-tape-width 76 Grüße` (NFR-PLT-02) | icon shown; product name, version and description filled in; PNG written under the non-ASCII path, text correct | |
 | P11 | macOS | `pt-print --info` (USB) | `PT-P710BT found on USB bus …`; status as U1; exit 0 | |
 | P12 | macOS | `pt-print -t Hallo`; `pt-print --cut` | as U3 and U8 | |
 | P13 | macOS | Printer with a CUPS queue for it in Printers & Scanners: `pt-print --info` | works, or `cannot open …` plus the README hint; note which | |

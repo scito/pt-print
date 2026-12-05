@@ -1,4 +1,4 @@
-# 0015 Windows VERSIONINFO with `winresource`
+# 0015 Windows VERSIONINFO, icon and manifest with `winresource`
 
 - Status: accepted
 - Date: 2026-12-05
@@ -38,11 +38,17 @@ Option 1. `winresource` 0.1 without default features (no `toml`: the values are 
 | `OriginalFilename` | `pt-print.exe` |
 | `LegalCopyright` | `The pt-print contributors, GPL-3.0-only` |
 
-No icon (CLI) and no application manifest for now: a manifest with `activeCodePage` UTF-8 or `longPathAware` changes the behaviour of the program and needs its own decision and device test.
+Icon and application manifest (decided by the owner on 2026-12-05):
+
+- Icon `packaging/windows/pt-print.ico` (16–256 px): a printer with a label tape showing "pt" in Roboto Bold and a cut mark; drawn by `packaging/windows/make_icon.py` (Pillow), so it can be changed and regenerated. Shown by Explorer, the taskbar and the Windows Terminal tab.
+- Manifest `packaging/windows/pt-print.manifest`: `asInvoker` (never elevated; also prevents the UAC installer heuristics), `supportedOS` Windows 10/11, `activeCodePage` UTF-8 and `longPathAware`. `pt-print` itself only calls the `W` functions (`CreateFileW`, `SetupDi…W`; Rust's standard library is UTF-16 throughout), so UTF-8 as ANSI code page only affects `A` calls of libraries, where it avoids lossy conversion of non-ASCII paths. Long paths additionally need `LongPathsEnabled` in Windows. The console code page is not changed.
+
+`winresource` writes all three into one `.rc` file.
 
 ## Consequences
 
 - A Windows build needs a resource compiler: the Windows SDK with MSVC (GitHub runners have it), `windres` from `mingw64-binutils` for the MinGW cross build (comes with `mingw64-gcc`). Without one the build stops with an error instead of producing an executable without metadata.
 - Linux and macOS builds compile `winresource` (small, one dependency) but do not use it.
 - The release workflow and the Windows CI check the fields with PowerShell (`(Get-Item pt-print.exe).VersionInfo`).
+- The manifest is untested on a device (like USB and Bluetooth on Windows, Q-76); `docs/device-tests.md` lists a check with a path containing non-ASCII characters.
 - `version_check` 0.9.5 (transitive, last release 2024-07-25) is a build-time-only dependency; it is watched at the dependency reviews.

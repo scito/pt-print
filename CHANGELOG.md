@@ -10,7 +10,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Build scripts that update the dependencies, run the checks and build the release: `scripts/build.sh` (Linux and Windows via MinGW, `--install`, `--install-user`), `scripts/build-windows.ps1`, `scripts/build-macos.sh`.
 - `scripts/check.sh` runs all CI checks locally with a summary; `scripts/release.sh` makes the release commit, the tag and the version bump.
 - Release workflow: SBOM per Windows ZIP (CycloneDX), `SHA256SUMS`; the release is created as a draft.
-- Windows: `pt-print.exe` carries a VERSIONINFO resource with product name, description and version (NFR-PLT-02, `winresource`, ADR 0015); CI and the release workflow check it.
+- Windows: `pt-print.exe` carries a VERSIONINFO resource with product name, description and version, an icon and an application manifest (`asInvoker`, UTF-8 code page, long paths) (NFR-PLT-02, `winresource`, ADR 0015); CI and the release workflow check the version information.
+- `scripts/release.sh`: the tag annotation holds the changelog entries of the release (`-m` to replace, `-e` to edit); the draft release uses it as release notes.
 - SPDX license identifiers in all source files, `REUSE.toml` and `LICENSES/` (REUSE 3.3), `reuse lint` in CI.
 - README: comparison with `ptouch-print` and `pt-p710bt-label-maker`, updating dependencies, releases.
 
