@@ -156,7 +156,9 @@ fn definition(platform: Platform) -> Command {
             ),
             value("copies", "copies", "number").help("Sets the number of identical prints"),
             value("timeout", "timeout", "seconds")
-                .help("Timeout waiting for the printer status. Default: 1, 0 means infinity"),
+                .help(
+                "Timeout waiting for the printer status. Default: 1, or a minimum known for the printer; 0 means infinity",
+            ),
         ])
         .next_help_heading(PRINT)
         .args([

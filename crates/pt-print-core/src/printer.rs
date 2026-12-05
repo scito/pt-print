@@ -322,7 +322,7 @@ pub fn execute(
                 clock: devices.clock,
                 debug: &debug,
                 enabled: request.settings.debug,
-                timeout_s: u32::try_from(request.settings.timeout).unwrap_or(u32::MAX),
+                timeout_s: request.settings.status_timeout(model),
             };
             let (channel, transport) =
                 search_channel(devices.bluetooth, address, model, &probe, reporter)?;
@@ -378,7 +378,7 @@ fn run_session(
     bluetooth: bool,
 ) -> Result<Outcome, UseCaseError> {
     let settings = &request.settings;
-    let timeout = u32::try_from(settings.timeout).unwrap_or(u32::MAX);
+    let timeout = settings.status_timeout(session.device());
     let status = session
         .request_status(timeout)
         .map_err(PrinterError::Status);

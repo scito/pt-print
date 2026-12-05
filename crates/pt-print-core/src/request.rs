@@ -12,7 +12,7 @@ pub const DEFAULT_FONT: &str = "Roboto";
 pub const DEFAULT_CODE_FONT: &str = "Roboto Mono";
 /// Default number of copies (FR-CLI-02).
 pub const DEFAULT_COPIES: i64 = 1;
-/// Default status timeout in seconds (FR-CLI-02).
+/// Default status timeout in seconds (FR-CLI-02); a device may need more (Q-110).
 pub const DEFAULT_TIMEOUT_S: i64 = 1;
 /// Default RFCOMM channel (FR-CLI-07).
 pub const DEFAULT_BT_CHANNEL: u32 = 1;
@@ -71,10 +71,22 @@ pub struct Settings {
     /// `-q`: no notes and warnings (FR-CLI-12).
     pub quiet: bool,
     pub copies: i64,
-    /// Seconds; 0 = wait forever (FR-USB-03).
-    pub timeout: i64,
+    /// Seconds; 0 = wait forever (FR-USB-03); `None` = not given, see [`Settings::status_timeout`].
+    pub timeout: Option<i64>,
     /// `--margin` (2–127 mm or 14–900 px, Q-94); `None` = printer default (FR-PRN-05).
     pub margin: Option<Length>,
+}
+
+impl Settings {
+    /// Status timeout in seconds for `device`: `--timeout` or the configuration key `timeout`
+    /// if given, otherwise the minimum of the device, otherwise [`DEFAULT_TIMEOUT_S`]
+    /// (FR-USB-03, Q-110).
+    pub fn status_timeout(&self, device: &DeviceInfo) -> u32 {
+        let seconds = self
+            .timeout
+            .unwrap_or_else(|| device.min_timeout_s.map_or(DEFAULT_TIMEOUT_S, i64::from));
+        u32::try_from(seconds).unwrap_or(u32::MAX)
+    }
 }
 
 /// A printer reached directly (USB or Bluetooth).
@@ -147,4 +159,41 @@ pub enum Action {
     },
     /// Print (FR-OUT-03, FR-LP-01).
     Print(OutputTarget),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings(timeout: Option<i64>) -> Settings {
+        Settings {
+            font: String::new(),
+            code_font: String::new(),
+            font_size: 0,
+            font_margin: 0,
+            align: Align::Left,
+            markdown: false,
+            middlemark: false,
+            qr_ecc: QrEcc::default(),
+            chain: false,
+            precut: false,
+            preview: false,
+            debug: false,
+            quiet: false,
+            copies: 1,
+            timeout,
+            margin: None,
+        }
+    }
+
+    #[test]
+    fn q_110_status_timeout() {
+        let device = |name| pt_print_protocol::device::find_by_name(name).unwrap();
+        let e560bt = device("PT-E560BT");
+        let p710bt = device("PT-P710BT");
+        assert_eq!(settings(None).status_timeout(e560bt), 10);
+        assert_eq!(settings(None).status_timeout(p710bt), 1);
+        assert_eq!(settings(Some(2)).status_timeout(e560bt), 2);
+        assert_eq!(settings(Some(0)).status_timeout(e560bt), 0);
+    }
 }

@@ -12,8 +12,8 @@ use crate::config::ConfigValues;
 use crate::platform::Platform;
 use crate::request::{
     Action, BtChannel, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_FONT,
-    DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, DEFAULT_TIMEOUT_S, LabelRequest, LpTarget,
-    OutputTarget, PrinterTarget, Settings, WidthSource,
+    DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, LabelRequest, LpTarget, OutputTarget,
+    PrinterTarget, Settings, WidthSource,
 };
 
 /// `--margin` in hundredths of a mm and in dots: 2–127 mm, 14–900 dots at 180 dpi (V21, Ref. 2.3.3).
@@ -217,7 +217,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         debug,
         quiet,
         copies: args.copies.or(config.copies).unwrap_or(DEFAULT_COPIES),
-        timeout: args.timeout.or(config.timeout).unwrap_or(DEFAULT_TIMEOUT_S),
+        timeout: args.timeout.or(config.timeout),
         margin,
     };
     let action = action(args, config, transport)?;
@@ -504,7 +504,10 @@ mod tests {
         );
         assert_eq!(request.settings.font, "Roboto");
         assert_eq!(request.settings.code_font, "Roboto Mono");
-        assert_eq!((request.settings.copies, request.settings.timeout), (1, 1));
+        assert_eq!(
+            (request.settings.copies, request.settings.timeout),
+            (1, None)
+        );
     }
 
     #[test]

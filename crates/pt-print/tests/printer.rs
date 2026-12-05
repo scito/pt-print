@@ -193,6 +193,40 @@ fn fr_usb_03_status_timeout_exit_1() {
 }
 
 #[test]
+fn q_110_device_minimum_timeout() {
+    // The PT-E560BT stays busy after a label; without --timeout it gets 10 s (appendix A).
+    let timeout_of = |args: &[&str]| {
+        let mock = MockTransport::new();
+        let mut all = vec!["--info"];
+        all.extend_from_slice(args);
+        let outcome = CliRunner::new().usb("PT-E560BT", &mock).invoke(all);
+        assert_eq!(outcome.code, 1, "{outcome:?}");
+        outcome
+            .stderr
+            .lines()
+            .find(|line| line.starts_with("timeout ("))
+            .map(str::to_owned)
+    };
+    let message = |seconds: u32| {
+        Some(format!(
+            "timeout ({seconds} sec) while waiting for status response"
+        ))
+    };
+    assert_eq!(timeout_of(&[]), message(10));
+    // An explicit value always wins, also a smaller one.
+    assert_eq!(timeout_of(&["--timeout", "2"]), message(2));
+    // Models without a minimum keep the default of 1 s.
+    let mock = MockTransport::new();
+    let outcome = p710bt(&mock).invoke(["--info"]);
+    assert!(
+        outcome
+            .stderr
+            .contains("timeout (1 sec) while waiting for status response"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
 fn fr_usb_02_init_failure_is_only_reported() {
     let mock = MockTransport::new();
     mock.fail_next_write(TransportError::Io("broken pipe".into()));

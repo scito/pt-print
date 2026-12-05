@@ -177,7 +177,7 @@ options:
   -w, --write-png <file>       Instead of printing, write output to png <file>
       --force-tape-width <px>  Set tape width in pixels, use together with --writepng without a printer connected
       --copies <number>        Sets the number of identical prints
-      --timeout <seconds>      Timeout waiting for the printer status. Default: 1, 0 means infinity
+      --timeout <seconds>      Timeout waiting for the printer status. Default: 1, or a minimum known for the printer; 0 means infinity
 
 print commands:
   -t, --text <text>          Print line of <text>. If the text contains spaces, use quotation marks around it. \n will be replaced by a newline

@@ -15,6 +15,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `scripts/release.sh`: the tag annotation holds the changelog entries of the release (`-m` to replace, `-e` to edit); the draft release uses it as release notes.
 - SPDX license identifiers in all source files, `REUSE.toml` and `LICENSES/` (REUSE 3.3), `reuse lint` in CI.
 - README: comparison with `ptouch-print` and `pt-p710bt-label-maker`, updating dependencies, releases.
+- Minimum status timeout per device (`min_timeout_s` in the device table, Q-110): without `--timeout` and without the configuration key `timeout`, the PT-E560BT waits up to 10 s for the status, as it stays busy about 2.2 s after a label (as `ptouch-print`); an explicit value always wins.
 - udev rule: members of the group `lp` may use the printers as well, e.g. a service such as a web interface or print server (`GROUP="lp"`, as `ptouch-print`; Q-109).
 - PT-2430PC: `--precut` works (flag `PC`, as `ptouch-print`, tested there on the device; Q-108).
 

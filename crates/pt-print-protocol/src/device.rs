@@ -46,6 +46,9 @@ pub struct DeviceInfo {
     /// (cutter position, Brother raster reference 2.3.4); `None` without a Brother reference
     /// (spec appendix A, Q-103).
     pub min_tape_cmm: Option<u16>,
+    /// Status timeout in seconds when the user gives none, for printers that stay busy longer
+    /// than the default of 1 s after a job; `None` = the default (spec appendix A, Q-110).
+    pub min_timeout_s: Option<u32>,
 }
 
 impl DeviceInfo {
@@ -53,6 +56,14 @@ impl DeviceInfo {
     const fn min_tape(self, cmm: u16) -> Self {
         Self {
             min_tape_cmm: Some(cmm),
+            ..self
+        }
+    }
+
+    /// The same device with a minimum status timeout in seconds (Q-110).
+    const fn min_timeout(self, seconds: u32) -> Self {
+        Self {
+            min_timeout_s: Some(seconds),
             ..self
         }
     }
@@ -81,6 +92,7 @@ const fn device(
         flags,
         pin_offset,
         min_tape_cmm: None,
+        min_timeout_s: None,
     }
 }
 
@@ -180,7 +192,10 @@ pub const DEVICES: &[DeviceInfo] = &[
         0,
     ),
     device(0x2201, "PT-E310BT", 128, 180, P7.union(IC).union(DM), 0).min_tape(2470),
-    device(0x2203, "PT-E560BT", 128, 180, P7.union(IC).union(DM), 0).min_tape(2470),
+    // Busy about 2.2 s after a label (ptouch-print upstream 41c4af0, Q-110).
+    device(0x2203, "PT-E560BT", 128, 180, P7.union(IC).union(DM), 0)
+        .min_tape(2470)
+        .min_timeout(10),
 ];
 
 /// Finds a device by USB IDs.
@@ -284,6 +299,14 @@ mod tests {
         }
         let with_value = DEVICES.iter().filter(|d| d.min_tape_cmm.is_some()).count();
         assert_eq!(with_value, 12);
+    }
+
+    #[test]
+    fn q_110_minimum_status_timeout() {
+        let e560bt = find_by_usb_id(0x04f9, 0x2203).unwrap();
+        assert_eq!(e560bt.min_timeout_s, Some(10));
+        let with_value = DEVICES.iter().filter(|d| d.min_timeout_s.is_some()).count();
+        assert_eq!(with_value, 1);
     }
 
     #[test]

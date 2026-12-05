@@ -97,7 +97,7 @@ flowchart TD
 | `-w` | `--write-png` (`--writepng`) | `<file>` | – | Write PNG instead of printing |
 | | `--force-tape-width` | `<px>` | 0 | Set tape width in px (without printer) |
 | | `--copies` | `<number>` | 1 | Number of identical printouts |
-| | `--timeout` | `<seconds>` | 1 | Wait time for status response, 0 = infinite |
+| | `--timeout` | `<seconds>` | 1, or the minimum of the device (appendix A, Q-110) | Wait time for status response, 0 = infinite |
 | `-q` | `--quiet` | – | off | No notices on success (M8.3, FR-CLI-12) |
 
 Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and spaces; `--font-size`, `--font-margin` and `--timeout` ≥ 0, `--copies` and `--force-tape-width` ≥ 1. Otherwise `invalid value for --<option>: '<value>'`, exit 1. Deviation from the C version, which uses `strtol` (invalid input silently yields 0 there, `12pt` yields 12, `--copies 0` prints 1 copy, `--timeout -1` waits infinitely). `-p` takes a length (FR-CLI-13, Q-94).
@@ -609,6 +609,7 @@ Bluetooth provides no VID/PID. Flags, dpi, `max_px` and `pin_offset` come from t
 ### FR-USB-03 Status
 - Send `1B 69 53` (ESC i S); then read up to 32 bytes from `0x81` every 100 ms until data arrives.
 - Abort after `timeout · 10` attempts (never with `timeout = 0`) → `timeout (N sec) while waiting for status response`.
+- Without `--timeout` and without the configuration key `timeout`, the timeout is the minimum status timeout of the device (appendix A, `min_timeout`) if it has one, otherwise 1 s (Q-110, as `ptouch-print`). The device is the one found on USB, with Bluetooth the one of `--model` (FR-BT-02); the channel search `-N auto` uses it as well (FR-BT-03). An explicit value always wins, also a smaller one.
 - Valid: 32 bytes, byte 0 = `0x80`, byte 1 = `0x20`. Field layout see appendix C.
 - Tape width in px from byte 10 (mm) via the tape table (appendix B) depending on dpi (180 → `px`, 360 → `px360`, otherwise message `printer with N dpi not supported`), limited to `max_px`. Unknown width → `unknown tape width of Nmm, please report this.` (px = 0).
 - 16 bytes → print raw data; other length → `read error: got N instead of 32 bytes`; wrong identifier → print raw data, read again once. All cases: `ptouch_getstatus() failed`, exit 1.
@@ -1423,6 +1424,8 @@ Order of the table = order in `--list-supported`.
 | 2203 | PT-E560BT | PT-E310BT/E510/E560BT, 1.00 | `7F` | 24.7 mm |
 
 The minimum tape length (ref. 2.3.4, position of the cutter) is in the code as `min_tape_cmm` in the device table; models without a value show no minimum length (FR-INF-01, FR-PRV-01, Q-103). The references confirm the USB PIDs `205e`, `205f`, `2061` and `2085` as well as, for the PT-P900Wc, 560 pins, 360 dpi, the tape table at 360 dpi (appendix B) and `pin_offset` −8 (left/right margins differ by 16 pins for every tape width). Only the Brother reference (appendix F) is normative; the other references are documentation (Q-100). For all remaining models of the table, Brother publishes no raster reference (for the PT-9700PC supported according to Brother, but not released).
+
+**Minimum status timeout** (Q-110, `min_timeout` in the device table): PT-E560BT 10 s; it stays busy about 2.2 s after even a short label, so the default of 1 s fails for a job sent right after another one (`ptouch-print` upstream 41c4af0). All other models: none, the default of 1 s applies (FR-USB-03).
 
 **Added according to Q-99** (2026-12-05): PT-P900, PT-P950NW and PT-P910BT with the values and flags of the PT-P900Wc (same family, same reference: 560 pins, 360 dpi, margins shifted by 8 pins); untested. The PT-P910BT is supported via Bluetooth like the other models with `--model` and warning (FR-BT-02).
 
