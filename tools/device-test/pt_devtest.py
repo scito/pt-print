@@ -5,7 +5,7 @@
 Sends hand-built raster jobs following the Brother reference
 ("Software Developer's Manual - Raster Command Reference
 PT-E550W/P750W/P710BT", version 1.02) to answer the open questions
-Q-03, Q-36, Q-37, Q-39 and Q-40 of the specification.
+Q-03, Q-36, Q-37, Q-39, Q-40 and Q-115 of the specification.
 
 This is a throwaway test helper, not part of pt-print. It needs Python 3
 and Pillow (only for the small text captions).
@@ -76,6 +76,10 @@ def cmd_mode(n):
     return b"\x1b\x69\x4d" + bytes([n])                 # Ref. 4 "ESC i M"
 
 
+def cmd_cut_each(n):
+    return b"\x1b\x69\x41" + bytes([n])                 # Ref. 4 "ESC i A" (not PT-P710BT per ref. 3)
+
+
 def cmd_advanced(n):
     return b"\x1b\x69\x4b" + bytes([n])                 # Ref. 4 "ESC i K"
 
@@ -139,18 +143,21 @@ def caption(text, height):
 # --------------------------------------------------------------------------
 
 class Page:
-    def __init__(self, columns, end=0x1A):
+    def __init__(self, columns, end=0x1A, mode=None):
         self.columns = columns
         self.end = end
+        self.mode = mode  # None: the mode of the case
 
 
 class Case:
     def __init__(self, cid, question, title, expect, build, mode=0x40, adv=0x08,
-                 margin=14, flags=0x84, width_override=None, raster_start=None):
+                 margin=14, flags=0x84, width_override=None, raster_start=None,
+                 cut_each=None):
         self.cid, self.question, self.title, self.expect = cid, question, title, expect
         self.build, self.mode, self.adv, self.margin = build, mode, adv, margin
         self.flags, self.width_override = flags, width_override
         self.raster_start = raster_start  # None: reference "ESC i a 01"
+        self.cut_each = cut_each  # None: no "ESC i A"
 
 
 def edge_lines(first, last, length):
@@ -185,6 +192,13 @@ def block_label(text, length=150):
 def two_pages(text):
     return lambda mm: [Page(caption(text + " page 1", REF_AREA[mm]), end=0x0C),
                        Page(caption(text + " page 2", REF_AREA[mm]), end=0x1A)]
+
+
+def four_pages(text, modes=(None, None, None, None)):
+    """Four pages in one job (0C, 0C, 0C, 1A), optionally with an own ESC i M per page."""
+    ends = (0x0C, 0x0C, 0x0C, 0x1A)
+    return lambda mm: [Page(caption(f"{text} {i + 1}/4", REF_AREA[mm]), end=e, mode=m)
+                       for i, (e, m) in enumerate(zip(ends, modes))]
 
 
 def wrong_width(mm):
@@ -261,6 +275,15 @@ CASES = [
          lambda mm: [Page(blank(40) + block(REF_AREA[mm], 31) + blank(103))]),
     Case("L4", "Q-40", "31 empty raster lines (proposed --cut)", "Fed and cut, no error.",
          lambda mm: [Page(blank(31))]),
+    # Q-115: cut every n labels (ESC i A), not supported on the PT-P710BT according to ref. 3
+    Case("A1", "Q-115", "Four pages, auto cut on (M 40) and ESC i A 02 in every page",
+         "Supported: two strips of two labels each (cut after pages 2 and 4). "
+         "Ignored: four separately cut labels. Or an error status?",
+         four_pages("A1 A02"), cut_each=2),
+    Case("A2", "Q-115", "Four pages without ESC i A, auto cut per page: M 00, 40, 00, 40",
+         "Fallback for --cut-every: two strips of two labels each (cut after pages 2 and 4)? "
+         "Or does the printer use only the mode of the first page?",
+         four_pages("A2 M00/40", modes=(0x00, 0x40, 0x00, 0x40))),
 ]
 CASE_BY_ID = {c.cid: c for c in CASES}
 
@@ -273,8 +296,11 @@ def build_job(case, mm, media_type):
         job += case.raster_start if case.raster_start else cmd_raster_mode()
         job += cmd_auto_status(True)
         job += cmd_print_info(case.flags, media_type, width, len(page.columns), 0 if i == 0 else 1)
-        if case.mode is not None:
-            job += cmd_mode(case.mode)
+        mode = page.mode if page.mode is not None else case.mode
+        if mode is not None:
+            job += cmd_mode(mode)
+        if case.cut_each is not None:
+            job += cmd_cut_each(case.cut_each)
         job += cmd_advanced(case.adv)
         if case.margin is not None:
             job += cmd_margin(case.margin)

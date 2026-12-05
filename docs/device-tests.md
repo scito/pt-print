@@ -1,6 +1,6 @@
 # Device tests PT-P710BT
 
-These tests answer the open questions from chapter 16 of the specification that can only be answered on the device: Q-03 (print area, E13), Q-36 (cut and chain, E19/E20), Q-37 (validity flags of `ESC i z`, E18), Q-39 (margin, E25) and Q-40 (minimum length, E26).
+These tests answer the open questions from chapter 16 of the specification that can only be answered on the device: Q-03 (print area, E13), Q-36 (cut and chain, E19/E20), Q-37 (validity flags of `ESC i z`, E18), Q-39 (margin, E25), Q-40 (minimum length, E26) and Q-115 (`ESC i A`, cut every n labels).
 
 Tool: `tools/device-test/pt_devtest.py`. It builds the print jobs by hand according to the Brother reference (sections 2.1, 4) and is not part of `pt-print`. It needs Python 3 and Pillow (only for the captions).
 
@@ -128,6 +128,20 @@ Each label has a caption followed by a black block of 200 dots (28.2 mm). Measur
 | L2 | Black block, 31 raster lines (minimum) | Prints, tape about 24.5 mm || 12 mm (new tape): one piece of about 25 mm with a clean 4.4 mm bar; same length as L1. |
 | L3 | 1 empty raster line (how C cuts with `--cut`) | Error status, or feed and cut? || 12 mm: no error, one blank piece of about 25 mm, cut. The C behaviour of `--cut` works. |
 | L4 | 31 empty raster lines (proposal for `--cut`) | Feed and cut without error || Skipped: not needed, L3 already works. |
+
+### A: Cut every n labels (Q-115)
+
+According to the reference (ref. 3, appendix F) the PT-P710BT does not support `ESC i A` (cut each n labels). A1 checks whether it works anyway; A2 checks the fallback without `ESC i A`: auto cut switched on and off per page. Both answer how `--cut-every` and `-C` cut (Q-114, Q-115). Tape usage: about 10 cm per test.
+
+```sh
+./pt_devtest.py run A1
+./pt_devtest.py run A2
+```
+
+| Test | Content | What to look for | Result |
+|---|---|---|---|
+| A1 | Four pages in one job (`0C`, `0C`, `0C`, `1A`), each with `ESC i M 40` and `ESC i A 02` | Two strips of two labels (cut after pages 2 and 4) = supported; four cut labels = ignored; error status? "Printing completed" four times? | |
+| A2 | Four pages without `ESC i A`, `ESC i M` per page `00`, `40`, `00`, `40` | Two strips of two labels (the mode of each page decides about the cut after it)? Or does only the first page count (no cut until the end)? | |
 
 ## Evaluation
 
