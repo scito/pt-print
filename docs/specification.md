@@ -905,8 +905,9 @@ Proposal; every dependency must meet the criteria from NFR-11, alternatives are 
   - **Tests**: test-driven, test names with FR ID, kinds and tools according to NFR-14 (unit, property, golden images, byte stream snapshots, `CliRunner`, hardware), handling of snapshots and goldens (`cargo insta review`), test data, status fixtures and fonts.
   - **Documentation**: `///` with examples, documentation in the same PR as the code, ADR obligation.
   - **Dependencies**: reference to NFR-11 and `docs/dependencies.md`.
-  - **Git and reviews**: Conventional Commits, small PRs, PR checklist (tests, documentation, specification, `AGENTS.md`, changelog), CI must be green, no force push to `main`.
+  - **Git and reviews**: Conventional Commits, small PRs, PR checklist (tests, documentation, specification, `AGENTS.md`, changelog, for new or changed features the comparison with related projects in `README.md`), CI must be green, no force push to `main`.
   - **Versioning and releases**: SemVer, `CHANGELOG.md` according to "Keep a Changelog", release procedure.
+  - **Licensing**: every source file carries `SPDX-License-Identifier: GPL-3.0-only`; other files are covered by `REUSE.toml`; `reuse lint` in CI.
   - **Security**: `cargo deny` (advisories, licenses, sources), no secrets in the repo, handling of external input (paths, `lp` options without shell).
 - Rules that can be checked automatically MUST be checked in CI (fmt, clippy, deny, tests, documentation build). Optionally locally via pre-commit hook.
 - `AGENTS.md` refers to this document instead of duplicating rules.
@@ -931,7 +932,7 @@ Proposal; every dependency must meet the criteria from NFR-11, alternatives are 
   - Advisories: vulnerabilities, "unmaintained" and "unsound" for all crates incl. transitive ones as errors (`unmaintained = "all"`, `unsound = "all"`; the default of `cargo deny` reports "unmaintained" only for direct dependencies, tested with 0.22.3 on `ttf-parser` via `ab_glyph`); yanked versions as errors (`yanked = "deny"`). Exceptions only in `deny.toml` with comment, advisory ID and reference to an ADR.
   - CI runs `cargo deny check` on every push/PR **and on a daily schedule** on the main branch, because new advisories appear without code changes. Locally: `cargo deny check` before every commit that changes `Cargo.toml` or `Cargo.lock`.
   - Limit: only what is in the RustSec database is detected. Crates that are no longer maintained without an advisory (e.g. `rusb`, review 2026-12-04) are found only by the regular review according to the criteria above.
-- **Maintenance**: automatic update PRs (Dependabot or Renovate); `Cargo.lock` is checked in; the criteria are re-checked at every milestone and before every release and updated in `docs/dependencies.md`. If a dependency fails, replacement or own build is decided via ADR.
+- **Maintenance**: automatic update PRs (Dependabot, daily, `.github/dependabot.yml`); `Cargo.lock` is checked in; the criteria are re-checked at every milestone and before every release and updated in `docs/dependencies.md`. If a dependency fails, replacement or own build is decided via ADR.
 - **Economy**: enable only needed features (`default-features = false` where sensible); no two crates for the same purpose. Runtime dependencies: NFR-15.
 
 ### NFR-12 Layered architecture and separation of core logic/CLI
@@ -1314,7 +1315,7 @@ Scope, options, messages and results (images, protocol bytes) are the same on al
 - M7 without signing (Q-35):
   - Windows: ZIP with `pt-print.exe` (release artifact of the CI) or `cargo install`; installation into a folder in the `PATH` according to the README. The SmartScreen warning on first start is explained in the README.
   - macOS: Homebrew formula that builds from source (incl. man page `man/macos/pt-print.1`), or `cargo install`; no notarization needed. The formula is in `packaging/homebrew/pt-print.rb`; its source URL is filled in with the first release on GitHub (Q-77).
-  - A release workflow builds the ZIP files for Windows x86_64 and ARM64 on a tag `v*` (Q-77).
+  - A release workflow builds the ZIP files for Windows x86_64 and ARM64 on a tag `v*` (Q-77), with one SBOM per ZIP (CycloneDX, `cargo-cyclonedx`) and the SHA-256 checksums of all files (`SHA256SUMS`), and creates a draft release that the owner publishes by hand.
 - Later with the GUI, after a new decision on signing (Authenticode, Apple notarization): installer (MSI via `cargo-wix`, `winget`), GUI in the start menu, `.app` bundle.
 
 ### NFR-PLT-01 Implementation and tests

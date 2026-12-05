@@ -73,11 +73,16 @@ cargo deny check                             # licenses, advisories, sources
 UPDATE_GOLDEN=1 cargo test                   # regenerate golden images and generated docs, then review them
 scripts/fr-coverage.sh                       # requirement -> test overview; required IDs in scripts/fr-required.txt
 scripts/check-runtime-deps.sh                # NFR-15 allowlist of the release binary
+scripts/build.sh [--install|--install-user]  # cargo update, checks, release build Linux + Windows (MinGW)
+scripts/build-macos.sh [--install]           # the same on macOS; Windows natively: scripts/build-windows.ps1
+cargo update                                 # update Cargo.lock (semver-compatible); Dependabot does it daily
+reuse lint                                   # SPDX license information (REUSE)
 ```
 
 ## Conventions
 
 - No `unsafe`, except in `crates/pt-print-transport/src/windows.rs` (ADR 0012, every block with `// SAFETY:`); no `unwrap`/`expect`/`panic!` outside tests.
+- Every new source file starts with `SPDX-License-Identifier: GPL-3.0-only` in a comment (after a shebang); files without comments are covered by `REUSE.toml`. `reuse lint` runs in CI.
 - Errors as types with `thiserror` in libraries, `anyhow` only in the binary.
 - User-facing messages exactly as specified (text, stderr/stdout, exit code).
 - Test names or comments reference the FR ID; every FR ID needs at least one test.
@@ -87,7 +92,7 @@ scripts/check-runtime-deps.sh                # NFR-15 allowlist of the release b
 ## Making changes
 
 1. Behaviour change: update the specification first, then tests, then code.
-2. Update architecture docs, README, man page and this file in the same step.
+2. Update architecture docs, README, man page and this file in the same step. A new or changed feature also updates the table "Comparison with related projects" in `README.md` (and its date).
 3. Record open points as question `Q-nn` in chapter 16 of the specification instead of deciding them silently.
 4. Conventional Commits, small PRs.
 

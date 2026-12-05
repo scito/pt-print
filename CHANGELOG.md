@@ -4,6 +4,14 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+
+- Dependabot: daily update PRs for Cargo dependencies and GitHub Actions (NFR-11).
+- Build scripts that update the dependencies, run the checks and build the release: `scripts/build.sh` (Linux and Windows via MinGW, `--install`, `--install-user`), `scripts/build-windows.ps1`, `scripts/build-macos.sh`.
+- Release workflow: SBOM per Windows ZIP (CycloneDX), `SHA256SUMS`; the release is created as a draft.
+- SPDX license identifiers in all source files, `REUSE.toml` and `LICENSES/` (REUSE 3.3), `reuse lint` in CI.
+- README: comparison with `ptouch-print` and `pt-p710bt-label-maker`, updating dependencies, releases.
+
 ## [0.1.0] - 2026-12-05
 
 ### Added

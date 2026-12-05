@@ -8,6 +8,39 @@ Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bl
 
 `pt-print` is a Rust reimplementation of [`ptouch-print`](https://dominic.familie-radermacher.ch/projekte/ptouch-print/) (C) with ideas from [`pt-p710bt-label-maker`](https://github.com/jantman/pt-p710bt-label-maker) (Python). It keeps the command line of `ptouch-print` and talks to the printer directly: no CUPS driver is needed.
 
+## Comparison with related projects
+
+<!-- Keep up to date: update this section in the same change as every new feature (AGENTS.md). -->
+
+- **`ptouch-print`** (C) by Dominic Radermacher: repository <https://git.familie-radermacher.ch/linux/ptouch-print.git>, project page <https://dominic.familie-radermacher.ch/projekte/ptouch-print/>. Usage notes for it (PT-D450 on Linux, USB, examples): <https://github.com/HenrikBengtsson/brother-ptouch-label-printer-on-linux> by Henrik Bengtsson (documentation, not a program).
+- **`pt-p710bt-label-maker`** (Python) by Jason Antman: <https://github.com/jantman/pt-p710bt-label-maker>.
+
+State of the comparison: 2026-12-05 (`ptouch-print` `master` 15ea891, `pt-p710bt-label-maker` 7dc364f).
+
+**Main differences.** `pt-print` keeps the command line of `ptouch-print` and adds Bluetooth, `lp`, preview, Markdown, QR codes, a configuration file, Windows and macOS. `ptouch-print` is the small original for Linux and USB. `pt-p710bt-label-maker` is built around the PT-P710BT and has the most layout modes (cable flags, rotated and repeated text, patch panels) and 1D barcodes; it does not read the tape width from the printer. `pt-print` takes these layout modes over later (chapter 5 of the specification).
+
+| | `pt-print` | `ptouch-print` | `pt-p710bt-label-maker` |
+|---|---|---|---|
+| Language | Rust | C | Python 3 |
+| Platforms | Linux, Windows 11, macOS (Windows and macOS not yet tested on a device) | Linux | Linux |
+| Printers | 33 entries: those of `ptouch-print` plus PT-P900, PT-P950NW, PT-P910BT; tested: PT-P710BT | 30 entries | PT-P710BT (PT-E550W, PT-P750W untested) |
+| USB | yes, without libusb; `usblp` is detached automatically | yes (libusb) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
+| Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search | no | yes (PyBluez, RFCOMM) |
+| CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
+| Tape width | read from the printer | read from the printer | given with `-T` |
+| Text | up to 4 lines, automatic size, alignment, font styles, inline Markdown (`-m`) | up to 4 lines, automatic size, alignment | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
+| Images | PNG, optionally scaled down (`-I`), inline in Markdown | PNG | PNG (`pt-label-printer`, alpha channel) |
+| Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
+| Marks, spacing | cut mark, middle mark, padding in mm or px, margin | cut mark, padding in px | fold marks (flag), separators (patch panel) |
+| Several labels | `--copies`, `-C` (cut between labels in one print), `--chain`, `--precut` | `--copies`, `--chain`, `--precut` | `--copies`, one label per text argument |
+| Without printer | PNG (`-w`), preview (`-P`), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
+| Configuration | file (`config.toml`), `--no-<switch>` | no | environment variable `PT_FONT_FILE` |
+| Fonts | system fonts; Roboto and Roboto Mono built in | system fonts (gd) | font file (Pillow) |
+| Build dependencies | Rust 1.100 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
+| Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
+| Installation | `scripts/build.sh --install`, `cargo install`, Windows ZIP, Homebrew formula | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |
+| License | GPL-3.0-only | GPL-3.0 | CC BY 4.0 |
+
 ## Features
 
 - Text with up to 4 lines, as option (`-t`, `-n`) or positional argument; inline Markdown (`-m`)
@@ -232,7 +265,9 @@ Linux (Fedora 45; Windows and macOS see [below](#windows)):
 - Runtime: `bluez` for Bluetooth (preinstalled on Fedora Workstation); `cups-client` for `-L`; `xdg-utils` and an image viewer for `-P`. The default fonts Roboto and Roboto Mono are built in; installed ones (`google-roboto-fonts`, `google-roboto-mono-fonts`) take precedence.
 - Debian/Ubuntu (untested): `bluez`, `cups-client`, `xdg-utils`.
 
-Build and install system-wide (binary, man page, udev rule):
+The script `scripts/build.sh` updates the dependencies, runs the checks and builds the release binaries for Linux and, if the MinGW target is installed (see [Windows](#windows)), Windows; `--install` installs system-wide as below, `--install-user` to `~/.local`. `scripts/build.sh --help` lists the options (`--no-update` keeps `Cargo.lock`).
+
+Build and install system-wide by hand (binary, man page, udev rule):
 
 ```sh
 cargo build --release
@@ -287,7 +322,7 @@ Store address and channel in the [configuration file](#configuration) (`transpor
 
 Windows 11 on x86_64 or ARM64. **Not tested on a device yet**: please report whether USB and Bluetooth work.
 
-- Install: unpack `pt-print-<version>-windows-<arch>.zip` from the GitHub release and put `pt-print.exe` into a folder in `PATH`, or build it with `cargo install --locked --path crates/pt-print` (Rust with the MSVC toolchain). The program is not signed: on first start SmartScreen may warn "Windows protected your PC"; choose "More info" and "Run anyway".
+- Install: unpack `pt-print-<version>-windows-<arch>.zip` from the GitHub release (check it first: `Get-FileHash -Algorithm SHA256 <zip>` must match the line in `SHA256SUMS` of the release) and put `pt-print.exe` into a folder in `PATH`, or build it with `cargo install --locked --path crates/pt-print` (Rust with the MSVC toolchain). The program is not signed: on first start SmartScreen may warn "Windows protected your PC"; choose "More info" and "Run anyway".
 - USB: no driver change is needed. `pt-print` uses the printer driver Windows installs (`usbprint`); a printer appears as `PT-P710BT found on USB`. If it cannot be opened (`cannot open PT-…`), another program (e.g. P-touch Editor or a running print job in the Windows print queue) may be using it: close it and try again.
 - Bluetooth: pair the printer in Settings → Bluetooth & devices. Windows creates a serial port for it: Settings → Bluetooth & devices → Devices → More Bluetooth settings → COM Ports, the "Outgoing" port of the printer, e.g. `COM5`; `pt-print --list-ports` lists the ports (Bluetooth ports are marked). Print with `pt-print --bt-port COM5 'Hello'`, or store `transport = "bluetooth"` and `bt-port = "COM5"` in the configuration file.
 - No `-L` (no `lp` on Windows): write a PNG with `-w` instead.
@@ -301,6 +336,8 @@ cargo build --release --target x86_64-pc-windows-gnu
 x86_64-w64-mingw32-strip target/x86_64-pc-windows-gnu/release/pt-print.exe   # optional, smaller
 ```
 
+`scripts/build.sh` does the same after the Linux build. On Windows itself, `scripts\build-windows.ps1` updates the dependencies, runs the checks and builds with the MSVC toolchain for the machine's architecture (`-Zip` packs the release ZIP, `-Install` copies `pt-print.exe` to `%LOCALAPPDATA%\Programs\pt-print` and adds it to the user `PATH`): `powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1`.
+
 The result is `target/x86_64-pc-windows-gnu/release/pt-print.exe`; it needs only DLLs that come with Windows. With `rustup` instead of the Fedora packages, install the target with `rustup target add x86_64-pc-windows-gnu` (`mingw64-gcc` is still needed as linker). The release ZIPs are built natively with the MSVC toolchain (`x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`) by the release workflow; ARM64 cannot be cross-built this way.
 
 ### macOS
@@ -308,6 +345,7 @@ The result is `target/x86_64-pc-windows-gnu/release/pt-print.exe`; it needs only
 macOS 27.2 or newer on Apple Silicon. **Not tested on a device yet**: please report whether USB and Bluetooth work.
 
 - Install with the Homebrew formula [`packaging/homebrew/pt-print.rb`](packaging/homebrew/pt-print.rb) (builds from source, installs the man page): `brew install --formula packaging/homebrew/pt-print.rb`, or with `cargo install --locked --path crates/pt-print` and `man/macos/pt-print.1`.
+- Build from the repository with `scripts/build-macos.sh` (updates the dependencies, runs the checks, builds `target/release/pt-print`); `--install [prefix]` installs binary and man page to the Homebrew prefix or `/usr/local`.
 - USB: no driver is needed. If the printer cannot be opened (`cannot open PT-…`), another program or driver may be using it: quit P-touch Editor and remove a Brother printer queue for this printer in System Settings → Printers & Scanners.
 - Bluetooth: pair the printer in System Settings → Bluetooth. macOS creates a serial port `/dev/cu.<name>` (`pt-print --list-ports`); print with `pt-print --bt-port /dev/cu.PT-P710BT… 'Hello'`.
 - `-L` works as on Linux (CUPS `lp` is part of macOS); `-P` opens the label in Preview.
@@ -339,11 +377,30 @@ UPDATE_GOLDEN=1 cargo test                 # regenerate golden images, man pages
                                            # options in this README (review them!)
 ```
 
+### Updating dependencies
+
+Dependabot opens a pull request every day for new versions of the Cargo dependencies and the GitHub Actions ([`.github/dependabot.yml`](.github/dependabot.yml)); minor and patch updates come grouped in one PR, major updates one by one. By hand:
+
+```sh
+cargo update                     # all dependencies, within the version ranges of Cargo.toml
+cargo update -p swash            # a single crate
+cargo update --dry-run           # only show what would change
+cargo test --workspace --all-features && cargo deny check   # then check and commit Cargo.lock
+```
+
+`cargo update` changes only `Cargo.lock` and stays within the semver-compatible range (`0.2` → `0.2.x`, `1.4` → `1.x`). Because of `resolver = "3"` it picks only versions whose `rust-version` fits the MSRV. A new major version (e.g. `nusb` 0.2 → 0.3) needs a change of the version in `Cargo.toml` (`[workspace.dependencies]`), the review per NFR-11 and an update of [`docs/dependencies.md`](docs/dependencies.md); `cargo upgrade --incompatible --dry-run` (from `cargo-edit`) or `cargo outdated` (from `cargo-outdated`) list such updates. GitHub Actions are updated in `.github/workflows/*.yml`.
+
+`scripts/build.sh` (Linux and Windows), `scripts/build-windows.ps1` and `scripts/build-macos.sh` run `cargo update` before the checks and the build.
+
+### Releases
+
+On a tag `v*` the workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the Windows ZIPs (x86_64, ARM64), one SBOM per ZIP (`*.cdx.json`, CycloneDX 1.5 with `cargo-cyclonedx`: crates, versions, licenses, checksums) and `SHA256SUMS`, and creates a **draft** release with these files. Check the draft on GitHub and publish it by hand. Verify a download with `sha256sum -c SHA256SUMS --ignore-missing`.
+
 Documentation: [`docs/specification.md`](docs/specification.md) (requirements), [`docs/architecture.md`](docs/architecture.md), [`docs/code-style.md`](docs/code-style.md), [`docs/dependencies.md`](docs/dependencies.md), [`docs/adr/`](docs/adr/README.md).
 
 ## License and credits
 
-GPL-3.0-only, see [`LICENSE`](LICENSE).
+GPL-3.0-only, see [`LICENSE`](LICENSE). The repository follows [REUSE](https://reuse.software): source files start with `SPDX-License-Identifier: GPL-3.0-only`, [`REUSE.toml`](REUSE.toml) covers the other files (fonts: Apache-2.0 and OFL-1.1), and the license texts are in [`LICENSES/`](LICENSES/). `reuse lint` checks it (also in CI).
 
 - `ptouch-print` by Dominic Radermacher, GPL-3.0.
 - `pt-p710bt-label-maker` by Jason Antman and contributors, CC BY 4.0 (attribution required).

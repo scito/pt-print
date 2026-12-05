@@ -1,5 +1,8 @@
-# Release (FR-PLT-05, Q-35): on a tag v*, build the Windows ZIPs (x86_64 and ARM64) and attach
-# them to a GitHub release. Not signed (Q-35): SmartScreen warns on first start (README).
+# SPDX-License-Identifier: GPL-3.0-only
+# Release (FR-PLT-05, FR-PLT-06, Q-35): on a tag v*, build the Windows ZIPs (x86_64 and ARM64),
+# an SBOM (CycloneDX) per ZIP and SHA256SUMS, and attach them to a *draft* GitHub release.
+# The owner reviews the draft and publishes it by hand.
+# Not signed (Q-35): SmartScreen warns on first start (README).
 # Linux builds from source (README), macOS through the Homebrew formula
 # (packaging/homebrew/pt-print.rb).
 name: Release
@@ -12,7 +15,7 @@ env:
   CARGO_TERM_COLOR: always
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   windows:
@@ -53,17 +56,60 @@ jobs:
           name: windows-${{ matrix.arch }}
           path: pt-print-*.zip
 
-  release:
-    name: GitHub release
-    needs: windows
+  sbom:
+    name: SBOM
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-cyclonedx
+      # One CycloneDX SBOM per release ZIP: the dependencies that go into pt-print.exe for that
+      # target (default features, no dev dependencies), with licenses, versions and checksums.
+      - name: CycloneDX
+        run: |
+          mkdir -p dist
+          for pair in x86_64:x86_64-pc-windows-msvc arm64:aarch64-pc-windows-msvc; do
+            arch=${pair%%:*} target=${pair#*:}
+            name="pt-print-$GITHUB_REF_NAME-windows-$arch"
+            cargo cyclonedx --manifest-path crates/pt-print/Cargo.toml --format json \
+              --spec-version 1.5 --target "$target" --override-filename "$name.cdx"
+            mv "crates/pt-print/$name.cdx.json" dist/
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: dist/*.cdx.json
+
+  release:
+    name: GitHub release (draft)
+    needs: [windows, sbom]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
-      - name: Release with the ZIPs
+      - name: SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum -- *.zip *.cdx.json > SHA256SUMS
+          cat SHA256SUMS
+      - name: Draft release with ZIPs, SBOMs and checksums
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --notes-file CHANGELOG.md
+        run: |
+          {
+            echo "Verify a download: \`sha256sum -c SHA256SUMS --ignore-missing\`"
+            echo "(PowerShell: \`Get-FileHash -Algorithm SHA256 <file>\`)."
+            echo
+            echo "SBOM: \`*.cdx.json\` (CycloneDX 1.5) lists the crates in each \`pt-print.exe\`."
+            echo
+            cat CHANGELOG.md
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.cdx.json dist/SHA256SUMS \
+            --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md

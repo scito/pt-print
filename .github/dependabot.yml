@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Automatic update PRs (NFR-11 "Maintenance"): Cargo dependencies and GitHub Actions, daily.
+# Every PR runs the CI (cargo deny, tests, MSRV); a new direct dependency or a major update is
+# still reviewed per NFR-11 and recorded in docs/dependencies.md.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: daily
+      time: "05:00"
+      timezone: Europe/Zurich
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # minor and patch updates in one PR, majors one by one
+      cargo-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+      time: "05:00"
+      timezone: Europe/Zurich
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions:
+        patterns: ["*"]
