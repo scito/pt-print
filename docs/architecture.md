@@ -7,7 +7,7 @@ Status: milestone **M6** (skeleton, rules, test infrastructure; rendering and PN
 ## 1. Goals and constraints
 
 - Rust reimplementation of `ptouch-print` (C) with parts of `pt-p710bt-label-maker` (Python): same command line, plus Bluetooth, `lp`, configuration file, preview (chapters 1–12 of the specification).
-- Fedora 45, Rust 1.100 (MSRV), GPL-3.0-only, no `unsafe`, few runtime libraries (NFR-15).
+- Fedora 45, MSRV = Rust of Fedora 45 (`rust-version` in `Cargo.toml`, NFR-03), GPL-3.0-only, no `unsafe`, few runtime libraries (NFR-15).
 - Logic testable without hardware (NFR-14); the PT-P710BT is the only test device.
 - Protocol of PT-P710BT/PT-P750W according to the Brother reference (NFR-13, ADR 0002).
 

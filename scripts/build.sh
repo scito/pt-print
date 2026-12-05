@@ -6,6 +6,7 @@
 # Windows natively: scripts/build-windows.ps1; macOS: scripts/build-macos.sh.
 #
 # Usage: scripts/build.sh [--no-update] [--no-test] [--no-windows] [--install | --install-user]
+#        scripts/build.sh --outdated | --upgrade [CRATE...]
 
 set -euo pipefail
 
@@ -24,6 +25,9 @@ Options:
   --no-windows    skip the Windows build
   --install       install system-wide with sudo: /usr/bin/pt-print, man page, udev rule
   --install-user  install for the current user: ~/.local/bin/pt-print and the man page
+  --outdated      only show outdated dependencies and the MSRV (scripts/deps.sh status)
+  --upgrade [CRATE...]
+                  only upgrade to new major versions on a new branch (scripts/deps.sh upgrade)
   -h, --help      show this help
 EOF
 }
@@ -36,6 +40,8 @@ while [ $# -gt 0 ]; do
         --no-windows) windows= ;;
         --install) install=system ;;
         --install-user) install=user ;;
+        --outdated) exec scripts/deps.sh status ;;
+        --upgrade) shift; exec scripts/deps.sh upgrade "$@" ;;
         -h | --help) usage; exit 0 ;;
         *) echo "unknown option: $1" >&2; usage >&2; exit 64 ;;
     esac

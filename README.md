@@ -36,7 +36,7 @@ State of the comparison: 2026-12-05 (`ptouch-print` `master` 15ea891, `pt-p710bt
 | Without printer | PNG (`-w`), preview (`-P`), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
 | Configuration | file (`config.toml`), `--no-<switch>` | no | environment variable `PT_FONT_FILE` |
 | Fonts | system fonts; Roboto and Roboto Mono built in | system fonts (gd) | font file (Pillow) |
-| Build dependencies | Rust 1.100 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
+| Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
 | Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
 | Installation | `scripts/build.sh --install`, `cargo install`, Windows ZIP, Homebrew formula | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |
 | License | GPL-3.0-only | GPL-3.0 | CC BY 4.0 |
@@ -261,7 +261,7 @@ Scripts should rely on exit codes, not on message texts.
 
 Linux (Fedora 45; Windows and macOS see [below](#windows)):
 
-- Build: `cargo` and `rust` (1.100 or newer). No `-devel` packages are needed. Without Bluetooth: `cargo build --release --no-default-features`.
+- Build: `cargo` and `rust` from Fedora 45 (`sudo dnf install cargo rust`; the minimum version is `rust-version` in `Cargo.toml`, it follows Fedora's Rust updates). No `-devel` packages are needed. Without Bluetooth: `cargo build --release --no-default-features`.
 - Runtime: `bluez` for Bluetooth (preinstalled on Fedora Workstation); `cups-client` for `-L`; `xdg-utils` and an image viewer for `-P`. The default fonts Roboto and Roboto Mono are built in; installed ones (`google-roboto-fonts`, `google-roboto-mono-fonts`) take precedence.
 - Debian/Ubuntu (untested): `bluez`, `cups-client`, `xdg-utils`.
 
@@ -382,16 +382,22 @@ scripts/check.sh                           # all CI checks at once, with a summa
 
 ### Updating dependencies
 
-Dependabot opens a pull request every day for new versions of the Cargo dependencies and the GitHub Actions ([`.github/dependabot.yml`](.github/dependabot.yml)); minor and patch updates come grouped in one PR, major updates one by one. By hand:
+Dependabot opens a pull request every day for new versions of the Cargo dependencies and the GitHub Actions ([`.github/dependabot.yml`](.github/dependabot.yml)): minor and patch updates grouped in one PR, which is merged automatically when CI is green ([`dependabot-automerge.yml`](.github/workflows/dependabot-automerge.yml)); major updates one by one, merged after a review.
+
+`scripts/deps.sh` does the rest (`cargo-edit` is needed for major versions: `cargo install --locked cargo-edit`):
 
 ```sh
-cargo update                     # all dependencies, within the version ranges of Cargo.toml
-cargo update -p swash            # a single crate
-cargo update --dry-run           # only show what would change
-cargo test --workspace --all-features && cargo deny check   # then check and commit Cargo.lock
+scripts/deps.sh status           # what is outdated? (also: scripts/build.sh --outdated)
+scripts/deps.sh update           # compatible updates: cargo update, docs/dependencies.md, checks
+scripts/deps.sh upgrade          # new major versions in Cargo.toml, on a branch deps/upgrade-<date>
+scripts/deps.sh upgrade nusb     # only some crates (also: scripts/build.sh --upgrade nusb)
+scripts/deps.sh msrv --set       # raise rust-version to the Rust of Fedora 45
 ```
 
-`cargo update` changes only `Cargo.lock` and stays within the semver-compatible range (`0.2` → `0.2.x`, `1.4` → `1.x`). Because of `resolver = "3"` it picks only versions whose `rust-version` fits the MSRV. A new major version (e.g. `nusb` 0.2 → 0.3) needs a change of the version in `Cargo.toml` (`[workspace.dependencies]`), the review per NFR-11 and an update of [`docs/dependencies.md`](docs/dependencies.md); `cargo upgrade --incompatible --dry-run` (from `cargo-edit`) or `cargo outdated` (from `cargo-outdated`) list such updates. GitHub Actions are updated in `.github/workflows/*.yml`.
+- **Compatible updates** (`cargo update`) change only `Cargo.lock` and stay within the version ranges of `Cargo.toml` (`0.2` → `0.2.x`, `1.4` → `1.x`).
+- **Major versions** (`cargo upgrade --incompatible`) change `Cargo.toml` and often the code. Some crates are held back on purpose to avoid two versions in the build (e.g. `windows-sys` at the version `nusb` uses); `cargo deny check` reports such duplicates. Every new major version and every new crate is reviewed per NFR-11.
+- **Documentation**: the test `nfr_11_dependencies_documented` compares the table "In use" of [`docs/dependencies.md`](docs/dependencies.md) with `Cargo.lock`. Compatible versions are written with `UPDATE_GOLDEN=1 cargo test -p architecture-tests --test dependencies` (`deps.sh update` does it); a new crate, a removed one or a new major version fails until its row is updated by hand after the review. Dependabot major PRs therefore need a commit with the updated row.
+- **MSRV**: `rust-version` is the Rust version Fedora 45 ships (NFR-03), so the build with `dnf install cargo rust` always works. Fedora updates Rust about every 6 weeks; `deps.sh status` shows when the MSRV can follow, `deps.sh msrv --set` raises it (the CI job MSRV reads it from `Cargo.toml`). Cargo picks only dependency versions that support the MSRV.
 
 `scripts/build.sh` (Linux and Windows), `scripts/build-windows.ps1` and `scripts/build-macos.sh` run `cargo update` before the checks and the build.
 

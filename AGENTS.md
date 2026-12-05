@@ -77,7 +77,8 @@ scripts/check.sh [--quick]                   # all CI checks locally, with summa
 scripts/release.sh [X.Y.Z]                   # release commit, tag vX.Y.Z, bump to the next version (no push)
 scripts/build.sh [--install|--install-user]  # cargo update, checks, release build Linux + Windows (MinGW)
 scripts/build-macos.sh [--install]           # the same on macOS; Windows natively: scripts/build-windows.ps1
-cargo update                                 # update Cargo.lock (semver-compatible); Dependabot does it daily
+scripts/deps.sh status|update|upgrade|msrv   # outdated deps and MSRV, cargo update, major upgrades, MSRV = Rust of Fedora 45
+UPDATE_GOLDEN=1 cargo test -p architecture-tests --test dependencies   # versions in docs/dependencies.md from Cargo.lock
 reuse lint                                   # SPDX license information (REUSE)
 ```
 

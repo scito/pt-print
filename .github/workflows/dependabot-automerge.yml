@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Dependabot (NFR-11): patch and minor updates are merged automatically once all required checks
+# are green; major updates (and 0.x minor updates, which the test nfr_11_dependencies_documented
+# rejects until docs/dependencies.md is updated) wait for a review per NFR-11.
+#
+# Needs in the repository settings: "Allow auto-merge", and a branch protection (or ruleset) for
+# the main branch with the CI jobs as required status checks. Without required checks GitHub
+# would merge at once.
+name: Dependabot auto-merge
+
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - id: metadata
+        uses: dependabot/fetch-metadata@v2
+      - name: Enable auto-merge for patch and minor updates
+        if: >-
+          steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-minor'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "$PR_URL"
