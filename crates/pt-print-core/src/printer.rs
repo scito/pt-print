@@ -73,6 +73,8 @@ pub enum Event {
     MarginIgnored(&'static str),
     /// `--compress` given for a model without reference (FR-PRN-08).
     CompressIgnored(&'static str),
+    /// `--halfcut` given for a model without half cutter (FR-PRN-09).
+    HalfCutIgnored(&'static str),
     /// `--high-resolution` given for a model without high resolution (FR-PRN-07).
     HighResolutionIgnored(&'static str),
     /// `--high-resolution` on a model that prints it on laminated tape only, with other tape
@@ -452,6 +454,7 @@ fn run_session(
         width_mm: status.media_width_mm(),
         high_resolution: false,
         compress: false,
+        half_cut: false,
     };
     if let Action::Cut(_) = request.action {
         // Bluetooth always waits for the end of printing (FR-STS-02).
@@ -461,7 +464,7 @@ fn run_session(
     }
     let resolution = resolution(settings, &device, &status, reporter);
     pages.high_resolution = resolution.stretch() > 1;
-    pages.compress = compress(settings, &device, profile, reporter);
+    pages.switches(settings, &device, profile, reporter);
     let mut lengths = lengths_at(resolution);
     let mut events = Vec::new();
     let labels = render(request, tape_px, resolution, ports, &mut events);
@@ -624,7 +627,11 @@ fn cut(
     wait: bool,
 ) -> Result<(), PrinterError> {
     let image = RasterImage::blank(1, pages.tape_px);
-    let page = pages.page(&image, 0, false, settings.chain, false, None);
+    // A cut of its own is a full cut (FR-PRN-09).
+    let page = Page {
+        half_cut: false,
+        ..pages.page(&image, 0, false, settings.chain, false, None)
+    };
     print_page(session, &page, reporter, debug, wait, settings.debug).map_err(|error| match error {
         PrinterError::Print(inner) | PrinterError::TooLarge(inner) => PrinterError::Cut(inner),
         other => other,
@@ -637,9 +644,23 @@ struct PageInput {
     width_mm: u8,
     high_resolution: bool,
     compress: bool,
+    half_cut: bool,
 }
 
 impl PageInput {
+    /// `--compress` and `--halfcut` where the device has them, with their warnings (FR-PRN-08,
+    /// FR-PRN-09).
+    fn switches(
+        &mut self,
+        settings: &Settings,
+        device: &DeviceInfo,
+        profile: Profile,
+        reporter: &mut dyn Reporter,
+    ) {
+        self.compress = compress(settings, device, profile, reporter);
+        self.half_cut = half_cut(settings, device, reporter);
+    }
+
     fn page<'i>(
         &self,
         image: &'i RasterImage,
@@ -663,6 +684,7 @@ impl PageInput {
             high_resolution: self.high_resolution,
             cut_each: None,
             compress: self.compress,
+            half_cut: self.half_cut,
         }
     }
 }
@@ -954,6 +976,15 @@ fn compress(
         return false;
     }
     settings.compress
+}
+
+/// `--halfcut` for models with a half cutter; a warning and `false` for the others (FR-PRN-09).
+fn half_cut(settings: &Settings, device: &DeviceInfo, reporter: &mut dyn Reporter) -> bool {
+    if settings.halfcut && !device.flags.contains(DeviceFlags::HALF_CUT) {
+        reporter.report(Event::HalfCutIgnored(device.name));
+        return false;
+    }
+    settings.halfcut
 }
 
 /// The resolution of the labels: with `--high-resolution` twice the printer dpi along the tape

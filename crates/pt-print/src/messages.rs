@@ -112,6 +112,9 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
             Some((Stream::Err, format!("printer with {dpi} dpi not supported")))
         }
         Event::MarginIgnored(name) => out(format!("--margin is not supported for {name}, ignored")),
+        Event::HalfCutIgnored(name) => {
+            out(format!("--halfcut is not supported for {name}, ignored"))
+        }
         Event::CompressIgnored(name) => {
             out(format!("--compress is not supported for {name}, ignored"))
         }

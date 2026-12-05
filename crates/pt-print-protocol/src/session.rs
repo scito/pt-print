@@ -15,8 +15,8 @@
 use std::time::Duration;
 
 use crate::command::{
-    ADVANCED_HIGH_RESOLUTION, ADVANCED_NO_CHAIN, Command, Compression, MEDIA_TYPE_HIGH_RESOLUTION,
-    MODE_AUTO_CUT, PI_RECOVER, PI_WIDTH,
+    ADVANCED_HALF_CUT, ADVANCED_HIGH_RESOLUTION, ADVANCED_NO_CHAIN, Command, Compression,
+    MEDIA_TYPE_HIGH_RESOLUTION, MODE_AUTO_CUT, PI_RECOVER, PI_WIDTH,
 };
 use crate::device::{DeviceFlags, DeviceInfo};
 use crate::raster::{self, RasterImage};
@@ -175,18 +175,27 @@ pub struct Page<'i> {
     pub high_resolution: bool,
     /// `--cut-every` on models with flag `CA`: auto cut and `ESC i A n` (FR-OUT-05).
     pub cut_each: Option<u8>,
+    /// `--halfcut`, already checked against the device (FR-PRN-09): `ESC i K` with bit 2.
+    pub half_cut: bool,
     /// `--compress`, already checked against the profile (FR-PRN-08): `4D 02`, compressed lines
     /// and `5A` for empty ones. Ignored by the flags profile.
     pub compress: bool,
 }
 
 impl Page<'_> {
-    /// `ESC i K` for high resolution: bit 6, plus bit 3 (no chain) without `--chain`
-    /// (FR-PRN-07; as the C version, Q-118 (5)).
+    /// `ESC i K` for high resolution (bit 6) and half cut (bit 2), plus bit 3 (no chain) without
+    /// `--chain` (FR-PRN-07, FR-PRN-09; as the C version, Q-118 (5)); `None` without both.
     fn advanced_mode(&self) -> Option<Command> {
-        self.high_resolution.then(|| {
+        let mut mode = 0;
+        if self.high_resolution {
+            mode |= ADVANCED_HIGH_RESOLUTION;
+        }
+        if self.half_cut {
+            mode |= ADVANCED_HALF_CUT;
+        }
+        (mode != 0).then(|| {
             let chain = if self.chain { 0 } else { ADVANCED_NO_CHAIN };
-            Command::AdvancedMode(ADVANCED_HIGH_RESOLUTION | chain)
+            Command::AdvancedMode(mode | chain)
         })
     }
 }

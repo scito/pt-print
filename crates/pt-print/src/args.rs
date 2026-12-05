@@ -240,6 +240,9 @@ fn definition(platform: Platform) -> Command {
                 "Print with twice the resolution along the tape (printers that support it); the \
                  label keeps its length",
             ),
+            flag("halfcut", "halfcut").help(
+                "Cut only the tape, not its backing, between labels (printers with a half cutter)",
+            ),
             flag("compress", "compress").help(
                 "Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for \
                  Bluetooth",
@@ -291,6 +294,7 @@ fn definition(platform: Platform) -> Command {
             flag("no-high-resolution", "no-high-resolution")
                 .help("Switch off high-resolution from the configuration"),
             flag("no-compress", "no-compress").help("Switch off compress from the configuration"),
+            flag("no-halfcut", "no-halfcut").help("Switch off halfcut from the configuration"),
             flag("no-preview", "no-preview").help("Switch off preview from the configuration"),
             flag("no-debug", "no-debug").help("Switch off debug from the configuration"),
             flag("no-quiet", "no-quiet").help("Switch off quiet from the configuration"),
@@ -355,6 +359,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("no-high-resolution", OptionId::NoHighResolution),
     ("compress", OptionId::Compress),
     ("no-compress", OptionId::NoCompress),
+    ("halfcut", OptionId::Halfcut),
+    ("no-halfcut", OptionId::NoHalfcut),
     ("align", OptionId::Align),
     ("info", OptionId::Info),
     ("usb", OptionId::Usb),
@@ -683,6 +689,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         cut_every: cut_every(matches)?,
         high_resolution: switch(matches, "high-resolution", "no-high-resolution"),
         compress: switch(matches, "compress", "no-compress"),
+        halfcut: switch(matches, "halfcut", "no-halfcut"),
         preview: switch(matches, "preview", "no-preview"),
         debug: switch(matches, "debug", "no-debug"),
         quiet: switch(matches, "quiet", "no-quiet"),

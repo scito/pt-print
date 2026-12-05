@@ -61,6 +61,9 @@ pub enum OptionId {
     NoCompress,
     /// `--usb-serial` (FR-EXT-02).
     UsbSerial,
+    /// `--halfcut` (FR-PRN-09).
+    Halfcut,
+    NoHalfcut,
     Align,
     Info,
     Usb,
@@ -123,6 +126,8 @@ impl OptionId {
             Self::Compress => "compress",
             Self::NoCompress => "no-compress",
             Self::UsbSerial => "usb-serial",
+            Self::Halfcut => "halfcut",
+            Self::NoHalfcut => "no-halfcut",
             Self::Align => "align",
             Self::Info => "info",
             Self::Usb => "usb",
@@ -198,6 +203,8 @@ pub struct Arguments {
     pub high_resolution: Option<bool>,
     /// `--compress` / `--no-compress` (FR-PRN-08).
     pub compress: Option<bool>,
+    /// `--halfcut` / `--no-halfcut` (FR-PRN-09).
+    pub halfcut: Option<bool>,
     /// `-P` / `--no-preview`.
     pub preview: Option<bool>,
     /// `--debug` / `--no-debug`.

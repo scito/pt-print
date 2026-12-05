@@ -34,6 +34,7 @@ fn page(image: &RasterImage) -> Page<'_> {
         high_resolution: false,
         cut_each: None,
         compress: false,
+        half_cut: false,
     }
 }
 

@@ -32,7 +32,7 @@ State of the comparison: 2026-12-05 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px (`--margin`, `--feed` in dots) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
-| Several labels | `--copies`, `--cut-every`, `-C` (cut between labels in one print), `--chain`, `--precut` | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
+| Several labels | `--copies`, `--cut-every`, `-C` (cut between labels in one print), `--chain`, `--precut`, `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT) | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
 | High resolution | `--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
 | Raster compression | opt-in `--compress` (PackBits, `Z` for empty lines; PT-P710BT, PT-P750W), otherwise uncompressed PackBits runs as `ptouch-print` | uncompressed PackBits runs | always (PackBits, `Z` for empty lines) |
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
@@ -150,7 +150,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `font-margin`, `align`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `precut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bluetooth-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bluetooth-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `font-margin`, `align`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `precut`, `halfcut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bluetooth-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bluetooth-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`; `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -201,6 +201,7 @@ print commands:
       --mirror               Mirror the label along the tape, e.g. for clear tape read through a window
       --feed <dots>          Margin before and after the label in dots, like --margin <dots>px
       --high-resolution      Print with twice the resolution along the tape (printers that support it); the label keeps its length
+      --halfcut              Cut only the tape, not its backing, between labels (printers with a half cutter)
       --compress             Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for Bluetooth
   -a, --align <l|c|r>        Align the lines of the following texts, until the next --align (default: left)
   [TEXT]...                  Text, like --text at the same position; a file ending in .png is an image, like --image-scaled
@@ -227,6 +228,7 @@ configuration:
       --no-mirror           Switch off mirror from the configuration
       --no-high-resolution  Switch off high-resolution from the configuration
       --no-compress         Switch off compress from the configuration
+      --no-halfcut          Switch off halfcut from the configuration
       --no-preview          Switch off preview from the configuration
       --no-debug            Switch off debug from the configuration
       --no-quiet            Switch off quiet from the configuration

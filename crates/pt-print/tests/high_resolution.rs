@@ -66,7 +66,7 @@ fn fr_prn_07_same_length_twice_the_raster_lines() {
     assert_eq!(
         lines(&high_sent, "ESC i K"),
         [
-            "1B 69 4B 48   ESC i K  advanced mode 48: no chain on, high resolution on   (Ref. 4 \"ESC i K\")"
+            "1B 69 4B 48   ESC i K  advanced mode 48: half cut off, no chain on, high resolution on   (Ref. 4 \"ESC i K\")"
         ]
     );
     assert!(high_sent.contains("142 raster lines"), "{high_sent}");

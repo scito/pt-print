@@ -24,6 +24,9 @@ pub const PI_RECOVER: u8 = 0x80;
 /// `ESC i M` bit 6: auto cut (Ref. 4 "ESC i M").
 pub const MODE_AUTO_CUT: u8 = 0x40;
 
+/// `ESC i K` bit 2: half cut, the tape but not its backing (Ref. 4, Ref-P900, Ref-E5 "ESC i K";
+/// FR-PRN-09).
+pub const ADVANCED_HALF_CUT: u8 = 0x04;
 /// `ESC i K` bit 3: no chain printing, feed and cut after the last page (Ref. 4 "ESC i K").
 pub const ADVANCED_NO_CHAIN: u8 = 0x08;
 /// `ESC i K` bit 6: high resolution printing (Ref. 4 "ESC i K", 2.3.1; FR-PRN-07).
@@ -72,7 +75,7 @@ pub enum Command {
     VariousMode(u8),
     /// `ESC i A n`: cut each n labels with auto cut (Ref-P900, Ref-E5 4 "ESC i A"; FR-OUT-05).
     CutEach(u8),
-    /// `ESC i K n`: advanced mode settings (Ref. 4 "ESC i K"; FR-PRN-07).
+    /// `ESC i K n`: advanced mode settings (Ref. 4 "ESC i K"; FR-PRN-07, FR-PRN-09).
     AdvancedMode(u8),
     /// `ESC i d n1 n2`: margin in dots (Ref. 2.3.3, 4 "ESC i d"; FR-PRN-05).
     Margin(u16),
@@ -252,7 +255,8 @@ fn describe(bytes: &[u8]) -> (usize, String) {
             4,
             "ESC i K",
             &format!(
-                "advanced mode {n:02X}: no chain {}, high resolution {}   (Ref. 4 \"ESC i K\")",
+                "advanced mode {n:02X}: half cut {}, no chain {}, high resolution {}   (Ref. 4 \"ESC i K\")",
+                on_off(n & ADVANCED_HALF_CUT),
                 on_off(n & ADVANCED_NO_CHAIN),
                 on_off(n & ADVANCED_HIGH_RESOLUTION)
             ),

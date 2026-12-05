@@ -102,6 +102,9 @@ Margin before and after the label in dots, like \-\-margin <dots>px
 \fB\-\-high\-resolution\fR
 Print with twice the resolution along the tape (printers that support it); the label keeps its length
 .TP
+\fB\-\-halfcut\fR
+Cut only the tape, not its backing, between labels (printers with a half cutter)
+.TP
 \fB\-\-compress\fR
 Send the raster lines compressed (PT\-P710BT, PT\-P750W); fewer bytes, e.g. for Bluetooth
 .TP
@@ -166,6 +169,9 @@ Switch off high\-resolution from the configuration
 .TP
 \fB\-\-no\-compress\fR
 Switch off compress from the configuration
+.TP
+\fB\-\-no\-halfcut\fR
+Switch off halfcut from the configuration
 .TP
 \fB\-\-no\-preview\fR
 Switch off preview from the configuration
@@ -244,7 +250,7 @@ integer 0\(en99
 \fBtimeout\fR
 integer \(>= 0
 .TP
-\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBprecut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
+\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBprecut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
 boolean
 .TP
 \fBtransport\fR

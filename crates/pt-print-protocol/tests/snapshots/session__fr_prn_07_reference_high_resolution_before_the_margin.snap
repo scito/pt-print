@@ -8,7 +8,7 @@ expression: snapshot
 1B 69 21 00   ESC i !  automatic status notification: notify   (Ref. 4 "ESC i !")
 1B 69 7A 84 01 0C 00 03 00 00 00 00 00   ESC i z  print information: flags 84, media type 01, width 12 mm, 3 raster lines, page 0   (Ref. 4 "ESC i z")
 1B 69 4D 40   ESC i M  various mode: auto cut on   (Ref. 4 "ESC i M")
-1B 69 4B 48   ESC i K  advanced mode 48: no chain on, high resolution on   (Ref. 4 "ESC i K")
+1B 69 4B 48   ESC i K  advanced mode 48: half cut off, no chain on, high resolution on   (Ref. 4 "ESC i K")
 1B 69 64 1C 00   ESC i d  margin 28 dots   (Ref. 4 "ESC i d")
 4D 02   M  TIFF (PackBits) compression   (Ref. 4 "M")
 47 11 00 0F 00 00 00 00 00 00 00 0F F0 00 00 00 00 00 00 00   G  raster line, 17 bytes   (Ref. 4 "G")

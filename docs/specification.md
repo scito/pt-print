@@ -1,7 +1,7 @@
 # Specification pt-print
 
 As of: 2026-12-04.
-Status: **Version 1 implemented** (M1–M6, 2026-12-04). Planned are M7 (CLI on Windows and macOS), M8 (extensions in the sub-steps M8.1–M8.5, NFR-09) and M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.8, Q-106–Q-122; M9.1–M9.5, M9.7 and M9.8 implemented, 2026-12-05). The questions on M7, M8 and M9 are answered except Q-118 (M9.9); only the questions on later versions remain open (chapters 5, 17, 19 and the part of Q-43 concerning chapter 5).
+Status: **Version 1 implemented** (M1–M6, 2026-12-04). Planned are M7 (CLI on Windows and macOS), M8 (extensions in the sub-steps M8.1–M8.5, NFR-09) and M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.8, Q-106–Q-122; M9.1–M9.8 implemented, 2026-12-05). The questions on M7, M8 and M9 are answered except Q-118 (M9.9); only the questions on later versions remain open (chapters 5, 17, 19 and the part of Q-43 concerning chapter 5).
 Language: All documents, including this specification (under `docs/` incl. ADRs, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, man page), as well as code, code comments and commit messages are in English, both content and file and directory names (Q-47).
 
 Sources:
@@ -132,6 +132,7 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 | | `--mirror` | – | Mirror the label along the tape (M9.3, Q-117) | FR-OUT-04 |
 | | `--high-resolution` (alias `--hires`, Q-106) | – | Twice the resolution along the tape; the label keeps its length (M9.8, Q-111) | FR-PRN-07 |
 | | `--compress` | – | Send the raster lines compressed (TIFF PackBits, `Z` for empty lines; M9.5, Q-119) | FR-PRN-08 |
+| | `--halfcut` | – | Half cut between labels: the tape is cut, its backing not (printers with a half cutter; M9.6, Q-113) | FR-PRN-09 |
 | | `--qr-ecc` | `L`, `M`, `Q`, `H` | Error correction of the QR codes, default `M` (M8.4) | FR-QR-01 |
 
 `-a` (Q-91) applies from its position on the command line to all following text blocks (also with `-m`), up to the next `-a`; a text block has exactly one alignment. Before the first `-a`, the configuration key `align` applies, otherwise `left`. Example: `pt-print -a c 'A\nB' -a r 'C\nD'` centers the first block and right-aligns the second. An `-a` between a text block and an `-n` that would continue this block is an error (V26). Deviation from the C version, in which `-a` applies globally (NFR-01).
@@ -201,14 +202,14 @@ Note: The label maker uses `-C` for the Bluetooth channel. Here `-C` is already 
 |---|---|---|---|---|
 | | `--config` | `<file>` | Read this configuration file instead of the default file | FR-CFG-01 |
 | | `--no-config` | – | Read no configuration file | FR-CFG-01 |
-| | `--no-markdown`, `--no-middlemark`, `--no-chain`, `--no-precut`, `--no-preview`, `--no-debug`; with M8.3 `--no-quiet`; with M9.3 `--no-mirror`, with M9.8 `--no-high-resolution`, with M9.5 `--no-compress` | – | Turn off a switch that is turned on in the configuration file | FR-CFG-03 |
+| | `--no-markdown`, `--no-middlemark`, `--no-chain`, `--no-precut`, `--no-preview`, `--no-debug`; with M8.3 `--no-quiet`; with M9.3 `--no-mirror`, with M9.8 `--no-high-resolution`, with M9.5 `--no-compress`, with M9.6 `--no-halfcut` | – | Turn off a switch that is turned on in the configuration file | FR-CFG-03 |
 
 `--config` and `--no-config` together → `Options --config and --no-config can't be used together`, exit 1.
 
 ### FR-CLI-12 Quiet mode `-q` / `--quiet` (M8.3)
 - With `--quiet`, the program writes nothing to stdout and stderr on success. All notices are suppressed, among others `<Name> found on USB bus …`, `connecting to …`, `choosing font size=…`, `image size (…)`, `printing '<file>' requires X.X mm of tape` and the output of `lp` (Q-65, Q-71).
 - Output unchanged: error messages (stderr) with exit code according to chapter 10, the requested output of `--info`, `--list-supported`, `--help`, `--usage`, `--version` and the preview question with the lengths before it (FR-PRV-01, Q-97).
-- Warnings without abort (`bluetooth support for <name> is untested`, `--margin`, `--high-resolution` and `--compress` without effect, warnings of the font configuration) are also suppressed (Q-71).
+- Warnings without abort (`bluetooth support for <name> is untested`, `--margin`, `--high-resolution`, `--compress` and `--halfcut` without effect, warnings of the font configuration) are also suppressed (Q-71).
 - Likewise suppressed are the remaining messages without abort on stderr (`ptouch_init() failed`, `unknown tape width of <n>mm, please report this.`, `printer with <n> dpi not supported`): `--quiet` suppresses everything that is not an error with exit code ≠ 0 or requested output.
 - `--quiet` with `--debug` on the command line → V23 (`Options --quiet and --debug can't be used together`, Q-71).
 - Configuration key `quiet` (boolean), turned off with `--no-quiet` (FR-CFG-03). The command line wins (Q-85): `-q` turns off a `debug = true` from the file, `--debug` a `quiet = true`. If the file contains `quiet = true` and `debug = true` → `config file '<file>': 'quiet' and 'debug' can't be used together`, exit 1 (FR-CFG-04).
@@ -236,7 +237,7 @@ All checks run after reading all options and merging with the configuration file
 | V7 | More than one of `-U`, `-B`, `-L` | `Options --usb, --bluetooth-address and --lp are mutually exclusive` |
 | V8 | `-N`/`--bt-channel` or `--model` without Bluetooth transport (`-B` or `transport = "bluetooth"` from the configuration file) | `Option --<option> requires --bluetooth-address` |
 | V9 | `--lp-dpi`, `--lp-width-px` or `--lp-options` without `lp` transport (`-L` or `transport = "lp"`) | `Option --<option> requires --lp` |
-| V10 | `-L` with `--info`, `--chain`, `--precut`, `--timeout`, `--cut-every` (M9.4), `--high-resolution` (M9.8) or `--compress` (M9.5) | `Option --<option> can't be used with --lp` |
+| V10 | `-L` with `--info`, `--chain`, `--precut`, `--timeout`, `--cut-every` (M9.4), `--high-resolution` (M9.8), `--compress` (M9.5) or `--halfcut` (M9.6) | `Option --<option> can't be used with --lp` |
 | V11 | `--force-tape-width` with `-U`, `-B` or `-L` or with `transport` from the configuration file (Q-51) | `Option --force-tape-width can't be used with --usb, --bluetooth-address or --lp` |
 | V12 | Invalid MAC address for `-B` (not `XX:XX:XX:XX:XX:XX`, hex) | `invalid bluetooth address '<value>'` |
 | V13 | `--model` not in the device table or P-Lite/not supported | `unknown printer model '<name>' (see --list-supported)` |
@@ -295,6 +296,7 @@ Default values for global options can be stored in a configuration file. Values 
 | `markdown`, `middlemark`, `chain`, `precut`, `preview`, `debug` | boolean | `-m`, `-M`, `--chain`, `--precut`, `-P`, `--debug` |
 | `high-resolution` | boolean | `--high-resolution` (M9.8) |
 | `compress` | boolean | `--compress` (M9.5) |
+| `halfcut` | boolean | `--halfcut` (M9.6) |
 | `mirror` | boolean | `--mirror` (M9.3) |
 | `cut-every` | integer 0–99 | `--cut-every` (M9.4) |
 | `transport` | `usb`, `bluetooth`, `lp` | `-U`, `-B`, `-L` (default transport) |
@@ -690,7 +692,7 @@ Before the first page (after a possible warning about `--margin`), stdout shows 
 5. Reference models: `1B 69 7A` according to E18 (Q-37). Otherwise: `FLAG_USE_INFO_CMD` → `1B 69 7A n1…n10`: n3 (byte 5) = tape width mm from status, n5…n8 (bytes 7–10) = number of raster lines (image length) little endian, n9 (byte 11) = `0x02` with `FLAG_D460BT_MAGIC`, otherwise 0.
 6. `FLAG_D460BT_MAGIC` → `1B 69 64 01 00 4D 00`.
 7. `FLAG_HAS_PRECUT` and `--precut` → `1B 69 4D 40`.
-8. `--high-resolution` (FR-PRN-07) → `1B 69 4B n` with bit 6, plus bit 3 without chain; otherwise `FLAG_D460BT_MAGIC` and chain → `1B 69 4B 00 00` (5 bytes, as before).
+8. `--high-resolution` (FR-PRN-07) or `--halfcut` (FR-PRN-09) → `1B 69 4B n` with bit 6 or bit 2, plus bit 3 without chain; otherwise `FLAG_D460BT_MAGIC` and chain → `1B 69 4B 00 00` (5 bytes, as before).
 9. Every image column (x = 0 … length−1) as raster line (FR-PRN-01).
 
 ### FR-PRN-03 Precut
@@ -731,6 +733,13 @@ Only effective with `FLAG_HAS_PRECUT`, otherwise ignored.
 - **Protocol:** `4D 02` as the last control code (ref. 2.1, as without `--compress`). A raster line with all pins 0 is sent as `5A` (ref. 4 "Z": only with TIFF compression). Every other line: the PackBits encoding of its bytes (runs of two or more equal bytes as repeat runs, ref. 4 "M" example); if that is longer than the line (16 bytes), the line is sent as one literal run of 17 bytes, as the reference demands ("more than 16 bytes … treated as being all different"). `47 n1 n2` holds the length of the compressed data (ref. 4 "G").
 - Device test P2 (2026-12-05, USB, 24 mm): the label looks the same as without compression, no error; 2515 instead of 9069 bytes. The printer starts only after the whole page has arrived (buffered printing, Ref. 5) and needed 0.5 s longer; over USB there is no gain, a gain is expected over Bluetooth only.
 - Without effect with `-w`, the preview image (`-P`), `--info` and a standalone `-C`; with `-P` and printing afterwards it applies to the print. `-L`: error V10; `compress = true` from the file has no effect with `-L` (FR-CFG-04).
+
+### FR-PRN-09 Half cut `--halfcut` (M9.6, Q-113)
+- `--halfcut` (the C name; configuration key `halfcut`, FR-CFG-02; `--no-halfcut`, FR-CFG-03) sets bit 2 of `ESC i K` ("half cut on", ref. 4, Ref-P900, Ref-E5 4 "ESC i K"): the printer cuts the tape between the labels but not its backing; the cut after the last label stays a full cut (printer behaviour, not measured: no test device has a half cutter).
+- **Models:** only models with flag `HC` (appendix A: a half cutter according to their Brother reference): PT-P750W (ref. 4: bit 2 "not used in PT-P710BT"), PT-P900, PT-P900Wc, PT-P950NW, PT-P910BT (Ref-P900), PT-E310BT, PT-E560BT (Ref-E5). Other models, also the PT-P710BT: warning `--halfcut is not supported for <name>, ignored` (as `--margin`, FR-PRN-05; Q-113 (b)), printing continues without it. The warning comes after the status request and before rendering; `--quiet` suppresses it (FR-CLI-12).
+- **Protocol:** `ESC i K` in every page, at the place of FR-PRN-07 (reference models after `ESC i M`/`ESC i A`, before `ESC i d`, ref. 2.1; models without reference FR-PRN-02 step 8), with bit 2, bit 6 with `--high-resolution`, and bit 3 (no chain) without `--chain`: `ESC i K 0C`, the example of Ref-P900 and Ref-E5 2.1. It replaces the chain command `1B 69 4B 00 00` of `FLAG_D460BT_MAGIC` as in FR-PRN-07. Auto cut (`ESC i M`) and `ESC i A` stay as without `--halfcut` (FR-OUT-03, FR-OUT-05).
+- Applies to every cut between labels: copies (`--copies`, `--cut-every`, FR-OUT-05) and the sections of `-C` (FR-CUT, Q-113). Not for the cut of its own: the standalone `-C`/`--cut` and the cut before strips (FR-OUT-05) are full cuts without `ESC i K` bit 2.
+- Without effect with `-w`, `-P` (the image), `--info`. `-L`: error V10; `halfcut = true` from the file has no effect with `-L` (FR-CFG-04).
 
 ### FR-CUT `-C` / `--cut`
 - **Standalone** (no print commands except `-a`): after the status query, print a white image 1 × `print_width` (FR-PRN-02 without chain/precut), then `1A`. Error → `cut failed`, exit 2. Then end. This applies only when printing via USB or Bluetooth (Q-93): with `--info` the program only shows the information, with `-w` or `-L` it outputs nothing, because there is nothing to print. Options without effect (e.g. `--font`, `--copies`, `-M`) are ignored like values from the configuration file.
@@ -1271,7 +1280,7 @@ Initial list from the creation of this specification; extended during the challe
 | Q-110 | 9, appendix A | The PT-E560BT stays busy about 2.2 s after a label, so the default `--timeout 1` fails for a job sent directly after another one (upstream 41c4af0). (a) Column `min_timeout` in appendix A (PT-E560BT: 10 s, others: default 1 s), used when `--timeout` is not given; an explicit `--timeout` and the configuration key `timeout` take precedence; (b) raise the global default | answered: (a) (owner, 2026-12-05) |
 | Q-111 | 2, 7, 8, 9 | `--hires` (C: `ESC i K` bit 6, 2× resolution along the tape; the image is sent unchanged, so the label is half as long). Ref-P710 lists 180 × 360 dpi for the PT-P710BT, so it can be tested. Open: (1) own name (e.g. `--high-resolution`) with alias `--hires` (Q-106)? (2) Rendering: (a) as C, the image unchanged (half length); (b) render text, marks and mm lengths at 2× along the tape, so that the label keeps its length and only gets sharper; `-i` images (a) or scaled? (3) Models: only those with high resolution according to a reference (device flag), others error or warning? (4) `--margin`/`--pad` in mm: conversion along the tape with 360 dpi; limits of `--margin` double (Ref-E5: 28–1800)? (5) `-w`: PNG with 360 × 180 dpi as C, or a doubled image? Preview and lengths (FR-PRV-01, FR-INF-01)? (6) Ref-E5: high resolution only with laminated tape; check the media type from the status? (7) Combination with `-L` (error, as `--lp-dpi` has no second axis)? | answered (owner, 2026-12-05): (1) `--high-resolution` with alias `--hires`, configuration key `high-resolution`; (2) (b), the label keeps its length and gets sharper; (3) device flag for the models with high resolution according to a reference, other models: warning `--high-resolution is not supported for <name>, ignored` (as `--margin`); (4) lengths in mm keep their length, px count in the resolution along the tape, the limits of `--margin` in px double; (5) `-w` writes the image twice as long with 360 × 180 dpi (along × across) in the PNG, the preview shows it at the right length, the lengths (FR-PRV-01, FR-INF-01) in mm stay; (6) check the media type where the model's reference restricts high resolution (Ref-E5: laminated tape only; Ref-P710 does not restrict it); device test H1/H2 (2026-12-05, PT-P710BT): 180 × 360 dpi works, the block of 200 raster lines is as long as 100 at normal resolution, details are finer; `ESC i d` counts dots at 360 dpi along the tape (margins about half with the same value, Ref-P710 does not say so); (7) error V10 with `-L` (`Option --high-resolution can't be used with --lp`); (8) see Q-122; implemented as FR-PRN-07 (M9.8) |
 | Q-112 | 2, 9, 19 | FR-EXT-02 is implemented now, following ptouch-print `--serial <serial>` / `--list-connected` (upstream 7fa1e1a). Open: (1) names: own (e.g. `--usb-serial`) with aliases, or the C names? (2) Output of `--list-connected` (C: `<name>\tserial <s>\t(USB bus <b>, device <d>)` plus ` - unsupported` or ` - in P-Lite mode, unsupported`; exit 0 with printers, 5 without)? (3) Serial check before the P-Lite and "unsupported" checks, as C, so that another printer in the wrong mode does not end the search? (4) Messages: `<name> found on USB bus <b>, device <d>, serial <s>`; not found: `No P-Touch printer with serial <s> found`, exit 5? (5) Combination with `-B`, `-L`, `-w` (error as V-check or ignored)? (6) Configuration key `serial`? (7) Windows (`usbprint`) and macOS: is the serial number available there? | answered (owner, 2026-12-05): (1) own names with the C names as aliases, the names themselves open (proposal: `--usb-serial` with alias `--serial`; `--list-usb` with alias `--list-connected`); (2)–(4) as C; (5) error as new V-check; (6) configuration key; (7) check before the implementation, options hidden on platforms without serial numbers (as `-B`, FR-PLT-02); names: `--usb-serial` with alias `--serial`, `--list-connected` stays (fits `--list-supported`, `--list-ports`) (owner, 2026-12-05); (7) checked 2026-12-05: available on all platforms (nusb 0.2.9 `DeviceInfo::serial_number` from sysfs and IOKit, Windows from the device interface path), so the options are visible everywhere; (4) the found line always names the serial number, and with `--usb-serial` every checked printer gets it (owner, 2026-12-05). Implemented as FR-EXT-02 (M9.7) |
-| Q-113 | 2, 9 | `--halfcut` and `--cut-every` are implemented as in C (owner, 2026-12-05). C sends `--halfcut` as `ESC i K` with bit 2 plus the chain bit to every model and thereby replaces the chain command of `FLAG_D460BT_MAGIC`; according to the references only the PT-P900 and PT-E310BT/E510/E560BT families have a half cutter, the PT-P710BT does not (ref. 3). (a) As C: send to every model, the printer ignores it; (b) only models with a half cutter (device flag), otherwise warning `--halfcut is not supported for <name>, ignored` (as `--margin`); (c) as (b), but error. Does `--halfcut` change anything for `-C` (half cut instead of full cut between sections)? | partly answered: (b), device flag for models with a half cutter, otherwise warning (owner, 2026-12-05); `--halfcut` also applies between the sections of `-C` (owner, 2026-12-05) |
+| Q-113 | 2, 9 | `--halfcut` and `--cut-every` are implemented as in C (owner, 2026-12-05). C sends `--halfcut` as `ESC i K` with bit 2 plus the chain bit to every model and thereby replaces the chain command of `FLAG_D460BT_MAGIC`; according to the references only the PT-P900 and PT-E310BT/E510/E560BT families have a half cutter, the PT-P710BT does not (ref. 3). (a) As C: send to every model, the printer ignores it; (b) only models with a half cutter (device flag), otherwise warning `--halfcut is not supported for <name>, ignored` (as `--margin`); (c) as (b), but error. Does `--halfcut` change anything for `-C` (half cut instead of full cut between sections)? | answered: (b), device flag for models with a half cutter, otherwise warning (owner, 2026-12-05); `--halfcut` also applies between the sections of `-C` (owner, 2026-12-05); implemented as FR-PRN-09 (M9.6), the device flag `HC` according to the references: besides the PT-P900 and E families also the PT-P750W (ref. 4 "ESC i K": bit 2 "not used in PT-P710BT"); like the other new switches with configuration key `halfcut`, `--no-halfcut` and V10 with `-L` |
 | Q-114 | 2, 8, 9 | `--copies` should no longer cut every copy (owner, 2026-12-05; replaces Q-60 (c)): cut only after the last copy, as C (E19). Instead `--cut-every <n>` (1–99, as C) cuts after every n labels, implemented like `-C` (pages with auto cut, Q-92). Open: (1) do labels count as copies, or as sections × copies when `-C` is used? (2) A remainder smaller than n is cut at the end (unless `--chain`)? (3) `--cut-every` without `--copies` > 1: error, warning or ignored? (4) `-w`, `-P`, `-L`: what do they show or pass on (cut marks in the preview, `lp -n`)? (5) Models without a reference profile: C sends `ESC i M 40` plus `ESC i A n`; take over unchanged? (6) Configuration key `cut-every`? | answered (owner, 2026-12-05): (1) labels count as copies; default `--cut-every 1`, i.e. every copy is cut as before (Q-60 (c)), `--cut-every n` keeps n copies together; (2) a remainder smaller than n is cut at the end, with `--chain` not; (3) without effect (`--copies` ≤ n) it is ignored without a message; (4) `-w` ignores it, `-P` shows the label as before plus a note with the strips (e.g. `3 strips of 2 labels`), with `-L` error V10 (`Option --cut-every can't be used with --lp`); (5) models without a reference profile and without `ESC i A` as the PT-P710BT (Q-121 (a)): one job per strip, copies ended with `0C`, the strip with `1A`; (6) configuration key `cut-every` (FR-CFG-02); range 0–99 on the command line and in the file, `0` = never cut between copies: all copies form one strip, cut at the end (with `--chain` not); on models with `ESC i A` no `ESC i A 00` is sent, the strip is built as in (5); details Q-123; implemented as FR-OUT-05 (M9.4) |
 | Q-115 | 9 | Ref. 3 says the PT-P710BT does not support `ESC i A` (cut each n labels). Device tests A1/A2 (`docs/device-tests.md`) check whether it works anyway and whether auto cut can be switched per page. If A1 works, `--cut-every` uses `ESC i A` on the PT-P710BT (deviation from the reference, as quirk E29); otherwise they switch auto cut per page (A2) as before (owner, 2026-12-05). Owner's idea: with `ESC i A` the standalone `-C` would not need to print an empty raster line (FR-CUT). According to ref. 4 "ESC i A" ("the number of pages printed before automatically cutting", valid only with auto cut) it is not a command but a setting of the pages that follow: the printer cuts only at the end of a printed page (`0C`/`1A`), and the reference has no "cut now" command. The standalone `-C` therefore still needs a page; its empty raster line prints nothing, and the about 25 mm of blank tape are the printer's minimum feed (device test L3, Q-40). `-C` between print commands already cuts after every section with auto cut (Q-92). Proposal: `ESC i A` only for `--cut-every` (Q-114), `-C` unchanged. | answered: `-C` stays unchanged (owner, 2026-12-05). Device tests 2026-12-05: A1 four cut labels, `ESC i A` is ignored by the PT-P710BT (as ref. 3); A2 (auto cut switched per page) fails, the printer printed six captions with large white gaps and kept feeding tape until aborted. Neither works on the PT-P710BT; how `--cut-every` cuts there: Q-121 |
 | Q-116 | 11 | The table "Comparison with related projects" in the README shows the state of ptouch-print before the new options (Q-106). Update the ptouch-print column now (`--serial`, `--feed`, `--halfcut`, `--cut-every`, `--hires`, udev group `lp`), independently of the implementation in pt-print? | answered: yes (owner, 2026-12-05) |
@@ -1435,7 +1444,7 @@ Several named profiles (e.g. `[profile.office]`) with selection via `--profile <
 
 All devices: vendor ID `0x04f9`.
 
-Flags: `PB` = RASTER_PACKBITS, `PC` = HAS_PRECUT, `P7` = P700_INIT, `IC` = USE_INFO_CMD, `DM` = D460BT_MAGIC, `PL` = PLITE (not supported), `UR` = UNSUP_RASTER (not supported); new in pt-print (not in C): `CA` = `ESC i A` (cut each n labels) according to the Brother reference (M9.4, FR-OUT-05), `HR` = high resolution according to the Brother reference (2.3.1, M9.8), `HL` = high resolution only on laminated tape (Ref-P900, Ref-E5 4 "ESC i z"; FR-PRN-07).
+Flags: `PB` = RASTER_PACKBITS, `PC` = HAS_PRECUT, `P7` = P700_INIT, `IC` = USE_INFO_CMD, `DM` = D460BT_MAGIC, `PL` = PLITE (not supported), `UR` = UNSUP_RASTER (not supported); new in pt-print (not in C): `CA` = `ESC i A` (cut each n labels) according to the Brother reference (M9.4, FR-OUT-05), `HR` = high resolution according to the Brother reference (2.3.1, M9.8), `HL` = high resolution only on laminated tape (Ref-P900, Ref-E5 4 "ESC i z"; FR-PRN-07), `HC` = half cutter according to the Brother reference (`ESC i K` bit 2; M9.6, FR-PRN-09).
 
 | PID | Name | max_px | dpi | Flags | pin_offset |
 |---|---|---|---|---|---|
@@ -1456,21 +1465,21 @@ Flags: `PB` = RASTER_PACKBITS, `PC` = HAS_PRECUT, `P7` = P700_INIT, `IC` = USE_I
 | 205f | PT-E500 | 128 | 180 | PB | 0 |
 | 2060 | PT-E550W | 128 | 180 | UR HR | 0 |
 | 2061 | PT-P700 | 128 | 180 | PB P7 PC | 0 |
-| 2062 | PT-P750W | 128 | 180 | PB P7 HR | 0 |
+| 2062 | PT-P750W | 128 | 180 | PB P7 HR HC | 0 |
 | 2064 | PT-P700 (PLite Mode) | 128 | 180 | PL | 0 |
 | 2065 | PT-P750W (PLite Mode) | 128 | 180 | PL | 0 |
 | 2073 | PT-D450 | 128 | 180 | IC | 0 |
 | 2074 | PT-D600 | 128 | 180 | PB | 0 |
-| 2083 | PT-P900 | 560 | 360 | PB P7 IC PC CA HR HL | −8 |
-| 2085 | PT-P900Wc | 560 | 360 | PB P7 IC PC CA HR HL | −8 |
-| 2086 | PT-P950NW | 560 | 360 | PB P7 IC PC CA HR HL | −8 |
+| 2083 | PT-P900 | 560 | 360 | PB P7 IC PC CA HR HL HC | −8 |
+| 2085 | PT-P900Wc | 560 | 360 | PB P7 IC PC CA HR HL HC | −8 |
+| 2086 | PT-P950NW | 560 | 360 | PB P7 IC PC CA HR HL HC | −8 |
 | 20af | PT-P710BT | 128 | 180 | PB PC HR | 0 |
-| 20c7 | PT-P910BT | 560 | 360 | PB P7 IC PC CA | −8 |
+| 20c7 | PT-P910BT | 560 | 360 | PB P7 IC PC CA HC | −8 |
 | 20df | PT-D410 | 128 | 180 | IC PC DM | 0 |
 | 20e0 | PT-D460BT | 128 | 180 | P7 IC PC DM | 0 |
 | 20e1 | PT-D610BT | 128 | 180 | P7 IC PC DM | 0 |
-| 2201 | PT-E310BT | 128 | 180 | P7 IC DM CA | 0 |
-| 2203 | PT-E560BT | 128 | 180 | P7 IC DM CA HR HL | 0 |
+| 2201 | PT-E310BT | 128 | 180 | P7 IC DM CA HC | 0 |
+| 2203 | PT-E560BT | 128 | 180 | P7 IC DM CA HR HL HC | 0 |
 
 Order of the table = order in `--list-supported`.
 

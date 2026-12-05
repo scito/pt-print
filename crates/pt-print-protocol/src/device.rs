@@ -33,6 +33,9 @@ bitflags! {
         /// `CA`: `ESC i A`, cut each n labels (Ref-P900, Ref-E5 4 "ESC i A"; FR-OUT-05; not in
         /// the C version's table).
         const CUT_EACH = 1 << 9;
+        /// `HC`: half cutter, `ESC i K` bit 2 (Ref. 4, Ref-P900, Ref-E5 "ESC i K"; FR-PRN-09; not
+        /// in the C version, which sends it to every model).
+        const HALF_CUT = 1 << 10;
     }
 }
 
@@ -115,6 +118,7 @@ const UR: DeviceFlags = DeviceFlags::UNSUP_RASTER;
 const HR: DeviceFlags = DeviceFlags::HIGH_RESOLUTION;
 const HL: DeviceFlags = DeviceFlags::HIGH_RESOLUTION_LAMINATED;
 const CA: DeviceFlags = DeviceFlags::CUT_EACH;
+const HC: DeviceFlags = DeviceFlags::HALF_CUT;
 const NONE: DeviceFlags = DeviceFlags::empty();
 
 /// All known devices; the order is the order of `--list-supported` (spec appendix A).
@@ -144,7 +148,16 @@ pub const DEVICES: &[DeviceInfo] = &[
     device(0x205f, "PT-E500", 128, 180, PB, 0).min_tape(2450),
     device(0x2060, "PT-E550W", 128, 180, UR.union(HR), 0).min_tape(2450),
     device(0x2061, "PT-P700", 128, 180, PB.union(P7).union(PC), 0).min_tape(2450),
-    device(0x2062, "PT-P750W", 128, 180, PB.union(P7).union(HR), 0).min_tape(2450),
+    // Ref. 4 "ESC i K" bit 2: half cut, "not used in PT-P710BT".
+    device(
+        0x2062,
+        "PT-P750W",
+        128,
+        180,
+        PB.union(P7).union(HR).union(HC),
+        0,
+    )
+    .min_tape(2450),
     device(0x2064, "PT-P700 (PLite Mode)", 128, 180, PL, 0),
     device(0x2065, "PT-P750W (PLite Mode)", 128, 180, PL, 0),
     device(0x2073, "PT-D450", 128, 180, IC, 0),
@@ -159,7 +172,8 @@ pub const DEVICES: &[DeviceInfo] = &[
             .union(PC)
             .union(CA)
             .union(HR)
-            .union(HL),
+            .union(HL)
+            .union(HC),
         -8,
     )
     .min_tape(2700),
@@ -173,7 +187,8 @@ pub const DEVICES: &[DeviceInfo] = &[
             .union(PC)
             .union(CA)
             .union(HR)
-            .union(HL),
+            .union(HL)
+            .union(HC),
         -8,
     )
     .min_tape(2700),
@@ -187,7 +202,8 @@ pub const DEVICES: &[DeviceInfo] = &[
             .union(PC)
             .union(CA)
             .union(HR)
-            .union(HL),
+            .union(HL)
+            .union(HC),
         -8,
     )
     .min_tape(2700),
@@ -197,7 +213,7 @@ pub const DEVICES: &[DeviceInfo] = &[
         "PT-P910BT",
         560,
         360,
-        PB.union(P7).union(IC).union(PC).union(CA),
+        PB.union(P7).union(IC).union(PC).union(CA).union(HC),
         -8,
     )
     .min_tape(2700),
@@ -223,7 +239,7 @@ pub const DEVICES: &[DeviceInfo] = &[
         "PT-E310BT",
         128,
         180,
-        P7.union(IC).union(DM).union(CA),
+        P7.union(IC).union(DM).union(CA).union(HC),
         0,
     )
     .min_tape(2470),
@@ -233,7 +249,12 @@ pub const DEVICES: &[DeviceInfo] = &[
         "PT-E560BT",
         128,
         180,
-        P7.union(IC).union(DM).union(CA).union(HR).union(HL),
+        P7.union(IC)
+            .union(DM)
+            .union(CA)
+            .union(HR)
+            .union(HL)
+            .union(HC),
         0,
     )
     .min_tape(2470)
@@ -397,6 +418,28 @@ mod tests {
         assert_eq!(
             with_flag,
             [
+                "PT-P900",
+                "PT-P900Wc",
+                "PT-P950NW",
+                "PT-P910BT",
+                "PT-E310BT",
+                "PT-E560BT"
+            ]
+        );
+    }
+
+    #[test]
+    fn fr_prn_09_half_cut_per_brother_reference() {
+        // Ref. 4: not the PT-P710BT; Ref-P900 and Ref-E5: every model.
+        let with_flag: Vec<_> = DEVICES
+            .iter()
+            .filter(|d| d.flags.contains(DeviceFlags::HALF_CUT))
+            .map(|d| d.name)
+            .collect();
+        assert_eq!(
+            with_flag,
+            [
+                "PT-P750W",
                 "PT-P900",
                 "PT-P900Wc",
                 "PT-P950NW",

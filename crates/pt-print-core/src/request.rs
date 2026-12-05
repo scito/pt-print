@@ -77,6 +77,8 @@ pub struct Settings {
     pub high_resolution: bool,
     /// `--compress` (FR-PRN-08); only reference models compress.
     pub compress: bool,
+    /// `--halfcut` (FR-PRN-09); only models with a half cutter.
+    pub halfcut: bool,
     /// `--usb-serial`: the USB printer with this serial number (FR-EXT-02); `None` with another
     /// transport.
     pub usb_serial: Option<String>,
@@ -195,6 +197,7 @@ mod tests {
             cut_every: 1,
             high_resolution: false,
             compress: false,
+            halfcut: false,
             usb_serial: None,
             preview: false,
             debug: false,
