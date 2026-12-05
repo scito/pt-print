@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 # Example configuration for pt-print (FR-CFG).
 #
 # Copy to $XDG_CONFIG_HOME/pt-print/config.toml (default ~/.config/pt-print/config.toml)

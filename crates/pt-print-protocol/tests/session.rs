@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Print session against the `MockTransport` (NFR-13, NFR-14): annotated byte stream snapshots per
 //! profile and per device-flag combination of appendix A, waiting for "printing completed",
 //! errors before and during printing, status read errors.

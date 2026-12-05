@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Version from `git describe` (NFR-03); falls back to the package version.
 
 use std::process::Command;

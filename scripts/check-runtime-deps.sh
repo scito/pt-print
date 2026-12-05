@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
 # NFR-15: the binary may only link libraries from the allowlist (readelf NEEDED entries).
 # Usage: scripts/check-runtime-deps.sh [binary]   (default: target/release/pt-print)
 set -eu

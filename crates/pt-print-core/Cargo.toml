@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 [package]
 name = "pt-print-core"
 description = "Use cases and rules of pt-print: label requests, validations, configuration (NFR-12)"

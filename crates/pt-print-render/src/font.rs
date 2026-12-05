@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Fonts (FR-TXT-03): the value of `--font`, lookup of system fonts and font files.
 //!
 //! The style syntax `<family>[:<style>]…` is parsed here, not by fontconfig, so it is the same on

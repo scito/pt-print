@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! TIFF PackBits compression of raster lines (Ref. 4 "M").
 //!
 //! A run of equal bytes is written as `-(count - 1)` followed by the byte, a series of different

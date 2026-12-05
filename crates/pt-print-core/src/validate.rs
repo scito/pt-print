@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Rules about option combinations and values (FR-CLI-06) and merging with the configuration
 //! (FR-CFG-03).
 

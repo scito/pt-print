@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Rendering of a Markdown text block (FR-MD-04…07): font size, line layout, style variants,
 //! code font, underline, strikethrough, rules and images.
 

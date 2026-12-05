@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! In-process CLI tests of `-Q`/`--qrcode` and `--qr-ecc` (M8.4, FR-QR-01). Decoding the codes
 //! back is tested in `pt-print-render` (NFR-BC-01); here the CLI must produce the same image.
 

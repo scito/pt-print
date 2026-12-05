@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Byte stream to the printer (NFR-12, layer "Transport").
 //!
 //! This crate knows nothing about Brother commands. It opens a connection, writes bytes, reads

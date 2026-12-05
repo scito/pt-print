@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Device table (spec appendix A).
 
 use bitflags::bitflags;

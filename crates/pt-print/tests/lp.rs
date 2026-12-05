@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! In-process CLI tests of `-L` with a mocked `lp` (FR-LP-01, FR-LP-02, Q-65).
 
 // Test code: helpers outside #[test] functions may panic too.

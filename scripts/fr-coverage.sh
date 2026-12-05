@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
 # NFR-02: overview of requirement IDs -> tests; fails if an ID from scripts/fr-required.txt has
 # no test. An ID counts as tested if a function name starts with it (fn fr_cli_01_…, fn v3_…)
 # or if it is mentioned in a file under a tests/ directory.

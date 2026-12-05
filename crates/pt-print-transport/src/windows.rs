@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Windows: USB printers through the system driver `usbprint` (FR-PLT-01, Q-31, Q-75, ADR 0012).
 //! Bluetooth serial ports (`COM5`) are opened with `serialport` in [`crate::serial`] (ADR 0014).
 //!

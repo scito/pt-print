@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! In-process CLI tests of the Windows and macOS rules on any host (chapter 18, Q-78): hidden
 //! options (V25), Bluetooth over a serial port (`--bt-port`), configuration keys of other
 //! platforms, help and messages.

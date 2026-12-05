@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! In-process CLI tests with a mocked Bluetooth printer (M5, NFR-14): connection, messages,
 //! device profile of `--model`, waiting for the end of printing, exit codes and byte streams.
 

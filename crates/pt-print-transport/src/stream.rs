@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Transports over a byte stream without packet boundaries (Bluetooth RFCOMM, FR-BT-01).
 //!
 //! The printer's 32-byte status replies may arrive in pieces. [`StreamTransport`] collects bytes

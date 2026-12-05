@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 [package]
 name = "pt-print-render"
 description = "Rendering of labels into a 1-bit image: jobs, text, Markdown, images, marks (NFR-12)"

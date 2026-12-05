@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Status fixtures and scenario helpers for tests (NFR-14, feature `testing`).
 //!
 //! ```

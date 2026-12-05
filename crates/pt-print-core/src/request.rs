@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! The resolved request: what to render and where to send it.
 
 use std::path::PathBuf;

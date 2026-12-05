@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Scriptable test doubles for [`Transport`], [`DeviceDiscovery`] and [`BluetoothConnector`]
 //! (NFR-14).
 //!

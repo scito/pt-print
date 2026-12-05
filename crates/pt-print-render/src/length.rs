@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Lengths along the tape in millimetres or pixels: `--pad` and `--margin` (FR-MRK-02, FR-PRN-05,
 //! Q-94).
 

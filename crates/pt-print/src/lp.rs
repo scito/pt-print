@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! The `lp` adapter (FR-LP-01): temporary PNG, `lp <args…> <file>`, cleanup.
 
 use std::ffi::OsString;

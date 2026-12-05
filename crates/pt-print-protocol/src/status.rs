@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Status reply of 32 bytes (spec appendix C, Ref. 4 "ESC i S") and its evaluation (FR-STS-01,
 //! texts of spec appendix D).
 

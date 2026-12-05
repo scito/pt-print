@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Print session (NFR-13, Ref. 1, 2.1, 5; FR-USB-02, FR-USB-03, FR-PRN-01…04, FR-STS-02).
 //!
 //! [`Session::start`] sends invalidate + initialize once per job. A [`Session`] can request the

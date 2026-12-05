@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Platforms and their option sets (chapter 18, Q-78).
 //!
 //! The platform is a value, not only a `cfg`: help, man page and the rules for hidden options

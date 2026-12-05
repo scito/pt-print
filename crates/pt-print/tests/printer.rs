@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! In-process CLI tests with a mocked USB printer (M3, NFR-14): `--info`, `--cut`, printing,
 //! `-w` with the printer's tape width; messages, exit codes and annotated byte streams.
 

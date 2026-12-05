@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Markdown (chapter 4): own inline parser ([`parse_line`], FR-MD-01…03, Q-48, ADR 0004) and
 //! rendering of a text block (`render_markdown`, FR-MD-04…07).
 

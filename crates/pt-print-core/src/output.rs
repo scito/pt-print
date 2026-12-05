@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Use case "render and write PNG" (FR-OUT-02).
 
 use std::path::{Path, PathBuf};

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Bluetooth over the serial port of a paired printer on Windows and macOS (`COM5`,
 //! `/dev/cu.…`, FR-PLT-02), with the crate `serialport` (ADR 0014).
 //!

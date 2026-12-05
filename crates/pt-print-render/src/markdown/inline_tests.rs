@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Table-driven tests of the inline parser (NFR-02): examples of FR-MD-01…07 and single-line
 //! examples of the CommonMark 0.31 specification (numbers in the comments).
 

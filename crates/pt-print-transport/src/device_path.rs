@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Windows device names without system calls, so they are tested on every platform (FR-PLT-01).
 #![cfg_attr(not(windows), allow(dead_code))]
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! In-process CLI tests of `-q`/`--quiet` (M8.3, FR-CLI-12, V23, Q-71, Q-85): no notes and
 //! warnings on success; errors, requested output and the preview question stay.
 

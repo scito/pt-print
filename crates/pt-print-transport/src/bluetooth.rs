@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Bluetooth RFCOMM with `bluer` (FR-BT-01, ADR 0006; Linux only).
 //!
 //! `bluer` is asynchronous; each connection runs its own single-threaded `tokio` runtime and

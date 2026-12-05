@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Injectable time source (NFR-14): status polling and timeouts never wait for real in tests.
 
 use std::time::{Duration, Instant};

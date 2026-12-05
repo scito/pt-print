@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Use case "print via `lp`" (FR-LP-01, FR-LP-02).
 
 use pt_print_render::RenderEvent;

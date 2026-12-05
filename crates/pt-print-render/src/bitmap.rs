@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! 1-bit image: x runs along the tape (label length), y across the tape (`print_width`).
 
 use image::{ImageFormat, Luma};

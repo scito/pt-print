@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! In-process CLI tests of the configuration file (M6, FR-CFG-01…04, FR-CLI-11): finding and
 //! reading the file, precedence of the command line, `--no-<switch>`, messages and exit codes.
 

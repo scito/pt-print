@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Use cases with a printer (FR-USB-01…03, FR-STS-01/02, FR-PRN, FR-CUT, FR-INF-01, FR-OUT-02/03).
 //!
 //! [`execute`] runs any [`LabelRequest`]: it finds and opens the printer, starts the session,

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 # CI (NFR-02, NFR-03, NFR-10, NFR-11, NFR-12, NFR-15, NFR-PLT-01). Runs on every push and pull request;
 # cargo deny additionally runs daily because new advisories appear without code changes.
 name: CI
@@ -23,6 +24,14 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
+
+  reuse:
+    name: REUSE (SPDX license information)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: fsfe/reuse-action@v5
 
   lint:
     name: fmt, clippy, doc

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! The `pt-print` command line (NFR-12, layer "CLI").
 //!
 //! A thin adapter: parse the command line ([`args`]), map it to the core's `Arguments`, call

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Builds the job list from the print commands in command-line order (FR-CLI-03, FR-TXT-01/02).
 
 use pt_print_render::{Align, Job, Length, MAX_TEXT_ENTRIES};

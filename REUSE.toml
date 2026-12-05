@@ -1,0 +1,23 @@
+# License information per REUSE 3.3 (https://reuse.software). Source files carry an
+# "SPDX-License-Identifier" line; this file covers the rest (documents, images, snapshots,
+# fonts). License texts: LICENSES/. Check with `reuse lint`.
+version = 1
+
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "The pt-print contributors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+# Built-in and test fonts (FR-PLT-03, tests/fonts/README.md)
+[[annotations]]
+path = ["tests/fonts/Roboto-*.ttf", "tests/fonts/LICENSE-Roboto.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "2011 Google Inc."
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["tests/fonts/RobotoMono-*.ttf", "tests/fonts/LICENSE-RobotoMono.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "2015 The Roboto Mono Project Authors (https://github.com/googlefonts/robotomono)"
+SPDX-License-Identifier = "OFL-1.1"

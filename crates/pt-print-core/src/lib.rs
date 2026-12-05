@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Core logic of `pt-print` (NFR-12, layer "Core").
 //!
 //! The CLI (and later the GUI) collects what the user gave into [`Arguments`], merges it with the

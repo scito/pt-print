@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Message texts and exit codes (FR-CLI-06, FR-INF-02, chapter 10).
 
 use std::fmt::Write as _;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! What the user gave on the command line (or in the GUI), before the rules are applied.
 
 use std::collections::BTreeSet;

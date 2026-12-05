@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Golden-image helper for rendering tests (NFR-14, feature `testing`).
 //!
 //! Goldens are PNG files under `tests/golden/render/<name>.png` in the workspace. On a mismatch

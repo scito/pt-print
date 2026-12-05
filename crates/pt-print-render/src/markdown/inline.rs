@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Inline Markdown of one line (FR-MD-01…03, FR-MD-05, FR-MD-07): CommonMark 0.31 inline
 //! elements plus `~~` (strikethrough) and `++` (underline).
 //!

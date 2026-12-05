@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Typed printer commands (NFR-13): the only place that knows command bytes.
 //!
 //! Every command names its section in the Brother reference ("Ref."). Commands that only the C

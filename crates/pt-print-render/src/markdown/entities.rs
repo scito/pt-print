@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Named character references of HTML5 for Markdown entities (FR-MD-01, CommonMark 0.31 2.5).
 //!
 //! Generated from the `entities` crate 1.0.2-rc.1 (data of <https://html.spec.whatwg.org/entities.json>),

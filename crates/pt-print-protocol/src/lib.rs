@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Brother P-Touch raster protocol (NFR-12, layer "Protocol"; NFR-13).
 //!
 //! Device table (spec appendix A), tape table (appendix B), the status reply and its evaluation

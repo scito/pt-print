@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Cut mark, padding and middle mark (FR-MRK-01…03).
 
 use crate::bitmap::Bitmap;

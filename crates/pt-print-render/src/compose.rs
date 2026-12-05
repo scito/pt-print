@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Rendering a whole label: jobs in order, joined horizontally (FR-OUT-01), middle mark.
 
 use std::collections::HashMap;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! `CliRunner`: runs the CLI in-process and captures exit code and output (NFR-14).
 //!
 //! Uses the fonts of `tests/fonts` instead of the system fonts, so renderings are reproducible.

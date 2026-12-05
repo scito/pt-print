@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Job model: the print commands of the command line in their order (FR-CLI-03).
 
 use std::path::PathBuf;

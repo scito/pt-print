@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! The preview adapter (FR-PRV-01): temporary PNG in the image viewer, question on the terminal.
 
 use std::cell::RefCell;

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
 """Device tests for the PT-P710BT (see docs/device-tests.md).
 
 Sends hand-built raster jobs following the Brother reference

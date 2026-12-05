@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Raster lines (FR-PRN-01, Ref. 2.3.5, 4 "G").
 //!
 //! The label is sent column by column: image column x becomes raster line x. Pixel row y of the

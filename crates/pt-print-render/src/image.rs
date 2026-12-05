@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! PNG images (FR-IMG-01…04): loading, optional scaling, conversion to 1 bit.
 
 use std::io::Read;

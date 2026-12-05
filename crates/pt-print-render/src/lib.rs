@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Rendering of labels (NFR-12, layer "Render").
 //!
 //! Turns a list of [`Job`]s into one 1-bit [`Bitmap`] ([`render_label`]): text (FR-TXT),

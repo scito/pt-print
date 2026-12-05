@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! A few end-to-end tests of the real binary (NFR-14).
 
 // Test code: helpers outside #[test] functions may panic too.

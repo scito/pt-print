@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Text blocks (FR-TXT-04, FR-TXT-05): measuring and drawing with `swash`, font size search and
 //! line layout.
 //!

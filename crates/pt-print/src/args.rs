@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Command line syntax (FR-CLI-01…11): `clap` definition and mapping to [`Arguments`].
 //!
 //! Only syntax lives here (unknown options, missing values, number formats). Every rule about

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! NFR-12: only allowed edges between project crates; selected external crates only in their
 //! layer. Reads the declared dependencies of every workspace member from `cargo metadata`.
 

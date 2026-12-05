@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 [package]
 name = "pt-print-transport"
 description = "Byte stream to the printer: USB, Bluetooth and a scriptable mock (NFR-12, NFR-14)"

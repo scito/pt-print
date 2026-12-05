@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! USB transport with `nusb` (FR-USB-01, Ref. appendix A; ADR 0003).
 //!
 //! Interface 0; an active kernel driver (`usblp`) is detached before the interface is claimed.

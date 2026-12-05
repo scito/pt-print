@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Values from the configuration file (FR-CFG-02, FR-CFG-04): parsing and checking (ADR 0009).
 //!
 //! The CLI finds and reads the file; [`parse_config`] turns its text into [`ConfigValues`]. The

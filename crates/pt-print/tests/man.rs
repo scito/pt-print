@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! The man pages `man/pt-print.1` (Linux) and `man/macos/pt-print.1` (FR-DOC-01, FR-INS-01,
 //! FR-PLT-05): generated from the `clap` definition of the platform and `man/sections.roff`; this
 //! test fails if a committed file is out of date.

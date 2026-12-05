@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 # Homebrew formula for macOS (FR-PLT-05, Q-35): builds pt-print from the source archive of a
 # release tag. Before publishing it in a tap, replace OWNER and the sha256 of the archive
 # (`shasum -a 256 v<version>.tar.gz`).

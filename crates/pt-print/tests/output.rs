@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! In-process CLI tests of `-w`: rendering text, Markdown, images and marks into a PNG file
 //! (FR-OUT-01, FR-OUT-02, FR-TXT-03..05, FR-MD, FR-IMG-03), messages and exit codes.
 

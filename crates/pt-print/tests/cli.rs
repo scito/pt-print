@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! In-process CLI tests with `CliRunner` (NFR-14): validations V1–V13, V21, V22 with exact
 //! messages and exit codes, syntax errors, positional arguments and the order of print commands.
 

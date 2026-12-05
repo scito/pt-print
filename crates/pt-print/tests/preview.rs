@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! In-process CLI tests of `-P` with a mocked image viewer (FR-PRV-01, Q-64).
 
 // Test code: helpers outside #[test] functions may panic too.

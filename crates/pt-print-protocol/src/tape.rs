@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Tape table (spec appendix B; decision E13/Q-03: same table for all models).
 
 /// One tape width.

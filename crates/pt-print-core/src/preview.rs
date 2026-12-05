@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Preview before any output (FR-PRV-01).
 
 use pt_print_render::Bitmap;

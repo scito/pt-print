@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Entry point: runs the CLI with the real environment.
 
 use std::io::IsTerminal as _;

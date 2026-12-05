@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 [package]
 name = "pt-print-protocol"
 description = "Brother P-Touch raster protocol: device and tape tables, status, commands (NFR-12, NFR-13)"

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! QR codes as print commands (FR-QR-01, NFR-BC-01).
 
 use std::fmt;
