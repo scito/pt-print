@@ -1,7 +1,7 @@
 # Specification pt-print
 
 As of: 2026-12-04.
-Status: **Version 1 implemented** (M1–M6, 2026-12-04). Planned are M7 (CLI on Windows and macOS) and M8 (extensions in the sub-steps M8.1–M8.5, NFR-09). The questions on M7 and M8 are answered; only the questions on later versions remain open (chapters 5, 17, 19 and the part of Q-43 concerning chapter 5).
+Status: **Version 1 implemented** (M1–M6, 2026-12-04). Planned are M7 (CLI on Windows and macOS), M8 (extensions in the sub-steps M8.1–M8.5, NFR-09) and M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.8, Q-106–Q-122). The questions on M7, M8 and M9 are answered except Q-118 (M9.9); only the questions on later versions remain open (chapters 5, 17, 19 and the part of Q-43 concerning chapter 5).
 Language: All documents, including this specification (under `docs/` incl. ADRs, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, man page), as well as code, code comments and commit messages are in English, both content and file and directory names (Q-47).
 
 Sources:
@@ -16,6 +16,7 @@ Versions:
 - **Version 1** (initial version, M1–M6): all requirements except chapters 5, 15, 17, 18 and 19 and except those marked M8.x. Platform: Linux.
 - **M7**: CLI also on Windows and macOS (chapter 18 without GUI).
 - **M8**: Extensions in individually implemented sub-steps: M8.1 automatic search for the Bluetooth channel (FR-BT-03), M8.2 simplified Markdown (FR-MD-08), M8.3 `--quiet` (FR-CLI-12), M8.4 QR codes (FR-QR-01), M8.5 images as positional arguments (FR-CLI-01).
+- **M9**: New functions of `ptouch-print` (upstream 2026-09/11) and of the Brother references, in individually implemented sub-steps: M9.1 maximum label length (Q-120), M9.2 `--feed` as alias of `--margin` (Q-107), M9.3 `--mirror` (Q-117), M9.4 `--cut-every` (Q-114, Q-115, Q-121), M9.5 `--compress` (Q-119), M9.6 `--halfcut` (Q-113), M9.7 `--usb-serial` and `--list-connected` (Q-112, FR-EXT-02), M9.8 `--high-resolution` (Q-111, Q-122); M9.9 chain printing according to the reference (Q-118, E20) after device test K1. Every sub-step first moves its answers from chapter 16 into the requirement chapters. New device flags in appendix A with the step that needs them: `CA` (`ESC i A`, M9.4), `HC` (half cutter, M9.6), `HR` (high resolution, M9.8).
 - **Later**: Layout modes for text blocks (chapter 5), barcodes (FR-BC-01), graphical user interface on all platforms (chapter 17), further extensions (chapter 19).
 
 Printer priority: The **PT-P710BT** takes precedence. It is the only available test device; every function is implemented for it first and verified on it (USB and Bluetooth). Other models are supported according to the device table (appendix A), but not tested on a device.
