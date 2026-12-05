@@ -18,7 +18,8 @@ Releases VERSION (default: the version in Cargo.toml):
      CHANGELOG.md has entries; scripts/check.sh
   2. commit "chore: release VERSION": Cargo.toml/Cargo.lock (if VERSION differs), CHANGELOG.md
      "## [Unreleased]" -> "## [VERSION] - <today>", tag in the Homebrew formula
-  3. annotated tag vVERSION
+  3. annotated tag vVERSION; the annotation is "pt-print VERSION" and the changelog entries
+     of the release, or the text of --message
   4. commit "chore: bump version to NEXT": Cargo.toml/Cargo.lock, new "## [Unreleased]"
 Pushing, publishing the draft release and the sha256 of the Homebrew formula stay manual.
 
@@ -26,16 +27,20 @@ Options:
   --next VERSION  version after the release (default: next minor, e.g. 0.2.0 -> 0.3.0)
   --no-check      skip scripts/check.sh
   --no-bump       stop after the tag
+  -m, --message TEXT  annotation of the tag instead of the changelog entries
+  -e, --edit      edit the annotation in the editor (git tag -e) before tagging
   -h, --help      show this help
 EOF
 }
 
-version= next= run_check=1 bump=1
+version= next= run_check=1 bump=1 message= edit=
 while [ $# -gt 0 ]; do
     case "$1" in
         --next) next=${2:?--next needs a version}; shift ;;
         --no-check) run_check= ;;
         --no-bump) bump= ;;
+        -m | --message) message=${2:?--message needs a text}; shift ;;
+        -e | --edit) edit=1 ;;
         -h | --help) usage; exit 0 ;;
         -*) echo "unknown option: $1" >&2; usage >&2; exit 64 ;;
         *) [ -z "$version" ] || { echo "only one VERSION" >&2; exit 64; }; version=${1#v} ;;
@@ -96,7 +101,16 @@ sed -i.bak "s|/archive/refs/tags/v[0-9.]*\.tar\.gz|/archive/refs/tags/$tag.tar.g
 rm -f CHANGELOG.md.bak packaging/homebrew/pt-print.rb.bak
 git add Cargo.toml Cargo.lock CHANGELOG.md packaging/homebrew/pt-print.rb
 git commit -q -m "chore: release $version"
-git tag -a "$tag" -m "$tag"
+annotation=$(mktemp)
+trap 'rm -f "$annotation"' EXIT
+if [ -n "$message" ]; then
+    printf '%s\n' "$message" >"$annotation"
+else
+    printf 'pt-print %s\n\n%s\n' "$version" "$entries" >"$annotation"
+fi
+# --cleanup=verbatim keeps the "### Added" headings of the changelog (git drops '#' lines)
+git tag -a "$tag" --cleanup=verbatim -F "$annotation" ${edit:+--edit}
+git --no-pager tag -n99 -l "$tag"
 git --no-pager log --oneline -1
 
 if [ -n "$bump" ]; then

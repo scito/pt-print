@@ -117,7 +117,10 @@ jobs:
             echo
             echo "SBOM: \`*.cdx.json\` (CycloneDX 1.5) lists the crates in each \`pt-print.exe\`."
             echo
-            cat CHANGELOG.md
+            # the annotation of the tag (scripts/release.sh: changelog entries of the release);
+            # checkout turns annotated tags into lightweight ones, so fetch the tag object again
+            git fetch --quiet --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+            git tag -l --format='%(contents)' "$GITHUB_REF_NAME"
           } > notes.md
           gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.cdx.json dist/SHA256SUMS \
             --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
