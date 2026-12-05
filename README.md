@@ -326,6 +326,7 @@ Windows 11 on x86_64 or ARM64. **Not tested on a device yet**: please report whe
 - USB: no driver change is needed. `pt-print` uses the printer driver Windows installs (`usbprint`); a printer appears as `PT-P710BT found on USB`. If it cannot be opened (`cannot open PT-…`), another program (e.g. P-touch Editor or a running print job in the Windows print queue) may be using it: close it and try again.
 - Bluetooth: pair the printer in Settings → Bluetooth & devices. Windows creates a serial port for it: Settings → Bluetooth & devices → Devices → More Bluetooth settings → COM Ports, the "Outgoing" port of the printer, e.g. `COM5`; `pt-print --list-ports` lists the ports (Bluetooth ports are marked). Print with `pt-print --bt-port COM5 'Hello'`, or store `transport = "bluetooth"` and `bt-port = "COM5"` in the configuration file.
 - No `-L` (no `lp` on Windows): write a PNG with `-w` instead.
+- Version: `pt-print --version`, or in Explorer under Properties → Details of `pt-print.exe` (product name, file and product version, description).
 - Line breaks in PowerShell: `` pt-print "foo`nbar" `` or `pt-print 'foo\nbar'`; in `cmd.exe`: `pt-print "foo\nbar"` or `-n`.
 
 Cross-build the Windows binary on Linux (Fedora 45, x86_64 only):

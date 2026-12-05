@@ -25,6 +25,9 @@ opener.workspace = true
 pt-print-core.workspace = true
 tempfile.workspace = true
 
+[build-dependencies]
+winresource.workspace = true
+
 [dev-dependencies]
 assert_cmd.workspace = true
 clap_mangen.workspace = true

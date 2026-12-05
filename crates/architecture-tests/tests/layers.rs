@@ -36,6 +36,8 @@ const RESTRICTED: &[(&str, &[&str])] = &[
     // Config directory, image viewer: effects of the CLI (FR-CFG-01, FR-PRV-01).
     ("etcetera", &["pt-print"]),
     ("opener", &["pt-print"]),
+    // VERSIONINFO of pt-print.exe, build dependency (NFR-PLT-02, ADR 0015).
+    ("winresource", &["pt-print"]),
     // Parsing the configuration and `--lp-options` are rules of the core (FR-CFG, FR-LP-02);
     // the CLI tests split README examples with it.
     ("toml", &["pt-print-core"]),

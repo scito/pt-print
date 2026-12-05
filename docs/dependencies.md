@@ -166,6 +166,7 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `etcetera` | 0.11.0 | `pt-print` | normal (configuration directory, FR-CFG-01) |
 | `opener` | 0.9.0 | `pt-print` | normal (preview with `xdg-open`; no default features, no `reveal`) |
 | `tempfile` | 3.27.0 | `pt-print` | normal (temporary PNG for `lp` and the preview) and dev |
+| `winresource` | 0.1.34 | `pt-print` | build (VERSIONINFO of `pt-print.exe`, NFR-PLT-02, ADR 0015; no default features, used only for Windows targets). MIT, 127 stars, 10.6 M downloads, 12 releases in 24 months, last 2026-10-12; review 2026-12-05 ✓. Transitive: `version_check` 0.9.5 (build time) |
 | `thiserror` | 2.0.21 | library crates | normal |
 | `serde_json` | 1.0.154 | `architecture-tests` | dev |
 | `assert_cmd` | 2.2.2 | `pt-print` | dev |
@@ -183,6 +184,8 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 |---|---|
 | `comrak` | Markdown is parsed by own code without a dependency (FR-MD-01, Q-48) |
 | `pulldown-cmark` | No `++` (insert); Markdown is own code anyway (Q-48) |
+| `embed-resource` | Windows resources; meets NFR-11 (64 M downloads), but six dependencies and a hand-written `.rc` file; `winresource` is enough (ADR 0015) |
+| `winres` | Windows resources; unmaintained since 2021, `winresource` is its fork (ADR 0015) |
 | `entities` | HTML5 entity table for Markdown; 1.0.2-rc.1, no release in 12 months (NFR-11). Its data is generated into `pt-print-render/src/markdown/entities.rs` with the MIT notice (ADR 0004) |
 | `directories` | Archived |
 | `font-kit` | Releases; C dependencies |

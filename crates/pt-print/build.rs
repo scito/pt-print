@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Version from `git describe` (NFR-03); falls back to the package version.
+//! On Windows targets also the VERSIONINFO resource of `pt-print.exe` (NFR-16, ADR 0015).
 
 use std::process::Command;
 
@@ -17,4 +18,29 @@ fn main() {
     println!("cargo:rerun-if-changed=../../.git/HEAD");
     println!("cargo:rerun-if-changed=../../.git/refs");
     println!("cargo:rerun-if-changed=../../.git/index");
+
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        windows_resource(&version);
+    }
+}
+
+/// `VERSIONINFO` (Explorer → Properties → Details): the numeric `FILEVERSION`/`PRODUCTVERSION` come
+/// from `Cargo.toml` (`major.minor.patch.0`), the text `ProductVersion` from `git describe`.
+fn windows_resource(version: &str) {
+    let mut resource = winresource::WindowsResource::new();
+    resource
+        .set("ProductName", "pt-print")
+        .set(
+            "FileDescription",
+            "pt-print – print labels on Brother P-Touch printers",
+        )
+        .set("FileVersion", env!("CARGO_PKG_VERSION"))
+        .set("ProductVersion", version)
+        .set("InternalName", "pt-print")
+        .set("OriginalFilename", "pt-print.exe")
+        .set("LegalCopyright", "The pt-print contributors, GPL-3.0-only");
+    if let Err(error) = resource.compile() {
+        // Without a resource compiler (rc.exe, windres, llvm-rc) the build stops (ADR 0015).
+        println!("cargo::error=Windows resource (VERSIONINFO) not compiled: {error}");
+    }
 }

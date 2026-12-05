@@ -70,6 +70,16 @@ jobs:
       - run: cargo test --workspace
       # feature "testing" also enables the doc tests of the mocks and fixtures
       - run: cargo test --workspace --all-features
+      - name: VERSIONINFO of pt-print.exe (NFR-PLT-02)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo build -p pt-print
+          $v = (Get-Item target/debug/pt-print.exe).VersionInfo
+          $v | Format-List ProductName, ProductVersion, FileVersion, FileDescription, OriginalFilename, LegalCopyright
+          if ($v.ProductName -ne 'pt-print' -or $v.OriginalFilename -ne 'pt-print.exe' -or -not $v.ProductVersion) {
+            throw 'VERSIONINFO missing or incomplete (NFR-PLT-02)'
+          }
       - name: Requirement coverage (NFR-02)
         if: runner.os == 'Linux'
         run: scripts/fr-coverage.sh

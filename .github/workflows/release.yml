@@ -40,6 +40,14 @@ jobs:
           targets: ${{ matrix.target }}
       - run: cargo test --workspace --all-features
       - run: cargo build --release --locked --target ${{ matrix.target }} -p pt-print
+      - name: VERSIONINFO matches the tag (NFR-PLT-02)
+        shell: pwsh
+        run: |
+          $v = (Get-Item target/${{ matrix.target }}/release/pt-print.exe).VersionInfo
+          $v | Format-List ProductName, ProductVersion, FileVersion, FileDescription, OriginalFilename
+          if ($v.ProductVersion -ne '${{ github.ref_name }}' -or "v$($v.FileVersion)" -ne '${{ github.ref_name }}') {
+            throw "VERSIONINFO $($v.ProductVersion) / $($v.FileVersion) does not match the tag: bump the version in Cargo.toml"
+          }
       - name: ZIP
         shell: pwsh
         run: |
