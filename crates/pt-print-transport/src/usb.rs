@@ -68,6 +68,8 @@ impl DeviceDiscovery for UsbDiscovery {
                 product_id: device.product_id(),
                 bus: device.busnum(),
                 address: device.device_address(),
+                // Linux: sysfs, macOS: IOKit; cached by the enumeration (FR-EXT-02).
+                serial: device.serial_number().map(str::to_owned),
             })
             .collect())
     }

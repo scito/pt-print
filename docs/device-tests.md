@@ -243,6 +243,7 @@ Tape usage: about 8 labels. Record date, firmware (if known), tape and result.
 | U10 | `pt-print -w /tmp/label.png -t PNG` | PNG with the tape width of the inserted tape, nothing printed | OK (2026-12-04) |
 | U12 | `pt-print --copies 3 --cut-every 2 -t Strip` (M9.4, FR-OUT-05) | two jobs: one strip of two labels "Strip" without a cut between them, then one label; cut after each strip, no blank pieces | |
 | U13 | `pt-print --precut --copies 2 --cut-every 0 -t Strip` (M9.4, FR-OUT-05, Q-123 (2)) | first a blank piece (about 25 mm) is cut off, then one strip of two labels "Strip" without a cut between them, cut at the end | |
+| U14 | `pt-print --list-connected`; then `pt-print --usb-serial <serial> --info` and `pt-print --usb-serial XYZ --info; echo $?` (M9.7, FR-EXT-02) | one line `PT-P710BT<TAB>serial <serial><TAB>(USB bus …, device …)`; `found on USB bus …, serial <serial>` and the status; `No P-Touch printer with serial XYZ found`, `5`. Note whether the serial matches the one on the printer's label | |
 | U11 | Right after any test: `ls -l /dev/usb/lp0` | the file exists: `pt-print` detaches the kernel printer driver `usblp` only while it runs and hands the printer back when it exits (the Python device-test tool and CUPS use `/dev/usb/lp0`). Missing file = driver not reattached | OK (2026-12-04) |
 
 ## M5 checklist: `pt-print` over Bluetooth (FR-BT-01, FR-BT-02, FR-STS-02)
@@ -271,7 +272,8 @@ Not run yet: no Windows or macOS device available (Q-76). Run with the release b
 
 | Test | Platform | Command | Expected | Result |
 |---|---|---|---|---|
-| P1 | Windows | `pt-print --info` (USB) | `PT-P710BT found on USB`; dpi 180, tape width and colours as U1; exit 0. **Q-75**: proves that `usbprint` delivers status replies | |
+| P1 | Windows | `pt-print --info` (USB) | `PT-P710BT found on USB, serial <serial>`; dpi 180, tape width and colours as U1; exit 0. **Q-75**: proves that `usbprint` delivers status replies | |
+| P1b | Windows | `pt-print --list-connected`; then `pt-print --usb-serial <serial> --info` (FR-EXT-02, FR-PLT-01) | the serial number from the device path (lower case is fine; the comparison ignores case), or `serial -` if Windows generated the instance ID; the second command finds the printer | |
 | P2 | Windows | `pt-print --info --debug` | `debug:` lines with the 32 status bytes as on Linux | |
 | P3 | Windows | `pt-print -t Hallo` | one label, cut, as U3 | |
 | P4 | Windows | `pt-print --copies 2 -t Copy`; then `pt-print --cut` | as U4 and U8 | |

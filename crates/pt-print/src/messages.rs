@@ -4,9 +4,9 @@
 use std::fmt::Write as _;
 
 use pt_print_core::{
-    Event, InfoReport, LabelLengths, LongLabel, Platform, PngWritten, PrinterError, RenderError,
-    RenderEvent, SerialPortInfo, Strips, TextEvent, UseCaseError, ValidationError, error_names,
-    media_type_name, raw_dump, tape_color_name, text_color_name,
+    ConnectedPrinter, Event, InfoReport, LabelLengths, LongLabel, Platform, PngWritten,
+    PrinterError, RenderError, RenderEvent, SerialPortInfo, Strips, TextEvent, UseCaseError,
+    ValidationError, error_names, media_type_name, raw_dump, tape_color_name, text_color_name,
 };
 
 use crate::args::PROGRAM;
@@ -83,11 +83,14 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         Event::Render(RenderEvent::Text(TextEvent::ChoosingFontSize(size))) => {
             out(format!("choosing font size={size}"))
         }
-        // Bus 0: Windows has no bus and device numbers (FR-PLT-01).
-        Event::Found { name, bus: 0, .. } => Some((Stream::Err, format!("{name} found on USB"))),
-        Event::Found { name, bus, address } => Some((
+        Event::Found(printer) => Some((
             Stream::Err,
-            format!("{name} found on USB bus {bus}, device {address}"),
+            format!(
+                "{} found on {}, serial {}",
+                printer.name,
+                usb_location(printer),
+                serial(printer)
+            ),
         )),
         Event::Connecting { address, channel } => Some((
             Stream::Err,
@@ -286,6 +289,7 @@ fn open_hint(platform: Platform) -> &'static str {
 fn printer_error(error: &PrinterError, platform: Platform) -> (String, u8) {
     let code = match error {
         PrinterError::NotFound
+        | PrinterError::SerialNotFound(_)
         | PrinterError::PLite
         | PrinterError::UnsupportedRaster
         | PrinterError::Enumerate(_)
@@ -357,6 +361,41 @@ pub fn port_list(ports: &[SerialPortInfo]) -> String {
     }
     ports.iter().fold(String::new(), |mut text, port| {
         let _ = writeln!(text, "{}", port_name(port));
+        text
+    })
+}
+
+/// `USB bus <b>, device <d>`; on Windows (bus 0) only `USB` (FR-PLT-01).
+fn usb_location(printer: &ConnectedPrinter) -> String {
+    if printer.bus == 0 {
+        "USB".to_owned()
+    } else {
+        format!("USB bus {}, device {}", printer.bus, printer.address)
+    }
+}
+
+/// The serial number, `-` without one (FR-EXT-02, as C).
+fn serial(printer: &ConnectedPrinter) -> &str {
+    printer.serial.as_deref().unwrap_or("-")
+}
+
+/// Output of `--list-connected` (FR-EXT-02): one tab-separated line per printer, as C.
+pub fn connected_list(printers: &[ConnectedPrinter]) -> String {
+    printers.iter().fold(String::new(), |mut text, printer| {
+        let state = if printer.plite {
+            " - in P-Lite mode, unsupported"
+        } else if printer.unsupported {
+            " - unsupported"
+        } else {
+            ""
+        };
+        let _ = writeln!(
+            text,
+            "{}\tserial {}\t({}){state}",
+            printer.name,
+            serial(printer),
+            usb_location(printer)
+        );
         text
     })
 }

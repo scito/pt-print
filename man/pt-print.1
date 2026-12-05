@@ -115,6 +115,9 @@ Text, like \-\-text at the same position; a file ending in .png is an image, lik
 \fB\-U\fR, \fB\-\-usb\fR
 Print via USB (default)
 .TP
+\fB\-\-usb\-serial\fR \fI<serial>\fR
+Use the USB printer with this serial number (see \-\-list\-connected)
+.TP
 \fB\-B\fR, \fB\-\-bluetooth\-address\fR \fI<MAC>\fR
 Print via Bluetooth (RFCOMM) to the paired printer <MAC>
 .TP
@@ -182,6 +185,9 @@ Show info about detected tape
 .TP
 \fB\-\-list\-supported\fR
 Show printers supported by this version
+.TP
+\fB\-\-list\-connected\fR
+Show the connected USB printers and their serial numbers
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Give this help list
@@ -255,6 +261,9 @@ integer 2\(en127
 .TP
 \fBmodel\fR
 string, see \fB\-\-list\-supported\fR
+.TP
+\fBusb\-serial\fR
+string, see \fB\-\-list\-connected\fR
 .TP
 \fBlp\-dpi\fR, \fBlp\-width\-px\fR
 integer \(>= 1

@@ -93,6 +93,9 @@ pub enum ValidationError {
     /// V22.
     #[error("Option --margin can only be used when printing via --usb or {}", .0.bluetooth_option())]
     MarginNotPrinting(Platform),
+    /// V28 (FR-EXT-02).
+    #[error("Option --usb-serial can only be used with --usb")]
+    UsbSerialNotUsb,
     /// V23 (FR-CLI-12).
     #[error("Options --quiet and --debug can't be used together")]
     QuietAndDebug,
@@ -130,6 +133,7 @@ impl ValidationError {
             Self::PadOutOfRange => "V27",
             Self::MarginNotPrinting(_) => "V22",
             Self::QuietAndDebug => "V23",
+            Self::UsbSerialNotUsb => "V28",
             Self::BluetoothWithoutAddress(_) => "FR-CFG-04",
             Self::NotSupported(_) => "V25",
             Self::InvalidLpOptions(_) => "FR-LP-02",
@@ -231,6 +235,12 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         precut: args.precut.or(config.precut).unwrap_or(false),
         high_resolution,
         compress: args.compress.or(config.compress).unwrap_or(false),
+        // FR-CFG-04: from the file without effect with another transport.
+        usb_serial: args
+            .usb_serial
+            .clone()
+            .or_else(|| config.usb_serial.clone())
+            .filter(|_| matches!(transport, None | Some(TransportKind::Usb))),
         mirror: args.mirror.or(config.mirror).unwrap_or(false),
         cut_every: args.cut_every.or(config.cut_every).unwrap_or(1),
         preview: args.preview.or(config.preview).unwrap_or(false),
@@ -365,6 +375,9 @@ fn check_transport_options(
     // also with a transport from the configuration file (Q-51)
     if args.force_tape_width.is_some() && transport.is_some() {
         return Err(ValidationError::ForceTapeWidthWithTransport(args.platform));
+    }
+    if args.usb_serial.is_some() && (bluetooth || lp || args.force_tape_width.is_some()) {
+        return Err(ValidationError::UsbSerialNotUsb);
     }
     if let Some(address) = &args.bluetooth_address
         && !is_valid_bluetooth_address(address)

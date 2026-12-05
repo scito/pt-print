@@ -353,6 +353,7 @@ impl MockDiscovery {
             product_id,
             bus: 1,
             address,
+            serial: None,
         }
     }
 }
@@ -455,7 +456,7 @@ impl DeviceDiscovery for MockDiscovery {
         if let Some(error) = &self.list_error {
             return Err(error.clone());
         }
-        Ok(self.devices.iter().map(|(info, _)| *info).collect())
+        Ok(self.devices.iter().map(|(info, _)| info.clone()).collect())
     }
 
     fn open(&mut self, device: &UsbDeviceInfo) -> Result<Box<dyn Transport>, TransportError> {
@@ -603,9 +604,15 @@ mod tests {
         let info = MockDiscovery::brother(0x20af, 7);
         let other = MockDiscovery::brother(0x2030, 8);
         let mut discovery = MockDiscovery::new()
-            .with_device(info, printer.clone())
-            .with_failing_device(other, TransportError::PermissionDenied("udev".into()));
-        assert_eq!(discovery.devices().unwrap(), vec![info, other]);
+            .with_device(info.clone(), printer.clone())
+            .with_failing_device(
+                other.clone(),
+                TransportError::PermissionDenied("udev".into()),
+            );
+        assert_eq!(
+            discovery.devices().unwrap(),
+            vec![info.clone(), other.clone()]
+        );
         let mut transport = discovery.open(&info).unwrap();
         transport.write(b"x").unwrap();
         assert_eq!(printer.written(), b"x");

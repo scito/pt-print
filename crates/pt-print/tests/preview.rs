@@ -180,7 +180,7 @@ fn fr_prv_01_printer_declined_prints_nothing() {
             "label length: 1.4 mm (10 px)\nnote: label is shorter than the minimum of 20.6 mm \
              (146 px); the printer feeds at least 24.5 mm of tape, margins included\n\
              Print this image? [Y|n] ",
-            "PT-P710BT found on USB bus 1, device 7\naborted\n"
+            "PT-P710BT found on USB bus 1, device 7, serial -\naborted\n"
         )
     );
     let shown = Bitmap::from_png(&runner.viewer().opened()[0]).unwrap();

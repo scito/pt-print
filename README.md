@@ -24,7 +24,7 @@ State of the comparison: 2026-12-05 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Language | Rust | C | Python 3 |
 | Platforms | Linux, Windows 11, macOS (Windows and macOS not yet tested on a device) | Linux | Linux |
 | Printers | 33 entries: those of `ptouch-print` plus PT-P900, PT-P950NW, PT-P910BT; tested: PT-P710BT | 30 entries | PT-P710BT (PT-E550W, PT-P750W untested) |
-| USB | yes, without libusb; `usblp` is detached automatically | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
+| USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Tape width | read from the printer | read from the printer | given with `-T` |
@@ -150,7 +150,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `font-margin`, `align`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `precut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bluetooth-address`, `bt-channel`, `bt-port`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bluetooth-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `font-margin`, `align`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `precut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bluetooth-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bluetooth-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`; `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -207,6 +207,7 @@ print commands:
 
 transport:
   -U, --usb                      Print via USB (default)
+      --usb-serial <serial>      Use the USB printer with this serial number (see --list-connected)
   -B, --bluetooth-address <MAC>  Print via Bluetooth (RFCOMM) to the paired printer <MAC>
   -N, --bt-channel <n|auto>      RFCOMM channel (default 1), or auto to search channels 1-30
       --model <name>             Printer model for Bluetooth (default PT-P710BT, see --list-supported)
@@ -233,6 +234,7 @@ configuration:
 other commands:
       --info            Show info about detected tape
       --list-supported  Show printers supported by this version
+      --list-connected  Show the connected USB printers and their serial numbers
   -h, --help            Give this help list
       --usage           Give a short usage message
   -V, --version         Print program version
@@ -333,7 +335,7 @@ Store address and channel in the [configuration file](#configuration) (`transpor
 Windows 11 on x86_64 or ARM64. **Not tested on a device yet**: please report whether USB and Bluetooth work.
 
 - Install: unpack `pt-print-<version>-windows-<arch>.zip` from the GitHub release (check it first: `Get-FileHash -Algorithm SHA256 <zip>` must match the line in `SHA256SUMS` of the release) and put `pt-print.exe` into a folder in `PATH`, or build it with `cargo install --locked --path crates/pt-print` (Rust with the MSVC toolchain). The program is not signed: on first start SmartScreen may warn "Windows protected your PC"; choose "More info" and "Run anyway".
-- USB: no driver change is needed. `pt-print` uses the printer driver Windows installs (`usbprint`); a printer appears as `PT-P710BT found on USB`. If it cannot be opened (`cannot open PT-…`), another program (e.g. P-touch Editor or a running print job in the Windows print queue) may be using it: close it and try again.
+- USB: no driver change is needed. `pt-print` uses the printer driver Windows installs (`usbprint`); a printer appears as `PT-P710BT found on USB, serial …`. If it cannot be opened (`cannot open PT-…`), another program (e.g. P-touch Editor or a running print job in the Windows print queue) may be using it: close it and try again.
 - Bluetooth: pair the printer in Settings → Bluetooth & devices. Windows creates a serial port for it: Settings → Bluetooth & devices → Devices → More Bluetooth settings → COM Ports, the "Outgoing" port of the printer, e.g. `COM5`; `pt-print --list-ports` lists the ports (Bluetooth ports are marked). Print with `pt-print --bt-port COM5 'Hello'`, or store `transport = "bluetooth"` and `bt-port = "COM5"` in the configuration file.
 - No `-L` (no `lp` on Windows): write a PNG with `-w` instead.
 - Version: `pt-print --version`, or in Explorer under Properties → Details of `pt-print.exe` (product name, file and product version, description). The program has its own icon and runs without elevation; non-ASCII and long paths work (long paths need `LongPathsEnabled` in Windows).

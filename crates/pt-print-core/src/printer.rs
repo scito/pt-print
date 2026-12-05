@@ -13,7 +13,7 @@ use pt_print_protocol::session::{Observer, Page, PrintError, Profile, Session, S
 use pt_print_protocol::status::MEDIA_TYPE_LAMINATED;
 use pt_print_protocol::{
     BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, RasterImage, Status, StatusKind,
-    Transport, TransportError, raster, tape,
+    Transport, TransportError, UsbDeviceInfo, raster, tape,
 };
 use pt_print_render::{Bitmap, Length, RenderEvent, Resolution};
 
@@ -48,15 +48,8 @@ impl std::fmt::Debug for Devices<'_> {
 pub enum Event {
     /// From rendering (font size, font file, font config warning).
     Render(RenderEvent),
-    /// `<Name> found on USB bus <b>, device <d>` (FR-USB-01).
-    Found {
-        /// Model name.
-        name: &'static str,
-        /// USB bus.
-        bus: u8,
-        /// Device address.
-        address: u8,
-    },
+    /// `<Name> found on USB bus <b>, device <d>, serial <s>` (FR-USB-01, FR-EXT-02).
+    Found(ConnectedPrinter),
     /// `connecting to <MAC> on channel <n>` (FR-BT-01).
     Connecting {
         /// MAC address.
@@ -191,6 +184,9 @@ pub enum PrinterError {
     /// FR-USB-01, exit 5.
     #[error("No P-Touch printer found on USB (remember to put switch to position E)")]
     NotFound,
+    /// `--usb-serial` matched no printer (FR-EXT-02), exit 5.
+    #[error("No P-Touch printer with serial {0} found")]
+    SerialNotFound(String),
     /// FR-USB-01, exit 5.
     #[error(
         "Printer is in P-Lite Mode, which is unsupported\n\nTurn off P-Lite mode by changing switch from position EL to position E\nor by pressing the PLite button for ~ 2 seconds (or consult the manual)"
@@ -315,7 +311,8 @@ pub fn execute(
     // `channel`: the RFCOMM channel used, also when found by `-N auto` (FR-BT-03).
     let (device, mut transport, channel) = match target {
         PrinterTarget::Usb => {
-            let (device, transport) = open_usb(devices.discovery, reporter)?;
+            let serial = request.settings.usb_serial.as_deref();
+            let (device, transport) = open_usb(devices.discovery, serial, reporter)?;
             (device, transport, None)
         }
         PrinterTarget::Bluetooth {
@@ -706,9 +703,67 @@ fn print_page(
     })
 }
 
-/// Finds the first device of the table (FR-USB-01) and opens it.
+/// A printer of the device table on USB (FR-USB-01, FR-EXT-02 `--list-connected`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConnectedPrinter {
+    /// Model name.
+    pub name: &'static str,
+    /// USB bus; 0 on Windows (FR-PLT-01).
+    pub bus: u8,
+    /// Device address.
+    pub address: u8,
+    /// Serial number, if the device has one.
+    pub serial: Option<String>,
+    /// In P-Lite mode (`FLAG_PLITE`).
+    pub plite: bool,
+    /// Different raster transfer (`FLAG_UNSUP_RASTER`).
+    pub unsupported: bool,
+}
+
+impl ConnectedPrinter {
+    fn new(device: &DeviceInfo, usb: &UsbDeviceInfo) -> Self {
+        Self {
+            name: device.name,
+            bus: usb.bus,
+            address: usb.address,
+            serial: usb.serial.clone(),
+            plite: device.flags.contains(DeviceFlags::PLITE),
+            unsupported: device.flags.contains(DeviceFlags::UNSUP_RASTER),
+        }
+    }
+}
+
+/// The printers of the device table on USB, in the order of the enumeration
+/// (`--list-connected`, FR-EXT-02).
+///
+/// # Errors
+/// [`PrinterError::Enumerate`] if the enumeration failed.
+pub fn list_connected(
+    discovery: &mut dyn DeviceDiscovery,
+) -> Result<Vec<ConnectedPrinter>, PrinterError> {
+    let devices = discovery.devices().map_err(PrinterError::Enumerate)?;
+    Ok(devices
+        .iter()
+        .filter_map(|usb| {
+            find_by_usb_id(usb.vendor_id, usb.product_id)
+                .map(|device| ConnectedPrinter::new(device, usb))
+        })
+        .collect())
+}
+
+/// Whether `serial` matches the device; ASCII case is ignored (Windows writes the instance ID
+/// in lower case into the device path, FR-EXT-02).
+fn serial_matches(usb: &UsbDeviceInfo, serial: &str) -> bool {
+    usb.serial
+        .as_deref()
+        .is_some_and(|own| own.eq_ignore_ascii_case(serial))
+}
+
+/// Finds the first device of the table (FR-USB-01), with `--usb-serial` the first one with this
+/// serial number (FR-EXT-02), and opens it.
 fn open_usb(
     discovery: &mut dyn DeviceDiscovery,
+    serial: Option<&str>,
     reporter: &mut dyn Reporter,
 ) -> Result<(DeviceInfo, Box<dyn Transport>), PrinterError> {
     let devices = discovery.devices().map_err(PrinterError::Enumerate)?;
@@ -716,11 +771,11 @@ fn open_usb(
         let Some(device) = find_by_usb_id(usb.vendor_id, usb.product_id) else {
             continue;
         };
-        reporter.report(Event::Found {
-            name: device.name,
-            bus: usb.bus,
-            address: usb.address,
-        });
+        reporter.report(Event::Found(ConnectedPrinter::new(device, &usb)));
+        // Before the P-Lite and unsupported checks, as C (Q-112 (3)).
+        if serial.is_some_and(|serial| !serial_matches(&usb, serial)) {
+            continue;
+        }
         if device.flags.contains(DeviceFlags::PLITE) {
             return Err(PrinterError::PLite);
         }
@@ -733,7 +788,9 @@ fn open_usb(
         })?;
         return Ok((*device, transport));
     }
-    Err(PrinterError::NotFound)
+    Err(serial.map_or(PrinterError::NotFound, |serial| {
+        PrinterError::SerialNotFound(serial.to_owned())
+    }))
 }
 
 /// Connects over RFCOMM with the device profile of `--model` (FR-BT-01, FR-BT-02).

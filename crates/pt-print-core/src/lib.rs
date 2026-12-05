@@ -30,7 +30,8 @@ pub use preview::{
     LabelLengths, LongLabel, MinimumLength, NoPreview, Preview, PreviewError, Strips,
 };
 pub use printer::{
-    Devices, Event, InfoReport, Outcome, PrinterError, Reporter, execute, raster_image,
+    ConnectedPrinter, Devices, Event, InfoReport, Outcome, PrinterError, Reporter, execute,
+    list_connected, raster_image,
 };
 pub use pt_print_protocol::session::{PrintError, StatusReadError};
 pub use pt_print_protocol::status::{

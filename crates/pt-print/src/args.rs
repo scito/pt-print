@@ -68,6 +68,8 @@ pub enum Parsed {
     ListSupported,
     /// `--list-ports` (Windows, macOS; FR-PLT-02, Q-90).
     ListPorts,
+    /// `--list-connected` (FR-EXT-02).
+    ListConnected,
     /// Normal run.
     Run(Box<Arguments>),
 }
@@ -249,6 +251,9 @@ fn definition(platform: Platform) -> Command {
         .next_help_heading(TRANSPORT)
         .args([
             flag("usb", "usb").short('U').help("Print via USB (default)"),
+            value("usb-serial", "usb-serial", "serial")
+                .alias("serial")
+                .help("Use the USB printer with this serial number (see --list-connected)"),
             appended(value("bluetooth-address", "bluetooth-address", "MAC").short('B'))
                 .help("Print via Bluetooth (RFCOMM) to the paired printer <MAC>"),
             value("bt-channel", "bt-channel", "n|auto")
@@ -294,6 +299,8 @@ fn definition(platform: Platform) -> Command {
         .args([
             flag("info", "info").help("Show info about detected tape"),
             flag("list-supported", "list-supported").help("Show printers supported by this version"),
+            flag("list-connected", "list-connected")
+                .help("Show the connected USB printers and their serial numbers"),
             flag("list-ports", "list-ports")
                 .help("Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port)"),
             Arg::new("help").short('h').long("help").action(ArgAction::Help).help("Give this help list"),
@@ -355,6 +362,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("bt-channel", OptionId::BtChannel),
     ("bt-port", OptionId::BtPort),
     ("model", OptionId::Model),
+    ("usb-serial", OptionId::UsbSerial),
     ("lp", OptionId::Lp),
     ("lp-dpi", OptionId::LpDpi),
     ("lp-width-px", OptionId::LpWidthPx),
@@ -390,6 +398,9 @@ where
     if matches.get_flag("list-supported") {
         return Ok(Parsed::ListSupported);
     }
+    if matches.get_flag("list-connected") {
+        return Ok(Parsed::ListConnected);
+    }
     if matches.get_flag("list-ports") {
         // V25: hidden on Linux, but parsed to name it.
         return if platform.supports(OptionId::ListPorts) {
@@ -417,6 +428,17 @@ fn is_given(matches: &ArgMatches, id: &str) -> bool {
 
 fn string(matches: &ArgMatches, id: &str) -> Option<String> {
     matches.get_one::<String>(id).cloned()
+}
+
+/// `--usb-serial`: not empty (FR-EXT-02).
+fn usb_serial(matches: &ArgMatches) -> Result<Option<String>, ArgsError> {
+    match string(matches, "usb-serial") {
+        Some(value) if value.is_empty() => Err(ArgsError::InvalidValue {
+            option: "usb-serial",
+            value,
+        }),
+        serial => Ok(serial),
+    }
 }
 
 /// Last command-line index of an argument (for "last one wins" between switch pairs).
@@ -678,6 +700,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
             .and_then(Iterator::last)
             .cloned(),
         model: string(matches, "model"),
+        usb_serial: usb_serial(matches)?,
         lp_dpi: strict_positive(matches, "lp-dpi")?,
         lp_width_px: strict_positive(matches, "lp-width-px")?,
         lp_options: string(matches, "lp-options"),

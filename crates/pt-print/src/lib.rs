@@ -93,6 +93,22 @@ where
             )?;
             return Ok(exit::SUCCESS);
         }
+        Ok(Parsed::ListConnected) => {
+            return Ok(match pt_print_core::list_connected(&mut *env.discovery) {
+                Ok(printers) if printers.is_empty() => {
+                    writeln!(env.stderr, "{}", pt_print_core::PrinterError::NotFound)?;
+                    exit::NO_PRINTER
+                }
+                Ok(printers) => {
+                    write!(env.stdout, "{}", messages::connected_list(&printers))?;
+                    exit::SUCCESS
+                }
+                Err(error) => {
+                    writeln!(env.stderr, "{error}")?;
+                    exit::NO_PRINTER
+                }
+            });
+        }
         Ok(Parsed::ListPorts) => {
             return Ok(match env.bluetooth.ports() {
                 Ok(ports) => {

@@ -224,6 +224,10 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
             &mut values.margin,
             length(value).filter(|margin| crate::validate::margin_possible(*margin)),
         ),
+        "usb-serial" => assign(
+            &mut values.usb_serial,
+            string(value).filter(|serial| !serial.is_empty()),
+        ),
         "model" => assign(
             &mut values.model,
             string(value).filter(|model| device::find_by_name(model).is_some()),
@@ -308,6 +312,8 @@ pub struct ConfigValues {
     pub high_resolution: Option<bool>,
     /// `compress` (FR-PRN-08).
     pub compress: Option<bool>,
+    /// `usb-serial` (FR-EXT-02).
+    pub usb_serial: Option<String>,
     pub preview: Option<bool>,
     pub debug: Option<bool>,
     pub quiet: Option<bool>,
@@ -370,6 +376,7 @@ mod tests {
             precut = true
             high-resolution = true
             compress = true
+            usb-serial = "000F1Z401370"
             mirror = true
             cut-every = 0
             preview = true
@@ -404,6 +411,7 @@ mod tests {
                 precut: Some(true),
                 high_resolution: Some(true),
                 compress: Some(true),
+                usb_serial: Some("000F1Z401370".into()),
                 mirror: Some(true),
                 cut_every: Some(0),
                 preview: Some(true),
@@ -464,6 +472,8 @@ mod tests {
             ("margin = \"1801px\"", "margin"),
             ("high-resolution = 1", "high-resolution"),
             ("compress = \"on\"", "compress"),
+            ("usb-serial = \"\"", "usb-serial"),
+            ("usb-serial = 1234", "usb-serial"),
             ("mirror = \"yes\"", "mirror"),
             ("cut-every = 100", "cut-every"),
             ("cut-every = -1", "cut-every"),

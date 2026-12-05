@@ -77,6 +77,9 @@ pub struct Settings {
     pub high_resolution: bool,
     /// `--compress` (FR-PRN-08); only reference models compress.
     pub compress: bool,
+    /// `--usb-serial`: the USB printer with this serial number (FR-EXT-02); `None` with another
+    /// transport.
+    pub usb_serial: Option<String>,
     pub preview: bool,
     pub debug: bool,
     /// `-q`: no notes and warnings (FR-CLI-12).
@@ -192,6 +195,7 @@ mod tests {
             cut_every: 1,
             high_resolution: false,
             compress: false,
+            usb_serial: None,
             preview: false,
             debug: false,
             quiet: false,

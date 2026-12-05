@@ -59,6 +59,8 @@ pub enum OptionId {
     /// `--compress` (FR-PRN-08).
     Compress,
     NoCompress,
+    /// `--usb-serial` (FR-EXT-02).
+    UsbSerial,
     Align,
     Info,
     Usb,
@@ -120,6 +122,7 @@ impl OptionId {
             Self::NoHighResolution => "no-high-resolution",
             Self::Compress => "compress",
             Self::NoCompress => "no-compress",
+            Self::UsbSerial => "usb-serial",
             Self::Align => "align",
             Self::Info => "info",
             Self::Usb => "usb",
@@ -217,6 +220,8 @@ pub struct Arguments {
     pub bt_channel: Option<BtChannel>,
     /// `--bt-port` (Windows, macOS; FR-PLT-02).
     pub bt_port: Option<String>,
+    /// `--usb-serial` (FR-EXT-02).
+    pub usb_serial: Option<String>,
     /// `--model`.
     pub model: Option<String>,
     /// `--lp-dpi`.

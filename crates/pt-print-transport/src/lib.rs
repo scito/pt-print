@@ -88,7 +88,7 @@ pub trait Transport {
 }
 
 /// Identification of a USB device as returned by [`DeviceDiscovery`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsbDeviceInfo {
     /// USB vendor ID.
     pub vendor_id: u16,
@@ -98,6 +98,17 @@ pub struct UsbDeviceInfo {
     pub bus: u8,
     /// Device address on the bus.
     pub address: u8,
+    /// USB serial number, if the device has one (FR-EXT-02); read without opening the device.
+    pub serial: Option<String>,
+}
+
+impl UsbDeviceInfo {
+    /// The same device with serial number `serial` (FR-EXT-02, tests).
+    #[must_use]
+    pub fn with_serial(mut self, serial: &str) -> Self {
+        self.serial = Some(serial.to_owned());
+        self
+    }
 }
 
 /// Enumerates USB devices and opens them as [`Transport`].

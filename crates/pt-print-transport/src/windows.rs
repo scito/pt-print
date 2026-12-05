@@ -39,7 +39,7 @@ use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED
 use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObject};
 use windows_sys::core::GUID;
 
-use crate::device_path::usb_ids;
+use crate::device_path::{usb_ids, usb_serial};
 use crate::stream::ByteStream;
 use crate::{DeviceDiscovery, Transport, TransportError, UsbDeviceInfo};
 
@@ -375,6 +375,7 @@ impl DeviceDiscovery for UsbDiscovery {
                     product_id,
                     bus: 0,
                     address: u8::try_from(index + 1).ok()?,
+                    serial: usb_serial(path),
                 })
             })
             .collect())

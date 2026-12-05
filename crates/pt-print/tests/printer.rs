@@ -43,7 +43,10 @@ fn fr_inf_01_info() {
     );
     let outcome = p710bt(&mock).invoke(["--info"]);
     assert_ok(&outcome);
-    assert_eq!(outcome.stderr, "PT-P710BT found on USB bus 1, device 7\n");
+    assert_eq!(
+        outcome.stderr,
+        "PT-P710BT found on USB bus 1, device 7, serial -\n"
+    );
     assert_eq!(
         outcome.stdout,
         "printer has 180 dpi, maximum printing width is 128 px\n\
@@ -133,6 +136,7 @@ fn fr_usb_01_no_printer_exit_5() {
         product_id: 1,
         bus: 1,
         address: 2,
+        serial: None,
     };
     let outcome = CliRunner::new()
         .discovery(MockDiscovery::new().with_device(other, MockTransport::new()))
@@ -147,7 +151,7 @@ fn fr_usb_01_plite_and_unsupported_raster() {
         .invoke(["--info"]);
     assert_eq!(outcome.code, 5);
     assert!(outcome.stderr.starts_with(
-        "PT-P700 (PLite Mode) found on USB bus 1, device 7\nPrinter is in P-Lite Mode, which is unsupported\n\n"
+        "PT-P700 (PLite Mode) found on USB bus 1, device 7, serial -\nPrinter is in P-Lite Mode, which is unsupported\n\n"
     ), "{outcome:?}");
     let outcome = CliRunner::new()
         .usb("PT-E550W", &MockTransport::new())

@@ -14,6 +14,15 @@ pub fn usb_ids(path: &str) -> Option<(u16, u16)> {
     Some((hex("vid_")?, hex("pid_")?))
 }
 
+/// The serial number from a USB device interface path: the instance ID between the IDs and the
+/// interface GUID (`000f1z401370` above). Windows generates an instance ID with `&` for devices
+/// without a serial number (`7&1a2b3c4d&0&1`); those give `None` (FR-EXT-02, FR-PLT-01).
+pub fn usb_serial(path: &str) -> Option<String> {
+    let instance = path.split('#').nth(2)?;
+    (!instance.is_empty() && !instance.contains('&') && !instance.starts_with('{'))
+        .then(|| instance.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -33,5 +42,22 @@ mod tests {
         assert_eq!(usb_ids(r"\\?\usb#vid_04f9#x"), None);
         assert_eq!(usb_ids(r"\\?\usb#vid_zz12&pid_2061"), None);
         assert_eq!(usb_ids("vid_04f"), None);
+    }
+
+    #[test]
+    fn fr_ext_02_serial_from_interface_path() {
+        assert_eq!(
+            usb_serial(
+                r"\\?\usb#vid_04f9&pid_2061#000f1z401370#{28d78fad-5a12-11d1-ae5b-0000f803a8c2}"
+            )
+            .as_deref(),
+            Some("000f1z401370")
+        );
+        assert_eq!(
+            usb_serial(r"\\?\USB#VID_04F9&PID_20DF&MI_00#7&1a2b&0&0000#{28d78fad}"),
+            None
+        );
+        assert_eq!(usb_serial(r"\\?\usb#vid_04f9&pid_2061#{28d78fad}"), None);
+        assert_eq!(usb_serial(r"\\?\usb#vid_04f9&pid_2061##{28d78fad}"), None);
     }
 }
