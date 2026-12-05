@@ -175,6 +175,9 @@ pub struct Page<'i> {
     pub high_resolution: bool,
     /// `--cut-every` on models with flag `CA`: auto cut and `ESC i A n` (FR-OUT-05).
     pub cut_each: Option<u8>,
+    /// `--compress`, already checked against the profile (FR-PRN-08): `4D 02`, compressed lines
+    /// and `5A` for empty ones. Ignored by the flags profile.
+    pub compress: bool,
 }
 
 impl Page<'_> {
@@ -319,6 +322,7 @@ impl<'a> Session<'a> {
         }
         let flags = self.device.flags;
         let packbits = flags.contains(DeviceFlags::RASTER_PACKBITS);
+        let compress = page.compress && self.profile.is_reference();
         for command in self.control_codes(page) {
             self.link.send(&command).map_err(PrintError::Write)?;
             if command == Command::RasterMode
@@ -333,9 +337,12 @@ impl<'a> Session<'a> {
         }
         for x in 0..image.length() {
             let line = raster::line(image, x, self.device.max_px, self.device.pin_offset);
-            self.link
-                .send(&Command::raster_line(&line, packbits))
-                .map_err(PrintError::Write)?;
+            let command = if compress {
+                Command::compressed_raster_line(&line)
+            } else {
+                Command::raster_line(&line, packbits)
+            };
+            self.link.send(&command).map_err(PrintError::Write)?;
         }
         let end = if page.continued && !flags.contains(DeviceFlags::D460BT_MAGIC) {
             Command::Print
@@ -376,7 +383,7 @@ impl<'a> Session<'a> {
                 if let Some(dots) = page.margin_dots {
                     commands.push(Command::Margin(dots));
                 }
-                if flags.contains(DeviceFlags::RASTER_PACKBITS) {
+                if page.compress || flags.contains(DeviceFlags::RASTER_PACKBITS) {
                     commands.push(Command::Compression(Compression::Tiff));
                 }
             }

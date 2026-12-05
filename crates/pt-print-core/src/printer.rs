@@ -81,6 +81,8 @@ pub enum Event {
     /// `--precut` (`false`) or `-C` before the label (`true`) ignored with strips of several
     /// copies (FR-OUT-05, Q-123 (2)).
     PrecutIgnored(bool),
+    /// `--compress` given for a model without reference (FR-PRN-08).
+    CompressIgnored(&'static str),
     /// `--high-resolution` given for a model without high resolution (FR-PRN-07).
     HighResolutionIgnored(&'static str),
     /// `--high-resolution` on a model that prints it on laminated tape only, with other tape
@@ -444,6 +446,7 @@ fn run_session(
         media_type: status.media_type(),
         width_mm: status.media_width_mm(),
         high_resolution: false,
+        compress: false,
     };
     if let Action::Cut(_) = request.action {
         // Bluetooth always waits for the end of printing (FR-STS-02).
@@ -453,6 +456,7 @@ fn run_session(
     }
     let resolution = resolution(settings, &device, &status, reporter);
     pages.high_resolution = resolution.stretch() > 1;
+    pages.compress = compress(settings, &device, profile, reporter);
     let mut lengths = lengths_at(resolution);
     let mut events = Vec::new();
     let labels = render(request, tape_px, resolution, ports, &mut events);
@@ -613,6 +617,7 @@ struct PageInput {
     media_type: u8,
     width_mm: u8,
     high_resolution: bool,
+    compress: bool,
 }
 
 impl PageInput {
@@ -638,6 +643,7 @@ impl PageInput {
             margin_dots,
             high_resolution: self.high_resolution,
             cut_each: None,
+            compress: self.compress,
         }
     }
 }
@@ -855,6 +861,20 @@ fn margin_dots(
     }
     // 127 mm at 720 dpi is 3600 dots, far below u16::MAX (V21).
     Some(u16::try_from(margin.to_px(resolution.along)).unwrap_or(u16::MAX))
+}
+
+/// `--compress` for reference models; a warning and `false` for the others (FR-PRN-08).
+fn compress(
+    settings: &Settings,
+    device: &DeviceInfo,
+    profile: Profile,
+    reporter: &mut dyn Reporter,
+) -> bool {
+    if settings.compress && !profile.is_reference() {
+        reporter.report(Event::CompressIgnored(device.name));
+        return false;
+    }
+    settings.compress
 }
 
 /// The resolution of the labels: with `--high-resolution` twice the printer dpi along the tape

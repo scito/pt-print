@@ -186,6 +186,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         "chain" => assign(&mut values.chain, value.as_bool()),
         "precut" => assign(&mut values.precut, value.as_bool()),
         "high-resolution" => assign(&mut values.high_resolution, value.as_bool()),
+        "compress" => assign(&mut values.compress, value.as_bool()),
         "mirror" => assign(&mut values.mirror, value.as_bool()),
         "cut-every" => assign(
             &mut values.cut_every,
@@ -305,6 +306,8 @@ pub struct ConfigValues {
     pub mirror: Option<bool>,
     /// `high-resolution` (FR-PRN-07).
     pub high_resolution: Option<bool>,
+    /// `compress` (FR-PRN-08).
+    pub compress: Option<bool>,
     pub preview: Option<bool>,
     pub debug: Option<bool>,
     pub quiet: Option<bool>,
@@ -366,6 +369,7 @@ mod tests {
             chain = true
             precut = true
             high-resolution = true
+            compress = true
             mirror = true
             cut-every = 0
             preview = true
@@ -399,6 +403,7 @@ mod tests {
                 chain: Some(true),
                 precut: Some(true),
                 high_resolution: Some(true),
+                compress: Some(true),
                 mirror: Some(true),
                 cut_every: Some(0),
                 preview: Some(true),
@@ -458,6 +463,7 @@ mod tests {
             ("margin = \"13px\"", "margin"),
             ("margin = \"1801px\"", "margin"),
             ("high-resolution = 1", "high-resolution"),
+            ("compress = \"on\"", "compress"),
             ("mirror = \"yes\"", "mirror"),
             ("cut-every = 100", "cut-every"),
             ("cut-every = -1", "cut-every"),

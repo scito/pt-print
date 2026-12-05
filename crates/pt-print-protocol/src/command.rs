@@ -80,6 +80,8 @@ pub enum Command {
     Compression(Compression),
     /// `G n1 n2 d1…dk` with already encoded data (Ref. 4 "G").
     Raster(Vec<u8>),
+    /// `Z`: a raster line with all pins 0, only with TIFF compression (Ref. 4 "Z"; FR-PRN-08).
+    ZeroRaster,
     /// `FF`: end of a page that is not the last (Ref. 4 "FF").
     Print,
     /// `Control-Z`: end of the last page, feed and cut (Ref. 4 "Control-Z").
@@ -139,6 +141,7 @@ impl Command {
                 bytes.extend_from_slice(data);
                 bytes
             }
+            Self::ZeroRaster => vec![0x5A],
             Self::Print => vec![0x0C],
             Self::PrintWithFeed => vec![0x1A],
             Self::D460btMagic => vec![0x1B, 0x69, 0x64, 0x01, 0x00, 0x4D, 0x00],
@@ -153,6 +156,16 @@ impl Command {
             Self::Raster(packbits::literal(line))
         } else {
             Self::Raster(line.to_vec())
+        }
+    }
+
+    /// A raster line with `--compress` (FR-PRN-08): `Z` if all pins are 0, otherwise the
+    /// compressed line (Ref. 4 "M", "G", "Z").
+    pub fn compressed_raster_line(line: &[u8]) -> Self {
+        if line.iter().all(|&byte| byte == 0) {
+            Self::ZeroRaster
+        } else {
+            Self::Raster(packbits::compress_line(line))
         }
     }
 }
@@ -366,6 +379,25 @@ mod tests {
         let plain = Command::raster_line(&line, false).encode();
         assert_eq!(&plain[..3], [0x47, 0x10, 0x00]);
         assert_eq!(plain.len(), 19);
+    }
+
+    #[test]
+    fn fr_prn_08_compressed_raster_lines() {
+        assert_eq!(Command::compressed_raster_line(&[0; 16]).encode(), [0x5A]);
+        // Ref. 4 "M" example, shortened to one line.
+        let mut line = vec![0x00; 8];
+        line.extend([0x22, 0x22, 0x23, 0xBA, 0xBF, 0xA2, 0x22, 0x2B]);
+        assert_eq!(
+            Command::compressed_raster_line(&line).encode(),
+            [
+                0x47, 0x0B, 0x00, 0xF9, 0x00, 0xFF, 0x22, 0x05, 0x23, 0xBA, 0xBF, 0xA2, 0x22, 0x2B
+            ]
+        );
+        let mixed: Vec<u8> = (1..=16).collect();
+        assert_eq!(
+            Command::compressed_raster_line(&mixed).encode(),
+            Command::raster_line(&mixed, true).encode()
+        );
     }
 
     #[test]

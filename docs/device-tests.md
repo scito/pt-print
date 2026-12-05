@@ -262,6 +262,7 @@ Tape usage: about 5 labels. Record date, firmware (if known), tape and result.
 | B8 | Open the cover, then `pt-print -B <MAC> -t X; echo $?` | as U9: error from the status before printing, `1`, nothing printed | OK (2026-12-04): `no media`, as U9 (the PT-P710BT reports an open cover as "no media") |
 | B9 | `pt-print -B <MAC> -w /tmp/label.png -t PNG` | PNG with the tape width of the inserted tape, nothing printed | OK (2026-12-04, channel 2) |
 | B10 | While B3 prints, run `pt-print -B <MAC> --info` in a second terminal | note what happens (second RFCOMM connection refused or waiting) | 2026-12-04: the second connection succeeds, but no status comes: `timeout (1 sec) while waiting for status response`, `ptouch_getstatus() failed`; now with the hint (FR-BT-01) |
+| B11 | `time pt-print -B <MAC> -t Hallo --pad 40mm --debug`, then the same with `--compress` (M9.5, FR-PRN-08, Q-119) | both labels look the same; with `--compress` `5A` lines and shorter `47` lines in the debug output; note both times and whether printing starts later | |
 
 ## M7 checklist: Windows and macOS (FR-PLT-01, FR-PLT-02, Q-75, Q-76)
 

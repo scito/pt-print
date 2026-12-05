@@ -56,6 +56,9 @@ pub enum OptionId {
     /// `--high-resolution` (FR-PRN-07).
     HighResolution,
     NoHighResolution,
+    /// `--compress` (FR-PRN-08).
+    Compress,
+    NoCompress,
     Align,
     Info,
     Usb,
@@ -115,6 +118,8 @@ impl OptionId {
             Self::NoMirror => "no-mirror",
             Self::HighResolution => "high-resolution",
             Self::NoHighResolution => "no-high-resolution",
+            Self::Compress => "compress",
+            Self::NoCompress => "no-compress",
             Self::Align => "align",
             Self::Info => "info",
             Self::Usb => "usb",
@@ -188,6 +193,8 @@ pub struct Arguments {
     pub mirror: Option<bool>,
     /// `--high-resolution` / `--no-high-resolution` (FR-PRN-07).
     pub high_resolution: Option<bool>,
+    /// `--compress` / `--no-compress` (FR-PRN-08).
+    pub compress: Option<bool>,
     /// `-P` / `--no-preview`.
     pub preview: Option<bool>,
     /// `--debug` / `--no-debug`.

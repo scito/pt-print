@@ -33,6 +33,7 @@ fn page(image: &RasterImage) -> Page<'_> {
         margin_dots: None,
         high_resolution: false,
         cut_each: None,
+        compress: false,
     }
 }
 
@@ -141,6 +142,39 @@ fn nfr_14_reference_chain_precut_margin() {
         session.print_page(&page).unwrap().without_waiting();
     });
     insta::assert_snapshot!(snapshot);
+}
+
+#[test]
+fn fr_prn_08_compressed_raster_lines() {
+    // Line 0: top and bottom pixel, line 1: empty (`5A`), line 2: solid; zeros around as runs.
+    let image = RasterImage::from_fn(3, 8, |x, y| x == 2 || (x == 0 && (y == 0 || y == 7)));
+    let rig = Rig::new();
+    let compressed = rig.run("PT-P710BT", |session| {
+        let page = Page {
+            compress: true,
+            ..page(&image)
+        };
+        session.print_page(&page).unwrap().without_waiting();
+    });
+    insta::assert_snapshot!(compressed);
+}
+
+#[test]
+fn fr_prn_08_flag_profiles_ignore_compress() {
+    let image = label();
+    for name in ["PT-P700", "PT-2430PC"] {
+        let plain = Rig::new().run(name, |session| {
+            session.print_page(&page(&image)).unwrap().without_waiting();
+        });
+        let compressed = Rig::new().run(name, |session| {
+            let page = Page {
+                compress: true,
+                ..page(&image)
+            };
+            session.print_page(&page).unwrap().without_waiting();
+        });
+        assert_eq!(plain, compressed, "{name}");
+    }
 }
 
 #[test]

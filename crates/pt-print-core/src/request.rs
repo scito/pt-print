@@ -75,6 +75,8 @@ pub struct Settings {
     pub cut_every: u32,
     /// `--high-resolution` (FR-PRN-07); the printer decides whether it applies.
     pub high_resolution: bool,
+    /// `--compress` (FR-PRN-08); only reference models compress.
+    pub compress: bool,
     pub preview: bool,
     pub debug: bool,
     /// `-q`: no notes and warnings (FR-CLI-12).
@@ -189,6 +191,7 @@ mod tests {
             mirror: false,
             cut_every: 1,
             high_resolution: false,
+            compress: false,
             preview: false,
             debug: false,
             quiet: false,

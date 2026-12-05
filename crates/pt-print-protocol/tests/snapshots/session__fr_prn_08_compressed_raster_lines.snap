@@ -1,0 +1,14 @@
+---
+source: crates/pt-print-protocol/tests/session.rs
+expression: compressed
+---
+00 × 100   invalidate   (Ref. 4 "NULL")
+1B 40   ESC @  initialize   (Ref. 4 "ESC @")
+1B 69 61 01   ESC i a  switch to raster mode   (Ref. 4 "ESC i a")
+1B 69 21 00   ESC i !  automatic status notification: notify   (Ref. 4 "ESC i !")
+1B 69 7A 84 01 0C 00 03 00 00 00 00 00   ESC i z  print information: flags 84, media type 01, width 12 mm, 3 raster lines, page 0   (Ref. 4 "ESC i z")
+4D 02   M  TIFF (PackBits) compression   (Ref. 4 "M")
+47 07 00 FA 00 01 08 10 FA 00   G  raster line, 7 bytes   (Ref. 4 "G")
+5A   Z  zero raster line   (Ref. 4 "Z")
+47 07 00 FA 00 01 0F F0 FA 00   G  raster line, 7 bytes   (Ref. 4 "G")
+1A   Control-Z  print with feeding, end of last page   (Ref. 4 "Control-Z")

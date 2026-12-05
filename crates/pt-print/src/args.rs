@@ -238,6 +238,10 @@ fn definition(platform: Platform) -> Command {
                 "Print with twice the resolution along the tape (printers that support it); the \
                  label keeps its length",
             ),
+            flag("compress", "compress").help(
+                "Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for \
+                 Bluetooth",
+            ),
             appended(value("align", "align", "l|c|r").short('a')).help(
                 "Align the lines of the following texts, until the next --align (default: left)",
             ),
@@ -281,6 +285,7 @@ fn definition(platform: Platform) -> Command {
             flag("no-mirror", "no-mirror").help("Switch off mirror from the configuration"),
             flag("no-high-resolution", "no-high-resolution")
                 .help("Switch off high-resolution from the configuration"),
+            flag("no-compress", "no-compress").help("Switch off compress from the configuration"),
             flag("no-preview", "no-preview").help("Switch off preview from the configuration"),
             flag("no-debug", "no-debug").help("Switch off debug from the configuration"),
             flag("no-quiet", "no-quiet").help("Switch off quiet from the configuration"),
@@ -341,6 +346,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("no-mirror", OptionId::NoMirror),
     ("high-resolution", OptionId::HighResolution),
     ("no-high-resolution", OptionId::NoHighResolution),
+    ("compress", OptionId::Compress),
+    ("no-compress", OptionId::NoCompress),
     ("align", OptionId::Align),
     ("info", OptionId::Info),
     ("usb", OptionId::Usb),
@@ -653,6 +660,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         mirror: switch(matches, "mirror", "no-mirror"),
         cut_every: cut_every(matches)?,
         high_resolution: switch(matches, "high-resolution", "no-high-resolution"),
+        compress: switch(matches, "compress", "no-compress"),
         preview: switch(matches, "preview", "no-preview"),
         debug: switch(matches, "debug", "no-debug"),
         quiet: switch(matches, "quiet", "no-quiet"),

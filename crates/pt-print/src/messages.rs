@@ -115,6 +115,9 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         Event::PrecutIgnored(true) => {
             out("-C before the label is ignored with strips of several labels".to_owned())
         }
+        Event::CompressIgnored(name) => {
+            out(format!("--compress is not supported for {name}, ignored"))
+        }
         Event::HighResolutionIgnored(name) => out(format!(
             "--high-resolution is not supported for {name}, ignored"
         )),

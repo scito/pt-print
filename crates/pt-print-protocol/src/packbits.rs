@@ -6,8 +6,8 @@
 //! produced and rejected by [`decode`].
 //!
 //! The C version sends every raster line as one literal run ([`literal`], FR-PRN-01, E24); that is
-//! what `pt-print` sends too. [`encode`] is the real compression, kept for tests and for a later
-//! switch to compressed raster data.
+//! what `pt-print` sends by default. With `--compress` reference models get the real compression
+//! ([`compress_line`], FR-PRN-08).
 
 /// Longest run or literal of one count byte.
 const MAX_RUN: usize = 128;
@@ -86,6 +86,25 @@ pub fn encode(data: &[u8]) -> Vec<u8> {
         return data.chunks(MAX_RUN).flat_map(literal).collect();
     }
     out
+}
+
+/// A raster line with `--compress` (FR-PRN-08): [`encode`], or one literal run if that is longer
+/// than the line ("more than 16 bytes … treated as being all different", Ref. 4 "M").
+///
+/// ```
+/// use pt_print_protocol::packbits::compress_line;
+///
+/// assert_eq!(compress_line(&[0; 16]), [0xF1, 0x00]);
+/// let mixed: Vec<u8> = (1..=16).collect();
+/// assert_eq!(compress_line(&mixed).len(), 17);
+/// ```
+pub fn compress_line(line: &[u8]) -> Vec<u8> {
+    let encoded = encode(line);
+    if encoded.len() > line.len() {
+        line.chunks(MAX_RUN).flat_map(literal).collect()
+    } else {
+        encoded
+    }
 }
 
 /// Upper bound of [`encode`]: `n + ceil(n / 128)`.
@@ -212,6 +231,18 @@ mod tests {
             let encoded = encode(&data);
             prop_assert!(encoded.len() <= 17);
             prop_assert_eq!(decode(&encoded).unwrap(), data);
+        }
+
+        #[test]
+        fn fr_prn_08_compressed_line_at_most_17_bytes(
+            data in prop::collection::vec(any::<u8>(), 16..=16)
+        ) {
+            let line = compress_line(&data);
+            prop_assert!(line.len() <= 17);
+            if line.len() == 17 {
+                prop_assert_eq!(line[0], 0x0F);
+            }
+            prop_assert_eq!(decode(&line).unwrap(), data);
         }
 
         #[test]
