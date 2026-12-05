@@ -5,7 +5,7 @@
 Sends hand-built raster jobs following the Brother reference
 ("Software Developer's Manual - Raster Command Reference
 PT-E550W/P750W/P710BT", version 1.02) to answer the open questions
-Q-03, Q-36, Q-37, Q-39, Q-40, Q-115, Q-117 and Q-119 of the specification.
+Q-03, Q-36, Q-37, Q-39, Q-40, Q-111, Q-115, Q-117, Q-119 and Q-121 of the specification.
 
 This is a throwaway test helper, not part of pt-print. It needs Python 3
 and Pillow (only for the small text captions).
@@ -157,17 +157,21 @@ def blank(length):
     return [set()] * length
 
 
-def caption(text, height):
-    """Render `text` into columns `height` pins high (centered on the head)."""
+def caption(text, height, along=1):
+    """Render `text` into columns `height` pins high (centered on the head);
+    along=2 renders it with twice the resolution along the tape (high resolution)."""
     from PIL import Image, ImageDraw, ImageFont
     font_file = subprocess.run(["fc-match", "-f", "%{file}", "DejaVu Sans"],
                                capture_output=True, text=True).stdout
-    font = ImageFont.truetype(font_file, CAPTION_PX)
+    font = ImageFont.truetype(font_file, CAPTION_PX * along)
     box = font.getbbox(text)
-    img = Image.new("1", (box[2] - box[0] + 4, height), 1)
+    tall = height * along
+    img = Image.new("1", (box[2] - box[0] + 4 * along, tall), 1)
     draw = ImageDraw.Draw(img)
     draw.fontmode = "1"
-    draw.text((2 - box[0], (height - (box[3] - box[1])) // 2 - box[1]), text, font=font, fill=0)
+    draw.text((2 * along - box[0], (tall - (box[3] - box[1])) // 2 - box[1]), text, font=font, fill=0)
+    if along != 1:
+        img = img.resize((img.width, height), Image.NEAREST)
     start = PINS // 2 - height // 2
     cols = []
     for x in range(img.width):
@@ -246,6 +250,19 @@ def speed_label(text):
         a = REF_AREA[mm]
         stripes = [set(p for p in centered(a) if p % 8 == 0)] * 50
         return [Page(caption(text, a) + blank(200) + block(a, 50) + stripes + caption(text, a))]
+    return build
+
+
+def hires_label(text, along):
+    """Caption, a 100-dot (14.1 mm at 180 dpi) block and 20 hairlines, `along` times
+    the resolution along the tape, so that the label keeps its length."""
+    def build(mm):
+        a = REF_AREA[mm]
+        lines = []
+        for _ in range(20):
+            lines += [centered(a)] + blank(2 * along - 1)
+        return [Page(caption(text, a, along) + blank(10 * along) + block(a, 100 * along)
+                     + blank(10 * along) + lines)]
     return build
 
 
@@ -337,7 +354,15 @@ CASES = [
          "Each run: one strip of two labels, not cut between them, cut at the end. "
          "Blank pieces or extra feed between the two runs?",
          two_pages("A3 noM"), mode=None),
-    # Q-117: mirror printing (ESC i M bit 7)
+    # Q-111: high resolution (ESC i K bit 6, ref. 2.3.1: 180 x 360 dpi)
+    Case("H1", "Q-111", "Normal resolution: caption, 100-dot block (14.1 mm), 20 hairlines",
+         "Measure: block length, margin before the caption and after the hairlines.",
+         hires_label("H1 normal", 1)),
+    Case("H2", "Q-111", "High resolution (ESC i K 48): the same label with twice the raster lines",
+         "Block as long as in H1 (14.1 mm) = 360 dpi along the tape; caption and hairlines finer? "
+         "Margins (ESC i d 14) as in H1 (2 mm) or half (1 mm)? Error status?",
+         hires_label("H2 hires", 2), adv=0x48),
+    # Q-117: mirror printing (ESC i M bit 7); not needed since Q-117 chose (a)
     Case("X1", "Q-117", "Auto cut and mirror printing (ESC i M C0)",
          "Caption mirrored (readable from the back of the tape or in a mirror), cut as C2? "
          "Margins and length as C2?",

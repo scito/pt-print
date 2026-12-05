@@ -1,6 +1,6 @@
 # Device tests PT-P710BT
 
-These tests answer the open questions from chapter 16 of the specification that can only be answered on the device: Q-03 (print area, E13), Q-36 (cut and chain, E19/E20), Q-37 (validity flags of `ESC i z`, E18), Q-39 (margin, E25), Q-40 (minimum length, E26), Q-115 (`ESC i A`, cut every n labels), Q-117 (mirror printing), Q-118 (chain printing according to the reference, E20) and Q-119 (PackBits compression, E24).
+These tests answer the open questions from chapter 16 of the specification that can only be answered on the device: Q-03 (print area, E13), Q-36 (cut and chain, E19/E20), Q-37 (validity flags of `ESC i z`, E18), Q-39 (margin, E25), Q-40 (minimum length, E26), Q-111 (high resolution), Q-115 (`ESC i A`, cut every n labels), Q-121 (one job per strip), Q-117 (mirror printing), Q-118 (chain printing according to the reference, E20) and Q-119 (PackBits compression, E24).
 
 Tool: `tools/device-test/pt_devtest.py`. It builds the print jobs by hand according to the Brother reference (sections 2.1, 4) and is not part of `pt-print`. It needs Python 3 and Pillow (only for the captions).
 
@@ -145,9 +145,22 @@ According to the reference (ref. 3, appendix F) the PT-P710BT does not support `
 | A2 | Four pages without `ESC i A`, `ESC i M` per page `00`, `40`, `00`, `40` | Two strips of two labels (the mode of each page decides about the cut after it)? Or does only the first page count (no cut until the end)? | 2026-12-05: **fails**. One cut at the first page, then the caption "A2" six times with large white gaps; the tape kept feeding (about 1 m) until the job was aborted by hand. Switching auto cut per page within one job is not usable. |
 | A3 + A3 | Two jobs, each two pages without `ESC i M` (`0C`, `1A`), for Q-121 (a) | Each job one strip of two labels, cut only at its end? Blank pieces or extra feed? | 2026-12-05: **works**. Two strips, each with two labels "A3", not cut between the labels, cut at the end of each job. |
 
+### H: High resolution (Q-111)
+
+Ref. 2.3.1 gives 180 × 360 dpi (twice the resolution along the tape) with `ESC i K` bit 6. H2 sends the label of H1 with twice the raster lines, so it should have the same length but finer details. The reference does not say whether the margin of `ESC i d` counts dots at 180 or 360 dpi; measure it. Tape usage: about 10 cm.
+
+```sh
+./pt_devtest.py run H1 H2
+```
+
+| Test | Content | What to look for | Result |
+|---|---|---|---|
+| H1 | Normal: caption, black block of 100 dots (14.1 mm), 20 hairlines, margin 14 dots | Block length; margin before the caption and after the hairlines; total length | |
+| H2 | `ESC i K 48` (no chain, high resolution), the same label with every length doubled in raster lines | Block as long as in H1 (14.1 mm)? Caption and hairlines finer than in H1? Margins as in H1 (2 mm) or half (1 mm)? Error status? | |
+
 ### X: Mirror printing (Q-117)
 
-Only needed if Q-117 chooses the printer bit (b). Tape usage: about 3 cm.
+Not needed: Q-117 chose mirroring in the rendering layer (a), not the printer bit. Tape usage: about 3 cm.
 
 ```sh
 ./pt_devtest.py run X1
