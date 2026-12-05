@@ -186,7 +186,6 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `pulldown-cmark` | No `++` (insert); Markdown is own code anyway (Q-48) |
 | `embed-resource` | Windows resources; meets NFR-11 (64 M downloads), but six dependencies and a hand-written `.rc` file; `winresource` is enough (ADR 0015) |
 | `winres` | Windows resources; unmaintained since 2021, `winresource` is its fork (ADR 0015) |
-| `entities` | HTML5 entity table for Markdown; 1.0.2-rc.1, no release in 12 months (NFR-11). Its data is generated into `pt-print-render/src/markdown/entities.rs` with the MIT notice (ADR 0004) |
 | `directories` | Archived |
 | `font-kit` | Releases; C dependencies |
 | `fontdb` | Releases; only with an ADR exception, `fontique` preferred |

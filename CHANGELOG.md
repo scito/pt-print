@@ -18,6 +18,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Changed
 
+- Markdown (`-m`) simplified (M8.2, FR-MD-08): only inline formatting, images, escapes and horizontal rules. Markers open and close only at word boundaries (`5*3*2`, `foo**bar**baz` stay text); links, autolinks, entities and inline HTML are literal text; block syntax needs no special handling. The HTML5 entity table is gone; parser and table shrink from about 2,900 to about 400 lines.
 - The MSRV follows the Rust version Fedora 45 ships as stable update (NFR-03, Q-104); the CI job MSRV reads it from `Cargo.toml`.
 
 ## [0.1.0] - 2026-12-05

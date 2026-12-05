@@ -115,7 +115,7 @@ In `$'...'` the shell evaluates backslashes itself: double Markdown escapes (`$'
 
 ### Markdown (`-m`)
 
-With `-m` every line of a text block is inline Markdown ([CommonMark](https://spec.commonmark.org/0.31.2/) plus two extensions); formatting never spans lines.
+With `-m` every line of a text block is inline Markdown; formatting never spans lines.
 
 | Syntax | Result |
 |---|---|
@@ -126,10 +126,9 @@ With `-m` every line of a text block is inline Markdown ([CommonMark](https://sp
 | `` `code` `` | set in `--code-font` (default `Roboto Mono`) |
 | `![alt](logo.png)` | PNG image, scaled to the line height; local paths only |
 | `---` (own line, between two text lines) | horizontal rule |
-| `[text](url)`, `<https://…>` | the text or URL |
 | `\*` | a literal `*` (any ASCII punctuation) |
 
-Block syntax at the start of a line (`# x`, `1. x`, `- x`, `> x`) stays text. Styles combine: `***x***`, `~~**x**~~`. A `*` between digits is emphasis as in CommonMark (`5*3*2` sets `3` italic); write `5\*3\*2`.
+Everything else is text: block syntax (`# x`, `1. x`, `- x`, `> x`), links, HTML and entities (`&amp;`). Styles combine: `***x***`, `~~**x**~~`. Markers work only at word boundaries: `snake_case`, `C++` and `5*3*2` stay text, `**bold**.` and `«**x**»` are formatted.
 
 ```sh
 pt-print -m -t '**Kabel** `L1`' -n '---' -n '++230 V++ ~~400 V~~'

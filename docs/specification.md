@@ -377,14 +377,13 @@ Notes that are documented as well:
 ### FR-MD-01 Scope and parser
 - Applies to all text blocks (`-t`/`-n`), regardless of the position of `-m`.
 - Each line is parsed **on its own**; formatting never spans lines.
-- The basis is **CommonMark 0.31** (inline elements only) with the extensions strikethrough (`~~`, GFM) and underline (`++`). The parser is **own code without external dependency** (module `render::markdown`, Q-48); it implements only the scope described here (inline elements of one line). Markdown is deliberately **not** compatible with the C version (NFR-01).
+- Only **inline formatting** (FR-MD-02, FR-MD-07), images (FR-MD-05), escapes (FR-MD-03) and the horizontal rule (FR-MD-04) are supported. The rules follow CommonMark 0.31 where they are named, with the extensions strikethrough (`~~`, GFM) and underline (`++`), but deliberately deviate from it (word-boundary rule, FR-MD-02). The parser is **own code without external dependency** (module `render::markdown`, Q-48, ADR 0004). Markdown is deliberately **not** compatible with the C version (NFR-01).
 - Procedure per line:
   1. Check for horizontal rule (FR-MD-04); if it applies, the line is not parsed further.
-  2. Remove leading and trailing spaces.
-  3. Neutralize block syntax at the start of the line so that it appears as text: before `#`, `>`, `<` (except before an autolink, Q-62), `|`, before `-`, `+`, `*` followed by a space and before ` ``` ` or `~~~`, a `\` is inserted; for a numbering (`1.`, `2)`) before the `.` or the `)`.
-  4. Parse the line as inline Markdown and convert it into sections (text with style bit flags, image, code).
-- Examples that remain text: `# x`, `1. Storage`, `> x`, `- x`, `snake_case`, `**open x`, `C++ and C++`.
-- Links (`[a](b)`, `<https://…>`) yield their text (`a` or the URL); inline HTML and entities are shown as text or resolved (`&amp;` → `&`).
+  2. Remove leading and trailing spaces and tabs.
+  3. Parse the line as inline Markdown and convert it into sections (text with style bit flags, image, code).
+- There is no block syntax (M8.2, Q-62 moot): `# x`, `1. Storage`, `> x`, `- x`, `| a |`, ` ``` ` are text without special treatment.
+- Links (`[a](b)`), autolinks (`<https://…>`), inline HTML (`<b>`) and entities (`&amp;`) are literal text (Q-69).
 
 ### FR-MD-02 Inline formatting
 
@@ -397,11 +396,13 @@ Notes that are documented as well:
 | `` `x` `` | code (FR-MD-07) |
 
 - Styles are bit flags and can be freely combined/nested (`***x***`, `**_x_**`, `~~**x**~~`, `++**x**++`).
-- Opening and closing of the markers follow the CommonMark rules "Emphasis and strong emphasis" (for `~~` and `++` analogously). Consequence: `5*3*2` sets `3` in italics; write `5\*3\*2` as text.
-- Invalid markers are normal text.
+- **Word-boundary rule** (Q-70, deliberately not CommonMark): the same rule applies to all markers. A marker opens only at the start of a word (at the start of the line or after a space or punctuation) and if a non-space follows; it closes only at the end of a word (after a non-space) and if end of line, space or punctuation follows. Punctuation is every character that is neither a letter nor a digit (Unicode) nor a space, thus also `«`, `»`, `„`, `“`, `–` (Q-84): `«**x**»` works.
+- **Runs** (Q-83, as CommonMark "process emphasis"): a run of `*` or `_` may be of any length. A closer is paired with the nearest open run of the same character; if both still have at least 2 characters, 2 are used (bold), otherwise 1 (italic). Characters left in a run stay available for further pairs; unpaired runs between opener and closer, and characters left over at the end, are text. The "rule of 3" of CommonMark applies (Q-105): if one of the two runs can both open and close, they pair only if the sum of their original lengths is not a multiple of 3, unless both lengths are multiples of 3. `~~` and `++` are markers only as a run of exactly two characters.
+- Examples: `snake_case`, `C++ and C++`, `**open x`, `5*3*2` and `foo**bar**baz` remain text; `**bold**.` is bold; `*a *b*` sets only `b` in italics; `**a*` → `*` + italic `a`; `***x** y*` → italic `x y` with bold `x`.
+- Markers without partner are normal text.
 
 ### FR-MD-03 Escapes
-`\` before an ASCII punctuation character yields the character as text (CommonMark). Before other characters the backslash is retained. In code (FR-MD-07) no escapes apply.
+`\` before an ASCII punctuation character yields the character as text. Before other characters the backslash is retained. In code (FR-MD-07) no escapes apply.
 
 ### FR-MD-04 Horizontal rule
 - A line that (ignoring spaces) consists of at least 3 identical characters `-`, `*` or `_` is a horizontal rule.
@@ -410,7 +411,7 @@ Notes that are documented as well:
 - Drawing: between text line i and i+1 at `y = (i+1) · (print_width / lines)`, rows `y−1` and `y`, over the whole image length.
 
 ### FR-MD-05 Images
-- Syntax `![alt](path)` according to CommonMark. If the path contains spaces, it is put in angle brackets: `![alt](<my logo.png>)`. Alt text and an optional title (`![a](x.png "Title")`) are ignored.
+- Syntax `![alt](path)`: the alt text ends at the first `]` (`\]` inside it is allowed). The path has no spaces (parentheses inside must be balanced); if it contains spaces, it is put in angle brackets: `![alt](<my logo.png>)`. An optional title in `"…"` or `'…'`, separated by a space (`![a](x.png "Title")`), and the alt text are ignored. Spaces after `(` and before `)` are allowed; escapes (FR-MD-03) in the path are resolved.
 - Prefix `file://` is removed. If the rest contains `://` → `only local image paths are supported: <path>`, rendering fails.
 - Loading as FR-IMG-03; error → `could not load image '<path>'`.
 - The image is scaled to the height from the top edge of the line to the baseline, `max_height − ofs` (FR-TXT-05; at least 1 pixel; also enlarged, aspect ratio is kept), and converted to black and white (FR-IMG-04). For lines without descenders and for lines with images only, this is `max_height` (Q-61).
@@ -432,15 +433,11 @@ Notes that are documented as well:
 - The content is literal: no formatting and no escapes in it.
 - Underline and strikethrough also apply to code sections.
 - Automatic font size (FR-TXT-04) and `max_height` (FR-MD-06): code sections are measured with the code font; the font size is the same for text and code.
-- There are no code blocks (lines are parsed individually; ` ``` ` at the start of a line is text, FR-MD-01).
+- A code span is a run of n backticks up to the next run of exactly n backticks (```` ```a``` ```` is code `a`); without such a run the backticks are text. One space on both sides of the content is removed if the content is not only spaces.
+- There are no code blocks (lines are parsed individually; ` ``` ` alone is text, FR-MD-01).
 
 ### FR-MD-08 Simplification (M8.2)
-Goal: only the necessary inline functionality, less and simpler code. With M8.2, FR-MD-01…07 change as follows (scope Q-69, marker rules Q-70); afterwards FR-MD-01…07 are rewritten accordingly and ADR 0004 is updated.
-- **No block syntax, no neutralizing**: step 3 of FR-MD-01 is dropped. The parser knows only inline elements; `# x`, `> x`, `- x`, `1. Storage`, ` ``` ` etc. are therefore text without special treatment. Q-62 thus becomes moot.
-- **Kept**: bold, italic, underlined, strikethrough (FR-MD-02), code (FR-MD-07), images (FR-MD-05), escapes (FR-MD-03), horizontal rule (FR-MD-04).
-- **Dropped** (Q-69): links `[a](b)` and autolinks `<https://…>` (remain literal text), entities (`&amp;` remains literal; the generated HTML5 entity table is removed), special rules for inline HTML.
-- **Marker rules** (Q-70, deliberately no longer CommonMark): The same word-boundary rule applies to all markers (`**`, `__`, `*`, `_`, `++`, `~~`). A marker opens only at the start of a word (at the start of the line or after a space or punctuation) and if a non-space follows; it closes only at the end of a word (after a non-space) and if end of line, space or punctuation follows. Openers and closers of the same kind are paired with a simple stack; markers without partner are text. Consequences: `snake_case`, `C++ and C++`, `**open x`, `5*3*2` and `foo**bar**baz` remain text; `***x***`, `~~**x**~~` and `**bold**.` work as before; `*a *b*` sets only `b` in italics. The note in FR-MD-02 on `5*3*2` is dropped.
-- Existing Markdown tests and golden images remain valid, except for the dropped elements.
+Implemented with M8.2 (2026-12-05); FR-MD-01…07 describe the result. Compared to M4: no block syntax and no neutralizing, links, autolinks, entities and inline HTML are text (Q-69), word-boundary rule instead of the CommonMark flanking rules (Q-70, Q-83, Q-84, Q-105), no HTML5 entity table.
 
 ---
 
@@ -783,7 +780,7 @@ For each row it must be determined whether the Rust version **keeps** or **corre
 
 ### NFR-02 Automated tests
 - Every FR ID MUST be covered by at least one automated test; test names or comments reference the ID.
-- **Unit tests** (`#[cfg(test)]`): Markdown (neutralizing block syntax, mapping to sections, examples from FR-MD-01…07, the examples of the CommonMark 0.31 specification on backslash escapes, entities, code spans, emphasis, links and images, as far as they fit on one line, as table-driven tests), font size search (with measuring trait), configuration file (parsing, precedence, errors), black-and-white conversion, raster encoding, tape tables, status parsing and error texts, status texts; with chapter 5 additionally word wrap, flag geometry, length conversion.
+- **Unit tests** (`#[cfg(test)]`): Markdown (mapping to sections, examples from FR-MD-01…07 including the word-boundary rule, runs and the rule of 3, as table-driven tests), font size search (with measuring trait), configuration file (parsing, precedence, errors), black-and-white conversion, raster encoding, tape tables, status parsing and error texts, status texts; with chapter 5 additionally word wrap, flag geometry, length conversion.
 - **Property tests** (`proptest`): parser does not crash on arbitrary UTF-8; escapes are idempotent; raster encoding sets exactly as many bits as there are black pixels in the print area; with chapter 5: word wrap loses no words and respects `maxlen` where possible; PackBits according to NFR-14.
 - **Protocol tests**: exclusively against the `MockTransport` (NFR-14); byte stream as snapshot per device flag combination or reference profile (FR-USB-02/03, FR-STS, FR-PRN-*, FR-CUT), additionally the test vectors from NFR-13.
 - **Golden images** for rendering (NFR-14): generated images for representative jobs, with chapter 5 incl. `-W`, `-r`, `-R`, `-F`; ship the test fonts Roboto (Apache-2.0) and Roboto Mono (OFL-1.1; Q-11, Q-45) in the repo (`tests/fonts/` with license file), so that tests are system-independent.
@@ -1187,8 +1184,8 @@ Initial list from the creation of this specification; extended during the challe
 | Q-80 | 9 | FR-BT-03 with `--timeout 0` (infinite): on a wrong channel the connection succeeds, but no response ever arrives (device test B1); the search would hang on channel 1. (a) With `auto`, at least 1 s per channel applies, `--timeout 0` takes effect only after the search; (b) error (new rule V26) with `-N auto` and `--timeout 0`; (c) as specified (hangs). | answered: (a) at least 1 s per channel (FR-BT-03, 2026-12-04) |
 | Q-81 | 9 | FR-BT-03: which connection errors lead to the next channel, which abort? Only "Host is down" → abort is specified. Proposal: only "Connection refused" (channel without service) → next channel; any other connection error (Host is down, No route to host, Permission denied, …) → abort immediately with FR-BT-01, exit 5. An invalid status response (byte 0 ≠ `0x80`, foreign service) counts as no response → next channel. | answered: as proposed (FR-BT-03, 2026-12-04) |
 | Q-82 | 9 | FR-BT-03: message if no channel responds. Device test B10 shows that no response arrives on the correct channel during a print. (a) as specified `no status reply on any bluetooth channel (1-30)`; (b) with hint: `no status reply on any bluetooth channel (1-30): the printer may be busy or another program is connected to it`. | answered: (b) (FR-BT-03, 2026-12-04) |
-| Q-83 | 4 | FR-MD-08: how are runs of identical marker characters read (`*`, `_`)? (a) A run is one marker: 1 = italic, 2 = bold, 3 = bold and italic; a marker pairs only with one of equal length (`***x***` bold+italic, `**a*` remains text, `***x** y*` remains text); longer runs are text; `~~` and `++` only exactly twice. (b) As CommonMark: runs are split when pairing (`**a*` → `*` + italic `a`, `***x** y*` → italic with bold `x`); more complex. | open |
-| Q-84 | 4 | FR-MD-08: what counts as "punctuation" before an opener or after a closer in the word-boundary rule? (a) every character that is neither letter nor digit (Unicode) nor space, thus also `«`, `»`, `„`, `“`, `–` (`«**x**»` works); (b) only ASCII punctuation (`«**x**»` remains text). | open |
+| Q-83 | 4 | FR-MD-08: how are runs of identical marker characters read (`*`, `_`)? (a) A run is one marker: 1 = italic, 2 = bold, 3 = bold and italic; a marker pairs only with one of equal length (`***x***` bold+italic, `**a*` remains text, `***x** y*` remains text); longer runs are text; `~~` and `++` only exactly twice. (b) As CommonMark: runs are split when pairing (`**a*` → `*` + italic `a`, `***x** y*` → italic with bold `x`); more complex. | answered: (b) (FR-MD-08, 2026-12-05) |
+| Q-84 | 4 | FR-MD-08: what counts as "punctuation" before an opener or after a closer in the word-boundary rule? (a) every character that is neither letter nor digit (Unicode) nor space, thus also `«`, `»`, `„`, `“`, `–` (`«**x**»` works); (b) only ASCII punctuation (`«**x**»` remains text). | answered: (a) (FR-MD-08, 2026-12-05) |
 | Q-85 | 2 | FR-CLI-12: V23, like all combination checks, refers to the command line (FR-CFG-04). What applies if `quiet` or `debug` comes from the configuration file? (a) The command line wins: `-q` turns off a `debug = true` from the file and `--debug` a `quiet = true`; if both are `true` in the file → file error `'quiet' and 'debug' can't be used together` (FR-CFG-04, exit 1); (b) V23 also when one of the two values comes from the file. | answered: (a) (FR-CLI-12, 2026-12-04) |
 | Q-86 | 15 | NFR-BC-01: `qrcode` does not meet NFR-11 (review 2026-12-04: releases 0.15.0 on 2026-11-19 and 0.14.1 on 2024-07-05, i.e. only 1 release in 24 months). (a) `fast_qr` 0.14 (MIT, releases 2026-09-01, 2025-06-13, 2025-04-19; 466 000 downloads; MSRV 1.59) as encoder, `rqrr` 0.11 (MIT/Apache-2.0 and ISC, releases 2026-09-02, 2026-01-27; 6 million downloads) as decoder for tests only instead of `rxing`; (b) `qrcode` with exception via ADR. | answered: (b) `qrcode` with exception (ADR 0013); decoder for tests `rqrr` (NFR-BC-01, 2026-12-04) |
 | Q-87 | 15 | FR-QR-01: content too long for any QR code (beyond version 40 with the chosen ECC): (a) own message `QR code content too long for --qr-ecc <ecc>`, exit 1; (b) the same message as for a tape that is too narrow. | answered: (a) (FR-QR-01, 2026-12-04) |
@@ -1209,6 +1206,7 @@ Initial list from the creation of this specification; extended during the challe
 | Q-102 | 13 | The reference PT-E310BT/E510/E560BT explains the quirks of the flag `DM`: `1B 69 64 01 00 4D 00` is `ESC i d` (margin 1 dot, below the documented minimum of 14 dots) plus `4D 00` (no compression), n9 = `02` means "last page". Should this be added as new quirk E28 in chapter 13, and does the reference (Q-100) then apply to PT-E310BT/E560BT or still the C version? | answered: yes, E28; byte sequence still as C (Q-100) (2026-12-05) |
 | Q-103 | 7, 8, appendix A | FR-INF-01, FR-PRV-01: the minimum tape length (24.5 mm) is hard-coded and applies only to reference models, but differs per printer (24.5 / 24.7 / 27 mm). Does it belong in the device table per device? Minimum length (a) as before only for PT-P710BT and PT-P750W or (b) for every model whose Brother reference gives a value (only as data, the protocol stays according to Q-100)? | answered: (b); minimum tape length per device in appendix A; margin for models without reference 14 dots, with `DM` 1 dot (E28) (FR-INF-01, FR-PRV-01, 2026-12-05) |
 | Q-104 | 14 | NFR-03: MSRV fixed at the Rust version Fedora 45 had at its release, or following Fedora's Rust updates, or no MSRV? | answered: the MSRV follows the Rust version Fedora 45 ships as stable update (`scripts/deps.sh msrv`); dropping it would break the build with Fedora's Rust (FR-INS-04) (2026-12-05) |
+| Q-105 | 4 | FR-MD-08: does the "rule of 3" of CommonMark (rules 9 and 10 of "Emphasis": a run that can both open and close pairs only if the sum of the original run lengths is not a multiple of 3, unless both are multiples of 3) also apply with the word-boundary rule? With Q-70 a run can only both open and close if punctuation stands on both sides (`"**"x**`). (a) No, pairing only by character as in FR-MD-08 (simpler); (b) yes, as CommonMark. | answered: (b) (FR-MD-08, 2026-12-05) |
 
 ---
 

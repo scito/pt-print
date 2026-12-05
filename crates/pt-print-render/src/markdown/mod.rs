@@ -2,11 +2,10 @@
 //! Markdown (chapter 4): own inline parser ([`parse_line`], FR-MD-01…03, Q-48, ADR 0004) and
 //! rendering of a text block (`render_markdown`, FR-MD-04…07).
 
-mod entities;
 mod inline;
 mod render;
 
-pub use inline::{Section, Style, neutralize, parse_inline, parse_line};
+pub use inline::{Section, Style, parse_line};
 pub use render::MarkdownError;
 pub(crate) use render::render_markdown;
 
