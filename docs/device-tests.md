@@ -1,6 +1,6 @@
 # Device tests PT-P710BT
 
-These tests answer the open questions from chapter 16 of the specification that can only be answered on the device: Q-03 (print area, E13), Q-36 (cut and chain, E19/E20), Q-37 (validity flags of `ESC i z`, E18), Q-39 (margin, E25), Q-40 (minimum length, E26) and Q-115 (`ESC i A`, cut every n labels).
+These tests answer the open questions from chapter 16 of the specification that can only be answered on the device: Q-03 (print area, E13), Q-36 (cut and chain, E19/E20), Q-37 (validity flags of `ESC i z`, E18), Q-39 (margin, E25), Q-40 (minimum length, E26), Q-115 (`ESC i A`, cut every n labels), Q-117 (mirror printing), Q-118 (chain printing according to the reference, E20) and Q-119 (PackBits compression, E24).
 
 Tool: `tools/device-test/pt_devtest.py`. It builds the print jobs by hand according to the Brother reference (sections 2.1, 4) and is not part of `pt-print`. It needs Python 3 and Pillow (only for the captions).
 
@@ -142,6 +142,43 @@ According to the reference (ref. 3, appendix F) the PT-P710BT does not support `
 |---|---|---|---|
 | A1 | Four pages in one job (`0C`, `0C`, `0C`, `1A`), each with `ESC i M 40` and `ESC i A 02` | Two strips of two labels (cut after pages 2 and 4) = supported; four cut labels = ignored; error status? "Printing completed" four times? | |
 | A2 | Four pages without `ESC i A`, `ESC i M` per page `00`, `40`, `00`, `40` | Two strips of two labels (the mode of each page decides about the cut after it)? Or does only the first page count (no cut until the end)? | |
+
+### X: Mirror printing (Q-117)
+
+Only needed if Q-117 chooses the printer bit (b). Tape usage: about 3 cm.
+
+```sh
+./pt_devtest.py run X1
+```
+
+| Test | Content | What to look for | Result |
+|---|---|---|---|
+| X1 | One page with `ESC i M C0` (auto cut and mirror), caption "X1 mirror M C0" | Caption mirrored along the tape (readable in a mirror or from the back of clear tape)? Cut, margins and length as C2? | |
+
+### K: Chain printing according to the reference (Q-118, E20)
+
+C3 (`ESC i K 00`, end `1A`) was tested once on 2026-12-04. K1 checks whether several chained labels in a row behave the same way. Tape usage: about 10 cm.
+
+```sh
+./pt_devtest.py run C3 C3 C2
+```
+
+| Test | Content | What to look for | Result |
+|---|---|---|---|
+| K1 | Two chained jobs (C3), then one job without chain (C2) | Three separately cut labels without blank pieces? Where are the cuts: between the labels, or only at the end? Does every job report "printing completed"? Lengths of the pieces? | |
+
+### P: PackBits compression (Q-119, E24)
+
+The same label of about 56 mm (caption, 200 white raster lines, black block, thin stripes, caption) once without compression (as today) and once with TIFF PackBits and `Z` for empty lines. The tool prints the bytes sent and the time of every status message. Tape usage: about 15 cm.
+
+```sh
+./pt_devtest.py run P1 P2
+```
+
+| Test | Content | What to look for | Result |
+|---|---|---|---|
+| P1 | `4D 00`, every line `47 10 00` + 16 bytes (9069 bytes at 12 mm) | Time until "printing completed"; when does the tape start to move? | |
+| P2 | `4D 02`, PackBits lines and `5A` for empty lines (3115 bytes at 12 mm) | Looks exactly like P1? Error status? Time until "printing completed" compared with P1; does printing start only after the whole page was sent (buffered printing, Ref. 5)? | |
 
 ## Evaluation
 

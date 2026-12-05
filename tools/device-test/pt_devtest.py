@@ -5,7 +5,7 @@
 Sends hand-built raster jobs following the Brother reference
 ("Software Developer's Manual - Raster Command Reference
 PT-E550W/P750W/P710BT", version 1.02) to answer the open questions
-Q-03, Q-36, Q-37, Q-39, Q-40 and Q-115 of the specification.
+Q-03, Q-36, Q-37, Q-39, Q-40, Q-115, Q-117 and Q-119 of the specification.
 
 This is a throwaway test helper, not part of pt-print. It needs Python 3
 and Pillow (only for the small text captions).
@@ -92,13 +92,51 @@ def cmd_no_compression():
     return b"\x4d\x00"                                  # Ref. 4 "M"
 
 
-def cmd_raster_line(pins):
+def cmd_tiff_compression():
+    return b"\x4d\x02"                                  # Ref. 4 "M": TIFF (PackBits)
+
+
+def packbits(data):
+    """TIFF PackBits (Ref. 4 "M"): repeat count -(n-1), literal count n-1;
+    more than 16 bytes of result -> one literal run of 17 bytes."""
+    out = bytearray()
+    i, n = 0, len(data)
+    while i < n:
+        j = i
+        while j + 1 < n and data[j + 1] == data[i] and j - i < 127:
+            j += 1
+        if j > i:
+            out += bytes([(257 - (j - i + 1)) & 0xFF, data[i]])
+            i = j + 1
+        else:
+            start = i
+            while i < n and i - start < 128 and not (i + 1 < n and data[i + 1] == data[i]):
+                i += 1
+            out += bytes([i - start - 1]) + data[start:i]
+    if len(out) > LINE_BYTES:
+        out = bytes([LINE_BYTES - 1]) + bytes(data)
+    return bytes(out)
+
+
+def line_bytes(pins):
     """pins: set of pin numbers 0..127 to switch on (Ref. 2.3.5, MSB first, pin 0 in last byte)."""
     buf = bytearray(LINE_BYTES)
     for p in pins:
         if 0 <= p < PINS:
             buf[LINE_BYTES - 1 - p // 8] |= 1 << (p % 8)
-    return b"\x47" + LINE_BYTES.to_bytes(2, "little") + bytes(buf)  # Ref. 4 "G"
+    return bytes(buf)
+
+
+def cmd_raster_line(pins):
+    return b"\x47" + LINE_BYTES.to_bytes(2, "little") + line_bytes(pins)  # Ref. 4 "G"
+
+
+def cmd_raster_line_packbits(pins):
+    """Compressed line (Ref. 4 "G", "M"); an empty line as "Z" (Ref. 4 "Z", TIFF mode only)."""
+    if not pins:
+        return b"\x5a"
+    data = packbits(line_bytes(pins))
+    return b"\x47" + len(data).to_bytes(2, "little") + data
 
 
 # --------------------------------------------------------------------------
@@ -152,12 +190,13 @@ class Page:
 class Case:
     def __init__(self, cid, question, title, expect, build, mode=0x40, adv=0x08,
                  margin=14, flags=0x84, width_override=None, raster_start=None,
-                 cut_each=None):
+                 cut_each=None, compress=False):
         self.cid, self.question, self.title, self.expect = cid, question, title, expect
         self.build, self.mode, self.adv, self.margin = build, mode, adv, margin
         self.flags, self.width_override = flags, width_override
         self.raster_start = raster_start  # None: reference "ESC i a 01"
         self.cut_each = cut_each  # None: no "ESC i A"
+        self.compress = compress  # True: TIFF PackBits and "Z" for empty lines
 
 
 def edge_lines(first, last, length):
@@ -199,6 +238,15 @@ def four_pages(text, modes=(None, None, None, None)):
     ends = (0x0C, 0x0C, 0x0C, 0x1A)
     return lambda mm: [Page(caption(f"{text} {i + 1}/4", REF_AREA[mm]), end=e, mode=m)
                        for i, (e, m) in enumerate(zip(ends, modes))]
+
+
+def speed_label(text):
+    """About 56 mm: caption, 200 white lines, a 100-line block with hairlines, caption."""
+    def build(mm):
+        a = REF_AREA[mm]
+        stripes = [set(p for p in centered(a) if p % 8 == 0)] * 50
+        return [Page(caption(text, a) + blank(200) + block(a, 50) + stripes + caption(text, a))]
+    return build
 
 
 def wrong_width(mm):
@@ -284,6 +332,19 @@ CASES = [
          "Fallback for --cut-every: two strips of two labels each (cut after pages 2 and 4)? "
          "Or does the printer use only the mode of the first page?",
          four_pages("A2 M00/40", modes=(0x00, 0x40, 0x00, 0x40))),
+    # Q-117: mirror printing (ESC i M bit 7)
+    Case("X1", "Q-117", "Auto cut and mirror printing (ESC i M C0)",
+         "Caption mirrored (readable from the back of the tape or in a mirror), cut as C2? "
+         "Margins and length as C2?",
+         text_label("X1 mirror M C0"), mode=0xC0),
+    # Q-119: TIFF PackBits compression
+    Case("P1", "Q-119", "Speed label without compression (4D 00, as today)",
+         "Note the bytes sent and the time until 'printing completed'.",
+         speed_label("P1 none")),
+    Case("P2", "Q-119", "Same label with TIFF PackBits (4D 02) and Z for empty lines",
+         "Looks exactly like P1 (stripes, block, captions)? Fewer bytes; "
+         "time until 'printing completed' compared with P1? When does the feed start?",
+         speed_label("P2 PackBits"), compress=True),
 ]
 CASE_BY_ID = {c.cid: c for c in CASES}
 
@@ -304,9 +365,10 @@ def build_job(case, mm, media_type):
         job += cmd_advanced(case.adv)
         if case.margin is not None:
             job += cmd_margin(case.margin)
-        job += cmd_no_compression()
+        job += cmd_tiff_compression() if case.compress else cmd_no_compression()
+        line = cmd_raster_line_packbits if case.compress else cmd_raster_line
         for col in page.columns:
-            job += cmd_raster_line(col)
+            job += line(col)
         job += bytes([page.end])
     return bytes(job), len(pages)
 
@@ -395,14 +457,16 @@ def run_case(fd, case):
         return
     job, pages = build_job(case, mm, media)
     print(f"  sending {len(job)} bytes, {pages} page(s)")
+    started = time.monotonic()
     write_all(fd, job)
+    print(f"  sent after {time.monotonic() - started:.2f} s")
     done = 0
     while done < pages:
         st = read_status(fd, 15.0)
         if st is None:
             print("  no further status within 15 s")
             break
-        print(f"  status: {decode(st)}")
+        print(f"  status after {time.monotonic() - started:.2f} s: {decode(st)}")
         if st[18] == 0x01:
             done += 1
         elif st[18] in (0x02, 0x04):
