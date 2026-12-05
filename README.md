@@ -31,7 +31,7 @@ State of the comparison: 2026-12-05 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Text | up to 4 lines, automatic size, alignment, font styles, inline Markdown (`-m`) | up to 4 lines, automatic size, alignment | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
-| Marks, spacing | cut mark, middle mark, padding in mm or px, margin | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
+| Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px (`--margin`, `--feed` in dots) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
 | Several labels | `--copies`, `-C` (cut between labels in one print), `--chain`, `--precut` | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
 | High resolution | `--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
 | Without printer | PNG (`-w`), preview (`-P`), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
@@ -195,6 +195,7 @@ print commands:
       --chain                Skip final feed of label and any automatic cut
       --precut               Add a cut before the label (useful in chain mode for cuts with minimal waste)
       --margin <length>      Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px); 2-127 mm or 14-900 px (28-1800 px with --high-resolution); default: printer default
+      --feed <dots>          Margin before and after the label in dots, like --margin <dots>px
       --high-resolution      Print with twice the resolution along the tape (printers that support it); the label keeps its length
   -a, --align <l|c|r>        Align the lines of the following texts, until the next --align (default: left)
   [TEXT]...                  Text, like --text at the same position; a file ending in .png is an image, like --image-scaled

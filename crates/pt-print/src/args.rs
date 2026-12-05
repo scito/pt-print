@@ -226,6 +226,8 @@ fn definition(platform: Platform) -> Command {
                  2-127 mm or 14-900 px (28-1800 px with --high-resolution); default: printer \
                  default",
             ),
+            value("feed", "feed", "dots")
+                .help("Margin before and after the label in dots, like --margin <dots>px"),
             flag("high-resolution", "high-resolution").alias("hires").help(
                 "Print with twice the resolution along the tape (printers that support it); the \
                  label keeps its length",
@@ -325,6 +327,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("precut", OptionId::Precut),
     ("no-precut", OptionId::NoPrecut),
     ("margin", OptionId::Margin),
+    // `--feed` is `--margin <n>px` (Q-107).
+    ("feed", OptionId::Margin),
     ("high-resolution", OptionId::HighResolution),
     ("no-high-resolution", OptionId::NoHighResolution),
     ("align", OptionId::Align),
@@ -464,6 +468,21 @@ fn bt_channel(matches: &ArgMatches) -> Result<Option<BtChannel>, ArgsError> {
         return Ok(Some(BtChannel::Auto));
     }
     Ok(strict_positive(matches, "bt-channel")?.map(BtChannel::Fixed))
+}
+
+/// `--margin <length>` or `--feed <dots>` (= `--margin <dots>px`, Q-107), the later one wins.
+fn margin(matches: &ArgMatches) -> Result<Option<Length>, ArgsError> {
+    let margin = string(matches, "margin")
+        .map(|value| length("margin", value))
+        .transpose()?;
+    let feed = strict_number(matches, "feed", 0)?.map(Length::Px);
+    Ok(
+        if last_index(matches, "feed") > last_index(matches, "margin") {
+            feed
+        } else {
+            margin
+        },
+    )
 }
 
 /// A length in mm or px (Q-94); the range is a rule of the core (V21, V27).
@@ -616,9 +635,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         quiet: switch(matches, "quiet", "no-quiet"),
         cut: is_given(matches, "cut"),
         info: is_given(matches, "info"),
-        margin: string(matches, "margin")
-            .map(|value| length("margin", value))
-            .transpose()?,
+        margin: margin(matches)?,
         transports: transports(matches),
         bluetooth_address: matches
             .get_many::<String>("bluetooth-address")

@@ -345,6 +345,63 @@ fn fr_prn_05_margin_in_mm_and_px() {
 }
 
 #[test]
+fn fr_prn_05_feed_is_margin_in_px() {
+    // M9.2, Q-107: --feed <n> ≡ --margin <n>px; the last of both wins.
+    let bytes = |args: &[&str]| {
+        let mock = MockTransport::new();
+        ready(&mock, 12);
+        page_completes(&mock);
+        let outcome = p710bt(&mock).invoke(args.iter().copied().chain(["-p", "2px"]));
+        assert_ok(&outcome);
+        mock.finish().unwrap();
+        annotated(&mock)
+    };
+    let feed = bytes(&["--feed", "21"]);
+    assert!(feed.contains("1B 69 64 15 00"), "{feed}");
+    assert_eq!(bytes(&["--margin", "21px"]), feed);
+    assert_eq!(bytes(&["--margin", "5", "--feed", "21"]), feed);
+    assert_eq!(bytes(&["--feed", "30", "--margin", "21px"]), feed);
+    // In high resolution the dots count at 360 dpi (FR-PRN-07).
+    assert!(bytes(&["--hires", "--feed", "1800"]).contains("1B 69 64 08 07"));
+}
+
+#[test]
+fn fr_prn_05_feed_checks_as_margin() {
+    let run = |args: &[&str]| CliRunner::new().invoke(args.iter().copied());
+    for dots in ["0", "13", "901"] {
+        run(&["--feed", dots, "-t", "x"])
+            .assert_einval("Option --margin must be between 2 and 127 mm or 14 and 900 px");
+    }
+    for value in ["2mm", "20px", "-5", "+20", "1.5"] {
+        let outcome = run(&["--feed", value, "-t", "x"]);
+        assert_eq!(outcome.code, 1, "{outcome:?}");
+        assert!(
+            outcome
+                .stderr
+                .contains(&format!("invalid value for --feed: '{value}'")),
+            "{outcome:?}"
+        );
+    }
+    let outcome = run(&[
+        "--force-tape-width",
+        "76",
+        "-w",
+        "x.png",
+        "--feed",
+        "20",
+        "-t",
+        "x",
+    ]);
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+    assert!(
+        outcome
+            .stderr
+            .contains("Option --margin can only be used when printing via --usb or"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
 fn fr_prn_05_margin_ignored_without_reference() {
     let mock = MockTransport::new();
     ready(&mock, 12);
