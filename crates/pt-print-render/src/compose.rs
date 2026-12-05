@@ -35,6 +35,8 @@ pub struct LabelStyle {
     pub align: Align,
     /// `-M`.
     pub middlemark: bool,
+    /// `--mirror` (FR-OUT-04).
+    pub mirror: bool,
     /// `--qr-ecc` (FR-QR-01).
     pub qr_ecc: QrEcc,
 }
@@ -184,7 +186,7 @@ pub fn render_label(
         parts.push(part);
     }
     let label = join(&parts);
-    Ok(if style.middlemark {
+    let label = if style.middlemark {
         Some(marks::middlemark(
             label,
             style.print_width,
@@ -192,7 +194,15 @@ pub fn render_label(
         ))
     } else {
         label
-    })
+    };
+    // FR-OUT-04: the whole label, after the middle mark.
+    Ok(label.map(|label| {
+        if style.mirror {
+            label.mirror_along()
+        } else {
+            label
+        }
+    }))
 }
 
 /// The neighbours of the QR code at `index` (Q-88): the next job on each side that renders
@@ -275,6 +285,7 @@ mod tests {
             font_margin: 0,
             align: Align::Left,
             middlemark: false,
+            mirror: false,
             qr_ecc: QrEcc::M,
         }
     }
@@ -354,6 +365,30 @@ mod tests {
         // The middle mark without jobs: 1 mm at 360 dpi.
         let mark = render(&[], &high).unwrap().unwrap();
         assert_eq!(mark.width(), 14);
+    }
+
+    #[test]
+    fn fr_out_04_mirror_after_the_middle_mark() {
+        let jobs = [Job::Cutmark, Job::Pad(Length::Px(3))];
+        let marked = LabelStyle {
+            middlemark: true,
+            ..style()
+        };
+        let normal = render(&jobs, &marked).unwrap().unwrap();
+        let mirrored = render(
+            &jobs,
+            &LabelStyle {
+                mirror: true,
+                ..marked
+            },
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(mirrored, normal.mirror_along());
+        assert_ne!(mirrored, normal);
+        // cut mark at x = 5 of 12 columns → x = 6 (row 9: no middle mark there)
+        assert!(mirrored.get(6, 9) && !mirrored.get(5, 9));
+        assert_eq!(mirrored.mirror_along(), normal);
     }
 
     #[test]

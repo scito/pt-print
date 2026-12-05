@@ -90,6 +90,9 @@ Add a cut before the label (useful in chain mode for cuts with minimal waste)
 \fB\-\-margin\fR \fI<length>\fR
 Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px); 2\-127 mm or 14\-900 px (28\-1800 px with \-\-high\-resolution); default: printer default
 .TP
+\fB\-\-mirror\fR
+Mirror the label along the tape, e.g. for clear tape read through a window
+.TP
 \fB\-\-feed\fR \fI<dots>\fR
 Margin before and after the label in dots, like \-\-margin <dots>px
 .TP
@@ -148,6 +151,9 @@ Switch off chain from the configuration
 .TP
 \fB\-\-no\-precut\fR
 Switch off precut from the configuration
+.TP
+\fB\-\-no\-mirror\fR
+Switch off mirror from the configuration
 .TP
 \fB\-\-no\-high\-resolution\fR
 Switch off high\-resolution from the configuration
@@ -220,7 +226,7 @@ integer \(>= 1
 \fBtimeout\fR
 integer \(>= 0
 .TP
-\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBprecut\fR, \fBhigh\-resolution\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
+\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBprecut\fR, \fBhigh\-resolution\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
 boolean
 .TP
 \fBtransport\fR

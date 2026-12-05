@@ -226,6 +226,9 @@ fn definition(platform: Platform) -> Command {
                  2-127 mm or 14-900 px (28-1800 px with --high-resolution); default: printer \
                  default",
             ),
+            flag("mirror", "mirror").help(
+                "Mirror the label along the tape, e.g. for clear tape read through a window",
+            ),
             value("feed", "feed", "dots")
                 .help("Margin before and after the label in dots, like --margin <dots>px"),
             flag("high-resolution", "high-resolution").alias("hires").help(
@@ -272,6 +275,7 @@ fn definition(platform: Platform) -> Command {
                 .help("Switch off middlemark from the configuration"),
             flag("no-chain", "no-chain").help("Switch off chain from the configuration"),
             flag("no-precut", "no-precut").help("Switch off precut from the configuration"),
+            flag("no-mirror", "no-mirror").help("Switch off mirror from the configuration"),
             flag("no-high-resolution", "no-high-resolution")
                 .help("Switch off high-resolution from the configuration"),
             flag("no-preview", "no-preview").help("Switch off preview from the configuration"),
@@ -329,6 +333,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("margin", OptionId::Margin),
     // `--feed` is `--margin <n>px` (Q-107).
     ("feed", OptionId::Margin),
+    ("mirror", OptionId::Mirror),
+    ("no-mirror", OptionId::NoMirror),
     ("high-resolution", OptionId::HighResolution),
     ("no-high-resolution", OptionId::NoHighResolution),
     ("align", OptionId::Align),
@@ -629,6 +635,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         qr_ecc: qr_ecc(matches)?,
         chain: switch(matches, "chain", "no-chain"),
         precut: switch(matches, "precut", "no-precut"),
+        mirror: switch(matches, "mirror", "no-mirror"),
         high_resolution: switch(matches, "high-resolution", "no-high-resolution"),
         preview: switch(matches, "preview", "no-preview"),
         debug: switch(matches, "debug", "no-debug"),

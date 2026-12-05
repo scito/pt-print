@@ -159,6 +159,18 @@ impl Bitmap {
         stretched
     }
 
+    /// The image mirrored along the tape: column x becomes column `width − 1 − x` (FR-OUT-04).
+    #[must_use]
+    pub fn mirror_along(&self) -> Self {
+        let mut mirrored = Self::new(self.width, self.height);
+        for y in 0..self.height {
+            for x in (0..self.width).filter(|&x| self.get(x, y)) {
+                mirrored.set(self.width - 1 - x, y, true);
+            }
+        }
+        mirrored
+    }
+
     /// Every row `factor` times: the preview of a high resolution label in its real proportions
     /// (FR-PRN-07).
     #[must_use]

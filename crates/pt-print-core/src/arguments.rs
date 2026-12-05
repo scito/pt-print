@@ -48,6 +48,9 @@ pub enum OptionId {
     Precut,
     NoPrecut,
     Margin,
+    /// `--mirror` (FR-OUT-04).
+    Mirror,
+    NoMirror,
     /// `--high-resolution` (FR-PRN-07).
     HighResolution,
     NoHighResolution,
@@ -105,6 +108,8 @@ impl OptionId {
             Self::Precut => "precut",
             Self::NoPrecut => "no-precut",
             Self::Margin => "margin",
+            Self::Mirror => "mirror",
+            Self::NoMirror => "no-mirror",
             Self::HighResolution => "high-resolution",
             Self::NoHighResolution => "no-high-resolution",
             Self::Align => "align",
@@ -174,6 +179,8 @@ pub struct Arguments {
     pub chain: Option<bool>,
     /// `--precut` / `--no-precut`.
     pub precut: Option<bool>,
+    /// `--mirror` / `--no-mirror` (FR-OUT-04).
+    pub mirror: Option<bool>,
     /// `--high-resolution` / `--no-high-resolution` (FR-PRN-07).
     pub high_resolution: Option<bool>,
     /// `-P` / `--no-preview`.
