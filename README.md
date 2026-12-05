@@ -25,7 +25,7 @@ State of the comparison: 2026-12-05 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Platforms | Linux, Windows 11, macOS (Windows and macOS not yet tested on a device) | Linux | Linux |
 | Printers | 33 entries: those of `ptouch-print` plus PT-P900, PT-P950NW, PT-P910BT; tested: PT-P710BT | 30 entries | PT-P710BT (PT-E550W, PT-P750W untested) |
 | USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
-| Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search | no | yes (PyBluez, RFCOMM) |
+| Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Tape width | read from the printer | read from the printer | given with `-T` |
 | Text | up to 4 lines, automatic size, alignment, font styles, inline Markdown (`-m`) | up to 4 lines, automatic size, alignment | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
@@ -159,7 +159,7 @@ font = "Roboto:bold"
 align = "center"
 transport = "bluetooth"
 bluetooth-address = "EC:79:49:00:11:22"
-bt-channel = 1
+bt-channel = 2
 ```
 
 ## Options
@@ -210,7 +210,7 @@ transport:
   -U, --usb                      Print via USB (default)
       --usb-serial <serial>      Use the USB printer with this serial number (see --list-connected)
   -B, --bluetooth-address <MAC>  Print via Bluetooth (RFCOMM) to the paired printer <MAC>
-  -N, --bt-channel <n|auto>      RFCOMM channel (default 1), or auto to search channels 1-30
+  -N, --bt-channel <n|auto>      RFCOMM channel, or auto (default) to search channels 1-30
       --model <name>             Printer model for Bluetooth (default PT-P710BT, see --list-supported)
   -L, --lp                       Print via lp to a CUPS printer
       --lp-dpi <dpi>             Render resolution for --lp (default 203)
@@ -319,12 +319,11 @@ bluetoothctl
 [bluetooth]# quit
 ```
 
-Then print with the address (channel 1 unless `-N` says otherwise):
+Then print with the address; without `-N` the RFCOMM channel is searched (channels 1-30), `-N <n>` skips the search:
 
 ```sh
 pt-print -B EC:79:49:00:11:22 --info
 pt-print -B EC:79:49:00:11:22 -N 2 -t Hallo                 # printer on RFCOMM channel 2
-pt-print -B EC:79:49:00:11:22 -N auto --info               # search the channel (1-30)
 pt-print -B EC:79:49:00:11:22 --model PT-P750W -t Hallo   # other model: device profile, untested
 ```
 
@@ -370,7 +369,7 @@ macOS 27.2 or newer on Apple Silicon. **Not tested on a device yet**: please rep
 - **`No P-Touch printer found on USB (remember to put switch to position E)`**: the printer is off, not connected, or in P-Lite mode (switch to "E"). `lsusb -d 04f9:` lists Brother devices.
 - **`cannot open PT-…: permission denied: /dev/bus/usb/…`** (exit code 5): the udev rule is missing or not yet applied; see [USB access](#usb-access). Unplug and plug in the printer after installing the rule.
 - **`could not connect to bluetooth device … : Host is down`**: the printer is off, out of range, or Bluetooth is disabled on the printer; check the pairing with `bluetoothctl info <MAC>`.
-- **`no status reply on bluetooth channel N`**: the printer uses another RFCOMM channel (try `-N 2` or `-N auto`), or another program or device is connected to it.
+- **`no status reply on bluetooth channel N`**: the printer uses another RFCOMM channel than the one given with `-N` (leave `-N` out to search it), or another program or device is connected to it.
 - **`no status reply on any bluetooth channel (1-30)`** (`-N auto`): the printer is busy printing, or another program or device is connected to it.
 - **`no media`** or another printer error: insert a tape cassette and close the cover.
 - **`font '…' not found`**: the font chosen with `--font`, `--code-font` or in the configuration file is not installed (`fc-list` shows the installed fonts on Linux). Roboto and Roboto Mono are always available.

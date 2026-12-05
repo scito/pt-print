@@ -261,7 +261,7 @@ fn definition(platform: Platform) -> Command {
                 .help("Print via Bluetooth (RFCOMM) to the paired printer <MAC>"),
             value("bt-channel", "bt-channel", "n|auto")
                 .short('N')
-                .help("RFCOMM channel (default 1), or auto to search channels 1-30"),
+                .help("RFCOMM channel, or auto (default) to search channels 1-30"),
             appended(value("bt-port", "bt-port", "port")).help(match platform {
                 Platform::MacOs => {
                     "Print via Bluetooth to the paired printer on serial port <port> \

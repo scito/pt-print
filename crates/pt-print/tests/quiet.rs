@@ -66,8 +66,10 @@ fn fr_cli_12_printing_without_notes() {
 
 #[test]
 fn fr_cli_12_warnings_left_out() {
-    // untested Bluetooth model (stdout), connecting (stderr)
+    // untested Bluetooth model (stdout), connecting and the found channel (stderr); the
+    // channel search answers the probe and the status request of the run (FR-BT-03, Q-63)
     let mock = MockTransport::new();
+    mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
     mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
     let outcome = CliRunner::new().bluetooth(&mock).invoke([
         "-q",

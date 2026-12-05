@@ -134,11 +134,11 @@ An argument ending in \fB.png\fR is an image, like \fB\-I\fR; text ending in .pn
 Print a QR code followed by its text; \fB\-\-qr\-ecc H\fR makes it more robust but larger.
 .TP
 .\" {linux}
-\fBpt\-print \-B EC:79:49:12:34:56 \-N 1 'Hello'\fR
-Print via Bluetooth on RFCOMM channel 1 (pair the printer with \fBbluetoothctl\fR first).
+\fBpt\-print \-B EC:79:49:12:34:56 'Hello'\fR
+Print via Bluetooth (pair the printer with \fBbluetoothctl\fR first); the RFCOMM channel is searched (channels 1\(en30).
 .TP
-\fBpt\-print \-B EC:79:49:12:34:56 \-N auto \-\-info\fR
-Search the RFCOMM channel of the printer (channels 1\(en30) and show it.
+\fBpt\-print \-B EC:79:49:12:34:56 \-N 2 'Hello'\fR
+Print via Bluetooth on RFCOMM channel 2, without the search.
 .\" {macos}
 \fBpt\-print \-\-list\-ports\fR
 Show the serial ports; a paired printer appears as \fI/dev/cu.<name>\fR (bluetooth).

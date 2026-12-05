@@ -36,9 +36,10 @@ fn last_page_completes(mock: &MockTransport) {
     mock.respond(fixtures::phase_receiving());
 }
 
+/// `-B` on the fixed channel 1 (FR-BT-01); without `-N` the channel is searched (FR-BT-03).
 fn run(mock: &MockTransport, args: &[&str]) -> (CliRunner, Outcome) {
     let runner = CliRunner::new().bluetooth(mock);
-    let outcome = runner.invoke(["-B", ADDRESS].iter().chain(args).copied());
+    let outcome = runner.invoke(["-B", ADDRESS, "-N", "1"].iter().chain(args).copied());
     (runner, outcome)
 }
 
@@ -262,6 +263,21 @@ fn fr_bt_03_auto_finds_the_channel() {
         "{outcome:?}"
     );
     assert!(printer.is_closed());
+}
+
+#[test]
+fn fr_bt_03_auto_is_the_default() {
+    // Q-63: without -N and bt-channel the channel is searched
+    let silent = MockTransport::new();
+    let printer = MockTransport::new();
+    found(&printer);
+    let runner = CliRunner::new().bluetooth_channels(Ok(&silent), &[(2, Ok(&printer))]);
+    let outcome = runner.invoke(["-B", ADDRESS, "--info"]);
+    assert_ok(&outcome);
+    assert_eq!(
+        outcome.stderr,
+        format!("{}found printer on channel 2\n", connecting(1..=2))
+    );
 }
 
 #[test]

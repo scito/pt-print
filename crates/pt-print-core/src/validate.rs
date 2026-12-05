@@ -11,9 +11,9 @@ use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
 use crate::platform::Platform;
 use crate::request::{
-    Action, BtChannel, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_FONT,
-    DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, LabelRequest, LpTarget, OutputTarget,
-    PrinterTarget, Settings, WidthSource,
+    Action, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_FONT, DEFAULT_LP_DPI,
+    DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, LabelRequest, LpTarget, OutputTarget, PrinterTarget,
+    Settings, WidthSource,
 };
 
 /// `--margin` in hundredths of a mm: 2–127 mm (V21, Ref. 2.3.3).
@@ -455,7 +455,7 @@ fn printer_target(
     let channel = args
         .bt_channel
         .or(config.bt_channel)
-        .unwrap_or(BtChannel::Fixed(DEFAULT_BT_CHANNEL));
+        .unwrap_or(DEFAULT_BT_CHANNEL);
     Ok(PrinterTarget::Bluetooth {
         address,
         channel,
@@ -518,6 +518,7 @@ fn action(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::request::BtChannel;
 
     /// Arguments of a Linux command line, whatever platform the tests run on.
     fn linux() -> Arguments {
@@ -678,19 +679,23 @@ mod tests {
             panic!("expected bluetooth: {:?}", request.action);
         };
         assert_eq!((channel, model.name), (BtChannel::Fixed(3), "PT-P710BT"));
-        // FR-BT-03: auto from the configuration file
+        // FR-BT-03, Q-63: without -N and bt-channel the channel is searched (auto)
+        let channel_of = |config: &ConfigValues| {
+            let request = resolve(&given(&[]), config).unwrap();
+            let Action::Print(OutputTarget::Printer(PrinterTarget::Bluetooth { channel, .. })) =
+                request.action
+            else {
+                panic!("expected bluetooth: {:?}", request.action);
+            };
+            channel
+        };
+        assert_eq!(channel_of(&config), BtChannel::Auto);
+        // a channel number from the configuration file skips the search
         let config = ConfigValues {
-            bt_channel: Some(BtChannel::Auto),
+            bt_channel: Some(BtChannel::Fixed(2)),
             ..config
         };
-        let request = resolve(&given(&[]), &config).unwrap();
-        assert!(matches!(
-            request.action,
-            Action::Print(OutputTarget::Printer(PrinterTarget::Bluetooth {
-                channel: BtChannel::Auto,
-                ..
-            }))
-        ));
+        assert_eq!(channel_of(&config), BtChannel::Fixed(2));
     }
 
     #[test]

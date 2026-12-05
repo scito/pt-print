@@ -17,8 +17,8 @@ pub const DEFAULT_COPIES: i64 = 1;
 pub const MAX_CUT_EVERY: u32 = 99;
 /// Default status timeout in seconds (FR-CLI-02); a device may need more (Q-110).
 pub const DEFAULT_TIMEOUT_S: i64 = 1;
-/// Default RFCOMM channel (FR-CLI-07).
-pub const DEFAULT_BT_CHANNEL: u32 = 1;
+/// Default RFCOMM channel (FR-CLI-07, Q-63): the search of `-N auto`.
+pub const DEFAULT_BT_CHANNEL: BtChannel = BtChannel::Auto;
 /// Channels tried by `-N auto`, in this order (FR-BT-03, Q-68).
 pub const AUTO_BT_CHANNELS: std::ops::RangeInclusive<u8> = 1..=30;
 

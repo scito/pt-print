@@ -40,9 +40,9 @@
 # Default transport: "usb", "bluetooth" or "lp".
 # transport = "bluetooth"
 # Bluetooth: address of the paired printer, RFCOMM channel (a number or "auto": search
-# channels 1-30) and model.
+# channels 1-30, the default) and model.
 # bluetooth-address = "EC:79:49:12:34:56"
-# bt-channel = 1
+# bt-channel = "auto"
 # model = "PT-P710BT"
 
 # lp (CUPS): render resolution, tape width in pixels and extra lp arguments.
