@@ -1,4 +1,4 @@
-//! In-process CLI tests of the configuration file (M6, FA-CFG-01…04, FA-CLI-11): finding and
+//! In-process CLI tests of the configuration file (M6, FR-CFG-01…04, FR-CLI-11): finding and
 //! reading the file, precedence of the command line, `--no-<switch>`, messages and exit codes.
 
 // Test code: helpers outside #[test] functions may panic too.
@@ -30,7 +30,7 @@ fn png(runner: &CliRunner, dir: &Path, args: &[&str]) -> Outcome {
 }
 
 #[test]
-fn fa_cfg_01_default_file_is_read() {
+fn fr_cfg_01_default_file_is_read() {
     let (dir, path) = config("font-size = 20\n");
     let outcome = png(
         &CliRunner::new().config_path(&path),
@@ -45,7 +45,7 @@ fn fa_cfg_01_default_file_is_read() {
 }
 
 #[test]
-fn fa_cfg_01_missing_default_file_is_silent() {
+fn fr_cfg_01_missing_default_file_is_silent() {
     let dir = tempfile::tempdir().unwrap();
     let runner = CliRunner::new().config_path(dir.path().join("none.toml"));
     let outcome = png(&runner, dir.path(), &["-t", "x"]);
@@ -54,7 +54,7 @@ fn fa_cfg_01_missing_default_file_is_silent() {
 }
 
 #[test]
-fn fa_cfg_01_config_option() {
+fn fr_cfg_01_config_option() {
     let (dir, path) = config("font-size = 12\n");
     let outcome = png(
         &CliRunner::new(),
@@ -86,7 +86,7 @@ fn fa_cfg_01_config_option() {
 }
 
 #[test]
-fn fa_cfg_01_no_config() {
+fn fr_cfg_01_no_config() {
     let (dir, path) = config("font-size = 20\n");
     let outcome = png(
         &CliRunner::new().config_path(&path),
@@ -100,7 +100,7 @@ fn fa_cfg_01_no_config() {
 }
 
 #[test]
-fn fa_cfg_01_debug_names_the_file() {
+fn fr_cfg_01_debug_names_the_file() {
     let (dir, path) = config("font-size = 20\n");
     let outcome = png(
         &CliRunner::new().config_path(&path),
@@ -132,7 +132,7 @@ fn fa_cfg_01_debug_names_the_file() {
 }
 
 #[test]
-fn fa_cfg_03_command_line_wins() {
+fn fr_cfg_03_command_line_wins() {
     let (dir, path) = config("font-size = 20\n");
     let outcome = png(
         &CliRunner::new().config_path(&path),
@@ -146,7 +146,7 @@ fn fa_cfg_03_command_line_wins() {
 }
 
 #[test]
-fn fa_cfg_03_no_switch_turns_off_the_file() {
+fn fr_cfg_03_no_switch_turns_off_the_file() {
     // markdown from the file makes a font file invalid (V4); --no-markdown switches it off
     let (dir, path) = config("markdown = true\n");
     let runner = CliRunner::new().config_path(&path);
@@ -167,7 +167,7 @@ fn fa_cfg_03_no_switch_turns_off_the_file() {
 }
 
 #[test]
-fn fa_cfg_04_transport_from_file_counts_for_checks() {
+fn fr_cfg_04_transport_from_file_counts_for_checks() {
     let (_dir, path) = config("transport = \"lp\"\n");
     let outcome = CliRunner::new().config_path(&path).invoke(["--info"]);
     assert_eq!(outcome.code, 1, "{outcome:?}");
@@ -181,7 +181,7 @@ fn fa_cfg_04_transport_from_file_counts_for_checks() {
 }
 
 #[test]
-fn fa_cfg_04_errors_exit_1() {
+fn fr_cfg_04_errors_exit_1() {
     let (dir, path) = config("colour = \"red\"\n");
     let outcome = png(
         &CliRunner::new().config_path(&path),
@@ -199,7 +199,7 @@ fn fa_cfg_04_errors_exit_1() {
 }
 
 #[test]
-fn fa_cli_05_help_and_version_read_no_config() {
+fn fr_cli_05_help_and_version_read_no_config() {
     let (_dir, path) = config("this is not toml");
     for args in [
         &["--help"][..],
@@ -215,7 +215,7 @@ fn fa_cli_05_help_and_version_read_no_config() {
 }
 
 #[test]
-fn fa_ins_03_example_config_is_valid() {
+fn fr_ins_03_example_config_is_valid() {
     let file = std::path::Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/config.example.toml"
@@ -238,6 +238,6 @@ fn fa_ins_03_example_config_is_valid() {
         values.lp_options.as_deref(),
         Some("-d Label_Printer -o media=Custom.24x100mm")
     );
-    // every key of FA-CFG-02
+    // every key of FR-CFG-02
     assert_eq!(enabled.lines().count(), 23);
 }

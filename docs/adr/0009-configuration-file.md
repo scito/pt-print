@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-04
-- Requirements: FA-CFG-01…04, FA-CLI-11
+- Requirements: FR-CFG-01…04, FR-CLI-11
 
 ## Context
 
@@ -19,4 +19,4 @@ Users want defaults for global options (font, transport, Bluetooth address, …)
 
 - Combination checks refer to the command line; a transport from the file counts like one given on the command line as long as the command line names none.
 - Implemented in M6; in M1 the CLI passes empty values and only checks `--config` with `--no-config`.
-- M6: the file is parsed into a `toml::Table` and every key is checked by hand instead of deriving `serde::Deserialize` with `deny_unknown_fields`: the messages of FA-CFG-04 name the key (`unknown key 'x'`, `invalid value for 'x'`), which serde's messages do not do in this form, and no `serde` derive is needed. `toml` runs with the features `std`, `parse`, `serde` only.
+- M6: the file is parsed into a `toml::Table` and every key is checked by hand instead of deriving `serde::Deserialize` with `deny_unknown_fields`: the messages of FR-CFG-04 name the key (`unknown key 'x'`, `invalid value for 'x'`), which serde's messages do not do in this form, and no `serde` derive is needed. `toml` runs with the features `std`, `parse`, `serde` only.

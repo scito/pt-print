@@ -6,11 +6,11 @@
 
 ## Context
 
-Chapter 13 of the specification lists 27 quirks of the C version and the label maker, and contradictions with the Brother reference. Each needed a decision: keep ("Ü") or correct ("K"). Several were verified on a PT-P710BT (`docs/device-tests.md`).
+Chapter 13 of the specification lists 27 quirks of the C version and the label maker, and contradictions with the Brother reference. Each needed a decision: keep or correct. Several were verified on a PT-P710BT (`docs/device-tests.md`).
 
 ## Decision
 
-The decisions are recorded per row in chapter 13 of `docs/spezifikation.md` (status "Entschieden") and are not repeated here. In short:
+The decisions are recorded per row in chapter 13 of `docs/specification.md` (status "Decided") and are not repeated here. In short:
 
 | Topic | Decision |
 |---|---|
@@ -25,4 +25,4 @@ The decisions are recorded per row in chapter 13 of `docs/spezifikation.md` (sta
 
 ## Consequences
 
-Changing one of these decisions means changing chapter 13 first (NFA-09), then tests and code.
+Changing one of these decisions means changing chapter 13 first (NFR-09), then tests and code.

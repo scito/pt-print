@@ -1,4 +1,4 @@
-//! Raster lines (FA-PRN-01, Ref. 2.3.5, 4 "G").
+//! Raster lines (FR-PRN-01, Ref. 2.3.5, 4 "G").
 //!
 //! The label is sent column by column: image column x becomes raster line x. Pixel row y of the
 //! image (0 = top) is print pixel `i = height - 1 - y` (0 = bottom row), which sets bit
@@ -35,7 +35,7 @@ impl RasterImage {
         }
     }
 
-    /// A white image (used by `--cut`, FA-CUT).
+    /// A white image (used by `--cut`, FR-CUT).
     pub fn blank(length: u32, height: u32) -> Self {
         Self::from_fn(length, height, |_, _| false)
     }
@@ -55,12 +55,12 @@ impl RasterImage {
     }
 }
 
-/// Bit position of the lowest print pixel: `max_px / 2 - height / 2 + pin_offset` (FA-PRN-01).
+/// Bit position of the lowest print pixel: `max_px / 2 - height / 2 + pin_offset` (FR-PRN-01).
 pub fn offset(max_px: u16, height: u32, pin_offset: i16) -> i64 {
     i64::from(max_px / 2) - i64::from(height / 2) + i64::from(pin_offset)
 }
 
-/// The raw line buffer (`max_px / 8` bytes) of image column `x` (FA-PRN-01).
+/// The raw line buffer (`max_px / 8` bytes) of image column `x` (FR-PRN-01).
 pub fn line(image: &RasterImage, x: u32, max_px: u16, pin_offset: i16) -> Vec<u8> {
     let len = usize::from(max_px / 8);
     let mut buffer = vec![0u8; len];
@@ -148,7 +148,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_prn_01_bit_position() {
+    fn fr_prn_01_bit_position() {
         // height 1, max_px 128: offset 64 -> byte 15 - 8 = 7, bit 0
         let image = RasterImage::from_fn(1, 1, |_, _| true);
         let line = line(&image, 0, 128, 0);
@@ -158,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_prn_01_bottom_row_is_lowest_bit() {
+    fn fr_prn_01_bottom_row_is_lowest_bit() {
         // height 2: offset 63; bottom row (y = 1) -> p = 63, top row (y = 0) -> p = 64
         let bottom = RasterImage::from_fn(1, 2, |_, y| y == 1);
         assert_eq!(pins_set(&line(&bottom, 0, 128, 0)), [64]);
@@ -167,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_prn_01_pixels_outside_are_ignored() {
+    fn fr_prn_01_pixels_outside_are_ignored() {
         let image = RasterImage::from_fn(1, 140, |_, _| true);
         assert_eq!(line(&image, 0, 128, 0), vec![0xFF; 16]);
         let shifted = RasterImage::from_fn(1, 8, |_, _| true);
@@ -175,7 +175,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_prn_01_pin_offset_and_wide_heads() {
+    fn fr_prn_01_pin_offset_and_wide_heads() {
         // PT-P900Wc: max_px 560 -> 70 bytes, pin_offset -8
         let image = RasterImage::from_fn(1, 1, |_, _| true);
         let line = line(&image, 0, 560, -8);
@@ -185,7 +185,7 @@ mod tests {
     }
 
     #[test]
-    fn nfa_13_print_areas_ref_2_3_5() {
+    fn nfr_13_print_areas_ref_2_3_5() {
         for area in REFERENCE_PRINT_AREAS {
             assert_eq!(area.left + area.pins + area.right, 128, "{area:?}");
             // An image as high as the print area lands exactly on it (centred, E13).

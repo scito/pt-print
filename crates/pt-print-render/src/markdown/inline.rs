@@ -1,4 +1,4 @@
-//! Inline Markdown of one line (FA-MD-01…03, FA-MD-05, FA-MD-07): CommonMark 0.31 inline
+//! Inline Markdown of one line (FR-MD-01…03, FR-MD-05, FR-MD-07): CommonMark 0.31 inline
 //! elements plus `~~` (strikethrough) and `++` (underline).
 //!
 //! The parser follows the algorithm of the CommonMark specification ("Appendix: A parsing
@@ -11,7 +11,7 @@ use std::ops::{BitOr, BitOrAssign};
 
 use super::entities::ENTITIES;
 
-/// Style bits of a text section (FA-MD-02); freely combinable.
+/// Style bits of a text section (FR-MD-02); freely combinable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub struct Style(u8);
 
@@ -26,7 +26,7 @@ impl Style {
     pub const UNDERLINE: Self = Self(1 << 2);
     /// `~~x~~`.
     pub const STRIKE: Self = Self(1 << 3);
-    /// `` `x` `` (FA-MD-07).
+    /// `` `x` `` (FR-MD-07).
     pub const CODE: Self = Self(1 << 4);
 
     /// Whether all bits of `other` are set.
@@ -49,7 +49,7 @@ impl BitOrAssign for Style {
     }
 }
 
-/// A part of a line: text with style or an image (FA-MD-01 step 4).
+/// A part of a line: text with style or an image (FR-MD-01 step 4).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Section {
     /// Text; code is text with [`Style::CODE`].
@@ -61,13 +61,13 @@ pub enum Section {
     },
     /// `![alt](path)`: the destination as written (escapes and entities resolved).
     Image {
-        /// Destination; `file://` is removed when rendering (FA-MD-05).
+        /// Destination; `file://` is removed when rendering (FR-MD-05).
         path: String,
     },
 }
 
 /// Parses one line that is not a rule: trims spaces, neutralizes block syntax and parses the
-/// inline elements (FA-MD-01 steps 2–4).
+/// inline elements (FR-MD-01 steps 2–4).
 ///
 /// ```
 /// use pt_print_render::markdown::{Section, Style, parse_line};
@@ -85,7 +85,7 @@ pub fn parse_line(line: &str) -> Vec<Section> {
     parse_inline(&neutralize(line.trim_matches([' ', '\t'])))
 }
 
-/// Inserts `\` so that block syntax at the start of a trimmed line stays text (FA-MD-01 step 3);
+/// Inserts `\` so that block syntax at the start of a trimmed line stays text (FR-MD-01 step 3);
 /// an autolink at the start stays a link (Q-62).
 ///
 /// ```
@@ -117,7 +117,7 @@ pub fn neutralize(line: &str) -> String {
     }
 }
 
-/// Parses inline Markdown without neutralizing block syntax (FA-MD-01 step 4).
+/// Parses inline Markdown without neutralizing block syntax (FR-MD-01 step 4).
 pub fn parse_inline(text: &str) -> Vec<Section> {
     let mut parser = Parser {
         src: text,
@@ -215,7 +215,7 @@ impl Parser<'_> {
         self.nodes.len() - 1
     }
 
-    /// FA-MD-03: `\` before ASCII punctuation is the character; otherwise the backslash stays.
+    /// FR-MD-03: `\` before ASCII punctuation is the character; otherwise the backslash stays.
     fn backslash(&mut self) {
         match self.src[self.pos + 1..].chars().next() {
             Some(c) if c.is_ascii_punctuation() => {
@@ -229,7 +229,7 @@ impl Parser<'_> {
         }
     }
 
-    /// Code span (CommonMark 6.1, FA-MD-07): content is literal; one space on both sides is
+    /// Code span (CommonMark 6.1, FR-MD-07): content is literal; one space on both sides is
     /// removed if the content is not only spaces.
     fn code_span(&mut self) {
         let rest = &self.src[self.pos..];
@@ -260,7 +260,7 @@ impl Parser<'_> {
     }
 
     /// A run of `*`, `_`, `~` or `+` (CommonMark 6.2). `~` and `+` are delimiters only as a run
-    /// of exactly two (FA-MD-02).
+    /// of exactly two (FR-MD-02).
     fn delimiter_run(&mut self) {
         let rest = &self.src[self.pos..];
         let ch = rest.as_bytes()[0];
@@ -325,13 +325,13 @@ impl Parser<'_> {
         self.pos = end;
         self.process_emphasis(bracket.delim_bottom);
         if bracket.image {
-            // FA-MD-05: the alt text is not shown
+            // FR-MD-05: the alt text is not shown
             for node in &mut self.nodes[bracket.node..] {
                 *node = Node::Hidden;
             }
             self.nodes.push(Node::Image(destination));
         } else {
-            // links render as their text (FA-MD-01); no links in links
+            // links render as their text (FR-MD-01); no links in links
             self.nodes[bracket.node] = Node::Hidden;
             for earlier in self.brackets.iter_mut().filter(|b| !b.image) {
                 earlier.active = false;
@@ -632,7 +632,7 @@ fn autolink(text: &str) -> Option<usize> {
     (local_ok && domain_ok).then_some(end + 1)
 }
 
-/// Length of raw HTML at the start of `text` (CommonMark 6.6); shown as text (FA-MD-01).
+/// Length of raw HTML at the start of `text` (CommonMark 6.6); shown as text (FR-MD-01).
 fn raw_html(text: &str) -> Option<usize> {
     let bytes = text.as_bytes();
     if let Some(rest) = text.strip_prefix("<!--") {

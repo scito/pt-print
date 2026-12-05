@@ -1,5 +1,5 @@
-//! Rules about option combinations and values (FA-CLI-06) and merging with the configuration
-//! (FA-CFG-03).
+//! Rules about option combinations and values (FR-CLI-06) and merging with the configuration
+//! (FR-CFG-03).
 
 use std::ops::RangeInclusive;
 
@@ -26,10 +26,10 @@ pub(crate) fn margin_in_range(margin: Length) -> bool {
     margin.within(&MARGIN.0, &MARGIN.1)
 }
 
-/// A violated rule (FA-CLI-06). The `Display` text is the message of the specification.
+/// A violated rule (FR-CLI-06). The `Display` text is the message of the specification.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ValidationError {
-    /// FA-CLI-11.
+    /// FR-CLI-11.
     #[error("Options --config and --no-config can't be used together")]
     ConfigAndNoConfig,
     /// V1.
@@ -80,17 +80,17 @@ pub enum ValidationError {
     /// V22.
     #[error("Option --margin can only be used when printing via --usb or {}", .0.bluetooth_option())]
     MarginNotPrinting(Platform),
-    /// V23 (FA-CLI-12).
+    /// V23 (FR-CLI-12).
     #[error("Options --quiet and --debug can't be used together")]
     QuietAndDebug,
-    /// FA-CFG-04: Bluetooth transport from the configuration file without an address (Windows,
+    /// FR-CFG-04: Bluetooth transport from the configuration file without an address (Windows,
     /// macOS: without a port).
     #[error("transport 'bluetooth' requires '{}'", .0.bluetooth_key())]
     BluetoothWithoutAddress(Platform),
     /// V25: an option the platform hides (chapter 18).
     #[error("Option --{} is not supported on this platform", .0.long())]
     NotSupported(OptionId),
-    /// FA-LP-02: unclosed quote or backslash at the end (Q-66).
+    /// FR-LP-02: unclosed quote or backslash at the end (Q-66).
     #[error("invalid value for --lp-options: '{0}'")]
     InvalidLpOptions(String),
 }
@@ -99,7 +99,7 @@ impl ValidationError {
     /// The rule ID of the specification, e.g. `V7`.
     pub fn id(&self) -> &'static str {
         match self {
-            Self::ConfigAndNoConfig => "FA-CLI-11",
+            Self::ConfigAndNoConfig => "FR-CLI-11",
             Self::WritePngMissing => "V1",
             Self::ForceTapeWidthWithInfo => "V2",
             Self::MarkdownFontFile => "V4",
@@ -117,9 +117,9 @@ impl ValidationError {
             Self::PadOutOfRange => "V27",
             Self::MarginNotPrinting(_) => "V22",
             Self::QuietAndDebug => "V23",
-            Self::BluetoothWithoutAddress(_) => "FA-CFG-04",
+            Self::BluetoothWithoutAddress(_) => "FR-CFG-04",
             Self::NotSupported(_) => "V25",
-            Self::InvalidLpOptions(_) => "FA-LP-02",
+            Self::InvalidLpOptions(_) => "FR-LP-02",
         }
     }
 }
@@ -133,7 +133,7 @@ pub fn is_valid_bluetooth_address(address: &str) -> bool {
             .all(|group| group.len() == 2 && group.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
-/// Applies all rules and merges the command line with the configuration (FA-CLI-06, FA-CFG-03).
+/// Applies all rules and merges the command line with the configuration (FR-CLI-06, FR-CFG-03).
 ///
 /// Checks run in this order: `--config`/`--no-config`, V25, V1, V2, V4, V27, V5, V7, V8, V9, V10, V11,
 /// V12, V13, V21, V22, V23; the first violation is returned.
@@ -145,7 +145,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     let font = args.font.clone().or_else(|| config.font.clone());
     let code_font = args.code_font.clone().or_else(|| config.code_font.clone());
     // A transport from the configuration counts for the checks unless the command line names one
-    // (FA-CFG-04).
+    // (FR-CFG-04).
     let transport = args.transport().or(config.transport);
     let forced = args.force_tape_width.is_some();
 
@@ -230,12 +230,12 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     })
 }
 
-/// Whether there are print commands besides `-a`; without them `-C` cuts at once (FA-CUT, Q-92).
+/// Whether there are print commands besides `-a`; without them `-C` cuts at once (FR-CUT, Q-92).
 fn has_print_commands(args: &Arguments) -> bool {
     args.jobs.iter().any(|job| !matches!(job, Job::Align(_)))
 }
 
-/// Splits the jobs at the cuts into sections (FA-CUT, Q-92): sections without visible jobs are
+/// Splits the jobs at the cuts into sections (FR-CUT, Q-92): sections without visible jobs are
 /// dropped (so `-C -C` is one cut), each section starts with the alignment in effect (Q-91).
 /// Returns the sections and whether a cut stands before the first and after the last one.
 fn sections(jobs: &[Job], cuts: &[usize]) -> (Vec<Vec<Job>>, bool, bool) {
@@ -275,7 +275,7 @@ fn sections(jobs: &[Job], cuts: &[usize]) -> (Vec<Vec<Job>>, bool, bool) {
     (sections, cut_before, cut_after)
 }
 
-/// `--debug` and `--quiet` after merging (FA-CLI-12, Q-85): the command line wins, and switching
+/// `--debug` and `--quiet` after merging (FR-CLI-12, Q-85): the command line wins, and switching
 /// one on there switches the other one of the file off. V23 and the file check keep both from
 /// being on.
 pub fn debug_and_quiet(args: &Arguments, config: &ConfigValues) -> (bool, bool) {
@@ -290,7 +290,7 @@ pub fn debug_and_quiet(args: &Arguments, config: &ConfigValues) -> (bool, bool) 
     )
 }
 
-/// Text lines of a job; with Markdown, rules do not count (V5, FA-MD-04).
+/// Text lines of a job; with Markdown, rules do not count (V5, FR-MD-04).
 fn text_lines(job: &Job, markdown: bool) -> usize {
     match job {
         Job::Text(lines) => lines
@@ -395,7 +395,7 @@ fn printer_target(
         .ok_or_else(|| ValidationError::UnknownModel(model_name.to_owned()))?;
     let missing = ValidationError::BluetoothWithoutAddress(args.platform);
     if args.platform != Platform::Linux {
-        // FA-PLT-02: a serial port managed by the OS.
+        // FR-PLT-02: a serial port managed by the OS.
         let port = args
             .bt_port
             .clone()
@@ -431,7 +431,7 @@ fn lp_target(args: &Arguments, config: &ConfigValues) -> Result<LpTarget, Valida
             .lp_width_px
             .or(config.lp_width_px)
             .unwrap_or(DEFAULT_LP_WIDTH_PX),
-        // FA-LP-02: split like a shell would, without calling one.
+        // FR-LP-02: split like a shell would, without calling one.
         options: shlex::split(options)
             .ok_or_else(|| ValidationError::InvalidLpOptions(options.to_owned()))?,
     })
@@ -463,7 +463,7 @@ fn action(
         return Ok(Action::Print(OutputTarget::Lp(lp_target(args, config)?)));
     }
     let target = printer_target(args, config, transport)?;
-    // FA-CUT: `-C` without print commands cuts at once; options with nothing to do are ignored.
+    // FR-CUT: `-C` without print commands cuts at once; options with nothing to do are ignored.
     Ok(if args.cut && !has_print_commands(args) {
         Action::Cut(target)
     } else {
@@ -615,7 +615,7 @@ mod tests {
             err(&args).to_string(),
             "Option --bt-channel requires --bluetooth-address"
         );
-        // transport from the configuration counts (FA-CFG-04)
+        // transport from the configuration counts (FR-CFG-04)
         let config = ConfigValues {
             transport: Some(TransportKind::Bluetooth),
             bluetooth_address: Some("EC:79:49:12:34:56".into()),
@@ -631,7 +631,7 @@ mod tests {
             panic!("expected bluetooth: {:?}", request.action);
         };
         assert_eq!((channel, model.name), (BtChannel::Fixed(3), "PT-P710BT"));
-        // FA-BT-03: auto from the configuration file
+        // FR-BT-03: auto from the configuration file
         let config = ConfigValues {
             bt_channel: Some(BtChannel::Auto),
             ..config
@@ -653,7 +653,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_lp_02_options_are_split_like_a_shell() {
+    fn fr_lp_02_options_are_split_like_a_shell() {
         let mut args = given(&[OptionId::Lp, OptionId::LpOptions]);
         args.transports = vec![TransportKind::Lp];
         let target =
@@ -843,7 +843,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_cli_11_config_and_no_config() {
+    fn fr_cli_11_config_and_no_config() {
         let args = Arguments {
             config_file: Some("x.toml".into()),
             no_config: true,
@@ -853,7 +853,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_cfg_03_command_line_wins() {
+    fn fr_cfg_03_command_line_wins() {
         let config = ConfigValues {
             font: Some("DejaVu Sans".into()),
             markdown: Some(true),
@@ -872,7 +872,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_out_02_png_width_sources() {
+    fn fr_out_02_png_width_sources() {
         let args = Arguments {
             write_png: Some("x.png".into()),
             ..linux()
@@ -927,7 +927,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_plt_02_bluetooth_port() {
+    fn fr_plt_02_bluetooth_port() {
         let mut args = given(&[OptionId::BtPort, OptionId::Model]);
         args.platform = Platform::Windows;
         args.transports = vec![TransportKind::Bluetooth];

@@ -22,7 +22,7 @@ fn macos() -> CliRunner {
 }
 
 #[test]
-fn fa_plt_02_bt_port_info() {
+fn fr_plt_02_bt_port_info() {
     for (runner, port) in [(windows(), "COM5"), (macos(), "/dev/cu.PT-P710BT")] {
         let mock = MockTransport::new();
         mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
@@ -39,7 +39,7 @@ fn fa_plt_02_bt_port_info() {
 }
 
 #[test]
-fn fa_plt_02_bt_port_open_error_exit_5() {
+fn fr_plt_02_bt_port_open_error_exit_5() {
     let outcome = windows()
         .bluetooth_failing(TransportError::NotFound)
         .invoke(["--bt-port", "COM9", "-t", "x"]);
@@ -125,7 +125,7 @@ fn q_90_list_ports() {
 }
 
 #[test]
-fn fa_plt_02_bt_port_without_status_hint() {
+fn fr_plt_02_bt_port_without_status_hint() {
     let mock = MockTransport::new();
     let outcome = macos()
         .bluetooth(&mock)
@@ -179,7 +179,7 @@ fn v25_options_of_other_platforms() {
 }
 
 #[test]
-fn fa_plt_04_no_lp_on_windows() {
+fn fr_plt_04_no_lp_on_windows() {
     let help = windows().invoke(["--help"]).stdout;
     assert!(!help.contains("--lp"), "{help}");
     assert!(help.contains("--bt-port") && !help.contains("--bt-channel"));
@@ -189,7 +189,7 @@ fn fa_plt_04_no_lp_on_windows() {
 }
 
 #[test]
-fn fa_plt_04_config_lp_ignored_on_windows() {
+fn fr_plt_04_config_lp_ignored_on_windows() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.toml");
     std::fs::write(
@@ -210,7 +210,7 @@ fn fa_plt_04_config_lp_ignored_on_windows() {
 }
 
 #[test]
-fn fa_plt_05_messages_name_the_platform_options() {
+fn fr_plt_05_messages_name_the_platform_options() {
     windows()
         .invoke(["-U", "--bt-port", "COM5", "x"])
         .assert_einval("Options --usb and --bt-port are mutually exclusive");

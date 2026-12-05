@@ -1,8 +1,8 @@
-//! Values from the configuration file (FA-CFG-02, FA-CFG-04): parsing and checking (ADR 0009).
+//! Values from the configuration file (FR-CFG-02, FR-CFG-04): parsing and checking (ADR 0009).
 //!
 //! The CLI finds and reads the file; [`parse_config`] turns its text into [`ConfigValues`]. The
 //! keys are checked one by one (not with serde), so that each error names its key exactly as
-//! FA-CFG-04 requires.
+//! FR-CFG-04 requires.
 
 use std::path::{Path, PathBuf};
 
@@ -15,7 +15,7 @@ use crate::platform::Platform;
 use crate::request::BtChannel;
 use crate::validate::is_valid_bluetooth_address;
 
-/// Errors of a configuration file (FA-CFG-01, FA-CFG-04); the `Display` text is the message.
+/// Errors of a configuration file (FR-CFG-01, FR-CFG-04); the `Display` text is the message.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ConfigError {
     /// `--config <file>` missing or unreadable (or an unreadable default file).
@@ -34,7 +34,7 @@ pub enum ConfigError {
         /// Parser message with line and column.
         message: String,
     },
-    /// A key that is not in the table of FA-CFG-02.
+    /// A key that is not in the table of FR-CFG-02.
     #[error("config file '{}': unknown key '{key}'", .file.display())]
     UnknownKey {
         /// The file.
@@ -50,7 +50,7 @@ pub enum ConfigError {
         /// The key.
         key: String,
     },
-    /// `quiet = true` and `debug = true` (FA-CLI-12, Q-85).
+    /// `quiet = true` and `debug = true` (FR-CLI-12, Q-85).
     #[error("config file '{}': 'quiet' and 'debug' can't be used together", .file.display())]
     QuietAndDebug {
         /// The file.
@@ -66,7 +66,7 @@ pub enum ConfigError {
     },
 }
 
-/// Parses and checks the text of a configuration file (FA-CFG-02, FA-CFG-04).
+/// Parses and checks the text of a configuration file (FR-CFG-02, FR-CFG-04).
 ///
 /// ```
 /// use pt_print_core::parse_config;
@@ -126,7 +126,7 @@ pub fn parse_config(
             return Err(invalid());
         }
     }
-    // FA-CLI-12, Q-85
+    // FR-CLI-12, Q-85
     if values.quiet == Some(true) && values.debug == Some(true) {
         return Err(ConfigError::QuietAndDebug {
             file: file.to_owned(),
@@ -200,7 +200,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
             &mut values.bluetooth_address,
             string(value).filter(|address| is_valid_bluetooth_address(address)),
         ),
-        // FA-BT-03: a number or "auto"
+        // FR-BT-03: a number or "auto"
         "bt-channel" => assign(
             &mut values.bt_channel,
             match value.as_str() {
@@ -274,7 +274,7 @@ fn syntax_message(text: &str, error: &toml::de::Error) -> String {
     }
 }
 
-/// Defaults for global options from the configuration file (FA-CFG-02). `None` = not set.
+/// Defaults for global options from the configuration file (FR-CFG-02). `None` = not set.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[allow(missing_docs)]
 pub struct ConfigValues {
@@ -319,7 +319,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_cli_12_quiet_and_debug_in_the_file() {
+    fn fr_cli_12_quiet_and_debug_in_the_file() {
         assert_eq!(parse("quiet = true").unwrap().quiet, Some(true));
         assert_eq!(
             parse("quiet = true\ndebug = true").unwrap_err().to_string(),
@@ -329,7 +329,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_bt_03_config_auto() {
+    fn fr_bt_03_config_auto() {
         assert_eq!(
             parse("bt-channel = \"auto\"").unwrap().bt_channel,
             Some(BtChannel::Auto)
@@ -337,7 +337,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_cfg_02_all_keys() {
+    fn fr_cfg_02_all_keys() {
         let values = parse(
             r#"
             font = "Roboto:bold"
@@ -406,7 +406,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_cli_13_margin_values() {
+    fn fr_cli_13_margin_values() {
         for (text, margin) in [
             ("margin = 3", Length::mm(3)),
             ("margin = 2.5", Length::CentiMm(250)),
@@ -418,7 +418,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_cfg_04_invalid_values() {
+    fn fr_cfg_04_invalid_values() {
         for (text, key) in [
             ("font = 1", "font"),
             ("font-size = -1", "font-size"),
@@ -456,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_cfg_04_unknown_key_and_print_commands() {
+    fn fr_cfg_04_unknown_key_and_print_commands() {
         for key in ["text", "writepng", "force-tape-width", "info", "colour"] {
             assert_eq!(
                 error(&format!("{key} = 1")),
@@ -471,13 +471,13 @@ mod tests {
     }
 
     #[test]
-    fn fa_cfg_04_syntax_error_with_position() {
+    fn fr_cfg_04_syntax_error_with_position() {
         assert!(error("font = \"Roboto\"\ncopies 2\n").starts_with("config file 'c.toml': "),);
         assert!(error("font = \"Roboto\"\ncopies 2\n").ends_with("at line 2, column 8"));
     }
 
     #[test]
-    fn fa_cfg_04_bluetooth_without_address() {
+    fn fr_cfg_04_bluetooth_without_address() {
         assert_eq!(
             error("transport = \"bluetooth\""),
             "config file 'c.toml': transport 'bluetooth' requires 'bluetooth-address'"
@@ -486,7 +486,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_plt_02_keys_of_hidden_options_are_ignored() {
+    fn fr_plt_02_keys_of_hidden_options_are_ignored() {
         let text = "bluetooth-address = \"EC:79:49:12:34:56\"\nbt-channel = 2\nbt-port = \"COM5\"\n\
                     lp-options = \"-d x\"\ntransport = \"lp\"\n";
         let linux = parse(text).unwrap();
@@ -518,7 +518,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_plt_02_bluetooth_requires_bt_port() {
+    fn fr_plt_02_bluetooth_requires_bt_port() {
         assert_eq!(
             parse_config(
                 Path::new("c.toml"),

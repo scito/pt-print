@@ -1,12 +1,12 @@
 # AGENTS.md
 
-Instructions for AI agents working in this repository. Maintained according to NFA-08 of the specification: whenever commands, structure, conventions or rules change, update this file in the same commit/PR.
+Instructions for AI agents working in this repository. Maintained according to NFR-08 of the specification: whenever commands, structure, conventions or rules change, update this file in the same commit/PR.
 
 ## Project
 
 `pt-print` prints labels on Brother P-Touch printers via USB, Bluetooth (RFCOMM) or `lp` (CUPS), or writes them as PNG. It is a Rust reimplementation of `ptouch-print` (C) and `pt-p710bt-label-maker` (Python). The command line of `ptouch-print` is kept.
 
-**Status:** Milestones M1–M6 are implemented (2026-12-04): workspace with the layer crates, architecture test, test infrastructure, command line with all version 1 checks, CI, docs skeleton; rendering of text, images and marks and PNG output with `-w`; protocol layer (reference profile PT-P710BT/PT-P750W, device-flag profile), USB transport, printing, `--cut`, `--info`; Markdown (`-m`) with an own inline parser; Bluetooth RFCOMM (`-B`, `bluer`, Linux); configuration file, `lp` (`-L`), preview (`-P`), man page, udev rule. Planned next: M7 (CLI on Windows and macOS) and M8 (sub-steps M8.1–M8.5, each implemented and committed on its own); the layout modes of chapter 5 follow later. Hardware checklists in `docs/device-tests.md` are run by the owner. Implementation of a milestone starts only once no question for its chapters is open (NFA-09).
+**Status:** Milestones M1–M6 are implemented (2026-12-04): workspace with the layer crates, architecture test, test infrastructure, command line with all version 1 checks, CI, docs skeleton; rendering of text, images and marks and PNG output with `-w`; protocol layer (reference profile PT-P710BT/PT-P750W, device-flag profile), USB transport, printing, `--cut`, `--info`; Markdown (`-m`) with an own inline parser; Bluetooth RFCOMM (`-B`, `bluer`, Linux); configuration file, `lp` (`-L`), preview (`-P`), man page, udev rule. Planned next: M7 (CLI on Windows and macOS) and M8 (sub-steps M8.1–M8.5, each implemented and committed on its own); the layout modes of chapter 5 follow later. Hardware checklists in `docs/device-tests.md` are run by the owner. Implementation of a milestone starts only once no question for its chapters is open (NFR-09).
 
 Priority: the **PT-P710BT** is the only test device. Features are implemented for it first and verified on it.
 
@@ -14,11 +14,11 @@ Priority: the **PT-P710BT** is the only test device. Features are implemented fo
 
 | Document | Content |
 |---|---|
-| `docs/spezifikation.md` | Single source of truth: requirements (`FA-…`, `NFA-…`), open questions (chapter 16) |
-| `docs/architecture.md` | Architecture following arc42 (NFA-06) |
+| `docs/specification.md` | Single source of truth: requirements (`FR-…`, `NFR-…`), open questions (chapter 16) |
+| `docs/architecture.md` | Architecture following arc42 (NFR-06) |
 | `docs/adr/` | Architecture decision records in MADR format, index in `docs/adr/README.md` |
-| `docs/code-style.md` | Rules for code, tests, Git (NFA-10) |
-| `docs/dependencies.md` | Review of all dependencies (NFA-11) |
+| `docs/code-style.md` | Rules for code, tests, Git (NFR-10) |
+| `docs/dependencies.md` | Review of all dependencies (NFR-11) |
 | `docs/brother-references.md` | Brother raster command references per model (URLs, SHA-256, findings); the PDFs are local only (`docs/*_local.pdf`, in `.gitignore`) |
 | `docs/device-tests.md` | Manual device tests on the PT-P710BT for open protocol questions; tool: `tools/device-test/pt_devtest.py` (throwaway Python helper, not part of `pt-print`) |
 
@@ -28,10 +28,9 @@ Rules live in these documents and are not duplicated here. If anything conflicts
 
 ## Language
 
-- Only `docs/spezifikation.md` is German (Switzerland, de-CH): "ss" instead of Eszett, quotation marks "…".
-- Everything else is English, both content and file/directory names: all other documents under `docs/` (including ADRs), `README.md`, `AGENTS.md`, `CLAUDE.md`, code, code comments, commit messages, help texts and program messages. There are no translations.
+- Everything is English, both content and file/directory names: all documents under `docs/` (including `docs/specification.md` and the ADRs), `README.md`, `AGENTS.md`, `CLAUDE.md`, code, code comments, commit messages, help texts and program messages. There are no translations.
 
-## Workspace layout (NFA-12)
+## Workspace layout (NFR-12)
 
 Cargo workspace with one crate per layer under `crates/`; dependencies point downwards only:
 
@@ -50,12 +49,12 @@ Test locations:
 - Status fixtures: `pt_print_protocol::testing`; real captures as commented hex in `tests/fixtures/status/`.
 - Golden images: `tests/golden/render/<id>-<case>.png`, helper `pt_print_render::testing::assert_golden`; diffs go to `target/golden-diff/`.
 - Generated files, checked by tests in `crates/pt-print/tests/{man,docs}.rs`: `man/pt-print.1` and `man/macos/pt-print.1` (from `clap` per platform and `man/sections.roff` with `.\" {linux}`/`.\" {macos}` blocks), `udev/20-usb-pt-print-permissions.rules` (from the device table), the options block in `README.md` (from `--help`). README examples in ```` ```sh test ```` blocks are run by the tests.
-- Test fonts: `tests/fonts/` (Roboto, Apache-2.0; Roboto Mono, OFL-1.1); since M7 also embedded in the program (FA-PLT-03). Tests load fonts only from there (`SystemFonts::from_paths`), never from the system, so golden images are reproducible.
+- Test fonts: `tests/fonts/` (Roboto, Apache-2.0; Roboto Mono, OFL-1.1); since M7 also embedded in the program (FR-PLT-03). Tests load fonts only from there (`SystemFonts::from_paths`), never from the system, so golden images are reproducible.
 
 - Never put logic in the CLI. Library crates do not write to stdout/stderr, do not call `exit` and read neither arguments nor environment variables.
 - Render and protocol do not know each other. `clap` only in the CLI, `nusb`/`bluer`/`nix`/`windows-sys` only in transport.
 - Platforms: options and messages depend on `core::Platform` (a parameter, tested on Linux for all platforms via `CliRunner::platform`); only transports use `cfg`. Check Windows code with `cargo clippy --workspace --all-targets --all-features --target x86_64-pc-windows-gnu`; macOS only builds in CI.
-- Hardware is accessed only through the `Transport` and `DeviceDiscovery` traits (NFA-14).
+- Hardware is accessed only through the `Transport` and `DeviceDiscovery` traits (NFR-14).
 
 ## Commands
 
@@ -72,8 +71,8 @@ cargo llvm-cov                               # coverage
 cargo insta review                           # review and accept snapshots
 cargo deny check                             # licenses, advisories, sources
 UPDATE_GOLDEN=1 cargo test                   # regenerate golden images and generated docs, then review them
-scripts/fa-coverage.sh                       # requirement -> test overview; required IDs in scripts/fa-required.txt
-scripts/check-runtime-deps.sh                # NFA-15 allowlist of the release binary
+scripts/fr-coverage.sh                       # requirement -> test overview; required IDs in scripts/fr-required.txt
+scripts/check-runtime-deps.sh                # NFR-15 allowlist of the release binary
 ```
 
 ## Conventions
@@ -81,9 +80,9 @@ scripts/check-runtime-deps.sh                # NFA-15 allowlist of the release b
 - No `unsafe`, except in `crates/pt-print-transport/src/windows.rs` (ADR 0012, every block with `// SAFETY:`); no `unwrap`/`expect`/`panic!` outside tests.
 - Errors as types with `thiserror` in libraries, `anyhow` only in the binary.
 - User-facing messages exactly as specified (text, stderr/stdout, exit code).
-- Test names or comments reference the FA ID; every FA ID needs at least one test.
-- Prefer a library over writing it yourself. New dependencies only after review per NFA-11, with an entry in `docs/dependencies.md` and an ADR.
-- Protocol details (command bytes, parameters, limits, status fields) only from the Brother reference, with a section reference (e.g. `Ref. 4 "ESC i z"`), never from memory or from the predecessor projects (NFA-13). The PDF is kept locally under `docs/` and is not committed.
+- Test names or comments reference the FR ID; every FR ID needs at least one test.
+- Prefer a library over writing it yourself. New dependencies only after review per NFR-11, with an entry in `docs/dependencies.md` and an ADR.
+- Protocol details (command bytes, parameters, limits, status fields) only from the Brother reference, with a section reference (e.g. `Ref. 4 "ESC i z"`), never from memory or from the predecessor projects (NFR-13). The PDF is kept locally under `docs/` and is not committed.
 
 ## Making changes
 
@@ -96,4 +95,4 @@ scripts/check-runtime-deps.sh                # NFA-15 allowlist of the release b
 
 - PNG output with `--force-tape-width <px> -w <file>`.
 - `MockTransport` with status fixtures from `pt-print-protocol` (feature `testing`).
-- `CliRunner` for in-process CLI tests (NFA-14), with mocks for USB, Bluetooth, `lp` (`MockSpooler`), the image viewer (`MockViewer`), terminal and environment variables.
+- `CliRunner` for in-process CLI tests (NFR-14), with mocks for USB, Bluetooth, `lp` (`MockSpooler`), the image viewer (`MockViewer`), terminal and environment variables.

@@ -1,7 +1,7 @@
-//! Command line syntax (FA-CLI-01…11): `clap` definition and mapping to [`Arguments`].
+//! Command line syntax (FR-CLI-01…11): `clap` definition and mapping to [`Arguments`].
 //!
 //! Only syntax lives here (unknown options, missing values, number formats). Every rule about
-//! combinations and values is in `pt-print-core` (NFA-12).
+//! combinations and values is in `pt-print-core` (NFR-12).
 
 use std::ffi::OsString;
 
@@ -14,10 +14,10 @@ use pt_print_core::{
 /// Program name used in messages.
 pub const PROGRAM: &str = "pt-print";
 
-/// Head of the help text, the same on every platform (FA-CLI-05, Q-74).
+/// Head of the help text, the same on every platform (FR-CLI-05, Q-74).
 const ABOUT: &str = "pt-print is a command line tool to print labels on Brother P-Touch printers.";
 
-/// Line breaks with a Unix shell (FA-TXT-01a).
+/// Line breaks with a Unix shell (FR-TXT-01a).
 const LINE_BREAKS_UNIX: &str = "\
 Line breaks in text (all equivalent):
   pt-print -t 'foo\\nbar\\nbaz'      the program splits at the literal \\n
@@ -29,7 +29,7 @@ In $'...' the shell evaluates backslashes itself: double Markdown escapes ($'a\\
 Inside double quotes, '!' (Markdown images) is subject to bash history expansion.
 Texts starting with '-' go after '--': pt-print -- -5V";
 
-/// Line breaks with PowerShell and cmd.exe (FA-PLT-05).
+/// Line breaks with PowerShell and cmd.exe (FR-PLT-05).
 const LINE_BREAKS_WINDOWS: &str = "\
 Line breaks in text (all equivalent):
   pt-print -t 'foo\\nbar\\nbaz'      the program splits at the literal \\n
@@ -38,7 +38,7 @@ Line breaks in text (all equivalent):
   pt-print -t foo -n bar -n baz    single lines (also in cmd.exe)
 Texts starting with '-' go after '--': pt-print -- -5V";
 
-/// The help epilog: configuration file and line breaks of the platform (FA-CLI-05, FA-PLT-05).
+/// The help epilog: configuration file and line breaks of the platform (FR-CLI-05, FR-PLT-05).
 fn epilog(platform: Platform) -> String {
     let line_breaks = match platform {
         Platform::Windows => LINE_BREAKS_WINDOWS,
@@ -65,7 +65,7 @@ pub enum Parsed {
     Usage,
     /// `--list-supported`.
     ListSupported,
-    /// `--list-ports` (Windows, macOS; FA-PLT-02, Q-90).
+    /// `--list-ports` (Windows, macOS; FR-PLT-02, Q-90).
     ListPorts,
     /// Normal run.
     Run(Box<Arguments>),
@@ -76,7 +76,7 @@ pub enum Parsed {
 pub enum ArgsError {
     /// Syntax error from `clap` (exit 64).
     Syntax(clap::Error),
-    /// Number of a new option not valid (FA-CLI-10, exit 1).
+    /// Number of a new option not valid (FR-CLI-10, exit 1).
     InvalidValue {
         /// Long option name.
         option: &'static str,
@@ -103,7 +103,7 @@ fn appended(arg: Arg) -> Arg {
     arg.action(ArgAction::Append)
 }
 
-/// The `clap` command of the platform this program is built for (FA-CLI-01…11).
+/// The `clap` command of the platform this program is built for (FR-CLI-01…11).
 pub fn command() -> Command {
     command_for(Platform::current())
 }
@@ -337,7 +337,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
 /// `platform`.
 ///
 /// # Errors
-/// [`ArgsError`] for syntax errors, invalid values (FA-CLI-10, Q-96) and V6, V26.
+/// [`ArgsError`] for syntax errors, invalid values (FR-CLI-10, Q-96) and V6, V26.
 pub fn parse<I, T>(args: I, platform: Platform) -> Result<Parsed, ArgsError>
 where
     I: IntoIterator<Item = T>,
@@ -394,7 +394,7 @@ fn last_index(matches: &ArgMatches, id: &str) -> Option<usize> {
     matches.indices_of(id).and_then(Iterator::max)
 }
 
-/// `-m` vs. `--no-markdown` and friends: the later one wins (FA-CFG-03).
+/// `-m` vs. `--no-markdown` and friends: the later one wins (FR-CFG-03).
 fn switch(matches: &ArgMatches, on: &str, off: &str) -> Option<bool> {
     match (last_index(matches, on), last_index(matches, off)) {
         (None, None) => None,
@@ -402,7 +402,7 @@ fn switch(matches: &ArgMatches, on: &str, off: &str) -> Option<bool> {
     }
 }
 
-/// Strict integer `>= min`: digits only, no sign (FA-CLI-10, Q-96).
+/// Strict integer `>= min`: digits only, no sign (FR-CLI-10, Q-96).
 fn strict_number(
     matches: &ArgMatches,
     id: &'static str,
@@ -420,7 +420,7 @@ fn strict_number(
     }
 }
 
-/// Strict positive integer (FA-CLI-10).
+/// Strict positive integer (FR-CLI-10).
 fn strict_positive(matches: &ArgMatches, id: &'static str) -> Result<Option<u32>, ArgsError> {
     strict_number(matches, id, 1)
 }
@@ -434,7 +434,7 @@ fn strict_at_least(
     Ok(strict_number(matches, id, min)?.map(i64::from))
 }
 
-/// `--qr-ecc`: `L`, `M`, `Q` or `H` (FA-QR-01).
+/// `--qr-ecc`: `L`, `M`, `Q` or `H` (FR-QR-01).
 fn qr_ecc(matches: &ArgMatches) -> Result<Option<QrEcc>, ArgsError> {
     string(matches, "qr-ecc")
         .map(|text| {
@@ -446,7 +446,7 @@ fn qr_ecc(matches: &ArgMatches) -> Result<Option<QrEcc>, ArgsError> {
         .transpose()
 }
 
-/// `-N`: a channel ≥ 1 or `auto` (FA-BT-01, FA-BT-03).
+/// `-N`: a channel ≥ 1 or `auto` (FR-BT-01, FR-BT-03).
 fn bt_channel(matches: &ArgMatches) -> Result<Option<BtChannel>, ArgsError> {
     if string(matches, "bt-channel").as_deref() == Some("auto") {
         return Ok(Some(BtChannel::Auto));
@@ -460,7 +460,7 @@ fn length(option: &'static str, value: String) -> Result<Length, ArgsError> {
 }
 
 /// A positional argument: an image like `-I` if it ends in `.png` (any case), otherwise text like
-/// `-t` (FA-CLI-01, Q-44, Q-73). Only the ending counts; a missing file is a load error.
+/// `-t` (FR-CLI-01, Q-44, Q-73). Only the ending counts; a missing file is a load error.
 fn positional(argument: String) -> PrintCommand {
     let is_png = argument
         .len()
@@ -638,7 +638,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_plt_05_hidden_options_and_epilog() {
+    fn fr_plt_05_hidden_options_and_epilog() {
         let help = |platform| command_for(platform).render_help().to_string();
         let linux = help(Platform::Linux);
         assert!(linux.contains("--bluetooth-address") && !linux.contains("--bt-port"));

@@ -2,7 +2,7 @@
 
 use image::{ImageFormat, Luma};
 
-/// Luminance below which a pixel counts as black (FA-IMG-04).
+/// Luminance below which a pixel counts as black (FR-IMG-04).
 const BLACK_THRESHOLD: u8 = 128;
 
 /// A 1-bit image; `true` is black.
@@ -13,7 +13,7 @@ pub struct Bitmap {
     pixels: Vec<bool>,
 }
 
-/// Palette of written PNGs: index 0 white, index 1 black (FA-IMG-04, FA-OUT-02).
+/// Palette of written PNGs: index 0 white, index 1 black (FR-IMG-04, FR-OUT-02).
 const PALETTE: [u8; 6] = [255, 255, 255, 0, 0, 0];
 
 /// Inch in metres, for the `pHYs` chunk.
@@ -74,7 +74,7 @@ impl Bitmap {
     }
 
     /// The image turned by 90° clockwise: the left edge (label start) becomes the top edge and
-    /// the height (tape width) becomes the width (FA-LP-01).
+    /// the height (tape width) becomes the width (FR-LP-01).
     #[must_use]
     pub fn rotate_clockwise(&self) -> Self {
         let mut rotated = Self::new(self.height, self.width);
@@ -103,7 +103,7 @@ impl Bitmap {
     }
 
     /// Encodes the image as 1-bit palette PNG (index 0 white, 1 black); with `dpi` the resolution
-    /// is stored in the `pHYs` chunk (FA-OUT-02).
+    /// is stored in the `pHYs` chunk (FR-OUT-02).
     ///
     /// # Errors
     /// [`PngError`] if encoding fails.
@@ -179,7 +179,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_lp_01_rotate_clockwise() {
+    fn fr_lp_01_rotate_clockwise() {
         // 3 long, 2 high; black at the label start, top edge.
         let mut bitmap = Bitmap::new(3, 2);
         bitmap.set(0, 0, true);
@@ -210,7 +210,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_out_02_one_bit_palette_with_resolution() {
+    fn fr_out_02_one_bit_palette_with_resolution() {
         let mut bitmap = Bitmap::new(10, 2);
         bitmap.set(9, 1, true);
         let png = bitmap.encode_png(Some(180)).unwrap();

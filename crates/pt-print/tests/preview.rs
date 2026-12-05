@@ -1,4 +1,4 @@
-//! In-process CLI tests of `-P` with a mocked image viewer (FA-PRV-01, Q-64).
+//! In-process CLI tests of `-P` with a mocked image viewer (FR-PRV-01, Q-64).
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
@@ -32,7 +32,7 @@ fn write(runner: &CliRunner, dir: &Path) -> (Outcome, PathBuf) {
 }
 
 #[test]
-fn fa_prv_01_confirmed_writes() {
+fn fr_prv_01_confirmed_writes() {
     let dir = tempfile::tempdir().unwrap();
     let runner = CliRunner::new().interactive().stdin("y\n");
     let (outcome, file) = write(&runner, dir.path());
@@ -48,7 +48,7 @@ fn fa_prv_01_confirmed_writes() {
 }
 
 #[test]
-fn fa_prv_01_enter_and_y_confirm() {
+fn fr_prv_01_enter_and_y_confirm() {
     // default yes: Enter confirms
     for answer in ["Y\n", "y", "\n", "y\r\n", " \n"] {
         let dir = tempfile::tempdir().unwrap();
@@ -75,7 +75,7 @@ fn fa_prv_01_enter_and_y_confirm() {
 }
 
 #[test]
-fn fa_prv_01_not_a_terminal() {
+fn fr_prv_01_not_a_terminal() {
     let dir = tempfile::tempdir().unwrap();
     let runner = CliRunner::new().var("DISPLAY", ":0").stdin("y\n");
     let (outcome, file) = write(&runner, dir.path());
@@ -92,7 +92,7 @@ fn fa_prv_01_not_a_terminal() {
 }
 
 #[test]
-fn fa_prv_01_no_graphical_environment() {
+fn fr_prv_01_no_graphical_environment() {
     let dir = tempfile::tempdir().unwrap();
     let runner = CliRunner::new()
         .terminal(true)
@@ -117,7 +117,7 @@ fn fa_prv_01_no_graphical_environment() {
 }
 
 #[test]
-fn fa_prv_01_viewer_fails() {
+fn fr_prv_01_viewer_fails() {
     let dir = tempfile::tempdir().unwrap();
     let runner = CliRunner::new()
         .interactive()
@@ -140,7 +140,7 @@ fn fa_prv_01_viewer_fails() {
 }
 
 #[test]
-fn fa_prv_01_lp_shows_the_unrotated_image() {
+fn fr_prv_01_lp_shows_the_unrotated_image() {
     let runner = CliRunner::new().interactive().stdin("y\n");
     let outcome = runner.invoke(["-P", "-L", "-p", "10px"]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
@@ -160,7 +160,7 @@ fn fa_prv_01_lp_shows_the_unrotated_image() {
 }
 
 #[test]
-fn fa_prv_01_printer_declined_prints_nothing() {
+fn fr_prv_01_printer_declined_prints_nothing() {
     let mock = MockTransport::new();
     mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
     let runner = CliRunner::new()
@@ -190,7 +190,7 @@ fn fa_prv_01_printer_declined_prints_nothing() {
 }
 
 #[test]
-fn fa_prv_01_checks_before_the_printer_is_opened() {
+fn fr_prv_01_checks_before_the_printer_is_opened() {
     let mock = MockTransport::new();
     let runner = CliRunner::new().usb("PT-P710BT", &mock).stdin("y\n");
     let outcome = runner.invoke(["-P", "-p", "10px"]);
@@ -204,7 +204,7 @@ fn fa_prv_01_checks_before_the_printer_is_opened() {
 }
 
 #[test]
-fn fa_cfg_03_preview_from_the_config_file_and_no_preview() {
+fn fr_cfg_03_preview_from_the_config_file_and_no_preview() {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config.toml");
     std::fs::write(&config, "preview = true\n").unwrap();

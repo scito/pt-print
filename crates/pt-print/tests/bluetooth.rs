@@ -1,4 +1,4 @@
-//! In-process CLI tests with a mocked Bluetooth printer (M5, NFA-14): connection, messages,
+//! In-process CLI tests with a mocked Bluetooth printer (M5, NFR-14): connection, messages,
 //! device profile of `--model`, waiting for the end of printing, exit codes and byte streams.
 
 // Test code: helpers outside #[test] functions may panic too.
@@ -47,7 +47,7 @@ fn assert_ok(outcome: &Outcome) {
 }
 
 #[test]
-fn fa_bt_01_info() {
+fn fr_bt_01_info() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     let (runner, outcome) = run(&mock, &["--info"]);
@@ -65,7 +65,7 @@ fn fa_bt_01_info() {
 }
 
 #[test]
-fn fa_bt_01_channel() {
+fn fr_bt_01_channel() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     let (runner, outcome) = run(&mock, &["-N", "3", "--info"]);
@@ -78,7 +78,7 @@ fn fa_bt_01_channel() {
 }
 
 #[test]
-fn fa_bt_01_connect_error_exit_5() {
+fn fr_bt_01_connect_error_exit_5() {
     let runner = CliRunner::new()
         .bluetooth_failing(TransportError::Io("Host is down (os error 112)".into()));
     let outcome = runner.invoke(["-B", ADDRESS, "-t", "x"]);
@@ -94,7 +94,7 @@ fn fa_bt_01_connect_error_exit_5() {
 }
 
 #[test]
-fn fa_bt_01_channel_out_of_range_exit_5() {
+fn fr_bt_01_channel_out_of_range_exit_5() {
     let mock = MockTransport::new();
     let (runner, outcome) = run(&mock, &["-N", "300", "--info"]);
     assert_eq!(outcome.code, 5);
@@ -109,7 +109,7 @@ fn fa_bt_01_channel_out_of_range_exit_5() {
 }
 
 #[test]
-fn fa_bt_01_without_bluetooth_support() {
+fn fr_bt_01_without_bluetooth_support() {
     // CliRunner without a Bluetooth printer uses the connector of builds without Bluetooth
     let outcome = CliRunner::new().invoke(["-B", ADDRESS, "--info"]);
     assert_eq!(outcome.code, 5);
@@ -122,7 +122,7 @@ fn fa_bt_01_without_bluetooth_support() {
 }
 
 #[test]
-fn fa_sts_02_print_waits_for_completion() {
+fn fr_sts_02_print_waits_for_completion() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     page_completes(&mock);
@@ -141,7 +141,7 @@ fn fa_sts_02_print_waits_for_completion() {
 }
 
 #[test]
-fn fa_bt_02_model_profile_waits_after_last_copy() {
+fn fr_bt_02_model_profile_waits_after_last_copy() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     last_page_completes(&mock);
@@ -158,7 +158,7 @@ fn fa_bt_02_model_profile_waits_after_last_copy() {
 }
 
 #[test]
-fn fa_sts_02_timeout_exit_2() {
+fn fr_sts_02_timeout_exit_2() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     let (runner, outcome) = run(&mock, &["--model", "PT-P700", "-p", "2px"]);
@@ -174,7 +174,7 @@ fn fa_sts_02_timeout_exit_2() {
 }
 
 #[test]
-fn fa_sts_02_error_while_printing_exit_2() {
+fn fr_sts_02_error_while_printing_exit_2() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     mock.respond(fixtures::phase_printing());
@@ -185,7 +185,7 @@ fn fa_sts_02_error_while_printing_exit_2() {
 }
 
 #[test]
-fn fa_sts_02_chain_does_not_wait() {
+fn fr_sts_02_chain_does_not_wait() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     let (_, outcome) = run(&mock, &["--model", "PT-P700", "--chain", "-p", "2px"]);
@@ -194,7 +194,7 @@ fn fa_sts_02_chain_does_not_wait() {
 }
 
 #[test]
-fn fa_cut_over_bluetooth_waits() {
+fn fr_cut_over_bluetooth_waits() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     last_page_completes(&mock);
@@ -204,7 +204,7 @@ fn fa_cut_over_bluetooth_waits() {
 }
 
 #[test]
-fn fa_bt_01_no_status_hints_at_the_channel() {
+fn fr_bt_01_no_status_hints_at_the_channel() {
     // connected, but nothing answers (wrong channel or printer busy; device tests B1, B7, B10)
     let mock = MockTransport::new();
     let (_, outcome) = run(&mock, &["--info"]);
@@ -222,7 +222,7 @@ fn fa_bt_01_no_status_hints_at_the_channel() {
     assert!(mock.is_closed());
 }
 
-/// The found channel answers the probe and the status request of the run (FA-BT-03).
+/// The found channel answers the probe and the status request of the run (FR-BT-03).
 fn found(printer: &MockTransport) {
     ready(printer, 12);
     ready(printer, 12);
@@ -240,7 +240,7 @@ fn connecting(channels: std::ops::RangeInclusive<u32>) -> String {
 }
 
 #[test]
-fn fa_bt_03_auto_finds_the_channel() {
+fn fr_bt_03_auto_finds_the_channel() {
     // channel 1 connects but stays silent (device test B1), the printer is on channel 2
     let silent = MockTransport::new();
     let printer = MockTransport::new();
@@ -264,7 +264,7 @@ fn fa_bt_03_auto_finds_the_channel() {
 }
 
 #[test]
-fn fa_bt_03_auto_skips_refused_channels() {
+fn fr_bt_03_auto_skips_refused_channels() {
     let printer = MockTransport::new();
     found(&printer);
     let runner = CliRunner::new().bluetooth_channels(Err(refused()), &[(5, Ok(&printer))]);
@@ -277,7 +277,7 @@ fn fa_bt_03_auto_skips_refused_channels() {
 }
 
 #[test]
-fn fa_bt_03_auto_stops_when_the_device_is_unreachable() {
+fn fr_bt_03_auto_stops_when_the_device_is_unreachable() {
     let runner = CliRunner::new().bluetooth_channels(
         Err(refused()),
         &[(
@@ -301,7 +301,7 @@ fn fa_bt_03_auto_stops_when_the_device_is_unreachable() {
 }
 
 #[test]
-fn fa_bt_03_auto_no_channel_answers() {
+fn fr_bt_03_auto_no_channel_answers() {
     // silent, refused or another service with a strange reply
     let silent = MockTransport::new();
     let other = MockTransport::new();
@@ -326,7 +326,7 @@ fn fa_bt_03_auto_no_channel_answers() {
 }
 
 #[test]
-fn fa_bt_03_auto_debug_shows_every_probe() {
+fn fr_bt_03_auto_debug_shows_every_probe() {
     let silent = MockTransport::new();
     let printer = MockTransport::new();
     found(&printer);
@@ -341,7 +341,7 @@ fn fa_bt_03_auto_debug_shows_every_probe() {
 }
 
 #[test]
-fn fa_bt_03_invalid_values() {
+fn fr_bt_03_invalid_values() {
     for value in ["0", "Auto", "auto1", "-1"] {
         let outcome = CliRunner::new().invoke(["-B", ADDRESS, "-N", value, "x"]);
         assert_eq!(

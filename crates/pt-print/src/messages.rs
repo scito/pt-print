@@ -1,4 +1,4 @@
-//! Message texts and exit codes (FA-CLI-06, FA-INF-02, chapter 10).
+//! Message texts and exit codes (FR-CLI-06, FR-INF-02, chapter 10).
 
 use std::fmt::Write as _;
 
@@ -24,7 +24,7 @@ pub mod exit {
     pub const USAGE: u8 = 64;
 }
 
-/// `strerror` text appended to validation messages like `argp_failure` does (FA-CLI-06).
+/// `strerror` text appended to validation messages like `argp_failure` does (FR-CLI-06).
 fn strerror(error: &ValidationError) -> &'static str {
     match error {
         // ENOTSUP in the C version
@@ -36,7 +36,7 @@ fn strerror(error: &ValidationError) -> &'static str {
     }
 }
 
-/// `pt-print: <text>: <strerror>` (FA-CLI-06); invalid values as in FA-CLI-10 (Q-66).
+/// `pt-print: <text>: <strerror>` (FR-CLI-06); invalid values as in FR-CLI-10 (Q-66).
 pub fn validation_error(error: &ValidationError) -> String {
     match error {
         ValidationError::InvalidLpOptions(_) => format!("{PROGRAM}: {error}"),
@@ -44,7 +44,7 @@ pub fn validation_error(error: &ValidationError) -> String {
     }
 }
 
-/// Syntax error with the hint to `--help`/`--usage` (FA-CLI-01).
+/// Syntax error with the hint to `--help`/`--usage` (FR-CLI-01).
 pub fn syntax_error(error: &clap::Error) -> String {
     let rendered = error.render().to_string();
     let first = rendered.lines().next().unwrap_or_default();
@@ -82,7 +82,7 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         Event::Render(RenderEvent::Text(TextEvent::ChoosingFontSize(size))) => {
             out(format!("choosing font size={size}"))
         }
-        // Bus 0: Windows has no bus and device numbers (FA-PLT-01).
+        // Bus 0: Windows has no bus and device numbers (FR-PLT-01).
         Event::Found { name, bus: 0, .. } => Some((Stream::Err, format!("{name} found on USB"))),
         Event::Found { name, bus, address } => Some((
             Stream::Err,
@@ -120,7 +120,7 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
     }
 }
 
-/// `printing '<file>' requires X.X mm of tape` (FA-OUT-02).
+/// `printing '<file>' requires X.X mm of tape` (FR-OUT-02).
 pub fn png_written(written: &PngWritten) -> String {
     format!(
         "printing '{}' requires {:.1} mm of tape",
@@ -129,7 +129,7 @@ pub fn png_written(written: &PngWritten) -> String {
     )
 }
 
-/// Output of `--info` (FA-INF-01); with `--debug` the 32 raw bytes follow.
+/// Output of `--info` (FR-INF-01); with `--debug` the 32 raw bytes follow.
 pub fn info(report: &InfoReport, debug: bool) -> String {
     let status = &report.status;
     let mut text = format!(
@@ -179,7 +179,7 @@ fn tape_mm(cmm: u32) -> String {
     format!("{} mm", text.trim_end_matches('0').trim_end_matches('.'))
 }
 
-/// The lines shown with the preview before the question (FA-PRV-01, Q-97): the length of each
+/// The lines shown with the preview before the question (FR-PRV-01, Q-97): the length of each
 /// label and a note for labels shorter than the minimum.
 pub fn label_lengths(lengths: &LabelLengths) -> String {
     let mut text = String::new();
@@ -227,7 +227,7 @@ pub fn use_case_error(error: &UseCaseError, platform: Platform) -> (String, u8) 
     }
 }
 
-/// FA-PLT-01: a USB printer that cannot be opened on Windows or macOS gets a hint to the README.
+/// FR-PLT-01: a USB printer that cannot be opened on Windows or macOS gets a hint to the README.
 fn open_hint(platform: Platform) -> &'static str {
     match platform {
         Platform::Linux => "",
@@ -280,7 +280,7 @@ fn printer_error(error: &PrinterError, platform: Platform) -> (String, u8) {
     (text, code)
 }
 
-/// Errors after which the serial ports are listed (FA-PLT-02, Q-90).
+/// Errors after which the serial ports are listed (FR-PLT-02, Q-90).
 pub fn wants_port_hint(error: &UseCaseError) -> bool {
     matches!(
         error,
@@ -298,7 +298,7 @@ fn port_name(port: &SerialPortInfo) -> String {
     }
 }
 
-/// The hint line after a serial port error (FA-PLT-02, Q-90).
+/// The hint line after a serial port error (FR-PLT-02, Q-90).
 pub fn port_hint(ports: &[SerialPortInfo]) -> String {
     if ports.is_empty() {
         return "no serial ports found\n".to_owned();
@@ -307,7 +307,7 @@ pub fn port_hint(ports: &[SerialPortInfo]) -> String {
     format!("available serial ports: {}\n", names.join(", "))
 }
 
-/// Output of `--list-ports`: one port per line (FA-PLT-02, Q-90).
+/// Output of `--list-ports`: one port per line (FR-PLT-02, Q-90).
 pub fn port_list(ports: &[SerialPortInfo]) -> String {
     if ports.is_empty() {
         return "no serial ports found\n".to_owned();
@@ -318,7 +318,7 @@ pub fn port_list(ports: &[SerialPortInfo]) -> String {
     })
 }
 
-/// Output of `--list-supported` (FA-INF-02): 5 tab-separated columns; names shorter than 8
+/// Output of `--list-supported` (FR-INF-02): 5 tab-separated columns; names shorter than 8
 /// characters get an extra tab; a final empty line.
 pub fn list_supported<'a>(names: impl Iterator<Item = &'a str>) -> String {
     const COLUMNS: usize = 5;
@@ -347,7 +347,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fa_inf_02_layout() {
+    fn fr_inf_02_layout() {
         let text = list_supported(["PT-2300", "PT-P710BT", "a", "b", "c", "d"].into_iter());
         assert_eq!(
             text,
@@ -358,7 +358,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_plt_01_open_hint() {
+    fn fr_plt_01_open_hint() {
         let error = UseCaseError::Printer(PrinterError::Open {
             name: "PT-P710BT",
             error: pt_print_core::TransportError::Io("Access is denied.".into()),
@@ -383,7 +383,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_cli_06_strerror() {
+    fn fr_cli_06_strerror() {
         assert_eq!(
             validation_error(&ValidationError::WritePngMissing),
             "pt-print: Option --writepng missing: Operation not supported"

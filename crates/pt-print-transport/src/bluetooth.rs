@@ -1,4 +1,4 @@
-//! Bluetooth RFCOMM with `bluer` (FA-BT-01, ADR 0006; Linux only).
+//! Bluetooth RFCOMM with `bluer` (FR-BT-01, ADR 0006; Linux only).
 //!
 //! `bluer` is asynchronous; each connection runs its own single-threaded `tokio` runtime and
 //! blocks on it, so the rest of `pt-print` stays synchronous. The printer must already be paired
@@ -18,7 +18,7 @@ use tokio::runtime::{Builder, Runtime};
 use crate::stream::{ByteStream, StreamTransport};
 use crate::{BluetoothConnector, Transport, TransportError};
 
-/// Connects to paired printers over RFCOMM (FA-BT-01).
+/// Connects to paired printers over RFCOMM (FR-BT-01).
 #[derive(Debug, Default)]
 pub struct RfcommConnector;
 

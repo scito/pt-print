@@ -1,8 +1,8 @@
-//! Byte stream to the printer (NFA-12, layer "Transport").
+//! Byte stream to the printer (NFR-12, layer "Transport").
 //!
 //! This crate knows nothing about Brother commands. It opens a connection, writes bytes, reads
 //! bytes with a timeout and closes the connection. All hardware access of `pt-print` goes through
-//! the [`Transport`] and [`DeviceDiscovery`] traits (NFA-14); the `testing` feature provides
+//! the [`Transport`] and [`DeviceDiscovery`] traits (NFR-14); the `testing` feature provides
 //! scriptable implementations for tests.
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::exit)]
 #![warn(missing_docs)]
@@ -54,7 +54,7 @@ pub enum TransportError {
     /// The connection was closed by the device.
     #[error("disconnected")]
     Disconnected,
-    /// The device refused the connection, e.g. no service on this RFCOMM channel (FA-BT-03:
+    /// The device refused the connection, e.g. no service on this RFCOMM channel (FR-BT-03:
     /// the channel search goes on); the text of the operating system.
     #[error("{0}")]
     Refused(String),
@@ -93,7 +93,7 @@ pub struct UsbDeviceInfo {
     pub vendor_id: u16,
     /// USB product ID.
     pub product_id: u16,
-    /// Bus number; 0 where the platform has none (Windows, FA-PLT-01).
+    /// Bus number; 0 where the platform has none (Windows, FR-PLT-01).
     pub bus: u8,
     /// Device address on the bus.
     pub address: u8,
@@ -114,7 +114,7 @@ pub trait DeviceDiscovery {
     fn open(&mut self, device: &UsbDeviceInfo) -> Result<Box<dyn Transport>, TransportError>;
 }
 
-/// Opens Bluetooth RFCOMM connections to paired printers (FA-BT-01).
+/// Opens Bluetooth RFCOMM connections to paired printers (FR-BT-01).
 pub trait BluetoothConnector {
     /// Connects to `address` (`XX:XX:XX:XX:XX:XX`) on RFCOMM `channel`.
     ///
@@ -124,7 +124,7 @@ pub trait BluetoothConnector {
     -> Result<Box<dyn Transport>, TransportError>;
 
     /// Opens the serial port of a paired printer (Windows `COM5`, macOS `/dev/cu.…`;
-    /// FA-PLT-02). Without support in this build every attempt fails.
+    /// FR-PLT-02). Without support in this build every attempt fails.
     ///
     /// # Errors
     /// [`TransportError`] if the port could not be opened.
@@ -135,7 +135,7 @@ pub trait BluetoothConnector {
         ))
     }
 
-    /// The serial ports of the system, for `--list-ports` and the hints of FA-PLT-02 (Q-90).
+    /// The serial ports of the system, for `--list-ports` and the hints of FR-PLT-02 (Q-90).
     ///
     /// # Errors
     /// [`TransportError`] if the ports cannot be listed or this build has no serial ports.
@@ -146,7 +146,7 @@ pub trait BluetoothConnector {
     }
 }
 
-/// A serial port of the system (FA-PLT-02, Q-90).
+/// A serial port of the system (FR-PLT-02, Q-90).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SerialPortInfo {
     /// Name to use with `--bt-port` (`COM5`, `/dev/cu.…`).
@@ -169,7 +169,7 @@ impl BluetoothConnector for NoBluetooth {
 }
 
 /// The Bluetooth connector of this build with feature `bluetooth`: RFCOMM on Linux, serial
-/// ports on Windows and macOS (FA-PLT-02); else [`NoBluetooth`].
+/// ports on Windows and macOS (FR-PLT-02); else [`NoBluetooth`].
 pub fn bluetooth_connector() -> Box<dyn BluetoothConnector> {
     #[cfg(all(feature = "bluetooth", target_os = "linux"))]
     {

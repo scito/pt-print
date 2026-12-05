@@ -1,4 +1,4 @@
-//! USB transport with `nusb` (FA-USB-01, Ref. appendix A; ADR 0003).
+//! USB transport with `nusb` (FR-USB-01, Ref. appendix A; ADR 0003).
 //!
 //! Interface 0; an active kernel driver (`usblp`) is detached before the interface is claimed.
 //! Bulk-OUT endpoint `0x02` for data, bulk-IN `0x81` for the status. Writes have no timeout; the
@@ -23,7 +23,7 @@ const ENDPOINT_IN: u8 = 0x81;
 /// How long one wait for a write lasts before waiting again (writes have no timeout).
 const WRITE_WAIT: Duration = Duration::from_secs(1);
 
-/// USB devices of the system (FA-USB-01).
+/// USB devices of the system (FR-USB-01).
 #[derive(Debug, Default)]
 pub struct UsbDiscovery {
     devices: Vec<nusb::DeviceInfo>,

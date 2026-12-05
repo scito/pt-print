@@ -1,5 +1,5 @@
-//! In-process CLI tests of `-Q`/`--qrcode` and `--qr-ecc` (M8.4, FA-QR-01). Decoding the codes
-//! back is tested in `pt-print-render` (NFA-BC-01); here the CLI must produce the same image.
+//! In-process CLI tests of `-Q`/`--qrcode` and `--qr-ecc` (M8.4, FR-QR-01). Decoding the codes
+//! back is tested in `pt-print-render` (NFR-BC-01); here the CLI must produce the same image.
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
@@ -39,7 +39,7 @@ fn assert_error(extra: &[&str], message: &str) {
 }
 
 #[test]
-fn fa_qr_01_default_ecc_m() {
+fn fr_qr_01_default_ecc_m() {
     let dir = tempfile::tempdir().unwrap();
     let (outcome, label) = png(dir.path(), &["-Q", "https://example.ch"]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
@@ -50,7 +50,7 @@ fn fa_qr_01_default_ecc_m() {
 }
 
 #[test]
-fn fa_qr_01_ecc_from_command_line_and_config() {
+fn fr_qr_01_ecc_from_command_line_and_config() {
     let dir = tempfile::tempdir().unwrap();
     let expected = render_qr("https://example.ch", QrEcc::H, 76, Neighbours::default()).unwrap();
     assert_ne!(
@@ -81,7 +81,7 @@ fn fa_qr_01_ecc_from_command_line_and_config() {
 }
 
 #[test]
-fn fa_qr_01_order_with_other_print_commands() {
+fn fr_qr_01_order_with_other_print_commands() {
     let dir = tempfile::tempdir().unwrap();
     // Padding is not a neighbour; text and another code are (Q-88).
     let (_, label) = png(
@@ -108,7 +108,7 @@ fn fa_qr_01_order_with_other_print_commands() {
 }
 
 #[test]
-fn fa_qr_01_errors() {
+fn fr_qr_01_errors() {
     assert_error(&["-Q", ""], "QR code content must not be empty");
     assert_error(
         &["--qr-ecc", "h", "-Q", "x"],

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-04
-- Requirements: FA-IMG-03, FA-IMG-04, FA-OUT-02, NFA-15
+- Requirements: FR-IMG-03, FR-IMG-04, FR-OUT-02, NFR-15
 
 ## Context
 
@@ -15,4 +15,4 @@ Images are read as PNG (any colour type), scaled with good resampling and conver
 ## Consequences
 
 - `png` 0.18.1 depends on two versions of `miniz_oxide` (0.8 directly, 0.9 via `flate2`). `deny.toml` allows the duplicate with `skip`; remove it once `png` is updated.
-- Decoding uses `image`; since M2 the output is written with `png` directly (1-bit palette with a `pHYs` chunk for the render dpi, FA-OUT-02), because `image` cannot write 1-bit PNGs. `png` is already a dependency of `image`, so this adds no crate.
+- Decoding uses `image`; since M2 the output is written with `png` directly (1-bit palette with a `pHYs` chunk for the render dpi, FR-OUT-02), because `image` cannot write 1-bit PNGs. `png` is already a dependency of `image`, so this adds no crate.

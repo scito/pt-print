@@ -14,7 +14,7 @@ use crate::request::BtChannel;
 pub enum OptionId {
     Debug,
     NoDebug,
-    /// `-q` (FA-CLI-12).
+    /// `-q` (FR-CLI-12).
     Quiet,
     NoQuiet,
     Font,
@@ -26,16 +26,16 @@ pub enum OptionId {
     Copies,
     Timeout,
     Text,
-    /// A positional argument (text, FA-CLI-01).
+    /// A positional argument (text, FR-CLI-01).
     Positional,
     Newline,
     Image,
     ImageScaled,
     Cutmark,
     Pad,
-    /// `-Q` (FA-QR-01).
+    /// `-Q` (FR-QR-01).
     QrCode,
-    /// `--qr-ecc` (FA-QR-01).
+    /// `--qr-ecc` (FR-QR-01).
     QrEcc,
     Markdown,
     NoMarkdown,
@@ -52,7 +52,7 @@ pub enum OptionId {
     Usb,
     BluetoothAddress,
     BtChannel,
-    /// `--bt-port` (Windows, macOS; FA-PLT-02).
+    /// `--bt-port` (Windows, macOS; FR-PLT-02).
     BtPort,
     Model,
     Lp,
@@ -63,7 +63,7 @@ pub enum OptionId {
     NoPreview,
     Config,
     NoConfig,
-    /// `--list-ports` (Windows, macOS; FA-PLT-02, Q-90).
+    /// `--list-ports` (Windows, macOS; FR-PLT-02, Q-90).
     ListPorts,
 }
 
@@ -121,7 +121,7 @@ impl OptionId {
     }
 }
 
-/// Output transport (FA-CLI-07).
+/// Output transport (FR-CLI-07).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransportKind {
     /// USB (`-U`, default).
@@ -140,13 +140,13 @@ pub enum TransportKind {
 pub struct Arguments {
     /// Every option that was given at least once (for V25 and messages).
     pub given: BTreeSet<OptionId>,
-    /// The print commands in order (FA-CLI-03), see [`crate::JobListBuilder`].
+    /// The print commands in order (FR-CLI-03), see [`crate::JobListBuilder`].
     pub jobs: Vec<Job>,
     /// `--font`.
     pub font: Option<String>,
     /// `--code-font`.
     pub code_font: Option<String>,
-    /// `--font-size`, ≥ 0 (FA-CLI-10, Q-96).
+    /// `--font-size`, ≥ 0 (FR-CLI-10, Q-96).
     pub font_size: Option<i64>,
     /// `--font-margin`, ≥ 0 (Q-96).
     pub font_margin: Option<i64>,
@@ -162,7 +162,7 @@ pub struct Arguments {
     pub markdown: Option<bool>,
     /// `-M` / `--no-middlemark`.
     pub middlemark: Option<bool>,
-    /// `--qr-ecc` (FA-QR-01).
+    /// `--qr-ecc` (FR-QR-01).
     pub qr_ecc: Option<QrEcc>,
     /// `--chain` / `--no-chain`.
     pub chain: Option<bool>,
@@ -172,7 +172,7 @@ pub struct Arguments {
     pub preview: Option<bool>,
     /// `--debug` / `--no-debug`.
     pub debug: Option<bool>,
-    /// `-q`/`--no-quiet` (FA-CLI-12).
+    /// `-q`/`--no-quiet` (FR-CLI-12).
     pub quiet: Option<bool>,
     /// `-C`.
     pub cut: bool,
@@ -186,9 +186,9 @@ pub struct Arguments {
     pub transports: Vec<TransportKind>,
     /// Address of `-B`.
     pub bluetooth_address: Option<String>,
-    /// `-N`: a number or `auto` (FA-BT-03).
+    /// `-N`: a number or `auto` (FR-BT-03).
     pub bt_channel: Option<BtChannel>,
-    /// `--bt-port` (Windows, macOS; FA-PLT-02).
+    /// `--bt-port` (Windows, macOS; FR-PLT-02).
     pub bt_port: Option<String>,
     /// `--model`.
     pub model: Option<String>,

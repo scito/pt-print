@@ -334,12 +334,12 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --target x86_64-pc-windows-gnu -- -D warnings   # Windows code
 cargo deny check
-scripts/fa-coverage.sh                     # requirement -> test overview
+scripts/fr-coverage.sh                     # requirement -> test overview
 UPDATE_GOLDEN=1 cargo test                 # regenerate golden images, man pages, udev rule and the
                                            # options in this README (review them!)
 ```
 
-Documentation: [`docs/spezifikation.md`](docs/spezifikation.md) (requirements, German), [`docs/architecture.md`](docs/architecture.md), [`docs/code-style.md`](docs/code-style.md), [`docs/dependencies.md`](docs/dependencies.md), [`docs/adr/`](docs/adr/README.md).
+Documentation: [`docs/specification.md`](docs/specification.md) (requirements), [`docs/architecture.md`](docs/architecture.md), [`docs/code-style.md`](docs/code-style.md), [`docs/dependencies.md`](docs/dependencies.md), [`docs/adr/`](docs/adr/README.md).
 
 ## License and credits
 

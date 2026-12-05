@@ -1,5 +1,5 @@
-//! The man pages `man/pt-print.1` (Linux) and `man/macos/pt-print.1` (FA-DOC-01, FA-INS-01,
-//! FA-PLT-05): generated from the `clap` definition of the platform and `man/sections.roff`; this
+//! The man pages `man/pt-print.1` (Linux) and `man/macos/pt-print.1` (FR-DOC-01, FR-INS-01,
+//! FR-PLT-05): generated from the `clap` definition of the platform and `man/sections.roff`; this
 //! test fails if a committed file is out of date.
 //! `UPDATE_GOLDEN=1 cargo test -p pt-print --test man` rewrites them.
 
@@ -65,7 +65,7 @@ fn man_page(platform: Platform, name: &str) -> String {
 }
 
 #[test]
-fn fa_doc_01_man_pages_are_up_to_date() {
+fn fr_doc_01_man_pages_are_up_to_date() {
     for (platform, name, file) in PAGES {
         let path = man_dir().join(file);
         let page = man_page(platform, name);
@@ -82,7 +82,7 @@ fn fa_doc_01_man_pages_are_up_to_date() {
 }
 
 #[test]
-fn fa_doc_01_man_pages_describe_every_option() {
+fn fr_doc_01_man_pages_describe_every_option() {
     for (platform, name, _) in PAGES {
         let page = man_page(platform, name);
         for arg in pt_print::args::command_for(platform).get_arguments() {
@@ -105,7 +105,7 @@ fn fa_doc_01_man_pages_describe_every_option() {
 }
 
 #[test]
-fn fa_plt_05_platform_blocks() {
+fn fr_plt_05_platform_blocks() {
     let linux = man_page(Platform::Linux, "linux");
     let macos = man_page(Platform::MacOs, "macos");
     assert!(linux.contains("udev") && !macos.contains("udev"));

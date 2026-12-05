@@ -1,4 +1,4 @@
-//! Text blocks (FA-TXT-04, FA-TXT-05): measuring and drawing with `swash`, font size search and
+//! Text blocks (FR-TXT-04, FR-TXT-05): measuring and drawing with `swash`, font size search and
 //! line layout.
 //!
 //! Coordinates follow libgd: the origin is the start of the baseline, y grows downwards. A
@@ -13,22 +13,22 @@ use crate::bitmap::Bitmap;
 use crate::font::FontData;
 
 /// Appended to each line for the font size search, so that every line gets the same ascenders
-/// and descenders (FA-TXT-04).
+/// and descenders (FR-TXT-04).
 pub const MEASURE_SUFFIX: &str = "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnoprqstuvwxyz{|}~";
 
-/// Smallest font size tried by the automatic search (FA-TXT-04).
+/// Smallest font size tried by the automatic search (FR-TXT-04).
 pub const MIN_FONT_SIZE: u32 = 4;
 
 /// Safety limit of the automatic search; far above any tape width.
 const MAX_FONT_SIZE: u32 = 1000;
 
-/// Coverage from which a pixel is black: rendering without antialiasing (FA-TXT-03).
+/// Coverage from which a pixel is black: rendering without antialiasing (FR-TXT-03).
 const COVERAGE_THRESHOLD: u8 = 128;
 
 /// Points per inch.
 const POINTS_PER_INCH: f32 = 72.0;
 
-/// Character whose bottom edge defines the baseline (FA-TXT-05).
+/// Character whose bottom edge defines the baseline (FR-TXT-05).
 pub(crate) const BASELINE_REFERENCE: &str = "z";
 
 /// Bounding rectangle of the inked pixels relative to the baseline origin (y down).
@@ -226,7 +226,7 @@ impl TextEngine {
         });
     }
 
-    /// Largest font size from 4 pt up whose measure text fits into `want_px` (FA-TXT-04).
+    /// Largest font size from 4 pt up whose measure text fits into `want_px` (FR-TXT-04).
     pub fn find_font_size(
         &mut self,
         face: &Face,
@@ -241,7 +241,7 @@ impl TextEngine {
     }
 
     /// Largest font size from 4 pt up for which `height(size)` is at most `want_px`
-    /// (FA-TXT-04, FA-MD-06).
+    /// (FR-TXT-04, FR-MD-06).
     pub fn find_size(
         &mut self,
         want_px: i64,
@@ -258,14 +258,14 @@ impl TextEngine {
     }
 
     /// Advance of `text` including trailing spaces: width of `text + "|"` minus width of `"|"`
-    /// (FA-MD-06).
+    /// (FR-MD-06).
     pub fn advance(&mut self, face: &Face, text: &str, size_pt: u32, dpi: u32) -> i32 {
         let with_bar = self.measure(face, &format!("{text}|"), size_pt, dpi).right;
         with_bar - self.measure(face, "|", size_pt, dpi).right
     }
 
     /// Bounding rectangle of runs in different faces set one after the other; each run starts at
-    /// the [`advance`](Self::advance) of the previous ones (FA-MD-06, FA-MD-07).
+    /// the [`advance`](Self::advance) of the previous ones (FR-MD-06, FR-MD-07).
     pub fn measure_runs(&mut self, runs: &[(Face, String)], size_pt: u32, dpi: u32) -> TextBox {
         let mut bounds = TextBox::default();
         let mut pen = 0;
@@ -284,7 +284,7 @@ impl TextEngine {
     }
 }
 
-/// Alignment of the lines of a text block (FA-TXT-05).
+/// Alignment of the lines of a text block (FR-TXT-05).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Align {
     /// Left (default).
@@ -324,7 +324,7 @@ pub struct TextStyle {
     pub align: Align,
 }
 
-/// What happened while rendering text; the CLI turns it into output (FA-TXT-04).
+/// What happened while rendering text; the CLI turns it into output (FR-TXT-04).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextEvent {
     /// `setting font size=N`.
@@ -338,10 +338,10 @@ pub enum TextEvent {
 /// Errors when rendering a text block.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum TextError {
-    /// FA-TXT-04.
+    /// FR-TXT-04.
     #[error("could not estimate needed font size")]
     FontSizeNotFound,
-    /// FA-TXT-05.
+    /// FR-TXT-05.
     #[error("Font size {size} too large for {lines} lines")]
     TooLarge {
         /// Font size in points.
@@ -351,7 +351,7 @@ pub enum TextError {
     },
 }
 
-/// Renders a text block to an image of height `print_width` (FA-TXT-04, FA-TXT-05).
+/// Renders a text block to an image of height `print_width` (FR-TXT-04, FR-TXT-05).
 ///
 /// # Errors
 /// [`TextError`] if no font size fits.
@@ -449,7 +449,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_04_measure_grows_with_size() {
+    fn fr_txt_04_measure_grows_with_size() {
         let face = roboto();
         let mut engine = TextEngine::new();
         let small = engine.measure(&face, "Hg", 10, 180);
@@ -464,7 +464,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_04_font_size_search() {
+    fn fr_txt_04_font_size_search() {
         let face = roboto();
         let mut engine = TextEngine::new();
         let size = engine.find_font_size(&face, "Hallo", 76, 180).unwrap();
@@ -475,7 +475,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_04_minimum_over_lines_and_events() {
+    fn fr_txt_04_minimum_over_lines_and_events() {
         let face = roboto();
         let mut events = Vec::new();
         let lines = vec!["a".to_owned(), "b".to_owned()];
@@ -495,7 +495,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_04_fixed_size_ignores_margin() {
+    fn fr_txt_04_fixed_size_ignores_margin() {
         let face = roboto();
         let mut events = Vec::new();
         let fixed = TextStyle {
@@ -521,7 +521,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_05_too_large() {
+    fn fr_txt_05_too_large() {
         let face = roboto();
         let fixed = TextStyle {
             font_size: 40,
@@ -539,7 +539,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_05_length_is_widest_line_and_alignment() {
+    fn fr_txt_05_length_is_widest_line_and_alignment() {
         let face = roboto();
         let mut engine = TextEngine::new();
         let lines = vec!["i".to_owned(), "WWWW".to_owned()];
@@ -569,7 +569,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_cli_04_align_values() {
+    fn fr_cli_04_align_values() {
         assert_eq!(Align::parse("c"), Some(Align::Center));
         assert_eq!(Align::parse("center"), Some(Align::Center));
         assert_eq!(Align::parse("r"), Some(Align::Right));

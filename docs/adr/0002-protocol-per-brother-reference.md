@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-04
-- Requirements: NFA-13, chapter 13 (E13, E17–E27)
+- Requirements: NFR-13, chapter 13 (E13, E17–E27)
 
 ## Context
 
@@ -15,7 +15,7 @@ The C version and the Python label maker implement the raster protocol different
 
 ## Decision
 
-Option 2. The reference is normative for PT-P710BT and PT-P750W. Every command builder and protocol test cites its section (e.g. `Ref. 4 "ESC i z"`). Models without a reference use the protocol by device flags (FA-PRN-02) and are documented as not covered by the reference. Deviations of the old behaviour from the reference are decided individually (ADR 0003).
+Option 2. The reference is normative for PT-P710BT and PT-P750W. Every command builder and protocol test cites its section (e.g. `Ref. 4 "ESC i z"`). Models without a reference use the protocol by device flags (FR-PRN-02) and are documented as not covered by the reference. Deviations of the old behaviour from the reference are decided individually (ADR 0003).
 
 ## Consequences
 

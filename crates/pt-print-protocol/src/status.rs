@@ -1,4 +1,4 @@
-//! Status reply of 32 bytes (spec appendix C, Ref. 4 "ESC i S") and its evaluation (FA-STS-01,
+//! Status reply of 32 bytes (spec appendix C, Ref. 4 "ESC i S") and its evaluation (FR-STS-01,
 //! texts of spec appendix D).
 
 use std::fmt::Write as _;
@@ -66,7 +66,7 @@ pub mod value {
     pub const MODEL_PT_P750W: u8 = 0x68;
 }
 
-/// Status types (byte 18, FA-STS-01).
+/// Status types (byte 18, FR-STS-01).
 pub mod status_type {
     /// Reply to a status request.
     pub const REPLY: u8 = 0x00;
@@ -82,7 +82,7 @@ pub mod status_type {
     pub const PHASE_CHANGE: u8 = 0x06;
 }
 
-/// Error bits (bytes 8 and 9, FA-STS-01).
+/// Error bits (bytes 8 and 9, FR-STS-01).
 pub mod error_bit {
     /// Byte 8: no media.
     pub const NO_MEDIA: u16 = 0x0001;
@@ -134,7 +134,7 @@ pub struct Status {
     raw: [u8; STATUS_LEN],
 }
 
-/// Why bytes are not a valid status reply (FA-USB-03).
+/// Why bytes are not a valid status reply (FR-USB-03).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum StatusError {
     /// The reply has the wrong length.
@@ -146,7 +146,7 @@ pub enum StatusError {
 }
 
 impl Status {
-    /// Parses a reply: 32 bytes, byte 0 = `0x80`, byte 1 = `0x20` (FA-USB-03).
+    /// Parses a reply: 32 bytes, byte 0 = `0x80`, byte 1 = `0x20` (FR-USB-03).
     ///
     /// # Errors
     /// [`StatusError`] for a wrong length or header.
@@ -219,7 +219,7 @@ impl Status {
     }
 }
 
-/// What a status reply means (FA-STS-01, Ref. 4 "ESC i S" table (5)).
+/// What a status reply means (FR-STS-01, Ref. 4 "ESC i S" table (5)).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StatusKind {
     /// `00`: reply to a status request.
@@ -243,7 +243,7 @@ pub enum StatusKind {
     Invalid(u8),
 }
 
-/// Error bits with name and message, in the order they are checked (FA-STS-01): first byte 8,
+/// Error bits with name and message, in the order they are checked (FR-STS-01): first byte 8,
 /// then byte 9.
 const ERROR_TEXTS: &[(u16, &str, &str)] = &[
     (error_bit::NO_MEDIA, "no media", "no media"),
@@ -268,7 +268,7 @@ const ERROR_TEXTS: &[(u16, &str, &str)] = &[
 ];
 
 /// Short names of all error bits set in `errors`, in bit order; bits the reference does not
-/// define as `unknown 0x<hhhh>` (FA-INF-01, Q-95). Empty if no bit is set.
+/// define as `unknown 0x<hhhh>` (FR-INF-01, Q-95). Empty if no bit is set.
 pub fn error_names(errors: u16) -> Vec<String> {
     let mut names: Vec<String> = ERROR_TEXTS
         .iter()
@@ -283,7 +283,7 @@ pub fn error_names(errors: u16) -> Vec<String> {
 }
 
 /// Text of the first error bit set in `errors`, or `unknown printer error 0x<hhhh>`
-/// (FA-STS-01). `None` if no bit is set.
+/// (FR-STS-01). `None` if no bit is set.
 pub fn error_text(errors: u16) -> Option<String> {
     if errors == 0 {
         return None;
@@ -390,7 +390,7 @@ pub fn notification_name(value: u8) -> String {
 }
 
 impl Status {
-    /// Meaning of the status type (FA-STS-01).
+    /// Meaning of the status type (FR-STS-01).
     pub fn kind(&self) -> StatusKind {
         match self.status_type() {
             status_type::REPLY => StatusKind::Reply,
@@ -433,7 +433,7 @@ impl Status {
     }
 }
 
-/// Raw status bytes, 16 per line as `0x%02x` (FA-INF-01 with `--debug`, C `ptouch_rawstatus`).
+/// Raw status bytes, 16 per line as `0x%02x` (FR-INF-01 with `--debug`, C `ptouch_rawstatus`).
 pub fn raw_dump(bytes: &[u8]) -> String {
     let mut text = String::new();
     for (index, byte) in bytes.iter().enumerate() {
@@ -451,7 +451,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fa_usb_03_rejects_wrong_length_and_header() {
+    fn fr_usb_03_rejects_wrong_length_and_header() {
         assert_eq!(
             Status::parse(&[0x80; 16]),
             Err(StatusError::WrongLength(16))
@@ -506,7 +506,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_sts_01_error_texts() {
+    fn fr_sts_01_error_texts() {
         assert_eq!(error_text(0), None);
         assert_eq!(
             error_text(error_bit::NO_MEDIA | error_bit::COVER_OPEN).unwrap(),
@@ -530,7 +530,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_sts_01_status_types() {
+    fn fr_sts_01_status_types() {
         assert_eq!(status_with(18, 0x00).kind(), StatusKind::Reply);
         assert_eq!(status_with(18, 0x01).kind(), StatusKind::PrintingCompleted);
         assert_eq!(
@@ -547,7 +547,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_inf_01_appendix_d_texts() {
+    fn fr_inf_01_appendix_d_texts() {
         assert_eq!(media_type_name(0x01), "Laminated tape");
         assert_eq!(media_type_name(0x42), "unknown");
         assert_eq!(tape_color_name(0x01), "White");
@@ -557,7 +557,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_inf_01_raw_dump() {
+    fn fr_inf_01_raw_dump() {
         let dump = raw_dump(&[0xab; 32]);
         // like the C version: 2 lines of 16 bytes and an empty line
         assert_eq!(dump.lines().count(), 3);

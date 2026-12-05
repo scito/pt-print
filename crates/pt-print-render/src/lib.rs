@@ -1,8 +1,8 @@
-//! Rendering of labels (NFA-12, layer "Render").
+//! Rendering of labels (NFR-12, layer "Render").
 //!
-//! Turns a list of [`Job`]s into one 1-bit [`Bitmap`] ([`render_label`]): text (FA-TXT),
-//! Markdown (FA-MD), images (FA-IMG), marks (FA-MRK), QR codes (FA-QR-01), composing (FA-OUT-01) and PNG output
-//! (FA-OUT-02).
+//! Turns a list of [`Job`]s into one 1-bit [`Bitmap`] ([`render_label`]): text (FR-TXT),
+//! Markdown (FR-MD), images (FR-IMG), marks (FR-MRK), QR codes (FR-QR-01), composing (FR-OUT-01) and PNG output
+//! (FR-OUT-02).
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::exit)]
 #![warn(missing_docs)]
 

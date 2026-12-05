@@ -10,7 +10,7 @@ build = "build.rs"
 
 [features]
 default = ["bluetooth"]
-# Bluetooth: RFCOMM on Linux (FA-BT-01), serial ports on Windows and macOS (FA-PLT-02).
+# Bluetooth: RFCOMM on Linux (FR-BT-01), serial ports on Windows and macOS (FR-PLT-02).
 bluetooth = ["pt-print-core/bluetooth"]
 
 [[bin]]

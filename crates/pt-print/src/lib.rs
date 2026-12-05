@@ -1,8 +1,8 @@
-//! The `pt-print` command line (NFA-12, layer "CLI").
+//! The `pt-print` command line (NFR-12, layer "CLI").
 //!
 //! A thin adapter: parse the command line ([`args`]), map it to the core's `Arguments`, call
 //! the core and turn results and errors into the specified messages and exit codes (chapter 10).
-//! All effects go through [`Env`], so tests run [`run`] in-process (NFA-14, `CliRunner`).
+//! All effects go through [`Env`], so tests run [`run`] in-process (NFR-14, `CliRunner`).
 
 pub mod args;
 pub mod lp;
@@ -25,34 +25,34 @@ pub use messages::exit;
 use crate::args::{ArgsError, Parsed};
 use crate::preview::{ConsolePreview, ImageViewer, is_graphical};
 
-/// Everything the CLI touches outside the process (NFA-14).
+/// Everything the CLI touches outside the process (NFR-14).
 pub struct Env<'a> {
     /// Standard output.
     pub stdout: &'a mut dyn Write,
     /// Standard error.
     pub stderr: &'a mut dyn Write,
-    /// Standard input (image path `-`, FA-IMG-03).
+    /// Standard input (image path `-`, FR-IMG-03).
     pub stdin: &'a mut dyn Read,
-    /// Font lookup (FA-TXT-03).
+    /// Font lookup (FR-TXT-03).
     pub fonts: &'a mut dyn FontProvider,
-    /// USB enumeration (FA-USB-01).
+    /// USB enumeration (FR-USB-01).
     pub discovery: &'a mut dyn DeviceDiscovery,
-    /// Bluetooth RFCOMM connections (FA-BT-01).
+    /// Bluetooth RFCOMM connections (FR-BT-01).
     pub bluetooth: &'a mut dyn BluetoothConnector,
-    /// Time source for status polling and timeouts (FA-USB-03, FA-STS-02).
+    /// Time source for status polling and timeouts (FR-USB-03, FR-STS-02).
     pub clock: &'a dyn Clock,
     /// The platform whose options, help and rules apply (chapter 18); the binary passes the
     /// platform it is built for.
     pub platform: Platform,
-    /// The default configuration file (FA-CFG-01); `None` if the home directory is unknown.
+    /// The default configuration file (FR-CFG-01); `None` if the home directory is unknown.
     pub config_path: Option<PathBuf>,
-    /// Whether stdin is a terminal (FA-PRV-01).
+    /// Whether stdin is a terminal (FR-PRV-01).
     pub stdin_is_terminal: bool,
-    /// Environment variables (`DISPLAY`, `WAYLAND_DISPLAY`: FA-PRV-01).
+    /// Environment variables (`DISPLAY`, `WAYLAND_DISPLAY`: FR-PRV-01).
     pub vars: &'a dyn Fn(&str) -> Option<OsString>,
-    /// Image viewer for `--preview` (FA-PRV-01).
+    /// Image viewer for `--preview` (FR-PRV-01).
     pub viewer: &'a mut dyn ImageViewer,
-    /// `lp` (FA-LP-01).
+    /// `lp` (FR-LP-01).
     pub spooler: &'a mut dyn Spooler,
 }
 
@@ -147,7 +147,7 @@ where
     run_request(&request, env)
 }
 
-/// Reads the configuration file (FA-CFG-01): `--config <file>`, else the default file if it
+/// Reads the configuration file (FR-CFG-01): `--config <file>`, else the default file if it
 /// exists; nothing with `--no-config`.
 fn load_config(
     arguments: &pt_print_core::Arguments,
@@ -156,7 +156,7 @@ fn load_config(
 ) -> Result<ConfigValues, ConfigError> {
     let none = ConfigValues::default();
     if arguments.no_config {
-        // with --config too: resolve reports the conflict (FA-CLI-11)
+        // with --config too: resolve reports the conflict (FR-CLI-11)
         return Ok(none);
     }
     let (file, must_exist) = match (&arguments.config_file, default) {
@@ -185,7 +185,7 @@ struct StreamReporter<'a, 'w> {
     stdout: &'a RefCell<&'w mut dyn Write>,
     stderr: &'a mut dyn Write,
     debug: bool,
-    /// FA-CLI-12: no event is shown.
+    /// FR-CLI-12: no event is shown.
     quiet: bool,
     error: Option<std::io::Error>,
 }
@@ -237,7 +237,7 @@ fn run_request(request: &LabelRequest, env: &mut Env<'_>) -> std::io::Result<u8>
             stdin: &stdin,
             viewer: &mut *env.viewer,
             terminal: env.stdin_is_terminal,
-            // FA-PLT-05: only Linux checks for a graphical environment.
+            // FR-PLT-05: only Linux checks for a graphical environment.
             graphical: !env.platform.checks_graphical_environment() || is_graphical(env.vars),
         };
         let mut ports = Ports {

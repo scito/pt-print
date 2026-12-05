@@ -131,11 +131,11 @@ Each label has a caption followed by a black block of 200 dots (28.2 mm). Measur
 
 ## Evaluation
 
-The results feed into chapter 13 (E13, E18–E20, E25, E26 from "Vorschlag" (proposed) to "Entschieden" (decided)) and into questions Q-03, Q-36, Q-37, Q-39 and Q-40. Deviations from the reference are recorded there with the test date.
+The results feed into chapter 13 (E13, E18–E20, E25, E26 from "Proposal" to "Decided") and into questions Q-03, Q-36, Q-37, Q-39 and Q-40. Deviations from the reference are recorded there with the test date.
 
 ## Further observations
 
-- 2026-12-04, 12 mm: After "printing completed" (status type `01`) the printer sends one more status: phase change (`06`) back to phase type `00` "receiving". It arrives after the completion message and must be read (or skipped) before the next status request is answered; otherwise the next request appears to return a phase change instead of the reply (FA-STS-02, E22).
+- 2026-12-04, 12 mm: After "printing completed" (status type `01`) the printer sends one more status: phase change (`06`) back to phase type `00` "receiving". It arrives after the completion message and must be read (or skipped) before the next status request is answered; otherwise the next request appears to return a phase change instead of the reply (FR-STS-02, E22).
 - 2026-12-04, 12 mm: Every page produces phase changes to "printing" (`01`) before "printing completed".
 - 2026-12-04, 12 mm, margin (M1–M4): The margin from `ESC i d` is applied before and after the content (M4: 9.8 / 8 mm for 8.5 mm). Without `ESC i d` (M1) the result is about the same as with 14 dots (M2): about 3 mm before and 2–3 mm after. With 0 dots (M3) the content runs up to the cut and about 0.5 mm is printed onto the next piece of tape.
 
@@ -152,7 +152,7 @@ The results feed into chapter 13 (E13, E18–E20, E25, E26 from "Vorschlag" (pro
 - 2026-12-04, 12 mm, U9: With the tape cover open, the status before printing reports error bit "no media" instead of "cover open"; `pt-print` stops with `no media` before sending any page.
 - 2026-12-04, 12 mm, E17 (test R1): Raster start `1B 69 52 01` (C version, not in the reference) instead of `1B 69 61 01` prints exactly like C2: caption readable, not mirrored, cut after the label, no error.
 
-## M3 checklist: `pt-print` over USB (NFA-13)
+## M3 checklist: `pt-print` over USB (NFR-13)
 
 Run with the release binary (`cargo build --release`). Unlike the Python tool, `pt-print` talks to the USB device node itself (`nusb`), detaching the `usblp` kernel driver. Give your user access to the device node first, either with the udev rule from the README (section "USB access") or once per device node (valid until the printer is unplugged or switched off; bus and device from `lsusb`):
 
@@ -177,7 +177,7 @@ Tape usage: about 8 labels. Record date, firmware (if known), tape and result.
 | U10 | `pt-print -w /tmp/label.png -t PNG` | PNG with the tape width of the inserted tape, nothing printed | OK (2026-12-04) |
 | U11 | Right after any test: `ls -l /dev/usb/lp0` | the file exists: `pt-print` detaches the kernel printer driver `usblp` only while it runs and hands the printer back when it exits (the Python device-test tool and CUPS use `/dev/usb/lp0`). Missing file = driver not reattached | OK (2026-12-04) |
 
-## M5 checklist: `pt-print` over Bluetooth (FA-BT-01, FA-BT-02, FA-STS-02)
+## M5 checklist: `pt-print` over Bluetooth (FR-BT-01, FR-BT-02, FR-STS-02)
 
 Run with the release binary (`cargo build --release`). Pair the printer first (README, section "Bluetooth"); `<MAC>` is its address from `bluetoothctl devices`. Unplug the USB cable, so the printer is only reachable over Bluetooth.
 
@@ -185,18 +185,18 @@ Tape usage: about 5 labels. Record date, firmware (if known), tape and result.
 
 | Test | Command | Expected | Result |
 |---|---|---|---|
-| B1 | `pt-print -B <MAC> --info` | `connecting to <MAC> on channel 1` on stderr; dpi 180, max 128 px, tape width and colours as in U1; exit 0 | 2026-12-04: the owner's PT-P710BT is on channel 2. On channel 1 the connection succeeds, but no status comes: `ptouch_getstatus() failed`. Since then a hint names `-N`/`--bt-channel` (FA-BT-01); default channel stays 1 (Q-63 (a)). With `-N 2` OK |
-| B2 | `pt-print -B <MAC> --info --debug` | additionally `debug:` lines for `00 × 100`, `ESC @`, `ESC i S` and the status (FA-BT-01: the 32 bytes arrive complete although RFCOMM has no packets) | OK (2026-12-04, channel 2) |
-| B3 | `pt-print -B <MAC> -t Hallo` | one label, cut; returns only after the label is out ("printing completed", FA-STS-02) | OK (2026-12-04, channel 2) |
+| B1 | `pt-print -B <MAC> --info` | `connecting to <MAC> on channel 1` on stderr; dpi 180, max 128 px, tape width and colours as in U1; exit 0 | 2026-12-04: the owner's PT-P710BT is on channel 2. On channel 1 the connection succeeds, but no status comes: `ptouch_getstatus() failed`. Since then a hint names `-N`/`--bt-channel` (FR-BT-01); default channel stays 1 (Q-63 (a)). With `-N 2` OK |
+| B2 | `pt-print -B <MAC> --info --debug` | additionally `debug:` lines for `00 × 100`, `ESC @`, `ESC i S` and the status (FR-BT-01: the 32 bytes arrive complete although RFCOMM has no packets) | OK (2026-12-04, channel 2) |
+| B3 | `pt-print -B <MAC> -t Hallo` | one label, cut; returns only after the label is out ("printing completed", FR-STS-02) | OK (2026-12-04, channel 2) |
 | B4 | `pt-print -B <MAC> --copies 2 -t Copy` | two labels, cut apart (Q-60), as U4 | OK (2026-12-04, channel 2) |
 | B5 | `pt-print -B <MAC> --cut` | blank piece, cut, as U8 | OK (2026-12-04, channel 2) |
 | B6 | Printer switched off: `pt-print -B <MAC> --info; echo $?` | `could not connect to bluetooth device <MAC> on channel 1: <reason>`, `5`; note how long it takes and the reason | OK (2026-12-04): `could not connect to bluetooth device B4:22:00:EB:CF:83 on channel 2: Host is down (os error 112)` |
 | B7 | `pt-print -B <MAC> -N 5 --info; echo $?` | connection refused or similar on a wrong channel, `5` | 2026-12-04: as B1, the connection succeeds and the status times out (exit 1); now with the channel hint |
 | B8 | Open the cover, then `pt-print -B <MAC> -t X; echo $?` | as U9: error from the status before printing, `1`, nothing printed | OK (2026-12-04): `no media`, as U9 (the PT-P710BT reports an open cover as "no media") |
 | B9 | `pt-print -B <MAC> -w /tmp/label.png -t PNG` | PNG with the tape width of the inserted tape, nothing printed | OK (2026-12-04, channel 2) |
-| B10 | While B3 prints, run `pt-print -B <MAC> --info` in a second terminal | note what happens (second RFCOMM connection refused or waiting) | 2026-12-04: the second connection succeeds, but no status comes: `timeout (1 sec) while waiting for status response`, `ptouch_getstatus() failed`; now with the hint (FA-BT-01) |
+| B10 | While B3 prints, run `pt-print -B <MAC> --info` in a second terminal | note what happens (second RFCOMM connection refused or waiting) | 2026-12-04: the second connection succeeds, but no status comes: `timeout (1 sec) while waiting for status response`, `ptouch_getstatus() failed`; now with the hint (FR-BT-01) |
 
-## M7 checklist: Windows and macOS (FA-PLT-01, FA-PLT-02, Q-75, Q-76)
+## M7 checklist: Windows and macOS (FR-PLT-01, FR-PLT-02, Q-75, Q-76)
 
 Not run yet: no Windows or macOS device available (Q-76). Run with the release binary of the platform (Windows: ZIP from the release or `cargo build --release`; macOS: Homebrew formula or `cargo build --release`). Printer PT-P710BT; Bluetooth paired as described in the README sections "Windows" and "macOS". Tape usage: about 6 labels per platform. Record date, OS version, architecture and result.
 
@@ -209,7 +209,7 @@ Not run yet: no Windows or macOS device available (Q-76). Run with the release b
 | P5 | Windows | Printer off: `pt-print --info; echo $LASTEXITCODE` | `No P-Touch printer found on USB …`, `5` | |
 | P6 | Windows | P-touch Editor (or a print job of the Windows queue) uses the printer: `pt-print --info` | `cannot open PT-P710BT: …` plus the README hint, `5`; note the reason | |
 | P7 | Windows | `pt-print --bt-port COM5 --info` (USB unplugged; port from "More Bluetooth settings → COM Ports", outgoing) | `connecting to COM5`; status as P1; exit 0 | |
-| P8 | Windows | `pt-print --bt-port COM5 -t Hallo` | one label; returns after "printing completed" (FA-STS-02) | |
+| P8 | Windows | `pt-print --bt-port COM5 -t Hallo` | one label; returns after "printing completed" (FR-STS-02) | |
 | P9 | Windows | `pt-print --bt-port COM5 --info` with the printer off; then with the incoming port | `could not open bluetooth port …` (5) or the no-status hint (1); note which and how long it takes | |
 | P9b | Windows | `pt-print --list-ports`; then `pt-print --bt-port COM99 --info` | the printer's ports with `(bluetooth)`; `could not open bluetooth port COM99: …` followed by `available serial ports: …`, `5` (Q-90) | |
 | P10 | Windows | `pt-print -P Hallo`; `pt-print --font "C:\Windows\Fonts\arial.ttf" -w x.png --force-tape-width 76 x` | the image viewer opens, question as on Linux; PNG with Arial | |
@@ -221,7 +221,7 @@ Not run yet: no Windows or macOS device available (Q-76). Run with the release b
 | P15b | macOS | `pt-print --list-ports` | `/dev/cu.<printer> (bluetooth)` (or without the mark), no `/dev/tty.*` entries (Q-90) | |
 | P16 | macOS | `pt-print -P Hallo`; `pt-print -L 'Layout test'` | Preview opens; `lp` prints on a CUPS printer | |
 
-## M8.1 checklist: `-N auto` (FA-BT-03, Q-80, Q-81)
+## M8.1 checklist: `-N auto` (FR-BT-03, Q-80, Q-81)
 
 Run on 2026-12-04 with a PT-P710BT on Bluetooth (USB unplugged), paired as for M5; the owner's printer is on channel 2. Tape usage: 1 label.
 
@@ -233,7 +233,7 @@ Run on 2026-12-04 with a PT-P710BT on Bluetooth (USB unplugged), paired as for M
 | A4 | Printer off: `pt-print -B <MAC> -N auto --info; echo $?` | stops at channel 1 with `could not connect … Host is down`, `5` (Q-81) | OK (2026-12-04): `could not connect …`, exit 5, as expected |
 | A5 | While A3 prints, `pt-print -B <MAC> -N auto --info` in a second terminal | note the error of channels without service (expected `Connection refused`, so the search goes on, Q-81) and the result: `no status reply on any bluetooth channel (1-30): …` after about 30 s, `1` | OK (2026-12-04): `no status reply on any bluetooth channel (1-30): …` as expected; channels without service did not stop the search (Q-81 confirmed) |
 
-## M8.4 checklist: QR codes (FA-QR-01, Q-72)
+## M8.4 checklist: QR codes (FR-QR-01, Q-72)
 
 Run on 2026-12-04 with a PT-P710BT on USB and a phone camera or QR scanner app. Checks that a quiet zone of 1 module (instead of 4) and the module sizes on narrow tape can be read. Tape usage: 5 labels.
 
@@ -246,7 +246,7 @@ Run on 2026-12-04 with a PT-P710BT on USB and a phone camera or QR scanner app. 
 | Q4 | 24 mm | `pt-print -Q https://example.ch` | as Q1, larger modules | OK (2026-12-04) |
 | Q5 | 24 mm | `pt-print -p 20 -Q 'WIFI:T:WPA;S:test;P:secret;;'` | the phone offers to join the network `test` (do not join) | OK (2026-12-04) |
 
-## Q-92 checklist: `-C` between print commands (FA-CUT)
+## Q-92 checklist: `-C` between print commands (FR-CUT)
 
 Run with a PT-P710BT on USB, then T3 also on Bluetooth (`-B <MAC>`). Tape usage: about 8 labels.
 
@@ -258,7 +258,7 @@ Run with a PT-P710BT on USB, then T3 also on Bluetooth (`-B <MAC>`). Tape usage:
 | T4 | `pt-print --chain -C Eins -C` | cut before Eins (like `--precut`) and after it despite `--chain` | |
 | T5 | `pt-print -M -a c $'Lang\nx' -C -t y` | two labels, each with its own middle mark; the first centred | |
 
-## Q-94 checklist: lengths in mm or px (FA-CLI-13)
+## Q-94 checklist: lengths in mm or px (FR-CLI-13)
 
 Run with a PT-P710BT on USB, 12 mm tape. Tape usage: about 3 labels.
 
@@ -268,7 +268,7 @@ Run with a PT-P710BT on USB, 12 mm tape. Tape usage: about 3 labels.
 | L2 | `pt-print --margin 20px -t M` | about 2.8 mm before and after the text (20 dots at 180 dpi) | |
 | L3 | `pt-print A -p 10 B` | about 10 mm blank tape between A and B | |
 
-## Q-95 checklist: error names with `--info` (FA-INF-01)
+## Q-95 checklist: error names with `--info` (FR-INF-01)
 
 Run with a PT-P710BT on USB or Bluetooth, no tape used.
 
@@ -277,7 +277,7 @@ Run with a PT-P710BT on USB or Bluetooth, no tape used.
 | I1 | Battery almost empty, no AC adapter: `pt-print --info` | note whether the printer sets the bit: `error = 0x0008 (weak batteries)`, or `error = 0x0000` | |
 | I2 | Cover open: `pt-print --info` | `error = 0x1000 (cover open)` | |
 
-## Q-97 checklist: label lengths in the preview and `--info` (FA-PRV-01, FA-INF-01)
+## Q-97 checklist: label lengths in the preview and `--info` (FR-PRV-01, FR-INF-01)
 
 Run with a PT-P710BT on USB, 12 mm tape. Answer `n` to every preview question, no tape used.
 

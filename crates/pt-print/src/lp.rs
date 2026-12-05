@@ -1,4 +1,4 @@
-//! The `lp` adapter (FA-LP-01): temporary PNG, `lp <args…> <file>`, cleanup.
+//! The `lp` adapter (FR-LP-01): temporary PNG, `lp <args…> <file>`, cleanup.
 
 use std::ffi::OsString;
 use std::process::{Command, Stdio};
@@ -34,7 +34,7 @@ impl LpCommand {
 impl Spooler for LpCommand {
     fn print(&mut self, png: &[u8], args: &[String]) -> Result<Vec<u8>, SpoolError> {
         let failed = |error: std::io::Error| SpoolError::Failed(error.to_string());
-        // Deleted when dropped, also on errors (FA-LP-01).
+        // Deleted when dropped, also on errors (FR-LP-01).
         let dir = tempfile::Builder::new()
             .prefix("pt-print-")
             .tempdir()
@@ -72,10 +72,10 @@ impl Spooler for LpCommand {
 mod tests {
     use super::*;
 
-    // echo, cat, sh and false: not on Windows (CI, FA-PLT-04)
+    // echo, cat, sh and false: not on Windows (CI, FR-PLT-04)
     #[cfg(unix)]
     #[test]
-    fn fa_lp_01_passes_arguments_then_file_and_returns_stdout() {
+    fn fr_lp_01_passes_arguments_then_file_and_returns_stdout() {
         let output = LpCommand::with_program("echo")
             .print(b"png", &["-d".into(), "Label Printer".into()])
             .unwrap();
@@ -84,10 +84,10 @@ mod tests {
         assert!(text.trim_end().ends_with("/label.png"), "{text}");
     }
 
-    // echo, cat, sh and false: not on Windows (CI, FA-PLT-04)
+    // echo, cat, sh and false: not on Windows (CI, FR-PLT-04)
     #[cfg(unix)]
     #[test]
-    fn fa_lp_01_file_holds_the_png_and_is_deleted() {
+    fn fr_lp_01_file_holds_the_png_and_is_deleted() {
         let output = LpCommand::with_program("cat")
             .print(b"PNG bytes", &[])
             .unwrap();
@@ -98,17 +98,17 @@ mod tests {
     }
 
     #[test]
-    fn fa_lp_01_not_found() {
+    fn fr_lp_01_not_found() {
         let error = LpCommand::with_program("pt-print-no-such-lp")
             .print(b"x", &[])
             .unwrap_err();
         assert_eq!(error.to_string(), "lp command not found");
     }
 
-    // echo, cat, sh and false: not on Windows (CI, FA-PLT-04)
+    // echo, cat, sh and false: not on Windows (CI, FR-PLT-04)
     #[cfg(unix)]
     #[test]
-    fn fa_lp_01_exit_code_and_output() {
+    fn fr_lp_01_exit_code_and_output() {
         let error = LpCommand::with_program("sh")
             .print(
                 b"x",

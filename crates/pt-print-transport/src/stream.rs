@@ -1,4 +1,4 @@
-//! Transports over a byte stream without packet boundaries (Bluetooth RFCOMM, FA-BT-01).
+//! Transports over a byte stream without packet boundaries (Bluetooth RFCOMM, FR-BT-01).
 //!
 //! The printer's 32-byte status replies may arrive in pieces. [`StreamTransport`] collects bytes
 //! until a read buffer is full, so the protocol layer sees whole replies as over USB.
@@ -32,7 +32,7 @@ pub trait ByteStream {
 }
 
 /// [`Transport`] over a [`ByteStream`]: no write size limit; a read returns only when the
-/// buffer can be filled completely (FA-BT-01).
+/// buffer can be filled completely (FR-BT-01).
 #[derive(Debug)]
 pub struct StreamTransport<S> {
     stream: S,
@@ -124,7 +124,7 @@ mod tests {
     const TIMEOUT: Duration = Duration::from_millis(100);
 
     #[test]
-    fn fa_bt_01_collects_until_32_bytes() {
+    fn fr_bt_01_collects_until_32_bytes() {
         let status: Vec<u8> = (0..32).collect();
         let mut t = transport(vec![
             Ok(status[..5].to_vec()),
@@ -137,7 +137,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_bt_01_partial_data_survives_a_timeout() {
+    fn fr_bt_01_partial_data_survives_a_timeout() {
         let status: Vec<u8> = (0..32).collect();
         let mut t = transport(vec![
             Ok(status[..10].to_vec()),
@@ -151,7 +151,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_bt_01_two_replies_in_one_chunk() {
+    fn fr_bt_01_two_replies_in_one_chunk() {
         let mut both = vec![1u8; 32];
         both.extend([2u8; 32]);
         let mut t = transport(vec![Ok(both)]);
@@ -163,7 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_bt_01_end_of_stream_and_errors() {
+    fn fr_bt_01_end_of_stream_and_errors() {
         let mut buf = [0u8; 32];
         let mut ended = transport(vec![Ok(Vec::new())]);
         assert_eq!(
@@ -178,7 +178,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_bt_01_write_and_close_pass_through() {
+    fn fr_bt_01_write_and_close_pass_through() {
         let mut t = transport(Vec::new());
         // no 128-byte limit: one write of any size
         t.write(&[0u8; 1000]).unwrap();

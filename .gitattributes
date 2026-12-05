@@ -1,4 +1,4 @@
-# Same bytes on every platform (FA-PLT-06): text with LF, so that generated files, snapshots
+# Same bytes on every platform (FR-PLT-06): text with LF, so that generated files, snapshots
 # and golden comparisons do not depend on the checkout (Windows: core.autocrlf).
 * text=auto eol=lf
 *.png binary

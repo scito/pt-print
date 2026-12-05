@@ -1,5 +1,5 @@
 //! Scriptable test doubles for [`Transport`], [`DeviceDiscovery`] and [`BluetoothConnector`]
-//! (NFA-14).
+//! (NFR-14).
 //!
 //! The mock knows nothing about Brother commands: it records bytes and plays back prepared
 //! responses. Clones share their state, so a test keeps one clone for inspection and hands
@@ -77,7 +77,7 @@ enum WriteFault {
     ShortAfter(usize),
 }
 
-/// A [`Transport`] that records all writes and returns scripted responses (NFA-14).
+/// A [`Transport`] that records all writes and returns scripted responses (NFR-14).
 ///
 /// Reading without a ready response is a [`TransportError::Timeout`] (strict mode); with a
 /// [`MockClock`] attached, the timeout advances the clock instead of waiting.
@@ -160,7 +160,7 @@ impl MockTransport {
         self.state.borrow().written.clone()
     }
 
-    /// The bytes of each `write` call, to check packet boundaries (FA-USB-01, E21).
+    /// The bytes of each `write` call, to check packet boundaries (FR-USB-01, E21).
     pub fn writes(&self) -> Vec<Vec<u8>> {
         self.state.borrow().writes.clone()
     }
@@ -173,7 +173,7 @@ impl MockTransport {
         std::mem::take(&mut state.written)
     }
 
-    /// All writes and successful reads in order (for annotated snapshots, NFA-14).
+    /// All writes and successful reads in order (for annotated snapshots, NFR-14).
     pub fn transcript(&self) -> Vec<Exchange> {
         self.state.borrow().transcript.clone()
     }
@@ -309,7 +309,7 @@ impl Transport for MockTransport {
     }
 }
 
-/// A [`DeviceDiscovery`] with a prepared device list (NFA-14).
+/// A [`DeviceDiscovery`] with a prepared device list (NFR-14).
 ///
 /// Typical lists: no device, a P-Lite device, an unsupported device, several printers.
 #[derive(Debug, Clone, Default)]
@@ -356,8 +356,8 @@ impl MockDiscovery {
     }
 }
 
-/// A [`BluetoothConnector`] that hands out one prepared transport or fails (NFA-14); single
-/// RFCOMM channels can behave differently ([`MockConnector::with_channel`], FA-BT-03).
+/// A [`BluetoothConnector`] that hands out one prepared transport or fails (NFR-14); single
+/// RFCOMM channels can behave differently ([`MockConnector::with_channel`], FR-BT-03).
 ///
 /// Clones share the list of connection attempts.
 #[derive(Debug, Clone)]

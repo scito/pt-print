@@ -1,4 +1,4 @@
-//! Windows device names without system calls, so they are tested on every platform (FA-PLT-01).
+//! Windows device names without system calls, so they are tested on every platform (FR-PLT-01).
 #![cfg_attr(not(windows), allow(dead_code))]
 
 /// Vendor and product ID from a USB device interface path such as
@@ -18,7 +18,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fa_plt_01_usb_ids_from_interface_path() {
+    fn fr_plt_01_usb_ids_from_interface_path() {
         assert_eq!(
             usb_ids(
                 r"\\?\usb#vid_04f9&pid_2061#000f1z401370#{28d78fad-5a12-11d1-ae5b-0000f803a8c2}"

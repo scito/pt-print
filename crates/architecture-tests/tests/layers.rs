@@ -1,4 +1,4 @@
-//! NFA-12: only allowed edges between project crates; selected external crates only in their
+//! NFR-12: only allowed edges between project crates; selected external crates only in their
 //! layer. Reads the declared dependencies of every workspace member from `cargo metadata`.
 
 // Test code: helpers outside #[test] functions may panic too.
@@ -9,7 +9,7 @@ use std::process::Command;
 
 use serde_json::Value;
 
-/// Allowed normal/build dependencies between project crates (NFA-12).
+/// Allowed normal/build dependencies between project crates (NFR-12).
 const ALLOWED_EDGES: &[(&str, &[&str])] = &[
     ("pt-print", &["pt-print-core"]),
     ("pt-print-core", &["pt-print-render", "pt-print-protocol"]),
@@ -28,26 +28,26 @@ const LAYERS: &[&str] = &[
     "pt-print-transport",
 ];
 
-/// External crates and the only project crates allowed to depend on them (NFA-12).
+/// External crates and the only project crates allowed to depend on them (NFR-12).
 const RESTRICTED: &[(&str, &[&str])] = &[
     ("clap", &["pt-print"]),
     ("clap_mangen", &["pt-print"]),
-    // Config directory, image viewer: effects of the CLI (FA-CFG-01, FA-PRV-01).
+    // Config directory, image viewer: effects of the CLI (FR-CFG-01, FR-PRV-01).
     ("etcetera", &["pt-print"]),
     ("opener", &["pt-print"]),
-    // Parsing the configuration and `--lp-options` are rules of the core (FA-CFG, FA-LP-02);
+    // Parsing the configuration and `--lp-options` are rules of the core (FR-CFG, FR-LP-02);
     // the CLI tests split README examples with it.
     ("toml", &["pt-print-core"]),
     ("shlex", &["pt-print-core", "pt-print"]),
     ("nusb", &["pt-print-transport"]),
     ("bluer", &["pt-print-transport"]),
     ("tokio", &["pt-print-transport"]),
-    // Windows and macOS transports (FA-PLT-01, FA-PLT-02, ADR 0012).
+    // Windows and macOS transports (FR-PLT-01, FR-PLT-02, ADR 0012).
     ("serialport", &["pt-print-transport"]),
     ("windows-sys", &["pt-print-transport"]),
     ("swash", &["pt-print-render"]),
     ("fontique", &["pt-print-render"]),
-    // QR codes (FA-QR-01, ADR 0013); the decoder only in tests.
+    // QR codes (FR-QR-01, ADR 0013); the decoder only in tests.
     ("qrcode", &["pt-print-render"]),
     ("rqrr", &["pt-print-render"]),
     ("image", &["pt-print-render", "pt-print-core"]),
@@ -107,7 +107,7 @@ fn is_lower_layer_test_double(member: &str, dep: &str) -> bool {
 }
 
 #[test]
-fn nfa_12_dev_dependency_rule() {
+fn nfr_12_dev_dependency_rule() {
     assert!(is_lower_layer_test_double("pt-print", "pt-print-transport"));
     assert!(is_lower_layer_test_double(
         "pt-print-core",
@@ -124,7 +124,7 @@ fn nfa_12_dev_dependency_rule() {
 }
 
 #[test]
-fn nfa_12_every_member_is_known() {
+fn nfr_12_every_member_is_known() {
     for member in workspace_dependencies().keys() {
         assert!(
             ALLOWED_EDGES.iter().any(|(name, _)| name == member),
@@ -134,7 +134,7 @@ fn nfa_12_every_member_is_known() {
 }
 
 #[test]
-fn nfa_12_project_crates_only_use_allowed_edges() {
+fn nfr_12_project_crates_only_use_allowed_edges() {
     let deps = workspace_dependencies();
     let project: Vec<&String> = deps.keys().collect();
     let mut violations = Vec::new();
@@ -158,7 +158,7 @@ fn nfa_12_project_crates_only_use_allowed_edges() {
 }
 
 #[test]
-fn nfa_12_restricted_external_crates() {
+fn nfr_12_restricted_external_crates() {
     let mut violations = Vec::new();
     for (member, member_deps) in workspace_dependencies() {
         for (dep, kind) in member_deps {
@@ -175,7 +175,7 @@ fn nfa_12_restricted_external_crates() {
     );
 }
 
-/// The one file allowed to contain `unsafe` (NFA-05, Q-31, ADR 0012).
+/// The one file allowed to contain `unsafe` (NFR-05, Q-31, ADR 0012).
 const UNSAFE_FILE: &str = "crates/pt-print-transport/src/windows.rs";
 
 fn rust_files(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
@@ -192,7 +192,7 @@ fn rust_files(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
 }
 
 #[test]
-fn nfa_05_unsafe_only_in_the_windows_module() {
+fn nfr_05_unsafe_only_in_the_windows_module() {
     let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let mut files = Vec::new();
     rust_files(&root.join("crates"), &mut files);

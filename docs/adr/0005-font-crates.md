@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-04
-- Requirements: FA-TXT-03, NFA-04, NFA-11, NFA-15, Q-46
+- Requirements: FR-TXT-03, NFR-04, NFR-11, NFR-15, Q-46
 
 ## Context
 
@@ -20,4 +20,4 @@ Text is rendered without antialiasing at the render dpi. Fonts are given as a fi
 ## Consequences
 
 - `swash` and `fontique` currently pull in two versions of `read-fonts`; allowed in `deny.toml` until `swash` catches up.
-- `libfontconfig` is loaded with dlopen (NFA-15); without it only font files work, with a warning.
+- `libfontconfig` is loaded with dlopen (NFR-15); without it only font files work, with a warning.

@@ -1,4 +1,4 @@
-//! In-process CLI tests with a mocked USB printer (M3, NFA-14): `--info`, `--cut`, printing,
+//! In-process CLI tests with a mocked USB printer (M3, NFR-14): `--info`, `--cut`, printing,
 //! `-w` with the printer's tape width; messages, exit codes and annotated byte streams.
 
 // Test code: helpers outside #[test] functions may panic too.
@@ -34,7 +34,7 @@ fn assert_ok(outcome: &Outcome) {
 }
 
 #[test]
-fn fa_inf_01_info() {
+fn fr_inf_01_info() {
     let mock = MockTransport::new();
     mock.respond_after(
         STATUS_REQUEST,
@@ -105,7 +105,7 @@ fn q_95_info_names_the_error_bits() {
 }
 
 #[test]
-fn fa_inf_01_info_debug_raw_bytes() {
+fn fr_inf_01_info_debug_raw_bytes() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     let outcome = p710bt(&mock).invoke(["--info", "--debug"]);
@@ -123,7 +123,7 @@ fn fa_inf_01_info_debug_raw_bytes() {
 }
 
 #[test]
-fn fa_usb_01_no_printer_exit_5() {
+fn fr_usb_01_no_printer_exit_5() {
     let outcome = CliRunner::new().invoke(["--info"]);
     assert_eq!((outcome.code, outcome.stderr.as_str()), (5, NOT_FOUND));
     // other USB devices are skipped
@@ -140,7 +140,7 @@ fn fa_usb_01_no_printer_exit_5() {
 }
 
 #[test]
-fn fa_usb_01_plite_and_unsupported_raster() {
+fn fr_usb_01_plite_and_unsupported_raster() {
     let outcome = CliRunner::new()
         .usb("PT-P700 (PLite Mode)", &MockTransport::new())
         .invoke(["--info"]);
@@ -161,7 +161,7 @@ fn fa_usb_01_plite_and_unsupported_raster() {
 }
 
 #[test]
-fn fa_usb_01_open_error_exit_5() {
+fn fr_usb_01_open_error_exit_5() {
     let info = MockDiscovery::brother(0x20af, 3);
     let discovery = MockDiscovery::new().with_failing_device(
         info,
@@ -178,7 +178,7 @@ fn fa_usb_01_open_error_exit_5() {
 }
 
 #[test]
-fn fa_usb_03_status_timeout_exit_1() {
+fn fr_usb_03_status_timeout_exit_1() {
     let mock = MockTransport::new();
     let outcome = p710bt(&mock).invoke(["--info", "--timeout", "1"]);
     assert_eq!(outcome.code, 1);
@@ -192,7 +192,7 @@ fn fa_usb_03_status_timeout_exit_1() {
 }
 
 #[test]
-fn fa_usb_02_init_failure_is_only_reported() {
+fn fr_usb_02_init_failure_is_only_reported() {
     let mock = MockTransport::new();
     mock.fail_next_write(TransportError::Io("broken pipe".into()));
     ready(&mock, 12);
@@ -205,7 +205,7 @@ fn fa_usb_02_init_failure_is_only_reported() {
 }
 
 #[test]
-fn fa_usb_03_unknown_tape_width() {
+fn fr_usb_03_unknown_tape_width() {
     let mock = MockTransport::new();
     ready(&mock, 5);
     let outcome = p710bt(&mock).invoke(["--info"]);
@@ -223,7 +223,7 @@ fn fa_usb_03_unknown_tape_width() {
 }
 
 #[test]
-fn fa_sts_01_error_before_printing_exit_1() {
+fn fr_sts_01_error_before_printing_exit_1() {
     let mock = MockTransport::new();
     mock.respond_after(STATUS_REQUEST, fixtures::error(error_bit::COVER_OPEN));
     let outcome = p710bt(&mock).invoke(["-t", "Hallo"]);
@@ -241,7 +241,7 @@ fn fa_sts_01_error_before_printing_exit_1() {
 }
 
 #[test]
-fn fa_sts_01_turned_off_exit_2() {
+fn fr_sts_01_turned_off_exit_2() {
     let mock = MockTransport::new();
     mock.respond_after(STATUS_REQUEST, fixtures::turned_off());
     let outcome = p710bt(&mock).invoke(["--info"]);
@@ -250,7 +250,7 @@ fn fa_sts_01_turned_off_exit_2() {
 }
 
 #[test]
-fn fa_out_03_print_one_page() {
+fn fr_out_03_print_one_page() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     page_completes(&mock);
@@ -268,7 +268,7 @@ fn fa_out_03_print_one_page() {
 }
 
 #[test]
-fn fa_out_03_three_copies() {
+fn fr_out_03_three_copies() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     for _ in 0..3 {
@@ -282,7 +282,7 @@ fn fa_out_03_three_copies() {
 }
 
 #[test]
-fn fa_out_03_chain_precut_margin() {
+fn fr_out_03_chain_precut_margin() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     let outcome = p710bt(&mock).invoke(["--chain", "--precut", "--margin", "3", "-p", "2px"]);
@@ -293,7 +293,7 @@ fn fa_out_03_chain_precut_margin() {
 }
 
 #[test]
-fn fa_prn_05_margin_in_mm_and_px() {
+fn fr_prn_05_margin_in_mm_and_px() {
     // 3 mm at 180 dpi = 21.3 → 21 dots; 2.95 mm = 20.9 → 21 dots.
     let bytes = |margin: &str| {
         let mock = MockTransport::new();
@@ -310,7 +310,7 @@ fn fa_prn_05_margin_in_mm_and_px() {
 }
 
 #[test]
-fn fa_prn_05_margin_ignored_without_reference() {
+fn fr_prn_05_margin_ignored_without_reference() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     let outcome = CliRunner::new()
@@ -326,7 +326,7 @@ fn fa_prn_05_margin_ignored_without_reference() {
 }
 
 #[test]
-fn fa_sts_02_error_while_printing_exit_2() {
+fn fr_sts_02_error_while_printing_exit_2() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     mock.respond(fixtures::phase_printing());
@@ -341,7 +341,7 @@ fn fa_sts_02_error_while_printing_exit_2() {
 }
 
 #[test]
-fn fa_sts_02_timeout_exit_2() {
+fn fr_sts_02_timeout_exit_2() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     let runner = p710bt(&mock);
@@ -383,7 +383,7 @@ fn e5_image_too_large_exit_1() {
 }
 
 #[test]
-fn fa_cut() {
+fn fr_cut() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     page_completes(&mock);
@@ -395,7 +395,7 @@ fn fa_cut() {
 }
 
 #[test]
-fn fa_cut_failed_exit_2() {
+fn fr_cut_failed_exit_2() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     mock.respond(fixtures::error(error_bit::CUTTER_JAM));
@@ -408,7 +408,7 @@ fn fa_cut_failed_exit_2() {
 }
 
 #[test]
-fn fa_out_02_png_with_tape_width_of_the_printer() {
+fn fr_out_02_png_with_tape_width_of_the_printer() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("label.png");
     let mock = MockTransport::new();

@@ -1,4 +1,4 @@
-# Release (FA-PLT-05, Q-35): on a tag v*, build the Windows ZIPs (x86_64 and ARM64) and attach
+# Release (FR-PLT-05, Q-35): on a tag v*, build the Windows ZIPs (x86_64 and ARM64) and attach
 # them to a GitHub release. Not signed (Q-35): SmartScreen warns on first start (README).
 # Linux builds from source (README), macOS through the Homebrew formula
 # (packaging/homebrew/pt-print.rb).
@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # git describe for --version (NFA-03)
+          # git describe for --version (NFR-03)
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -45,7 +45,7 @@ jobs:
           Copy-Item target/${{ matrix.target }}/release/pt-print.exe $name/
           Copy-Item README.md, CHANGELOG.md, docs/config.example.toml $name/
           Copy-Item LICENSE $name/licenses/LICENSE-pt-print.txt
-          # the embedded fonts (FA-PLT-03)
+          # the embedded fonts (FR-PLT-03)
           Copy-Item tests/fonts/LICENSE-Roboto.txt, tests/fonts/LICENSE-RobotoMono.txt $name/licenses/
           Compress-Archive -Path $name -DestinationPath "$name.zip"
       - uses: actions/upload-artifact@v4

@@ -1,4 +1,4 @@
-//! Lengths along the tape in millimetres or pixels: `--pad` and `--margin` (FA-MRK-02, FA-PRN-05,
+//! Lengths along the tape in millimetres or pixels: `--pad` and `--margin` (FR-MRK-02, FR-PRN-05,
 //! Q-94).
 
 use std::fmt;
@@ -102,7 +102,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fa_cli_13_parse() {
+    fn fr_cli_13_parse() {
         for (text, length) in [
             ("10", Length::mm(10)),
             ("10mm", Length::mm(10)),
@@ -140,7 +140,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_cli_13_to_px() {
+    fn fr_cli_13_to_px() {
         assert_eq!(Length::mm(2).to_px(180), 14);
         assert_eq!(Length::mm(127).to_px(180), 900);
         assert_eq!(Length::CentiMm(250).to_px(180), 18); // 17.7
@@ -151,7 +151,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_cli_13_within_and_display() {
+    fn fr_cli_13_within_and_display() {
         let range = |length: Length| length.within(&(200..=12_700), &(14..=900));
         assert!(range(Length::mm(2)) && range(Length::CentiMm(12_700)) && range(Length::Px(14)));
         assert!(!range(Length::CentiMm(199)) && !range(Length::CentiMm(12_701)));

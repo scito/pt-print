@@ -191,7 +191,7 @@ pub fn find_by_usb_id(vendor_id: u16, product_id: u16) -> Option<&'static Device
         .find(|device| device.product_id == product_id)
 }
 
-/// Finds a usable device by name, ignoring case (FA-BT-02, V13).
+/// Finds a usable device by name, ignoring case (FR-BT-02, V13).
 ///
 /// P-Lite entries and devices with an unsupported raster transfer are not found.
 pub fn find_by_name(name: &str) -> Option<&'static DeviceInfo> {
@@ -200,7 +200,7 @@ pub fn find_by_name(name: &str) -> Option<&'static DeviceInfo> {
         .find(|device| device.is_supported() && device.name.eq_ignore_ascii_case(name))
 }
 
-/// Names for `--list-supported`: every entry except P-Lite entries, in table order (FA-INF-02).
+/// Names for `--list-supported`: every entry except P-Lite entries, in table order (FR-INF-02).
 pub fn supported_names() -> impl Iterator<Item = &'static str> {
     DEVICES
         .iter()
@@ -243,7 +243,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_inf_02_names_skip_plite() {
+    fn fr_inf_02_names_skip_plite() {
         let names: Vec<_> = supported_names().collect();
         assert_eq!(names.len(), 28);
         assert!(names.iter().all(|name| !name.contains("PLite")));

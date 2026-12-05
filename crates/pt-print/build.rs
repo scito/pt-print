@@ -1,4 +1,4 @@
-//! Version from `git describe` (NFA-03); falls back to the package version.
+//! Version from `git describe` (NFR-03); falls back to the package version.
 
 use std::process::Command;
 

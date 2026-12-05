@@ -1,4 +1,4 @@
-//! In-process CLI tests with `CliRunner` (NFA-14): validations V1–V13, V21, V22 with exact
+//! In-process CLI tests with `CliRunner` (NFR-14): validations V1–V13, V21, V22 with exact
 //! messages and exit codes, syntax errors, positional arguments and the order of print commands.
 
 // Test code: helpers outside #[test] functions may panic too.
@@ -142,13 +142,13 @@ fn v22_margin_only_when_printing() {
 }
 
 #[test]
-fn fa_cli_11_config_and_no_config() {
+fn fr_cli_11_config_and_no_config() {
     run(&["--config", "x.toml", "--no-config"])
         .assert_einval("Options --config and --no-config can't be used together");
 }
 
 #[test]
-fn fa_cli_10_strict_numbers() {
+fn fr_cli_10_strict_numbers() {
     for (option, value) in [
         ("--bt-channel", "0"),
         ("--lp-dpi", "x"),
@@ -165,7 +165,7 @@ fn fa_cli_10_strict_numbers() {
 }
 
 #[test]
-fn fa_cli_01_unknown_option_exits_64() {
+fn fr_cli_01_unknown_option_exits_64() {
     let outcome = run(&["--bogus"]);
     assert_eq!(outcome.code, 64);
     assert!(
@@ -183,7 +183,7 @@ fn fa_cli_01_unknown_option_exits_64() {
 }
 
 #[test]
-fn fa_cli_01_positional_arguments_are_text_in_order() {
+fn fr_cli_01_positional_arguments_are_text_in_order() {
     let args = arguments(&[
         "Hallo", "-c", "Welt", "-n", "zwei", "-p", "10", "-t", "x", "-p", "2,5", "-p", "30px",
     ]);
@@ -202,7 +202,7 @@ fn fa_cli_01_positional_arguments_are_text_in_order() {
 }
 
 #[test]
-fn fa_cli_01_positional_png_is_an_image_like_capital_i() {
+fn fr_cli_01_positional_png_is_an_image_like_capital_i() {
     let image = |path: &str| Job::Image {
         path: path.into(),
         scaled: true,
@@ -239,19 +239,19 @@ fn fa_cli_01_positional_png_is_an_image_like_capital_i() {
 }
 
 #[test]
-fn fa_cli_01_double_dash() {
+fn fr_cli_01_double_dash() {
     let args = arguments(&["-t", "a", "--", "-5V", "-n"]);
     assert_eq!(args.jobs, vec![text(&["a"]), text(&["-5V"]), text(&["-n"])]);
 }
 
 #[test]
-fn fa_cli_01_option_values_may_start_with_dash() {
+fn fr_cli_01_option_values_may_start_with_dash() {
     let args = arguments(&["-t", "-5V", "-n", "--x"]);
     assert_eq!(args.jobs, vec![text(&["-5V", "--x"])]);
 }
 
 #[test]
-fn fa_cli_01_short_forms_and_combined_flags() {
+fn fr_cli_01_short_forms_and_combined_flags() {
     let args = arguments(&["-tA", "-cM", "--text=B", "-i", "a.png", "-Ib.png", "-c"]);
     assert_eq!(
         args.jobs,
@@ -274,7 +274,7 @@ fn fa_cli_01_short_forms_and_combined_flags() {
 }
 
 #[test]
-fn fa_cli_01_abbreviations_and_aliases() {
+fn fr_cli_01_abbreviations_and_aliases() {
     let args = arguments(&[
         "--middle",
         "--fontsize",
@@ -291,7 +291,7 @@ fn fa_cli_01_abbreviations_and_aliases() {
 }
 
 #[test]
-fn fa_cli_01_last_global_option_wins() {
+fn fr_cli_01_last_global_option_wins() {
     let args = arguments(&["--copies", "2", "--copies", "3"]);
     assert_eq!(args.copies, Some(3));
 }
@@ -334,14 +334,14 @@ fn v26_align_inside_a_text_block() {
 }
 
 #[test]
-fn fa_cfg_03_switch_and_no_switch_last_wins() {
+fn fr_cfg_03_switch_and_no_switch_last_wins() {
     assert_eq!(arguments(&["-m", "--no-markdown"]).markdown, Some(false));
     assert_eq!(arguments(&["--no-markdown", "-m"]).markdown, Some(true));
     assert_eq!(arguments(&["-t", "x"]).markdown, None);
 }
 
 #[test]
-fn fa_cli_02_strict_numbers() {
+fn fr_cli_02_strict_numbers() {
     // No strtol any more (Q-96): invalid values and values out of range are an error.
     for (option, value) in [
         ("--font-size", "12pt"),
@@ -383,7 +383,7 @@ fn fa_cli_02_strict_numbers() {
 }
 
 #[test]
-fn fa_cli_13_pad_and_margin_values() {
+fn fr_cli_13_pad_and_margin_values() {
     // No strtol any more for -p (Q-94): invalid values are an error.
     for (option, value) in [
         ("-p", "abc"),
@@ -429,7 +429,7 @@ fn q_96_unknown_alignment_is_an_error() {
 }
 
 #[test]
-fn fa_cli_05_list_supported_has_precedence() {
+fn fr_cli_05_list_supported_has_precedence() {
     let outcome = run(&["-U", "-L", "--list-supported"]);
     assert_eq!(outcome.code, 0);
     assert!(
@@ -443,7 +443,7 @@ fn fa_cli_05_list_supported_has_precedence() {
 }
 
 #[test]
-fn fa_cli_05_help_usage_version() {
+fn fr_cli_05_help_usage_version() {
     let help = run(&["--help", "--bogus-is-ignored-after-help"]);
     assert_eq!(help.code, 0);
     assert!(
@@ -466,12 +466,12 @@ fn fa_cli_05_help_usage_version() {
 }
 
 #[test]
-fn fa_cli_05_help_wins_over_validation() {
+fn fr_cli_05_help_wins_over_validation() {
     assert_eq!(run(&["-U", "-L", "-h"]).code, 0);
 }
 
 #[test]
-fn nfa_07_readme_lists_the_supported_printers() {
+fn nfr_07_readme_lists_the_supported_printers() {
     let readme = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../README.md"))
         .expect("README.md");
     let list = run(&["--list-supported"]).stdout;

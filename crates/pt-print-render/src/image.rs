@@ -1,4 +1,4 @@
-//! PNG images (FA-IMG-01…04): loading, optional scaling, conversion to 1 bit.
+//! PNG images (FR-IMG-01…04): loading, optional scaling, conversion to 1 bit.
 
 use std::io::Read;
 use std::path::Path;
@@ -8,19 +8,19 @@ use image::{ImageFormat, RgbaImage};
 
 use crate::bitmap::Bitmap;
 
-/// PNG signature (FA-IMG-03).
+/// PNG signature (FR-IMG-03).
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
-/// Smallest accepted file size in bytes (FA-IMG-03).
+/// Smallest accepted file size in bytes (FR-IMG-03).
 const MIN_FILE_LEN: usize = 10;
 
-/// Luminance below which a pixel is black (FA-IMG-04).
+/// Luminance below which a pixel is black (FR-IMG-04).
 const BLACK_THRESHOLD: u32 = 128;
 
-/// Largest alpha value of libgd (fully transparent, FA-IMG-04).
+/// Largest alpha value of libgd (fully transparent, FR-IMG-04).
 const GD_ALPHA_MAX: u32 = 127;
 
-/// Reads image files; the path `-` is stdin (FA-IMG-03). Injectable for tests (NFA-14).
+/// Reads image files; the path `-` is stdin (FR-IMG-03). Injectable for tests (NFR-14).
 pub trait ImageSource {
     /// The bytes of `path`.
     ///
@@ -54,13 +54,13 @@ impl<R: Read> ImageSource for FileImageSource<R> {
     }
 }
 
-/// Image could not be loaded (FA-IMG-03).
+/// Image could not be loaded (FR-IMG-03).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("failed to load image file")]
 pub struct ImageError;
 
 /// Loads `path` and converts it to 1 bit; with `scale_to` an image higher than that is scaled
-/// down to that height first (FA-IMG-01…04).
+/// down to that height first (FR-IMG-01…04).
 ///
 /// # Errors
 /// [`ImageError`] if the file is missing, too short, not a PNG or not decodable.
@@ -78,7 +78,7 @@ pub fn load(
 }
 
 /// Loads `path`, scales it to exactly `height` (also up, aspect ratio kept) and converts it to
-/// 1 bit (FA-MD-05).
+/// 1 bit (FR-MD-05).
 ///
 /// # Errors
 /// [`ImageError`] as [`load`].
@@ -98,7 +98,7 @@ pub fn load_with_height(
 
 fn decode(source: &mut dyn ImageSource, path: &Path) -> Result<RgbaImage, ImageError> {
     let bytes = source.read(path).map_err(|_| ImageError)?;
-    // stdin is read without format check (FA-IMG-03)
+    // stdin is read without format check (FR-IMG-03)
     if path != Path::new("-") && (bytes.len() < MIN_FILE_LEN || !bytes.starts_with(PNG_SIGNATURE)) {
         return Err(ImageError);
     }
@@ -109,7 +109,7 @@ fn decode(source: &mut dyn ImageSource, path: &Path) -> Result<RgbaImage, ImageE
     )
 }
 
-/// Scales to `height`, keeping the aspect ratio, width at least 1 px (FA-IMG-02, FA-MD-05).
+/// Scales to `height`, keeping the aspect ratio, width at least 1 px (FR-IMG-02, FR-MD-05).
 #[allow(clippy::cast_possible_truncation)]
 fn scale(image: &RgbaImage, height: u32) -> RgbaImage {
     let width = (u64::from(image.width()) * u64::from(height) / u64::from(image.height())).max(1);
@@ -117,7 +117,7 @@ fn scale(image: &RgbaImage, height: u32) -> RgbaImage {
     image::imageops::resize(image, width, height, FilterType::Triangle)
 }
 
-/// 1-bit conversion with the luminance and alpha rules of libgd (FA-IMG-04).
+/// 1-bit conversion with the luminance and alpha rules of libgd (FR-IMG-04).
 pub fn to_bw(image: &RgbaImage) -> Bitmap {
     let mut bitmap = Bitmap::new(image.width(), image.height());
     for (x, y, pixel) in image.enumerate_pixels() {
@@ -153,7 +153,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_img_04_luminance_and_alpha() {
+    fn fr_img_04_luminance_and_alpha() {
         let image = RgbaImage::from_fn(5, 1, |x, _| match x {
             0 => Rgba([0, 0, 0, 255]),       // black
             1 => Rgba([255, 255, 255, 255]), // white
@@ -165,7 +165,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_img_03_signature_and_length() {
+    fn fr_img_03_signature_and_length() {
         let valid = png(&RgbaImage::new(2, 2));
         assert!(load(&mut Memory(valid.clone()), Path::new("a.png"), None).is_ok());
         assert_eq!(
@@ -187,7 +187,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_img_03_stdin() {
+    fn fr_img_03_stdin() {
         let bytes = png(&RgbaImage::from_pixel(3, 2, Rgba([0, 0, 0, 255])));
         let mut source = FileImageSource::new(std::io::Cursor::new(bytes));
         let bitmap = load(&mut source, Path::new("-"), None).unwrap();
@@ -195,7 +195,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_img_02_scales_only_down() {
+    fn fr_img_02_scales_only_down() {
         let tall = png(&RgbaImage::from_pixel(10, 100, Rgba([0, 0, 0, 255])));
         let scaled = load(&mut Memory(tall.clone()), Path::new("a"), Some(50)).unwrap();
         assert_eq!((scaled.width(), scaled.height()), (5, 50));
@@ -207,7 +207,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_md_05_scaled_to_height_up_and_down() {
+    fn fr_md_05_scaled_to_height_up_and_down() {
         let image = png(&RgbaImage::from_pixel(10, 20, Rgba([0, 0, 0, 255])));
         let up = load_with_height(&mut Memory(image.clone()), Path::new("a"), 40).unwrap();
         assert_eq!((up.width(), up.height()), (20, 40));

@@ -1,5 +1,5 @@
 //! Bluetooth over the serial port of a paired printer on Windows and macOS (`COM5`,
-//! `/dev/cu.…`, FA-PLT-02), with the crate `serialport` (ADR 0014).
+//! `/dev/cu.…`, FR-PLT-02), with the crate `serialport` (ADR 0014).
 //!
 //! The system offers the printer's Serial Port Profile as a serial port after pairing and chooses
 //! the channel. `serialport` opens the port exclusively in raw mode (8N1, no flow control) and
@@ -21,7 +21,7 @@ const BAUD_RATE: u32 = 115_200;
 /// How long one write may wait; writes to the printer must not time out like reads do.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Opens the serial ports of paired printers (FA-PLT-02); RFCOMM addresses are not supported.
+/// Opens the serial ports of paired printers (FR-PLT-02); RFCOMM addresses are not supported.
 #[derive(Debug, Default)]
 pub struct SerialConnector;
 
@@ -166,7 +166,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_plt_02_raw_bytes_both_ways() {
+    fn fr_plt_02_raw_bytes_both_ways() {
         let (mut printer, path, _slave) = pty();
         let mut port = StreamTransport::new(SerialPort::open(&path).unwrap());
         // binary data unchanged: no CR/LF translation, no echo
@@ -185,7 +185,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_plt_02_read_timeout() {
+    fn fr_plt_02_read_timeout() {
         let (_printer, path, _slave) = pty();
         let mut port = SerialPort::open(&path).unwrap();
         let mut buf = [0u8; 32];
@@ -196,7 +196,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_plt_02_port_is_exclusive() {
+    fn fr_plt_02_port_is_exclusive() {
         let (_printer, path, _slave) = pty();
         let _first = SerialPort::open(&path).unwrap();
         assert!(SerialPort::open(&path).is_err());
@@ -235,7 +235,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_plt_02_missing_port() {
+    fn fr_plt_02_missing_port() {
         assert_eq!(
             SerialPort::open("/dev/pt-print-no-such-port").unwrap_err(),
             TransportError::NotFound

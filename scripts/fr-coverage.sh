@@ -1,12 +1,12 @@
 #!/bin/sh
-# NFA-02: overview of requirement IDs -> tests; fails if an ID from scripts/fa-required.txt has
-# no test. An ID counts as tested if a function name starts with it (fn fa_cli_01_…, fn v3_…)
+# NFR-02: overview of requirement IDs -> tests; fails if an ID from scripts/fr-required.txt has
+# no test. An ID counts as tested if a function name starts with it (fn fr_cli_01_…, fn v3_…)
 # or if it is mentioned in a file under a tests/ directory.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-spec="$root/docs/spezifikation.md"
-required="$root/scripts/fa-required.txt"
+spec="$root/docs/specification.md"
+required="$root/scripts/fr-required.txt"
 
 covered() {
     id="$1"
@@ -16,8 +16,8 @@ covered() {
             xargs -0 grep -Eq "(^|[^A-Za-z0-9_])(${snake}|${id})([^0-9a-z]|$)"
 }
 
-echo "Requirement coverage (NFA-02)"
-for id in $(grep -oE '^#{3,4} (FA|NFA)-[A-Z]*-?[0-9]+[a-z]?' "$spec" | sed 's/^#* //'); do
+echo "Requirement coverage (NFR-02)"
+for id in $(grep -oE '^#{3,4} (FR|NFR)-[A-Z]*-?[0-9]+[a-z]?' "$spec" | sed 's/^#* //'); do
     if covered "$id"; then echo "  tested   $id"; else echo "  -        $id"; fi
 done
 

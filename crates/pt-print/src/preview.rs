@@ -1,4 +1,4 @@
-//! The preview adapter (FA-PRV-01): temporary PNG in the image viewer, question on the terminal.
+//! The preview adapter (FR-PRV-01): temporary PNG in the image viewer, question on the terminal.
 
 use std::cell::RefCell;
 use std::ffi::OsString;
@@ -12,7 +12,7 @@ use crate::messages;
 /// Question on stdout; Enter, `y` and `Y` confirm (default yes).
 pub const QUESTION: &str = "Print this image? [Y|n] ";
 
-/// Opens an image file in a viewer (port, NFA-14).
+/// Opens an image file in a viewer (port, NFR-14).
 pub trait ImageViewer {
     /// Starts the viewer for `path` without waiting for it to close.
     ///
@@ -105,7 +105,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fa_prv_01_graphical_environment() {
+    fn fr_prv_01_graphical_environment() {
         let none = |_: &str| None;
         assert!(!is_graphical(&none));
         let empty = |_: &str| Some(OsString::new());
@@ -117,7 +117,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_prv_01_read_line_stops_at_newline() {
+    fn fr_prv_01_read_line_stops_at_newline() {
         let mut input: &[u8] = b"y\n\nrest";
         assert_eq!(read_line(&mut input).as_deref(), Some("y"));
         assert_eq!(input, b"\nrest");

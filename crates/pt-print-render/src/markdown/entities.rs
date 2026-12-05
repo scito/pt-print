@@ -1,8 +1,8 @@
-//! Named character references of HTML5 for Markdown entities (FA-MD-01, CommonMark 0.31 2.5).
+//! Named character references of HTML5 for Markdown entities (FR-MD-01, CommonMark 0.31 2.5).
 //!
 //! Generated from the `entities` crate 1.0.2-rc.1 (data of <https://html.spec.whatwg.org/entities.json>),
 //! only names that end with `;`, sorted by name for binary search. The crate is not a dependency
-//! (NFA-11: no release in the last 12 months); its license applies to this table:
+//! (NFR-11: no release in the last 12 months); its license applies to this table:
 //!
 //! Copyright (c) 2016 Philip Jackson. Permission is hereby granted, free of charge, to any person
 //! obtaining a copy of this software and associated documentation files (the "Software"), to deal

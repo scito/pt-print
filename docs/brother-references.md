@@ -7,7 +7,7 @@ The PDFs are stored in `docs/` with the suffix `_local.pdf` and are listed in `.
 This document records findings only. Decisions (specification chapter 16, 2026-12-05):
 
 - Q-99: PT-P900, PT-P950NW and PT-P910BT are in the device table with the values and flags of the PT-P900Wc (untested); PT-E510 follows once its USB PID is known.
-- Q-100: only Ref-P710 is normative (NFA-13). The other references are documentation; their models keep the protocol by device flags.
+- Q-100: only Ref-P710 is normative (NFR-13). The other references are documentation; their models keep the protocol by device flags.
 - Q-101: the raster transfer stays `47`; `67` in Ref-P700 is treated as an error of the document.
 - Q-102: the meaning of the `DM` bytes is recorded as E28 (chapter 13); the bytes stay as in the C version.
 - Q-103: the minimum tape output of each reference (2.3.4) is stored per device (`min_tape_cmm`, spec appendix A) and used for the minimum label length of `--info`, the preview and printing.

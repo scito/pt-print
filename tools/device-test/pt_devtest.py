@@ -128,7 +128,7 @@ def caption(text, height):
     start = PINS // 2 - height // 2
     cols = []
     for x in range(img.width):
-        # bottom image row = lowest pin (spec FA-PRN-01)
+        # bottom image row = lowest pin (spec FR-PRN-01)
         cols.append({start + (height - 1 - y) for y in range(height) if img.getpixel((x, y)) == 0})
     return cols
 

@@ -1,5 +1,5 @@
 //! In-process CLI tests of `-w`: rendering text, Markdown, images and marks into a PNG file
-//! (FA-OUT-01, FA-OUT-02, FA-TXT-03..05, FA-MD, FA-IMG-03), messages and exit codes.
+//! (FR-OUT-01, FR-OUT-02, FR-TXT-03..05, FR-MD, FR-IMG-03), messages and exit codes.
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
@@ -29,7 +29,7 @@ fn read_label(dir: &Path) -> Bitmap {
 }
 
 #[test]
-fn fa_out_02_text_label() {
+fn fr_out_02_text_label() {
     let dir = tempfile::tempdir().unwrap();
     let outcome = write(&CliRunner::new(), dir.path(), &["-t", "Hallo"]);
     assert_eq!(
@@ -50,11 +50,11 @@ fn fa_out_02_text_label() {
         "{outcome:?}"
     );
     // the same rendering as the render test of one line
-    assert_golden("fa-txt-05-1-lines", &label);
+    assert_golden("fr-txt-05-1-lines", &label);
 }
 
 #[test]
-fn fa_out_02_one_bit_png_with_180_dpi() {
+fn fr_out_02_one_bit_png_with_180_dpi() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(write(&CliRunner::new(), dir.path(), &["-p", "8px"]).code, 0);
     let bytes = std::fs::read(dir.path().join("out.png")).unwrap();
@@ -68,7 +68,7 @@ fn fa_out_02_one_bit_png_with_180_dpi() {
 }
 
 #[test]
-fn fa_out_01_jobs_in_order_with_middlemark() {
+fn fr_out_01_jobs_in_order_with_middlemark() {
     let dir = tempfile::tempdir().unwrap();
     let outcome = write(
         &CliRunner::new(),
@@ -76,11 +76,11 @@ fn fa_out_01_jobs_in_order_with_middlemark() {
         &["-M", "-c", "-t", "Mid", "-p", "10px", "-c"],
     );
     assert_eq!(outcome.code, 0, "{outcome:?}");
-    assert_golden("fa-mrk-03-compose-middlemark", &read_label(dir.path()));
+    assert_golden("fr-mrk-03-compose-middlemark", &read_label(dir.path()));
 }
 
 #[test]
-fn fa_txt_04_fixed_font_size_messages() {
+fn fr_txt_04_fixed_font_size_messages() {
     let dir = tempfile::tempdir().unwrap();
     let outcome = write(
         &CliRunner::new(),
@@ -99,11 +99,11 @@ fn fa_txt_04_fixed_font_size_messages() {
         outcome.stdout.starts_with("setting font size=20\n"),
         "{outcome:?}"
     );
-    assert_golden("fa-txt-04-fixed-bold-italic", &read_label(dir.path()));
+    assert_golden("fr-txt-04-fixed-bold-italic", &read_label(dir.path()));
 }
 
 #[test]
-fn fa_txt_04_too_large() {
+fn fr_txt_04_too_large() {
     let dir = tempfile::tempdir().unwrap();
     let outcome = write(
         &CliRunner::new(),
@@ -119,7 +119,7 @@ fn fa_txt_04_too_large() {
 }
 
 #[test]
-fn fa_txt_03_unknown_font() {
+fn fr_txt_03_unknown_font() {
     let dir = tempfile::tempdir().unwrap();
     let outcome = write(
         &CliRunner::new(),
@@ -133,7 +133,7 @@ fn fa_txt_03_unknown_font() {
 }
 
 #[test]
-fn fa_txt_03_debug_names_the_font_file() {
+fn fr_txt_03_debug_names_the_font_file() {
     let dir = tempfile::tempdir().unwrap();
     let outcome = write(&CliRunner::new(), dir.path(), &["--debug", "-t", "x"]);
     assert!(
@@ -147,17 +147,17 @@ fn fa_txt_03_debug_names_the_font_file() {
 }
 
 #[test]
-fn fa_img_03_image_from_stdin() {
+fn fr_img_03_image_from_stdin() {
     let dir = tempfile::tempdir().unwrap();
     let golden =
-        std::fs::read(pt_print_render::testing::golden_path("fa-img-01-unscaled")).unwrap();
+        std::fs::read(pt_print_render::testing::golden_path("fr-img-01-unscaled")).unwrap();
     let outcome = write(&CliRunner::new().stdin(golden), dir.path(), &["-i", "-"]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
-    assert_golden("fa-img-01-unscaled", &read_label(dir.path()));
+    assert_golden("fr-img-01-unscaled", &read_label(dir.path()));
 }
 
 #[test]
-fn fa_img_03_missing_image() {
+fn fr_img_03_missing_image() {
     let dir = tempfile::tempdir().unwrap();
     let outcome = write(&CliRunner::new(), dir.path(), &["-i", "/no/such.png"]);
     assert_eq!(
@@ -167,7 +167,7 @@ fn fa_img_03_missing_image() {
 }
 
 #[test]
-fn fa_cli_01_positional_png_renders_like_capital_i() {
+fn fr_cli_01_positional_png_renders_like_capital_i() {
     let dir = tempfile::tempdir().unwrap();
     // 100 px high: scaled down to the 76 px tape like -I (Q-73).
     let mut image = Bitmap::new(30, 100);
@@ -188,7 +188,7 @@ fn fa_cli_01_positional_png_renders_like_capital_i() {
 }
 
 #[test]
-fn fa_cli_01_positional_png_missing_is_a_load_error() {
+fn fr_cli_01_positional_png_missing_is_a_load_error() {
     let dir = tempfile::tempdir().unwrap();
     let outcome = write(&CliRunner::new(), dir.path(), &["/no/such.png"]);
     assert_eq!(
@@ -247,7 +247,7 @@ fn q_53_non_positive_force_tape_width() {
 }
 
 #[test]
-fn fa_out_02_nothing_to_render_writes_nothing() {
+fn fr_out_02_nothing_to_render_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let outcome = write(&CliRunner::new(), dir.path(), &[]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
@@ -255,7 +255,7 @@ fn fa_out_02_nothing_to_render_writes_nothing() {
 }
 
 #[test]
-fn fa_md_06_markdown_label() {
+fn fr_md_06_markdown_label() {
     let dir = tempfile::tempdir().unwrap();
     let outcome = write(
         &CliRunner::new(),
@@ -279,11 +279,11 @@ fn fa_md_06_markdown_label() {
         outcome.stdout.starts_with("choosing font size="),
         "{outcome:?}"
     );
-    assert_golden("fa-md-06-cli", &read_label(dir.path()));
+    assert_golden("fr-md-06-cli", &read_label(dir.path()));
 }
 
 #[test]
-fn fa_md_04_rule_not_between_lines() {
+fn fr_md_04_rule_not_between_lines() {
     let dir = tempfile::tempdir().unwrap();
     for args in [
         &["-m", "-t", "---", "-n", "x"][..],
@@ -304,7 +304,7 @@ fn fa_md_04_rule_not_between_lines() {
 }
 
 #[test]
-fn fa_md_05_image_errors() {
+fn fr_md_05_image_errors() {
     let dir = tempfile::tempdir().unwrap();
     let outcome = write(
         &CliRunner::new(),
@@ -330,7 +330,7 @@ fn fa_md_05_image_errors() {
 }
 
 #[test]
-fn fa_md_01_without_markdown_markers_are_text() {
+fn fr_md_01_without_markdown_markers_are_text() {
     let dir = tempfile::tempdir().unwrap();
     let plain = write(&CliRunner::new(), dir.path(), &["-t", "**x**"]);
     assert_eq!(plain.code, 0, "{plain:?}");
@@ -341,7 +341,7 @@ fn fa_md_01_without_markdown_markers_are_text() {
 }
 
 #[test]
-fn fa_mrk_02_pad_in_mm_and_px() {
+fn fr_mrk_02_pad_in_mm_and_px() {
     // 12 mm tape at 180 dpi: 2.5 mm = 17.7 → 18 px, 10 mm = 70.9 → 71 px.
     for (pad, width) in [
         ("2,5", 18),

@@ -40,11 +40,11 @@ impl Platform {
     /// Whether `option` exists on this platform; hidden options fail with V25 (chapter 18).
     pub const fn supports(self, option: OptionId) -> bool {
         match option {
-            // Linux: RFCOMM with address and channel (FA-BT-01); elsewhere the OS manages them
-            // and a serial port is used (FA-PLT-02).
+            // Linux: RFCOMM with address and channel (FR-BT-01); elsewhere the OS manages them
+            // and a serial port is used (FR-PLT-02).
             OptionId::BluetoothAddress | OptionId::BtChannel => matches!(self, Self::Linux),
             OptionId::BtPort | OptionId::ListPorts => !matches!(self, Self::Linux),
-            // No `lp` on Windows (FA-PLT-04, Q-33).
+            // No `lp` on Windows (FR-PLT-04, Q-33).
             OptionId::Lp | OptionId::LpDpi | OptionId::LpWidthPx | OptionId::LpOptions => {
                 !matches!(self, Self::Windows)
             }
@@ -79,12 +79,12 @@ impl Platform {
         }
     }
 
-    /// Whether `--preview` checks `DISPLAY`/`WAYLAND_DISPLAY` (FA-PRV-01, FA-PLT-05).
+    /// Whether `--preview` checks `DISPLAY`/`WAYLAND_DISPLAY` (FR-PRV-01, FR-PLT-05).
     pub const fn checks_graphical_environment(self) -> bool {
         matches!(self, Self::Linux)
     }
 
-    /// Where the configuration file is, for the help epilog (FA-CFG-01, FA-PLT-05).
+    /// Where the configuration file is, for the help epilog (FR-CFG-01, FR-PLT-05).
     pub const fn config_file_hint(self) -> &'static str {
         match self {
             Self::Linux => {
@@ -101,7 +101,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fa_plt_02_hidden_options() {
+    fn fr_plt_02_hidden_options() {
         assert!(Platform::Linux.supports(OptionId::BluetoothAddress));
         assert!(!Platform::Linux.supports(OptionId::BtPort));
         for platform in [Platform::Windows, Platform::MacOs] {

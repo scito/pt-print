@@ -1,4 +1,4 @@
-//! Table-driven tests of the inline parser (NFA-02): examples of FA-MD-01…07 and single-line
+//! Table-driven tests of the inline parser (NFR-02): examples of FR-MD-01…07 and single-line
 //! examples of the CommonMark 0.31 specification (numbers in the comments).
 
 use super::*;
@@ -42,7 +42,7 @@ fn check(cases: &[(&str, &str)], parse: fn(&str) -> Vec<Section>) {
 }
 
 #[test]
-fn fa_md_01_block_syntax_stays_text() {
+fn fr_md_01_block_syntax_stays_text() {
     check(
         &[
             ("# x", r##""# x""##),
@@ -68,7 +68,7 @@ fn fa_md_01_block_syntax_stays_text() {
 }
 
 #[test]
-fn fa_md_01_neutralize() {
+fn fr_md_01_neutralize() {
     for (input, expected) in [
         ("# x", "\\# x"),
         (">x", "\\>x"),
@@ -96,7 +96,7 @@ fn fa_md_01_neutralize() {
 }
 
 #[test]
-fn fa_md_01_links_html_entities() {
+fn fr_md_01_links_html_entities() {
     check(
         &[
             ("[a](b)", r#""a""#),
@@ -115,7 +115,7 @@ fn fa_md_01_links_html_entities() {
 }
 
 #[test]
-fn fa_md_02_styles() {
+fn fr_md_02_styles() {
     check(
         &[
             ("**x**", r#"b"x""#),
@@ -143,7 +143,7 @@ fn fa_md_02_styles() {
 }
 
 #[test]
-fn fa_md_03_escapes() {
+fn fr_md_03_escapes() {
     check(
         &[
             (r"\*x\*", r#""*x*""#),
@@ -159,7 +159,7 @@ fn fa_md_03_escapes() {
 }
 
 #[test]
-fn fa_md_05_images() {
+fn fr_md_05_images() {
     check(
         &[
             ("![alt](logo.png)", "img(logo.png)"),
@@ -177,7 +177,7 @@ fn fa_md_05_images() {
 }
 
 #[test]
-fn fa_md_07_code() {
+fn fr_md_07_code() {
     check(
         &[
             ("``a`b``", r#"c"a`b""#),
@@ -541,17 +541,17 @@ fn plain_text() -> impl Strategy<Value = String> {
 
 proptest! {
     #[test]
-    fn nfa_02_parser_never_panics(line in "\\PC{0,60}") {
+    fn nfr_02_parser_never_panics(line in "\\PC{0,60}") {
         let _ = parse_line(&line);
     }
 
     #[test]
-    fn nfa_02_parser_never_panics_on_syntax(line in "[*_~+`\\[\\]()!<>&#\\\\a ;]{0,40}") {
+    fn nfr_02_parser_never_panics_on_syntax(line in "[*_~+`\\[\\]()!<>&#\\\\a ;]{0,40}") {
         let _ = parse_line(&line);
     }
 
     #[test]
-    fn fa_md_01_plain_text_is_one_section(text in plain_text()) {
+    fn fr_md_01_plain_text_is_one_section(text in plain_text()) {
         let sections = parse_inline(&text);
         if text.is_empty() {
             prop_assert!(sections.is_empty());
@@ -561,7 +561,7 @@ proptest! {
     }
 
     #[test]
-    fn fa_md_03_escaped_punctuation_is_literal(text in "[ -~]{0,40}") {
+    fn fr_md_03_escaped_punctuation_is_literal(text in "[ -~]{0,40}") {
         let escaped: String = text
             .chars()
             .flat_map(|c| {
@@ -584,7 +584,7 @@ proptest! {
     }
 
     #[test]
-    fn fa_md_02_wrapped_text_gets_style(text in "[a-zA-Z0-9][a-zA-Z0-9 ]{0,20}[a-zA-Z0-9]") {
+    fn fr_md_02_wrapped_text_gets_style(text in "[a-zA-Z0-9][a-zA-Z0-9 ]{0,20}[a-zA-Z0-9]") {
         for (marker, style) in [
             ("**", Style::BOLD),
             ("*", Style::ITALIC),

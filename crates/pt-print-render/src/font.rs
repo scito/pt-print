@@ -1,16 +1,16 @@
-//! Fonts (FA-TXT-03): the value of `--font`, lookup of system fonts and font files.
+//! Fonts (FR-TXT-03): the value of `--font`, lookup of system fonts and font files.
 //!
 //! The style syntax `<family>[:<style>]…` is parsed here, not by fontconfig, so it is the same on
 //! every platform (ADR 0005). Families are found with `fontique` (Linux: fontconfig via dlopen);
 //! the face within a family is chosen by the CSS Fonts Level 4 matching rules of `fontique`.
-//! Roboto and Roboto Mono are embedded and used when they are not installed (FA-PLT-03, Q-34).
+//! Roboto and Roboto Mono are embedded and used when they are not installed (FR-PLT-03, Q-34).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use fontique::{Collection, CollectionOptions, FontStyle, FontWeight, FontWidth, SourceKind};
 
-/// Weight names of the style syntax (FA-TXT-03).
+/// Weight names of the style syntax (FR-TXT-03).
 const WEIGHTS: &[(&str, u16)] = &[
     ("thin", 100),
     ("extralight", 200),
@@ -26,7 +26,7 @@ const WEIGHTS: &[(&str, u16)] = &[
 /// Weight of a name without weight style.
 pub const REGULAR_WEIGHT: u16 = 400;
 
-/// Slant of a font (FA-TXT-03).
+/// Slant of a font (FR-TXT-03).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Slant {
     /// Upright.
@@ -57,7 +57,7 @@ pub enum FontSpec {
 /// Errors when finding or loading a font.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum FontError {
-    /// FA-TXT-03: unknown style in the name syntax.
+    /// FR-TXT-03: unknown style in the name syntax.
     #[error("unknown font style '{style}' in '{font}'")]
     UnknownStyle {
         /// The unknown style.
@@ -65,13 +65,13 @@ pub enum FontError {
         /// The whole value.
         font: String,
     },
-    /// FA-TXT-03: no such family, or the file cannot be read or parsed.
+    /// FR-TXT-03: no such family, or the file cannot be read or parsed.
     #[error("font '{0}' not found")]
     NotFound(String),
 }
 
-/// Whether a font value is a file path (FA-TXT-03, V4): contains `/` or `\\` (Windows paths,
-/// FA-PLT-03) or ends with `.ttf`, `.otf` or `.ttc` (case-insensitive, Q-50).
+/// Whether a font value is a file path (FR-TXT-03, V4): contains `/` or `\\` (Windows paths,
+/// FR-PLT-03) or ends with `.ttf`, `.otf` or `.ttc` (case-insensitive, Q-50).
 pub fn is_font_file(font: &str) -> bool {
     let lower = font.to_ascii_lowercase();
     font.contains(['/', '\\'])
@@ -81,7 +81,7 @@ pub fn is_font_file(font: &str) -> bool {
 }
 
 impl FontSpec {
-    /// Parses a font value (FA-TXT-03).
+    /// Parses a font value (FR-TXT-03).
     ///
     /// ```
     /// use pt_print_render::font::{FontSpec, Slant};
@@ -139,7 +139,7 @@ pub struct FontData {
     pub weight: u16,
 }
 
-/// Finds fonts (NFA-14: injectable, tests use fonts from the repository).
+/// Finds fonts (NFR-14: injectable, tests use fonts from the repository).
 pub trait FontProvider {
     /// Loads the face for `spec`.
     ///
@@ -147,11 +147,11 @@ pub trait FontProvider {
     /// [`FontError::NotFound`] if there is no such family or file.
     fn load(&mut self, spec: &FontSpec) -> Result<FontData, FontError>;
 
-    /// Whether the platform font lookup works (FA-TXT-03: else warning, only files work).
+    /// Whether the platform font lookup works (FR-TXT-03: else warning, only files work).
     fn lookup_available(&mut self) -> bool;
 }
 
-/// Roboto and Roboto Mono, embedded in the program (FA-PLT-03, Q-34): the files of `tests/fonts`
+/// Roboto and Roboto Mono, embedded in the program (FR-PLT-03, Q-34): the files of `tests/fonts`
 /// (Apache-2.0 and OFL-1.1, licenses there).
 const EMBEDDED: [&[u8]; 8] = [
     include_bytes!("../../../tests/fonts/Roboto-Regular.ttf"),
@@ -220,7 +220,7 @@ impl SystemFonts {
         }
     }
 
-    /// Also looks in the embedded fonts after the others (FA-PLT-03).
+    /// Also looks in the embedded fonts after the others (FR-PLT-03).
     #[must_use]
     pub fn with_embedded(mut self) -> Self {
         self.embedded = true;
@@ -255,7 +255,7 @@ impl SystemFonts {
     }
 }
 
-/// Family comparison without case and spaces (FA-TXT-03).
+/// Family comparison without case and spaces (FR-TXT-03).
 fn normalize(family: &str) -> String {
     family
         .chars()
@@ -291,7 +291,7 @@ fn find(collection: &mut Collection, family: &str, weight: u16, slant: Slant) ->
         Slant::Italic => FontStyle::Italic,
         Slant::Oblique => FontStyle::Oblique(None),
     };
-    // No synthetic bold or italic (FA-TXT-03).
+    // No synthetic bold or italic (FR-TXT-03).
     let font = info.match_font(
         FontWidth::NORMAL,
         style,
@@ -346,7 +346,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_03_file_or_name() {
+    fn fr_txt_03_file_or_name() {
         assert_eq!(
             FontSpec::parse("/x/y").unwrap(),
             FontSpec::File("/x/y".into())
@@ -366,7 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_03_styles() {
+    fn fr_txt_03_styles() {
         for (name, weight) in WEIGHTS {
             let spec = FontSpec::parse(&format!("X:{}", name.to_uppercase())).unwrap();
             assert!(matches!(spec, FontSpec::Name { weight: w, .. } if w == *weight));
@@ -386,7 +386,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_03_family_ignores_case_and_spaces() {
+    fn fr_txt_03_family_ignores_case_and_spaces() {
         let mut fonts = test_fonts();
         assert!(fonts.lookup_available());
         let regular = fonts.load(&FontSpec::parse("ro bo TO").unwrap()).unwrap();
@@ -394,7 +394,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_03_style_selects_face() {
+    fn fr_txt_03_style_selects_face() {
         let mut fonts = test_fonts();
         let bold_italic = fonts
             .load(&FontSpec::parse("Roboto:bold:italic").unwrap())
@@ -408,7 +408,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_03_not_found() {
+    fn fr_txt_03_not_found() {
         let mut fonts = test_fonts();
         assert_eq!(
             fonts
@@ -424,21 +424,21 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_03_lookup_unavailable_without_fonts() {
+    fn fr_txt_03_lookup_unavailable_without_fonts() {
         let mut fonts = SystemFonts::from_paths(Vec::<PathBuf>::new());
         assert!(!fonts.lookup_available());
         assert!(!fonts.with_embedded().lookup_available());
     }
 
     #[test]
-    fn fa_plt_03_windows_paths_are_files() {
+    fn fr_plt_03_windows_paths_are_files() {
         assert!(is_font_file(r"C:\Windows\Fonts\arial"));
         assert!(is_font_file(r"fonts\label"));
         assert!(!is_font_file("Roboto:bold"));
     }
 
     #[test]
-    fn fa_plt_03_embedded_fonts_stand_in() {
+    fn fr_plt_03_embedded_fonts_stand_in() {
         let mut fonts = SystemFonts::from_paths(Vec::<PathBuf>::new()).with_embedded();
         for (value, weight) in [
             ("Roboto", 400),

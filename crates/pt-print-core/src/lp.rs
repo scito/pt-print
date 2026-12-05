@@ -1,11 +1,11 @@
-//! Use case "print via `lp`" (FA-LP-01, FA-LP-02).
+//! Use case "print via `lp`" (FR-LP-01, FR-LP-02).
 
 use pt_print_render::RenderEvent;
 
 use crate::output::{Ports, UseCaseError, confirm, render};
 use crate::request::{LabelRequest, LpTarget};
 
-/// Hands a PNG to the print spooler (port; the CLI runs `lp`, NFA-14).
+/// Hands a PNG to the print spooler (port; the CLI runs `lp`, NFR-14).
 pub trait Spooler {
     /// Writes `png` to a temporary file, runs `lp <args…> <file>` and deletes the file.
     /// Returns what `lp` wrote to stdout.
@@ -41,8 +41,8 @@ pub struct Spooled {
     pub output: Vec<u8>,
 }
 
-/// Renders at the `lp` width and dpi, rotates by 90° clockwise and runs `lp` (FA-LP-01); one
-/// `lp` job per section and copy if `-C` splits the label (FA-CUT, Q-92).
+/// Renders at the `lp` width and dpi, rotates by 90° clockwise and runs `lp` (FR-LP-01); one
+/// `lp` job per section and copy if `-C` splits the label (FR-CUT, Q-92).
 ///
 /// Returns `None` if there is nothing to render.
 pub(crate) fn print(

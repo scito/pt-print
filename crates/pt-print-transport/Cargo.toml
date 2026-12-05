@@ -1,6 +1,6 @@
 [package]
 name = "pt-print-transport"
-description = "Byte stream to the printer: USB, Bluetooth and a scriptable mock (NFA-12, NFA-14)"
+description = "Byte stream to the printer: USB, Bluetooth and a scriptable mock (NFR-12, NFR-14)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,16 +8,16 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# MockTransport, MockDiscovery and MockClock for tests of the upper layers (NFA-14).
+# MockTransport, MockDiscovery and MockClock for tests of the upper layers (NFR-14).
 testing = []
-# Bluetooth: RFCOMM with `bluer` on Linux (ADR 0006); serial ports (FA-PLT-02) with
+# Bluetooth: RFCOMM with `bluer` on Linux (ADR 0006); serial ports (FR-PLT-02) with
 # `serialport` on Windows and macOS (`serial.rs`, ADR 0014).
 bluetooth = ["dep:bluer", "dep:tokio", "dep:serialport"]
 
 [dependencies]
 thiserror.workspace = true
 
-# Windows: usbprint instead of WinUSB (FA-PLT-01, src/windows.rs).
+# Windows: usbprint instead of WinUSB (FR-PLT-01, src/windows.rs).
 [target.'cfg(not(windows))'.dependencies]
 nusb.workspace = true
 

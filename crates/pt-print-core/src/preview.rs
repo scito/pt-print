@@ -1,11 +1,11 @@
-//! Preview before any output (FA-PRV-01).
+//! Preview before any output (FR-PRV-01).
 
 use pt_print_render::Bitmap;
 
 use crate::output::{Ports, UseCaseError};
 use crate::request::Settings;
 
-/// Shows the image and asks whether to go on (port; the CLI implements it, NFA-14).
+/// Shows the image and asks whether to go on (port; the CLI implements it, NFR-14).
 pub trait Preview {
     /// Checks that a preview is possible: interactive terminal, graphical environment.
     ///
@@ -21,12 +21,12 @@ pub trait Preview {
     fn confirm(&mut self, png: &[u8], lengths: &LabelLengths) -> Result<bool, PreviewError>;
 }
 
-/// Lengths shown with the preview (FA-PRV-01, Q-97).
+/// Lengths shown with the preview (FR-PRV-01, Q-97).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LabelLengths {
     /// Resolution of the labels.
     pub dpi: u32,
-    /// Length of each label (section, FA-CUT) in pixels.
+    /// Length of each label (section, FR-CUT) in pixels.
     pub sections: Vec<u32>,
     /// Shortest label without blank tape after it, if known (Q-97, Q-103).
     pub minimum: Option<MinimumLength>,

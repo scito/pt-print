@@ -1,14 +1,14 @@
-//! Typed printer commands (NFA-13): the only place that knows command bytes.
+//! Typed printer commands (NFR-13): the only place that knows command bytes.
 //!
 //! Every command names its section in the Brother reference ("Ref."). Commands that only the C
-//! version sends (models without reference, FA-PRN-02) say so instead.
+//! version sends (models without reference, FR-PRN-02) say so instead.
 
 use std::fmt::Write as _;
 
 use crate::packbits;
 use crate::status::Status;
 
-/// Number of invalidate bytes at the start of a job (Ref. 2.1, FA-USB-02).
+/// Number of invalidate bytes at the start of a job (Ref. 2.1, FR-USB-02).
 pub const INVALIDATE_LEN: usize = 100;
 
 /// `ESC i z` n1 flag: media type valid (Ref. 4 "ESC i z").
@@ -35,7 +35,7 @@ pub enum Compression {
 /// A command to the printer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
-    /// 100 × `00` then `ESC @`, sent as one packet (Ref. 2.1, 4 "NULL", "ESC @"; FA-USB-02).
+    /// 100 × `00` then `ESC @`, sent as one packet (Ref. 2.1, 4 "NULL", "ESC @"; FR-USB-02).
     InvalidateAndInitialize,
     /// `ESC i S` (Ref. 4 "ESC i S").
     StatusRequest,
@@ -45,7 +45,7 @@ pub enum Command {
     LegacyRasterStart,
     /// `ESC i ! n`: automatic status notification; `true` = notify (Ref. 4 "ESC i !"; E27).
     AutoStatusNotification(bool),
-    /// `ESC i z n1…n10` (Ref. 4 "ESC i z"; E18, FA-PRN-02 step 5).
+    /// `ESC i z n1…n10` (Ref. 4 "ESC i z"; E18, FR-PRN-02 step 5).
     PrintInformation {
         /// n1: valid flags.
         valid: u8,
@@ -60,7 +60,7 @@ pub enum Command {
     },
     /// `ESC i M n` (Ref. 4 "ESC i M"; `--precut` sends auto cut, E19).
     VariousMode(u8),
-    /// `ESC i d n1 n2`: margin in dots (Ref. 2.3.3, 4 "ESC i d"; FA-PRN-05).
+    /// `ESC i d n1 n2`: margin in dots (Ref. 2.3.3, 4 "ESC i d"; FR-PRN-05).
     Margin(u16),
     /// `M n` (Ref. 4 "M").
     Compression(Compression),
@@ -70,7 +70,7 @@ pub enum Command {
     Print,
     /// `Control-Z`: end of the last page, feed and cut (Ref. 4 "Control-Z").
     PrintWithFeed,
-    /// `1B 69 64 01 00 4D 00`: PT-D460BT family (C version, FA-PRN-02 step 6).
+    /// `1B 69 64 01 00 4D 00`: PT-D460BT family (C version, FR-PRN-02 step 6).
     D460btMagic,
     /// `1B 69 4B 00 00`: chain on the PT-D460BT family, 5 bytes (C version, E11).
     D460btChain,
@@ -130,7 +130,7 @@ impl Command {
         }
     }
 
-    /// A raster line as the C version sends it (FA-PRN-01, E24): with PackBits one literal run,
+    /// A raster line as the C version sends it (FR-PRN-01, E24): with PackBits one literal run,
     /// otherwise the plain bytes.
     pub fn raster_line(line: &[u8], packbits: bool) -> Self {
         if packbits {
@@ -142,7 +142,7 @@ impl Command {
 }
 
 /// Describes the bytes of one `write` call, one command per line: bytes, name, reference
-/// (NFA-14 snapshots, `--debug`).
+/// (NFR-14 snapshots, `--debug`).
 pub fn annotate_write(bytes: &[u8]) -> Vec<String> {
     // Commands of the C version that only make sense as a whole write.
     if bytes == Command::D460btChain.encode() {
@@ -284,7 +284,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nfa_13_print_information_example_ref_2_1() {
+    fn nfr_13_print_information_example_ref_2_1() {
         // 100 mm on 24 mm tape, 180 dpi: 682 raster lines
         let info = Command::PrintInformation {
             valid: PI_WIDTH | PI_RECOVER,
@@ -302,7 +302,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_usb_02_invalidate_and_initialize_ref_2_1() {
+    fn fr_usb_02_invalidate_and_initialize_ref_2_1() {
         let bytes = Command::InvalidateAndInitialize.encode();
         assert_eq!(bytes.len(), 102);
         assert!(bytes[..100].iter().all(|&b| b == 0));
@@ -310,7 +310,7 @@ mod tests {
     }
 
     #[test]
-    fn nfa_13_control_codes_ref_2_1() {
+    fn nfr_13_control_codes_ref_2_1() {
         assert_eq!(Command::RasterMode.encode(), [0x1B, 0x69, 0x61, 0x01]);
         assert_eq!(
             Command::AutoStatusNotification(true).encode(),
@@ -334,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_prn_01_raster_line_with_and_without_packbits() {
+    fn fr_prn_01_raster_line_with_and_without_packbits() {
         let line = [0xAA; 16];
         let packed = Command::raster_line(&line, true).encode();
         assert_eq!(&packed[..4], [0x47, 0x11, 0x00, 0x0F]);
@@ -354,7 +354,7 @@ mod tests {
     }
 
     #[test]
-    fn nfa_14_annotation() {
+    fn nfr_14_annotation() {
         assert_eq!(
             annotate_write(&Command::RasterMode.encode()),
             ["1B 69 61 01   ESC i a  switch to raster mode   (Ref. 4 \"ESC i a\")"]

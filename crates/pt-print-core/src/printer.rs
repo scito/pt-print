@@ -1,4 +1,4 @@
-//! Use cases with a printer (FA-USB-01…03, FA-STS-01/02, FA-PRN, FA-CUT, FA-INF-01, FA-OUT-02/03).
+//! Use cases with a printer (FR-USB-01…03, FR-STS-01/02, FR-PRN, FR-CUT, FR-INF-01, FR-OUT-02/03).
 //!
 //! [`execute`] runs any [`LabelRequest`]: it finds and opens the printer, starts the session,
 //! reads the status, and then shows the info, cuts, writes the PNG in the printer's tape width or
@@ -22,11 +22,11 @@ use crate::request::{
     AUTO_BT_CHANNELS, Action, BtChannel, LabelRequest, OutputTarget, PrinterTarget, WidthSource,
 };
 
-/// The printer side of the environment (NFA-14).
+/// The printer side of the environment (NFR-14).
 pub struct Devices<'a> {
     /// USB enumeration.
     pub discovery: &'a mut dyn DeviceDiscovery,
-    /// Bluetooth RFCOMM connections (FA-BT-01).
+    /// Bluetooth RFCOMM connections (FR-BT-01).
     pub bluetooth: &'a mut dyn BluetoothConnector,
     /// Time source for polling and timeouts.
     pub clock: &'a dyn Clock,
@@ -43,7 +43,7 @@ impl std::fmt::Debug for Devices<'_> {
 pub enum Event {
     /// From rendering (font size, font file, font config warning).
     Render(RenderEvent),
-    /// `<Name> found on USB bus <b>, device <d>` (FA-USB-01).
+    /// `<Name> found on USB bus <b>, device <d>` (FR-USB-01).
     Found {
         /// Model name.
         name: &'static str,
@@ -52,31 +52,31 @@ pub enum Event {
         /// Device address.
         address: u8,
     },
-    /// `connecting to <MAC> on channel <n>` (FA-BT-01).
+    /// `connecting to <MAC> on channel <n>` (FR-BT-01).
     Connecting {
         /// MAC address.
         address: String,
         /// RFCOMM channel.
         channel: u32,
     },
-    /// `connecting to <port>` (FA-PLT-02).
+    /// `connecting to <port>` (FR-PLT-02).
     ConnectingPort(String),
-    /// `found printer on channel <n>`: the channel search found the printer (FA-BT-03).
+    /// `found printer on channel <n>`: the channel search found the printer (FR-BT-03).
     FoundChannel(u32),
-    /// `--model` other than PT-P710BT over Bluetooth (FA-BT-02).
+    /// `--model` other than PT-P710BT over Bluetooth (FR-BT-02).
     UntestedBluetoothModel(&'static str),
-    /// Invalidate + initialize could not be sent (FA-USB-02); the job goes on.
+    /// Invalidate + initialize could not be sent (FR-USB-02); the job goes on.
     InitFailed(TransportError),
-    /// The tape width of the status is not in the tape table (FA-USB-03); width 0 px.
+    /// The tape width of the status is not in the tape table (FR-USB-03); width 0 px.
     UnknownTapeWidth(u8),
-    /// The printer's resolution is neither 180 nor 360 dpi (FA-USB-03); width 0 px.
+    /// The printer's resolution is neither 180 nor 360 dpi (FR-USB-03); width 0 px.
     UnsupportedDpi(u16),
-    /// `--margin` given for a model without reference (FA-PRN-05).
+    /// `--margin` given for a model without reference (FR-PRN-05).
     MarginIgnored(&'static str),
     /// The length of each label and the note on the minimum length before printing, as with the
     /// preview (Q-98); not with `--preview`, which shows them already.
     LabelLengths(LabelLengths),
-    /// `image size (Wpx x Hpx)` before each page (FA-PRN-02).
+    /// `image size (Wpx x Hpx)` before each page (FR-PRN-02).
     ImageSize {
         /// Label length.
         length: u32,
@@ -90,7 +90,7 @@ pub enum Event {
         /// Bit position of the lowest pixel.
         offset: i64,
     },
-    /// `--debug`: an annotated command line or status (NFA-14 decoder).
+    /// `--debug`: an annotated command line or status (NFR-14 decoder).
     Wire(String),
 }
 
@@ -106,7 +106,7 @@ impl Reporter for Vec<Event> {
     }
 }
 
-/// Result of `--info` (FA-INF-01).
+/// Result of `--info` (FR-INF-01).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InfoReport {
     /// Resolution of the printer.
@@ -123,7 +123,7 @@ pub struct InfoReport {
 }
 
 /// Margin in dots without a margin command: the printer default, the minimum of the Brother
-/// references (14 dots: 2 mm at 180 dpi, 1 mm at 360 dpi; FA-PRN-05, device test, Q-103).
+/// references (14 dots: 2 mm at 180 dpi, 1 mm at 360 dpi; FR-PRN-05, device test, Q-103).
 const DEFAULT_MARGIN_DOTS: u32 = 14;
 
 /// Margin in dots sent by the `DM` models (`ESC i d 01 00`, E28).
@@ -131,7 +131,7 @@ const DM_MARGIN_DOTS: u32 = 1;
 
 /// The shortest label that needs no blank tape after it: the minimum tape length of the device
 /// minus both margins (Q-97, Q-103). `None` without a minimum tape length in the device table or
-/// if the margins alone are longer. The margin is `--margin` (reference models only, FA-PRN-05),
+/// if the margins alone are longer. The margin is `--margin` (reference models only, FR-PRN-05),
 /// 1 dot for `DM` models (E28), otherwise the printer default.
 pub(crate) fn minimum_label(
     device: &DeviceInfo,
@@ -159,29 +159,29 @@ pub enum Outcome {
     Info(InfoReport),
     /// `--cut`.
     Cut,
-    /// `-w`: the files written, one per section (FA-CUT); empty if there was nothing to render.
+    /// `-w`: the files written, one per section (FR-CUT); empty if there was nothing to render.
     Png(Vec<PngWritten>),
     /// Printed `copies` copies, or nothing if there was nothing to render.
     Printed {
         /// Pages sent (0 = nothing to render).
         pages: u32,
     },
-    /// Handed to `lp` (FA-LP-01); `None` if there was nothing to render.
+    /// Handed to `lp` (FR-LP-01); `None` if there was nothing to render.
     Spooled(Option<Spooled>),
 }
 
 /// Errors with a printer.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PrinterError {
-    /// FA-USB-01, exit 5.
+    /// FR-USB-01, exit 5.
     #[error("No P-Touch printer found on USB (remember to put switch to position E)")]
     NotFound,
-    /// FA-USB-01, exit 5.
+    /// FR-USB-01, exit 5.
     #[error(
         "Printer is in P-Lite Mode, which is unsupported\n\nTurn off P-Lite mode by changing switch from position EL to position E\nor by pressing the PLite button for ~ 2 seconds (or consult the manual)"
     )]
     PLite,
-    /// FA-USB-01, exit 5.
+    /// FR-USB-01, exit 5.
     #[error(
         "Unfortunately, that printer currently is unsupported (it has a different raster data transfer)"
     )]
@@ -197,7 +197,7 @@ pub enum PrinterError {
         /// Reason.
         error: TransportError,
     },
-    /// FA-BT-01, exit 5.
+    /// FR-BT-01, exit 5.
     #[error("could not connect to bluetooth device {address} on channel {channel}: {error}")]
     Connect {
         /// MAC address.
@@ -207,7 +207,7 @@ pub enum PrinterError {
         /// Reason.
         error: TransportError,
     },
-    /// FA-PLT-02, exit 5.
+    /// FR-PLT-02, exit 5.
     #[error("could not open bluetooth port {port}: {error}")]
     OpenPort {
         /// Serial port.
@@ -215,10 +215,10 @@ pub enum PrinterError {
         /// Reason.
         error: TransportError,
     },
-    /// FA-USB-03, exit 1 (the CLI adds `ptouch_getstatus() failed`).
+    /// FR-USB-03, exit 1 (the CLI adds `ptouch_getstatus() failed`).
     #[error(transparent)]
     Status(StatusReadError),
-    /// No status reply over Bluetooth (FA-BT-01), exit 1; the CLI adds `ptouch_getstatus()
+    /// No status reply over Bluetooth (FR-BT-01), exit 1; the CLI adds `ptouch_getstatus()
     /// failed` and a hint on the channel.
     #[error("{error}")]
     BluetoothNoStatus {
@@ -227,13 +227,13 @@ pub enum PrinterError {
         /// RFCOMM channel used.
         channel: u32,
     },
-    /// `-N auto`: no channel of 1–30 answered (FA-BT-03, Q-82), exit 1.
+    /// `-N auto`: no channel of 1–30 answered (FR-BT-03, Q-82), exit 1.
     #[error(
         "no status reply on any bluetooth channel (1-30): the printer may be busy or another \
          program is connected to it"
     )]
     NoChannel,
-    /// No status reply over a Bluetooth serial port (FA-PLT-02), exit 1; the CLI adds
+    /// No status reply over a Bluetooth serial port (FR-PLT-02), exit 1; the CLI adds
     /// `ptouch_getstatus() failed` and a hint.
     #[error("{error}")]
     BluetoothPortNoStatus {
@@ -242,27 +242,27 @@ pub enum PrinterError {
         /// Serial port used.
         port: String,
     },
-    /// Status type `02` or error bits before printing (FA-STS-01, Ref. 1 (3)), exit 1.
+    /// Status type `02` or error bits before printing (FR-STS-01, Ref. 1 (3)), exit 1.
     #[error("{0}")]
     NotReady(String),
-    /// Status type `04` (FA-STS-01), exit 2.
+    /// Status type `04` (FR-STS-01), exit 2.
     #[error("printer turned off")]
     TurnedOff,
-    /// Unknown status type (FA-STS-01), exit 2.
+    /// Unknown status type (FR-STS-01), exit 2.
     #[error("invalid status type 0x{0:02x}")]
     InvalidStatusType(u8),
-    /// The label is higher than the tape (FA-PRN-02 step 1, E5), exit 1.
+    /// The label is higher than the tape (FR-PRN-02 step 1, E5), exit 1.
     #[error("{0}")]
     TooLarge(PrintError),
-    /// Sending or printing failed (FA-OUT-03, FA-STS-02), exit 2.
+    /// Sending or printing failed (FR-OUT-03, FR-STS-02), exit 2.
     #[error("{0}")]
     Print(PrintError),
-    /// `--cut` failed (FA-CUT), exit 2; the CLI adds `cut failed`.
+    /// `--cut` failed (FR-CUT), exit 2; the CLI adds `cut failed`.
     #[error("{0}")]
     Cut(PrintError),
 }
 
-/// Runs a request (FA-OUT-02/03, FA-CUT, FA-INF-01).
+/// Runs a request (FR-OUT-02/03, FR-CUT, FR-INF-01).
 ///
 /// # Errors
 /// [`UseCaseError`] for render, PNG and printer errors.
@@ -292,12 +292,12 @@ pub fn execute(
             return result.map(Outcome::Spooled);
         }
     };
-    // FA-PRV-01: before any output, so before the printer is opened.
+    // FR-PRV-01: before any output, so before the printer is opened.
     if matches!(request.action, Action::WritePng { .. } | Action::Print(_)) {
         preview::check(&request.settings, ports)?;
     }
     let debug = RefCell::new(Vec::new());
-    // `channel`: the RFCOMM channel used, also when found by `-N auto` (FA-BT-03).
+    // `channel`: the RFCOMM channel used, also when found by `-N auto` (FR-BT-03).
     let (device, mut transport, channel) = match target {
         PrinterTarget::Usb => {
             let (device, transport) = open_usb(devices.discovery, reporter)?;
@@ -424,10 +424,10 @@ fn run_session(
         width_mm: status.media_width_mm(),
     };
     if let Action::Cut(_) = request.action {
-        // FA-CUT: one white raster line of print_width, then 1A (E26).
+        // FR-CUT: one white raster line of print_width, then 1A (E26).
         let image = RasterImage::blank(1, tape_px);
         let page = pages.page(&image, 0, false, settings.chain, false, None);
-        // Bluetooth always waits for the end of printing (FA-STS-02).
+        // Bluetooth always waits for the end of printing (FR-STS-02).
         let wait = reference || bluetooth;
         print_page(session, &page, reporter, debug, wait, settings.debug).map_err(|error| {
             match error {
@@ -465,7 +465,7 @@ fn run_session(
     let precut = settings.precut || request.cut_before;
     for (index, image) in (0..total).zip(images.iter().cycle()) {
         let last = index + 1 == total;
-        // Without a reference, a page before a new section ends with 1A to be cut (FA-CUT).
+        // Without a reference, a page before a new section ends with 1A to be cut (FR-CUT).
         let cut_section = !reference && sections > 1 && !last;
         let continued = (chain || !last) && !cut_section;
         let page = Page {
@@ -474,7 +474,7 @@ fn run_session(
             ..pages.page(image, index, continued, chain, precut, margin)
         };
         // Reference models wait after every page; over Bluetooth every model waits after the
-        // last one (FA-STS-02). A last page ending with 0C (--chain) stays open in the printer
+        // last one (FR-STS-02). A last page ending with 0C (--chain) stays open in the printer
         // (E20): no wait (Q-55).
         let wait = (reference || (bluetooth && last)) && !(continued && last);
         print_page(session, &page, reporter, debug, wait, settings.debug)?;
@@ -549,7 +549,7 @@ fn print_page(
     })
 }
 
-/// Finds the first device of the table (FA-USB-01) and opens it.
+/// Finds the first device of the table (FR-USB-01) and opens it.
 fn open_usb(
     discovery: &mut dyn DeviceDiscovery,
     reporter: &mut dyn Reporter,
@@ -579,7 +579,7 @@ fn open_usb(
     Err(PrinterError::NotFound)
 }
 
-/// Connects over RFCOMM with the device profile of `--model` (FA-BT-01, FA-BT-02).
+/// Connects over RFCOMM with the device profile of `--model` (FR-BT-01, FR-BT-02).
 fn open_bluetooth(
     connector: &mut dyn BluetoothConnector,
     address: &str,
@@ -608,7 +608,7 @@ fn open_bluetooth(
     Ok((*model, transport))
 }
 
-/// What a channel probe needs besides the connector (FA-BT-03).
+/// What a channel probe needs besides the connector (FR-BT-03).
 struct Probe<'a> {
     clock: &'a dyn Clock,
     debug: &'a RefCell<Vec<String>>,
@@ -616,7 +616,7 @@ struct Probe<'a> {
     timeout_s: u32,
 }
 
-/// `-N auto` (FA-BT-03): tries channels 1–30 until one answers the status request (init and
+/// `-N auto` (FR-BT-03): tries channels 1–30 until one answers the status request (init and
 /// `ESC i S` as in the normal run) and returns it with its open connection. A refused connection,
 /// a missing or invalid status go on to the next channel (Q-81); any other connection error
 /// stops. Each channel waits at least 1 s, also with `--timeout 0` (Q-80).
@@ -665,7 +665,7 @@ fn search_channel(
     Err(PrinterError::NoChannel)
 }
 
-/// Warning for Bluetooth models other than the tested one (FA-BT-02).
+/// Warning for Bluetooth models other than the tested one (FR-BT-02).
 fn report_untested(model: &DeviceInfo, reporter: &mut dyn Reporter) {
     if model.name != TESTED_BLUETOOTH_MODEL {
         reporter.report(Event::UntestedBluetoothModel(model.name));
@@ -689,10 +689,10 @@ fn open_bluetooth_port(
     Ok((*model, transport))
 }
 
-/// The only model tested over Bluetooth (FA-BT-02).
+/// The only model tested over Bluetooth (FR-BT-02).
 const TESTED_BLUETOOTH_MODEL: &str = "PT-P710BT";
 
-/// Printable pixels of the tape: tape table by dpi, at most `max_px` (FA-USB-03).
+/// Printable pixels of the tape: tape table by dpi, at most `max_px` (FR-USB-03).
 fn tape_width_px(device: &DeviceInfo, status: &Status, reporter: &mut dyn Reporter) -> u32 {
     let width_mm = status.media_width_mm();
     let Some(info) = tape::find_by_mm(width_mm) else {
@@ -710,7 +710,7 @@ fn tape_width_px(device: &DeviceInfo, status: &Status, reporter: &mut dyn Report
     u32::from(px.min(device.max_px))
 }
 
-/// `--margin` in dots for reference models; a warning and `None` for the others (FA-PRN-05).
+/// `--margin` in dots for reference models; a warning and `None` for the others (FR-PRN-05).
 fn margin_dots(
     margin: Option<Length>,
     device: &DeviceInfo,
@@ -726,7 +726,7 @@ fn margin_dots(
     Some(u16::try_from(margin.to_px(u32::from(device.dpi))).unwrap_or(u16::MAX))
 }
 
-/// Adapter render image → protocol raster image (NFA-12).
+/// Adapter render image → protocol raster image (NFR-12).
 pub fn raster_image(label: &Bitmap) -> RasterImage {
     RasterImage::from_fn(label.width(), label.height(), |x, y| label.get(x, y))
 }
@@ -744,7 +744,7 @@ fn flush(reporter: &mut dyn Reporter, debug: &RefCell<Vec<String>>) {
     }
 }
 
-/// Collects annotated commands and statuses for `--debug` (NFA-14 decoder, Q-59).
+/// Collects annotated commands and statuses for `--debug` (NFR-14 decoder, Q-59).
 struct DebugSink<'a> {
     lines: &'a RefCell<Vec<String>>,
     enabled: bool,

@@ -1,4 +1,4 @@
-//! In-process CLI tests of `-L` with a mocked `lp` (FA-LP-01, FA-LP-02, Q-65).
+//! In-process CLI tests of `-L` with a mocked `lp` (FR-LP-01, FR-LP-02, Q-65).
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
@@ -18,7 +18,7 @@ fn only_job(runner: &CliRunner) -> SpoolJob {
 }
 
 #[test]
-fn fa_lp_01_rotated_image_to_lp_and_its_output_to_stdout() {
+fn fr_lp_01_rotated_image_to_lp_and_its_output_to_stdout() {
     let runner = CliRunner::new();
     let outcome = runner.invoke(["-L", "-t", "Hallo"]);
     assert_eq!(
@@ -47,7 +47,7 @@ fn fa_lp_01_rotated_image_to_lp_and_its_output_to_stdout() {
 }
 
 #[test]
-fn fa_lp_01_width_and_dpi() {
+fn fr_lp_01_width_and_dpi() {
     let runner = CliRunner::new();
     let outcome = runner.invoke([
         "-L",
@@ -68,7 +68,7 @@ fn fa_lp_01_width_and_dpi() {
 }
 
 #[test]
-fn fa_lp_02_options_and_copies() {
+fn fr_lp_02_options_and_copies() {
     let runner = CliRunner::new();
     let outcome = runner.invoke([
         "-L",
@@ -87,7 +87,7 @@ fn fa_lp_02_options_and_copies() {
 }
 
 #[test]
-fn fa_lp_02_invalid_options_exit_1() {
+fn fr_lp_02_invalid_options_exit_1() {
     let runner = CliRunner::new();
     let outcome = runner.invoke(["-L", "--lp-options", "-d 'Label", "-p", "10px"]);
     assert_eq!(
@@ -98,7 +98,7 @@ fn fa_lp_02_invalid_options_exit_1() {
 }
 
 #[test]
-fn fa_lp_01_lp_missing_or_failing_exit_1() {
+fn fr_lp_01_lp_missing_or_failing_exit_1() {
     let runner = CliRunner::new().lp_result(Err(SpoolError::NotFound));
     let outcome = runner.invoke(["-L", "-p", "10px"]);
     assert_eq!(
@@ -124,7 +124,7 @@ fn fa_lp_01_lp_missing_or_failing_exit_1() {
 }
 
 #[test]
-fn fa_lp_01_transport_and_options_from_the_config_file() {
+fn fr_lp_01_transport_and_options_from_the_config_file() {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config.toml");
     std::fs::write(&config, "transport = \"lp\"\nlp-options = \"-d Label\"\n").unwrap();

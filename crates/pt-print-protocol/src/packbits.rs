@@ -4,7 +4,7 @@
 //! bytes as `count - 1` followed by the bytes (Ref. 4 "M"). Counts are 1…128; `0x80` is never
 //! produced and rejected by [`decode`].
 //!
-//! The C version sends every raster line as one literal run ([`literal`], FA-PRN-01, E24); that is
+//! The C version sends every raster line as one literal run ([`literal`], FR-PRN-01, E24); that is
 //! what `pt-print` sends too. [`encode`] is the real compression, kept for tests and for a later
 //! switch to compressed raster data.
 
@@ -22,7 +22,7 @@ pub enum PackBitsError {
     Truncated(usize),
 }
 
-/// One literal run of `data` (at most 128 bytes): `len - 1` followed by the bytes (FA-PRN-01).
+/// One literal run of `data` (at most 128 bytes): `len - 1` followed by the bytes (FR-PRN-01).
 ///
 /// ```
 /// assert_eq!(pt_print_protocol::packbits::literal(&[1, 2, 3]), [2, 1, 2, 3]);
@@ -145,7 +145,7 @@ mod tests {
     use proptest::prelude::*;
 
     #[test]
-    fn nfa_13_reference_example_ref_4_m() {
+    fn nfr_13_reference_example_ref_4_m() {
         let mut line = vec![0x00; 20];
         line.extend([0x22, 0x22, 0x23, 0xBA, 0xBF, 0xA2, 0x22, 0x2B]);
         let encoded = encode(&line);
@@ -159,7 +159,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_prn_01_c_literal_run_is_valid_packbits() {
+    fn fr_prn_01_c_literal_run_is_valid_packbits() {
         let line: Vec<u8> = (0..16).collect();
         let run = literal(&line);
         assert_eq!(run[0], 0x0F);
@@ -167,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn nfa_13_worse_than_literal_falls_back_to_17_bytes() {
+    fn nfr_13_worse_than_literal_falls_back_to_17_bytes() {
         // pairs alternate with single bytes: run-length coding would need 20 bytes
         let line = [1, 1, 2, 3, 3, 4, 5, 5, 6, 7, 7, 8, 9, 9, 10, 11];
         let encoded = encode(&line);
@@ -197,7 +197,7 @@ mod tests {
 
     proptest! {
         #[test]
-        fn nfa_14_roundtrip(data in prop::collection::vec(any::<u8>(), 0..1024)) {
+        fn nfr_14_roundtrip(data in prop::collection::vec(any::<u8>(), 0..1024)) {
             let encoded = encode(&data);
             prop_assert_eq!(decode(&encoded).unwrap(), data.clone());
             prop_assert!(encoded.len() <= max_encoded_len(data.len()));
@@ -205,7 +205,7 @@ mod tests {
         }
 
         #[test]
-        fn nfa_14_raster_line_at_most_17_bytes(
+        fn nfr_14_raster_line_at_most_17_bytes(
             data in prop::collection::vec(prop::sample::select(vec![0u8, 0xFF, 0x0F, 0x22]), 1..=16)
         ) {
             let encoded = encode(&data);
@@ -214,7 +214,7 @@ mod tests {
         }
 
         #[test]
-        fn nfa_14_decoder_never_panics(data in prop::collection::vec(any::<u8>(), 0..64)) {
+        fn nfr_14_decoder_never_panics(data in prop::collection::vec(any::<u8>(), 0..64)) {
             let _ = decode(&data);
         }
     }

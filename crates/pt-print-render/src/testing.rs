@@ -1,4 +1,4 @@
-//! Golden-image helper for rendering tests (NFA-14, feature `testing`).
+//! Golden-image helper for rendering tests (NFR-14, feature `testing`).
 //!
 //! Goldens are PNG files under `tests/golden/render/<name>.png` in the workspace. On a mismatch
 //! the helper writes the actual image and a difference image to `target/golden-diff/` and
@@ -24,7 +24,7 @@ pub fn golden_path(name: &str) -> PathBuf {
         .join(format!("{name}.png"))
 }
 
-/// Compares `actual` pixel by pixel with the golden image `name` (e.g. `fa-mrk-01-cutmark`).
+/// Compares `actual` pixel by pixel with the golden image `name` (e.g. `fr-mrk-01-cutmark`).
 ///
 /// # Panics
 /// If the golden is missing or differs (unless `UPDATE_GOLDEN=1`).
@@ -105,12 +105,12 @@ mod tests {
     }
 
     #[test]
-    fn nfa_14_golden_helper_self_test() {
+    fn nfr_14_golden_helper_self_test() {
         // The golden of a 3x2 checker pattern is part of the repository.
         let mut bitmap = Bitmap::new(3, 2);
         bitmap.set(0, 0, true);
         bitmap.set(2, 0, true);
         bitmap.set(1, 1, true);
-        assert_golden("nfa-14-golden-helper", &bitmap);
+        assert_golden("nfr-14-golden-helper", &bitmap);
     }
 }

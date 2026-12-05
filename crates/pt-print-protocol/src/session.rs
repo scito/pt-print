@@ -1,4 +1,4 @@
-//! Print session (NFA-13, Ref. 1, 2.1, 5; FA-USB-02, FA-USB-03, FA-PRN-01…04, FA-STS-02).
+//! Print session (NFR-13, Ref. 1, 2.1, 5; FR-USB-02, FR-USB-03, FR-PRN-01…04, FR-STS-02).
 //!
 //! [`Session::start`] sends invalidate + initialize once per job. A [`Session`] can request the
 //! status and print a page. [`Session::print_page`] returns a [`Printing`] that borrows the
@@ -9,7 +9,7 @@
 //!
 //! Two protocol profiles exist: the reference profile for PT-P710BT and PT-P750W (control codes in
 //! the order of Ref. 2.1) and the profile by device flags for all other models (C version,
-//! FA-PRN-02).
+//! FR-PRN-02).
 
 use std::time::Duration;
 
@@ -19,14 +19,14 @@ use crate::raster::{self, RasterImage};
 use crate::status::{STATUS_LEN, Status, StatusKind, phase_type};
 use crate::{Clock, Transport, TransportError};
 
-/// Read timeout of one status poll (FA-USB-03, E10).
+/// Read timeout of one status poll (FR-USB-03, E10).
 pub const STATUS_POLL: Duration = Duration::from_millis(100);
-/// Wait for the status that `P7` models send after `ESC i a` (C version, FA-PRN-02 step 4).
+/// Wait for the status that `P7` models send after `ESC i a` (C version, FR-PRN-02 step 4).
 pub const P700_STATUS_FLUSH: Duration = Duration::from_secs(1);
-/// Longest wait for each status message while printing (FA-STS-02).
+/// Longest wait for each status message while printing (FR-STS-02).
 pub const COMPLETION_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Protocol profile of a model (NFA-13).
+/// Protocol profile of a model (NFR-13).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Profile {
     /// Covered by the Brother reference: control codes per Ref. 2.1, wait for "printing
@@ -35,12 +35,12 @@ pub enum Profile {
         /// Send `ESC i ! 00` (PT-P710BT only, E27; Ref. 4 "ESC i !").
         auto_status: bool,
     },
-    /// Not covered by the reference: commands by device flags like the C version (FA-PRN-02).
+    /// Not covered by the reference: commands by device flags like the C version (FR-PRN-02).
     Flags,
 }
 
 impl Profile {
-    /// The profile of a device: PT-P710BT and PT-P750W follow the reference (NFA-13).
+    /// The profile of a device: PT-P710BT and PT-P750W follow the reference (NFR-13).
     pub fn of(device: &DeviceInfo) -> Self {
         match device.name {
             "PT-P710BT" => Self::Reference { auto_status: true },
@@ -49,7 +49,7 @@ impl Profile {
         }
     }
 
-    /// Whether the model is covered by the reference (FA-PRN-05: `--margin`, E22: waiting).
+    /// Whether the model is covered by the reference (FR-PRN-05: `--margin`, E22: waiting).
     pub fn is_reference(self) -> bool {
         matches!(self, Self::Reference { .. })
     }
@@ -71,7 +71,7 @@ pub struct NoObserver;
 
 impl Observer for NoObserver {}
 
-/// Why no status reply could be read (FA-USB-03). The CLI adds `ptouch_getstatus() failed`.
+/// Why no status reply could be read (FR-USB-03). The CLI adds `ptouch_getstatus() failed`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum StatusReadError {
     /// No reply within `timeout · 10` polls.
@@ -106,7 +106,7 @@ fn flush_text(flushed: &Result<usize, TransportError>) -> String {
 /// Errors while sending a page or waiting for it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PrintError {
-    /// The image is higher than the tape (FA-PRN-02 step 1); nothing was sent.
+    /// The image is higher than the tape (FR-PRN-02 step 1); nothing was sent.
     #[error(
         "image is too large ({length}px x {height}px)\nmaximum printing width for this tape is {tape_px}px"
     )]
@@ -127,7 +127,7 @@ pub enum PrintError {
     /// A status while printing had the wrong length or header.
     #[error("read error: got {0} instead of 32 bytes")]
     BadStatus(usize),
-    /// Status type `02` (FA-STS-01).
+    /// Status type `02` (FR-STS-01).
     #[error("{0}")]
     Printer(String),
     /// Status type `04`.
@@ -136,7 +136,7 @@ pub enum PrintError {
     /// Unknown status type.
     #[error("invalid status type 0x{0:02x}")]
     InvalidStatusType(u8),
-    /// No status within [`COMPLETION_TIMEOUT`] (FA-STS-02).
+    /// No status within [`COMPLETION_TIMEOUT`] (FR-STS-02).
     #[error("timeout while waiting for printing to complete")]
     Timeout,
 }
@@ -147,7 +147,7 @@ pub enum PrintError {
 pub struct Page<'i> {
     /// The label.
     pub image: &'i RasterImage,
-    /// Printable pixels of the tape (FA-USB-03).
+    /// Printable pixels of the tape (FR-USB-03).
     pub tape_px: u32,
     /// Media type from the status before the job (status byte 11).
     pub media_type: u8,
@@ -155,16 +155,16 @@ pub struct Page<'i> {
     pub width_mm: u8,
     /// First page of the job (`ESC i z` n9, Ref. 4).
     pub first: bool,
-    /// More pages follow or `--chain`: end with `0C` instead of `1A` (FA-PRN-04, FA-OUT-03).
+    /// More pages follow or `--chain`: end with `0C` instead of `1A` (FR-PRN-04, FR-OUT-03).
     pub continued: bool,
-    /// `--chain` (PT-D460BT family chain command, FA-PRN-02 step 8).
+    /// `--chain` (PT-D460BT family chain command, FR-PRN-02 step 8).
     pub chain: bool,
-    /// `--precut` (FA-PRN-03, E19).
+    /// `--precut` (FR-PRN-03, E19).
     pub precut: bool,
     /// Cut after this page: `ESC i M 40` with the reference profile, regardless of `PC`
     /// (`--copies` > 1, Q-60). Ignored by the flags profile.
     pub auto_cut: bool,
-    /// `--margin` in dots; only sent with the reference profile (FA-PRN-05).
+    /// `--margin` in dots; only sent with the reference profile (FR-PRN-05).
     pub margin_dots: Option<u16>,
 }
 
@@ -205,7 +205,7 @@ impl std::fmt::Debug for Session<'_> {
 }
 
 impl<'a> Session<'a> {
-    /// Starts a job: sends invalidate + initialize as one packet (FA-USB-02).
+    /// Starts a job: sends invalidate + initialize as one packet (FR-USB-02).
     ///
     /// The second value is the write error, if any; the C version only reports it and goes on.
     pub fn start(
@@ -240,7 +240,7 @@ impl<'a> Session<'a> {
         self.profile
     }
 
-    /// Requests the status and reads the reply (FA-USB-03, Ref. 4 "ESC i S").
+    /// Requests the status and reads the reply (FR-USB-03, Ref. 4 "ESC i S").
     ///
     /// Polls every 100 ms; gives up after `timeout_s · 10` polls (never with `0`). Notifications
     /// and phase changes that arrive before the reply are passed to the observer and skipped.
@@ -333,7 +333,7 @@ impl<'a> Session<'a> {
         match self.profile {
             Profile::Reference { auto_status } => {
                 // Ref. 2.1 (2): raster mode, notification, print information, various mode,
-                // margin, compression. E17, E27, E18, E19, FA-PRN-05.
+                // margin, compression. E17, E27, E18, E19, FR-PRN-05.
                 commands.push(Command::RasterMode);
                 if auto_status {
                     commands.push(Command::AutoStatusNotification(true));
@@ -356,7 +356,7 @@ impl<'a> Session<'a> {
                 }
             }
             Profile::Flags => {
-                // FA-PRN-02 steps 3–8 (C version).
+                // FR-PRN-02 steps 3–8 (C version).
                 let magic = flags.contains(DeviceFlags::D460BT_MAGIC);
                 if flags.contains(DeviceFlags::RASTER_PACKBITS) {
                     commands.push(Command::Compression(Compression::Tiff));
@@ -415,7 +415,7 @@ impl Printing<'_, '_> {
     pub fn without_waiting(self) {}
 
     /// Reads status messages until "printing completed" and the following phase change back to
-    /// "receiving" (Ref. 5.1, E22, FA-STS-02). Every message must arrive within
+    /// "receiving" (Ref. 5.1, E22, FR-STS-02). Every message must arrive within
     /// [`COMPLETION_TIMEOUT`]; a missing phase change after "printing completed" is not an error.
     ///
     /// # Errors

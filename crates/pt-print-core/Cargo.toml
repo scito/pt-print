@@ -1,6 +1,6 @@
 [package]
 name = "pt-print-core"
-description = "Use cases and rules of pt-print: label requests, validations, configuration (NFA-12)"
+description = "Use cases and rules of pt-print: label requests, validations, configuration (NFR-12)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# Bluetooth RFCOMM (FA-BT-01, Linux only).
+# Bluetooth RFCOMM (FR-BT-01, Linux only).
 bluetooth = ["pt-print-protocol/bluetooth"]
 
 [dependencies]

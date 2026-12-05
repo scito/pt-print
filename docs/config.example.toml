@@ -1,4 +1,4 @@
-# Example configuration for pt-print (FA-CFG).
+# Example configuration for pt-print (FR-CFG).
 #
 # Copy to $XDG_CONFIG_HOME/pt-print/config.toml (default ~/.config/pt-print/config.toml)
 # and remove the "#" of the lines you want. Keys are the long option names without "--";

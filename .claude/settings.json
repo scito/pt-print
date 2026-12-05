@@ -14,7 +14,7 @@
       "Bash(cargo insta test:*)",
       "Bash(cargo insta pending-snapshots:*)",
       "Bash(cargo llvm-cov:*)",
-      "Bash(scripts/fa-coverage.sh)",
+      "Bash(scripts/fr-coverage.sh)",
       "Bash(scripts/check-runtime-deps.sh:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",

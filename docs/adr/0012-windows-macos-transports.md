@@ -2,13 +2,13 @@
 
 - Status: accepted; the serial port part is superseded by [ADR 0014](0014-serial-ports-serialport.md) (`serialport`)
 - Date: 2026-12-04
-- Requirements: FA-PLT-01, FA-PLT-02, NFA-05, NFA-11, Q-31, Q-32, Q-75
+- Requirements: FR-PLT-01, FR-PLT-02, NFR-05, NFR-11, Q-31, Q-32, Q-75
 
 ## Context
 
 M7 brings the CLI to Windows and macOS (chapter 18 of the specification).
 
-- USB on Windows: Windows binds Brother printers to its printer class driver `usbprint.sys`. `nusb` uses WinUSB and can only open the printer after a driver change (Zadig), which the specification rules out (Q-31 (c)). `usbprint` offers a device interface (`GUID_DEVINTERFACE_USBPRINT`) that can be opened with `CreateFileW` and read and written with `ReadFile`/`WriteFile` (Q-75 (a)). These are Win32 calls: `unsafe`, which NFA-05 forbids.
+- USB on Windows: Windows binds Brother printers to its printer class driver `usbprint.sys`. `nusb` uses WinUSB and can only open the printer after a driver change (Zadig), which the specification rules out (Q-31 (c)). `usbprint` offers a device interface (`GUID_DEVINTERFACE_USBPRINT`) that can be opened with `CreateFileW` and read and written with `ReadFile`/`WriteFile` (Q-75 (a)). These are Win32 calls: `unsafe`, which NFR-05 forbids.
 - USB on macOS: `nusb` works without a driver.
 - Bluetooth on Windows and macOS: a paired printer with the Serial Port Profile appears as a serial port (`COM5`, `/dev/cu.…`, Q-32 (a)). The specification first named the crate `serialport` 4.10.1.
 
@@ -25,7 +25,7 @@ Serial ports:
 
 ## Decision
 
-- USB on Windows: option 1. The module `crates/pt-print-transport/src/windows.rs` (`cfg(windows)`) is the only place with `unsafe` in the project. The workspace lint `unsafe_code` is `deny` instead of `forbid`, so this module can allow it with `#![allow(unsafe_code)]`; `clippy::undocumented_unsafe_blocks` requires a `// SAFETY:` comment on every block. The architecture test `nfa_05_unsafe_only_in_the_windows_module` fails if `unsafe` appears in any other file. The module offers only the safe interfaces `DeviceDiscovery` (`UsbDiscovery`), `Transport` and `BluetoothConnector` (`ComPortConnector`). On Windows `nusb` is not a dependency.
+- USB on Windows: option 1. The module `crates/pt-print-transport/src/windows.rs` (`cfg(windows)`) is the only place with `unsafe` in the project. The workspace lint `unsafe_code` is `deny` instead of `forbid`, so this module can allow it with `#![allow(unsafe_code)]`; `clippy::undocumented_unsafe_blocks` requires a `// SAFETY:` comment on every block. The architecture test `nfr_05_unsafe_only_in_the_windows_module` fails if `unsafe` appears in any other file. The module offers only the safe interfaces `DeviceDiscovery` (`UsbDiscovery`), `Transport` and `BluetoothConnector` (`ComPortConnector`). On Windows `nusb` is not a dependency.
 - Serial ports: option 2. `serialport` pulls five duplicate crates into the tree (`windows-sys` 0.52 besides 0.61, `bitflags` 1, `nix` 0.26 besides 0.29, `io-kit-sys`, `mach2`), each of which `cargo deny` rejects. On Windows a COM port is opened like the `usbprint` interface (exclusive, `SetCommTimeouts`, overlapped reads with a timeout). On macOS `serial.rs` opens the port with safe calls of `nix` 0.29 (raw mode with `cfmakeraw`, `poll` for the timeout, `tcdrain` on close). `nix` 0.29 is already in the tree through `bluer`, so no new version appears.
 
 ## Consequences

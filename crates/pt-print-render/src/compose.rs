@@ -1,4 +1,4 @@
-//! Rendering a whole label: jobs in order, joined horizontally (FA-OUT-01), middle mark.
+//! Rendering a whole label: jobs in order, joined horizontally (FR-OUT-01), middle mark.
 
 use std::collections::HashMap;
 
@@ -20,9 +20,9 @@ pub struct LabelStyle {
     pub dpi: u32,
     /// `--font`.
     pub font: String,
-    /// `--code-font` (FA-MD-07).
+    /// `--code-font` (FR-MD-07).
     pub code_font: String,
-    /// `-m`: text blocks are Markdown (FA-MD).
+    /// `-m`: text blocks are Markdown (FR-MD).
     pub markdown: bool,
     /// `--font-size`.
     pub font_size: i64,
@@ -32,37 +32,37 @@ pub struct LabelStyle {
     pub align: Align,
     /// `-M`.
     pub middlemark: bool,
-    /// `--qr-ecc` (FA-QR-01).
+    /// `--qr-ecc` (FR-QR-01).
     pub qr_ecc: QrEcc,
 }
 
 /// What happened while rendering; the CLI turns events into output.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RenderEvent {
-    /// The platform font lookup is not available (FA-TXT-03).
+    /// The platform font lookup is not available (FR-TXT-03).
     FontLookupUnavailable,
-    /// The font file used (FA-TXT-03, `--debug`).
+    /// The font file used (FR-TXT-03, `--debug`).
     UsingFontFile(std::path::PathBuf),
-    /// Font size events of a text block (FA-TXT-04).
+    /// Font size events of a text block (FR-TXT-04).
     Text(TextEvent),
 }
 
 /// Errors when rendering a label.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RenderError {
-    /// Font not found or unknown style (FA-TXT-03).
+    /// Font not found or unknown style (FR-TXT-03).
     #[error(transparent)]
     Font(#[from] FontError),
-    /// A text block could not be rendered (FA-TXT-04/05).
+    /// A text block could not be rendered (FR-TXT-04/05).
     #[error(transparent)]
     Text(#[from] TextError),
-    /// An image could not be loaded (FA-IMG-03).
+    /// An image could not be loaded (FR-IMG-03).
     #[error(transparent)]
     Image(#[from] ImageError),
-    /// A Markdown text block could not be rendered (FA-MD-04, FA-MD-05).
+    /// A Markdown text block could not be rendered (FR-MD-04, FR-MD-05).
     #[error(transparent)]
     Markdown(#[from] MarkdownError),
-    /// A QR code could not be rendered (FA-QR-01).
+    /// A QR code could not be rendered (FR-QR-01).
     #[error(transparent)]
     Qr(#[from] QrError),
 }
@@ -103,7 +103,7 @@ impl FaceCache {
     }
 }
 
-/// Renders all jobs into one image; `None` if there is nothing to render (FA-OUT-01, FA-OUT-02).
+/// Renders all jobs into one image; `None` if there is nothing to render (FR-OUT-01, FR-OUT-02).
 ///
 /// # Errors
 /// [`RenderError`] from fonts, text or images.
@@ -192,7 +192,7 @@ fn qr_neighbours(jobs: &[Job], index: usize) -> Neighbours {
 }
 
 impl LabelStyle {
-    /// The parameters of a text block (FA-TXT-04, FA-TXT-05).
+    /// The parameters of a text block (FR-TXT-04, FR-TXT-05).
     pub(crate) fn text_style(&self) -> TextStyle {
         TextStyle {
             print_width: self.print_width,
@@ -220,7 +220,7 @@ fn load_face(
     Face::new(data).ok_or_else(|| RenderError::Font(FontError::NotFound(font.to_owned())))
 }
 
-/// Joins images horizontally; height = highest part, top-aligned (FA-OUT-01).
+/// Joins images horizontally; height = highest part, top-aligned (FR-OUT-01).
 pub fn join(parts: &[Bitmap]) -> Option<Bitmap> {
     let width: u32 = parts.iter().map(Bitmap::width).sum();
     let height = parts.iter().map(Bitmap::height).max().unwrap_or(0);
@@ -276,7 +276,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_out_01_join_in_order() {
+    fn fr_out_01_join_in_order() {
         let label = render(
             &[Job::Cutmark, Job::Pad(Length::Px(3)), Job::Cutmark],
             &style(),
@@ -288,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_out_01_top_aligned_with_higher_part() {
+    fn fr_out_01_top_aligned_with_higher_part() {
         let mut tall = Bitmap::new(1, 4);
         tall.set(0, 3, true);
         let label = join(&[Bitmap::new(2, 2), tall]).unwrap();
@@ -297,12 +297,12 @@ mod tests {
     }
 
     #[test]
-    fn fa_out_02_nothing_to_render() {
+    fn fr_out_02_nothing_to_render() {
         assert_eq!(render(&[], &style()).unwrap(), None);
     }
 
     #[test]
-    fn fa_mrk_03_middlemark_without_jobs() {
+    fn fr_mrk_03_middlemark_without_jobs() {
         let label = render(
             &[],
             &LabelStyle {
@@ -316,7 +316,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_03_fonts_only_loaded_for_text() {
+    fn fr_txt_03_fonts_only_loaded_for_text() {
         // no fonts available, but no text job either
         assert!(render(&[Job::Pad(Length::Px(5))], &style()).is_ok());
         let error = render(&[Job::Text(vec!["x".into()])], &style()).unwrap_err();
@@ -324,7 +324,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_img_03_missing_image() {
+    fn fr_img_03_missing_image() {
         let jobs = [Job::Image {
             path: "/no/such.png".into(),
             scaled: false,
@@ -421,7 +421,7 @@ mod tests {
         }
 
         #[test]
-        fn fa_txt_05_one_to_four_lines() {
+        fn fr_txt_05_one_to_four_lines() {
             let cases: [&[&str]; 4] = [
                 &["Hallo"],
                 &["Hallo", "Welt"],
@@ -429,46 +429,46 @@ mod tests {
                 &["1", "2", "3", "4"],
             ];
             for lines in cases {
-                let name = format!("fa-txt-05-{}-lines", lines.len());
+                let name = format!("fr-txt-05-{}-lines", lines.len());
                 assert_golden(&name, &label(&[text(lines)], &tape_12mm()));
             }
         }
 
         #[test]
-        fn fa_txt_05_alignment() {
+        fn fr_txt_05_alignment() {
             for (align, name) in [(Align::Center, "center"), (Align::Right, "right")] {
                 let style = LabelStyle {
                     align,
                     ..tape_12mm()
                 };
                 assert_golden(
-                    &format!("fa-txt-05-align-{name}"),
+                    &format!("fr-txt-05-align-{name}"),
                     &label(&[text(&["Hallo Welt", "x"])], &style),
                 );
             }
         }
 
         #[test]
-        fn fa_txt_04_fixed_size_and_style() {
+        fn fr_txt_04_fixed_size_and_style() {
             let style = LabelStyle {
                 font: "Roboto:bold:italic".into(),
                 font_size: 20,
                 ..tape_12mm()
             };
             assert_golden(
-                "fa-txt-04-fixed-bold-italic",
+                "fr-txt-04-fixed-bold-italic",
                 &label(&[text(&["Fix"])], &style),
             );
         }
 
         #[test]
-        fn fa_img_01_unscaled_and_scaled() {
+        fn fr_img_01_unscaled_and_scaled() {
             let image = |scaled| Job::Image {
                 path: "x.png".into(),
                 scaled,
             };
-            assert_golden("fa-img-01-unscaled", &label(&[image(false)], &tape_12mm()));
-            assert_golden("fa-img-02-scaled", &label(&[image(true)], &tape_12mm()));
+            assert_golden("fr-img-01-unscaled", &label(&[image(false)], &tape_12mm()));
+            assert_golden("fr-img-02-scaled", &label(&[image(true)], &tape_12mm()));
         }
 
         fn markdown() -> LabelStyle {
@@ -479,9 +479,9 @@ mod tests {
         }
 
         #[test]
-        fn fa_md_06_styles() {
+        fn fr_md_06_styles() {
             assert_golden(
-                "fa-md-06-styles",
+                "fr-md-06-styles",
                 &label(
                     &[text(&[
                         "**fett** *kursiv* ***beides***",
@@ -493,21 +493,21 @@ mod tests {
         }
 
         #[test]
-        fn fa_md_06_alignment() {
+        fn fr_md_06_alignment() {
             let style = LabelStyle {
                 align: Align::Right,
                 ..markdown()
             };
             assert_golden(
-                "fa-md-06-align-right",
+                "fr-md-06-align-right",
                 &label(&[text(&["**Hallo** Welt", "_x_"])], &style),
             );
         }
 
         #[test]
-        fn fa_md_04_rules() {
+        fn fr_md_04_rules() {
             assert_golden(
-                "fa-md-04-rules",
+                "fr-md-04-rules",
                 &label(
                     &[text(&["oben", "---", "mitte", "***", "unten"])],
                     &markdown(),
@@ -516,9 +516,9 @@ mod tests {
         }
 
         #[test]
-        fn fa_md_05_images() {
+        fn fr_md_05_images() {
             assert_golden(
-                "fa-md-05-image-in-text",
+                "fr-md-05-image-in-text",
                 &label_with(
                     &[text(&["Logo ![a](x.png) Text"])],
                     &markdown(),
@@ -526,7 +526,7 @@ mod tests {
                 ),
             );
             assert_golden(
-                "fa-md-05-images-only",
+                "fr-md-05-images-only",
                 &label_with(
                     &[text(&["![a](x.png)", "![b](x.png) ![c](x.png)"])],
                     &markdown(),
@@ -536,9 +536,9 @@ mod tests {
         }
 
         #[test]
-        fn fa_md_07_code() {
+        fn fr_md_07_code() {
             assert_golden(
-                "fa-md-07-code",
+                "fr-md-07-code",
                 &label(
                     &[text(&["Wert `x = 1`", "**fett `code`** ++`u`++"])],
                     &markdown(),
@@ -547,15 +547,15 @@ mod tests {
         }
 
         #[test]
-        fn fa_md_01_block_syntax_as_text() {
+        fn fr_md_01_block_syntax_as_text() {
             assert_golden(
-                "fa-md-01-block-syntax",
+                "fr-md-01-block-syntax",
                 &label(&[text(&["# 1. > x", "1. Lager"])], &markdown()),
             );
         }
 
         #[test]
-        fn fa_mrk_compose_with_middlemark() {
+        fn fr_mrk_compose_with_middlemark() {
             let jobs = [
                 Job::Cutmark,
                 text(&["Mid"]),
@@ -566,16 +566,16 @@ mod tests {
                 middlemark: true,
                 ..tape_12mm()
             };
-            assert_golden("fa-mrk-03-compose-middlemark", &label(&jobs, &style));
+            assert_golden("fr-mrk-03-compose-middlemark", &label(&jobs, &style));
         }
 
         #[test]
-        fn fa_qr_01_compose_with_text() {
+        fn fr_qr_01_compose_with_text() {
             let jobs = [
                 Job::QrCode("https://example.ch".into()),
                 text(&["example.ch"]),
             ];
-            assert_golden("fa-qr-01-with-text", &label(&jobs, &tape_12mm()));
+            assert_golden("fr-qr-01-with-text", &label(&jobs, &tape_12mm()));
         }
 
         #[test]
@@ -661,13 +661,13 @@ mod tests {
         }
 
         #[test]
-        fn fa_qr_01_ecc_h() {
+        fn fr_qr_01_ecc_h() {
             let style = LabelStyle {
                 qr_ecc: QrEcc::H,
                 ..tape_12mm()
             };
             assert_golden(
-                "fa-qr-01-ecc-h",
+                "fr-qr-01-ecc-h",
                 &label(&[Job::QrCode("https://example.ch".into())], &style),
             );
         }

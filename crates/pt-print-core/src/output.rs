@@ -1,4 +1,4 @@
-//! Use case "render and write PNG" (FA-OUT-02).
+//! Use case "render and write PNG" (FR-OUT-02).
 
 use std::path::{Path, PathBuf};
 
@@ -18,15 +18,15 @@ pub const FORCED_TAPE_DPI: u32 = 180;
 /// Millimetres per inch.
 const MM_PER_INCH: f64 = 25.4;
 
-/// What the use cases need from the environment (NFA-14).
+/// What the use cases need from the environment (NFR-14).
 pub struct Ports<'a> {
     /// Font lookup.
     pub fonts: &'a mut dyn FontProvider,
     /// Image files and stdin.
     pub images: &'a mut dyn ImageSource,
-    /// Image viewer and question for `--preview` (FA-PRV-01).
+    /// Image viewer and question for `--preview` (FR-PRV-01).
     pub preview: &'a mut dyn Preview,
-    /// `lp` (FA-LP-01).
+    /// `lp` (FR-LP-01).
     pub spooler: &'a mut dyn Spooler,
 }
 
@@ -42,16 +42,16 @@ pub enum UseCaseError {
     /// Rendering failed (fonts, text, images).
     #[error(transparent)]
     Render(#[from] RenderError),
-    /// FA-OUT-02; exit 1 unlike the C version (Q-52).
+    /// FR-OUT-02; exit 1 unlike the C version (Q-52).
     #[error("writing image '{}' failed", .0.display())]
     WritePng(PathBuf),
     /// Finding, opening or using the printer failed.
     #[error(transparent)]
     Printer(#[from] crate::printer::PrinterError),
-    /// `--preview` not possible or not confirmed (FA-PRV-01).
+    /// `--preview` not possible or not confirmed (FR-PRV-01).
     #[error(transparent)]
     Preview(#[from] PreviewError),
-    /// `lp` failed (FA-LP-01).
+    /// `lp` failed (FR-LP-01).
     #[error(transparent)]
     Spool(#[from] SpoolError),
     /// A part that follows in a later milestone.
@@ -68,11 +68,11 @@ pub struct PngWritten {
     pub length_mm: f64,
 }
 
-/// Renders the label of a [`Action::WritePng`] request and writes it (FA-OUT-02); one file per
-/// section (FA-CUT, Q-92).
+/// Renders the label of a [`Action::WritePng`] request and writes it (FR-OUT-02); one file per
+/// section (FR-CUT, Q-92).
 ///
 /// Returns no file if there is nothing to render. Render events are reported before the preview
-/// (FA-PRV-01).
+/// (FR-PRV-01).
 ///
 /// # Errors
 /// [`UseCaseError`] for render, preview or write errors.
@@ -108,7 +108,7 @@ pub fn write_png(
     )
 }
 
-/// Shows the preview and writes one PNG per label (FA-OUT-02, FA-CUT).
+/// Shows the preview and writes one PNG per label (FR-OUT-02, FR-CUT).
 pub(crate) fn write_sections(
     labels: &[Bitmap],
     path: &Path,
@@ -138,8 +138,8 @@ pub(crate) fn write_sections(
     Ok(written)
 }
 
-/// The preview of all labels in one image, with a cut mark between two sections (FA-PRV-01,
-/// FA-CUT), and their lengths; `minimum` is the shortest label without blank tape (Q-97).
+/// The preview of all labels in one image, with a cut mark between two sections (FR-PRV-01,
+/// FR-CUT), and their lengths; `minimum` is the shortest label without blank tape (Q-97).
 pub(crate) fn confirm(
     settings: &Settings,
     labels: &[Bitmap],
@@ -167,7 +167,7 @@ pub(crate) fn confirm(
     Ok(())
 }
 
-/// `label.png` → `label-2.png`; without an extension `label` → `label-2` (FA-CUT).
+/// `label.png` → `label-2.png`; without an extension `label` → `label-2` (FR-CUT).
 pub(crate) fn section_path(path: &Path, number: usize) -> PathBuf {
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     let name = match path.extension() {
@@ -177,7 +177,7 @@ pub(crate) fn section_path(path: &Path, number: usize) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// Renders every section of `request` into one label each (FA-OUT-01, FA-CUT); sections that
+/// Renders every section of `request` into one label each (FR-OUT-01, FR-CUT); sections that
 /// render nothing are left out.
 ///
 /// # Errors
@@ -274,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_out_02_forced_width_at_180_dpi() {
+    fn fr_out_02_forced_width_at_180_dpi() {
         let path = temp_png("forced.png");
         let path_str = path.to_str().unwrap();
         let written = run(&request(
@@ -290,7 +290,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_lp_01_png_with_lp_width() {
+    fn fr_lp_01_png_with_lp_width() {
         let path = temp_png("lp.png");
         run(&request(
             &[("w", Some(path.to_str().unwrap())), ("lp", None)],
@@ -306,7 +306,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_out_02_nothing_written_without_jobs() {
+    fn fr_out_02_nothing_written_without_jobs() {
         let path = temp_png("empty.png");
         let result = run(&request(
             &[("w", Some(path.to_str().unwrap())), ("force", Some("76"))],
@@ -317,7 +317,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_out_02_write_error() {
+    fn fr_out_02_write_error() {
         let result = run(&request(
             &[("w", Some("/no/such/dir/x.png")), ("force", Some("76"))],
             "x",

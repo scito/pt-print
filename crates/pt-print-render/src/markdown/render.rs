@@ -1,4 +1,4 @@
-//! Rendering of a Markdown text block (FA-MD-04…07): font size, line layout, style variants,
+//! Rendering of a Markdown text block (FR-MD-04…07): font size, line layout, style variants,
 //! code font, underline, strikethrough, rules and images.
 
 use std::path::Path;
@@ -12,24 +12,24 @@ use crate::{RenderEvent, image};
 /// Errors of a Markdown text block.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MarkdownError {
-    /// FA-MD-04.
+    /// FR-MD-04.
     #[error("a horizontal rule must be placed between two lines of text")]
     RulePlacement,
-    /// FA-MD-05: a URL other than `file://`.
+    /// FR-MD-05: a URL other than `file://`.
     #[error("only local image paths are supported: {0}")]
     RemoteImage(String),
-    /// FA-MD-05.
+    /// FR-MD-05.
     #[error("could not load image '{0}'")]
     Image(String),
 }
 
-/// Prefix removed from image paths (FA-MD-05).
+/// Prefix removed from image paths (FR-MD-05).
 const FILE_PREFIX: &str = "file://";
 
-/// Line thickness is `max_height / LINE_DIVISOR`, at least 1 px (FA-MD-06).
+/// Line thickness is `max_height / LINE_DIVISOR`, at least 1 px (FR-MD-06).
 const LINE_DIVISOR: i64 = 15;
 
-/// Character whose height is the x-height for strikethrough (FA-MD-06).
+/// Character whose height is the x-height for strikethrough (FR-MD-06).
 const X_HEIGHT_REFERENCE: &str = "x";
 
 /// Which face a text run uses: code font or text font, bold, italic.
@@ -49,7 +49,7 @@ impl Variant {
         }
     }
 
-    /// `<font>`, `<font>:bold`, `<font>:italic`, `<font>:bold:italic` (FA-MD-06, FA-MD-07).
+    /// `<font>`, `<font>:bold`, `<font>:italic`, `<font>:bold:italic` (FR-MD-06, FR-MD-07).
     fn font(self, style: &LabelStyle) -> String {
         let base = if self.code {
             &style.code_font
@@ -79,7 +79,7 @@ struct Line {
     rule_after: bool,
 }
 
-/// Renders a Markdown text block to an image of height `print_width` (FA-MD-01…07).
+/// Renders a Markdown text block to an image of height `print_width` (FR-MD-01…07).
 ///
 /// # Errors
 /// [`RenderError`] for rules in the wrong place, remote or unreadable images, fonts and font
@@ -112,7 +112,7 @@ pub(crate) fn render_markdown(
 
     let mut laid = Vec::with_capacity(count);
     for ((sections, rule_after), ofs) in lines.into_iter().zip(rule_after).zip(&ofs) {
-        // images reach from the top of the line to the baseline (FA-MD-05, Q-61)
+        // images reach from the top of the line to the baseline (FR-MD-05, Q-61)
         let image_height = (max_height - ofs).clamp(1, max_height);
         laid.push(lay_out(
             context,
@@ -191,7 +191,7 @@ pub(crate) fn render_markdown(
 }
 
 /// `max_height` and the descender offsets `ofs` of the lines, measured on the plain text in the
-/// regular variants (FA-MD-06, FA-TXT-05).
+/// regular variants (FR-MD-06, FR-TXT-05).
 fn line_heights(
     context: &mut Context<'_>,
     lines: &[Vec<Section>],
@@ -218,8 +218,8 @@ fn line_heights(
     Ok((max_height, ofs))
 }
 
-/// Splits the entries into text lines and rules (FA-MD-04) and parses the lines; checks image
-/// paths (FA-MD-05).
+/// Splits the entries into text lines and rules (FR-MD-04) and parses the lines; checks image
+/// paths (FR-MD-05).
 fn parse_entries(entries: &[String]) -> Result<(Vec<Vec<Section>>, Vec<bool>), MarkdownError> {
     let mut lines: Vec<Vec<Section>> = Vec::new();
     let mut rule_after: Vec<bool> = Vec::new();
@@ -244,7 +244,7 @@ fn parse_entries(entries: &[String]) -> Result<(Vec<Vec<Section>>, Vec<bool>), M
 }
 
 /// The local path of an image destination: without `file://`; other URLs are refused
-/// (FA-MD-05).
+/// (FR-MD-05).
 fn local_path(path: &str) -> Result<&str, MarkdownError> {
     let path = path.strip_prefix(FILE_PREFIX).unwrap_or(path);
     if path.contains("://") {
@@ -253,7 +253,7 @@ fn local_path(path: &str) -> Result<&str, MarkdownError> {
     Ok(path)
 }
 
-/// Fixed (`--font-size`) or automatic font size (FA-TXT-04, FA-MD-06, FA-MD-07).
+/// Fixed (`--font-size`) or automatic font size (FR-TXT-04, FR-MD-06, FR-MD-07).
 fn font_size(
     context: &mut Context<'_>,
     lines: &[Vec<Section>],
@@ -278,7 +278,7 @@ fn font_size(
     let want = (i64::from(style.print_width) - 2 * style.font_margin) / count;
     let mut size: Option<u32> = None;
     for sections in lines {
-        // a line with bold text is measured in bold (FA-MD-06)
+        // a line with bold text is measured in bold (FR-MD-06)
         let bold = sections.iter().any(
             |section| matches!(section, Section::Text { style, .. } if style.contains(Style::BOLD)),
         );
@@ -335,7 +335,7 @@ fn runs(
 }
 
 /// Faces, advances and images of a line; the line width counts the ink of the last part
-/// (FA-MD-05, FA-MD-06).
+/// (FR-MD-05, FR-MD-06).
 fn lay_out(
     context: &mut Context<'_>,
     sections: Vec<Section>,
@@ -414,7 +414,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_md_04_rule_placement() {
+    fn fr_md_04_rule_placement() {
         let (lines, rules) = parse_entries(&entries(&["a", "---", "b", "***", "c"])).unwrap();
         assert_eq!(lines.len(), 3);
         assert_eq!(rules, [true, true, false]);
@@ -433,7 +433,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_md_05_local_paths() {
+    fn fr_md_05_local_paths() {
         assert_eq!(local_path("logo.png"), Ok("logo.png"));
         assert_eq!(local_path("file:///tmp/x.png"), Ok("/tmp/x.png"));
         assert_eq!(
@@ -454,7 +454,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_md_06_variant_font_names() {
+    fn fr_md_06_variant_font_names() {
         let style = LabelStyle {
             print_width: 76,
             dpi: 180,

@@ -1,6 +1,6 @@
 [package]
 name = "architecture-tests"
-description = "Checks the layer rules of NFA-12 against `cargo metadata`"
+description = "Checks the layer rules of NFR-12 against `cargo metadata`"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

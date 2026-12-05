@@ -6,7 +6,7 @@ use std::process::ExitCode;
 
 use etcetera::BaseStrategy as _;
 
-/// The configuration file of the platform (FA-CFG-01, FA-PLT-05): Linux
+/// The configuration file of the platform (FR-CFG-01, FR-PLT-05): Linux
 /// `$XDG_CONFIG_HOME/pt-print/config.toml` (else `~/.config/…`), Windows
 /// `%APPDATA%\pt-print\config.toml`, macOS `~/Library/Application Support/pt-print/config.toml`.
 fn default_config_path() -> Option<PathBuf> {

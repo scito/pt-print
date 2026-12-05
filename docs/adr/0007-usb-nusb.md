@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-04
-- Requirements: FA-USB-01, NFA-11, NFA-15, Q-46
+- Requirements: FR-USB-01, NFR-11, NFR-15, Q-46
 
 ## Context
 
@@ -19,4 +19,4 @@ USB access needs enumeration, detaching the kernel driver (`usblp`), claiming in
 
 ## Consequences
 
-No `libusb` at runtime (NFA-15). Packet size: writes of up to 128 bytes as in C; the USB stack splits them into 64-byte packets (E21).
+No `libusb` at runtime (NFR-15). Packet size: writes of up to 128 bytes as in C; the USB stack splits them into 64-byte packets (E21).

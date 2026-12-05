@@ -1,4 +1,4 @@
-//! Windows: USB printers through the system driver `usbprint` (FA-PLT-01, Q-31, Q-75, ADR 0012).
+//! Windows: USB printers through the system driver `usbprint` (FR-PLT-01, Q-31, Q-75, ADR 0012).
 //! Bluetooth serial ports (`COM5`) are opened with `serialport` in [`crate::serial`] (ADR 0014).
 //!
 //! Windows binds Brother printers to `usbprint`, so `nusb` (`WinUSB`) cannot open them without a
@@ -6,7 +6,7 @@
 //! `GUID_DEVINTERFACE_USBPRINT` and opened with `CreateFileW`; status replies are read with
 //! `ReadFile`.
 //!
-//! This is the only module of `pt-print` with `unsafe` (NFA-05): calls of the Win32 API through
+//! This is the only module of `pt-print` with `unsafe` (NFR-05): calls of the Win32 API through
 //! `windows-sys`. Every `unsafe` block states why it is sound. Not covered by automatic tests
 //! (needs Windows and hardware); see `docs/device-tests.md`. Path parsing is tested in
 //! [`crate::device_path`], the stream handling in [`crate::stream`].
@@ -210,7 +210,7 @@ impl Device {
     }
 }
 
-/// A printer opened through `usbprint` (FA-PLT-01).
+/// A printer opened through `usbprint` (FR-PLT-01).
 struct UsbPrint(Device);
 
 impl Transport for UsbPrint {
@@ -346,7 +346,7 @@ fn interface_path(set: &DeviceInfoSet, data: &SP_DEVICE_INTERFACE_DATA) -> Optio
     Some(String::from_utf16_lossy(path.get(..end)?))
 }
 
-/// USB printers of the system through `usbprint` (FA-USB-01, FA-PLT-01). Windows has no bus and
+/// USB printers of the system through `usbprint` (FR-USB-01, FR-PLT-01). Windows has no bus and
 /// device numbers: `bus` is 0, `address` numbers the printers from 1.
 #[derive(Debug, Default)]
 pub struct UsbDiscovery {

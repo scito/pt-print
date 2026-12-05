@@ -1,11 +1,11 @@
-//! Brother P-Touch raster protocol (NFA-12, layer "Protocol"; NFA-13).
+//! Brother P-Touch raster protocol (NFR-12, layer "Protocol"; NFR-13).
 //!
 //! Device table (spec appendix A), tape table (appendix B), the status reply and its evaluation
-//! (appendix C, Ref. 4 "ESC i S", FA-STS-01), typed commands with an annotating decoder, PackBits,
+//! (appendix C, Ref. 4 "ESC i S", FR-STS-01), typed commands with an annotating decoder, PackBits,
 //! raster lines and the print session with its two profiles (reference, device flags).
 //!
 //! Protocol details come from the Brother "Raster Command Reference PT-E550W/P750W/P710BT",
-//! version 1.02 ("Ref."), never from memory (NFA-13).
+//! version 1.02 ("Ref."), never from memory (NFR-13).
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::exit)]
 #![warn(missing_docs)]
 
@@ -20,7 +20,7 @@ pub mod tape;
 pub mod testing;
 
 pub use device::{BROTHER_VENDOR_ID, DEVICES, DeviceFlags, DeviceInfo};
-/// The transport interface the protocol runs over (NFA-14).
+/// The transport interface the protocol runs over (NFR-14).
 pub use pt_print_transport::{
     BluetoothConnector, Clock, DeviceDiscovery, SerialPortInfo, SystemClock, Transport,
     TransportError, UsbDeviceInfo, UsbDiscovery, bluetooth_connector,

@@ -1,4 +1,4 @@
-//! In-process CLI tests of `-q`/`--quiet` (M8.3, FA-CLI-12, V23, Q-71, Q-85): no notes and
+//! In-process CLI tests of `-q`/`--quiet` (M8.3, FR-CLI-12, V23, Q-71, Q-85): no notes and
 //! warnings on success; errors, requested output and the preview question stay.
 
 // Test code: helpers outside #[test] functions may panic too.
@@ -32,7 +32,7 @@ fn config(dir: &Path, text: &str) -> PathBuf {
 }
 
 #[test]
-fn fa_cli_12_png_without_notes() {
+fn fr_cli_12_png_without_notes() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("x.png");
     // choosing font size and "requires X mm" are left out
@@ -49,7 +49,7 @@ fn fa_cli_12_png_without_notes() {
 }
 
 #[test]
-fn fa_cli_12_printing_without_notes() {
+fn fr_cli_12_printing_without_notes() {
     let mock = MockTransport::new();
     mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
     mock.respond(fixtures::phase_printing());
@@ -64,7 +64,7 @@ fn fa_cli_12_printing_without_notes() {
 }
 
 #[test]
-fn fa_cli_12_warnings_left_out() {
+fn fr_cli_12_warnings_left_out() {
     // untested Bluetooth model (stdout), connecting (stderr)
     let mock = MockTransport::new();
     mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
@@ -89,14 +89,14 @@ fn fa_cli_12_warnings_left_out() {
 }
 
 #[test]
-fn fa_cli_12_lp_output_left_out() {
+fn fr_cli_12_lp_output_left_out() {
     let runner = CliRunner::new();
     assert_silent(&runner.invoke(["-q", "-L", "Hallo"]));
     assert_eq!(runner.spooler().jobs().len(), 1);
 }
 
 #[test]
-fn fa_cli_12_errors_stay() {
+fn fr_cli_12_errors_stay() {
     let outcome = CliRunner::new().invoke(["-q", "Hallo"]);
     assert_eq!(
         (
@@ -115,7 +115,7 @@ fn fa_cli_12_errors_stay() {
 }
 
 #[test]
-fn fa_cli_12_requested_output_stays() {
+fn fr_cli_12_requested_output_stays() {
     for args in [
         &["-q", "--help"][..],
         &["-q", "--list-supported"],
@@ -128,7 +128,7 @@ fn fa_cli_12_requested_output_stays() {
 }
 
 #[test]
-fn fa_cli_12_preview_question_stays() {
+fn fr_cli_12_preview_question_stays() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("x.png");
     let outcome = CliRunner::new().interactive().stdin("y\n").invoke([
@@ -157,7 +157,7 @@ fn v23_quiet_and_debug() {
 }
 
 #[test]
-fn fa_cli_12_command_line_wins_over_the_file() {
+fn fr_cli_12_command_line_wins_over_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("x.png");
     let png = |config: &Path, extra: &[&str]| {

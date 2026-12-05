@@ -1,4 +1,4 @@
-//! Status fixtures and scenario helpers for tests (NFA-14, feature `testing`).
+//! Status fixtures and scenario helpers for tests (NFR-14, feature `testing`).
 //!
 //! ```
 //! use pt_print_protocol::testing::{fixtures, StatusBuilder};
@@ -125,7 +125,7 @@ impl StatusBuilder {
     }
 }
 
-/// Named status replies (NFA-14). All are PT-P710BT replies with 12 mm tape unless stated.
+/// Named status replies (NFR-14). All are PT-P710BT replies with 12 mm tape unless stated.
 pub mod fixtures {
     use super::{StatusBuilder, error_bit, notification, phase, phase_type, status_type};
 
@@ -166,7 +166,7 @@ pub mod fixtures {
             .build()
     }
 
-    /// Every error bit of FA-STS-01, one fixture each.
+    /// Every error bit of FR-STS-01, one fixture each.
     pub fn all_errors() -> Vec<(u16, Vec<u8>)> {
         [
             error_bit::NO_MEDIA,
@@ -230,7 +230,7 @@ pub mod fixtures {
     }
 }
 
-/// Scripts typical sequences on a [`MockTransport`] (NFA-14).
+/// Scripts typical sequences on a [`MockTransport`] (NFR-14).
 pub mod scenario {
     use super::{MockTransport, PRINT_WITH_FEED, STATUS_REQUEST, fixtures};
 
@@ -261,7 +261,7 @@ pub mod scenario {
 }
 
 /// Annotated hexdump of everything written to and read from `mock`: one command per line with
-/// name and reference section, status replies marked with `<<` (NFA-14 byte stream snapshots).
+/// name and reference section, status replies marked with `<<` (NFR-14 byte stream snapshots).
 pub fn annotated(mock: &MockTransport) -> String {
     let mut text = String::new();
     for exchange in mock.transcript() {
@@ -319,7 +319,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_sts_01_error_fixtures_set_one_bit() {
+    fn fr_sts_01_error_fixtures_set_one_bit() {
         for (bit, bytes) in fixtures::all_errors() {
             let status = Status::parse(&bytes).unwrap();
             assert_eq!(status.errors(), bit);
@@ -328,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn nfa_14_builder_matches_p710bt_usb_capture() {
+    fn nfr_14_builder_matches_p710bt_usb_capture() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../tests/fixtures/status/pt-p710bt-usb-ready-12mm.hex"

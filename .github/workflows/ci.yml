@@ -1,4 +1,4 @@
-# CI (NFA-02, NFA-03, NFA-10, NFA-11, NFA-12, NFA-15, NFA-PLT-01). Runs on every push and pull request;
+# CI (NFR-02, NFR-03, NFR-10, NFR-11, NFR-12, NFR-15, NFR-PLT-01). Runs on every push and pull request;
 # cargo deny additionally runs daily because new advisories appear without code changes.
 name: CI
 
@@ -11,7 +11,7 @@ on:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
-  # New or changed snapshots fail the build (NFA-14).
+  # New or changed snapshots fail the build (NFR-14).
   INSTA_UPDATE: "no"
 
 jobs:
@@ -43,7 +43,7 @@ jobs:
   test:
     name: test (${{ matrix.os }})
     if: github.event_name != 'schedule'
-    # Linux, Windows and macOS on x86_64 and ARM64 (NFA-PLT-01, FA-PLT-06).
+    # Linux, Windows and macOS on x86_64 and ARM64 (NFR-PLT-01, FR-PLT-06).
     strategy:
       fail-fast: false
       matrix:
@@ -61,9 +61,9 @@ jobs:
       - run: cargo test --workspace
       # feature "testing" also enables the doc tests of the mocks and fixtures
       - run: cargo test --workspace --all-features
-      - name: Requirement coverage (NFA-02)
+      - name: Requirement coverage (NFR-02)
         if: runner.os == 'Linux'
-        run: scripts/fa-coverage.sh
+        run: scripts/fr-coverage.sh
 
   msrv:
     name: MSRV
@@ -88,11 +88,11 @@ jobs:
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@cargo-llvm-cov
-      # Goal: >= 80 % lines without the USB backend (NFA-02); enforced once M3 adds it.
+      # Goal: >= 80 % lines without the USB backend (NFR-02); enforced once M3 adds it.
       - run: cargo llvm-cov --workspace --all-features --summary-only
 
   runtime-deps:
-    name: runtime dependencies (NFA-15)
+    name: runtime dependencies (NFR-15)
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:

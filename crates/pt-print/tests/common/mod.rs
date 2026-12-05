@@ -1,4 +1,4 @@
-//! `CliRunner`: runs the CLI in-process and captures exit code and output (NFA-14).
+//! `CliRunner`: runs the CLI in-process and captures exit code and output (NFR-14).
 //!
 //! Uses the fonts of `tests/fonts` instead of the system fonts, so renderings are reproducible.
 //! Grows with the milestones: transport mocks, `lp`, preview input, config directory.
@@ -127,7 +127,7 @@ impl CliRunner {
         self
     }
 
-    /// A USB printer `model` on bus 1, device 7, answering through `mock` (FA-USB-01).
+    /// A USB printer `model` on bus 1, device 7, answering through `mock` (FR-USB-01).
     #[must_use]
     pub fn usb(mut self, model: &str, mock: &MockTransport) -> Self {
         let device: &DeviceInfo = find_by_name(model)
@@ -140,7 +140,7 @@ impl CliRunner {
         self
     }
 
-    /// A paired Bluetooth printer answering through `mock` (FA-BT-01); returns the connector to
+    /// A paired Bluetooth printer answering through `mock` (FR-BT-01); returns the connector to
     /// inspect the connection attempts.
     #[must_use]
     pub fn bluetooth(mut self, mock: &MockTransport) -> Self {
@@ -150,7 +150,7 @@ impl CliRunner {
         self
     }
 
-    /// RFCOMM channels behave differently (FA-BT-03): `default` for every channel not in
+    /// RFCOMM channels behave differently (FR-BT-03): `default` for every channel not in
     /// `channels`; a transport answers, an error fails the connection.
     #[must_use]
     pub fn bluetooth_channels(
@@ -180,7 +180,7 @@ impl CliRunner {
         self
     }
 
-    /// The serial ports the system reports (FA-PLT-02, Q-90); without a Bluetooth printer set up
+    /// The serial ports the system reports (FR-PLT-02, Q-90); without a Bluetooth printer set up
     /// before, connections fail with "device not found".
     #[must_use]
     pub fn serial_ports(
@@ -202,7 +202,7 @@ impl CliRunner {
             .map_or_else(Vec::new, MockConnector::attempts)
     }
 
-    /// The default configuration file (FA-CFG-01); none by default.
+    /// The default configuration file (FR-CFG-01); none by default.
     #[must_use]
     pub fn config_path(mut self, path: impl Into<PathBuf>) -> Self {
         self.config_path = Some(path.into());
@@ -217,7 +217,7 @@ impl CliRunner {
     }
 
     /// stdin is an interactive terminal with a graphical environment (`DISPLAY=:0`), as
-    /// `--preview` requires (FA-PRV-01).
+    /// `--preview` requires (FR-PRV-01).
     #[must_use]
     pub fn interactive(self) -> Self {
         self.terminal(true).var("DISPLAY", ":0")

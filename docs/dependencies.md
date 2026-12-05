@@ -1,10 +1,10 @@
 # Dependencies
 
-Review of the dependencies according to NFA-11 and NFA-15 of the specification. It covers the crates proposed in NFA-04 and, where one fails, alternatives.
+Review of the dependencies according to NFR-11 and NFR-15 of the specification. It covers the crates proposed in NFR-04 and, where one fails, alternatives.
 
 Review date: **2026-12-04** (Q-22). Sources: crates.io API (version, license, downloads, releases), GitHub API (stars, archived, last push), RustSec Advisory Database.
 
-## Criteria (NFA-11, as of the review date)
+## Criteria (NFR-11, as of the review date)
 
 | Criterion | Threshold on the review date |
 |---|---|
@@ -46,8 +46,8 @@ Legend: ✓ met, ✗ not met, ⚠ met, but narrowly or with a caveat.
 | `etcetera` | Configuration directory | 0.11.0 | MIT OR Apache-2.0 | 155 | 156 M | 2025-10-28 | 3 | 2026-11-14 | 1.87 | ✓ |
 | `directories` | Configuration directory | 6.0.0 | MIT OR Apache-2.0 | 836 | 87.4 M | 2025-01-12 | 1 | 2025-01-12 | – | ✗ repository archived |
 | `thiserror` | Error types | 2.0.21 | MIT OR Apache-2.0 | 5,711 | 2.02 bn | 2026-09-23 | 17 | 2026-11-23 | 1.77 | ✓ |
-| `bitflags` | Device flags (NFA-05) | 2.13.2 | MIT OR Apache-2.0 | 1,276 | 2.45 bn | 2026-09-10 | 14 | 2026-10-17 | 1.56 | ✓ |
-| `serde_json` | Architecture test reads `cargo metadata` (NFA-12, test only) | 1.0.154 | MIT OR Apache-2.0 | 5,758 | 1.75 bn | 2026-10-11 | 21 | 2026-11-16 | 1.71 | ✓ |
+| `bitflags` | Device flags (NFR-05) | 2.13.2 | MIT OR Apache-2.0 | 1,276 | 2.45 bn | 2026-09-10 | 14 | 2026-10-17 | 1.56 | ✓ |
+| `serde_json` | Architecture test reads `cargo metadata` (NFR-12, test only) | 1.0.154 | MIT OR Apache-2.0 | 5,758 | 1.75 bn | 2026-10-11 | 21 | 2026-11-16 | 1.71 | ✓ |
 | `anyhow` | Errors in the binary | 1.0.105 | MIT OR Apache-2.0 | 6,806 | 1.26 bn | 2026-11-23 | 11 | 2026-11-23 | 1.68 | ✓ (RUSTSEC-2026-0190 fixed from 1.0.103) |
 | `log` | Logging | 0.4.35 | MIT OR Apache-2.0 | 2,567 | 1.66 bn | 2026-10-30 | 11 | 2026-11-30 | 1.71 | ✓ |
 | `env_logger` | Log output | 0.11.12 | MIT OR Apache-2.0 | 1,064 | 655 M | 2026-11-20 | 7 | 2026-12-01 | 1.85 | ✓ |
@@ -80,7 +80,7 @@ The decisions are recorded in ADRs.
 
 | Crate | Problem | Decision |
 |---|---|---|
-| `rusb` | No release since 2024-04, last commit 2025-12 | **Decided**: replaced by **`nusb`** (pure Rust without libusb, actively maintained). To verify in the ADR: detaching the kernel driver, bulk transfers with timeout, enumeration by VID/PID (FA-USB-01). |
+| `rusb` | No release since 2024-04, last commit 2025-12 | **Decided**: replaced by **`nusb`** (pure Rust without libusb, actively maintained). To verify in the ADR: detaching the kernel driver, bulk transfers with timeout, enumeration by VID/PID (FR-USB-01). |
 | `bluer` | Last release 2025-06, only 1 release in 24 months; commits and issues continue | **Decided**: exception via ADR (official binding of the BlueZ project, no equivalent alternative for RFCOMM without `unsafe` or own D-Bus code). Re-check at every milestone. Re-checked at M5 (2026-12-04): still 0.17.4, last push 2026-08-17, no advisory; exception stays. |
 | `ab_glyph`, `fontdue` | Depend on `ttf-parser`, which is reported as unmaintained | **Decided**: replaced by **`swash`** (uses `skrifa` from Google fontations). Rendering without antialiasing by applying a threshold to the grayscale mask; verify in the ADR with a golden image. |
 | `font-kit`, `fontdb` | Too few releases | **Decided**: replaced by **`fontique`**, see below |
@@ -88,9 +88,9 @@ The decisions are recorded in ADRs.
 
 ## Platform-independent font lookup (re-evaluation 2026-12-04)
 
-Goal: the same syntax for `--font` on Linux, Windows and macOS (chapter 18). The program parses styles such as `:bold` itself (FA-TXT-03); the library only has to list the families of the system fonts and return the matching face for a family, weight and slant.
+Goal: the same syntax for `--font` on Linux, Windows and macOS (chapter 18). The program parses styles such as `:bold` itself (FR-TXT-03); the library only has to list the families of the system fonts and return the matching face for a family, weight and slant.
 
-| Crate | Platforms | Version | License | Stars | Downloads | Last release | Releases 24 mo. | MSRV | NFA-11 | Remark |
+| Crate | Platforms | Version | License | Stars | Downloads | Last release | Releases 24 mo. | MSRV | NFR-11 | Remark |
 |---|---|---|---|---|---|---|---|---|---|---|
 | **`fontique`** (linebender/parley) | Linux (fontconfig), Windows (DirectWrite), macOS (Core Text), Android | 0.14.0 | Apache-2.0 OR MIT | 854 | 8.5 M | 2026-12-02 | 13 | 1.96 | ✓ | Uses the system font lookup, so the same fonts as other programs. Query by family and attributes (weight, slant, width) following CSS rules. Parser `read-fonts` from Google fontations. On Linux fontconfig optionally via `dlopen`. |
 | `fontdb` | Linux (reads fontconfig configuration files itself), Windows, macOS: fixed directories | 0.24.0 | MIT | 182 | 53.2 M | 2026-07-29 | 1 | 1.71 | ✗ releases | Pure Rust. Query by family, weight, slant, width. Finds only fonts in known directories, without fontconfig aliases and rules. Only with an ADR exception. |
@@ -101,22 +101,22 @@ Goal: the same syntax for `--font` on Linux, Windows and macOS (chapter 18). The
 **Decided: `fontique`** (Q-46). It is the only crate that meets the criteria and uses the system font lookup on all three platforms.
 
 For the ADR:
-- Implement family matching ignoring spaces and case (FA-TXT-03) on top of `fontique`'s own list of family names.
-- Duplicate version of `read-fonts`: `swash` 0.2.10 requires `skrifa` ≤ 0.44, `fontique` 0.14 requires `read-fonts` ^0.47. This puts two versions of `read-fonts` into the build (more build time and binary size, otherwise no problem). **Decided**: exception in `deny.toml` (`bans.skip` for the older `read-fonts` version) with justification until `swash` catches up. At every review according to NFA-11, check whether the exception is still needed.
+- Implement family matching ignoring spaces and case (FR-TXT-03) on top of `fontique`'s own list of family names.
+- Duplicate version of `read-fonts`: `swash` 0.2.10 requires `skrifa` ≤ 0.44, `fontique` 0.14 requires `read-fonts` ^0.47. This puts two versions of `read-fonts` into the build (more build time and binary size, otherwise no problem). **Decided**: exception in `deny.toml` (`bans.skip` for the older `read-fonts` version) with justification until `swash` catches up. At every review according to NFR-11, check whether the exception is still needed.
 - MSRV 1.96 is below the Rust version of Fedora 45 (1.100).
 
-## Runtime dependencies (NFA-15)
+## Runtime dependencies (NFR-15)
 
 Native libraries and programs the chosen crates bring in on Linux. Based on the crates' documentation and feature sets; to be verified with `cargo tree` and `readelf -d` once the workspace exists (M1).
 
 | Crate | Native dependency | Handling |
 |---|---|---|
 | `bluer` | With feature `rfcomm` only: none (RFCOMM sockets via `libc`; the D-Bus part is feature `bluetoothd`, not used). At runtime the BlueZ daemon for the pairing | Checked at M5 with `cargo tree` and `readelf -d`: no `libdbus-1`; build needs no `dbus-devel`. |
-| `fontique` | `libfontconfig` | Load via `dlopen`, do not link. Missing library: warning according to FA-TXT-03. |
+| `fontique` | `libfontconfig` | Load via `dlopen`, do not link. Missing library: warning according to FR-TXT-03. |
 | `serialport` (chapter 18) | `libudev` via the default feature `libudev` | `default-features = false`; only on Windows and macOS anyway (ADR 0014). |
 | `vergen` | Depends on the backend: `vergen-git2` links libgit2, `vergen-gitcl` calls `git`, `vergen-gix` is pure Rust | Build time only; do not use `vergen-git2`. |
 | `opener` | Calls `xdg-open` at runtime; optional feature `reveal` pulls in D-Bus | Do not enable `reveal`. |
-| `lp` output (FA-LP) | Program `lp` from CUPS | Only needed for `-L`. |
+| `lp` output (FR-LP) | Program `lp` from CUPS | Only needed for `-L`. |
 
 Pure Rust, no native libraries: `nusb` (talks to usbfs directly, no libusb), `swash`, `image` (PNG feature only), `clap`, `toml`, `serde`, `etcetera`, `tempfile`, `thiserror`, `anyhow`, `log`, `env_logger`, `shlex` and the test crates.
 
@@ -124,7 +124,7 @@ Pure Rust, no native libraries: `nusb` (talks to usbfs directly, no libusb), `sw
 
 Borderline, watch at the next review:
 - `shlex`: last commit 2026-06-12; without a new commit the threshold is exceeded from 2026-12-12. Replacement hardly necessary: the functionality is small and stable; otherwise an exception via ADR.
-- `tracing`: last release 2025-12-18; without a new release the threshold is exceeded from 2026-12-18. Since NFA-03 specifies `log` + `env_logger`, `tracing` is not needed (no two crates for the same purpose, NFA-11).
+- `tracing`: last release 2025-12-18; without a new release the threshold is exceeded from 2026-12-18. Since NFR-03 specifies `log` + `env_logger`, `tracing` is not needed (no two crates for the same purpose, NFR-11).
 - `cosmic-text`: meets the criteria, but brings many transitive dependencies. Only needed if shaping (ligatures, kerning via HarfBuzz rules) is required; not planned for version 1.
 
 ## Detection in CI (`cargo deny`)
@@ -137,14 +137,14 @@ Tested on 2026-12-04 with `cargo-deny` 0.22.3 on a test project with `ab_glyph` 
 | `cargo deny check advisories` without `deny.toml` | not reported ("advisories ok") | not reported |
 | with `unmaintained = "all"` in `deny.toml` | **error** RUSTSEC-2026-0192, exit 1 | not reported |
 
-Conclusions (adopted in NFA-11):
+Conclusions (adopted in NFR-11):
 - `deny.toml` sets `unmaintained = "all"`, `unsound = "all"` and `yanked = "deny"`.
 - CI checks on every push and daily on a schedule, because new advisories appear without code changes.
-- Crates without an advisory are only found by the regular review according to NFA-11 (this document).
+- Crates without an advisory are only found by the regular review according to NFR-11 (this document).
 
 ## In use (status M8.5, 2026-12-04)
 
-Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 after M8.5: `serialport` replaces the own serial port code (ADR 0014, Q-89); `nix` is only a dev dependency now. Review at M8.4 (2026-12-04): new are `qrcode` (exception from NFA-11 for the number of releases, ADR 0013) and the dev dependency `rqrr`. Review at M7 (2026-12-04): new are `windows-sys` and `nix` (ADR 0012, below); `serialport` was rejected. Review at M6 (2026-12-04): `bluer` still 0.17.4 (last release 2025-06-06, last push 2026-08-17, no advisory), the exception of ADR 0006 stays; `shlex` 2.0.1 without a newer commit, the commit threshold is exceeded from 2026-12-12 (see above).
+Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 after M8.5: `serialport` replaces the own serial port code (ADR 0014, Q-89); `nix` is only a dev dependency now. Review at M8.4 (2026-12-04): new are `qrcode` (exception from NFR-11 for the number of releases, ADR 0013) and the dev dependency `rqrr`. Review at M7 (2026-12-04): new are `windows-sys` and `nix` (ADR 0012, below); `serialport` was rejected. Review at M6 (2026-12-04): `bluer` still 0.17.4 (last release 2025-06-06, last push 2026-08-17, no advisory), the exception of ADR 0006 stays; `shlex` 2.0.1 without a newer commit, the commit threshold is exceeded from 2026-12-12 (see above).
 
 | Crate | Version | Used in | Kind |
 |---|---|---|---|
@@ -153,17 +153,17 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `png` | 0.18.1 | `pt-print-render` | normal (1-bit palette PNG with `pHYs`; already in the build via `image`, ADR 0011) |
 | `swash` | 0.2.10 | `pt-print-render` | normal (`std`, `scale`, `render`) |
 | `fontique` | 0.14.0 | `pt-print-render` | normal (`system`, `fontconfig-dlopen`) |
-| `qrcode` | 0.15.0 | `pt-print-render` | normal (QR codes, FA-QR-01; no default features). MIT OR Apache-2.0, 565 stars, 29.4 M downloads, last release 2026-11-19, but only 1 release in 24 months: exception, ADR 0013 |
+| `qrcode` | 0.15.0 | `pt-print-render` | normal (QR codes, FR-QR-01; no default features). MIT OR Apache-2.0, 565 stars, 29.4 M downloads, last release 2026-11-19, but only 1 release in 24 months: exception, ADR 0013 |
 | `bitflags` | 2.13.2 | `pt-print-protocol` | normal |
 | `nusb` | 0.2.9 | `pt-print-transport` | normal (ADR 0007) |
 | `bluer` | 0.17.4 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (only `rfcomm`, ADR 0006) |
 | `tokio` | 1.54.1 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (`rt`, `time`, `io-util`; runtime for `bluer`) |
 | `windows-sys` | 0.61.2 | `pt-print-transport` | normal, Windows only (`usbprint`, the only `unsafe` module; ADR 0012). Microsoft, last release 0.101.0 on 2026-11-30, > 2 billion downloads; 0.61 because `nusb`, `etcetera` and `tempfile` already use it (no duplicate) |
-| `serialport` | 4.10.1 | `pt-print-transport` | normal, Windows and macOS only, feature `bluetooth`, no default features (serial ports of paired printers, FA-PLT-02, ADR 0014); dev on Unix (tests with a pseudo terminal). MPL-2.0, 765 stars, 22.6 M downloads, 6 releases in 24 months |
+| `serialport` | 4.10.1 | `pt-print-transport` | normal, Windows and macOS only, feature `bluetooth`, no default features (serial ports of paired printers, FR-PLT-02, ADR 0014); dev on Unix (tests with a pseudo terminal). MPL-2.0, 765 stars, 22.6 M downloads, 6 releases in 24 months |
 | `nix` | 0.29.0 | `pt-print-transport` | dev, Unix (`term`: `openpty` for the tests of `serial.rs`). 0.29 because `bluer` uses it (no duplicate) |
 | `toml` | 1.2.3 | `pt-print-core` | normal (`std`, `parse`, `serde`; no default features; ADR 0009) |
-| `shlex` | 2.0.1 | `pt-print-core`; `pt-print` (dev) | normal (`--lp-options`, FA-LP-02); dev: README examples |
-| `etcetera` | 0.11.0 | `pt-print` | normal (configuration directory, FA-CFG-01) |
+| `shlex` | 2.0.1 | `pt-print-core`; `pt-print` (dev) | normal (`--lp-options`, FR-LP-02); dev: README examples |
+| `etcetera` | 0.11.0 | `pt-print` | normal (configuration directory, FR-CFG-01) |
 | `opener` | 0.9.0 | `pt-print` | normal (preview with `xdg-open`; no default features, no `reveal`) |
 | `tempfile` | 3.27.0 | `pt-print` | normal (temporary PNG for `lp` and the preview) and dev |
 | `thiserror` | 2.0.21 | library crates | normal |
@@ -172,7 +172,7 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `predicates` | 3.1.4 | `pt-print` | dev |
 | `clap_mangen` | 0.3.4 | `pt-print` | dev (man page `man/pt-print.1`, generated by a test) |
 | `insta` | 1.49.0 | `pt-print-protocol`, `pt-print` | dev (byte stream snapshots) |
-| `rqrr` | 0.11.0 | `pt-print-render` | dev (decodes the QR codes in tests, NFA-BC-01). (MIT OR Apache-2.0) AND ISC, 6.1 M downloads, 6 releases in 24 months, last 2026-09-02 |
+| `rqrr` | 0.11.0 | `pt-print-render` | dev (decodes the QR codes in tests, NFR-BC-01). (MIT OR Apache-2.0) AND ISC, 6.1 M downloads, 6 releases in 24 months, last 2026-09-02 |
 | `proptest` | 1.12.0 | `pt-print-protocol`, `pt-print-render` | dev (PackBits and Markdown property tests) |
 
 `cargo deny check` passes (advisories, bans, licenses, sources). Exception in `deny.toml`: `png` 0.18.1 (via `image`) depends on `miniz_oxide` 0.8 directly and on 0.9 via `flate2`; the duplicate is upstream and allowed with `skip` (ADR 0011). Also skipped: the duplicates of `serialport` 4.10 on Windows and macOS (`windows-sys` 0.52, `nix` 0.26, `bitflags` 1, `io-kit-sys` 0.4, `mach2` 0.4; ADR 0014), `read-fonts` 0.41 (via `swash`/`skrifa`, while `fontique` uses 0.47, see above) and `syn` 2 (build time only; `bytemuck_derive` already uses `syn` 3).
@@ -181,9 +181,9 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 
 | Crate | Reason |
 |---|---|
-| `comrak` | Markdown is parsed by own code without a dependency (FA-MD-01, Q-48) |
+| `comrak` | Markdown is parsed by own code without a dependency (FR-MD-01, Q-48) |
 | `pulldown-cmark` | No `++` (insert); Markdown is own code anyway (Q-48) |
-| `entities` | HTML5 entity table for Markdown; 1.0.2-rc.1, no release in 12 months (NFA-11). Its data is generated into `pt-print-render/src/markdown/entities.rs` with the MIT notice (ADR 0004) |
+| `entities` | HTML5 entity table for Markdown; 1.0.2-rc.1, no release in 12 months (NFR-11). Its data is generated into `pt-print-render/src/markdown/entities.rs` with the MIT notice (ADR 0004) |
 | `directories` | Archived |
 | `font-kit` | Releases; C dependencies |
 | `fontdb` | Releases; only with an ADR exception, `fontique` preferred |

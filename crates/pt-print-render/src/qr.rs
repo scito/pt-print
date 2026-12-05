@@ -1,4 +1,4 @@
-//! QR codes as print commands (FA-QR-01, NFA-BC-01).
+//! QR codes as print commands (FR-QR-01, NFR-BC-01).
 
 use std::fmt;
 
@@ -7,7 +7,7 @@ use qrcode::{Color, EcLevel, QrCode};
 
 use crate::bitmap::Bitmap;
 
-/// Error correction level of `--qr-ecc` (FA-QR-01).
+/// Error correction level of `--qr-ecc` (FR-QR-01).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum QrEcc {
     /// About 7 % of the code may be damaged.
@@ -54,7 +54,7 @@ impl fmt::Display for QrEcc {
     }
 }
 
-/// Errors when rendering a QR code (FA-QR-01).
+/// Errors when rendering a QR code (FR-QR-01).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum QrError {
     /// `-Q ""`.
@@ -101,7 +101,7 @@ impl Neighbours {
 
 /// Renders `content` as a QR code across the tape: module size
 /// `m = floor(print_width / (n + 2))`, centred across the tape; along the tape a quiet zone of
-/// 1 module, or 4 modules towards a neighbour (FA-QR-01, Q-88).
+/// 1 module, or 4 modules towards a neighbour (FR-QR-01, Q-88).
 ///
 /// # Errors
 /// [`QrError`] for empty content, content too long for any QR code or a tape too narrow.
@@ -151,7 +151,7 @@ pub fn render_qr(
 mod tests {
     use super::*;
 
-    /// Decodes the QR code in `bitmap` with `rqrr` (NFA-BC-01).
+    /// Decodes the QR code in `bitmap` with `rqrr` (NFR-BC-01).
     fn decode(bitmap: &Bitmap) -> Vec<String> {
         // rqrr needs a light border around the code; add 4 px.
         let border = 4;
@@ -176,7 +176,7 @@ mod tests {
     }
 
     #[test]
-    fn nfa_bc_01_decodes_back() {
+    fn nfr_bc_01_decodes_back() {
         for ecc in [QrEcc::L, QrEcc::M, QrEcc::Q, QrEcc::H] {
             for width in [76, 128] {
                 let content = "https://example.ch/grüezi";
@@ -187,7 +187,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_qr_01_geometry() {
+    fn fr_qr_01_geometry() {
         // "1" with ECC M is version 1: 21 modules; 23 modules incl. quiet zone.
         let bitmap = render_qr("1", QrEcc::M, 76, Neighbours::default()).unwrap();
         let module = 76 / 23;
@@ -236,7 +236,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_qr_01_empty() {
+    fn fr_qr_01_empty() {
         assert_eq!(
             render_qr("", QrEcc::M, 76, Neighbours::default()),
             Err(QrError::Empty)
@@ -248,7 +248,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_qr_01_too_large_for_the_tape() {
+    fn fr_qr_01_too_large_for_the_tape() {
         let error = render_qr("1", QrEcc::M, 22, Neighbours::default()).unwrap_err();
         assert_eq!(
             error,
@@ -265,7 +265,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_qr_01_too_long() {
+    fn fr_qr_01_too_long() {
         let content = "x".repeat(3000);
         let error = render_qr(&content, QrEcc::H, 128, Neighbours::default()).unwrap_err();
         assert_eq!(error, QrError::TooLong(QrEcc::H));
@@ -273,7 +273,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_qr_01_ecc_parse_and_display() {
+    fn fr_qr_01_ecc_parse_and_display() {
         for ecc in [QrEcc::L, QrEcc::M, QrEcc::Q, QrEcc::H] {
             assert_eq!(QrEcc::parse(&ecc.to_string()), Some(ecc));
         }

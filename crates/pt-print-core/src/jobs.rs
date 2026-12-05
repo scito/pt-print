@@ -1,4 +1,4 @@
-//! Builds the job list from the print commands in command-line order (FA-CLI-03, FA-TXT-01/02).
+//! Builds the job list from the print commands in command-line order (FR-CLI-03, FR-TXT-01/02).
 
 use pt_print_render::{Align, Job, Length, MAX_TEXT_ENTRIES};
 
@@ -35,7 +35,7 @@ impl JobListBuilder {
         Self::default()
     }
 
-    /// `-t` or a positional argument: always starts a new text block (FA-TXT-01, FA-CLI-01).
+    /// `-t` or a positional argument: always starts a new text block (FR-TXT-01, FR-CLI-01).
     ///
     /// # Errors
     /// [`ValidationError::TooManyEntries`] (V6) if the block gets more than 7 entries.
@@ -43,7 +43,7 @@ impl JobListBuilder {
         self.add_text(text, true)
     }
 
-    /// `-n`: appends to the last job if it is a text block, else starts one (FA-TXT-02).
+    /// `-n`: appends to the last job if it is a text block, else starts one (FR-TXT-02).
     ///
     /// # Errors
     /// [`ValidationError::TooManyEntries`] (V6) if the block gets more than 7 entries;
@@ -59,7 +59,7 @@ impl JobListBuilder {
         self.add_text(text, false)
     }
 
-    /// `-C` between print commands: cut here (FA-CUT, Q-92); a following `-n` starts a new block.
+    /// `-C` between print commands: cut here (FR-CUT, Q-92); a following `-n` starts a new block.
     pub fn cut(&mut self) {
         self.cuts.push(self.jobs.len());
     }
@@ -69,7 +69,7 @@ impl JobListBuilder {
         &self.cuts
     }
 
-    /// `-a`: alignment of the following text blocks until the next `-a` (FA-TXT-05, Q-91).
+    /// `-a`: alignment of the following text blocks until the next `-a` (FR-TXT-05, Q-91).
     pub fn align(&mut self, align: Align) {
         self.jobs.push(Job::Align(align));
     }
@@ -87,12 +87,12 @@ impl JobListBuilder {
         self.jobs.push(Job::Cutmark);
     }
 
-    /// `-p` (FA-MRK-02); the range is checked later (V27).
+    /// `-p` (FR-MRK-02); the range is checked later (V27).
     pub fn pad(&mut self, length: Length) {
         self.jobs.push(Job::Pad(length));
     }
 
-    /// `-Q` (FA-QR-01); the content is checked when rendering.
+    /// `-Q` (FR-QR-01); the content is checked when rendering.
     pub fn qrcode(&mut self, content: &str) {
         self.jobs.push(Job::QrCode(content.to_owned()));
     }
@@ -131,7 +131,7 @@ impl JobListBuilder {
     }
 }
 
-/// Splits at `\n` (backslash + n) and at real line breaks, whichever comes first (FA-TXT-01).
+/// Splits at `\n` (backslash + n) and at real line breaks, whichever comes first (FR-TXT-01).
 fn split_lines(text: &str) -> Vec<&str> {
     let mut lines = Vec::new();
     let mut rest = text;
@@ -160,7 +160,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_01_split_at_escaped_and_real_newline() {
+    fn fr_txt_01_split_at_escaped_and_real_newline() {
         assert_eq!(split_lines(r"a\nb"), vec!["a", "b"]);
         assert_eq!(split_lines("a\nb"), vec!["a", "b"]);
         assert_eq!(split_lines("a\nb\\nc"), vec!["a", "b", "c"]);
@@ -170,7 +170,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_01_text_starts_new_block() {
+    fn fr_txt_01_text_starts_new_block() {
         let mut builder = JobListBuilder::new();
         builder.text("a").unwrap();
         builder.text("b").unwrap();
@@ -178,7 +178,7 @@ mod tests {
     }
 
     #[test]
-    fn fa_txt_02_newline_appends_or_starts_block() {
+    fn fr_txt_02_newline_appends_or_starts_block() {
         let mut builder = JobListBuilder::new();
         builder.newline("a").unwrap();
         builder.newline(r"b\nc").unwrap();

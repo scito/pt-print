@@ -1,15 +1,15 @@
 # Architecture
 
-Compact arc42 description of `pt-print` (NFA-06). Requirements are in [`spezifikation.md`](spezifikation.md) (German, single source of truth); decisions in [`adr/`](adr/README.md).
+Compact arc42 description of `pt-print` (NFR-06). Requirements are in [`specification.md`](specification.md) (single source of truth); decisions in [`adr/`](adr/README.md).
 
 Status: milestone **M6** (skeleton, rules, test infrastructure; rendering and PNG output; protocol, USB, printing, `--cut`, `--info`; Markdown; Bluetooth; configuration file, `lp`, preview, man page, udev rule). The layout modes of chapter 5 follow later.
 
 ## 1. Goals and constraints
 
 - Rust reimplementation of `ptouch-print` (C) with parts of `pt-p710bt-label-maker` (Python): same command line, plus Bluetooth, `lp`, configuration file, preview (chapters 1–12 of the specification).
-- Fedora 45, Rust 1.100 (MSRV), GPL-3.0-only, no `unsafe`, few runtime libraries (NFA-15).
-- Logic testable without hardware (NFA-14); the PT-P710BT is the only test device.
-- Protocol of PT-P710BT/PT-P750W according to the Brother reference (NFA-13, ADR 0002).
+- Fedora 45, Rust 1.100 (MSRV), GPL-3.0-only, no `unsafe`, few runtime libraries (NFR-15).
+- Logic testable without hardware (NFR-14); the PT-P710BT is the only test device.
+- Protocol of PT-P710BT/PT-P750W according to the Brother reference (NFR-13, ADR 0002).
 
 ## 2. Context
 
@@ -46,7 +46,7 @@ Allowed edges are checked by `crates/architecture-tests` (ADR 0001). Dev-depende
 | `pt-print-core` | Use cases and all rules | `Platform` (option set and messages per platform), `Arguments`, `OptionId`, `JobListBuilder`, `parse_config` → `ConfigValues` / `ConfigError`, `resolve` → `LabelRequest` / `ValidationError`; `execute` (print, `lp`, cut, info, PNG) with `Ports` (fonts, images, `Preview`, `Spooler`), `Devices`, `Reporter` / `Event` → `Outcome` / `UseCaseError` (`PreviewError`, `SpoolError`); `write_png`, `render`, `raster_image` |
 | `pt-print` | CLI adapter | `run(args, &mut Env) -> u8` (`Env`: stdout, stderr, stdin, fonts, USB discovery, Bluetooth connector, clock, platform, default config path, terminal flag, environment variables, image viewer, spooler), `args::{parse, command, command_for}`, `lp::LpCommand`, `preview::{ImageViewer, SystemViewer}`; reads the configuration file (path from `etcetera`) |
 
-Modules follow NFA-05, e.g. `protocol::{device, tape, status, command, raster, packbits, session}`; modules not listed in the table arrive with later milestones.
+Modules follow NFR-05, e.g. `protocol::{device, tape, status, command, raster, packbits, session}`; modules not listed in the table arrive with later milestones.
 
 ## 4. Runtime view
 
@@ -85,7 +85,7 @@ sequenceDiagram
 
 ### Printing, `--cut`, `--info`, `-w` with a printer (M3; Bluetooth M5)
 
-The printer is opened either by USB discovery (first device of the device table) or, with `-B`, by the `BluetoothConnector` (RFCOMM to the paired address, device profile from `--model`, FA-BT-02). Everything after opening is the same for both.
+The printer is opened either by USB discovery (first device of the device table) or, with `-B`, by the `BluetoothConnector` (RFCOMM to the paired address, device profile from `--model`, FR-BT-02). Everything after opening is the same for both.
 
 ```mermaid
 sequenceDiagram
@@ -100,7 +100,7 @@ sequenceDiagram
     core->>s: request_status(timeout)
     s->>p: ESC i S
     p-->>s: status (notifications skipped)
-    s-->>core: Status → tape width px, checks (FA-STS-01, Q-56)
+    s-->>core: Status → tape width px, checks (FR-STS-01, Q-56)
     Note over core: --info / -w end here
     core->>core: render at printer dpi (E1), Bitmap → RasterImage
     loop each copy (page)
@@ -112,7 +112,7 @@ sequenceDiagram
     core->>s: close
 ```
 
-Over Bluetooth, `transport::stream::StreamTransport` turns the RFCOMM byte stream into whole 32-byte status replies, and every model waits for "printing completed" after the last page (FA-STS-02); reference models wait after every page as over USB.
+Over Bluetooth, `transport::stream::StreamTransport` turns the RFCOMM byte stream into whole 32-byte status replies, and every model waits for "printing completed" after the last page (FR-STS-02); reference models wait after every page as over USB.
 
 ### `lp` and preview (M6)
 
@@ -146,18 +146,18 @@ Two protocol profiles (`session::Profile`): the **reference profile** for PT-P71
 - **Job model**: `Job::{Text, Image, Cutmark, Pad}` in command-line order; `-n` appends to the last text job. Up to 7 entries per text block (4 lines + 3 Markdown rules, V6), 4 text lines (V5).
 - **Markdown** (`render::markdown`, ADR 0004): each line of a text block is parsed on its own (`parse_line`: trim, neutralize block syntax, inline parser) into sections (text with `Style` bits, image). Rules (`is_rule`) take no line space. Rendering uses the faces `<font>[:bold][:italic]` and `<code-font>[:bold][:italic]`, measures runs of different faces one after the other (`TextEngine::measure_runs`, `advance`) and follows the C layout (font size from the plain text, bold if the line has bold; `max_height` from the regular faces).
 - **Validation**: syntax (unknown option, missing value, number format of new options) in the CLI; combination rules in `core::resolve`, checked in a fixed order (first violation wins). Messages are the `Display` texts of `ValidationError`; the CLI adds `pt-print:` and the `strerror` text.
-- **Transport trait**: write, read with timeout, close. All hardware access goes through it, `DeviceDiscovery` (USB) and `BluetoothConnector` (RFCOMM, `bluer` with a single-threaded `tokio` runtime per connection; ADR 0006) (NFA-14).
-- **Bluetooth channel search** (`-N auto`, FA-BT-03): `core::printer::search_channel` connects to channels 1–30 and runs init and a status request on each (at least 1 s); the first valid reply wins and its connection is used for the run. Only `TransportError::Refused` (no service on the channel) and a missing or invalid reply go on; other connection errors stop the search.
-- **Protocol profiles**: reference profile (PT-P710BT, PT-P750W) vs. device flags (other models), see the runtime view. Command bytes only in `protocol::command`; each command names its reference section (NFA-13).
-- **Typestate**: `Session::print_page` returns `Printing`, which borrows the session mutably until the page is finished, so no command (not even a status request) can be sent while printing (NFA-13, Ref. 1).
-- **Status evaluation**: 32-byte reply, status types, error bits, phases (spec appendix C, FA-STS-01).
-- **Configuration** (ADR 0009): the CLI finds the file (`--config`, `--no-config`, `etcetera` default path) and reads it; `core::parse_config` checks every key and value on a `toml::Table` and returns `ConfigValues`; `resolve` merges defaults < file < command line (FA-CFG-03). The generated documentation (man page from `clap_mangen` and `man/sections.roff`, udev rule from the device table, options in the README from `--help`) is checked by tests and rewritten with `UPDATE_GOLDEN=1`.
-- **Platforms** (chapter 18, ADR 0012): `core::Platform` is a parameter, not a `cfg`: it decides which options exist (`supports`, V25), the texts of V7, V8, V11, V22 and FA-CFG-04, the help epilog and whether `-P` checks for a graphical session. The CLI hides unsupported options with `command_for(platform)`; config keys of hidden options are ignored. The binary passes `Platform::current()`; tests run every platform on Linux, and the man pages `man/pt-print.1` and `man/macos/pt-print.1` are generated from the same definition (platform blocks in `man/sections.roff`). Only the transports are `cfg`-dependent: Linux and macOS USB with `nusb`, Windows USB through `usbprint` in `transport/src/windows.rs`, the only module with `unsafe`; Bluetooth with `bluer` (Linux) or a serial port with `serialport` (Windows and macOS, ADR 0014), chosen by `bluetooth_connector()`.
+- **Transport trait**: write, read with timeout, close. All hardware access goes through it, `DeviceDiscovery` (USB) and `BluetoothConnector` (RFCOMM, `bluer` with a single-threaded `tokio` runtime per connection; ADR 0006) (NFR-14).
+- **Bluetooth channel search** (`-N auto`, FR-BT-03): `core::printer::search_channel` connects to channels 1–30 and runs init and a status request on each (at least 1 s); the first valid reply wins and its connection is used for the run. Only `TransportError::Refused` (no service on the channel) and a missing or invalid reply go on; other connection errors stop the search.
+- **Protocol profiles**: reference profile (PT-P710BT, PT-P750W) vs. device flags (other models), see the runtime view. Command bytes only in `protocol::command`; each command names its reference section (NFR-13).
+- **Typestate**: `Session::print_page` returns `Printing`, which borrows the session mutably until the page is finished, so no command (not even a status request) can be sent while printing (NFR-13, Ref. 1).
+- **Status evaluation**: 32-byte reply, status types, error bits, phases (spec appendix C, FR-STS-01).
+- **Configuration** (ADR 0009): the CLI finds the file (`--config`, `--no-config`, `etcetera` default path) and reads it; `core::parse_config` checks every key and value on a `toml::Table` and returns `ConfigValues`; `resolve` merges defaults < file < command line (FR-CFG-03). The generated documentation (man page from `clap_mangen` and `man/sections.roff`, udev rule from the device table, options in the README from `--help`) is checked by tests and rewritten with `UPDATE_GOLDEN=1`.
+- **Platforms** (chapter 18, ADR 0012): `core::Platform` is a parameter, not a `cfg`: it decides which options exist (`supports`, V25), the texts of V7, V8, V11, V22 and FR-CFG-04, the help epilog and whether `-P` checks for a graphical session. The CLI hides unsupported options with `command_for(platform)`; config keys of hidden options are ignored. The binary passes `Platform::current()`; tests run every platform on Linux, and the man pages `man/pt-print.1` and `man/macos/pt-print.1` are generated from the same definition (platform blocks in `man/sections.roff`). Only the transports are `cfg`-dependent: Linux and macOS USB with `nusb`, Windows USB through `usbprint` in `transport/src/windows.rs`, the only module with `unsafe`; Bluetooth with `bluer` (Linux) or a serial port with `serialport` (Windows and macOS, ADR 0014), chosen by `bluetooth_connector()`.
 - **Errors and exit codes**: typed errors in libraries (`thiserror`); exit codes 0, 1, 2, 5, 64 mapped in the CLI (`messages::exit`).
-- **Output vs. logging**: libraries never print; use cases report `Event`s to a `Reporter`, the CLI writes them as they happen (notes on stdout, errors on stderr, Q-54). `--debug` shows every command (except raster lines) and status annotated by the protocol decoder (Q-59). `--quiet` (FA-CLI-12) is only a matter of the CLI: `Settings::quiet` makes the reporter drop every event and suppresses the PNG note and the `lp` output; `core::debug_and_quiet` merges both switches with the configuration (Q-85).
+- **Output vs. logging**: libraries never print; use cases report `Event`s to a `Reporter`, the CLI writes them as they happen (notes on stdout, errors on stderr, Q-54). `--debug` shows every command (except raster lines) and status annotated by the protocol decoder (Q-59). `--quiet` (FR-CLI-12) is only a matter of the CLI: `Settings::quiet` makes the reporter drop every event and suppresses the PNG note and the `lp` output; `core::debug_and_quiet` merges both switches with the configuration (Q-85).
 - **Testing**: unit tests per module; `MockTransport` with scripted, trigger-based replies, fault injection and a transcript of writes and reads; annotated byte stream snapshots with `insta` (`tests/snapshots/`, `cargo insta review`); PackBits property tests with `proptest`; status fixtures and real captures (`tests/fixtures/status/`); golden images (`tests/golden/render/`, `UPDATE_GOLDEN=1`, diffs in `target/golden-diff/`); `CliRunner` for in-process CLI tests; a few `assert_cmd` end-to-end tests; architecture test; requirement coverage script.
 
-## Protocol reference (NFA-13)
+## Protocol reference (NFR-13)
 
 | | |
 |---|---|
@@ -177,10 +177,10 @@ See [`adr/README.md`](adr/README.md).
 
 | Risk / debt | Mitigation |
 |---|---|
-| `bluer` fails the release criteria of NFA-11 | ADR 0006, reviewed at every milestone |
+| `bluer` fails the release criteria of NFR-11 | ADR 0006, reviewed at every milestone |
 | `png` pulls two `miniz_oxide` versions; `swash`/`fontique` two `read-fonts` versions | `deny.toml` exceptions, ADR 0005/0011 |
 | PT-P750W and other models are not tested on hardware | documented as untested; reference profile only verified on PT-P710BT |
 | The USB transport (`UsbDiscovery`) has no automatic tests | hardware checklist in `docs/device-tests.md` |
 | Windows and macOS transports are not tested on a device (Q-76); `usbprint` status replies unconfirmed (Q-75) | M7 checklist in `docs/device-tests.md`; CI runs all tests without hardware on Windows and macOS; README marks them untested |
-| `unsafe` in the Windows module (exception from NFA-05) | ADR 0012; one file, `// SAFETY:` on every block (clippy), architecture test |
-| `clap` error texts differ from argp | exit codes are the contract (NFA-01) |
+| `unsafe` in the Windows module (exception from NFR-05) | ADR 0012; one file, `// SAFETY:` on every block (clippy), architecture test |
+| `clap` error texts differ from argp | exit codes are the contract (NFR-01) |

@@ -1,4 +1,4 @@
-//! In-process CLI tests of `-C` between print commands (FA-CUT, Q-92): sections as pages with a
+//! In-process CLI tests of `-C` between print commands (FR-CUT, Q-92): sections as pages with a
 //! cut between them, one PNG or `lp` job per section, the preview with cut marks, and `-C` at the
 //! start and end. The cut on its own is tested in `printer.rs`, its option combinations (Q-93) here.
 

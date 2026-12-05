@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-04
-- Requirements: NFA-05, NFA-12, NFA-14
+- Requirements: NFR-05, NFR-12, NFR-14
 
 ## Context
 

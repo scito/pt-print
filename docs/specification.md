@@ -1,0 +1,1543 @@
+# Specification pt-print
+
+As of: 2026-12-04.
+Status: **Version 1 implemented** (M1–M6, 2026-12-04). Planned are M7 (CLI on Windows and macOS) and M8 (extensions in the sub-steps M8.1–M8.5, NFR-09). The questions on M7 and M8 are answered; only the questions on later versions remain open (chapters 5, 17, 19 and the part of Q-43 concerning chapter 5).
+Language: All documents, including this specification (under `docs/` incl. ADRs, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, man page), as well as code, code comments and commit messages are in English, both content and file and directory names (Q-47).
+
+Sources:
+- `ptouch-print` (C, branch `halfmark_1`): command line, rendering, printer protocol.
+- `pt-p710bt-label-maker` (Python, `pt-label-maker`, `pt-barcode-label`): Bluetooth, `lp`, layout modes (flag, rotate, wrap), preview, barcodes.
+- **Brother "Software Developer's Manual – Raster Command Reference PT-E550W/P750W/P710BT", version 1.02** (hereafter "Brother reference"): normative source for the printer protocol of the covered models (NFR-13, appendix F).
+- Further Brother Raster Command References (retrieved 2026-12-05, overview and analysis in `docs/brother-references.md`): PT-H500/P700/E500 version 1.11, PT-P900/P900W/P950NW/P910BT version 1.02, PT-E310BT/E510/E560BT version 1.00. They are not normative: their models keep the protocol according to device flags (FR-PRN-02), the references serve as documentation only (Q-100).
+
+Purpose: Basis for a reimplementation in Rust. The program is called **`pt-print`**. The command line of `ptouch-print` is retained and extended with the functions of the label maker, positional arguments for text (FR-CLI-01) and a configuration file (FR-CFG).
+
+Versions:
+- **Version 1** (initial version, M1–M6): all requirements except chapters 5, 15, 17, 18 and 19 and except those marked M8.x. Platform: Linux.
+- **M7**: CLI also on Windows and macOS (chapter 18 without GUI).
+- **M8**: Extensions in individually implemented sub-steps: M8.1 automatic search for the Bluetooth channel (FR-BT-03), M8.2 simplified Markdown (FR-MD-08), M8.3 `--quiet` (FR-CLI-12), M8.4 QR codes (FR-QR-01), M8.5 images as positional arguments (FR-CLI-01).
+- **Later**: Layout modes for text blocks (chapter 5), barcodes (FR-BC-01), graphical user interface on all platforms (chapter 17), further extensions (chapter 19).
+
+Printer priority: The **PT-P710BT** takes precedence. It is the only available test device; every function is implemented for it first and verified on it (USB and Bluetooth). Other models are supported according to the device table (appendix A), but not tested on a device.
+
+Related documents (NFR-06…13, all English, Q-47): `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/architecture.md`, `docs/adr/`, `docs/code-style.md`, `docs/dependencies.md`, `docs/device-tests.md`, `docs/brother-references.md`.
+
+Terms:
+- **MUST / SHOULD / MAY** according to RFC 2119.
+- **Tape width / `print_width`**: printable height across the tape in pixels.
+- **Length / x direction**: direction of the tape feed. An image is `length × print_width` pixels in size; every image column is one raster line of the printer.
+- **Job**: one print command from the command line (text, image, cutmark, padding).
+- **Text block**: a text job with its lines (`-t` or positional argument, plus following `-n`).
+- **Configuration file**: file with default values for global options (FR-CFG).
+- **Transport**: path to the printer: USB, Bluetooth (RFCOMM) or `lp` (CUPS).
+- **Render dpi**: resolution for rendering and for conversions mm/inch → px. 180 or printer dpi (see E1), with `-L` the value of `--lp-dpi`.
+
+Requirements have an ID (`FR-…` functional, `NFR-…` non-functional) so that tests can refer to them.
+
+---
+
+## 1. Overview
+
+`pt-print` prints labels on Brother P-Touch printers directly via USB or Bluetooth (without CUPS) or alternatively via `lp` to a CUPS printer. It composes texts, images and marks in the order of the command line into a black-and-white image and sends it as raster data to the printer or saves it as PNG.
+
+Flow:
+
+```mermaid
+flowchart TD
+    A["Parse arguments"] --> A1["Read configuration file and merge with the arguments"] --> A2["Validate"] --> B{"Target?"}
+    B -->|"--force-tape-width"| D["print_width = forced"]
+    B -->|"-L"| D2["print_width = --lp-width-px"]
+    B -->|"USB / -U / -B"| C["Connect, init, read status<br/>print_width = min(tape px, print head px)"]
+    C --> E{"--cut?"}
+    E -->|"yes"| F["Empty print + cut, end"]
+    E -->|"no"| G{"--info?"}
+    G -->|"yes"| H["Print info, exit 0"]
+    G -->|"no"| I
+    D --> I
+    D2 --> I
+    I["Render and append jobs in order<br/>Text blocks depending on layout mode (later, chapter 5)"] --> J{"--middlemark?"}
+    J -->|"yes"| K["Draw middle mark"]
+    J -->|"no"| P
+    K --> P{"--preview?"}
+    P -->|"yes"| Q{"Confirmed?"}
+    Q -->|"no"| X["Exit 1"]
+    Q -->|"yes"| L
+    P -->|"no"| L{"Output"}
+    L -->|"-w"| M["Write PNG"]
+    L -->|"-L"| O["Pass to lp"]
+    L -->|"Printer"| N["Print copies times, finalize,<br/>wait for end of printing"]
+```
+
+---
+
+## 2. Command line
+
+### FR-CLI-01 General behavior
+- Options MUST be accepted in short (`-t X`, `-tX`) and long form (`--text X`, `--text=X`).
+- Short options without argument MUST be combinable (`-cM`).
+- Unambiguous abbreviations of long options MUST be accepted (argp behavior, e.g. `--middle` for `--middlemark`).
+- **Positional arguments** are text: Each positional argument creates a new text block, exactly like `-t <argument>` at the same position (FR-TXT-01). They count as print commands; their position relative to the other print commands determines the order on the label. Example: `pt-print Hello -c World` is equivalent to `pt-print -t Hello -c -t World`.
+  - A following `-n` appends to the text block of a positional argument (FR-TXT-02).
+  - Texts starting with `-` go after `--` (`pt-print -- -5V`); everything after `--` is a positional argument.
+  - Deviation from the C version, which rejects positional arguments with `No arguments supported` (exit 1) (see NFR-01).
+  - **Images as positional arguments (M8.5, Q-44, Q-73)**: Positional arguments with the extension `.png` (case-insensitive) are images and act like `-I <argument>` at the same position (FR-IMG-02, Q-73): images taller than the tape are scaled down. Only the extension matters: if the file is missing, the load error from FR-IMG-03 applies (no silent fallback to text). A text ending in `.png` is given with `-t`. A following `-n` after an image positional argument behaves as after `-I` (FR-TXT-02). Until M8.5, positional arguments are always text.
+- Unknown options → error message + hint to `--help`/`--usage`, exit 64.
+- The **order** of the print commands (group "print commands", see FR-CLI-03) MUST be preserved; it determines the order on the label.
+- Global options (all except print commands) apply to the whole printout, regardless of where they appear. If given multiple times, the **last** one wins.
+
+### FR-CLI-02 General options
+
+| Short | Long (aliases) | Argument | Default | Meaning |
+|---|---|---|---|---|
+| | `--debug` | – | off | Debug output |
+| | `--font` | `<file>` or `<name>` | `Roboto` | Font as file or name with style (FR-TXT-03) |
+| | `--code-font` | `<name>` | `Roboto Mono` | Font for inline code with `-m` (new, FR-MD-07); no effect without `-m` |
+| | `--font-size` (`--fontsize`) | `<size>` | 0 = automatic | Fixed font size in pt |
+| | `--font-margin` (`--fontmargin`) | `<size>` | 0 | Top/bottom margin in px for the automatic font size |
+| `-w` | `--write-png` (`--writepng`) | `<file>` | – | Write PNG instead of printing |
+| | `--force-tape-width` | `<px>` | 0 | Set tape width in px (without printer) |
+| | `--copies` | `<number>` | 1 | Number of identical printouts |
+| | `--timeout` | `<seconds>` | 1 | Wait time for status response, 0 = infinite |
+| `-q` | `--quiet` | – | off | No notices on success (M8.3, FR-CLI-12) |
+
+Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and spaces; `--font-size`, `--font-margin` and `--timeout` ≥ 0, `--copies` and `--force-tape-width` ≥ 1. Otherwise `invalid value for --<option>: '<value>'`, exit 1. Deviation from the C version, which uses `strtol` (invalid input silently yields 0 there, `12pt` yields 12, `--copies 0` prints 1 copy, `--timeout -1` waits infinitely). `-p` takes a length (FR-CLI-13, Q-94).
+
+### FR-CLI-03 Print commands (order-dependent)
+
+| Short | Long | Argument | Meaning | Specification |
+|---|---|---|---|---|
+| `-t` | `--text` | `<text>` | New text block | FR-TXT |
+| | (positional argument) | `<text>` | New text block, like `-t` | FR-CLI-01, FR-TXT |
+| `-n` | `--newline` | `<text>` | Append line(s) to the previous text block | FR-TXT-02 |
+| `-i` | `--image` | `<file>` | PNG image, not scaled | FR-IMG-01 |
+| `-I` | `--image-scaled` | `<file>` | PNG image, scaled down if taller than the tape | FR-IMG-02 |
+| `-c` | `--cutmark` | – | Dashed cut mark | FR-MRK-01 |
+| `-p` | `--pad` | `<length>` | Blank space in mm (default) or px, e.g. `5`, `2,5`, `30px` (Q-94) | FR-MRK-02 |
+| `-Q` | `--qrcode` | `<value>` | QR code (M8.4) | FR-QR-01 |
+| `-C` | `--cut` | – | Between print commands: cut at this position, the label is split into sections (Q-92); without print commands: cut immediately (Q-93) | FR-CUT |
+| `-a` | `--align` | `l`/`left`, `c`/`center`, `r`/`right` | Alignment of the lines of the following text blocks up to the next `-a` (Q-91) | FR-TXT-05 |
+
+### FR-CLI-04 Global print switches (not order-dependent, although in group "print commands")
+
+| Short | Long | Argument | Meaning | Specification |
+|---|---|---|---|---|
+| `-m` | `--markdown` | – | Interpret texts as Markdown | FR-MD |
+| `-M` | `--middlemark` | – | Middle mark top/bottom | FR-MRK-03 |
+| | `--chain` | – | No feed/cut at the end | FR-PRN-04 |
+| | `--precut` | – | Cut before the label | FR-PRN-03 |
+| | `--margin` | `<length>` | Margin before and after the label in mm (default) or px, 2–127 mm or 14–900 px (Q-39, Q-94); if not given, the printer's default | FR-PRN-05 |
+| | `--qr-ecc` | `L`, `M`, `Q`, `H` | Error correction of the QR codes, default `M` (M8.4) | FR-QR-01 |
+
+`-a` (Q-91) applies from its position on the command line to all following text blocks (also with `-m`), up to the next `-a`; a text block has exactly one alignment. Before the first `-a`, the configuration key `align` applies, otherwise `left`. Example: `pt-print -a c 'A\nB' -a r 'C\nD'` centers the first block and right-aligns the second. An `-a` between a text block and an `-n` that would continue this block is an error (V26). Deviation from the C version, in which `-a` applies globally (NFR-01).
+
+`-a` with unknown value: `invalid value for --align: '<value>'`, exit 1 (Q-96; the C version reports `unknown alignment, defaulting to left` and aligns left).
+
+### FR-CLI-05 Further commands
+
+| Short | Long | Meaning |
+|---|---|---|
+| `-h` | `--help` | Print help, exit 0. |
+| | `--usage` | Short overview, exit 0 |
+| `-V` | `--version` | `pt-print <VERSION>` (from `git describe`), exit 0 |
+| | `--info` | Print printer and tape info, exit 0 (FR-INF) |
+| | `--list-supported` | List supported printers, immediately exit 0 (FR-INF-02) |
+| | `--list-ports` | Windows and macOS only: list serial ports, immediately exit 0 (FR-PLT-02, Q-90) |
+
+Help, usage, version, `--list-supported` and `--list-ports` are executed immediately during parsing and thus take precedence over all validations.
+
+Help text header: `pt-print is a command line tool to print labels on Brother P-Touch printers on Linux.`; from M7 on all platforms without platform name: `pt-print is a command line tool to print labels on Brother P-Touch printers.` (Q-74).
+Help epilog: names the path of the configuration file (FR-CFG-01) and the notations for line breaks (FR-TXT-01a).
+
+### FR-CLI-07 Transport (new)
+`-U`, `-B` and `-L` are mutually exclusive. If none is given, USB applies (as before).
+
+| Short | Long | Argument | Default | Meaning | Specification |
+|---|---|---|---|---|---|
+| `-U` | `--usb` | – | (implicit) | Search for USB printer automatically | FR-USB-01 |
+| `-B` | `--bluetooth-address` | `<MAC>` | – | Bluetooth (RFCOMM) to a paired printer | FR-BT |
+| `-N` | `--bt-channel` | `<n>` or `auto` | 1 | RFCOMM channel; `auto` searches for it (M8.1, FR-BT-03) | FR-BT-01 |
+| | `--model` | `<name>` | `PT-P710BT` | Device profile for Bluetooth | FR-BT-02 |
+| `-L` | `--lp` | – | – | Output via `lp` to a CUPS printer | FR-LP |
+| | `--lp-dpi` | `<dpi>` | 203 | Render dpi for `lp` | FR-LP-01 |
+| | `--lp-width-px` | `<px>` | 203 | Tape width for `lp` | FR-LP-01 |
+| | `--lp-options` | `<options>` | empty | Additional `lp` arguments (split shell-like) | FR-LP-02 |
+
+Note: The label maker uses `-C` for the Bluetooth channel. Here `-C` is already `--cut`; the channel therefore has the short option `-N` (appendix E).
+
+### FR-CLI-08 Layout options for text blocks (new, global; later version, chapter 5)
+
+| Short | Long | Argument | Default | Meaning | Specification |
+|---|---|---|---|---|---|
+| | `--maxlen-px` | `<px>` | – | Maximum/fixed label length in px | FR-LAY-01 |
+| | `--maxlen-mm` | `<mm>` | – | ditto in mm (decimal number) | FR-LAY-01 |
+| | `--maxlen-inches` | `<inches>` | – | ditto in inches (decimal number) | FR-LAY-01 |
+| | `--max-font-size` | `<pt>` | no limit (search up to 144) | Upper limit of the automatic font size | FR-LAY-03 |
+| | `--fixed-len-px` | `<px>` | – | Center text block in an image of fixed length | FR-LAY-04 |
+| `-W` | `--wrap` | – | off | Automatic line wrapping | FR-LAY-05 |
+| `-r` | `--rotate` | – | off | Text rotated by 90°, once | FR-LAY-06 |
+| `-R` | `--rotate-repeat` | – | off | Text rotated by 90°, repeated | FR-LAY-07 |
+| `-F` | `--flag` | – | off | Flag label for cables | FR-LAY-08 |
+| | `--cable-diameter-mm` | `<mm>` | – | Cable diameter for the wrap area | FR-LAY-08 |
+| | `--cable-diameter-inches` | `<inches>` | – | ditto in inches | FR-LAY-08 |
+| | `--no-fold-marks` | – | fold marks on | No fold marks in flag mode | FR-LAY-08 |
+
+### FR-CLI-09 Preview (new)
+
+| Short | Long | Meaning | Specification |
+|---|---|---|---|
+| `-P` | `--preview` | Show image and ask before output | FR-PRV-01 |
+
+### FR-CLI-11 Configuration (new)
+
+| Short | Long | Argument | Meaning | Specification |
+|---|---|---|---|---|
+| | `--config` | `<file>` | Read this configuration file instead of the default file | FR-CFG-01 |
+| | `--no-config` | – | Read no configuration file | FR-CFG-01 |
+| | `--no-markdown`, `--no-middlemark`, `--no-chain`, `--no-precut`, `--no-preview`, `--no-debug`; with M8.3 `--no-quiet` | – | Turn off a switch that is turned on in the configuration file | FR-CFG-03 |
+
+`--config` and `--no-config` together → `Options --config and --no-config can't be used together`, exit 1.
+
+### FR-CLI-12 Quiet mode `-q` / `--quiet` (M8.3)
+- With `--quiet`, the program writes nothing to stdout and stderr on success. All notices are suppressed, among others `<Name> found on USB bus …`, `connecting to …`, `choosing font size=…`, `image size (…)`, `printing '<file>' requires X.X mm of tape` and the output of `lp` (Q-65, Q-71).
+- Output unchanged: error messages (stderr) with exit code according to chapter 10, the requested output of `--info`, `--list-supported`, `--help`, `--usage`, `--version` and the preview question with the lengths before it (FR-PRV-01, Q-97).
+- Warnings without abort (`bluetooth support for <name> is untested`, `--margin` without effect, warnings of the font configuration) are also suppressed (Q-71).
+- Likewise suppressed are the remaining messages without abort on stderr (`ptouch_init() failed`, `unknown tape width of <n>mm, please report this.`, `printer with <n> dpi not supported`): `--quiet` suppresses everything that is not an error with exit code ≠ 0 or requested output.
+- `--quiet` with `--debug` on the command line → V23 (`Options --quiet and --debug can't be used together`, Q-71).
+- Configuration key `quiet` (boolean), turned off with `--no-quiet` (FR-CFG-03). The command line wins (Q-85): `-q` turns off a `debug = true` from the file, `--debug` a `quiet = true`. If the file contains `quiet = true` and `debug = true` → `config file '<file>': 'quiet' and 'debug' can't be used together`, exit 1 (FR-CFG-04).
+
+### FR-CLI-10 Numeric values of new options
+All numeric options newly introduced in FR-CLI-07…09 are parsed **strictly** (integer or decimal number with `.`) and must be > 0. Otherwise: `invalid value for --<option>: '<value>'`, exit 1. (Since Q-96 this also applies to the old options from FR-CLI-02, with the ranges given there.)
+
+### FR-CLI-13 Lengths `--pad`, `--margin` (Q-94)
+- Notation: number, directly followed by an optional unit `mm` or `px` (case-insensitive, no space), e.g. `5`, `2.5`, `2,25mm`, `30px`. Without unit, mm applies.
+- mm with up to 2 decimal places; decimal separator `.` or `,`, independent of the locale. px integer only. Signs, exponents and other units are invalid.
+- Invalid notation: `invalid value for --<option>: '<value>'`, exit 1 (like FR-CLI-10). The ranges are checked by V21 and V27.
+- Conversion: px = `round(mm · dpi / 25.4)`. For `--pad` the dpi of the image (printer, with `--force-tape-width` 180 dpi, with `-L` `--lp-dpi`), for `--margin` the dpi of the printer. px apply unchanged in this resolution.
+
+### FR-CLI-06 Validation after parsing
+All checks run after reading all options and merging with the configuration file (order-independent). Violations → message `pt-print: <text>: <strerror>` on stderr, exit 1. How values from the configuration file are checked is governed by FR-CFG-04.
+
+| ID | Condition | Message |
+|---|---|---|
+| V1 | `--force-tape-width` without `-w` | `Option --writepng missing` |
+| V2 | `--force-tape-width` with `--info` | `Options --force-tape-width and --info can't be used together` (Q-96; the C version writes `--force_tape_width`) |
+| V3 | dropped (Q-93): `-C` without print commands can be combined with any option, see FR-CUT | – |
+| V4 | `-m` and `--font` or `--code-font` contains `/` or ends (case-insensitive) in `.ttf`, `.otf`, `.ttc` (file path as in FR-TXT-03, Q-50) | `Option --markdown requires a font name, not a font file` |
+| V5 | A text block has more than 4 text lines (with `-m`, horizontal rules do not count) | `Only up to 4 lines are supported` |
+| V6 | A text block has more than 7 entries (already during parsing) | as V5 |
+| V7 | More than one of `-U`, `-B`, `-L` | `Options --usb, --bluetooth-address and --lp are mutually exclusive` |
+| V8 | `-N`/`--bt-channel` or `--model` without Bluetooth transport (`-B` or `transport = "bluetooth"` from the configuration file) | `Option --<option> requires --bluetooth-address` |
+| V9 | `--lp-dpi`, `--lp-width-px` or `--lp-options` without `lp` transport (`-L` or `transport = "lp"`) | `Option --<option> requires --lp` |
+| V10 | `-L` with `--info`, `--chain`, `--precut` or `--timeout` | `Option --<option> can't be used with --lp` |
+| V11 | `--force-tape-width` with `-U`, `-B` or `-L` or with `transport` from the configuration file (Q-51) | `Option --force-tape-width can't be used with --usb, --bluetooth-address or --lp` |
+| V12 | Invalid MAC address for `-B` (not `XX:XX:XX:XX:XX:XX`, hex) | `invalid bluetooth address '<value>'` |
+| V13 | `--model` not in the device table or P-Lite/not supported | `unknown printer model '<name>' (see --list-supported)` |
+| V21 | `--margin` less than 2 mm or greater than 127 mm, or less than 14 px or greater than 900 px (Q-94) | `Option --margin must be between 2 and 127 mm or 14 and 900 px` |
+| V22 | `--margin` with `-w` or `-L` | `Option --margin can only be used when printing via --usb or --bluetooth-address` |
+| V25 | Option that is hidden on the platform (M7, chapter 18) | `Option --<option> is not supported on this platform` |
+| V23 | `--quiet` with `--debug` (M8.3, Q-71) | `Options --quiet and --debug can't be used together` |
+| V26 | `-a` between a text block and an `-n` that continues it (`-t a -a c -n b`; Q-91, already during parsing) | `Option --align can't be used between --text and --newline` |
+| V27 | `-p` less than 0.1 mm or greater than 100 mm, or less than 1 px or greater than 1000 px (Q-94) | `Option --pad must be between 0.1 and 100 mm or 1 and 1000 px` |
+| V14 | More than one of `--maxlen-px/-mm/-inches` or both `--cable-diameter-*` | `Only one of --<a>, --<b> [and --<c>] is allowed` |
+| V15 | `-r` and `-R` together | `Options --rotate and --rotate-repeat are mutually exclusive` |
+| V16 | `-r`, `-R`, `-F` or `-W` without `--maxlen-*` | `Option --<option> requires --maxlen-px, --maxlen-mm or --maxlen-inches` |
+| V17 | `-F` with `-R` or `--fixed-len-px` | `Option --flag can't be used with --rotate-repeat or --fixed-len-px` |
+| V18 | `-W` with `-r` or `-R` | `Text wrap is not implemented for rotated text` |
+| V19 | `--cable-diameter-*` or `--no-fold-marks` without `-F` | `Option --<option> can only be used with --flag` |
+| V20 | `-m` with `-W`, `-r`, `-R` or `-F` (restriction when chapter 5 is introduced) | `Option --markdown can't be combined with --wrap, --rotate, --rotate-repeat or --flag` |
+
+V14–V20 concern the layout options (FR-CLI-08, chapter 5) and come with them, not in version 1. V21 and V22 belong to version 1, V25 to M7, V23 to M8.3.
+
+### FR-CFG Configuration file (new)
+Default values for global options can be stored in a configuration file. Values on the command line override them.
+
+#### FR-CFG-01 Location
+- Default file: `$XDG_CONFIG_HOME/pt-print/config.toml`, without `XDG_CONFIG_HOME` `~/.config/pt-print/config.toml` (Linux; other platforms FR-PLT-05).
+- If the default file is missing, the built-in defaults apply, without a message.
+- `--config <file>` reads this file instead; if it is missing or not readable → `could not read config file '<file>': <reason>`, exit 1.
+- `--no-config` reads no file.
+- With `--debug`: `using config file '<file>'` or `no config file found`.
+- `--help`, `--usage`, `--version` and `--list-supported` read no configuration file (FR-CLI-05).
+
+#### FR-CFG-02 Format and keys
+- TOML (UTF-8). Keys are the long names of the options without `--`; values have the matching TOML type (string, integer, boolean). Example:
+
+  ```toml
+  font = "Roboto:bold"
+  font-size = 0
+  align = "center"
+  markdown = true
+  transport = "bluetooth"
+  bluetooth-address = "EC:79:49:12:34:56"
+  bt-channel = 1
+  model = "PT-P710BT"
+  ```
+
+- Allowed keys (global options only):
+
+| Key | Type | Corresponds to |
+|---|---|---|
+| `font` | string | `--font` |
+| `code-font` | string | `--code-font` |
+| `font-size`, `font-margin` | integer ≥ 0 | `--font-size`, `--font-margin` |
+| `align` | `left`, `center`, `right` | `-a` before the first `-a` of the command line (Q-91) |
+| `copies` | integer ≥ 1 | `--copies` |
+| `timeout` | integer ≥ 0 | `--timeout` |
+| `markdown`, `middlemark`, `chain`, `precut`, `preview`, `debug` | boolean | `-m`, `-M`, `--chain`, `--precut`, `-P`, `--debug` |
+| `transport` | `usb`, `bluetooth`, `lp` | `-U`, `-B`, `-L` (default transport) |
+| `bluetooth-address` | string (MAC) | Address for `-B` |
+| `bt-channel` | integer ≥ 1; from M8.1 also `"auto"` | `-N` |
+| `margin` | number in mm (up to 2 decimal places, 2–127) or string with unit such as `"2.5mm"`, `"20px"` (Q-94) | `--margin` |
+| `model` | string | `--model` |
+| `lp-dpi`, `lp-width-px` | integer ≥ 1 | `--lp-dpi`, `--lp-width-px` |
+| `lp-options` | string | `--lp-options` |
+| `quiet` | boolean | `-q` (M8.3) |
+| `qr-ecc` | `L`, `M`, `Q`, `H` | `--qr-ecc` (M8.4) |
+
+- Not allowed are print commands (`-t`, `-n`, `-i`, `-I`, `-c`, `-p`, positional arguments), one-off commands (`-C`, `--info`, `--help` …), `-w` and `--force-tape-width`.
+- The layout options from chapter 5 (e.g. `max-font-size`) are added with chapter 5 (Q-43).
+
+#### FR-CFG-03 Precedence
+- Order: built-in defaults < configuration file < command line. Within the command line, the last value wins as before (FR-CLI-01).
+- Switches that are turned on in the file are turned off by `--no-<switch>` (FR-CLI-11). `-m` and `--no-markdown` on the command line: the last one wins.
+- Transport: `-U`, `-B` or `-L` on the command line replace `transport` from the file. `transport = "bluetooth"` requires `bluetooth-address`. `-B <MAC>` on the command line replaces `bluetooth-address`.
+
+#### FR-CFG-04 Checking
+- Syntax error → `config file '<file>': <message of the TOML parser>`, exit 1.
+- Unknown key → `config file '<file>': unknown key '<key>'`, exit 1.
+- Wrong type or invalid value (incl. invalid MAC address and unknown model, cf. V12, V13) → `config file '<file>': invalid value for '<key>'`, exit 1.
+- `transport = "bluetooth"` without `bluetooth-address` → `config file '<file>': transport 'bluetooth' requires 'bluetooth-address'`, exit 1.
+- The combination checks V1–V13, V21, V22 (with chapter 5 additionally V14–V20) refer to the command line. Values from the file that have no effect in the chosen use case are ignored without error (e.g. `font` with `--cut`, `bt-channel` and `model` without Bluetooth, `lp-*` without `lp`, `copies` with `-w`). Exception: A transport from the file counts for the checks as if given on the command line (e.g. V10 with `transport = "lp"` and `--cut`, V11 with `transport` and `--force-tape-width`, Q-51), as long as the command line specifies no transport.
+
+---
+
+## 3. Text
+
+### FR-TXT-01 Text block
+- `-t` and every positional argument always create a new text block (FR-CLI-01).
+- The text is split into lines at `\n` (two characters backslash + n) and at real line breaks; the separator that occurs first applies.
+
+### FR-TXT-01a Line breaks in the shell (documentation)
+Help (epilog), man page and README MUST show the equivalent notations:
+
+```sh
+pt-print -t 'foo\nbar\nbaz'           # program splits the literal \n
+pt-print 'foo\nbar\nbaz'              # ditto as positional argument
+pt-print -t $'foo\nbar\nbaz'          # bash/zsh ANSI-C quoting: real line breaks
+pt-print -t foo -n bar -n baz         # individual lines
+pt-print foo -n bar -n baz            # ditto with positional argument
+```
+
+Notes that are documented as well:
+- In `$'…'` the shell evaluates backslashes itself. Markdown escapes must be doubled there (`$'a\\*b'` yields `a\*b`).
+- In double quotes, `!` (images in Markdown) is subject to bash history expansion; use single quotes or `$'…'`.
+- Real line breaks also work with multi-line strings in single quotes.
+
+### FR-TXT-02 Appending with `-n`
+- `-n` appends its line(s) to the last job if it is a text block; otherwise a new text block is created.
+- `-n` also splits at `\n`/line break.
+
+### FR-TXT-03 Font
+- `--font` is a **file path** or a **name with style** (Q-45, Q-46). A value counts as a file path if it contains `/` or ends in `.ttf`, `.otf` or `.ttc` (case-insensitive).
+- Syntax of the name: `<family>[:<style>]…`. The styles are evaluated by the program itself (no fontconfig pattern) so that the syntax is the same on all platforms (chapter 18):
+  - Weight: `thin` (100), `extralight` (200), `light` (300), `regular` (400), `medium` (500), `semibold` (600), `bold` (700), `extrabold` (800), `black` (900).
+  - Slant: `italic`, `oblique`.
+  - Case-insensitive; an unknown style → `unknown font style '<style>' in '<font>'`, exit 1.
+- Family: comparison with the family names of the system fonts, ignoring case and spaces (`RobotoMono` = `Roboto Mono`, `DejaVuSans` = `DejaVu Sans`).
+- If the family does not exist: `font '<name>' not found`, exit 1. No silent substitution by another font.
+- If the requested style is missing in the family, the closest face of the same family is chosen (font matching rules according to CSS Fonts Level 4); no synthetic bold or italic. With `--debug`: `using font file '<path>'`.
+- The system fonts are searched via the platform's interface (Linux: fontconfig). If it is not available: warning `warning: font config not available`; then only file paths work.
+- Default `Roboto` (Q-45): narrower than DejaVu Sans (about 14 % shorter labels at the same tape width), license Apache-2.0, on Fedora package `google-roboto-fonts`. Deviation from the C version (`DejaVuSans`, NFR-01).
+- Rendering uses the **render dpi** (horizontal and vertical), without antialiasing, in black. In the C version always 180 dpi (see E1).
+
+### FR-TXT-04 Font size
+- With `--font-size N > 0`: size N; output `setting font size=N`. If `--font-margin` is set as well: `ignoring setting font margin=M`.
+- Otherwise automatic, for each line:
+  - Target height `want = (print_width − 2·font_margin) / number of lines` (integer division).
+  - Measuring text = line + ``!"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnoprqstuvwxyz{|}~``.
+  - Starting at 4 pt upwards: largest size at which the height of the bounding box of the measuring text is ≤ `want`.
+  - New (with chapter 5, not version 1): with `--max-font-size` at most this size; with `--maxlen-*` (without layout mode) additionally only sizes at which the line width is ≤ `maxlen` (FR-LAY-02).
+  - If no size fits → `could not estimate needed font size`, rendering fails.
+- The minimum over all lines is used; output `choosing font size=N`.
+
+### FR-TXT-05 Layout (without Markdown)
+- `max_height` = largest height of the bounding box of the lines (without measuring suffix).
+- `max_height · lines > print_width` → `Font size N too large for L lines`, rendering fails.
+- Image length = largest line width (width of the bounding box).
+- `unused = print_width − max_height · lines`.
+- Baseline of line i (0-based): `i · (print_width / lines) + max_height − ofs + (unused / lines) / 2`.
+  - `ofs` = bottom edge of the line text minus bottom edge of `"z"` (descender correction).
+- x start: `−brect_left + alignment offset`; offset: left 0, centered `(length − line width)/2`, right `length − line width`.
+- Error → `could not render text`, exit 1.
+
+---
+
+## 4. Markdown (`-m`)
+
+### FR-MD-01 Scope and parser
+- Applies to all text blocks (`-t`/`-n`), regardless of the position of `-m`.
+- Each line is parsed **on its own**; formatting never spans lines.
+- The basis is **CommonMark 0.31** (inline elements only) with the extensions strikethrough (`~~`, GFM) and underline (`++`). The parser is **own code without external dependency** (module `render::markdown`, Q-48); it implements only the scope described here (inline elements of one line). Markdown is deliberately **not** compatible with the C version (NFR-01).
+- Procedure per line:
+  1. Check for horizontal rule (FR-MD-04); if it applies, the line is not parsed further.
+  2. Remove leading and trailing spaces.
+  3. Neutralize block syntax at the start of the line so that it appears as text: before `#`, `>`, `<` (except before an autolink, Q-62), `|`, before `-`, `+`, `*` followed by a space and before ` ``` ` or `~~~`, a `\` is inserted; for a numbering (`1.`, `2)`) before the `.` or the `)`.
+  4. Parse the line as inline Markdown and convert it into sections (text with style bit flags, image, code).
+- Examples that remain text: `# x`, `1. Storage`, `> x`, `- x`, `snake_case`, `**open x`, `C++ and C++`.
+- Links (`[a](b)`, `<https://…>`) yield their text (`a` or the URL); inline HTML and entities are shown as text or resolved (`&amp;` → `&`).
+
+### FR-MD-02 Inline formatting
+
+| Syntax | Style |
+|---|---|
+| `**x**`, `__x__` | bold |
+| `*x*`, `_x_` | italic |
+| `++x++` | underlined |
+| `~~x~~` | strikethrough |
+| `` `x` `` | code (FR-MD-07) |
+
+- Styles are bit flags and can be freely combined/nested (`***x***`, `**_x_**`, `~~**x**~~`, `++**x**++`).
+- Opening and closing of the markers follow the CommonMark rules "Emphasis and strong emphasis" (for `~~` and `++` analogously). Consequence: `5*3*2` sets `3` in italics; write `5\*3\*2` as text.
+- Invalid markers are normal text.
+
+### FR-MD-03 Escapes
+`\` before an ASCII punctuation character yields the character as text (CommonMark). Before other characters the backslash is retained. In code (FR-MD-07) no escapes apply.
+
+### FR-MD-04 Horizontal rule
+- A line that (ignoring spaces) consists of at least 3 identical characters `-`, `*` or `_` is a horizontal rule.
+- It occupies no line space; up to 4 text lines + 3 horizontal rules.
+- Horizontal rule as first or last entry or two directly in a row → `a horizontal rule must be placed between two lines of text`, rendering fails.
+- Drawing: between text line i and i+1 at `y = (i+1) · (print_width / lines)`, rows `y−1` and `y`, over the whole image length.
+
+### FR-MD-05 Images
+- Syntax `![alt](path)` according to CommonMark. If the path contains spaces, it is put in angle brackets: `![alt](<my logo.png>)`. Alt text and an optional title (`![a](x.png "Title")`) are ignored.
+- Prefix `file://` is removed. If the rest contains `://` → `only local image paths are supported: <path>`, rendering fails.
+- Loading as FR-IMG-03; error → `could not load image '<path>'`.
+- The image is scaled to the height from the top edge of the line to the baseline, `max_height − ofs` (FR-TXT-05; at least 1 pixel; also enlarged, aspect ratio is kept), and converted to black and white (FR-IMG-04). For lines without descenders and for lines with images only, this is `max_height` (Q-61).
+- The image stands with its bottom edge on the baseline of the line.
+- Incomplete or invalid syntax (`![a](x` without `)`, `![a](my logo.png)`) is normal text.
+
+### FR-MD-06 Rendering
+- Style variants according to FR-TXT-03: `<font>`, `<font>:bold`, `<font>:italic`, `<font>:bold:italic`.
+- Automatic font size as FR-TXT-04 based on the plain text of the line; if the line contains bold text, it is measured with the bold variant.
+- `max_height` from the plain text with the regular variant; if all lines contain only images, `max_height = print_width / lines` applies.
+- Section width = advance incl. trailing spaces (measured as width of `text + "|"` minus width of `"|"`); for the last section of a line, the right edge of the visible characters counts. Line width = sum; image length = largest line width.
+- Baseline and alignment as FR-TXT-05 (without `−brect_left` correction).
+- Stroke width `t = max(1, max_height / 15)`.
+  - Underline: rectangle from `baseline + t` to `baseline + 2t − 1` over the section width.
+  - Strikethrough: rectangle from `baseline − xh/2 − t/2`, height t; `xh` = height of the bounding box of `"x"`.
+
+### FR-MD-07 Code
+- Inline code `` `x` `` (also ``` ``a`b`` ```) is set with the code font `--code-font` (default `Roboto Mono`, FR-CLI-02; Fedora package `google-roboto-mono-fonts`); style variants as FR-MD-06 (`<code-font>:bold` etc.) if the code is in a bold or italic section.
+- The content is literal: no formatting and no escapes in it.
+- Underline and strikethrough also apply to code sections.
+- Automatic font size (FR-TXT-04) and `max_height` (FR-MD-06): code sections are measured with the code font; the font size is the same for text and code.
+- There are no code blocks (lines are parsed individually; ` ``` ` at the start of a line is text, FR-MD-01).
+
+### FR-MD-08 Simplification (M8.2)
+Goal: only the necessary inline functionality, less and simpler code. With M8.2, FR-MD-01…07 change as follows (scope Q-69, marker rules Q-70); afterwards FR-MD-01…07 are rewritten accordingly and ADR 0004 is updated.
+- **No block syntax, no neutralizing**: step 3 of FR-MD-01 is dropped. The parser knows only inline elements; `# x`, `> x`, `- x`, `1. Storage`, ` ``` ` etc. are therefore text without special treatment. Q-62 thus becomes moot.
+- **Kept**: bold, italic, underlined, strikethrough (FR-MD-02), code (FR-MD-07), images (FR-MD-05), escapes (FR-MD-03), horizontal rule (FR-MD-04).
+- **Dropped** (Q-69): links `[a](b)` and autolinks `<https://…>` (remain literal text), entities (`&amp;` remains literal; the generated HTML5 entity table is removed), special rules for inline HTML.
+- **Marker rules** (Q-70, deliberately no longer CommonMark): The same word-boundary rule applies to all markers (`**`, `__`, `*`, `_`, `++`, `~~`). A marker opens only at the start of a word (at the start of the line or after a space or punctuation) and if a non-space follows; it closes only at the end of a word (after a non-space) and if end of line, space or punctuation follows. Openers and closers of the same kind are paired with a simple stack; markers without partner are text. Consequences: `snake_case`, `C++ and C++`, `**open x`, `5*3*2` and `foo**bar**baz` remain text; `***x***`, `~~**x**~~` and `**bold**.` work as before; `*a *b*` sets only `b` in italics. The note in FR-MD-02 on `5*3*2` is dropped.
+- Existing Markdown tests and golden images remain valid, except for the dropped elements.
+
+---
+
+## 5. Layout modes for text blocks (later version, not version 1; from the label maker)
+
+This chapter including the options from FR-CLI-08 and the validations V14–V20 is not part of version 1. It will be challenged again before implementation (NFR-09).
+
+General:
+- Layout options are global and apply to **each** text block individually. Each text block is rendered into one segment; images, cutmarks and padding are not affected.
+- Without layout option, FR-TXT-04/05 applies unchanged.
+- Text in the following = all lines of the text block; multi-line blocks are stacked with the font's line spacing and aligned according to `-a`, unless stated otherwise.
+
+### FR-LAY-01 Lengths
+- `maxlen` in px: `--maxlen-px` directly; `--maxlen-mm`: `round(mm / 25.4 · render dpi)`; `--maxlen-inches`: `round(inches · render dpi)`.
+- Convert cable diameter to inches analogously (`mm / 25.4`).
+
+### FR-LAY-02 Maximum length without layout mode
+With `--maxlen-*` and without `-r/-R/-F/-W`: font size as FR-TXT-04, additionally the widest line must be ≤ `maxlen`. Segment length = actual text width (not padded). If even 4 pt does not fit → `could not estimate needed font size`.
+
+### FR-LAY-03 `--max-font-size`
+Upper limit for every automatic font size search (FR-TXT-04, FR-LAY-05…08). No influence on `--font-size`.
+
+### FR-LAY-04 `--fixed-len-px`
+The finished text segment is centered horizontally and vertically in a white segment of length `fixed-len-px`. If it is longer, it is clipped evenly on both sides and the warning `text is longer than --fixed-len-px and will be clipped` appears. Also applies with `-W`, `-r`, `-R`.
+
+### FR-LAY-05 Word wrap `-W`
+- Goal: wrap text into a box `maxlen × print_width` while writing as large as possible.
+- Explicit line breaks remain hard breaks; within a line, wrapping happens at whitespace (multiple whitespace becomes one space).
+- Font size (in px at render dpi): start `s0` = `--max-font-size` or 144; attempts `s_i = floor(s0 · 0.8^i)` for i = 0…99.
+  - An attempt fits if every word is ≤ `maxlen` wide, every wrapped line is ≤ `maxlen` and `lines · (s_i + 4) ≤ print_width` (4 px line spacing).
+  - Greedy wrapping: append word to the current line as long as the line with space stays ≤ `maxlen`, otherwise new line.
+  - If no attempt fits: wrap greedily with the last size (text may be clipped).
+- Display: lines spaced 4 px apart, block vertically centered, lines according to `-a`. The 4-line limit (V5) does not apply to wrapped lines. Segment length = widest line.
+
+### FR-LAY-06 Rotate `-r`
+- The text is set as large as possible into a box of width `print_width` and height `maxlen` (search 4 … `--max-font-size`/144, largest fitting size), block horizontally centered in the box.
+- The text image is rotated by 90° **counterclockwise** (text reads from bottom to top) and placed at the start of a segment of length `ceil(maxlen)`; the rest is white.
+
+### FR-LAY-07 Rotate-repeat `-R`
+Like `-r`, but the rotated text image is inserted repeatedly from x = 0 at a spacing of `text block height + font line spacing` (at least 0), as long as x < `maxlen`. The last copy is clipped at the segment end.
+
+### FR-LAY-08 Flag label `-F`
+For cable flags: text in each half, wrap area in the middle.
+- Segment length `W = maxlen`.
+- Wrap area `w = ceil(π · diameter_inches · render dpi)` with `--cable-diameter-*`, otherwise `floor(W · 0.1)`.
+- Half `h = (W − w) / 2` (integer). `h < 1` → `Label length of <W>px is too short for a flag label with a wrap section of <w>px`, exit 1.
+- Text length `t = h − 8` with fold marks, otherwise `t = h`.
+- Without `-r`: text as large as possible in box `t × print_width` (as FR-LAY-02, with `-W` as FR-LAY-05). With `-r`: box `print_width × t` as FR-LAY-06 (rendered unrotated).
+- Crop the result to visible pixels. With `-r`: rotate the left copy 90° clockwise, the right one 90° counterclockwise (top edge towards the label center in each case).
+- Center the left copy in `[0, h)` and the right one in `[W − h, W)` horizontally and vertically. If a copy does not fit: warning `Flag label text (<w> x <h> px) does not fit in each half of the label (<h> x <print_width> px) and will be clipped`.
+- Fold marks (except with `--no-fold-marks`): at `x = h` and `x = W − h` a 2 px wide rectangle `[x−1, x]` each, top `y = 0 … l−1` and bottom `y = print_width − l … print_width − 1`, with `l = max(2, floor(print_width · 0.125))`.
+
+---
+
+## 6. Images
+
+### FR-IMG-01 `-i` / `--image`
+Load image (FR-IMG-03), convert to black and white (FR-IMG-04), append **without** scaling. If it is taller than the tape, printing fails (FR-PRN-02); PNG output is possible.
+
+### FR-IMG-02 `-I` / `--image-scaled`
+Like `-i`, but if the image is taller than `print_width`, it is scaled down to `print_width` (aspect ratio is kept, width at least 1 px). Smaller images are not enlarged.
+
+### FR-IMG-03 Loading
+- Path `-` reads from stdin (without format check).
+- Otherwise PNG only (signature `89 50 4E 47 0D 0A 1A 0A` in the first 8 bytes; file must have at least 10 bytes).
+- Error → `failed to load image file`, exit 1.
+
+### FR-IMG-04 Black-and-white conversion
+- Every PNG (palette, grayscale, RGB, with/without alpha) is accepted.
+- When scaling, first high-quality resampling (bilinear/bicubic) in true color.
+- Per pixel: transparent palette color → white; otherwise `lum = (299·R + 587·G + 114·B) / 1000`, alpha blended onto white `lum = (lum·(127−a) + 255·a) / 127` (gd alpha 0 = opaque … 127 = transparent); `lum < 128` → black.
+- Result: 1-bit image (index 0 white, 1 black).
+
+---
+
+## 7. Marks and blank space
+
+### FR-MRK-01 Cutmark `-c`
+Image 9 px long; vertical dashed line at x = 5 over the whole tape width; pattern periodic 6 px from y = 0: 3 px white, 3 px black (black at `y mod 6 ∈ {3,4,5}`).
+
+### FR-MRK-02 Padding `-p <length>`
+White image of the given length (FR-CLI-13): in mm (default) 0.1–100 mm, in px 1–1000 px, otherwise V27. mm are converted to px with the dpi of the image, at least 1 px. Deviation from the C version (Q-94): there the value is a number of px, and values outside 1…256 (incl. non-numeric) yield 1 px; `-p 10` yields 10 mm here instead of 10 px, invalid values are an error.
+
+### FR-MRK-03 Middle mark `-M`
+- Drawn onto the finished image after all jobs; position independent of its place on the command line.
+- Length `L = round(render dpi / 25.4)` px (1 mm; at 180 dpi = 7).
+- x = image length / 2 (integer). Line from y = 0 to L−1 and from `print_width − L` to `print_width − 1`, dash pattern as FR-MRK-01 (phase relative to the start of the line).
+- Without other jobs: own white image of length L with the mark.
+
+---
+
+## 8. Composition, preview and output
+
+### FR-OUT-01 Composition
+Jobs are rendered in order and appended horizontally. Height = maximum of the partial images, top-aligned, rest white.
+
+### FR-PRV-01 Preview `-P`
+- After composition (incl. `-M`) and before any output, the image is shown (temporary PNG in the default image viewer, e.g. via `xdg-open`).
+- Before the question, stdout shows the lengths (Q-97): `label length: <mm> mm (<px> px)` (mm with one decimal place, from px and render dpi), for several sections (FR-CUT) one line `label <n> length: …` each. If a label is shorter than the minimum length (FR-INF-01), `note: label[ <n>] is shorter than the minimum of <mm> mm (<px> px); the printer feeds at least <tape> of tape, margins included` follows (`<tape>` = minimum tape length of the printer without trailing zeros, e.g. `24.5 mm`, `27 mm`). The minimum length exists only if the printer is known and has a minimum tape length in appendix A (printer or `-w` with tape width from the printer, Q-103); with `--force-tape-width` and `-L` only the lengths.
+- Then the question on stdout `Print this image? [Y|n]`; answer from stdin. Default is yes: empty input (Enter), `y` and `Y` confirm; any other input and EOF without input count as not confirmed.
+- Not confirmed → `aborted` on stderr, write/print nothing, exit 1 (Q-64).
+- stdin is not a terminal → `--preview requires an interactive terminal`, exit 1.
+- No graphical environment (e.g. via SSH; on Linux neither `DISPLAY` nor `WAYLAND_DISPLAY` set) → `--preview requires a graphical environment`, exit 1. No substitute by an ASCII preview or output of a file path (Q-06); for checking without a graphical environment, `-w` serves.
+- Image viewer cannot be started → `cannot open image viewer: <reason>`, exit 1.
+- Both checks happen before any output; nothing is written or printed.
+- Applies to all outputs (`-w`, `-L`, printer).
+
+### FR-OUT-02 PNG output `-w`
+- Write image as 1-bit/palette PNG; resolution = render dpi.
+- Output `printing '<file>' requires X.X mm of tape` (length / resolution · 25.4).
+- Write error → `writing image '<file>' failed` on stderr, exit 1 (Q-52).
+- `--force-tape-width` less than 1 (since Q-96 also 0, which previously counted as "not set") or not a number → `pt-print: invalid value for --force-tape-width: '<n>'` on stderr, exit 1 (Q-53).
+- Notices during rendering (`setting font size=`, `choosing font size=`, `ignoring setting font margin=`, `warning: font config not available`, with `--debug` `using font file '<path>'`) and the length on stdout, errors on stderr with exit 1 (Q-54).
+- No image (no jobs, no `-M`) → write nothing, exit 0.
+- With `-U`/`-B` the printer is only queried for the tape width; with `-L`, `--lp-width-px` applies. Nothing is printed.
+
+### FR-OUT-03 Printing
+For each copy: send FR-PRN-02, then finalize with `chain = --chain OR not last copy` (FR-PRN-04). Finalization error → `ptouch_finalize(<chain>) failed`, exit 2. Afterwards, with Bluetooth, wait for the end of printing (FR-STS-02).
+Reference models (PT-P710BT, PT-P750W) send `ESC i M 40` (auto cut, ref. 4 "ESC i M") in every page when `--copies` > 1, so that every copy is cut; without this command the PT-P710BT cuts only after the last page (device test U4, Q-60).
+
+### FR-LP-01 Output via `lp` (`-L`)
+- No printer access via USB/Bluetooth. `print_width = --lp-width-px` (default 203), render dpi = `--lp-dpi` (default 203).
+- The image is rotated by 90° clockwise before output (Q-05): the tape width (`--lp-width-px`) becomes the page width, the label length runs in the feed direction, the start of the label (left image edge) comes first. `-w` and the preview (`-P`) show the unrotated image.
+- The rotated image is written as PNG (black on white) to a temporary directory and printed with `lp [--lp-options…] [-n <copies>] <file>` (`-n` only with `--copies > 1`). The directory is always deleted afterwards.
+- The output of `lp` on stdout (e.g. `request id is PT-12 (1 file(s))`) is passed through unchanged to stdout (Q-65).
+- `lp` not in `PATH` → `lp command not found`, exit 1.
+- `lp` exit ≠ 0 → `lp command exited <n>: <output>`, exit 1.
+
+### FR-LP-02 `--lp-options`
+Split like a shell argument list (quotes, backslash), without invoking a shell. Empty string → no options. Not splittable (open quote, backslash at the end) → `pt-print: invalid value for --lp-options: '<value>'`, exit 1 (Q-66).
+
+---
+
+## 9. Printer communication
+
+The protocol (FR-USB-02/03, FR-STS, FR-PRN, FR-CUT, FR-INF-01) is identical for USB and Bluetooth; only the transport differs (layers see NFR-12).
+
+For the models covered by the Brother reference (PT-P710BT, PT-P750W), NFR-13 applies: where this chapter (derived from the C version) contradicts the reference, the reference applies. The known contradictions are listed in chapter 13 (E13, E17–E27) and are decided during the challenge.
+
+### FR-USB-01 Device search (USB, `-U` or without transport option)
+- Search all USB devices; the first device from the device table (appendix A) wins. A selection among several printers is not part of version 1 (FR-EXT-02, Q-19). Output on stderr: `<Name> found on USB bus <b>, device <d>`.
+- P-Lite mode devices → hint (switch from EL to E or PLite button ~2 s), error.
+- `FLAG_UNSUP_RASTER` → `Unfortunately, that printer currently is unsupported (it has a different raster data transfer)`, error.
+- No device → `No P-Touch printer found on USB (remember to put switch to position E)`, exit 5.
+- Interface 0; detach active kernel driver; claim interface. Bulk OUT endpoint `0x02`, bulk IN `0x81`. Packets max. 128 bytes; writing without timeout; incomplete writing is an error.
+
+### FR-BT-01 Bluetooth connection (`-B`)
+- RFCOMM connection to the MAC address on channel `-N`/`--bt-channel` (default 1). The printer must already be paired (BlueZ, Linux).
+- Message on stderr: `connecting to <MAC> on channel <n>`.
+- Error → `could not connect to bluetooth device <MAC> on channel <n>: <reason>`, exit 5.
+- Data stream without packet boundaries: sending without 128-byte limit; reading collects bytes until 32 bytes are available (timeout as FR-USB-03).
+- If no status response arrives via Bluetooth (timeout according to FR-USB-03), `ptouch_getstatus() failed` is followed by the hint `no status reply on bluetooth channel <n>: the printer may use another channel (option -N/--bt-channel) or another program is connected to it`, exit 1. The cause is a wrong channel (the connection succeeds nevertheless) or a second connection during a print (device tests B1, B7, B10).
+- The connection is closed after the end of printing (FR-STS-02) or at program end.
+
+### FR-BT-02 Device profile with Bluetooth
+Bluetooth provides no VID/PID. Flags, dpi, `max_px` and `pin_offset` come from the `--model` entry of the device table (default `PT-P710BT`, case-insensitive comparison). For models other than PT-P710BT: warning `bluetooth support for <name> is untested`. Automatic detection of the model is not part of version 1 (FR-EXT-01, Q-04).
+
+### FR-BT-03 Automatic channel search `-N auto` (M8.1)
+- With `-N auto` (`--bt-channel auto`, configuration `bt-channel = "auto"`, Q-67) the program searches for the RFCOMM channel itself: channels 1 to 30 in ascending order (Q-68). Values other than an integer ≥ 1 or `auto` → `invalid value for --bt-channel: '<value>'`, exit 1 (FR-CLI-10); in the configuration file `invalid value for 'bt-channel'` (FR-CFG-04). As with all global options, the last value wins.
+- Per channel: connect (message `connecting to <MAC> on channel <n>` as FR-BT-01), initialize and send a status request as in the normal flow (FR-USB-02, FR-USB-03), wait for the response with the timeout from FR-USB-03 (`--timeout`); during the search at least 1 s per channel applies, even with `--timeout 0` (Q-80); afterwards `--timeout` applies again as given. If a valid status response arrives, the connection of this channel is reused for the whole flow and `found printer on channel <n>` is reported on stderr.
+- Connection refused (`Connection refused`: no service on the channel), no status response or an invalid response (byte 0 ≠ `0x80` or byte 1 ≠ `0x20`, foreign service): close the connection, next channel. Any other connection error (e.g. `Host is down`, `No route to host`, `Permission denied`) aborts the search immediately with the error from FR-BT-01, exit 5 (Q-81).
+- No channel responds → `no status reply on any bluetooth channel (1-30): the printer may be busy or another program is connected to it`, exit 1 (Q-82).
+- Without `auto`, FR-BT-01 applies (fixed channel, default 1, Q-63).
+- Tests without hardware via the `BluetoothConnector` mock (NFR-14); device test on the PT-P710BT (channel 2).
+
+### FR-USB-02 Initialization
+100 × `0x00` followed by `1B 40` (ESC @), one packet (102 bytes). Errors only as message `ptouch_init() failed`, no abort.
+
+### FR-USB-03 Status
+- Send `1B 69 53` (ESC i S); then read up to 32 bytes from `0x81` every 100 ms until data arrives.
+- Abort after `timeout · 10` attempts (never with `timeout = 0`) → `timeout (N sec) while waiting for status response`.
+- Valid: 32 bytes, byte 0 = `0x80`, byte 1 = `0x20`. Field layout see appendix C.
+- Tape width in px from byte 10 (mm) via the tape table (appendix B) depending on dpi (180 → `px`, 360 → `px360`, otherwise message `printer with N dpi not supported`), limited to `max_px`. Unknown width → `unknown tape width of Nmm, please report this.` (px = 0).
+- 16 bytes → print raw data; other length → `read error: got N instead of 32 bytes`; wrong identifier → print raw data, read again once. All cases: `ptouch_getstatus() failed`, exit 1.
+- `print_width = min(tape width px, max_px)`.
+
+### FR-STS-01 Status evaluation (new)
+For every valid status response, the status type (byte 18) is evaluated:
+
+| Type | Meaning | Behavior |
+|---|---|---|
+| `00` | Reply to status request | normal |
+| `01` | Printing completed | normal |
+| `02` | Error | Error text according to the table below, exit 2 (exit 1 on the first status) |
+| `04` | Turned off | `printer turned off`, exit 2 |
+| `05` | Notification (byte 22: `01` cover open, `02` cover closed) | print with `--debug` |
+| `06` | Phase change | print with `--debug` |
+| other | | `invalid status type 0x<hh>`, exit 2 |
+
+Error texts (first matching bit, byte 8 then byte 9). The text for "wrong media" contains an instruction, because the PT-P710BT leaves this error only after switching off and on, not even after `ESC @` (device test Z3/Z4, Q-37):
+
+| Byte | Bit | Text |
+|---|---|---|
+| 8 | `01` | `no media` |
+| 8 | `04` | `cutter jam` |
+| 8 | `08` | `weak batteries` |
+| 8 | `40` | `high-voltage adapter` |
+| 9 | `01` | `wrong media: the tape in the printer does not match the print job; switch the printer off and on, check the tape and print again` |
+| 9 | `10` | `cover open` |
+| 9 | `20` | `overheating` |
+| other | | `unknown printer error 0x<hhhh>` |
+
+### FR-STS-02 Wait for end of printing
+- Bluetooth: after finalizing the last copy, read status messages until type `01` (printing completed) or an error arrives; timeout 30 s per message → `timeout while waiting for printing to complete`, exit 2.
+- USB: models without Brother reference do not wait, like the C version (E12, Q-07). For reference models see E22.
+
+### FR-PRN-01 Encode raster line
+- Line buffer `max_px / 8` bytes, all 0.
+- Print pixel i (0 = bottom image row) sets bit `p = offset + i`: byte `(buffer size − 1) − p/8`, bit `p mod 8`. Pixels outside the buffer are ignored.
+- `offset = max_px/2 − image height/2 + pin_offset`.
+- Sending: with `FLAG_RASTER_PACKBITS`: `47 (len+1) 00 (len−1) <data>` (one uncompressed PackBits run); otherwise `47 len 00 <data>`.
+
+### FR-PRN-02 Print flow (one image)
+Before the first page (after a possible warning about `--margin`), stdout shows the lengths of the labels and the note on the minimum length as in the preview (FR-PRV-01, Q-98), once for all copies; not again with `--preview`. `--quiet` suppresses them (notice without abort, FR-CLI-12). Not with `-w` (there `printing '<file>' requires …`, FR-OUT-02) and `-L`.
+1. Image height > tape width → `image is too large (WpX x HpX)` + `maximum printing width for this tape is Npx`, abort.
+2. Output `image size (WpX x HpX)`.
+3. `FLAG_RASTER_PACKBITS` → `4D 02`.
+4. Raster start: with `FLAG_P700_INIT` `1B 69 61 01` and then discard a status (32 bytes, 1 s timeout); otherwise `1B 69 52 01`.
+5. Reference models: `1B 69 7A` according to E18 (Q-37). Otherwise: `FLAG_USE_INFO_CMD` → `1B 69 7A n1…n10`: n3 (byte 5) = tape width mm from status, n5…n8 (bytes 7–10) = number of raster lines (image length) little endian, n9 (byte 11) = `0x02` with `FLAG_D460BT_MAGIC`, otherwise 0.
+6. `FLAG_D460BT_MAGIC` → `1B 69 64 01 00 4D 00`.
+7. `FLAG_HAS_PRECUT` and `--precut` → `1B 69 4D 40`.
+8. `FLAG_D460BT_MAGIC` and chain → `1B 69 4B 00 00` (5 bytes, as before).
+9. Every image column (x = 0 … length−1) as raster line (FR-PRN-01).
+
+### FR-PRN-03 Precut
+Only effective with `FLAG_HAS_PRECUT`, otherwise ignored.
+
+### FR-PRN-04 Finalize
+`chain` and no `FLAG_D460BT_MAGIC` → `0C` (print, do not cut); otherwise `1A` (print, feed, cut).
+
+### FR-PRN-05 Margin `--margin` (new, Q-39)
+- Without `--margin` no margin command is sent (as C); the printer's default applies. Device test PT-P710BT: corresponds to 14 dots (2 mm) before and after the label.
+- With `--margin <length>` (FR-CLI-13) the program sends per page `1B 69 64 n1 n2` with the margin in dots = `round(mm · dpi / 25.4)` or the value in px directly (n1 + n2·256, ref. 2.3.3, 4 "ESC i d"); at 180 dpi 2 mm = 14 dots, 127 mm = 900 dots. The margin applies before and after the print image (device test M4) and with `--chain` between the labels.
+- Only for models with Brother reference (PT-P710BT, PT-P750W). For other models: warning `--margin is not supported for <name>, ignored`, continue without margin command.
+- `--pad` remains white image content independently of this (FR-MRK-02).
+- A margin below 2 mm is not possible (V21): with 0 dots the PT-P710BT prints beyond the cut (device test M3).
+
+### FR-CUT `-C` / `--cut`
+- **Standalone** (no print commands except `-a`): after the status query, print a white image 1 × `print_width` (FR-PRN-02 without chain/precut), then `1A`. Error → `cut failed`, exit 2. Then end. This applies only when printing via USB or Bluetooth (Q-93): with `--info` the program only shows the information, with `-w` or `-L` it outputs nothing, because there is nothing to print. Options without effect (e.g. `--font`, `--copies`, `-M`) are ignored like values from the configuration file.
+- **Between print commands** (Q-92): `-C` is an order-dependent print command (FR-CLI-03) and cuts at its position, e.g. `pt-print -t Cable1 -C -t Cable2`. The print commands between two cuts form a **section**; each section is a separate label with its own image and its own middle mark (`-M`). `-a` continues to apply across `-C` (Q-91). An `-n` after `-C` starts a new text block.
+  - `-C` at the start acts like `--precut`, `-C` at the end cuts even with `--chain` (the label is not chained). Several `-C` in a row count as one cut; sections without visible content (only `-a`) are dropped.
+  - Printer (FR-OUT-03): each section is one page. Reference models send auto cut (`ESC i M 40`) in every page and end all pages except the last with `0C` (like `--copies`, Q-60). Models without reference end a page before a new section with `1A` (print, feed, cut), because they do not know auto cut. `--copies n` prints the whole sequence n times (section 1, 2, 1, 2, …). `image size` and the check "image is too large" apply per section.
+  - `-w <file>`: with more than one section, one file per section, `<name>-1.<extension>`, `<name>-2.<extension>` … (without extension `<name>-1` …), each with `printing '<file>' requires X.X mm of tape`.
+  - `-L`: one `lp` job per section and copy (without `-n`); the outputs of `lp` are passed through one after another.
+  - `-P`: The preview shows all sections in one image, with a cut mark (FR-MRK-01) at each cut between two sections; the question is asked once.
+
+### FR-INF-01 `--info`
+Output (then exit 0):
+```
+printer has <dpi> dpi, maximum printing width is <max_px> px
+maximum printing width for this tape is <tape_px>px
+[minimum label length = <mm> mm (<px> px) (the printer feeds at least 24.5 mm of tape, margins included)]
+media type = 0x<hh> (<text>)
+media width = <mm> mm
+tape color = 0x<hh> (<text>)
+text color = 0x<hh> (<text>)
+error = 0x<hhhh>[ (<error>, …)]
+```
+With `--debug` additionally the 32 raw bytes (16 per line, `0x%02x`). Texts: appendix D.
+
+The line `minimum label length` (Q-97) only for models with a minimum tape length in appendix A (Q-103): because of the position of the cutter, the printer always feeds at least this length of tape, margins included (Brother references 2.3.4: 24.5 mm, PT-E310BT/E560BT 24.7 mm, PT-P900 family 27 mm; E26, device test PT-P710BT: about 25 mm). Output: `minimum label length = <mm> mm (<px> px) (the printer feeds at least <tape> of tape, margins included)`. Minimum length of the label in px = `round(minimum tape length · dpi / 25.4)` − 2 · margin in dots; margin = for reference models `--margin` or `margin` of the configuration file (FR-PRN-05), for models with flag `DM` 1 dot (E28), otherwise the printer's default of 14 dots (device test PT-P710BT; minimum of the Brother references: 2 mm at 180 dpi, 1 mm at 360 dpi). At 180 dpi and 24.5 mm without `--margin`: 174 − 2 · 14 = 146 px = 20.6 mm; PT-P900Wc: 383 − 2 · 14 = 355 px = 25.0 mm; PT-E560BT: 175 − 2 · 1 = 173 px = 24.4 mm. Shorter labels are printed, followed by blank tape. If the margins alone are longer than the minimum tape length, the line is omitted. The minimum print data length of 4.4 mm (ref. 2.3.4) is not shown.
+
+If error bits are set, their names follow in bit order in parentheses (Q-95), e.g. `error = 0x1008 (weak batteries, cover open)`; names as in FR-STS-01, `wrong media` without the instruction. Bits that the reference does not define appear as `unknown 0x<hhhh>`. Without errors the line stays as in C (`error = 0x0000`). The status response does not provide a battery charge level (ref. 4 "ESC i S": only the bit "Weak batteries").
+
+### FR-INF-02 `--list-supported`
+Header line `Supported printers (some might have quirks)`, then all device names except P-Lite entries, 5 columns tab-separated (names < 8 characters get an additional tab), trailing empty line.
+
+---
+
+## 10. Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success (also: nothing to do, help, info) |
+| 1 | Validation error; configuration file invalid or not readable (FR-CFG); status not readable or printer error before printing; image/text not renderable; preview declined; `lp` error |
+| 2 | Finalizing, cutting or printing failed (incl. printer error during printing) |
+| 5 | Printer not found/openable, Bluetooth connection failed |
+| 64 | Unknown option / syntax error (EX_USAGE) |
+
+---
+
+## 11. Documentation
+
+- Messages and help texts are in English. A translation is currently not planned; the `.po` files of the C version are not adopted.
+- FR-DOC-01: Man page and README describe all options and the configuration file (FR-CFG) and contain examples for: multi-line text (FR-TXT-01a), positional arguments, Markdown, Bluetooth, `lp`, configuration file, preview; with chapter 5 additionally flag label with cable diameter, rotate/repeat, wrap; with M8 additionally automatic channel search, `--quiet`, QR code and image as positional argument.
+
+## 12. Installation
+
+- FR-INS-01: Binary `pt-print` to `/usr/bin`, man page `pt-print.1` to `man1`. The name does not collide with the C version (`ptouch-print`); both can be installed in parallel.
+- FR-INS-02: udev rule `20-usb-pt-print-permissions.rules`: for every VID/PID of the device table `MODE="0660", TAG+="uaccess"`, so that no root is needed.
+- FR-INS-03: No configuration file is installed. A commented example is in the repository as `docs/config.example.toml` and is shown in the README.
+- FR-INS-04: For version 1, the project MUST build and run on **Fedora 45** (x86_64, aarch64). Other distributions are not required (best effort). Distribution packages (rpm/deb) are not required for version 1, possibly later (Q-10). Runtime prerequisite for the default fonts: `google-roboto-fonts` and `google-roboto-mono-fonts` (README); from M7 optional, because the fonts are embedded (FR-PLT-03, Q-34).
+
+---
+
+## 13. Known quirks of the originals
+
+For each row it must be determined whether the Rust version **keeps** or **corrects** it. Proposal in the last column.
+
+| # | Quirk | Proposal |
+|---|---|---|
+| E1 | Text is always rendered at 180 dpi, also on 360 dpi printers (label becomes half as large) | **Decided** (Q-02): correct, render with printer dpi |
+| E2 | In PNG mode without printer, the resolution is not set; the mm value is then wrong | **Decided** (Q-02): correct: use 180 dpi or render dpi |
+| E3 | Output `debug: called ptouch_get_dpi() with NULL ptdev` without `--debug` | **Decided** (Q-02): correct: remove |
+| E4 | `max_pixels=…, offset=…` is printed on every print | **Decided** (Q-02): correct: only with `--debug` |
+| E5 | Return value of image printing is ignored; after "image is too large" finalization happens anyway | **Decided** (Q-02): correct: abort, exit 1 |
+| E6 | Translations are always loaded from `/usr/share/locale`, `TEXTDOMAINDIR` is ignored | **Decided** (Q-02): dropped: no translation (chapter 11) |
+| E7 | Man page states exit 1 for syntax errors, actually 64 | **Decided** (Q-02): keep (64), correct the documentation |
+| E8 | `-a` applies globally, although per text block would be conceivable | **Decided** (Q-02): keep |
+| E9 | PNG shorter than 10 bytes: file handle is not closed | **Decided** (Q-02): correct |
+| E10 | Status reading without USB timeout; only the loop counts attempts | **Decided** (Q-02): correct: USB timeout 100 ms per attempt |
+| E11 | Chain command D460BT sends 5 instead of 4 bytes | **Decided** (Q-02): keep (verified on the device) |
+| E12 | C does not wait for "printing completed" after printing; the label maker waits | **Decided** (Q-07): keep for USB with models without reference, waiting only with Bluetooth (FR-STS-02); for reference models see E22 |
+| E13 | Tape widths in px differ: C 18 mm = 120, 12 mm = 76, 9 mm = 52; label maker (P710BT) 112 / 70 / 50 plus margins. The Brother reference (ch. 2.3.2, 2.3.5) gives for PT-P710BT/P750W a print area of 24 / 32 / 50 / 70 / 112 / 128 pins for 3.5 / 6 / 9 / 12 / 18 / 24 mm (appendix F). Consequence: for reference models, C prints beyond the allowed print area into the margin pins, since the image is centered (FR-PRN-01): at 18 mm 8 pins too many (4 per side), at 12 mm 6 (3 each), at 9 mm 2 (1 each) | **Decided** (Q-03): keep, tape table of the C version (appendix B) for all models, also for reference models. Device test 2026-12-04: on 12 mm the 76 pins print cleanly onto the tape (reference area of 70 pins leaves about 1 mm margin); 24 mm identical (128 pins). 9 mm and 18 mm not tested (`docs/device-tests.md`) |
+| E14 | Label maker uses its own fixed protocol for the PT-P710BT (auto notify `1B 69 21 00`, mode `1B 69 4D 40`, `1B 69 4B 08`, margin `1B 69 64 00 00`, real PackBits, zero lines `5A`) | **Decided** (Q-02): not adopted as a template. For reference models the Brother reference applies (NFR-13), which contains most of these commands; for other models the protocol according to device flags (FR-PRN-02) |
+| E15 | Label maker: label length at least equal to tape width; 4 px spacing on the right | **Decided** (Q-02): not adopted |
+| E16 | Label maker: every text becomes its own label | **Decided** (Q-02): here one label from all jobs (C behavior) |
+| E17 | C sends `1B 69 52 01` as raster start for the PT-P710BT (without flag `P7`). Reference (ch. 2.1, 4 "ESC i a"): switch to raster mode with `1B 69 61 01`, per page | **Decided** (Q-02): correct for reference models: `1B 69 61 01`. Device test R1: `1B 69 52 01` of the C version works as well, but is not documented in the reference (NFR-13). |
+| E18 | C sends no print information command for PT-P710BT/P750W (without flag `IC`); for other models n1 (validity flags), n2 (media type) and n9 (page) are 0 or a special code. Reference (ch. 4 "ESC i z"): n1 = validity flags, n2 = media type, n9 = 0 first page / 1 further pages | **Decided** (Q-37): correct for reference models: per page `1B 69 7A 84 <media type> <width mm> 00 <raster lines LE> <page 00/01> 00`; n1 = `84` (`PI_WIDTH \| PI_RECOVER`, example of the reference), media type (byte 11) and width (byte 10) from the status query directly before the job. Device test: the PT-P710BT checks the width regardless of the flags; on mismatch error "wrong media" with instruction (FR-STS-01) |
+| E19 | `--precut` sends `1B 69 4D 40`. According to the reference (ch. 4 "ESC i M") bit 6 is "Auto cut"; the reference knows no precut | **Decided** (Q-36): keep as C. Device test: without `ESC i M` the PT-P710BT cuts after the label (auto cut is default), so `--precut` visibly changes nothing there |
+| E20 | `--chain` ends with `0C`. Reference (ch. 2.1, 4 "FF", "Control-Z"): `0C` ends every page except the last, `1A` always the last; chain printing is controlled via `ESC i K` bit 3 ("No chain printing") | **Decided** (Q-36): keep as C (`0C` with `--chain`). Known consequence on the PT-P710BT (device test C5): the job stays open, first an empty, cut piece of about 25 mm comes out; the label appears only with the next job (with a longer trailing margin), a long label may be cut off within the text |
+| E21 | C writes USB packets of up to 128 bytes. Reference (appendix A): bulk endpoints with max. 64 byte packet size | **Decided** (Q-02): keep (the USB stack splits bulk transfers itself); document in the transport layer |
+| E22 | Reference (ch. 1, 5): after sending the print data, no command may be sent until the message "Printing completed", not even a status query; with several pages, waiting happens per page. C does not wait via USB (E12) | **Decided** (Q-02): correct for reference models: wait for status type `01` on all transports (this answers Q-07 for these models). Device test 2026-12-04: works via USB; after "printing completed" a phase change to "ready to receive" follows, which must be read. |
+| E23 | Reference (ch. 3, 4 "ESC i S") notes that PT-E550W/PT-P750W do not support the status query; C (and `--info`) uses it for all models | **Decided** (Q-38): keep; PT-P750W counts as untested until a device is available |
+| E24 | C sends every raster line as one uncompressed PackBits literal run and never `5A`. Reference (ch. 4 "M", "G", "Z"): real PackBits compression and `5A` for empty lines are allowed; the literal run is valid PackBits as well | **Decided** (Q-02): keep (byte-identical to the C version); real compression MAY be added later |
+| E25 | C sends no margin (`ESC i d`); reference (ch. 2.1, 2.3.3): margin 14…900 dots at 180 dpi (2 mm…127 mm) | **Decided** (Q-39): keep (no margin command, printer default = 14 dots); new option `--margin <mm>` (FR-PRN-05) |
+| E26 | `--cut` (FR-CUT) prints a single raster line. Reference (ch. 2.3.4): minimum length 31 dots (4.4 mm) at 180 dpi, maximum length 7086 dots (1000 mm; heat shrink tube 3543) | **Decided** (Q-40): keep as C, no padding, no length check. Device test: labels below 31 raster lines and `--cut` with one empty line are printed without error; the printer itself feeds at least about 25 mm |
+| E27 | C sends no command "Switch automatic status notification" (`1B 69 21 n`); the label maker sends `1B 69 21 00` (E14). Reference (ch. 4 "ESC i !"): PT-P710BT only, `00` = notify status automatically (default), `01` = do not notify. Waiting for "Printing completed" (FR-STS-02, E22) requires automatic notification | **Decided** (Q-02): correct for PT-P710BT: send `1B 69 21 00` per page, so that the default does not depend on the device state; not for PT-P750W |
+| E28 | Flag `DM` (PT-D410, PT-D460BT, PT-D610BT, PT-E310BT, PT-E560BT): C sends `1B 69 64 01 00 4D 00` ("n3 must be 0x4D") and n9 = `02` in the print information command. According to the reference PT-E310BT/E510/E560BT (ch. 2.1, 5) this is `ESC i d 01 00` (margin 1 dot, below the documented minimum of 14 dots) followed by `4D 00` (compression off); n9 = `02` means "last page" (always `02` for jobs with one page); `1B 69 4B 00` for `--chain` is `ESC i K` without set bits (chain printing) | **Decided** (Q-102): keep, byte sequence as C (Q-100: no reference profiles for these models); the meaning is documented here and in `docs/brother-references.md` |
+
+---
+
+## 14. Non-functional requirements
+
+### NFR-01 Compatibility
+- Same options, aliases, abbreviations, validations and exit codes as above (exceptions only according to chapter 13).
+- **Message texts** may be improved compared to the C version (Q-08): clearer, consistently worded, with context (e.g. file name, option, expected value). The texts of this specification are authoritative; today they are largely the texts of the C version. Improved texts are first updated here, then implemented and tested; tests continue to check exactly against the specification. README and man page point out that scripts should rely on exit codes, not on message texts.
+- Deliberate deviations from the C version: default font `Roboto` instead of `DejaVuSans` and own syntax for styles (FR-TXT-03), program name `pt-print` (instead of `ptouch-print` in `--version` and messages), improved message texts (see above), positional arguments as text (FR-CLI-01), configuration file (FR-CFG), no translation (chapter 11), Markdown according to CommonMark with inline code and `--code-font` (chapter 4; edge cases such as `5*3*2`, escapes and image paths behave differently than in C); strict numbers and `-a` with unknown value as error instead of `strtol` and silent corrections (FR-CLI-02, Q-96).
+- Pixel equality with libgd is **not** required (different rasterizer); required is the same geometry within ±1 px for layout formulas and identical byte sequences in the printer protocol for identical images. Exception: for models covered by the Brother reference, the reference is authoritative (NFR-13); decided deviations from the C version are listed in chapter 13.
+
+### NFR-02 Automated tests
+- Every FR ID MUST be covered by at least one automated test; test names or comments reference the ID.
+- **Unit tests** (`#[cfg(test)]`): Markdown (neutralizing block syntax, mapping to sections, examples from FR-MD-01…07, the examples of the CommonMark 0.31 specification on backslash escapes, entities, code spans, emphasis, links and images, as far as they fit on one line, as table-driven tests), font size search (with measuring trait), configuration file (parsing, precedence, errors), black-and-white conversion, raster encoding, tape tables, status parsing and error texts, status texts; with chapter 5 additionally word wrap, flag geometry, length conversion.
+- **Property tests** (`proptest`): parser does not crash on arbitrary UTF-8; escapes are idempotent; raster encoding sets exactly as many bits as there are black pixels in the print area; with chapter 5: word wrap loses no words and respects `maxlen` where possible; PackBits according to NFR-14.
+- **Protocol tests**: exclusively against the `MockTransport` (NFR-14); byte stream as snapshot per device flag combination or reference profile (FR-USB-02/03, FR-STS, FR-PRN-*, FR-CUT), additionally the test vectors from NFR-13.
+- **Golden images** for rendering (NFR-14): generated images for representative jobs, with chapter 5 incl. `-W`, `-r`, `-R`, `-F`; ship the test fonts Roboto (Apache-2.0) and Roboto Mono (OFL-1.1; Q-11, Q-45) in the repo (`tests/fonts/` with license file), so that tests are system-independent.
+- **CLI tests**: mostly in-process with the `CliRunner` (NFR-14), few end-to-end tests of the binary with `assert_cmd`: all validations V1–V13, V21, V22 (with chapter 5 additionally V14–V20) and FR-CFG-04, positional arguments, configuration file with precedence of the command line, exit codes, `--help`, `--list-supported`, PNG output with `--force-tape-width`, printing via `MockTransport`, `-L` with mock `lp`, preview with simulated input.
+- **Hardware tests** optional, marked with `#[ignore]`, to be run manually; they are the only tests with a real transport.
+- CI (e.g. GitHub Actions) runs on every push: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, coverage with `cargo llvm-cov` (target ≥ 80 % lines without USB backend).
+
+### NFR-03 Best practices
+- Stable Rust edition, fixed MSRV in `Cargo.toml` (`rust-version`): for version 1 the Rust version shipped by Fedora 45 (Q-10, FR-INS-04). CI additionally checks the build with the MSRV.
+- No `unsafe` in own code. Only exception: the Windows USB module from FR-PLT-01 (Q-31, from M7). For it, the workspace lint `unsafe_code` is lowered from `forbid` to `deny` and allowed only in this module with `#[allow(unsafe_code)]`; every `unsafe` site carries a `// SAFETY:` comment.
+- No `unwrap()`/`expect()` outside of tests; errors as types with `thiserror` in the library, `anyhow` only in the binary.
+- Logging via `log` + `env_logger` (or `tracing`); `--debug` sets level `debug`. User output remains `println!`/`eprintln!` with the specified texts.
+- Check dependencies with `cargo deny` (licenses, advisories); the project's license remains GPL-3.0.
+- Documentation: `///` for public API, README with build/test, man page still shipped (e.g. generated with `clap_mangen`).
+- Version number from `git describe` (e.g. `vergen` or `build.rs`).
+
+### NFR-04 Use libraries
+Proposal; every dependency must meet the criteria from NFR-11, alternatives are allowed if they meet the requirements better. Result of the review of 2026-12-04 and proposed replacement crates: `docs/dependencies.md` (Q-46).
+
+| Purpose | Crate |
+|---|---|
+| CLI parsing, help, abbreviations (`infer_long_args`), order of print commands incl. positional arguments (`ArgMatches::indices_of`) | `clap` (derive + builder where needed) |
+| USB | `nusb` (`rusb` rejected, Q-46) |
+| Bluetooth RFCOMM (BlueZ) | `bluer` (feature `rfcomm`); exception from NFR-11 (releases) via ADR, Q-46 |
+| Split `lp` options | `shlex` |
+| Preview in the default viewer | `opener` |
+| Temporary files | `tempfile` |
+| Read/write PNG, resampling | `image` |
+| Find font (family and style according to FR-TXT-03) | `fontique` (cross-platform: fontconfig, DirectWrite, Core Text); style syntax parsed by ourselves (Q-46). Duplicate `read-fonts` version because of `swash` via exception in `deny.toml`, until `swash` catches up |
+| Render/measure glyphs | `swash` (`ab_glyph`, `fontdue` rejected: `ttf-parser` unmaintained, Q-46) |
+| Markdown (FR-MD) | no library: own inline parser (FR-MD-01, Q-48). `comrak` and `pulldown-cmark` rejected (dependency for a small, well-defined scope; `pulldown-cmark` without `++`). |
+| Read configuration file (FR-CFG) | `toml` + `serde` (with `deny_unknown_fields`) |
+| Configuration directory per platform | `etcetera` (XDG on Linux, FR-PLT-05; `directories` archived) |
+| Errors | `thiserror`, `anyhow` |
+| Tests | `assert_cmd`, `predicates`, `tempfile`, `insta`, `proptest` |
+
+### NFR-05 Clean code
+- Layers, crates and dependency rules: see NFR-12.
+- One module per responsibility within the layers, e.g. `render::{text, markdown, layout::{wrap, rotate, flag}, image, marks, compose, png}`, `protocol::{device, tape, status, command, raster, packbits, session}`, `core::{request, config, validate, usecase::{print, cut, info}, output::{png, printer, lp}}`, `cli::{args, config_file, map, messages, preview, exit}`.
+- Pure functions for layout and encoding (input → output, without I/O), so that they are directly testable; I/O only at the edges (file, USB, stdout).
+- Configuration values (default font, 180 dpi, marker length 1 mm, max. 4 lines, threshold 128, wrap factor 0.8, flag share 10 %, fold marks 2 px / 12.5 %) as named constants.
+- Device table and tape table as declarative, typed data (`const` arrays with `bitflags` for device flags).
+- Small functions with meaningful names; no global mutable state (the C version uses global `arguments`/`jobs`).
+- Extensibility: new job kinds (e.g. barcode, QR code from chapter 15) are added via a common trait/enum for "render segment", without changing existing modules.
+- Portability (preparation for chapter 18): platform-dependent parts (USB driver handling, Bluetooth, font search, `lp`, installation paths) lie behind traits or in separate modules with `#[cfg(target_os = …)]`. Rendering, job model, protocol and core logic are platform-independent. Linux-specific crates (e.g. `bluer`) only as platform-specific dependency (`[target.'cfg(target_os = "linux")'.dependencies]`) of the transport layer.
+
+### NFR-06 Documentation of architecture and concepts
+- `docs/architecture.md` MUST exist and be kept up to date. Structure based on arc42 (compact):
+  1. Goals and constraints (reference to this specification)
+  2. Context: user, shell, printer (USB/Bluetooth), CUPS/`lp`, fontconfig, image viewer
+  3. Building blocks: layers and crates (NFR-12) with responsibility, public API and dependency direction; modules per crate
+  4. Runtime view: flow of printing via USB, Bluetooth, `lp`, PNG; `--cut`; `--info`
+  5. Cross-cutting concepts: coordinate system and render dpi, job and segment model, layout modes, Markdown parser, black-and-white conversion, raster encoding, `Transport` trait, protocol profiles (reference vs. device flags, NFR-13), status evaluation, configuration file and precedence (FR-CFG), error handling and exit codes, events/logging vs. user output, test strategy
+  6. Architecture decisions (references to ADRs)
+  7. Risks and technical debt
+- Diagrams as Mermaid in Markdown (no binary files).
+- Essential decisions as ADR under `docs/adr/NNNN-title.md` (English, MADR format: context, options, decision, consequences). At least: layer cut and crate split (NFR-12), protocol according to the Brother reference and handling of models not covered (NFR-13), decisions on E1–E27, Markdown parser as own build (justification against `comrak` and `pulldown-cmark`, Q-48), font rendering crate, Bluetooth crate, CLI compatibility with argp, format and location of the configuration file.
+- Changes to architecture or concepts are reflected in the documentation in the same commit/PR.
+- The public API of the library is documented with `///`; `cargo doc` runs without warnings (`#![warn(missing_docs)]`).
+
+### NFR-07 README.md
+`README.md` (English, since the audience is public as with both originals) MUST contain at least:
+- **About**: purpose, origin (Rust reimplementation of `ptouch-print` and `pt-p710bt-label-maker`), no CUPS driver needed.
+- **Features**: text (multi-line, Markdown, as option or positional argument), images, marks, layout modes (once implemented), USB/Bluetooth/`lp`, PNG output, preview, configuration file.
+- **Supported printers**: generated from the device table or output of `--list-supported`; note that only the PT-P710BT is tested on a device; note on P-Lite mode (switch to E).
+- **Configuration**: location of the file, all keys, example (`docs/config.example.toml`), precedence of the command line, `--no-<switch>`.
+- **Installation**: runtime and build dependencies for Fedora 45 (according to NFR-15: BlueZ for Bluetooth, CUPS for `-L`, fonts; package names for Debian/Ubuntu without guarantee), `cargo install`, building from source, installation of binary, man page and udev rules (system-wide and user-local with `PATH`/`MANPATH`).
+- **USB access**: udev rule; problem with the kernel driver `usblp` and solutions (automatic detaching by the program, `rmmod usblp`, udev rule for unbind).
+- **Bluetooth**: pairing with `bluetoothctl` (scan, pair), channel (`-N`), storing the address in the configuration file.
+- **Usage**: examples as in the originals, among others `--info`, generating and checking a PNG, printing an image, several images with `--pad` in one print (tape loss of approx. 20–30 mm at the start of each print because of the distance cutter–print head), text as positional argument, multi-line text incl. `$'foo\nbar'` (FR-TXT-01a), Markdown, `lp` for layout tests, `--chain` + `--cut`; with chapter 5 flag label with cable diameter, rotate/repeat, wrap.
+- **Options**: overview (generated from `--help`, not maintained by hand).
+- **Exit codes**, **Troubleshooting** (e.g. no access to the USB device, printer not found, Bluetooth connection fails, font not found).
+- **Development**: build, tests, lint, coverage, hardware tests (`--ignored`), reference to `docs/`.
+- **License and credits**: license of the project (GPL-3.0); naming of the originals and authors (ptouch-print: Dominic Radermacher, GPL-3.0; pt-p710bt-label-maker: CC BY 4.0, attribution required; pil_autowrap).
+- Examples in the README are run as tests, as far as possible without a printer (e.g. with `--force-tape-width -w`), so that they do not become outdated.
+
+### NFR-08 Instructions for Claude (`AGENTS.md`, `CLAUDE.md`)
+- **`AGENTS.md`** in the root directory MUST exist and be **maintained**. It contains the instructions for AI agents, in English, short and up to date:
+  - Project overview in a few sentences; reference to `docs/specification.md` (functional source of truth), `docs/architecture.md`, `docs/code-style.md` and `docs/dependencies.md`.
+  - Workspace structure: crates and their responsibility (NFR-12), where tests, fixtures and goldens are.
+  - Commands: build, test, single test, lint (`cargo fmt`, `cargo clippy -- -D warnings`), coverage, snapshot review (`cargo insta review`).
+  - Conventions: no `unsafe`, no `unwrap`/`expect` outside of tests, error types with `thiserror`, user messages exactly as specified, tests reference FR IDs, new dependencies only after review according to NFR-11 and with ADR; search for a suitable library before implementing it yourself (exceptions: NFR-11); no new runtime dependencies outside the allowlist from NFR-15. All documents including the specification, file and directory names, code comments and commit messages are in English.
+  - Architecture: layer rules from NFR-12 (logic never in the CLI, no output/`exit` in libraries); protocol details only from the Brother reference with section reference (NFR-13), never from memory.
+  - Rules for changes: on behavior changes, first adapt the specification, then tests, then code; update documentation (architecture, README, man page, `AGENTS.md`) in the same step.
+  - Hints without hardware: PNG output with `--force-tape-width`, `MockTransport` with status fixtures, `CliRunner` (NFR-14). The test device is the PT-P710BT; hardware tests only after asking.
+- **Maintenance**: if commands, structure, conventions or rules change, `AGENTS.md` is adapted in the same commit/PR. The PR checklist (NFR-10) contains the item "`AGENTS.md` up to date". `AGENTS.md` refers to the documents under `docs/` instead of duplicating rules.
+- **`CLAUDE.md`** in the root directory imports `AGENTS.md` (`@AGENTS.md`) and contains only Claude-specific additions, e.g. notes on tools and permissions. Project-wide settings for Claude Code (e.g. allowed commands such as `cargo test`) are in `.claude/settings.json` (checked in); personal settings in `.claude/settings.local.json` (not checked in).
+- Area-specific instructions MAY exist as `CLAUDE.md` in subdirectories (e.g. in the protocol crate or under `tests/`); Claude loads them when working there.
+- The specification challenge (NFR-09) MAY be stored as a reusable slash command under `.claude/commands/spec-challenge.md`.
+
+### NFR-09 Procedure: challenge the specification before implementation
+- Before implementation starts (and before each milestone for its chapters), the specification is **challenged** to uncover implicit knowledge and contradictions.
+- Procedure:
+  1. A reviewer (human or Claude Code) goes through the specification chapter by chapter and asks targeted questions: ambiguities, missing error cases, limits, interactions of options, untestable wording, assumptions about hardware and environment.
+  2. Questions are recorded in the catalog (chapter 16) with ID `Q-nn`, status `open`/`answered`/`rejected`.
+  3. Answers flow into the affected requirements; larger decisions additionally as ADR. The question refers to the changed place.
+  4. Decisions on E1–E27 are set from "Proposal" to "Decided" in chapter 13.
+- Acceptance criterion: implementation of a milestone starts only when no question on its chapters is `open`.
+- Implementation in milestones, each test-driven and with documentation update:
+  - **M1** Skeleton with the layer crates and architecture tests (NFR-12), test infrastructure (`MockTransport`, `MockDiscovery`, `MockClock`, status fixtures, golden/snapshot helpers, `CliRunner`; NFR-14), CI, documentation skeleton (README, architecture, code style, dependencies, `AGENTS.md`, `CLAUDE.md`), review of the proposed crates according to NFR-11, CLI with all validations of version 1 and positional arguments (syntax in the CLI, rules in the core)
+  - **M2** Text, images, marks, composition, PNG output
+  - **M3** Protocol layer according to NFR-13 and USB transport, first reference profile PT-P710BT (verified on the device), then device flags for the remaining models; `--info`, `--cut`, `--list-supported`
+  - **M4** Markdown
+  - **M5** Bluetooth (PT-P710BT), status evaluation, wait for end of printing
+  - **M6** Configuration file (FR-CFG), `lp`, preview, man page, packaging
+  - **M7** CLI on Windows and macOS (chapter 18 without GUI: FR-PLT-01…06 as far as the CLI is concerned, NFR-PLT-01)
+  - **M8** Extensions; the sub-steps are challenged, implemented and committed individually, in this order:
+    - **M8.1** automatic search for the Bluetooth channel with its own option (FR-BT-03)
+    - **M8.2** simplify Markdown: only the necessary inline functionality, no block syntax and no neutralizing, leaner code (FR-MD-08)
+    - **M8.3** quiet mode `--quiet` (FR-CLI-12)
+    - **M8.4** QR codes (FR-QR-01)
+    - **M8.5** images as positional arguments (FR-CLI-01, Q-44)
+  - **later** layout modes (chapter 5: `--maxlen-*`, `-W`, `-r`, `-R`, `-F`), barcodes (FR-BC-01), graphical user interface on all platforms (chapters 17, 18), further extensions (chapter 19)
+
+### NFR-10 Code style and project rules
+- `docs/code-style.md` MUST describe the rules that apply in the project, each with a short justification and a reference to where they are checked automatically:
+  - **Code style**: `rustfmt.toml`, lints centrally in `Cargo.toml` (`[workspace.lints]`, e.g. selected `clippy::pedantic`), naming, module structure, visibility (`pub(crate)` before `pub`).
+  - **Error handling and logging**: error types, context, exit codes, separation of log vs. user output, no `unwrap`/`expect`/`panic!` in production code.
+  - **Tests**: test-driven, test names with FR ID, kinds and tools according to NFR-14 (unit, property, golden images, byte stream snapshots, `CliRunner`, hardware), handling of snapshots and goldens (`cargo insta review`), test data, status fixtures and fonts.
+  - **Documentation**: `///` with examples, documentation in the same PR as the code, ADR obligation.
+  - **Dependencies**: reference to NFR-11 and `docs/dependencies.md`.
+  - **Git and reviews**: Conventional Commits, small PRs, PR checklist (tests, documentation, specification, `AGENTS.md`, changelog), CI must be green, no force push to `main`.
+  - **Versioning and releases**: SemVer, `CHANGELOG.md` according to "Keep a Changelog", release procedure.
+  - **Security**: `cargo deny` (advisories, licenses, sources), no secrets in the repo, handling of external input (paths, `lp` options without shell).
+- Rules that can be checked automatically MUST be checked in CI (fmt, clippy, deny, tests, documentation build). Optionally locally via pre-commit hook.
+- `AGENTS.md` refers to this document instead of duplicating rules.
+- Changes to the rules are made via PR with justification.
+
+### NFR-11 Selection and maintenance of dependencies
+- **Library before own build**: if there is a maintained library for a functionality that meets the requirements, it MUST be used. Own implementation only if no library meets the requirements or the quality criteria; the justification is in an ADR. Requirements may be adapted so that a library fits. Deliberately defined as own build: the Markdown parser (FR-MD-01, Q-48). An own build is also allowed if a library violates NFR-15.
+- **Open source only**: allowed are exclusively dependencies under an OSI-approved open source license that is compatible with GPL-3.0 (e.g. MIT, Apache-2.0, BSD-2/3-Clause, ISC, Zlib, MPL-2.0, LGPL, GPL-3.0, Unicode-3.0). Not allowed: proprietary, "source-available" (e.g. BSL, SSPL, Commons Clause) or unlicensed packages. Also applies to transitive dependencies and shipped data (e.g. fonts).
+- **Quality criteria** (all must be met; exceptions only with ADR):
+
+| Criterion | Minimum requirement |
+|---|---|
+| Maintained | Repository not archived or marked as deprecated; last commit ≤ 6 months; issues/PRs are handled |
+| Regular updates | Last release ≤ 12 months; at least 2 releases in the last 24 months; compatible with the current stable Rust version and the MSRV |
+| Adoption | ≥ 100 GitHub stars **or** ≥ 100 000 downloads on crates.io; exception for official bindings of a project (e.g. `bluer` from BlueZ) |
+| Security | No open RustSec advisory (`cargo deny check advisories`) |
+| Quality | Documentation on docs.rs, tests and CI in the repository, manageable transitive dependencies |
+| Origin | Only from crates.io, no git or path dependencies |
+
+- **Documentation of the review**: `docs/dependencies.md` lists for every direct dependency: purpose, version, license, repository, stars, downloads, last release, review date, result, ADR if any. Reviewed but rejected candidates are listed with reason.
+- **Enforcement**: `deny.toml` with license allowlist, advisories, `sources` (crates.io only) and ban on duplicate major versions where possible; check in CI.
+  - Advisories: vulnerabilities, "unmaintained" and "unsound" for all crates incl. transitive ones as errors (`unmaintained = "all"`, `unsound = "all"`; the default of `cargo deny` reports "unmaintained" only for direct dependencies, tested with 0.22.3 on `ttf-parser` via `ab_glyph`); yanked versions as errors (`yanked = "deny"`). Exceptions only in `deny.toml` with comment, advisory ID and reference to an ADR.
+  - CI runs `cargo deny check` on every push/PR **and on a daily schedule** on the main branch, because new advisories appear without code changes. Locally: `cargo deny check` before every commit that changes `Cargo.toml` or `Cargo.lock`.
+  - Limit: only what is in the RustSec database is detected. Crates that are no longer maintained without an advisory (e.g. `rusb`, review 2026-12-04) are found only by the regular review according to the criteria above.
+- **Maintenance**: automatic update PRs (Dependabot or Renovate); `Cargo.lock` is checked in; the criteria are re-checked at every milestone and before every release and updated in `docs/dependencies.md`. If a dependency fails, replacement or own build is decided via ADR.
+- **Economy**: enable only needed features (`default-features = false` where sensible); no two crates for the same purpose. Runtime dependencies: NFR-15.
+
+### NFR-12 Layered architecture and separation of core logic/CLI
+The entire functional logic MUST be usable and testable without the CLI. The CLI is a thin adapter; the same core logic is later used by the GUI (chapter 17).
+
+**Layers** (one crate each in the Cargo workspace; dependencies only from top to bottom):
+
+```mermaid
+flowchart TD
+    CLI["pt-print (CLI, binary)"] --> CORE
+    GUI["pt-print-gui (GUI, later)"] -.-> CORE
+    CORE["pt-print-core (core logic / use cases)"] --> RENDER
+    CORE --> PROTO
+    PROTO["pt-print-protocol (Brother raster protocol)"] --> TRANS
+    RENDER["pt-print-render (rendering)"]
+    TRANS["pt-print-transport (USB, Bluetooth)"]
+```
+
+| Layer / crate | Responsibility | Does NOT contain |
+|---|---|---|
+| **Transport** `pt-print-transport` | Open, write, read with timeout and close the byte stream to the printer. Trait `Transport`; implementations USB (`nusb`: open device by VID/PID or bus/address, detach kernel driver (Linux), claim interface, bulk endpoints, splitting into packets), Bluetooth RFCOMM (`bluer`, Linux), later serial port (FR-PLT-02), `MockTransport` (feature `testing`, NFR-14). USB enumeration behind trait `DeviceDiscovery`, returns only VID/PID/bus/address. Typed `TransportError` (not found, access denied, timeout, disconnected, I/O). Platform code via `cfg`; features `usb`, `bluetooth`. | Brother commands, status size/format, device table, images |
+| **Protocol** `pt-print-protocol` | Brother raster protocol according to NFR-13: device and tape table, protocol profiles (reference or device flags), typed commands (invalidate, initialize, raster mode, auto status, print info, mode/advanced mode/margin/compression, raster `G`/`Z`, print/feed) as pure functions → bytes, TIFF PackBits, raster encoding, status query and parsing (32 bytes, error bits, status types, phases), flow control of a print session via `&mut dyn Transport` (init → status → pages → wait for end of printing). Input: a lean 1-bit raster image type/trait that this crate defines itself. Time (polling, timeouts) via an injectable `Clock` trait. | Rendering, fonts, PNG, command line, user texts |
+| **Render** `pt-print-render` | Job and segment model, text, Markdown, layout modes, images, marks, composition into a 1-bit image, read/write PNG. Inputs: jobs, `print_width`, render dpi, font source via trait `FontProvider` (platform search or embedded test font). | Printer, protocol, transport, command line |
+| **Core** `pt-print-core` | Use cases as library API: printing, render only (PNG/preview), cutting, info, supported printers. Model `LabelRequest` (jobs, global options, target: USB / Bluetooth / `lp` / PNG). All functional rules, in particular the combination checks V1–V13, V21, V22 (with chapter 5 additionally V14–V20) as typed `ValidationError`. Configuration: parse the content of the configuration file (passed as text), check it and merge it with the arguments (FR-CFG-02…04), as a pure function so that the GUI reuses it. Determination of `print_width` and render dpi (status, model, `--lp-*`, `--force-tape-width`). Adapter render image → protocol raster image. Output adapters PNG, printer, `lp` (process invocation behind a trait, so that it is testable). Reports progress and warnings (e.g. `image size`, `choosing font size`, `connecting to …`, clipping warnings) as typed events via a trait `Reporter`. | Argument parsing, texts for the user, `stdout`/`stderr`, `process::exit`, interactive input/output |
+| **CLI** `pt-print` | Parsing with `clap` incl. compatibility (FR-CLI-01: abbreviations, order of print commands, strict numbers, syntax errors → exit 64), determine the location of the configuration file and read the file (FR-CFG-01), mapping to `LabelRequest`, calling the core, formulating all messages exactly as specified (from errors and events), mapping of error types to exit codes (chapter 10), preview (image viewer, question), help, man page, logging initialization. | Render, layout, validation or protocol logic |
+
+**Rules:**
+- Allowed dependencies: CLI/GUI → core → {render, protocol}; protocol → transport. Render and protocol do not know each other; transport depends on no project crate. No cycles, no shortcuts (the CLI does not access protocol or transport directly).
+- Every layer has a small, documented public API; everything else is `pub(crate)`. Types of a lower layer are passed upwards only where functionally necessary (e.g. device table for `--list-supported`).
+- Library crates (transport, protocol, render, core) print nothing to `stdout`/`stderr`, do not terminate the process and read no environment variables or arguments; they return values, typed errors (`thiserror`) and events. Logging via `log`/`tracing` is allowed.
+- Validation: syntax (unknown option, missing argument, number format) in the CLI; all rules about option combinations and values in the core, so that CLI and GUI check identically.
+- Every layer is testable on its own (details NFR-14): protocol against `MockTransport` (byte stream snapshots), render with embedded test font (golden images), core with `MockTransport`, mock `lp` and test reporter without process start, CLI with `CliRunner`. Every use case of the core has tests that run without the CLI.
+- **Enforcement in CI**:
+  - Architecture test in the workspace that evaluates `cargo metadata` and allows only the permitted edges between project crates; furthermore `clap` only in the CLI, `nusb`/`bluer` only in transport, font/image crates only in render (or core for PNG output).
+  - In the library crates: `#![deny(clippy::print_stdout, clippy::print_stderr, clippy::exit)]`, `#![warn(missing_docs)]`.
+- New functions are implemented in the matching layer (e.g. barcode/QR in render, serial Bluetooth port in transport, further printer model in protocol); a change that violates a rule of this section needs an ADR.
+
+### NFR-13 Protocol layer according to the official Brother reference
+- The **normative source** for the protocol of PT-P710BT and PT-P750W (covered according to the title: PT-E550W/P750W/P710BT) is the Brother "Software Developer's Manual – Raster Command Reference PT-E550W/P750W/P710BT", **version 1.02**: <https://download.brother.com/welcome/docp100064/cv_pte550wp750wp710bt_eng_raster_102.pdf> (SHA-256 of the checked file: `71524839e6a99c24bfa241fe9bab7d31ef1dffef9f1e32e1dc2ad7a2d5e62709`).
+  - The PDF is **not** checked into the repository (the terms of use prohibit redistribution). `docs/architecture.md` lists URL, version, checksum and retrieval date; with a new version of the reference, deviations are checked and documented.
+- **Details from the reference, not from memory**: command bytes, parameter meanings, orders, limits and status fields MUST be verified in the reference; the C version, the label maker, other projects or memory do not count as evidence. Every command building block and every protocol test names the section of the reference in its `///` comment or test name (e.g. `Ref. 4 "ESC i z"`). Code reviews check these references.
+- **Precedence**: for covered models, in case of contradiction the reference applies before the C version and the label maker. Every deviation of the previous specification from the reference is listed in chapter 13 (E13, E17–E27) and decided via ADR. Models without an available reference use the protocol according to device flags (FR-PRN-02, C behavior) and are listed as "not covered by a reference" in the `--list-supported` documentation and architecture (Q-41).
+- **Commands to be modeled** (typed, no "magic" bytes outside of the command building blocks; bytes and sections in appendix F):
+  - Initialization (once per job): invalidate (100 × `00`), initialize (`ESC @`).
+  - Status query `ESC i S` (response fixed 32 bytes) and evaluation of all fields, status types, phases and notifications (ref. 4 "ESC i S").
+  - Control codes per page in the order of the reference (ref. 2.1): raster mode `ESC i a 01`; automatic status notification `ESC i !` (PT-P710BT only); print information `ESC i z` (validity flags, media type, width, length, number of raster lines, starting/following page); various mode `ESC i M` (auto cut, mirroring); `ESC i A` (PT-P750W only); advanced mode `ESC i K` (half cut, no chain, special tape, high resolution, no buffer clearing); margin `ESC i d`; compression `M`.
+  - Raster data: `G n1 n2 <data>` with k = n1 + n2·256; without compression 16 bytes per line (128 pins); with TIFF PackBits according to the rules of the reference (repetition negative, literal positive, each count − 1; if the result is > 16 bytes, as one literal of 17 bytes); `Z` (`5A`) for empty lines only in TIFF mode. Bit position: MSB first, pin assignment and margins per tape width according to ref. 2.3.5.
+  - Page end: `0C` for every page except the last, `1A` for the last.
+- **Flow according to the reference** (ref. 1, 5): check status before sending (media matches, no error); after sending a page, no commands (not even a status query) until the message "Printing completed"; evaluate error status during printing. The session flow control enforces this (e.g. via state machine or typestate), so that a command in the state "printing" does not compile or is a typed error.
+- **Limits** from the reference are checked before sending and reported as typed errors: length 31…7086 dots at 180 dpi (heat shrink tube up to 3543), margin 14…900 dots, bytes per raster line ≤ 16, media width from the status must match the tape table. Message texts and exit codes: Q-40.
+- **Model specifics** (ref. 3, 4): PT-P710BT does not support `ESC i A`, no half cut and only raster mode; PT-E550W/PT-P750W do not support `ESC i !`, the reference notes the same for `ESC i S` (Q-38). Unsupported commands are not sent for the model; an attempt is a programming error (test).
+- **USB** (ref. appendix A): VID `0x04F9`, PID PT-E550W `0x2060`, PT-P750W `0x2062`, PT-P710BT `0x20AF`; one interface; endpoint 1 bulk IN (status), endpoint 2 bulk OUT (data), max. packet size 64 bytes. Implemented in the transport layer (E21).
+- **Tests**: test vectors taken directly from the reference MUST exist as unit tests, at least:
+  - Print information example (ref. 2.1: 24 mm tape, 180 dpi): `1B 69 7A 84 00 18 00 AA 02 00 00 00 00`.
+  - PackBits example (ref. 4 "M"): 20 × `00`, 2 × `22`, `23 BA BF A2 22 2B` → `ED 00 FF 22 05 23 BA BF A2 22 2B`.
+  - For every tape width from ref. 2.3.5, the position of the print area in the 16-byte raster line (left margin, print area, right margin).
+  - Property test: PackBits encoding and decoding are lossless, result ≤ 17 bytes per line.
+  - Complete byte sequence of a job with one and with several pages per reference model against the `MockTransport` (snapshot according to NFR-14), incl. waiting for "Printing completed".
+- **Hardware verification**: before completing M3/M5, a checklist in `docs/` is worked through on the PT-P710BT (USB and Bluetooth) (tape widths, margins, chain/cut, status with open cover/missing tape); results are recorded there with date and firmware version.
+
+### NFR-14 Testability: hardware only via the transport interface
+**Principle**: printer hardware is accessed exclusively via the trait `Transport` (byte stream) and the trait `DeviceDiscovery` (USB enumeration). No other code uses `nusb`, `bluer` or device files directly (architecture test, NFR-12). Thus every test except the hardware tests (`#[ignore]`) runs without a printer, without root privileges and without a Bluetooth stack.
+
+Further dependencies on the environment are injectable as well: time (`Clock`, for status polling and timeouts), fonts (`FontProvider`), process invocation for `lp`, image viewer and preview question, stdin/stdout/stderr of the CLI.
+
+#### MockTransport
+Implements `Transport` in the crate `pt-print-transport` behind the feature `testing` (activated only as `dev-dependency` of the upper layers, never in the release binary). It knows no Brother commands.
+- **Recording**: all written bytes are stored in order, additionally the boundaries of the individual `write` calls (for tests of packet sizes, FR-USB-01/E21). Access: `written() -> &[u8]`, `writes() -> &[Vec<u8>]`, `take_written()`.
+- **Providing responses** (prepared as a script):
+  - Queue: responses are delivered by `read` in order.
+  - Trigger: a response only becomes readable after a certain byte sequence has been written (e.g. status query), so that tests detect "response before request".
+  - Chunking: a response can be delivered in parts (e.g. 32 bytes as 5 + 27 as with RFCOMM, FR-BT-01).
+- **Injecting errors**: timeout when reading, connection loss, write error, incomplete write after n bytes, error when opening/closing; each as `TransportError`.
+- **Time**: timeouts are simulated via a `MockClock`; tests never really wait (timeout tests according to FR-USB-03, FR-STS-02 run in milliseconds).
+- **Strict**: reading without a prepared response is a timeout. `finish()` reports a test failure if prepared responses were not fetched or the transport was not closed.
+- `MockDiscovery` provides prepared USB device lists (no device, P-Lite device, unsupported device, several devices) and opens `MockTransport` instances for them.
+
+#### Status fixtures
+The status format is protocol knowledge and is therefore located in the crate `pt-print-protocol` (feature `testing`):
+- Builder for 32-byte status responses with fields according to appendix C/ref. 4 ("ESC i S"): model, media width/type, error bits, status type, phase, notification, tape/text color.
+- Named fixtures, at least: ready (per tape width from appendix B/F), phase change "printing", "Printing completed", errors (every bit from FR-STS-01), cover open/closed, turned off, unknown status type, wrong identifier, 16-byte and other short responses.
+- Recordings of real devices as hex files under `tests/fixtures/status/` with origin (model, firmware, transport, date). A test ensures that builder and recording match for the same state.
+- Scenario helpers combine fixtures into flows, e.g. "printing one page" (status ready → phase printing → Printing completed → phase ready to receive) or "tape runs out during printing".
+
+#### Golden images for rendering
+- For every FR from chapters 3–8 (text, Markdown, layout modes once implemented, images, marks, composition) there is at least one golden image: 1-bit PNG under `tests/golden/render/<fr-id>-<case>.png`, generated from a job described in the test with fixed `print_width`, render dpi and embedded test font.
+- Comparison **pixel-exact** against the own goldens (the font is in the repo, the rasterizer version is pinned via `Cargo.lock`). The ±1 px tolerance from NFR-01 applies only to comparisons with the C version.
+- On deviation, the test writes the actual image and a difference image to `target/golden-diff/` and additionally prints both images as ASCII raster, so that the deviation is readable in the CI log.
+- Update only deliberately (e.g. `cargo insta review` for binary `insta` snapshots or `UPDATE_GOLDEN=1`); changed goldens are reviewed visibly as images in the PR. Choose the tool according to NFR-11 (proposal: `insta` with binary snapshots, otherwise a small helper in the test crate).
+- Golden images from the C version are not used (Q-12). The geometry according to NFR-01 (±1 px) is checked by unit tests of the layout formulas (FR-TXT-04, FR-TXT-05, chapters 6 and 7).
+
+#### Snapshot tests for the protocol byte stream
+- Every protocol and core use case that sends bytes is checked as a snapshot (`insta`) of the byte stream recorded by the `MockTransport`. At least per reference profile and per device flag combination from appendix A: `--info`, `--cut`, printing one page, `--copies 3`, `--chain`, `--precut`, errors before and during printing.
+- The snapshot is an **annotated hex dump**: one command per line with bytes, command name and reference section, e.g. `1B 69 61 01   ESC i a  switch to raster mode   (Ref. 4)`. Read status responses appear at their position marked with `<<`. The annotation is produced by a decoder in the protocol crate, which `--debug` also uses. Long raster data is not truncated.
+- Snapshot changes are accepted with `cargo insta review` and justified in the PR (reference to FR, E number or reference section). In CI, `INSTA_UPDATE=no` is set; new or changed snapshots make the build fail.
+
+#### Property tests for PackBits
+With `proptest` (Rust counterpart to Python's `hypothesis`, incl. shrinking; the regression files under `proptest-regressions/` are checked in):
+- Round trip: `decode(encode(x)) == x` for arbitrary byte sequences (empty, 1…16 bytes like a raster line, and longer up to 1024 bytes).
+- Size: for 16-byte raster lines the result is at most 17 bytes (ref. 4 "M"); in general at most `n + ceil(n / 128)`.
+- Well-formedness: every counter byte value is in the valid range (repetition 2…128, literal 1…128); the reserved value `0x80` is never produced.
+- Compatibility: the C literal run (FR-PRN-01, E24) is read correctly by the decoder; the reference example from NFR-13 is additionally a fixed test case.
+- Robustness: the decoder does not crash on arbitrary input, but returns an error for invalid data.
+
+#### CLI tests with `CliRunner`
+- The CLI is built as a function `run(args, env) -> ExitCode`; `main` only calls it with the real environment. `env` bundles all external effects: stdin, stdout, stderr, environment variables (`XDG_CONFIG_HOME`, `HOME` …), transport/discovery factory, clock, `lp` invocation, image viewer, file system base directory (incl. configuration directory).
+- `CliRunner` (test helper in the CLI crate, analogous to Click's `CliRunner`) calls `run` in-process and returns exit code, stdout, stderr, the recorded bytes of the `MockTransport` and written files. Example: `CliRunner::new().usb(mock).invoke(["-t", "Hello"])`.
+- This tests without hardware: all validations V1–V13, V21, V22 (with chapter 5 additionally V14–V20) with exact messages and exit codes, printing/`--info`/`--cut` via USB and Bluetooth with status fixtures, error and timeout paths, `-L` with mock `lp` (check arguments and temporary file), preview with simulated input (`y`, `n`, no terminal, no graphical environment, image viewer cannot be started), positional arguments mixed with print commands, configuration file (default location, `--config`, `--no-config`, precedence of the command line, `--no-<switch>`, all errors from FR-CFG-04).
+- The release binary contains no test switches (no hidden options or environment variables for injecting a mock transport).
+- A small number of end-to-end tests additionally starts the real binary with `assert_cmd`: `--help`, `--usage`, `--version`, `--list-supported`, a syntax error (exit 64), PNG output with `--force-tape-width`, `-L` with mock `lp` in the `PATH`.
+
+#### Coverage
+- Every FR ID has at least one test of one of the kinds above (NFR-02); an overview FR ID → tests is generated in CI from the test names and missing IDs make the build fail.
+
+### NFR-15 Few runtime dependencies
+Goal: the binary runs on a standard installation (Fedora 45 Workstation) without additional packages; only individual functions need services or programs that are required for them anyway.
+
+- **Pure Rust preferred**: crates that link or compile C libraries (`-sys` crates, `cc` builds) are only allowed if there is no equivalent alternative in pure Rust; the justification is in `docs/dependencies.md` and an ADR. This also applies to transitive dependencies and to features: C dependencies via default features are avoided with `default-features = false` (e.g. `serialport` without `libudev`).
+- **Allowlist Linux** (dynamically linked or loaded via `dlopen`; all preinstalled on Fedora 45 Workstation):
+
+| Library | Reason | Kind |
+|---|---|---|
+| glibc (`libc`, `libm`) and `libgcc_s` | Rust standard library | linked |
+| `libdbus-1` | Bluetooth via BlueZ (`bluer`) | allowed, but not linked: `bluer` with only feature `rfcomm` needs no D-Bus (checked with M5) |
+| `libfontconfig` | Font search (`fontique`, FR-TXT-03) | via `dlopen`, not linked; if it is missing, FR-TXT-03 applies (warning, file paths only) |
+
+- Not allowed at runtime, among others: `libusb` (USB via `nusb`), `libudev`, `libgd`, `libpng`/`zlib`, `freetype`, `harfbuzz`, `libgit2`, `oniguruma`, `openssl`.
+- **External programs and services** only for the function that needs them, and with a clear message if they are missing: `lp` (CUPS, only `-L`), default viewer via `xdg-open` (only `-P`), BlueZ daemon (only `-B`). Printing via USB and PNG output need none of these.
+- **Build**: SHOULD be possible without `-devel` packages (`bluer` with feature `rfcomm` needs no `dbus-devel`, checked with M5); the README lists the build dependencies (NFR-07).
+- **Check in CI**: the release binary is checked with `readelf -d` (`NEEDED` entries) against the allowlist; an unlisted library makes the build fail. `cargo deny` additionally bans known `-sys` crates outside the allowlist (`bans.deny`, e.g. `libusb1-sys`, `libudev-sys`, `libgit2-sys`, `onig_sys`, `freetype-sys`).
+- An extension of the allowlist needs an ADR. For Windows and macOS the same applies analogously: only system libraries of the platform (chapter 18).
+
+---
+
+## 15. Barcodes and QR codes (QR codes M8.4, barcodes later)
+
+Requirement from `pt-barcode-label`. FR-QR-01 and the QR part of NFR-BC-01 belong to M8.4 (Q-72); FR-BC-01 follows later and is challenged beforehand. Option names are proposals.
+
+### FR-BC-01 Barcode as print command
+- `--barcode <value>` (order-dependent like `-t`) creates a barcode segment.
+- `--symbology <name>`: default `Code128`; at least Code128, Code39, EAN-13, EAN-8, UPC-A, ITF; invalid values for the symbology → error, exit 1.
+- Text below the barcode (default on), can be turned off with `--barcode-no-text`.
+- `--barcode-ratio <0..1>` (default 0.5): share of the tape width for the bars, the rest for the text.
+- `--barcode-max-text`: shrink bars to `--min-bar-height-mm` (default 6.35 mm), text as large as possible, implies wrapping; not with `--barcode-ratio`.
+- Wrapping of the barcode text at whitespace and after `- _ / . :`, line spacing 4 px.
+- Warning if the bar height falls below 6.35 mm.
+- With `-F`: two rotated barcodes at both ends of the label.
+- `--maxlen-*` and `--fixed-len-px` apply as with text.
+
+### FR-QR-01 QR code as print command (M8.4)
+- `-Q`/`--qrcode <value>` (print command, order-dependent like `-t`; Q-72) creates a QR segment. The value is encoded as UTF-8; the encoding mode (numeric, alphanumeric, byte) and the smallest fitting QR version are chosen by the library. No Markdown, no escapes.
+- Size: module size `m = floor(print_width / (n + 2))` px with `n` modules per side (quiet zone 1 module at top and bottom; the tape edge does not count). The segment is centered across the tape; modules scaled by integers, without antialiasing. Quiet zone in the longitudinal direction: 4 modules to an adjacent print command (text, image, QR code, cut mark), 1 module at the start and end of the label and next to `-p` (the spacing is chosen explicitly there; Q-88). The segment is `(v + n + h) · m` px long (`v`, `h`: quiet zone front and back).
+- `--qr-ecc L|M|Q|H` (global, default `M`, configuration key `qr-ecc`); other values → `invalid value for --qr-ecc: '<value>'`, exit 1. No effect without `--qrcode`.
+- Empty value → `QR code content must not be empty`, exit 1.
+- Content too long for the tape width (`m < 1`) → `QR code too large for the tape: <n> modules, <print_width> px`, rendering fails, exit 1.
+- Content too long for any QR code (beyond version 40 with the chosen ECC) → `QR code content too long for --qr-ecc <ecc>`, rendering fails, exit 1 (Q-87).
+- No `--qr-text` (Q-72): text is set as a separate print command before or after it (`-Q https://x.ch -t "x.ch"`).
+- Quiet zone across the tape 1 module instead of the 4 modules of the QR standard (Q-72), so that the modules stay larger on narrow tapes; device test with a phone scanner on 2026-12-04 readable on 12 and 24 mm.
+- Tests: golden images; generated codes are read back with a decoder (NFR-BC-01).
+
+### NFR-BC-01 Libraries
+`qrcode` (QR, M8.4; does not meet NFR-11, exception via ADR 0013, Q-86), later `barcoders` (1D barcodes); review according to NFR-11 and ADR before use. Tests: generated codes are read back with the decoder `rqrr` (only as dev dependency). The library is used only in `pt-print-render` (NFR-12).
+
+---
+
+## 16. Challenge catalog (open questions)
+
+Initial list from the creation of this specification; extended during the challenge (NFR-09).
+
+| ID | Chapter | Question | Status |
+|---|---|---|---|
+| Q-01 | 2 | `-C` is `--cut`; the label maker uses `-C` for the Bluetooth channel. Does the channel remain long form only? | answered: short option `-N` (FR-CLI-07) |
+| Q-02 | 13 | Are the proposals on E1–E27 accepted as they are? Especially E1 (render dpi on 360 dpi printers changes the label size) and E17–E27 (protocol according to the Brother reference). | answered: all E1–E27 decided in chapter 13; device tests 2026-12-04 in `docs/device-tests.md` |
+| Q-03 | 9, 13 | Which tape widths in px apply to the PT-P710BT (E13)? Who verifies on the device? | answered: tape table of the C version for all models (E13), device test 2026-12-04 on 12 and 24 mm |
+| Q-04 | 9 | Which printers besides the PT-P710BT should be supported via Bluetooth? Is automatic model detection (device name `PT-P710BTxxxx`) desired? | answered: version 1 only PT-P710BT tested, other models with `--model` and warning (FR-BT-02); automatic model detection later (FR-EXT-01) |
+| Q-05 | 8 | Should `-L` pass the image to `lp` rotated or unrotated (tape direction vs. paper)? Which test printers are there? | answered: rotated, start of label first (FR-LP-01) |
+| Q-06 | 8 | How should the preview work without a graphical environment (SSH): error, ASCII preview in the terminal or output of a file path? | answered: error (FR-PRV-01) |
+| Q-07 | 9 | Should waiting for "printing completed" also happen via USB (E12), e.g. for scripts with `--chain` and `-C`? | answered: reference models wait on all transports (E22); models without reference do not wait via USB (E12, FR-STS-02) |
+| Q-08 | 2 | Must message texts remain exactly as in C (scripts may parse them) or may they be improved? | answered: may be improved; the specification is authoritative (NFR-01) |
+| Q-09 | 14 | Which platforms are targeted: Linux only (x86_64, aarch64/Raspberry Pi)? macOS/Windows excluded? | answered: Linux first; Windows and macOS in a further phase (chapter 18). Architectures and minimum versions: Q-29, Q-30 (chapter 18) |
+| Q-10 | 14 | Which MSRV and which distributions (Debian stable, Ubuntu LTS, Fedora) must be able to build? Packaging (deb/rpm) desired? | answered: version 1 for Fedora 45, MSRV = Rust version of Fedora 45; packaging not required, possibly later (FR-INS-04, NFR-03) |
+| Q-11 | 3 | Ship fonts for tests in the repo: is the license of DejaVu ok? Default font still `DejaVuSans`? | answered: test font under an OSI-approved license according to NFR-11, no DejaVu in the repo (NFR-02). Choice of test font and default font: Q-45 |
+| Q-12 | 14 | Tolerance for image comparisons: is ±1 px geometry sufficient, or should golden PNGs from the C version serve as reference? | answered: no; own golden images pixel-exact, geometry via tests of the layout formulas (NFR-14) |
+| Q-13 | 5 | How do layout modes behave with several `-t`: is each segment `maxlen` long (as specified), or does `maxlen` apply to the whole label? | open |
+| Q-14 | 5 | Should `--patch-panel` from the label maker be adopted after all (possibly without short option)? | open |
+| Q-15 | 5 | Should Markdown become combinable with `-W/-r/-R/-F` later (V20)? | open; deferred until chapter 5 is implemented (does not affect M4, 2026-12-04) |
+| Q-16 | 2 | Does the program name remain `ptouch-print` (conflict when installed in parallel with the C version)? | answered: `pt-print`, crates `pt-print-*` (NFR-12, FR-INS-01) |
+| Q-17 | 11 | Should the help be translated as well (today only messages)? | rejected: currently no translation (chapter 11) |
+| Q-18 | 14 | License: GPL-3.0 like ptouch-print; does this settle the adoption of ideas/code from the CC-BY-4.0 project (attribution)? | answered: GPL-3.0; no code is adopted from the label maker, mention in the credits (NFR-07). If code is adopted later, a license notice is placed in the file. Check the license of pil_autowrap before chapter 5 |
+| Q-19 | 9 | Several printers connected at the same time: selection via option (e.g. `--usb-device <bus>:<dev>` or serial number)? | answered: version 1 takes the first device found (FR-USB-01); selection later (FR-EXT-02) |
+| Q-20 | 2 | Is a configuration file for defaults (font, Bluetooth address, model) desired, e.g. `~/.config/ptouch-print/config.toml`? | answered: yes, `~/.config/pt-print/config.toml` (FR-CFG) |
+| Q-21 | 14 | Are the thresholds in NFR-11 appropriate (6 months commit, 12 months release, 100 stars / 100 000 downloads)? | answered: thresholds remain; exceptions via ADR |
+| Q-22 | 14 | Do the crates proposed in NFR-04 (in particular `fontconfig`, `bluer`, `opener`, `toml`, `comrak`) meet the criteria from NFR-11? Review in M1. | answered: reviewed on 2026-12-04, result in `docs/dependencies.md`; decisions on replacements and exceptions: Q-46 |
+| Q-23 | 14 | Should the project documents under `docs/` remain in German, while README and code comments are in English? | answered, superseded by Q-47 |
+| Q-24 | 17 | GUI toolkit: `egui`/`eframe` (recommendation), `iced` or Slint? Is Slint's own UI language (`.slint`) compatible with "Rust only"? | open |
+| Q-25 | 17 | Separate program `pt-print-gui` or sub-option `pt-print --gui`? | open |
+| Q-26 | 17 | Should labels be savable/loadable as a file (format, e.g. TOML with the jobs), and should the CLI read this file as well? | open |
+| Q-27 | 17 | Distribution of the GUI: Flatpak, distribution packages or only `cargo install`? | open |
+| Q-28 | 17 | Is X11 tested at all (e.g. only manually before releases) or only "best effort"? | open |
+| Q-29 | 18 | Which target architectures: Linux x86_64/aarch64, Windows x86_64 (also ARM64?), macOS Apple Silicon (also Intel?) | answered: Linux x86_64/aarch64, Windows x86_64/ARM64, macOS Apple Silicon; no macOS Intel (chapter 18) |
+| Q-30 | 18 | Minimum versions: Windows 10 or 11? macOS from which version? | answered: Windows 11, macOS 27.2 (chapter 18) |
+| Q-31 | 18 | USB on Windows: document the WinUSB driver via Zadig, ship an own driver installer or go through the Brother printer driver/spooler? | answered: (c) no driver change, access via the Windows API; `unsafe` only there as a documented exception (FR-PLT-01, NFR-05, 2026-12-04); variant: Q-75 |
+| Q-32 | 18 | Bluetooth on Windows/macOS: via the virtual serial port (COM port or `/dev/cu.*`) or native APIs? | answered: (a) virtual serial port with `--bt-port`; options that make no sense (`-B`, `-N`) are hidden on the platform (FR-PLT-02, chapter 18, 2026-12-04) |
+| Q-33 | 18 | Replacement for `-L` on Windows (no `lp`): omit, Windows print dialog/spooler, or PNG only? | answered: (a) hidden on Windows, alternative `-w` (FR-PLT-04, 2026-12-04) |
+| Q-34 | 18 | Should a font (e.g. DejaVu Sans) be embedded in the program so that results look the same on all platforms? | answered: Roboto and Roboto Mono embedded, only if not installed; no substitute for explicitly chosen fonts (FR-PLT-03, 2026-12-04) |
+| Q-35 | 18 | Signing (Windows Authenticode, macOS notarization): needed, and who provides certificates/Apple developer account? | answered: M7 without signing (Windows ZIP/`cargo install`, macOS Homebrew from source/`cargo install`); signing and installers later with the GUI (FR-PLT-06, 2026-12-04) |
+| Q-36 | 9, 13 | `--precut` and `--chain` with reference models (E19, E20): is `--precut` mapped to "Auto cut" (`ESC i M` bit 6), or is the option dropped there? Is chain printing controlled via `ESC i K` bit 3 and is the last page always ended with `1A`? How does the printer behave with `0C` at the end (check on the device)? | answered: `--precut` and `--chain` as C (E19, E20); consequences see E20 and `docs/device-tests.md` |
+| Q-37 | 9, 13 | Which validity flags does `ESC i z` set (E18)? With `PI_KIND`/`PI_WIDTH` the printer reports an error on wrong media (ref. 4) – desired as protection, or only `PI_WIDTH \| PI_RECOVER` as in the reference example (`84`)? | answered: `84` (E18); error "wrong media" with instruction (FR-STS-01) |
+| Q-38 | 9 | The reference notes that PT-E550W/PT-P750W do not support `ESC i S` (E23). Typo in the document or real restriction? How does `--info` then obtain tape width and status? (Check on the PT-P750W; currently no PT-P750W is available.) | answered: keep until verification (E23); PT-P750W counts as untested and will be picked up again as soon as a device is available |
+| Q-39 | 9 | Margin (`ESC i d`, E25): which default (e.g. 14 dots = 2 mm, minimum according to the reference) and should it be configurable via option? How does it interact with `--pad` and `--chain`? | answered: default as C without margin command; option `--margin <mm>` 2–127 (FR-PRN-05, V21, V22) |
+| Q-40 | 9 | Limits of the reference (E26, NFR-13): pad labels below 31 dots or error? Does this also apply to `--cut`? Message texts and exit codes for length and margin violations? | answered: as C (E26); no messages for length violations |
+| Q-41 | 9, 14 | Should the respective official Brother references be obtained for further models (e.g. PT-P700, PT-P900 series, PT-D/PT-E) and integrated as in NFR-13? Which models have priority? | answered for version 1: only PT-P710BT and PT-P750W according to the reference; further models according to device flags (C behavior); obtaining further references later |
+| Q-42 | 14 | Crate cut according to NFR-12: five crates (transport, protocol, render, core, CLI) or transport and protocol as modules of one crate with an enforced module boundary? Does `lp` belong in the core (output adapter, as specified) or as its own "transport"? | answered: five crates, `lp` as output adapter in the core (NFR-12) |
+| Q-43 | 2, 5 | Configuration file: with chapter 5, should layout options (e.g. `max-font-size`, `cable-diameter-mm`) also be allowed as defaults? Are several profiles needed (e.g. `[profile.office]`, selection with `--profile`) for several printers? | partly answered: no profiles in version 1, later FR-EXT-03; layout options in the file are decided with chapter 5 |
+| Q-44 | 2 | Positional arguments: should they later also recognize images (e.g. extension `.png`), as in the label maker, or remain pure text? | answered: yes, in a later version based on the extension `.png` (FR-CLI-01); version 1 text only |
+| Q-45 | 3, 14 | Default font: does `DejaVuSans` remain (as C), or does a narrower font similar to Arial Nova become the default? Measurement 2026-12-04 (label length at the same tape width, Arial Nova = 100 %): DejaVu Sans 109 %, Liberation Sans 105 %, Noto Sans 103 %, Roboto 94 % (Apache-2.0, Fedora `google-roboto-fonts`), Noto Sans SemiCondensed 94 % (OFL-1.1, Fedora `google-noto-sans-fonts`), PT Sans 94 % (OFL-1.1, not in Fedora 45). Which font serves as test font (NFR-02)? | answered: `Roboto` as default and test font, `Roboto Mono` as code font (FR-CLI-02, FR-TXT-03, NFR-02) |
+| Q-46 | 14 | Result of the crate review (`docs/dependencies.md`): replace `rusb` by `nusb`? Replace `ab_glyph`/`fontdue` (depend on `ttf-parser`, reported as unmaintained) by `swash`? Reject `directories` (archived) and `font-kit`, use `etcetera` and `fontconfig`? Allow `bluer` despite rare releases via ADR? | answered: `nusb`, `bluer` (exception via ADR), `etcetera`, `swash`, `fontique` for the font search (own style syntax, FR-TXT-03); duplicate `read-fonts` version via exception in `deny.toml` (NFR-04, `docs/dependencies.md`) |
+| Q-47 | Header, 14 | Which documents are in German? | answered: only this specification (de-CH); all other documents in English, incl. file and directory names (`docs/architecture.md`, `docs/device-tests.md`, ADRs). Updated 2026-12-05: the specification has been translated to English as well (`docs/specification.md`, IDs `FR-…`/`NFR-…` instead of `FA-…`/`NFA-…`); all documents are in English |
+| Q-48 | 4, 14 | Markdown with a library (`comrak`) or own parser? | answered: own parser without dependency (FR-MD-01, NFR-04, NFR-11); justification via ADR |
+| Q-49 | 14 | Which runtime dependencies outside a standard installation are allowed? | answered: as few as possible; allowlist and check in CI according to NFR-15 |
+| Q-50 | 2, 3 | V4 names as font file a value with `/` or the extension `.ttf`, `.otf`, `.pfb` (as the C version); FR-TXT-03 defines a file path as a value with `/` or the extension `.ttf`, `.otf`, `.ttc`. Which list applies (for both places)? | answered: `.ttf`, `.otf`, `.ttc` for both (V4, FR-TXT-03) |
+| Q-51 | 2 | FR-CFG-04: a transport from the configuration file counts for the checks as if given on the command line. Does this also apply to V11 (`--force-tape-width` with `-U`, `-B` or `-L`)? Taken literally, nobody with `transport = "usb"` in the file can then use `--force-tape-width -w`. | answered: yes, V11 also applies to a transport from the configuration file |
+| Q-52 | 3 | FR-OUT-02: exit code for `writing image '<file>' failed`? The C version ends with exit 0 despite the write error. | answered: exit 1 (message on stderr) |
+| Q-53 | 2, 3 | `--force-tape-width` with 0 counts as "not set"; what applies to a negative value? The C version renders with a negative width. | answered: `pt-print: invalid value for --force-tape-width: '<n>'` on stderr, exit 1 |
+| Q-54 | 3 | To which channel do the messages during rendering go? The C version writes all of them to stdout, including errors (`could not render text`, `failed to load image file`, `Font size N too large for L lines`). | answered: notices (`setting font size=`, `choosing font size=`, `ignoring setting font margin=`, `warning: font config not available`, `printing '<file>' requires X.X mm of tape`, with `--debug` `using font file '<path>'`) on stdout, errors on stderr with exit 1 |
+| Q-55 | 9 | E22 requires reference models to wait for "Printing completed" after every page. With `--chain` the last page ends with `0C` (E20); according to device test C5 the job then stays open and the printer remains in the phase "printing". Should the program wait in this case (with the risk of the 30 s timeout and exit 2) or not? | answered: after a last page with `0C` there is no waiting, after all other pages there is |
+| Q-56 | 9 | FR-STS-01 evaluates only status type `02` as an error on the first status. What applies if the response is of type `00`, but error bits are set (byte 8/9)? The reference (ch. 1 (3)) requires sending only without errors; the C version prints anyway. | answered: printing and `--cut` abort with the error text according to FR-STS-01, exit 1; `--info` and `-w` show or ignore the error bits |
+| Q-57 | 9 | FR-USB-01 names no message if the found device cannot be opened or the interface cannot be claimed (e.g. missing permissions). C: `libusb_open error :<reason>` or `interface claim error: <reason>`. | answered: `cannot open <Name>: <reason>` on stderr, exit 5 |
+| Q-58 | 9 | PT-P750W has the flag `P7`: the C version reads a status response after `ESC i a 01` and discards it. The reference mentions no response to `ESC i a`. Does the discarding still apply in the reference profile? | answered: no discarding in the reference profile; a response of type `00` while waiting for "Printing completed" is skipped |
+| Q-59 | 9, 10 | What does `--debug` print when printing? The C version prints individual notices (`enable PackBits mode`, `send print information command` …). | answered: every sent control sequence (without raster lines) and every read status response annotated as in the byte stream snapshots, with prefix `debug: ` on stdout; plus `max_pixels=…, offset=…` (E4) |
+| Q-60 | 8, 9 | Are copies (`--copies`) cut? Device test U4 (PT-P710BT, 2026-12-04): two copies as two pages (`0C`, then `1A`) without `ESC i M` come out as one strip without a cut in between; cutting happens only after the last page. Device test C4 with `ESC i M 40` (auto cut) resulted in a cut between the pages. The C version sends `ESC i M 40` only with `--precut` (E19), so it does not cut between copies either. Variants: (a) as C, no cut between copies; (b) reference models always send `ESC i M 40` per page (cut after every copy, `--precut` remains without effect); (c) as (b), but only with `--copies` > 1 | answered: (c), reference models send `ESC i M 40` per page with `--copies` > 1, every copy is cut (FR-OUT-03); other models as C |
+| Q-61 | 4 | Image in a text line (FR-MD-05): the image is scaled to `max_height` and stands with its bottom edge on the baseline. If the text of the line has descenders (`g`, `y`), the baseline lies above the bottom edge of the line by the descender; the image then protrudes above the line by this amount and is clipped for the top line (golden image `fr-md-05-image-in-text`: frame missing at the top). The C version behaves the same. Options: (a) leave as specified (C-compatible); (b) scale the image to the height above the baseline (`max_height − ofs`), bottom edge on the baseline; (c) scale the image to `max_height` and align it to the top edge of the line (bottom edge then on the descender). | answered: (b), FR-MD-05 (2026-12-04) |
+| Q-62 | 4 | Autolink at the start of a line: FR-MD-01 step 3 inserts `\` before `<` at the start of a line (neutralize HTML block). Thus `<https://x.ch>` appears with angle brackets at the start of a line, but in the middle of the line as a URL without brackets (FR-MD-01 "Links … yield their text"). Options: (a) leave as specified; (b) neutralize `<` at the start of a line only if no autolink follows (inline HTML remains text anyway). | answered: (b), FR-MD-01 (2026-12-04) |
+| Q-63 | 2, 9 | Default of the RFCOMM channel (`-N`, FR-CLI-07): the device test on the owner's PT-P710BT (2026-12-04) resulted in channel 2; on channel 1 the connection succeeds, but no status response arrives (B1). The label maker uses 1 as default. Options: (a) keep default 1, the hint from FR-BT-01 names `-N`; (b) default 2; (c) without `-N` first channel 1, if there is no status response automatically try channels 2…n; (d) determine the channel via SDP query (needs BlueZ via D-Bus, `bluer` feature `bluetoothd`, NFR-15). | answered: (a), default 1; the hint from FR-BT-01 names `-N` (2026-12-04) |
+| Q-64 | 8 | Preview not confirmed (FR-PRV-01): message or only exit 1? | answered: `aborted` on stderr, exit 1 (2026-12-04) |
+| Q-65 | 8 | What happens to the output of `lp` on success (`request id is …`)? | answered: pass through unchanged to stdout (FR-LP-01, 2026-12-04) |
+| Q-66 | 8 | `--lp-options` cannot be split (open quote, backslash at the end, FR-LP-02): (a) error `pt-print: invalid value for --lp-options: '<value>'`, exit 1, like FR-CLI-10; in the configuration file `invalid value for 'lp-options'` (FR-CFG-04); (b) pass the string unsplit as one argument to `lp`. | answered: (a) (2026-12-04) |
+| Q-67 | 9 | Name of the option for the automatic channel search (FR-BT-03, M8.1): (a) `--bt-auto-channel` without short option, key `bt-auto-channel` (boolean); (b) value `auto` for `-N` (`-N auto`, `bt-channel = "auto"`); (c) other name. | answered: (b) `-N auto`, `bt-channel = "auto"` (FR-BT-03, 2026-12-04) |
+| Q-68 | 9 | Flow of the channel search (FR-BT-03): range 1–30 ascending with the `--timeout` per channel; abort immediately if the device is unreachable (exit 5); `--bt-auto-channel` with `-N` → error V24. Alternatives: first try the channel from `-N`/`bt-channel`, then the remaining ones; channel via SDP query (needs D-Bus, NFR-15, cf. Q-63 (d)). | answered: channels 1–30 each with `--timeout`, abort if the device is unreachable (FR-BT-03); the question about `-N` is dropped with Q-67 (b) (2026-12-04) |
+| Q-69 | 4 | Scope of the simplified Markdown (FR-MD-08, M8.2): (a) kept are bold, italic, underlined, strikethrough, code, images, escapes and horizontal rule `---`; dropped are links, autolinks, entities and inline HTML rules (literal text); (b) as (a), additionally the horizontal rule (block element) is dropped; (c) as (a), links still yield their text. | answered: (a) (FR-MD-08, 2026-12-04) |
+| Q-70 | 4 | Marker rules in the simplified Markdown (FR-MD-08): (a) still CommonMark flanking rules (`snake_case`, `C++ and C++` remain text, `5*3*2` sets `3` in italics), simplified implementation; (b) simple pairs: a marker opens only at the start of a word and closes only at the end of a word (simpler, deviates from CommonMark: `5*3*2` remains text). | answered: (b) simple word-boundary rule (FR-MD-08, 2026-12-04) |
+| Q-71 | 2 | `--quiet` (FR-CLI-12, M8.3): are warnings without abort (untested model, `--margin` without effect, unknown alignment, font configuration) and the output of `lp` suppressed as well? What applies with `--debug`: (a) error V23; (b) `--debug` wins; (c) the last one wins? | answered: suppress warnings and `lp` output; with `--debug` error V23 (FR-CLI-12, 2026-12-04) |
+| Q-72 | 15 | QR codes (FR-QR-01, M8.4): short option `-Q` (free) or long form only? `--qr-text` in M8.4 or text as separate print command? Adopt quiet zone of 1 module and default ECC `M` as is? | answered: `-Q`, no `--qr-text`, quiet zone 1 module, default `M` (FR-QR-01, 2026-12-04) |
+| Q-73 | 2 | Image as positional argument (FR-CLI-01, M8.5): like `-I` (scaled down if taller than the tape) or like `-i` (unscaled, as previously assumed in Q-44; images that are too tall fail when printing)? | answered: like `-I` (FR-CLI-01, 2026-12-04) |
+| Q-74 | 2, 18 | Help text header (FR-CLI-05) ends with `on Linux.`: from M7 on all platforms `…on Brother P-Touch printers.` or platform-dependent (`on Linux`, `on Windows`, `on macOS`)? | answered: without platform (FR-CLI-05, 2026-12-04) |
+| Q-75 | 18 | Windows USB without driver change (FR-PLT-01, Q-31), variant: (a) directly via the device interface of the Windows printer driver (`usbprint.sys`, `GUID_DEVINTERFACE_USBPRINT`, `CreateFile`/`WriteFile`/`ReadFile`): bidirectional, status response and thus tape width, errors and end of printing as on Linux; whether the PT-P710BT delivers status responses this way is checked by a device test at the start of M7; (b) via the Windows spooler as RAW print job: no status response, thus no tape width (must be given via option), no error messages, no waiting for the end of printing, `--info` not possible. | answered: (a); (b) only as fallback if (a) fails in the device test at the start of M7 (FR-PLT-01, 2026-12-04) |
+| Q-76 | 18 | Which test devices (Windows PC, Mac with PT-P710BT) are there for the device tests of M7? | answered: none; M7 is implemented without device test, Windows and macOS marked as untested in the README, checklist for later (chapter 18, 2026-12-04) |
+| Q-77 | 18 | CI on Windows/macOS, release ZIP and Homebrew formula need a remote; the repository has none. | answered: GitHub repository follows; workflows and formula are written in M7 and run from the first push (NFR-PLT-01, FR-PLT-06, 2026-12-04) |
+| Q-78 | 18 | How are the platform-dependent options (help, man page, V25) built and tested: platform as parameter or `cfg` per platform? | answered: platform as parameter, tests on Linux for all platforms; man pages `man/pt-print.1` and `man/macos/pt-print.1` (chapter 18, 2026-12-04) |
+| Q-79 | 18 | Local Windows cross build on Fedora? | answered: yes, `x86_64-pc-windows-gnu` with `mingw64-gcc` (NFR-PLT-01, 2026-12-04) |
+| Q-80 | 9 | FR-BT-03 with `--timeout 0` (infinite): on a wrong channel the connection succeeds, but no response ever arrives (device test B1); the search would hang on channel 1. (a) With `auto`, at least 1 s per channel applies, `--timeout 0` takes effect only after the search; (b) error (new rule V26) with `-N auto` and `--timeout 0`; (c) as specified (hangs). | answered: (a) at least 1 s per channel (FR-BT-03, 2026-12-04) |
+| Q-81 | 9 | FR-BT-03: which connection errors lead to the next channel, which abort? Only "Host is down" → abort is specified. Proposal: only "Connection refused" (channel without service) → next channel; any other connection error (Host is down, No route to host, Permission denied, …) → abort immediately with FR-BT-01, exit 5. An invalid status response (byte 0 ≠ `0x80`, foreign service) counts as no response → next channel. | answered: as proposed (FR-BT-03, 2026-12-04) |
+| Q-82 | 9 | FR-BT-03: message if no channel responds. Device test B10 shows that no response arrives on the correct channel during a print. (a) as specified `no status reply on any bluetooth channel (1-30)`; (b) with hint: `no status reply on any bluetooth channel (1-30): the printer may be busy or another program is connected to it`. | answered: (b) (FR-BT-03, 2026-12-04) |
+| Q-83 | 4 | FR-MD-08: how are runs of identical marker characters read (`*`, `_`)? (a) A run is one marker: 1 = italic, 2 = bold, 3 = bold and italic; a marker pairs only with one of equal length (`***x***` bold+italic, `**a*` remains text, `***x** y*` remains text); longer runs are text; `~~` and `++` only exactly twice. (b) As CommonMark: runs are split when pairing (`**a*` → `*` + italic `a`, `***x** y*` → italic with bold `x`); more complex. | open |
+| Q-84 | 4 | FR-MD-08: what counts as "punctuation" before an opener or after a closer in the word-boundary rule? (a) every character that is neither letter nor digit (Unicode) nor space, thus also `«`, `»`, `„`, `“`, `–` (`«**x**»` works); (b) only ASCII punctuation (`«**x**»` remains text). | open |
+| Q-85 | 2 | FR-CLI-12: V23, like all combination checks, refers to the command line (FR-CFG-04). What applies if `quiet` or `debug` comes from the configuration file? (a) The command line wins: `-q` turns off a `debug = true` from the file and `--debug` a `quiet = true`; if both are `true` in the file → file error `'quiet' and 'debug' can't be used together` (FR-CFG-04, exit 1); (b) V23 also when one of the two values comes from the file. | answered: (a) (FR-CLI-12, 2026-12-04) |
+| Q-86 | 15 | NFR-BC-01: `qrcode` does not meet NFR-11 (review 2026-12-04: releases 0.15.0 on 2026-11-19 and 0.14.1 on 2024-07-05, i.e. only 1 release in 24 months). (a) `fast_qr` 0.14 (MIT, releases 2026-09-01, 2025-06-13, 2025-04-19; 466 000 downloads; MSRV 1.59) as encoder, `rqrr` 0.11 (MIT/Apache-2.0 and ISC, releases 2026-09-02, 2026-01-27; 6 million downloads) as decoder for tests only instead of `rxing`; (b) `qrcode` with exception via ADR. | answered: (b) `qrcode` with exception (ADR 0013); decoder for tests `rqrr` (NFR-BC-01, 2026-12-04) |
+| Q-87 | 15 | FR-QR-01: content too long for any QR code (beyond version 40 with the chosen ECC): (a) own message `QR code content too long for --qr-ecc <ecc>`, exit 1; (b) the same message as for a tape that is too narrow. | answered: (a) (FR-QR-01, 2026-12-04) |
+| Q-88 | 15 | FR-QR-01: device test Q2 readable, but 1 module spacing to text, images or another QR code is too tight. How much spacing in the longitudinal direction? (a) 4 modules to neighbors, 1 module at the start/end of the label; (b) fixed 2 mm; (c) always 4 modules; (d) half the code height. | answered: (a); `-p` does not count as a neighbor (FR-QR-01, 2026-12-04) |
+| Q-89 | 18 | FR-PLT-02: serial ports with the crate `serialport` instead of own code (ADR 0012)? Advantage: less own code, line settings and port list from the library; disadvantage: five duplicate crates on Windows and macOS. | answered: `serialport`, better in the long term (ADR 0014, 2026-12-04) |
+| Q-90 | 18 | FR-PLT-02: should `pt-print` list the serial ports (`serialport::available_ports`), e.g. in the error message for `--bt-port` or as `--bt-port auto`? | answered: hint with port list on errors and `--list-ports`, no `--bt-port auto` (FR-PLT-02, FR-CLI-05, 2026-12-04) |
+| Q-91 | 2 | FR-TXT-05: `-a` no longer applies globally, but from its position up to the next `-a` (owner's request). Which alignment does a block have if `-a` is between `-t` and its `-n`: (a) the one at the start of the block; (b) the last `-a` in the block; (c) error? What applies before the first `-a`: (a) configuration, otherwise `left`; (b) always `left`? | answered: (c) error V26; before the first `-a` configuration, otherwise `left` (FR-CLI-03, 2026-12-04) |
+| Q-92 | 2, 8 | FR-CUT: `-C` also between print commands (`-t a -C -t b`), standalone as before (owner's request). What do `-w`, `-P`, `-L` produce: one image with cut mark, one file per section or error? What does `-C` mean at the start, at the end, doubled? Do `-M` and `--copies` apply per section or to the whole sequence? | answered: one file or one `lp` job per section, preview as one image with cut marks; `-C` cuts at its position (at the start like `--precut`, at the end also with `--chain`, doubled = single); `-M` per section, `--copies` repeats the whole sequence (FR-CUT, 2026-12-04) |
+| Q-93 | 2 | FR-CUT: with `-C` between print commands (Q-92), V3 no longer fits: `-C` is an ordinary print command, the list of allowed options for the standalone cut seems arbitrary. Is V3 dropped? | answered: V3 is dropped; `-C` without print commands cuts immediately only when printing via USB or Bluetooth, not with `--info`, `-w` or `-L`; options without effect are ignored; V10 no longer applies to `--cut` (FR-CUT, 2026-12-04) |
+| Q-94 | 2, 7, 9 | FR-CLI-13: `--pad` and `--margin` should know mm and px, default mm, mm with decimal places (owner's request). What applies to invalid values and which ranges? How many decimal places, which decimal separator (locale)? | answered: invalid → `invalid value`, ranges `--pad` 0.1–100 mm or 1–1000 px (V27), `--margin` 2–127 mm or 14–900 px (V21); up to 2 decimal places, `.` and `,` always, independent of the locale (same behavior in scripts); `-p` thus breaks compatibility with C (FR-MRK-02). The key `margin` of the configuration file was previously not applied and now applies as FR-CFG-03 (2026-12-04) |
+| Q-95 | 7 | FR-INF-01: can `--info` show the battery charge level (owner's request)? The reference knows no charge level, only the error bit "Weak batteries" (byte 8, bit 3); the reserved bytes are fixed `00h`. Evaluating undocumented bytes contradicts the requirement to take protocol details only from the reference. | answered: no charge level; `--info` names the set error bits, e.g. `(weak batteries)`. Whether the printer already sets the bit on a status query is shown by device test I1 (FR-INF-01, 2026-12-04) |
+| Q-96 | 2 | FR-CLI-02: leftovers from C without use in Rust: `strtol` for `--font-size`, `--font-margin`, `--copies`, `--timeout`, `--force-tape-width` (invalid → silently 0, `--copies 0` → 1 copy, `--timeout -1` → almost infinite, negative `--font-margin` enlarges the font), `-a` with unknown value only as a warning, typo `--force_tape_width` in V2. The configuration file already checks the same values strictly. | answered: strict numbers with the ranges of the configuration file, `-a` with unknown value is an error, V2 names `--force-tape-width`; the aliases `--fontsize`, `--fontmargin`, `--writepng` and the output formats remain (FR-CLI-02, 2026-12-04) |
+| Q-97 | 7, 8 | FR-PRV-01, FR-INF-01: the preview should show the length in mm and px and point out the minimum length; `--info` should show the minimum length (owner's request). Which minimum length (ref. 2.3.4: print data 4.4 mm or 24.5 mm of tape, which the printer always feeds)? What without a known reference model? Total length or per section? | answered: 24.5 mm of tape minus both margins; only for models with reference, otherwise only the length; length and note per section; the lengths belong to the preview and remain with `--quiet` (FR-PRV-01, FR-INF-01, 2026-12-04) |
+| Q-98 | 8, 9 | FR-PRN-02: the lengths and the note on the minimum length (Q-97) should also appear when printing (owner's request). Doubled with `--preview`? With `--quiet`? Also with `-L` and `-w`? | decided: before the first page, once for all copies; not doubled after the preview; `--quiet` suppresses them; only when printing via USB or Bluetooth (`-w` has its length output, `-L` knows no minimum length) (FR-PRN-02, 2026-12-05) |
+| Q-99 | Appendix A | Should the candidates from the Brother references (PT-P900 `2083`, PT-P950NW `2086`, PT-P910BT `20c7`, PT-E510) go into the device table and thus into `--list-supported` and the udev rule? With which flags: (a) like the closest model of the C version (PT-P900Wc or PT-E560BT), untested; (b) only when an owner tests the model? The PT-E510 additionally needs its USB PID. Does Bluetooth apply to the PT-P910BT as to other models with `--model` and warning (FR-BT-02)? | answered: yes, (a): PT-P900, PT-P950NW, PT-P910BT with the flags of the PT-P900Wc in appendix A, untested; PT-P910BT via Bluetooth according to FR-BT-02; PT-E510 follows once the PID is known (appendix A, 2026-12-05) |
+| Q-100 | 9, 14 | NFR-13: do the new references (PT-H500/P700/E500, PT-P900 family, PT-E310BT/E510/E560BT) become normative for their models like the Brother reference, with their own reference profile (differences among others: 200 bytes invalidate, `ESC i z` n9 = `02` for the last page, `ESC i !` default "do not notify", minimum length 24.7 mm or 27 mm, battery level in the status)? Or do these models stay with the protocol according to device flags, and the references serve as documentation only? No test device available. | answered: no; protocol according to device flags, references as documentation only (2026-12-05) |
+| Q-101 | 9 | The reference PT-H500/P700/E500 gives `g` = `67` for "Raster graphics transfer", all other references and the C version `G` = `47`. Does `47` remain (as C, in use by PT-P700 owners), and is the deviation documented as a probable error of the reference? | answered: no change, `47` remains; the deviation is documented in `docs/brother-references.md` (2026-12-05) |
+| Q-102 | 13 | The reference PT-E310BT/E510/E560BT explains the quirks of the flag `DM`: `1B 69 64 01 00 4D 00` is `ESC i d` (margin 1 dot, below the documented minimum of 14 dots) plus `4D 00` (no compression), n9 = `02` means "last page". Should this be added as new quirk E28 in chapter 13, and does the reference (Q-100) then apply to PT-E310BT/E560BT or still the C version? | answered: yes, E28; byte sequence still as C (Q-100) (2026-12-05) |
+| Q-103 | 7, 8, appendix A | FR-INF-01, FR-PRV-01: the minimum tape length (24.5 mm) is hard-coded and applies only to reference models, but differs per printer (24.5 / 24.7 / 27 mm). Does it belong in the device table per device? Minimum length (a) as before only for PT-P710BT and PT-P750W or (b) for every model whose Brother reference gives a value (only as data, the protocol stays according to Q-100)? | answered: (b); minimum tape length per device in appendix A; margin for models without reference 14 dots, with `DM` 1 dot (E28) (FR-INF-01, FR-PRV-01, 2026-12-05) |
+
+---
+
+## 17. Graphical user interface (later version, not version 1)
+
+Priorities in this order: **low effort and good comprehensibility**, running on KDE (priority) and GNOME on **Wayland** (priority) or X11, native look last.
+
+### FR-GUI-01 Scope
+- Compose a label from jobs as in the CLI: text blocks (multi-line), images (`-i`/`-I`), cutmark, padding; change order via up/down or drag & drop; remove jobs.
+- Global settings as in the CLI: font, font size, font margin, alignment, Markdown, middle mark, layout modes with their parameters, copies, `--chain`, `--precut`.
+- Choose target: USB (automatic), Bluetooth (MAC, channel, model), `lp` (dpi, width, options), or PNG only.
+- **Live preview**: the image is re-rendered on every change (via `pt-print-core` with `pt-print-render`, thus identical to the CLI result) and shown in original pixels as well as zoomed; the length in mm is shown.
+- Tape width: read from the printer (button "Query printer", shows the info from FR-INF-01) or choose manually (corresponds to `--force-tape-width`).
+- Actions: print, cut (FR-CUT), save PNG, show supported printers.
+- The **equivalent CLI command** is shown and can be copied (helps understanding and scripting).
+- Validations and messages as in the CLI (FR-CLI-06, FR-STS-01); errors appear in the user interface, not only on stderr.
+- Printing and printer communication run in the background; the user interface stays usable and shows the progress.
+- Language English, without translation (as CLI, chapter 11).
+
+### NFR-GUI-01 Technology
+- Code exclusively in **Rust**: no C++, no QML, no HTML/JS/CSS. Native system libraries that the toolkit itself needs (e.g. graphics drivers, Wayland/X11) are allowed.
+- MUST run on KDE Plasma and GNOME on **Wayland** (natively, without XWayland). X11 SHOULD work, but has lower priority; bugs only on X11 do not block a release.
+- Wayland specifics are taken into account: HiDPI/scaling (sharp preview), clipboard for the CLI command, file dialogs via XDG Desktop Portal (needed under Flatpak).
+- Selection of the toolkit via ADR according to NFR-11 and these criteria (weighted in descending order): low effort, comprehensibility of the code, native Wayland support, testability, maintenance and adoption, look.
+- Candidates:
+
+| Toolkit | Advantages | Disadvantages |
+|---|---|---|
+| **`egui` / `eframe`** (recommendation) | Very little code, "immediate mode" is easy to understand, images/preview simple, UI tests possible with `egui_kittest` | Own, non-native look; complex layouts less elegant |
+| `iced` | Clear Elm architecture (state, message, update, view), well testable logic | More boilerplate than `egui` |
+| Slint | Declarative user interface, Qt style possible on KDE | Own UI language (`.slint`) besides Rust; to be weighed against the "Rust only" goal (Q-24) |
+
+### NFR-GUI-02 Architecture and tests
+- Separate crate `pt-print-gui` (binary) in the workspace, in the same layer as the CLI (NFR-12); uses exclusively `pt-print-core` and contains no render, validation or protocol logic.
+- State of the user interface as its own, toolkit-independent model (e.g. `LabelDocument` with jobs and options) based on `LabelRequest` from `pt-print-core`. The mapping model ↔ CLI arguments is a pure function and is tested (both directions).
+- Same model and same validations for CLI and GUI (in the core, NFR-12), so that the two do not drift apart.
+- Tests: unit tests for model and mapping, snapshot tests of the preview via the renderer, UI tests as far as the toolkit supports them; printing via the `MockTransport` (NFR-14).
+- Desktop integration: `.desktop` file and icon; distribution according to Q-27.
+
+---
+
+## 18. Windows and macOS (CLI: M7; GUI: later with chapter 17)
+
+From M7, the CLI also runs on Windows and macOS; the GUI follows later with chapter 17. Windows USB via the device interface of the Windows printer driver (Q-75 (a)).
+
+No test device is available for Windows and macOS (Q-76): M7 is implemented without device test. README and `--help` are not affected by this; the README marks USB and Bluetooth on Windows and macOS as "not tested on a device". The device tests (among them Q-75: does the PT-P710BT deliver status responses via `usbprint.sys`?) are listed as a checklist in `docs/device-tests.md` and will be caught up as soon as a device is available; if Q-75 (a) fails, the fallback (b) is challenged.
+
+The platform is a parameter of the CLI definition and the rules (Q-78): `--help`, `--usage`, man page, hidden options and V25 are generated for each platform from the same definition and tested on Linux for all three platforms. The executable uses the platform it is built for.
+
+Options that make no sense on a platform are hidden there (Q-32): they do not appear in `--help`, `--usage` and the man page of this platform. If they are given anyway → `pt-print: Option --<option> is not supported on this platform: Invalid argument`, exit 1 (V25, checked before V1). Corresponding keys of the configuration file are ignored without error (FR-CFG-04, same file on several platforms).
+
+| Option | Linux | Windows | macOS |
+|---|---|---|---|
+| `-B`/`--bluetooth-address`, `-N`/`--bt-channel` | yes | hidden | hidden |
+| `--bt-port` | hidden | yes | yes |
+| `-L`, `--lp-dpi`, `--lp-width-px`, `--lp-options` | yes | hidden (Q-33) | yes |
+
+| Platform | Architectures (Q-29) | Minimum version (Q-30) |
+|---|---|---|
+| Linux | x86_64, aarch64 | Fedora 45 (FR-INS-04) |
+| Windows | x86_64, ARM64 | Windows 11 |
+| macOS | Apple Silicon (arm64); Intel not supported | macOS 27.2 |
+
+Scope, options, messages and results (images, protocol bytes) are the same on all platforms, except where explicitly defined differently here.
+
+### FR-PLT-01 USB
+- Same device search and same protocol as FR-USB-01; on Linux and macOS via `nusb`, on Windows via `usbprint` (below).
+- "Detach kernel driver" exists only on Linux; on other platforms the step is skipped without error.
+- Message on Windows: `<Name> found on USB` (Windows knows no bus and device number). VID and PID come from the path of the device interface (`\\?\usb#vid_04f9&pid_2061#…`).
+- Windows (Q-31): no driver change. The printer stays with the Windows printer driver (`usbprint.sys`); `pt-print` opens the device interface of this driver (`GUID_DEVINTERFACE_USBPRINT`) via the Windows API and reads and writes as on Linux, incl. status responses (Q-75 (a)). If this fails in the device test, the Windows spooler (RAW, without status response) is challenged as fallback. For this, `unsafe` is allowed as the only exception from NFR-05: only in one Windows module of `pt-print-transport` (`cfg(windows)`), behind a safe interface (`Transport`, `DeviceDiscovery`), with ADR. All other modules and crates remain without `unsafe`; an architecture test checks that `unsafe` occurs only in this module. If access is not possible, `cannot open <Name>: <reason>` is followed by the line `the printer may be in use by another program; see section "Windows" in the README` (exit 5).
+- macOS: access without additional driver; if the device is busy, `cannot open <Name>: <reason>` is followed by the line `the printer may be in use by another program or driver; see section "macOS" in the README` (exit 5).
+
+### FR-PLT-02 Bluetooth
+- Bluetooth MUST work on all platforms (Q-32).
+- On Windows and macOS, a paired printer with Serial Port Profile appears as a serial port. There, `--bt-port <port>` (e.g. `COM5`, `/dev/cu.PT-P710BT…`; configuration key `bt-port`, `transport = "bluetooth"` then requires `bt-port`) selects the printer. `-B` and `-N` (incl. `-N auto`, FR-BT-03) are hidden there, because the operating system manages address and channel. `--model` applies as FR-BT-02. On Linux, `--bt-port` is hidden.
+- Implementation (ADR 0014, Q-89; replaces the corresponding part of ADR 0012): crate `serialport` without default features (no `libudev`), only on Windows and macOS. The port is opened exclusively in raw mode (8N1, without flow control); `COM5` and `\\.\COM5` are both valid. The duplicate crates that `serialport` 4.10 brings along (among others a second `windows-sys` and `nix` version) are allowed as an exception in `deny.toml`. The same code is tested on every Unix with a pseudo terminal.
+- Message on stderr: `connecting to <port>`. Error when opening the port → `could not open bluetooth port <port>: <reason>`, exit 5.
+- Port list (Q-90): after the error messages "port cannot be opened" and "no status response", the line `available serial ports: <port>, <port> (bluetooth), …` or `no serial ports found` follows; `(bluetooth)` is shown for ports that the operating system reports as Bluetooth. If the query fails, the line is omitted. On macOS only the `/dev/cu.*` ports are listed, not the corresponding `/dev/tty.*`.
+- `--list-ports` (FR-CLI-05) prints the same list, one port per line (`COM5 (bluetooth)`), without ports the line `no serial ports found`; exit 0. If the query fails: `could not list serial ports: <reason>`, exit 5. Hidden on Linux (V25).
+- No status response: after `ptouch_getstatus() failed` the hint `no status reply on bluetooth port <port>: the port may belong to another device or another program is connected to the printer`, exit 1.
+- Messages of the rules on Windows and macOS: V7 `Options --usb, --bt-port and --lp are mutually exclusive` (Windows without `--lp`: `Options --usb and --bt-port are mutually exclusive`), V8 `Option --model requires --bt-port`, V11 `Option --force-tape-width can't be used with --usb, --bt-port or --lp` (Windows: `--usb or --bt-port`), V22 `Option --margin can only be used when printing via --usb or --bt-port`, FR-CFG-04 `transport 'bluetooth' requires 'bt-port'`.
+- Waiting for the end of printing as with Bluetooth on Linux (FR-STS-02).
+- macOS: whether newer versions still create `/dev/cu.*` ports for Bluetooth Classic devices is checked before M7 or in the device test; if not, Bluetooth on macOS is challenged anew.
+- Protocol and status evaluation as FR-BT-01, FR-STS.
+
+### FR-PLT-03 Fonts
+- Font search via the system fonts of the respective platform (fontconfig, DirectWrite, Core Text); the syntax of `--font` (name, `Name:bold`, `Name:italic`, file path) remains the same.
+- Roboto (Apache-2.0) and Roboto Mono (OFL-1.1), each Regular, Bold, Italic, BoldItalic, together approx. 2 MB, are embedded in the program on all platforms from M7 (Q-34; the same files as `tests/fonts`, licenses are included in the Windows ZIP). They are used if the font `Roboto` or `Roboto Mono` is not installed, even if it is explicitly chosen (`--font Roboto:bold`); an installed font takes precedence. `font config not available` remains a statement about the system's font search. Thus labels with the default look the same everywhere, and on Linux `google-roboto-fonts` and `google-roboto-mono-fonts` are no longer mandatory (FR-INS-04).
+- If an explicitly chosen font (`--font`, `--code-font`, configuration file) is not available: `font '<name>' not found`, exit 1 (no silent substitution by the embedded font).
+
+### FR-PLT-04 `lp`
+- macOS: `-L` as on Linux (CUPS `lp` available).
+- Windows: `-L` and the `--lp-*` options are hidden (Q-33); alternative `-w`. `transport = "lp"` in the configuration file is ignored there like the `lp-*` keys (the default USB applies).
+
+### FR-PLT-05 Output and operation
+- Preview (`-P`) opens the platform's default image viewer.
+- Paths: native path syntax incl. drive letters and spaces; `-` for stdin remains. A font value with `\` counts as a file path on all platforms (FR-TXT-03, V4), like one with `/`.
+- The check for a graphical environment (FR-PRV-01) exists only on Linux; on Windows and macOS it is skipped.
+- The help epilog names the path of the configuration file of the respective platform.
+- Exit codes as chapter 10 on all platforms.
+- Configuration file (FR-CFG-01) in the platform's configuration directory: Windows `%APPDATA%\pt-print\config.toml`, macOS `~/Library/Application Support/pt-print/config.toml`. Format, keys and precedence are the same.
+- Documentation of line breaks (FR-TXT-01a) additionally for PowerShell (`` "foo`nbar" ``) and `cmd.exe` (only `\n` in the text or `-n`).
+
+### FR-PLT-06 Installation and distribution
+- Linux: as chapter 12.
+- M7 without signing (Q-35):
+  - Windows: ZIP with `pt-print.exe` (release artifact of the CI) or `cargo install`; installation into a folder in the `PATH` according to the README. The SmartScreen warning on first start is explained in the README.
+  - macOS: Homebrew formula that builds from source (incl. man page `man/macos/pt-print.1`), or `cargo install`; no notarization needed. The formula is in `packaging/homebrew/pt-print.rb`; its source URL is filled in with the first release on GitHub (Q-77).
+  - A release workflow builds the ZIP files for Windows x86_64 and ARM64 on a tag `v*` (Q-77).
+- Later with the GUI, after a new decision on signing (Authenticode, Apple notarization): installer (MSI via `cargo-wix`, `winget`), GUI in the start menu, `.app` bundle.
+
+### NFR-PLT-01 Implementation and tests
+- CI builds and tests the CLI (from M7) and later the GUI on Linux, Windows and macOS (GitHub Actions matrix) for all architectures of the table above (where no native runner is available, at least a cross build); all tests without hardware run on every platform. The repository has no remote yet: the workflows are written in M7 and run from the first push to GitHub (Q-77).
+- Locally, every Windows change is checked with `cargo clippy --target x86_64-pc-windows-gnu` (Fedora packages `rust-std-static-x86_64-pc-windows-gnu`, `mingw64-gcc`; Q-79). macOS cannot be built on Fedora; for it there is only the CI.
+- Snapshot tests use the font shipped in the repo, so that images are the same independent of the platform.
+- Dependencies are additionally checked for support of the target platforms (addition to NFR-11); platform-specific crates only via `cfg`.
+- The GUI toolkit choice (Q-24) takes Windows and macOS into account (`egui`, `iced` and Slint support all three).
+- README and architecture documentation describe installation, drivers and specifics per platform.
+- Hardware tests per platform at least manually before the release (checklist in `docs/`).
+
+---
+
+## 19. Further extensions (later version, not version 1)
+
+Functions deferred during the challenge. They are challenged again before implementation (NFR-09).
+
+### FR-EXT-01 Automatic model detection with Bluetooth (Q-04)
+The model is determined from the Bluetooth device name (e.g. `PT-P710BTxxxx`, via BlueZ) if `--model` is missing. `--model` takes precedence. Open: further Bluetooth models and their protocol.
+
+### FR-EXT-02 Selection among several USB printers (Q-19)
+An option selects the printer if several are connected, e.g. via the serial number (stable) or `<bus>:<dev>` (changes on re-plugging). Without the option, FR-USB-01 applies (first device).
+
+### FR-EXT-03 Profiles in the configuration file (Q-43)
+Several named profiles (e.g. `[profile.office]`) with selection via `--profile <name>`, e.g. for several printers. The format from FR-CFG-02 remains valid; keys outside a profile count as default. Until then, `--config <file>` serves.
+
+---
+
+## Appendix A: Device table
+
+All devices: vendor ID `0x04f9`.
+
+Flags: `PB` = RASTER_PACKBITS, `PC` = HAS_PRECUT, `P7` = P700_INIT, `IC` = USE_INFO_CMD, `DM` = D460BT_MAGIC, `PL` = PLITE (not supported), `UR` = UNSUP_RASTER (not supported).
+
+| PID | Name | max_px | dpi | Flags | pin_offset |
+|---|---|---|---|---|---|
+| 2001 | PT-9200DX | 384 | 360 | PB PC | 0 |
+| 2002 | PT-9200DX | 384 | 360 | PB PC | 0 |
+| 203c | PT-9700PC | 384 | 360 | PB PC P7 IC | 0 |
+| 2004 | PT-2300 | 112 | 180 | PB PC | 0 |
+| 2007 | PT-2420PC | 128 | 180 | PB | 0 |
+| 2011 | PT-2450PC | 128 | 180 | PB | 0 |
+| 2019 | PT-1950 | 112 | 180 | PB | 0 |
+| 201f | PT-2700 | 128 | 180 | PC | 0 |
+| 202c | PT-1230PC | 128 | 180 | – | 0 |
+| 202d | PT-2430PC | 128 | 180 | – | 0 |
+| 2030 | PT-1230PC (PLite Mode) | 128 | 180 | PL | 0 |
+| 2031 | PT-2430PC (PLite Mode) | 128 | 180 | PL | 0 |
+| 2041 | PT-2730 | 128 | 180 | – | 0 |
+| 205e | PT-H500 | 128 | 180 | PB PC | 0 |
+| 205f | PT-E500 | 128 | 180 | PB | 0 |
+| 2060 | PT-E550W | 128 | 180 | UR | 0 |
+| 2061 | PT-P700 | 128 | 180 | PB P7 PC | 0 |
+| 2062 | PT-P750W | 128 | 180 | PB P7 | 0 |
+| 2064 | PT-P700 (PLite Mode) | 128 | 180 | PL | 0 |
+| 2065 | PT-P750W (PLite Mode) | 128 | 180 | PL | 0 |
+| 2073 | PT-D450 | 128 | 180 | IC | 0 |
+| 2074 | PT-D600 | 128 | 180 | PB | 0 |
+| 2083 | PT-P900 | 560 | 360 | PB P7 IC PC | −8 |
+| 2085 | PT-P900Wc | 560 | 360 | PB P7 IC PC | −8 |
+| 2086 | PT-P950NW | 560 | 360 | PB P7 IC PC | −8 |
+| 20af | PT-P710BT | 128 | 180 | PB PC | 0 |
+| 20c7 | PT-P910BT | 560 | 360 | PB P7 IC PC | −8 |
+| 20df | PT-D410 | 128 | 180 | IC PC DM | 0 |
+| 20e0 | PT-D460BT | 128 | 180 | P7 IC PC DM | 0 |
+| 20e1 | PT-D610BT | 128 | 180 | P7 IC PC DM | 0 |
+| 2201 | PT-E310BT | 128 | 180 | P7 IC DM | 0 |
+| 2203 | PT-E560BT | 128 | 180 | P7 IC DM | 0 |
+
+Order of the table = order in `--list-supported`.
+
+**Addendum 2026-12-05: Brother references per model** (`docs/brother-references.md`; the values of the table above remain unchanged):
+
+| PID | Name | Brother Raster Command Reference | Model code status byte 4 | Minimum tape length (Q-103) |
+|---|---|---|---|---|
+| 205e | PT-H500 | PT-H500/P700/E500, 1.11 | `64` | 24.5 mm |
+| 205f | PT-E500 | PT-H500/P700/E500, 1.11 | `65` | 24.5 mm |
+| 2060 | PT-E550W | PT-E550W/P750W/P710BT, 1.02 (appendix F) | `66` | 24.5 mm |
+| 2061 | PT-P700 | PT-H500/P700/E500, 1.11 | `67` | 24.5 mm |
+| 2062 | PT-P750W | PT-E550W/P750W/P710BT, 1.02 (appendix F) | `68` | 24.5 mm |
+| 2083 | PT-P900 | PT-P900/P900W/P950NW/P910BT, 1.02 | `71` | 27 mm |
+| 2085 | PT-P900Wc | PT-P900/P900W/P950NW/P910BT, 1.02 (as "PT-P900W") | `69` | 27 mm |
+| 2086 | PT-P950NW | PT-P900/P900W/P950NW/P910BT, 1.02 | `70` | 27 mm |
+| 20af | PT-P710BT | PT-E550W/P750W/P710BT, 1.02 (appendix F) | – | 24.5 mm |
+| 20c7 | PT-P910BT | PT-P900/P900W/P950NW/P910BT, 1.02 | `78` | 27 mm |
+| 2201 | PT-E310BT | PT-E310BT/E510/E560BT, 1.00 | `7D` | 24.7 mm |
+| 2203 | PT-E560BT | PT-E310BT/E510/E560BT, 1.00 | `7F` | 24.7 mm |
+
+The minimum tape length (ref. 2.3.4, position of the cutter) is in the code as `min_tape_cmm` in the device table; models without a value show no minimum length (FR-INF-01, FR-PRV-01, Q-103). The references confirm the USB PIDs `205e`, `205f`, `2061` and `2085` as well as, for the PT-P900Wc, 560 pins, 360 dpi, the tape table at 360 dpi (appendix B) and `pin_offset` −8 (left/right margins differ by 16 pins for every tape width). Only the Brother reference (appendix F) is normative; the other references are documentation (Q-100). For all remaining models of the table, Brother publishes no raster reference (for the PT-9700PC supported according to Brother, but not released).
+
+**Added according to Q-99** (2026-12-05): PT-P900, PT-P950NW and PT-P910BT with the values and flags of the PT-P900Wc (same family, same reference: 560 pins, 360 dpi, margins shifted by 8 pins); untested. The PT-P910BT is supported via Bluetooth like the other models with `--model` and warning (FR-BT-02).
+
+**Candidate** (not yet in the table, Q-99): PT-E510, 128 pins, 180 dpi, flags like PT-E560BT (P7 IC DM), `pin_offset` 0, model code `7E` (reference PT-E310BT/E510/E560BT). The USB PID is neither in the reference nor in `usb.ids`; the entry follows as soon as it is known from a device (`lsusb`).
+
+## Appendix B: Tape table
+
+| Status mm | Tape | px @180 dpi | px @360 dpi | Margin mm |
+|---|---|---|---|---|
+| 4 | 3.5 mm | 24 | 48 | 0.5 |
+| 6 | 6 mm | 32 | 64 | 1.0 |
+| 9 | 9 mm | 52 | 106 | 1.0 |
+| 12 | 12 mm | 76 | 150 | 2.0 |
+| 18 | 18 mm | 120 | 234 | 3.0 |
+| 21 | 21 mm | 124 | 248 | 3.0 |
+| 24 | 24 mm | 128 | 320 | 3.0 |
+| 36 | 36 mm | 192 | 454 | 4.5 |
+
+## Appendix C: Status response (32 bytes)
+
+| Byte | Field |
+|---|---|
+| 0 | Print head mark (`0x80`) |
+| 1 | Size (`0x20`) |
+| 2 | Brother code (`B`) |
+| 3 | Series code |
+| 4 | Model |
+| 5 | Country |
+| 6–7 | reserved |
+| 8–9 | Error (uint16, little endian) |
+| 10 | Tape width mm |
+| 11 | Media type |
+| 12 | ncol |
+| 13 | Fonts |
+| 14 | JP fonts |
+| 15 | Mode |
+| 16 | Density |
+| 17 | Media length |
+| 18 | Status type |
+| 19 | Phase type |
+| 20–21 | Phase number |
+| 22 | Notification number |
+| 23 | exp |
+| 24 | Tape color |
+| 25 | Text color |
+| 26–29 | Hardware settings |
+| 30–31 | reserved |
+
+## Appendix D: Status texts
+
+**Media type:** `00` No media, `01` Laminated tape, `03` Non-laminated tape, `04` Fabric tape, `11` Heat-shrink tube, `13` Flexi tape, `14` Flexible ID tape, `15` Satin tape, `17` Heat-shrink tube, `ff` Incompatible tape, otherwise `unknown`.
+
+**Tape color:** `01` White, `02` Other, `03` Clear, `04` Red, `05` Blue, `06` Yellow, `07` Green, `08` Black, `09` Clear, `20` Matte White, `21` Matte Clear, `22` Matte Silver, `23` Satin Gold, `24` Satin Silver, `30` Blue (TZe-5[345]5), `31` Red (TZe-435), `40` Fluorescent Orange, `41` Fluorescent Yellow, `50` Berry Pink (TZe-MQP35), `51` Light Gray (TZe-MQL35), `52` Lime Green (TZe-MQG35), `60` Yellow, `61` Pink, `62` Blue, `70` Heat-shrink Tube, `71` Heat-shrink Tube white, `90` White(Flex. ID), `91` Yellow(Flex. ID), `f0` Cleaning, `f1` Stencil, `ff` Incompatible, otherwise `unknown`.
+
+**Text color:** `01` White, `02` Other, `04` Red, `05` Blue, `08` Black, `0a` Gold, `62` Blue(F), `f0` Cleaning, `f1` Stencil, `ff` Incompatible, otherwise `unknown`.
+
+## Appendix E: Options of the label maker
+
+Mapping of the options from `pt-label-maker` / `pt-label-printer` / `pt-barcode-label`. Short options that are already taken in `ptouch-print` exist only in long form or with a different short option.
+
+| Label maker | Here | Remark |
+|---|---|---|
+| `-v`, `--verbose` | `--debug` | |
+| `-B`, `--bluetooth-address` | `-B`, `--bluetooth-address` | |
+| `-C`, `--bt-channel` | `-N`, `--bt-channel` | `-C` is `--cut` |
+| `-U`, `--usb` | `-U`, `--usb` | Label maker PT-P710BT only; here all devices from appendix A |
+| `-L`, `--lp` | `-L`, `--lp` | |
+| `--lp-dpi`, `--lp-width-px`, `--lp-options` | same | |
+| `-c`, `--copies` | `--copies` | `-c` is `--cutmark` |
+| `-T`, `--tape-mm` | – | Tape width comes from the printer status; without printer `--force-tape-width` |
+| `-s`, `--save-only` + `--filename` | `-w <file>` | No automatic file name |
+| `-P`, `--preview` | `-P`, `--preview` | |
+| `--maxlen-px`, `--maxlen-inches`, `--maxlen-mm` | same | |
+| `--max-font-size` | same | |
+| `--fixed-len-px` | same | |
+| `-r`, `--rotate` | `-r`, `--rotate` | |
+| `-R`, `--rotate-repeat` | `-R`, `--rotate-repeat` | |
+| `-F`, `--flag` | `-F`, `--flag` | |
+| `--cable-diameter-mm`, `--cable-diameter-inches` | same | |
+| `--no-fold-marks` | same | |
+| `-W`, `--wrap` | `-W`, `--wrap` | |
+| `-f`, `--font-filename`, environment `PT_FONT_FILE` | `--font` | `PT_FONT_FILE` is not evaluated |
+| `-a`, `--align` (default `center`) | `-a`, `--align` (default `left`) | Default of `ptouch-print` remains; applies from its position up to the next `-a` (Q-91) |
+| `-p`, `--patch-panel` | – | Not adopted (`-p` is `--pad`); if needed later as `--patch-panel` |
+| Positional arguments (texts, images) | Positional arguments (text only), `-t`, `-n`, `-i`, `-I` | Version 1: positional arguments are always text, images with `-i`/`-I`; later positional arguments recognize images by the extension `.png` (FR-CLI-01, Q-44) |
+| Barcode: `-S`, `-t`/`--no-text`, `-R`/`--barcode-ratio`, `-M`/`--max-text`, `--min-bar-height-mm`, `-F` | Chapter 15 (later) | Long forms with prefix `--barcode-…` |
+
+## Appendix F: Excerpt Brother reference (PT-E550W/P750W/P710BT, version 1.02)
+
+Own summary for navigation; the original is authoritative (NFR-13). Section numbers refer to the reference.
+
+**Commands** (ref. 3, 4):
+
+| Command | Bytes | Parameters / note | Ref. |
+|---|---|---|---|
+| Invalidate | `00` | 100 bytes at the start of the job; then Initialize | 2.1, 4 |
+| Initialize | `1B 40` | resets mode settings, aborts printing | 4 |
+| Status information request | `1B 69 53` | response 32 bytes; do not send during printing; according to the reference not PT-E550W/P750W | 4 |
+| Switch dynamic command mode | `1B 69 61 n` | `01` = raster (always set); `00` ESC/P, `03` template (not PT-P710BT) | 4 |
+| Switch automatic status notification | `1B 69 21 n` | `00` notify (default), `01` do not notify; PT-P710BT only | 4 |
+| Print information | `1B 69 7A n1…n10` | n1 validity (`02` kind, `04` width, `08` length, `40` quality (unused), `80` recover); n2 media type; n3 width mm; n4 length mm (normally `00`); n5–n8 number of raster lines (LE); n9 `00` first page, `01` further; n10 `00` | 4 |
+| Various mode settings | `1B 69 4D n` | bit 6 auto cut, bit 7 mirror, bits 0–5 unused | 4 |
+| Cut each * labels | `1B 69 41 n` | n = 1…99 (default 1); not PT-P710BT | 4 |
+| Advanced mode settings | `1B 69 4B n` | bit 2 half cut (not PT-P710BT), bit 3 no chain (1 = feed/cut after the last page), bit 4 special tape (no cut), bit 6 high resolution, bit 7 no buffer clearing | 4 |
+| Specify margin amount | `1B 69 64 n1 n2` | margin in dots = n1 + n2·256 | 2.3.3, 4 |
+| Select compression mode | `4D n` | `00` none, `02` TIFF (PackBits), `01` reserved | 4 |
+| Raster graphics transfer | `47 n1 n2 d1…dk` | k = n1 + n2·256; without compression k = 16 | 2.3.5, 4 |
+| Zero raster graphics | `5A` | empty line, only in TIFF mode | 2.1, 4 |
+| Print command | `0C` | end of every page except the last | 4 |
+| Print command with feeding | `1A` | end of the last page | 4 |
+
+**Print area TZe tape, 128 pins, 16 bytes per raster line** (ref. 2.3.5; raster line MSB first):
+
+| Tape | Status mm | Pins left margin | Pins print area | Pins right margin |
+|---|---|---|---|---|
+| 3.5 mm | 4 | 52 | 24 | 52 |
+| 6 mm | 6 | 48 | 32 | 48 |
+| 9 mm | 9 | 39 | 50 | 39 |
+| 12 mm | 12 | 29 | 70 | 29 |
+| 18 mm | 18 | 8 | 112 | 8 |
+| 24 mm | 24 | 0 | 128 | 0 |
+
+Heat shrink tube (ref. 2.3.5): HS 5.8 / 8.8 / 11.7 / 17.7 / 23.6 / 5.2 / 9.0 / 11.2 / 21.0 mm → 28 / 48 / 66 / 106 / 128 / 20 / 44 / 50 / 120 pins print area (margins symmetric in each case).
+
+**Resolution, margin, length** (ref. 2.3.1, 2.3.3, 2.3.4):
+
+| | 180 × 180 dpi | 180 × 360 dpi (high resolution) |
+|---|---|---|
+| Margin (min … max) | 14 … 900 dots (2 … 127 mm) | 28 … 1800 dots |
+| Length TZe (min … max) | 31 … 7086 dots (4.4 … 1000 mm) | 60 … 14172 dots |
+| Length heat shrink tube | 31 … 3543 dots (… 500 mm) | – |
+
+For mechanical reasons, the shortest tape length output is 24.5 mm (ref. 2.3.4).
+
+**Status** (ref. 4 "ESC i S"): fields as appendix C (byte 3 series code `30`, byte 4 model: PT-E550W `66`, PT-P750W `68`; byte 14 reserved). Status type `03` "Exit IF mode" is unused. Phase type `00` editing (phase `0000` ready to receive, `0001` feed), `01` printing (phase `0000` printing, `0014` cover open while receiving). Media types of the reference: `00`, `01`, `03`, `11` (HS 2:1), `17` (HS 3:1), `FF`.
+
+**Flow** (ref. 1, 2.1, 5): invalidate → initialize → status query and check → per page control codes (raster mode, auto status, print info, various mode, cut each, advanced mode, margin, compression) → raster lines → `0C`/`1A` → wait for "Printing completed". Via USB, with uncompressed data the printer starts printing already during reception (concurrent printing), otherwise after receiving a page (buffered printing).
