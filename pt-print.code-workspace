@@ -1,0 +1,26 @@
+{
+	"folders": [
+		{
+			"name": "pt-print",
+			"path": "."
+		},
+		{
+			"name": "ptouch-print",
+			"path": "../../c/ptouch-print"
+		},
+		{
+			"name": "pt-p710bt-label-maker",
+			"path": "../../python/pt-p710bt-label-maker"
+		},
+		{
+			"name": "brother-ptouch-label-printer-on-linux",
+			"path": "../../c/brother-ptouch-label-printer-on-linux"
+		}
+	],
+	"settings": {
+		"chat.tools.terminal.autoApprove": {
+			"make": true,
+			"man": true
+		}
+	}
+}
