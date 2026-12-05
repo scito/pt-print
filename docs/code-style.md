@@ -51,7 +51,7 @@ New dependencies only after the review of NFR-11, recorded in [`dependencies.md`
 
 ## Versions and releases
 
-SemVer; `CHANGELOG.md` per "Keep a Changelog"; the version shown by `--version` comes from `git describe` (build script). Release: update the changelog, tag `vX.Y.Z`, CI green. The release workflow creates a draft release with the Windows ZIPs, one CycloneDX SBOM per ZIP and `SHA256SUMS`; the owner checks the draft and publishes it.
+SemVer; `CHANGELOG.md` per "Keep a Changelog"; the version shown by `--version` comes from `git describe` (build script). Release with `scripts/release.sh`: update the changelog, tag `vX.Y.Z`, bump to the next version, CI green (`scripts/check.sh` locally). The release workflow creates a draft release with the Windows ZIPs, one CycloneDX SBOM per ZIP and `SHA256SUMS`; the owner checks the draft and publishes it.
 
 ## Security
 

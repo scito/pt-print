@@ -73,6 +73,8 @@ cargo deny check                             # licenses, advisories, sources
 UPDATE_GOLDEN=1 cargo test                   # regenerate golden images and generated docs, then review them
 scripts/fr-coverage.sh                       # requirement -> test overview; required IDs in scripts/fr-required.txt
 scripts/check-runtime-deps.sh                # NFR-15 allowlist of the release binary
+scripts/check.sh [--quick]                   # all CI checks locally, with summary (run before a push)
+scripts/release.sh [X.Y.Z]                   # release commit, tag vX.Y.Z, bump to the next version (no push)
 scripts/build.sh [--install|--install-user]  # cargo update, checks, release build Linux + Windows (MinGW)
 scripts/build-macos.sh [--install]           # the same on macOS; Windows natively: scripts/build-windows.ps1
 cargo update                                 # update Cargo.lock (semver-compatible); Dependabot does it daily

@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Prepare a release (docs/code-style.md "Versions and releases"): checks, release commit with the
+# changelog, tag vX.Y.Z, then the commit that bumps the version for the next release.
+# Nothing is pushed: the script prints the commands for that at the end.
+#
+# Usage: scripts/release.sh [VERSION] [--next VERSION] [--no-check] [--no-bump]
+
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: scripts/release.sh [VERSION] [OPTION...]
+
+Releases VERSION (default: the version in Cargo.toml):
+  1. checks: clean working tree, tag vVERSION does not exist yet, "## [Unreleased]" in
+     CHANGELOG.md has entries; scripts/check.sh
+  2. commit "chore: release VERSION": Cargo.toml/Cargo.lock (if VERSION differs), CHANGELOG.md
+     "## [Unreleased]" -> "## [VERSION] - <today>", tag in the Homebrew formula
+  3. annotated tag vVERSION
+  4. commit "chore: bump version to NEXT": Cargo.toml/Cargo.lock, new "## [Unreleased]"
+Pushing, publishing the draft release and the sha256 of the Homebrew formula stay manual.
+
+Options:
+  --next VERSION  version after the release (default: next minor, e.g. 0.2.0 -> 0.3.0)
+  --no-check      skip scripts/check.sh
+  --no-bump       stop after the tag
+  -h, --help      show this help
+EOF
+}
+
+version= next= run_check=1 bump=1
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --next) next=${2:?--next needs a version}; shift ;;
+        --no-check) run_check= ;;
+        --no-bump) bump= ;;
+        -h | --help) usage; exit 0 ;;
+        -*) echo "unknown option: $1" >&2; usage >&2; exit 64 ;;
+        *) [ -z "$version" ] || { echo "only one VERSION" >&2; exit 64; }; version=${1#v} ;;
+    esac
+    shift
+done
+
+cd "$(dirname "$0")/.."
+
+die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+
+semver='^[0-9]+\.[0-9]+\.[0-9]+$'
+# version of [workspace.package] in Cargo.toml
+cargo_version() {
+    sed -n '/^\[workspace\.package\]/,/^\[/ s/^version = "\(.*\)"/\1/p' Cargo.toml
+}
+set_cargo_version() {
+    sed -i.bak "/^\[workspace\.package\]/,/^\[/ s/^version = \".*\"/version = \"$1\"/" Cargo.toml
+    rm -f Cargo.toml.bak
+    cargo update --workspace --quiet
+    [ "$(cargo_version)" = "$1" ] || die "could not set the version in Cargo.toml"
+}
+
+current=$(cargo_version)
+version=${version:-$current}
+[[ $version =~ $semver ]] || die "version '$version' is not X.Y.Z"
+if [ -z "$next" ]; then
+    IFS=. read -r major minor _ <<<"$version"
+    next="$major.$((minor + 1)).0"
+fi
+[[ $next =~ $semver ]] || die "next version '$next' is not X.Y.Z"
+tag="v$version"
+
+step "Release $tag (next: $next) on branch $(git branch --show-current)"
+[ -z "$(git status --porcelain)" ] || die "working tree not clean: commit or stash first"
+! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || die "tag $tag exists already"
+# entries between "## [Unreleased]" and the next "## [" heading
+entries=$(awk '/^## \[Unreleased\]/ {in_section = 1; next} /^## \[/ {in_section = 0}
+    in_section && NF' CHANGELOG.md)
+[ -n "$entries" ] || die "CHANGELOG.md: no entries under '## [Unreleased]'"
+case "$(git branch --show-current)" in
+    main | master) ;;
+    *) printf '\033[33mwarning:\033[0m releasing from a branch other than main/master\n' >&2 ;;
+esac
+
+if [ -n "$run_check" ]; then
+    step "Checks (scripts/check.sh)"
+    scripts/check.sh
+fi
+
+step "Release commit"
+[ "$version" = "$current" ] || set_cargo_version "$version"
+today=$(date +%Y-%m-%d)
+sed -i.bak "0,/^## \[Unreleased\]\$/ s//## [$version] - $today/" CHANGELOG.md
+sed -i.bak "s|/archive/refs/tags/v[0-9.]*\.tar\.gz|/archive/refs/tags/$tag.tar.gz|" \
+    packaging/homebrew/pt-print.rb
+rm -f CHANGELOG.md.bak packaging/homebrew/pt-print.rb.bak
+git add Cargo.toml Cargo.lock CHANGELOG.md packaging/homebrew/pt-print.rb
+git commit -q -m "chore: release $version"
+git tag -a "$tag" -m "$tag"
+git --no-pager log --oneline -1
+
+if [ -n "$bump" ]; then
+    step "Bump to $next"
+    set_cargo_version "$next"
+    # new empty "## [Unreleased]" before the first version heading
+    sed -i.bak "0,/^## \[/ s/^## \[/## [Unreleased]\n\n&/" CHANGELOG.md
+    rm -f CHANGELOG.md.bak
+    git add Cargo.toml Cargo.lock CHANGELOG.md
+    git commit -q -m "chore: bump version to $next"
+    git --no-pager log --oneline -1
+fi
+
+step "Next steps"
+cat <<EOF
+1. Push:        git push origin $(git branch --show-current) $tag
+2. GitHub Actions builds the ZIPs, SBOMs and SHA256SUMS and creates a draft release $tag;
+   check it and publish it.
+3. Homebrew:    curl -sL https://github.com/<owner>/pt-print/archive/refs/tags/$tag.tar.gz | sha256sum
+                and put the sum into packaging/homebrew/pt-print.rb (sha256).
+Undo before pushing: git reset --hard $tag~1 && git tag -d $tag   (drops both commits)
+EOF

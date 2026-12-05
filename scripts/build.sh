@@ -14,13 +14,13 @@ usage() {
 Usage: scripts/build.sh [OPTION...]
 
 Updates the dependencies in Cargo.lock (cargo update, semver-compatible), runs fmt, clippy,
-tests and cargo deny, and builds the release binaries:
+tests and the other checks of scripts/check.sh, and builds the release binaries:
   target/release/pt-print                               Linux
   target/x86_64-pc-windows-gnu/release/pt-print.exe     Windows x86_64 (MinGW cross build)
 
 Options:
   --no-update     keep Cargo.lock as it is
-  --no-test       skip fmt, clippy, tests and cargo deny
+  --no-test       skip scripts/check.sh (fmt, clippy, tests, cargo deny, ...)
   --no-windows    skip the Windows build
   --install       install system-wide with sudo: /usr/bin/pt-print, man page, udev rule
   --install-user  install for the current user: ~/.local/bin/pt-print and the man page
@@ -67,19 +67,8 @@ if [ -n "$update" ]; then
 fi
 
 if [ -n "$test" ]; then
-    step "Checks"
-    cargo fmt --all --check
-    cargo clippy --workspace --all-targets --all-features -- -D warnings
-    if [ -n "$windows" ]; then
-        cargo clippy --workspace --all-targets --all-features --target "$windows_target" -- -D warnings
-    fi
-    cargo test --workspace
-    cargo test --workspace --all-features
-    if cargo deny --version >/dev/null 2>&1; then
-        cargo deny check
-    else
-        warn "cargo-deny not installed, skipping license/advisory check (cargo install --locked cargo-deny)"
-    fi
+    step "Checks (scripts/check.sh)"
+    if [ -n "$windows" ]; then scripts/check.sh; else scripts/check.sh --no-windows; fi
 fi
 
 step "Building Linux release"

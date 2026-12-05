@@ -376,6 +376,8 @@ cargo deny check
 scripts/fr-coverage.sh                     # requirement -> test overview
 UPDATE_GOLDEN=1 cargo test                 # regenerate golden images, man pages, udev rule and the
                                            # options in this README (review them!)
+scripts/check.sh                           # all CI checks at once, with a summary (--quick: fmt,
+                                           # clippy, tests); cargo-deny and reuse if installed
 ```
 
 ### Updating dependencies
@@ -394,6 +396,8 @@ cargo test --workspace --all-features && cargo deny check   # then check and com
 `scripts/build.sh` (Linux and Windows), `scripts/build-windows.ps1` and `scripts/build-macos.sh` run `cargo update` before the checks and the build.
 
 ### Releases
+
+`scripts/release.sh [X.Y.Z]` prepares a release: it checks the working tree and the changelog, runs `scripts/check.sh`, commits "chore: release X.Y.Z" (changelog heading with date, tag in the Homebrew formula), tags `vX.Y.Z` and commits the version bump to the next minor version (`--next` for another one, `--no-bump` to stop after the tag). It pushes nothing; `git push origin <branch> vX.Y.Z` starts the release workflow.
 
 On a tag `v*` the workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the Windows ZIPs (x86_64, ARM64), one SBOM per ZIP (`*.cdx.json`, CycloneDX 1.5 with `cargo-cyclonedx`: crates, versions, licenses, checksums) and `SHA256SUMS`, and creates a **draft** release with these files. Check the draft on GitHub and publish it by hand. Verify a download with `sha256sum -c SHA256SUMS --ignore-missing`.
 
