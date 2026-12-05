@@ -78,9 +78,6 @@ pub enum Event {
     UnsupportedDpi(u16),
     /// `--margin` given for a model without reference (FR-PRN-05).
     MarginIgnored(&'static str),
-    /// `--precut` (`false`) or `-C` before the label (`true`) ignored with strips of several
-    /// copies (FR-OUT-05, Q-123 (2)).
-    PrecutIgnored(bool),
     /// `--compress` given for a model without reference (FR-PRN-08).
     CompressIgnored(&'static str),
     /// `--high-resolution` given for a model without high resolution (FR-PRN-07).
@@ -386,6 +383,28 @@ pub fn execute(
     result
 }
 
+/// The status before the job (FR-USB-03); an error, a turned off printer or an invalid status
+/// type ends the job.
+fn printer_status(
+    session: &mut Session<'_>,
+    settings: &Settings,
+    reporter: &mut dyn Reporter,
+    debug: &RefCell<Vec<String>>,
+) -> Result<Status, PrinterError> {
+    let timeout = settings.status_timeout(session.device());
+    let status = session
+        .request_status(timeout)
+        .map_err(PrinterError::Status);
+    flush(reporter, debug);
+    let status = status?;
+    match status.kind() {
+        StatusKind::Error(text) => Err(PrinterError::NotReady(text)),
+        StatusKind::TurnedOff => Err(PrinterError::TurnedOff),
+        StatusKind::Invalid(value) => Err(PrinterError::InvalidStatusType(value)),
+        _ => Ok(status),
+    }
+}
+
 fn run_session(
     request: &LabelRequest,
     session: &mut Session<'_>,
@@ -395,18 +414,7 @@ fn run_session(
     bluetooth: bool,
 ) -> Result<Outcome, UseCaseError> {
     let settings = &request.settings;
-    let timeout = settings.status_timeout(session.device());
-    let status = session
-        .request_status(timeout)
-        .map_err(PrinterError::Status);
-    flush(reporter, debug);
-    let status = status?;
-    match status.kind() {
-        StatusKind::Error(text) => return Err(PrinterError::NotReady(text).into()),
-        StatusKind::TurnedOff => return Err(PrinterError::TurnedOff.into()),
-        StatusKind::Invalid(value) => return Err(PrinterError::InvalidStatusType(value).into()),
-        _ => {}
-    }
+    let status = printer_status(session, settings, reporter, debug)?;
     let device = *session.device();
     let tape_px = tape_width_px(&device, &status, reporter);
     let profile = session.profile();
@@ -480,9 +488,20 @@ fn run_session(
     let cut_each =
         (!reference && device.flags.contains(DeviceFlags::CUT_EACH) && strips.size < copies)
             .then(|| u8::try_from(strips.size).unwrap_or(u8::MAX));
-    let precut = precut(settings, request, &device, strips, cut_each, reporter);
+    let (precut, cut_first) = precut(settings, request, &device, strips, cut_each);
     if !settings.preview {
         reporter.report(Event::LabelLengths(lengths.of(&labels)));
+    }
+    if cut_first {
+        // FR-OUT-05, Q-123 (2): a cut of its own as the standalone -C, then the strips.
+        cut(
+            session,
+            &pages,
+            settings,
+            reporter,
+            debug,
+            reference || bluetooth,
+        )?;
     }
     let plan = Plan {
         pages: &pages,
@@ -492,6 +511,7 @@ fn run_session(
         margin,
         cut_each,
         precut,
+        new_job: reference && cut_first,
         // -C after the last section cuts even with --chain (Q-92).
         chain: settings.chain && !request.cut_after,
         reference,
@@ -510,6 +530,8 @@ struct Plan<'p> {
     margin: Option<u16>,
     cut_each: Option<u8>,
     precut: bool,
+    /// The first page starts a new job (after the cut of `cut_first`, reference models).
+    new_job: bool,
     chain: bool,
     reference: bool,
     bluetooth: bool,
@@ -532,13 +554,14 @@ fn print_pages(
         margin,
         cut_each,
         precut,
+        new_job,
         chain,
         reference,
         bluetooth,
     } = *plan;
     let sections = u32::try_from(images.len()).unwrap_or(u32::MAX);
     let total = copies.saturating_mul(sections);
-    let mut new_job = false;
+    let mut new_job = new_job;
     for (index, image) in (0..total).zip(images.iter().cycle()) {
         let last = index + 1 == total;
         let (copy, section) = (index / sections, index % sections);
@@ -573,26 +596,25 @@ fn print_pages(
     Ok(Outcome::Printed { pages: total })
 }
 
-/// `--precut` or `-C` before the first section (Q-92); ignored with a warning in strips of
-/// several copies without `ESC i A`, whose first page must not cut (FR-OUT-05, Q-123 (2)).
+/// `--precut` or `-C` before the first section (Q-92): auto cut in the first page, and whether
+/// to cut first instead. In strips of several copies without `ESC i A` the first page must not
+/// cut, so a cut of its own comes before the strips (FR-OUT-05, Q-123 (2)).
 fn precut(
     settings: &Settings,
     request: &LabelRequest,
     device: &DeviceInfo,
     strips: Strips,
     cut_each: Option<u8>,
-    reporter: &mut dyn Reporter,
-) -> bool {
+) -> (bool, bool) {
     let precut = settings.precut || request.cut_before;
     if precut
         && strips.several()
         && cut_each.is_none()
         && device.flags.contains(DeviceFlags::HAS_PRECUT)
     {
-        reporter.report(Event::PrecutIgnored(!settings.precut));
-        return false;
+        return (false, true);
     }
-    precut
+    (precut, false)
 }
 
 /// Cuts at once (FR-CUT): one white raster line of `print_width`, then 1A (E26).

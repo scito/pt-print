@@ -242,6 +242,7 @@ Tape usage: about 8 labels. Record date, firmware (if known), tape and result.
 | U9 | Open the cover over the tape cassette, then run `pt-print -t X; echo $?` | the status before printing reports the open cover: `cover open` on stderr, `1` from `echo`, nothing printed or fed. Close the cover afterwards | 2026-12-04: error `no media`, nothing printed. With the cover open the PT-P710BT reports "no media" (error 1 bit 0), not "cover open" |
 | U10 | `pt-print -w /tmp/label.png -t PNG` | PNG with the tape width of the inserted tape, nothing printed | OK (2026-12-04) |
 | U12 | `pt-print --copies 3 --cut-every 2 -t Strip` (M9.4, FR-OUT-05) | two jobs: one strip of two labels "Strip" without a cut between them, then one label; cut after each strip, no blank pieces | |
+| U13 | `pt-print --precut --copies 2 --cut-every 0 -t Strip` (M9.4, FR-OUT-05, Q-123 (2)) | first a blank piece (about 25 mm) is cut off, then one strip of two labels "Strip" without a cut between them, cut at the end | |
 | U11 | Right after any test: `ls -l /dev/usb/lp0` | the file exists: `pt-print` detaches the kernel printer driver `usblp` only while it runs and hands the printer back when it exits (the Python device-test tool and CUPS use `/dev/usb/lp0`). Missing file = driver not reattached | OK (2026-12-04) |
 
 ## M5 checklist: `pt-print` over Bluetooth (FR-BT-01, FR-BT-02, FR-STS-02)

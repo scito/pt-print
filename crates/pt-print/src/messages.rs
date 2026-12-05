@@ -109,12 +109,6 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
             Some((Stream::Err, format!("printer with {dpi} dpi not supported")))
         }
         Event::MarginIgnored(name) => out(format!("--margin is not supported for {name}, ignored")),
-        Event::PrecutIgnored(false) => {
-            out("--precut is ignored with strips of several labels".to_owned())
-        }
-        Event::PrecutIgnored(true) => {
-            out("-C before the label is ignored with strips of several labels".to_owned())
-        }
         Event::CompressIgnored(name) => {
             out(format!("--compress is not supported for {name}, ignored"))
         }

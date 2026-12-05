@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! FR-OUT-05 (M9.4, Q-114, Q-121, Q-123): `--cut-every <n>` cuts after every n copies. Reference
 //! models print one job per strip, models with `ESC i A` (flag `CA`) send it, the others end a
-//! strip with `1A`.
+//! strip with `1A`; `--precut` with strips cuts first with a blank cut of its own.
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
@@ -140,33 +140,39 @@ fn fr_out_05_esc_i_a_on_models_with_flag_ca() {
 }
 
 #[test]
-fn q_123_precut_ignored_with_strips() {
+fn q_123_precut_with_strips_cuts_first() {
+    // A blank cut job as the standalone -C (one white raster line, 1A, E26), then one job for
+    // the strip of two copies.
     let (outcome, sent) = print(
         "PT-P710BT",
-        2,
+        3,
         &["--precut", "--copies", "2", "--cut-every", "0"],
     );
-    assert!(
-        outcome
-            .stdout
-            .starts_with("--precut is ignored with strips of several labels\n"),
-        "{outcome:?}"
-    );
-    assert_eq!(count(&sent, "ESC i M"), 0);
-    let (outcome, _) = print(
-        "PT-P710BT",
-        2,
-        &["-C", "-t", "x", "--copies", "2", "--cut-every", "0"],
-    );
-    assert!(
-        outcome
-            .stdout
-            .contains("-C before the label is ignored with strips of several labels\nlabel length"),
-        "{outcome:?}"
-    );
-    // Every copy cut: --precut as before, no warning.
-    let (outcome, _) = print("PT-P710BT", 2, &["--precut", "--copies", "2"]);
     assert!(!outcome.stdout.contains("ignored"), "{outcome:?}");
+    assert_eq!(count(&sent, "ESC i M"), 0);
+    assert_eq!(endings(&sent), ["1A", "0C", "1A"]);
+    let jobs: Vec<&str> = sent.split("1B 40 ").collect();
+    assert_eq!(jobs.len(), 3, "{sent}");
+    assert!(jobs[1].contains(" 1 raster lines, page 0 "), "{sent}");
+    assert!(jobs[2].contains(" 2 raster lines, page 0 "), "{sent}");
+    // -C at the start: the same.
+    let (_, sent_c) = print(
+        "PT-P710BT",
+        3,
+        &["-C", "-p", "1px", "--copies", "2", "--cut-every", "0"],
+    );
+    assert_eq!(endings(&sent_c), ["1A", "0C", "1A"]);
+    // Models without reference: the cut ends with 1A, the strip follows in the same job.
+    let (_, sent) = print(
+        "PT-P700",
+        0,
+        &["--precut", "--copies", "2", "--cut-every", "0"],
+    );
+    assert_eq!(endings(&sent), ["1A", "0C", "1A"]);
+    assert_eq!(count(&sent, "ESC i M"), 0);
+    // Every copy cut: --precut in the first page as before, no extra cut.
+    let (_, sent) = print("PT-P710BT", 2, &["--precut", "--copies", "2"]);
+    assert_eq!(endings(&sent).len(), 2);
 }
 
 #[test]
