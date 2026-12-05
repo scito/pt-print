@@ -727,7 +727,7 @@ Header line `Supported printers (some might have quirks)`, then all device names
 ## 12. Installation
 
 - FR-INS-01: Binary `pt-print` to `/usr/bin`, man page `pt-print.1` to `man1`. The name does not collide with the C version (`ptouch-print`); both can be installed in parallel.
-- FR-INS-02: udev rule `20-usb-pt-print-permissions.rules`: for every VID/PID of the device table `MODE="0660", TAG+="uaccess"`, so that no root is needed.
+- FR-INS-02: udev rule `20-usb-pt-print-permissions.rules`: for every VID/PID of the device table `MODE="0660", GROUP="lp", TAG+="uaccess"`, so that no root is needed: `uaccess` for the user at the local seat, the group `lp` for services (web interface, print server) whose user is in this group (Q-109, as `ptouch-print`).
 - FR-INS-03: No configuration file is installed. A commented example is in the repository as `docs/config.example.toml` and is shown in the README.
 - FR-INS-04: For version 1, the project MUST build and run on **Fedora 45** (x86_64, aarch64). Other distributions are not required (best effort). Distribution packages (rpm/deb) are not required for version 1, possibly later (Q-10). Runtime prerequisite for the default fonts: `google-roboto-fonts` and `google-roboto-mono-fonts` (README); from M7 optional, because the fonts are embedded (FR-PLT-03, Q-34).
 
