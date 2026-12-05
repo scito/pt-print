@@ -3,6 +3,8 @@
 
 use image::{ImageFormat, Luma};
 
+use crate::resolution::Resolution;
+
 /// Luminance below which a pixel counts as black (FR-IMG-04).
 const BLACK_THRESHOLD: u8 = 128;
 
@@ -103,22 +105,21 @@ impl Bitmap {
         self.encode_png(None)
     }
 
-    /// Encodes the image as 1-bit palette PNG (index 0 white, 1 black); with `dpi` the resolution
-    /// is stored in the `pHYs` chunk (FR-OUT-02).
+    /// Encodes the image as 1-bit palette PNG (index 0 white, 1 black); with `resolution` it is
+    /// stored in the `pHYs` chunk, x along and y across the tape (FR-OUT-02, FR-PRN-07).
     ///
     /// # Errors
     /// [`PngError`] if encoding fails.
-    pub fn encode_png(&self, dpi: Option<u32>) -> Result<Vec<u8>, PngError> {
+    pub fn encode_png(&self, resolution: Option<Resolution>) -> Result<Vec<u8>, PngError> {
         let mut bytes = Vec::new();
         let mut encoder = png::Encoder::new(&mut bytes, self.width, self.height);
         encoder.set_color(png::ColorType::Indexed);
         encoder.set_depth(png::BitDepth::One);
         encoder.set_palette(PALETTE.to_vec());
-        if let Some(dpi) = dpi {
-            let per_metre = dots_per_metre(dpi);
+        if let Some(resolution) = resolution {
             encoder.set_pixel_dims(Some(png::PixelDimensions {
-                xppu: per_metre,
-                yppu: per_metre,
+                xppu: dots_per_metre(resolution.along),
+                yppu: dots_per_metre(resolution.across),
                 unit: png::Unit::Meter,
             }));
         }
@@ -138,6 +139,42 @@ impl Bitmap {
             }
         }
         data
+    }
+
+    /// Every column `factor` times: the same length on the tape at `factor` times the resolution
+    /// along the tape (FR-PRN-07).
+    #[must_use]
+    pub fn stretch_along(self, factor: u32) -> Self {
+        if factor <= 1 {
+            return self;
+        }
+        let mut stretched = Self::new(self.width.saturating_mul(factor), self.height);
+        for y in 0..self.height {
+            for x in (0..self.width).filter(|&x| self.get(x, y)) {
+                for copy in 0..factor {
+                    stretched.set(x * factor + copy, y, true);
+                }
+            }
+        }
+        stretched
+    }
+
+    /// Every row `factor` times: the preview of a high resolution label in its real proportions
+    /// (FR-PRN-07).
+    #[must_use]
+    pub fn stretch_across(self, factor: u32) -> Self {
+        if factor <= 1 {
+            return self;
+        }
+        let mut stretched = Self::new(self.width, self.height.saturating_mul(factor));
+        for y in 0..self.height {
+            for x in (0..self.width).filter(|&x| self.get(x, y)) {
+                for copy in 0..factor {
+                    stretched.set(x, y * factor + copy, true);
+                }
+            }
+        }
+        stretched
     }
 
     /// Decodes a PNG; luminance below 128 is black.
@@ -214,7 +251,7 @@ mod tests {
     fn fr_out_02_one_bit_palette_with_resolution() {
         let mut bitmap = Bitmap::new(10, 2);
         bitmap.set(9, 1, true);
-        let png = bitmap.encode_png(Some(180)).unwrap();
+        let png = bitmap.encode_png(Some(Resolution::square(180))).unwrap();
         let decoder = png::Decoder::new(std::io::Cursor::new(&png));
         let reader = decoder.read_info().unwrap();
         let info = reader.info();

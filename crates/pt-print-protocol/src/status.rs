@@ -300,6 +300,9 @@ pub fn error_text(errors: u16) -> Option<String> {
     )
 }
 
+/// Media type "Laminated tape" (Ref. 4 "ESC i S", media type (4); status byte 11; FR-PRN-07).
+pub const MEDIA_TYPE_LAMINATED: u8 = 0x01;
+
 /// Name of a media type (spec appendix D).
 pub fn media_type_name(value: u8) -> &'static str {
     match value {

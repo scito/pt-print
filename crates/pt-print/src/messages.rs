@@ -109,6 +109,12 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
             Some((Stream::Err, format!("printer with {dpi} dpi not supported")))
         }
         Event::MarginIgnored(name) => out(format!("--margin is not supported for {name}, ignored")),
+        Event::HighResolutionIgnored(name) => out(format!(
+            "--high-resolution is not supported for {name}, ignored"
+        )),
+        Event::HighResolutionNeedsLaminated(name) => out(format!(
+            "--high-resolution needs laminated tape on {name}, ignored"
+        )),
         Event::LabelLengths(lengths) => out(label_lengths(lengths).trim_end().to_owned()),
         Event::LongerThanMaximum(label) => out(longer_than_maximum(label)),
         Event::ImageSize { length, height } => out(format!("image size ({length}px x {height}px)")),

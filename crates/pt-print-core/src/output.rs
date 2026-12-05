@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use pt_print_protocol::MaximumLength;
 use pt_print_render::{
-    Bitmap, FontProvider, ImageSource, LabelStyle, RenderError, RenderEvent, join, marks,
-    render_label,
+    Bitmap, FontProvider, ImageSource, LabelStyle, RenderError, RenderEvent, Resolution, join,
+    marks, render_label,
 };
 
 use crate::lp::{SpoolError, Spooler};
@@ -86,9 +86,13 @@ pub fn write_png(
     let Action::WritePng { path, width } = &request.action else {
         return Err(UseCaseError::NotImplemented("this output"));
     };
-    let (print_width, dpi) = match width {
-        WidthSource::Forced(px) => (*px, FORCED_TAPE_DPI),
-        WidthSource::Lp(lp) => (lp.width_px, lp.dpi),
+    let (print_width, resolution) = match width {
+        // Without a printer high resolution needs no model check (FR-PRN-07).
+        WidthSource::Forced(px) if request.settings.high_resolution => {
+            (*px, Resolution::high(FORCED_TAPE_DPI))
+        }
+        WidthSource::Forced(px) => (*px, Resolution::square(FORCED_TAPE_DPI)),
+        WidthSource::Lp(lp) => (lp.width_px, Resolution::square(lp.dpi)),
         WidthSource::Printer(_) => {
             // Needs the printer: handled by `crate::execute`.
             return Err(UseCaseError::NotImplemented(
@@ -97,14 +101,10 @@ pub fn write_png(
         }
     };
     let mut events = Vec::new();
-    let labels = render(request, print_width, dpi, ports, &mut events);
+    let labels = render(request, print_width, resolution, ports, &mut events);
     forward(reporter, events);
     // Without a printer status: tape (FR-PRN-06).
-    let lengths = Lengths {
-        dpi,
-        minimum: None,
-        maximum: MaximumLength::new(dpi, None),
-    };
+    let lengths = Lengths::new(resolution, None, None);
     write_sections(
         &labels?,
         path,
@@ -119,8 +119,8 @@ pub fn write_png(
 /// Resolution and length limits of the labels (FR-PRV-01, FR-PRN-06).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Lengths {
-    /// Resolution along the tape.
-    pub dpi: u32,
+    /// Resolution of the labels (FR-PRN-07).
+    pub resolution: Resolution,
     /// Shortest label without blank tape after it (Q-97).
     pub minimum: Option<MinimumLength>,
     /// Longest label the printer prints (FR-PRN-06).
@@ -128,10 +128,23 @@ pub(crate) struct Lengths {
 }
 
 impl Lengths {
+    /// The limits at `resolution`; `media_type` from the status, `None` without a printer.
+    pub fn new(
+        resolution: Resolution,
+        minimum: Option<MinimumLength>,
+        media_type: Option<u8>,
+    ) -> Self {
+        Self {
+            resolution,
+            minimum,
+            maximum: MaximumLength::new(resolution.along, media_type),
+        }
+    }
+
     /// The lengths of `labels` with these limits.
     pub fn of(self, labels: &[Bitmap]) -> LabelLengths {
         LabelLengths {
-            dpi: self.dpi,
+            dpi: self.resolution.along,
             sections: labels.iter().map(Bitmap::width).collect(),
             minimum: self.minimum,
             maximum: self.maximum,
@@ -170,7 +183,7 @@ pub(crate) fn write_sections(
     }
     note_too_long(settings, labels, lengths, reporter);
     confirm(settings, labels, print_width, lengths, ports)?;
-    let dpi = lengths.dpi;
+    let resolution = lengths.resolution;
     let mut written = Vec::with_capacity(labels.len());
     for (index, label) in labels.iter().enumerate() {
         let path = if labels.len() == 1 {
@@ -178,9 +191,9 @@ pub(crate) fn write_sections(
         } else {
             section_path(path, index + 1)
         };
-        save_png(label, &path, dpi)?;
+        save_png(label, &path, resolution)?;
         written.push(PngWritten {
-            length_mm: length_mm(label, dpi),
+            length_mm: length_mm(label, resolution.along),
             path,
         });
     }
@@ -200,12 +213,19 @@ pub(crate) fn confirm(
         .iter()
         .enumerate()
         .flat_map(|(index, label)| {
-            let mark = (index > 0).then(|| marks::cutmark(print_width));
+            let mark = (index > 0)
+                .then(|| marks::cutmark(print_width).stretch_along(lengths.resolution.stretch()));
             mark.into_iter().chain([label.clone()])
         })
         .collect();
     if let Some(image) = join(&images) {
-        preview::confirm(settings, &image, &lengths.of(labels), ports)?;
+        preview::confirm(
+            settings,
+            &image,
+            &lengths.of(labels),
+            lengths.resolution,
+            ports,
+        )?;
     }
     Ok(())
 }
@@ -228,11 +248,11 @@ pub(crate) fn section_path(path: &Path, number: usize) -> PathBuf {
 pub fn render(
     request: &LabelRequest,
     print_width: u32,
-    dpi: u32,
+    resolution: Resolution,
     ports: &mut Ports<'_>,
     events: &mut Vec<RenderEvent>,
 ) -> Result<Vec<Bitmap>, UseCaseError> {
-    let style = label_style(&request.settings, print_width, dpi);
+    let style = label_style(&request.settings, print_width, resolution);
     let mut labels = Vec::new();
     for section in &request.sections {
         if let Some(label) = render_label(section, &style, ports.fonts, ports.images, events)? {
@@ -242,10 +262,10 @@ pub fn render(
     Ok(labels)
 }
 
-fn label_style(settings: &Settings, print_width: u32, dpi: u32) -> LabelStyle {
+fn label_style(settings: &Settings, print_width: u32, resolution: Resolution) -> LabelStyle {
     LabelStyle {
         print_width,
-        dpi,
+        resolution,
         font: settings.font.clone(),
         code_font: settings.code_font.clone(),
         markdown: settings.markdown,
@@ -257,9 +277,13 @@ fn label_style(settings: &Settings, print_width: u32, dpi: u32) -> LabelStyle {
     }
 }
 
-pub(crate) fn save_png(label: &Bitmap, path: &Path, dpi: u32) -> Result<(), UseCaseError> {
+pub(crate) fn save_png(
+    label: &Bitmap,
+    path: &Path,
+    resolution: Resolution,
+) -> Result<(), UseCaseError> {
     let png = label
-        .encode_png(Some(dpi))
+        .encode_png(Some(resolution))
         .map_err(|_| UseCaseError::WritePng(path.to_owned()))?;
     std::fs::write(path, png).map_err(|_| UseCaseError::WritePng(path.to_owned()))
 }

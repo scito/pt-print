@@ -9,7 +9,7 @@ pub const BROTHER_VENDOR_ID: u16 = 0x04f9;
 bitflags! {
     /// Protocol flags of a device (spec appendix A).
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub struct DeviceFlags: u8 {
+    pub struct DeviceFlags: u16 {
         /// `PB`: raster lines are sent as PackBits runs (`4D 02`).
         const RASTER_PACKBITS = 1 << 0;
         /// `PC`: the device supports `--precut`.
@@ -24,6 +24,12 @@ bitflags! {
         const PLITE = 1 << 5;
         /// `UR`: different raster transfer (not supported).
         const UNSUP_RASTER = 1 << 6;
+        /// `HR`: high resolution, twice the dpi along the tape (Brother reference 2.3.1,
+        /// FR-PRN-07; not in the C version).
+        const HIGH_RESOLUTION = 1 << 7;
+        /// `HL`: high resolution only on laminated tape, `ESC i z` media type `09` (Ref-P900,
+        /// Ref-E5 4 "ESC i z"; FR-PRN-07).
+        const HIGH_RESOLUTION_LAMINATED = 1 << 8;
     }
 }
 
@@ -103,6 +109,8 @@ const IC: DeviceFlags = DeviceFlags::USE_INFO_CMD;
 const DM: DeviceFlags = DeviceFlags::D460BT_MAGIC;
 const PL: DeviceFlags = DeviceFlags::PLITE;
 const UR: DeviceFlags = DeviceFlags::UNSUP_RASTER;
+const HR: DeviceFlags = DeviceFlags::HIGH_RESOLUTION;
+const HL: DeviceFlags = DeviceFlags::HIGH_RESOLUTION_LAMINATED;
 const NONE: DeviceFlags = DeviceFlags::empty();
 
 /// All known devices; the order is the order of `--list-supported` (spec appendix A).
@@ -130,9 +138,9 @@ pub const DEVICES: &[DeviceInfo] = &[
     device(0x2041, "PT-2730", 128, 180, NONE, 0),
     device(0x205e, "PT-H500", 128, 180, PB.union(PC), 0).min_tape(2450),
     device(0x205f, "PT-E500", 128, 180, PB, 0).min_tape(2450),
-    device(0x2060, "PT-E550W", 128, 180, UR, 0).min_tape(2450),
+    device(0x2060, "PT-E550W", 128, 180, UR.union(HR), 0).min_tape(2450),
     device(0x2061, "PT-P700", 128, 180, PB.union(P7).union(PC), 0).min_tape(2450),
-    device(0x2062, "PT-P750W", 128, 180, PB.union(P7), 0).min_tape(2450),
+    device(0x2062, "PT-P750W", 128, 180, PB.union(P7).union(HR), 0).min_tape(2450),
     device(0x2064, "PT-P700 (PLite Mode)", 128, 180, PL, 0),
     device(0x2065, "PT-P750W (PLite Mode)", 128, 180, PL, 0),
     device(0x2073, "PT-D450", 128, 180, IC, 0),
@@ -142,7 +150,7 @@ pub const DEVICES: &[DeviceInfo] = &[
         "PT-P900",
         560,
         360,
-        PB.union(P7).union(IC).union(PC),
+        PB.union(P7).union(IC).union(PC).union(HR).union(HL),
         -8,
     )
     .min_tape(2700),
@@ -151,7 +159,7 @@ pub const DEVICES: &[DeviceInfo] = &[
         "PT-P900Wc",
         560,
         360,
-        PB.union(P7).union(IC).union(PC),
+        PB.union(P7).union(IC).union(PC).union(HR).union(HL),
         -8,
     )
     .min_tape(2700),
@@ -160,11 +168,11 @@ pub const DEVICES: &[DeviceInfo] = &[
         "PT-P950NW",
         560,
         360,
-        PB.union(P7).union(IC).union(PC),
+        PB.union(P7).union(IC).union(PC).union(HR).union(HL),
         -8,
     )
     .min_tape(2700),
-    device(0x20af, "PT-P710BT", 128, 180, PB.union(PC), 0).min_tape(2450),
+    device(0x20af, "PT-P710BT", 128, 180, PB.union(PC).union(HR), 0).min_tape(2450),
     device(
         0x20c7,
         "PT-P910BT",
@@ -193,9 +201,16 @@ pub const DEVICES: &[DeviceInfo] = &[
     ),
     device(0x2201, "PT-E310BT", 128, 180, P7.union(IC).union(DM), 0).min_tape(2470),
     // Busy about 2.2 s after a label (ptouch-print upstream 41c4af0, Q-110).
-    device(0x2203, "PT-E560BT", 128, 180, P7.union(IC).union(DM), 0)
-        .min_tape(2470)
-        .min_timeout(10),
+    device(
+        0x2203,
+        "PT-E560BT",
+        128,
+        180,
+        P7.union(IC).union(DM).union(HR).union(HL),
+        0,
+    )
+    .min_tape(2470)
+    .min_timeout(10),
 ];
 
 /// Finds a device by USB IDs.
@@ -244,7 +259,7 @@ mod tests {
         );
         assert_eq!(
             device.flags,
-            DeviceFlags::RASTER_PACKBITS | DeviceFlags::HAS_PRECUT
+            DeviceFlags::RASTER_PACKBITS | DeviceFlags::HAS_PRECUT | DeviceFlags::HIGH_RESOLUTION
         );
     }
 
@@ -278,9 +293,21 @@ mod tests {
         ] {
             let device = find_by_usb_id(0x04f9, product_id).unwrap();
             assert_eq!(device.name, name);
+            // Only the PT-P910BT has no high resolution (FR-PRN-07).
+            let high = DeviceFlags::HIGH_RESOLUTION | DeviceFlags::HIGH_RESOLUTION_LAMINATED;
             assert_eq!(
-                (device.max_px, device.dpi, device.flags, device.pin_offset),
-                (p900wc.max_px, p900wc.dpi, p900wc.flags, p900wc.pin_offset)
+                (
+                    device.max_px,
+                    device.dpi,
+                    device.flags.difference(high),
+                    device.pin_offset
+                ),
+                (
+                    p900wc.max_px,
+                    p900wc.dpi,
+                    p900wc.flags.difference(high),
+                    p900wc.pin_offset
+                )
             );
         }
     }
@@ -307,6 +334,29 @@ mod tests {
         assert_eq!(e560bt.min_timeout_s, Some(10));
         let with_value = DEVICES.iter().filter(|d| d.min_timeout_s.is_some()).count();
         assert_eq!(with_value, 1);
+    }
+
+    #[test]
+    fn fr_prn_07_high_resolution_per_brother_reference() {
+        let flags = |product_id| find_by_usb_id(0x04f9, product_id).unwrap().flags;
+        // Ref-P710: 180 × 360 dpi on every tape.
+        for product_id in [0x2060, 0x2062, 0x20af] {
+            assert!(flags(product_id).contains(DeviceFlags::HIGH_RESOLUTION));
+            assert!(!flags(product_id).contains(DeviceFlags::HIGH_RESOLUTION_LAMINATED));
+        }
+        // Ref-P900 (not PT-P910BT) and Ref-E5 (not PT-E310BT): laminated tape only.
+        for product_id in [0x2083, 0x2085, 0x2086, 0x2203] {
+            assert!(
+                flags(product_id).contains(
+                    DeviceFlags::HIGH_RESOLUTION | DeviceFlags::HIGH_RESOLUTION_LAMINATED
+                )
+            );
+        }
+        let with_flag = DEVICES
+            .iter()
+            .filter(|d| d.flags.contains(DeviceFlags::HIGH_RESOLUTION))
+            .count();
+        assert_eq!(with_flag, 7);
     }
 
     #[test]

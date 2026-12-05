@@ -66,6 +66,8 @@ pub struct Settings {
     pub qr_ecc: QrEcc,
     pub chain: bool,
     pub precut: bool,
+    /// `--high-resolution` (FR-PRN-07); the printer decides whether it applies.
+    pub high_resolution: bool,
     pub preview: bool,
     pub debug: bool,
     /// `-q`: no notes and warnings (FR-CLI-12).
@@ -177,6 +179,7 @@ mod tests {
             qr_ecc: QrEcc::default(),
             chain: false,
             precut: false,
+            high_resolution: false,
             preview: false,
             debug: false,
             quiet: false,

@@ -131,7 +131,7 @@ pub(crate) fn render_markdown(
     let x_height = i64::from(
         context
             .engine
-            .measure(&regular, X_HEIGHT_REFERENCE, size, style.dpi)
+            .measure(&regular, X_HEIGHT_REFERENCE, size, style.resolution)
             .height(),
     );
     let unused = print_width - max_height * count_i64;
@@ -165,7 +165,7 @@ pub(crate) fn render_markdown(
                         baseline as i32,
                         text,
                         size,
-                        style.dpi,
+                        style.resolution,
                     );
                     if s.contains(Style::UNDERLINE) {
                         fill(&mut bitmap, x, baseline + thick, width, thick);
@@ -202,7 +202,7 @@ fn line_heights(
 ) -> Result<(i64, Vec<i64>), RenderError> {
     let z_bottom = context
         .engine
-        .measure(regular, BASELINE_REFERENCE, size, style.dpi)
+        .measure(regular, BASELINE_REFERENCE, size, style.resolution)
         .bottom;
     let mut max_height = 0i64;
     let mut ofs = Vec::with_capacity(lines.len());
@@ -212,7 +212,7 @@ fn line_heights(
             bold: false,
             italic: false,
         })?;
-        let bounds = context.engine.measure_runs(&runs, size, style.dpi);
+        let bounds = context.engine.measure_runs(&runs, size, style.resolution);
         max_height = max_height.max(i64::from(bounds.height()));
         ofs.push(i64::from(bounds.bottom - z_bottom));
     }
@@ -300,7 +300,7 @@ fn font_size(
         let found = context
             .engine
             .find_size(want, |engine, size| {
-                engine.measure_runs(&runs, size, style.dpi).height()
+                engine.measure_runs(&runs, size, style.resolution).height()
             })
             .ok_or(TextError::FontSizeNotFound)?;
         size = Some(size.map_or(found, |s| s.min(found)));
@@ -354,14 +354,18 @@ fn lay_out(
                 let path = local_path(&path)?;
                 let height = u32::try_from(image_height).unwrap_or(1);
                 let image = image::load_with_height(context.images, Path::new(path), height)
-                    .map_err(|_| MarkdownError::Image(path.to_owned()))?;
+                    .map_err(|_| MarkdownError::Image(path.to_owned()))?
+                    .stretch_along(style.resolution.stretch());
                 let advance = i32::try_from(image.width()).unwrap_or(i32::MAX);
                 (Part::Image(image), advance, advance)
             }
             Section::Text { text, style: s } => {
                 let face = context.face(&Variant::of(s).font(style))?;
-                let advance = context.engine.advance(&face, &text, size, style.dpi);
-                let ink = context.engine.measure(&face, &text, size, style.dpi).right;
+                let advance = context.engine.advance(&face, &text, size, style.resolution);
+                let ink = context
+                    .engine
+                    .measure(&face, &text, size, style.resolution)
+                    .right;
                 (
                     Part::Text {
                         text,
@@ -458,7 +462,7 @@ mod tests {
     fn fr_md_06_variant_font_names() {
         let style = LabelStyle {
             print_width: 76,
-            dpi: 180,
+            resolution: crate::Resolution::square(180),
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),
             markdown: true,

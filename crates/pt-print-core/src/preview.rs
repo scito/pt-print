@@ -2,7 +2,7 @@
 //! Preview before any output (FR-PRV-01).
 
 use pt_print_protocol::MaximumLength;
-use pt_print_render::Bitmap;
+use pt_print_render::{Bitmap, Resolution};
 
 use crate::output::{Ports, UseCaseError};
 use crate::request::Settings;
@@ -128,18 +128,22 @@ pub(crate) fn check(settings: &Settings, ports: &mut Ports<'_>) -> Result<(), Us
     Ok(())
 }
 
-/// Shows the unrotated label at `lengths.dpi` if `--preview` is set; error unless confirmed.
+/// Shows the unrotated label if `--preview` is set; error unless confirmed. In high resolution
+/// every row is doubled, so that the viewer shows the real proportions (FR-PRN-07).
 pub(crate) fn confirm(
     settings: &Settings,
     label: &Bitmap,
     lengths: &LabelLengths,
+    resolution: Resolution,
     ports: &mut Ports<'_>,
 ) -> Result<(), UseCaseError> {
     if !settings.preview {
         return Ok(());
     }
     let png = label
-        .encode_png(Some(lengths.dpi))
+        .clone()
+        .stretch_across(resolution.stretch())
+        .encode_png(Some(Resolution::square(resolution.along)))
         .map_err(|error| PreviewError::Viewer(error.to_string()))?;
     if ports.preview.confirm(&png, lengths)? {
         Ok(())

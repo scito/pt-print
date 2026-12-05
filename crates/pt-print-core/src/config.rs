@@ -185,6 +185,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         "qr-ecc" => assign(&mut values.qr_ecc, value.as_str().and_then(QrEcc::parse)),
         "chain" => assign(&mut values.chain, value.as_bool()),
         "precut" => assign(&mut values.precut, value.as_bool()),
+        "high-resolution" => assign(&mut values.high_resolution, value.as_bool()),
         "preview" => assign(&mut values.preview, value.as_bool()),
         "debug" => assign(&mut values.debug, value.as_bool()),
         "quiet" => assign(&mut values.quiet, value.as_bool()),
@@ -215,7 +216,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         ),
         "margin" => assign(
             &mut values.margin,
-            length(value).filter(|margin| crate::validate::margin_in_range(*margin)),
+            length(value).filter(|margin| crate::validate::margin_possible(*margin)),
         ),
         "model" => assign(
             &mut values.model,
@@ -293,6 +294,8 @@ pub struct ConfigValues {
     pub qr_ecc: Option<QrEcc>,
     pub chain: Option<bool>,
     pub precut: Option<bool>,
+    /// `high-resolution` (FR-PRN-07).
+    pub high_resolution: Option<bool>,
     pub preview: Option<bool>,
     pub debug: Option<bool>,
     pub quiet: Option<bool>,
@@ -353,6 +356,7 @@ mod tests {
             qr-ecc = "Q"
             chain = true
             precut = true
+            high-resolution = true
             preview = true
             debug = false
             quiet = false
@@ -383,6 +387,7 @@ mod tests {
                 qr_ecc: Some(QrEcc::Q),
                 chain: Some(true),
                 precut: Some(true),
+                high_resolution: Some(true),
                 preview: Some(true),
                 debug: Some(false),
                 quiet: Some(false),
@@ -438,6 +443,8 @@ mod tests {
             ("margin = 128", "margin"),
             ("margin = 2.555", "margin"),
             ("margin = \"13px\"", "margin"),
+            ("margin = \"1801px\"", "margin"),
+            ("high-resolution = 1", "high-resolution"),
             ("margin = true", "margin"),
             ("model = \"PT-0000\"", "model"),
             ("model = \"PT-P700 (PLite Mode)\"", "model"),

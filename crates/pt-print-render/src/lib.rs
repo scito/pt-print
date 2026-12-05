@@ -16,6 +16,7 @@ mod length;
 pub mod markdown;
 pub mod marks;
 pub mod qr;
+mod resolution;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod text;
@@ -27,4 +28,5 @@ pub use image::{FileImageSource, ImageSource};
 pub use job::{Job, MAX_LINES, MAX_TEXT_ENTRIES};
 pub use length::Length;
 pub use qr::{QrEcc, QrError};
+pub use resolution::Resolution;
 pub use text::{Align, TextEvent};

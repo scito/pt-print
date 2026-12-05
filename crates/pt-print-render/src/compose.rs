@@ -9,6 +9,7 @@ use crate::image::{ImageError, ImageSource};
 use crate::job::Job;
 use crate::markdown::{self, MarkdownError};
 use crate::qr::{self, Neighbours, QrEcc, QrError};
+use crate::resolution::Resolution;
 use crate::text::{Align, Face, TextEngine, TextError, TextEvent, TextStyle, render_text};
 use crate::{image, marks};
 
@@ -17,8 +18,9 @@ use crate::{image, marks};
 pub struct LabelStyle {
     /// Tape width in pixels.
     pub print_width: u32,
-    /// Render dpi (E1: printer dpi; 180 with `--force-tape-width`; `--lp-dpi` for `lp`).
-    pub dpi: u32,
+    /// Render resolution (E1: printer dpi; 180 with `--force-tape-width`; `--lp-dpi` for `lp`;
+    /// along the tape twice with `--high-resolution`, FR-PRN-07).
+    pub resolution: Resolution,
     /// `--font`.
     pub font: String,
     /// `--code-font` (FR-MD-07).
@@ -159,23 +161,35 @@ pub fn render_label(
                     .extend(text_events.into_iter().map(RenderEvent::Text));
                 result?
             }
+            // Images, cut marks and QR codes keep their size on the tape (FR-PRN-07).
             Job::Image { path, scaled } => {
                 image::load(context.images, path, scaled.then_some(style.print_width))?
+                    .stretch_along(style.resolution.stretch())
             }
-            Job::Cutmark => marks::cutmark(style.print_width),
-            Job::Pad(length) => marks::padding(style.print_width, length.to_px(style.dpi).max(1)),
+            Job::Cutmark => {
+                marks::cutmark(style.print_width).stretch_along(style.resolution.stretch())
+            }
+            Job::Pad(length) => marks::padding(
+                style.print_width,
+                length.to_px(style.resolution.along).max(1),
+            ),
             Job::QrCode(text) => qr::render_qr(
                 text,
                 style.qr_ecc,
                 style.print_width,
                 qr_neighbours(jobs, index),
-            )?,
+            )?
+            .stretch_along(style.resolution.stretch()),
         };
         parts.push(part);
     }
     let label = join(&parts);
     Ok(if style.middlemark {
-        Some(marks::middlemark(label, style.print_width, style.dpi))
+        Some(marks::middlemark(
+            label,
+            style.print_width,
+            style.resolution.along,
+        ))
     } else {
         label
     })
@@ -197,7 +211,7 @@ impl LabelStyle {
     pub(crate) fn text_style(&self) -> TextStyle {
         TextStyle {
             print_width: self.print_width,
-            dpi: self.dpi,
+            resolution: self.resolution,
             font_size: self.font_size,
             font_margin: self.font_margin,
             align: self.align,
@@ -253,7 +267,7 @@ mod tests {
     fn style() -> LabelStyle {
         LabelStyle {
             print_width: 20,
-            dpi: 180,
+            resolution: Resolution::square(180),
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),
             markdown: false,
@@ -314,6 +328,32 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(label.width(), 7);
+    }
+
+    #[test]
+    fn fr_prn_07_marks_and_lengths_keep_their_size() {
+        let high = LabelStyle {
+            resolution: Resolution::high(180),
+            middlemark: true,
+            ..style()
+        };
+        // cut mark 2 × 9, 1 mm at 360 dpi = 14, 3 px stay 3 raster lines, cut mark 2 × 9
+        let label = render(
+            &[
+                Job::Cutmark,
+                Job::Pad(Length::mm(1)),
+                Job::Pad(Length::Px(3)),
+                Job::Cutmark,
+            ],
+            &high,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!((label.width(), label.height()), (18 + 14 + 3 + 18, 20));
+        assert!(label.get(10, 3) && label.get(11, 3) && !label.get(9, 3));
+        // The middle mark without jobs: 1 mm at 360 dpi.
+        let mark = render(&[], &high).unwrap().unwrap();
+        assert_eq!(mark.width(), 14);
     }
 
     #[test]
@@ -459,6 +499,51 @@ mod tests {
             assert_golden(
                 "fr-txt-04-fixed-bold-italic",
                 &label(&[text(&["Fix"])], &style),
+            );
+        }
+
+        fn high(style: LabelStyle) -> LabelStyle {
+            LabelStyle {
+                resolution: Resolution::high(180),
+                ..style
+            }
+        }
+
+        #[test]
+        fn fr_prn_07_text_twice_as_many_raster_lines() {
+            let jobs = [text(&["Hallo", "Welt"])];
+            let normal = label(&jobs, &tape_12mm());
+            let high = label(&jobs, &high(tape_12mm()));
+            // Same font size and height; along the tape twice the raster lines (±1 per edge).
+            assert_eq!(high.height(), normal.height());
+            assert!(
+                high.width().abs_diff(2 * normal.width()) <= 2,
+                "{} vs {}",
+                high.width(),
+                normal.width()
+            );
+            assert_golden("fr-prn-07-text", &high);
+        }
+
+        #[test]
+        fn fr_prn_07_image_qr_markdown() {
+            let image = Job::Image {
+                path: "x.png".into(),
+                scaled: true,
+            };
+            let normal = label(std::slice::from_ref(&image), &tape_12mm());
+            let stretched = label(&[image], &high(tape_12mm()));
+            assert_eq!(stretched, normal.stretch_along(2));
+            assert_golden(
+                "fr-prn-07-markdown",
+                &label_with(
+                    &[
+                        text(&["**fett** ![a](x.png)", "`code`"]),
+                        Job::QrCode("pt-print".into()),
+                    ],
+                    &high(markdown()),
+                    markdown_png(),
+                ),
             );
         }
 

@@ -31,6 +31,7 @@ fn page(image: &RasterImage) -> Page<'_> {
         precut: false,
         auto_cut: false,
         margin_dots: None,
+        high_resolution: false,
     }
 }
 
@@ -443,5 +444,105 @@ fn q_60_auto_cut_per_page_only_with_reference_profile() {
         let sent = rig.mock.written();
         let has_auto_cut = sent.windows(4).any(|w| w == [0x1B, 0x69, 0x4D, 0x40]);
         assert_eq!(has_auto_cut, expected, "{name}");
+    }
+}
+
+#[test]
+fn fr_prn_07_reference_high_resolution_before_the_margin() {
+    // Ref. 2.1: ESC i M, ESC i K 48 (no chain, high resolution; device test H2), ESC i d.
+    let rig = Rig::new();
+    let image = label();
+    let snapshot = rig.run("PT-P710BT", |session| {
+        let page = Page {
+            precut: true,
+            margin_dots: Some(28),
+            high_resolution: true,
+            ..page(&image)
+        };
+        session.print_page(&page).unwrap().without_waiting();
+    });
+    insta::assert_snapshot!(snapshot);
+}
+
+/// The `ESC i K` commands sent for one page.
+fn advanced_modes(name: &str, page: &Page<'_>) -> Vec<Vec<u8>> {
+    let rig = Rig::new();
+    rig.run(name, |session| {
+        session.print_page(page).unwrap().without_waiting();
+    });
+    let sent = rig.mock.written();
+    sent.windows(5)
+        .filter(|w| w.starts_with(&[0x1B, 0x69, 0x4B]))
+        .map(|w| {
+            // The chain command of DM models has 5 bytes (FR-PRN-02 step 8).
+            let length = if w == [0x1B, 0x69, 0x4B, 0x00, 0x00] {
+                5
+            } else {
+                4
+            };
+            w[..length].to_vec()
+        })
+        .collect()
+}
+
+#[test]
+fn fr_prn_07_chain_bit_as_the_c_version() {
+    let image = label();
+    for (name, chain, expected) in [
+        ("PT-P710BT", false, vec![vec![0x1B, 0x69, 0x4B, 0x48]]),
+        ("PT-P710BT", true, vec![vec![0x1B, 0x69, 0x4B, 0x40]]),
+        // DM model: ESC i K replaces the 5-byte chain command.
+        ("PT-E560BT", true, vec![vec![0x1B, 0x69, 0x4B, 0x40]]),
+        ("PT-E560BT", false, vec![vec![0x1B, 0x69, 0x4B, 0x48]]),
+        ("PT-P900", false, vec![vec![0x1B, 0x69, 0x4B, 0x48]]),
+    ] {
+        let page = Page {
+            chain,
+            continued: chain,
+            high_resolution: true,
+            ..page(&image)
+        };
+        assert_eq!(
+            advanced_modes(name, &page),
+            expected,
+            "{name} chain {chain}"
+        );
+    }
+    // Without high resolution nothing changes: no ESC i K, the chain command of DM models.
+    let page = Page {
+        chain: true,
+        continued: true,
+        ..page(&image)
+    };
+    assert_eq!(advanced_modes("PT-P710BT", &page), Vec::<Vec<u8>>::new());
+    assert_eq!(
+        advanced_modes("PT-E560BT", &page),
+        vec![vec![0x1B, 0x69, 0x4B, 0x00, 0x00]]
+    );
+}
+
+#[test]
+fn fr_prn_07_media_type_09_on_laminated_only_models() {
+    // Ref-P900, Ref-E5 4 "ESC i z": n2 = 09 for high resolution.
+    let image = label();
+    for (name, high_resolution, media_type) in [
+        ("PT-P900", true, 0x09),
+        ("PT-E560BT", true, 0x09),
+        ("PT-E560BT", false, 0x00),
+    ] {
+        let rig = Rig::new();
+        rig.run(name, |session| {
+            let page = Page {
+                high_resolution,
+                ..page(&image)
+            };
+            session.print_page(&page).unwrap().without_waiting();
+        });
+        let sent = rig.mock.written();
+        let at = sent
+            .windows(3)
+            .position(|w| w == [0x1B, 0x69, 0x7A])
+            .expect("ESC i z");
+        assert_eq!(sent[at + 4], media_type, "{name} {high_resolution}");
     }
 }

@@ -33,7 +33,7 @@ State of the comparison: 2026-12-05 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, padding in mm or px, margin | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
 | Several labels | `--copies`, `-C` (cut between labels in one print), `--chain`, `--precut` | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
-| High resolution | no | `--hires` (2× along the tape, the image must be twice as long) | no |
+| High resolution | `--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
 | Without printer | PNG (`-w`), preview (`-P`), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
 | Configuration | file (`config.toml`), `--no-<switch>` | no | environment variable `PT_FONT_FILE` |
 | Fonts | system fonts; Roboto and Roboto Mono built in | system fonts (gd) | font file (Pillow) |
@@ -194,7 +194,8 @@ print commands:
   -C, --cut                  Cut the tape here; without print commands: cut immediately
       --chain                Skip final feed of label and any automatic cut
       --precut               Add a cut before the label (useful in chain mode for cuts with minimal waste)
-      --margin <length>      Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px); 2-127 mm or 14-900 px; default: printer default
+      --margin <length>      Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px); 2-127 mm or 14-900 px (28-1800 px with --high-resolution); default: printer default
+      --high-resolution      Print with twice the resolution along the tape (printers that support it); the label keeps its length
   -a, --align <l|c|r>        Align the lines of the following texts, until the next --align (default: left)
   [TEXT]...                  Text, like --text at the same position; a file ending in .png is an image, like --image-scaled
 
@@ -210,15 +211,16 @@ transport:
   -P, --preview                  Show the image and ask before printing or writing
 
 configuration:
-      --config <file>  Read this configuration file
-      --no-config      Do not read a configuration file
-      --no-markdown    Switch off markdown from the configuration
-      --no-middlemark  Switch off middlemark from the configuration
-      --no-chain       Switch off chain from the configuration
-      --no-precut      Switch off precut from the configuration
-      --no-preview     Switch off preview from the configuration
-      --no-debug       Switch off debug from the configuration
-      --no-quiet       Switch off quiet from the configuration
+      --config <file>       Read this configuration file
+      --no-config           Do not read a configuration file
+      --no-markdown         Switch off markdown from the configuration
+      --no-middlemark       Switch off middlemark from the configuration
+      --no-chain            Switch off chain from the configuration
+      --no-precut           Switch off precut from the configuration
+      --no-high-resolution  Switch off high-resolution from the configuration
+      --no-preview          Switch off preview from the configuration
+      --no-debug            Switch off debug from the configuration
+      --no-quiet            Switch off quiet from the configuration
 
 other commands:
       --info            Show info about detected tape

@@ -16,15 +16,27 @@ use crate::request::{
     PrinterTarget, Settings, WidthSource,
 };
 
-/// `--margin` in hundredths of a mm and in dots: 2–127 mm, 14–900 dots at 180 dpi (V21, Ref. 2.3.3).
-const MARGIN: (RangeInclusive<u32>, RangeInclusive<u32>) = (200..=12_700, 14..=900);
+/// `--margin` in hundredths of a mm: 2–127 mm (V21, Ref. 2.3.3).
+const MARGIN_CENTI_MM: RangeInclusive<u32> = 200..=12_700;
+
+/// `--margin` in dots: 14–900 at 180 dpi (V21, Ref. 2.3.3); with `--high-resolution` 28–1800
+/// (Ref-E5 2.3.3, FR-PRN-07).
+const fn margin_px(high_resolution: bool) -> RangeInclusive<u32> {
+    if high_resolution { 28..=1800 } else { 14..=900 }
+}
 
 /// `--pad` in hundredths of a mm and in px: 0.1–100 mm, 1–1000 px (V27, Q-94).
 const PAD: (RangeInclusive<u32>, RangeInclusive<u32>) = (10..=10_000, 1..=1000);
 
-/// Whether a `--margin` lies in its range (V21); also for the configuration file.
-pub(crate) fn margin_in_range(margin: Length) -> bool {
-    margin.within(&MARGIN.0, &MARGIN.1)
+/// Whether a `--margin` lies in its range at the resolution in use (V21).
+fn margin_in_range(margin: Length, high_resolution: bool) -> bool {
+    margin.within(&MARGIN_CENTI_MM, &margin_px(high_resolution))
+}
+
+/// Whether a `margin` of the configuration file lies in one of the ranges (FR-CFG-02): 2–127 mm
+/// or 14–1800 px; V21 checks the resolution in use when it applies (FR-PRN-07).
+pub(crate) fn margin_possible(margin: Length) -> bool {
+    margin.within(&MARGIN_CENTI_MM, &(14..=1800))
 }
 
 /// A violated rule (FR-CLI-06). The `Display` text is the message of the specification.
@@ -72,9 +84,9 @@ pub enum ValidationError {
     /// V13.
     #[error("unknown printer model '{0}' (see --list-supported)")]
     UnknownModel(String),
-    /// V21.
-    #[error("Option --margin must be between 2 and 127 mm or 14 and 900 px")]
-    MarginOutOfRange,
+    /// V21; `true` with `--high-resolution` (FR-PRN-07).
+    #[error("Option --margin must be between 2 and 127 mm or {} px", if *.0 { "28 and 1800" } else { "14 and 900" })]
+    MarginOutOfRange(bool),
     /// V27 (Q-94).
     #[error("Option --pad must be between 0.1 and 100 mm or 1 and 1000 px")]
     PadOutOfRange,
@@ -114,7 +126,7 @@ impl ValidationError {
             Self::ForceTapeWidthWithTransport(_) => "V11",
             Self::InvalidBluetoothAddress(_) => "V12",
             Self::UnknownModel(_) => "V13",
-            Self::MarginOutOfRange => "V21",
+            Self::MarginOutOfRange(_) => "V21",
             Self::PadOutOfRange => "V27",
             Self::MarginNotPrinting(_) => "V22",
             Self::QuietAndDebug => "V23",
@@ -195,7 +207,11 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         return Err(ValidationError::TooManyLines);
     }
     check_transport_options(args, transport)?;
-    let margin = check_margin(args, config, transport)?;
+    let high_resolution = args
+        .high_resolution
+        .or(config.high_resolution)
+        .unwrap_or(false);
+    let margin = check_margin(args, config, transport, high_resolution)?;
     if args.quiet == Some(true) && args.debug == Some(true) {
         return Err(ValidationError::QuietAndDebug);
     }
@@ -213,6 +229,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         qr_ecc: args.qr_ecc.or(config.qr_ecc).unwrap_or_default(),
         chain: args.chain.or(config.chain).unwrap_or(false),
         precut: args.precut.or(config.precut).unwrap_or(false),
+        high_resolution,
         preview: args.preview.or(config.preview).unwrap_or(false),
         debug,
         quiet,
@@ -334,6 +351,7 @@ fn check_transport_options(
             (args.has(OptionId::Chain), OptionId::Chain),
             (args.has(OptionId::Precut), OptionId::Precut),
             (args.has(OptionId::Timeout), OptionId::Timeout),
+            (args.has(OptionId::HighResolution), OptionId::HighResolution),
         ];
         if let Some((_, option)) = lp_conflicts.into_iter().find(|(given, _)| *given) {
             return Err(ValidationError::NotWithLp(option));
@@ -356,19 +374,24 @@ fn check_transport_options(
     Ok(())
 }
 
-/// V21, V22. A margin from the configuration only applies when printing via USB/Bluetooth.
+/// V21, V22. A margin from the configuration only applies when printing via USB/Bluetooth; it is
+/// checked against the px range of the resolution in use then (FR-PRN-07).
 fn check_margin(
     args: &Arguments,
     config: &ConfigValues,
     transport: Option<TransportKind>,
+    high_resolution: bool,
 ) -> Result<Option<Length>, ValidationError> {
     let printing = args.write_png.is_none() && transport != Some(TransportKind::Lp);
-    let Some(margin) = args.margin else {
-        return Ok(config.margin.filter(|_| printing));
+    let in_range = |margin: Length| {
+        margin_in_range(margin, high_resolution)
+            .then_some(margin)
+            .ok_or(ValidationError::MarginOutOfRange(high_resolution))
     };
-    if !margin_in_range(margin) {
-        return Err(ValidationError::MarginOutOfRange);
-    }
+    let Some(margin) = args.margin else {
+        return config.margin.filter(|_| printing).map(in_range).transpose();
+    };
+    let margin = in_range(margin)?;
     if !printing {
         return Err(ValidationError::MarginNotPrinting(args.platform));
     }

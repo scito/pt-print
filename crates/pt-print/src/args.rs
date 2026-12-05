@@ -223,7 +223,12 @@ fn definition(platform: Platform) -> Command {
             ),
             value("margin", "margin", "length").help(
                 "Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px); \
-                 2-127 mm or 14-900 px; default: printer default",
+                 2-127 mm or 14-900 px (28-1800 px with --high-resolution); default: printer \
+                 default",
+            ),
+            flag("high-resolution", "high-resolution").alias("hires").help(
+                "Print with twice the resolution along the tape (printers that support it); the \
+                 label keeps its length",
             ),
             appended(value("align", "align", "l|c|r").short('a')).help(
                 "Align the lines of the following texts, until the next --align (default: left)",
@@ -265,6 +270,8 @@ fn definition(platform: Platform) -> Command {
                 .help("Switch off middlemark from the configuration"),
             flag("no-chain", "no-chain").help("Switch off chain from the configuration"),
             flag("no-precut", "no-precut").help("Switch off precut from the configuration"),
+            flag("no-high-resolution", "no-high-resolution")
+                .help("Switch off high-resolution from the configuration"),
             flag("no-preview", "no-preview").help("Switch off preview from the configuration"),
             flag("no-debug", "no-debug").help("Switch off debug from the configuration"),
             flag("no-quiet", "no-quiet").help("Switch off quiet from the configuration"),
@@ -318,6 +325,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("precut", OptionId::Precut),
     ("no-precut", OptionId::NoPrecut),
     ("margin", OptionId::Margin),
+    ("high-resolution", OptionId::HighResolution),
+    ("no-high-resolution", OptionId::NoHighResolution),
     ("align", OptionId::Align),
     ("info", OptionId::Info),
     ("usb", OptionId::Usb),
@@ -601,6 +610,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         qr_ecc: qr_ecc(matches)?,
         chain: switch(matches, "chain", "no-chain"),
         precut: switch(matches, "precut", "no-precut"),
+        high_resolution: switch(matches, "high-resolution", "no-high-resolution"),
         preview: switch(matches, "preview", "no-preview"),
         debug: switch(matches, "debug", "no-debug"),
         quiet: switch(matches, "quiet", "no-quiet"),

@@ -10,11 +10,12 @@ use std::cell::RefCell;
 
 use pt_print_protocol::device::{DeviceFlags, find_by_usb_id};
 use pt_print_protocol::session::{Observer, Page, PrintError, Profile, Session, StatusReadError};
+use pt_print_protocol::status::MEDIA_TYPE_LAMINATED;
 use pt_print_protocol::{
-    BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, MaximumLength, RasterImage, Status,
-    StatusKind, Transport, TransportError, raster, tape,
+    BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, RasterImage, Status, StatusKind,
+    Transport, TransportError, raster, tape,
 };
-use pt_print_render::{Bitmap, Length, RenderEvent};
+use pt_print_render::{Bitmap, Length, RenderEvent, Resolution};
 
 use crate::lp::{self, Spooled};
 use crate::output::{
@@ -22,7 +23,8 @@ use crate::output::{
 };
 use crate::preview::{self, LabelLengths, LongLabel, MinimumLength};
 use crate::request::{
-    AUTO_BT_CHANNELS, Action, BtChannel, LabelRequest, OutputTarget, PrinterTarget, WidthSource,
+    AUTO_BT_CHANNELS, Action, BtChannel, LabelRequest, OutputTarget, PrinterTarget, Settings,
+    WidthSource,
 };
 
 /// The printer side of the environment (NFR-14).
@@ -76,6 +78,11 @@ pub enum Event {
     UnsupportedDpi(u16),
     /// `--margin` given for a model without reference (FR-PRN-05).
     MarginIgnored(&'static str),
+    /// `--high-resolution` given for a model without high resolution (FR-PRN-07).
+    HighResolutionIgnored(&'static str),
+    /// `--high-resolution` on a model that prints it on laminated tape only, with other tape
+    /// (FR-PRN-07).
+    HighResolutionNeedsLaminated(&'static str),
     /// The length of each label and the note on the minimum length before printing, as with the
     /// preview (Q-98); not with `--preview`, which shows them already.
     LabelLengths(LabelLengths),
@@ -137,14 +144,15 @@ const DM_MARGIN_DOTS: u32 = 1;
 /// The shortest label that needs no blank tape after it: the minimum tape length of the device
 /// minus both margins (Q-97, Q-103). `None` without a minimum tape length in the device table or
 /// if the margins alone are longer. The margin is `--margin` (reference models only, FR-PRN-05),
-/// 1 dot for `DM` models (E28), otherwise the printer default.
+/// 1 dot for `DM` models (E28), otherwise the printer default. Everything counts in dots at
+/// `dpi` along the tape, also the default margin in high resolution (FR-PRN-07).
 pub(crate) fn minimum_label(
     device: &DeviceInfo,
     profile: Profile,
     margin: Option<Length>,
+    dpi: u32,
 ) -> Option<MinimumLength> {
     let tape_cmm = u32::from(device.min_tape_cmm?);
-    let dpi = u32::from(device.dpi);
     let margin = match margin {
         Some(margin) if profile.is_reference() => margin.to_px(dpi),
         _ if device.flags.contains(DeviceFlags::D460BT_MAGIC) => DM_MARGIN_DOTS,
@@ -396,12 +404,10 @@ fn run_session(
     }
     let device = *session.device();
     let tape_px = tape_width_px(&device, &status, reporter);
-    let dpi = u32::from(device.dpi);
-    let minimum = minimum_label(&device, session.profile(), settings.margin);
-    let lengths = Lengths {
-        dpi,
-        minimum,
-        maximum: MaximumLength::new(dpi, Some(status.media_type())),
+    let profile = session.profile();
+    let lengths_at = |resolution: Resolution| {
+        let minimum = minimum_label(&device, profile, settings.margin, resolution.along);
+        Lengths::new(resolution, minimum, Some(status.media_type()))
     };
     match &request.action {
         Action::Info(_) => {
@@ -409,13 +415,15 @@ fn run_session(
                 dpi: device.dpi,
                 max_px: device.max_px,
                 tape_px,
-                minimum,
+                minimum: lengths_at(Resolution::square(u32::from(device.dpi))).minimum,
                 status,
             }));
         }
         Action::WritePng { path, .. } => {
+            let resolution = resolution(settings, &device, &status, reporter);
+            let lengths = lengths_at(resolution);
             let mut events = Vec::new();
-            let labels = render(request, tape_px, dpi, ports, &mut events);
+            let labels = render(request, tape_px, resolution, ports, &mut events);
             forward(reporter, events);
             return Ok(Outcome::Png(write_sections(
                 &labels?, path, settings, tape_px, lengths, ports, reporter,
@@ -428,29 +436,23 @@ fn run_session(
         return Err(PrinterError::NotReady(text).into());
     }
     let reference = session.profile().is_reference();
-    let pages = PageInput {
+    let mut pages = PageInput {
         tape_px,
         media_type: status.media_type(),
         width_mm: status.media_width_mm(),
+        high_resolution: false,
     };
     if let Action::Cut(_) = request.action {
-        // FR-CUT: one white raster line of print_width, then 1A (E26).
-        let image = RasterImage::blank(1, tape_px);
-        let page = pages.page(&image, 0, false, settings.chain, false, None);
         // Bluetooth always waits for the end of printing (FR-STS-02).
         let wait = reference || bluetooth;
-        print_page(session, &page, reporter, debug, wait, settings.debug).map_err(|error| {
-            match error {
-                PrinterError::Print(inner) | PrinterError::TooLarge(inner) => {
-                    PrinterError::Cut(inner)
-                }
-                other => other,
-            }
-        })?;
+        cut(session, &pages, settings, reporter, debug, wait)?;
         return Ok(Outcome::Cut);
     }
+    let resolution = resolution(settings, &device, &status, reporter);
+    pages.high_resolution = resolution.stretch() > 1;
+    let lengths = lengths_at(resolution);
     let mut events = Vec::new();
-    let labels = render(request, tape_px, dpi, ports, &mut events);
+    let labels = render(request, tape_px, resolution, ports, &mut events);
     forward(reporter, events);
     let labels = labels?;
     if labels.is_empty() {
@@ -462,7 +464,7 @@ fn run_session(
     }
     confirm(settings, &labels, tape_px, lengths, ports)?;
     let images: Vec<RasterImage> = labels.iter().map(raster_image).collect();
-    let margin = margin_dots(settings.margin, &device, session.profile(), reporter);
+    let margin = margin_dots(settings.margin, &device, profile, resolution, reporter);
     if !settings.preview {
         reporter.report(Event::LabelLengths(lengths.of(&labels)));
     }
@@ -492,10 +494,28 @@ fn run_session(
     Ok(Outcome::Printed { pages: total })
 }
 
+/// Cuts at once (FR-CUT): one white raster line of `print_width`, then 1A (E26).
+fn cut(
+    session: &mut Session<'_>,
+    pages: &PageInput,
+    settings: &Settings,
+    reporter: &mut dyn Reporter,
+    debug: &RefCell<Vec<String>>,
+    wait: bool,
+) -> Result<(), PrinterError> {
+    let image = RasterImage::blank(1, pages.tape_px);
+    let page = pages.page(&image, 0, false, settings.chain, false, None);
+    print_page(session, &page, reporter, debug, wait, settings.debug).map_err(|error| match error {
+        PrinterError::Print(inner) | PrinterError::TooLarge(inner) => PrinterError::Cut(inner),
+        other => other,
+    })
+}
+
 struct PageInput {
     tape_px: u32,
     media_type: u8,
     width_mm: u8,
+    high_resolution: bool,
 }
 
 impl PageInput {
@@ -519,6 +539,7 @@ impl PageInput {
             precut,
             auto_cut: false,
             margin_dots,
+            high_resolution: self.high_resolution,
         }
     }
 }
@@ -720,11 +741,13 @@ fn tape_width_px(device: &DeviceInfo, status: &Status, reporter: &mut dyn Report
     u32::from(px.min(device.max_px))
 }
 
-/// `--margin` in dots for reference models; a warning and `None` for the others (FR-PRN-05).
+/// `--margin` in dots along the tape for reference models; a warning and `None` for the others
+/// (FR-PRN-05, FR-PRN-07).
 fn margin_dots(
     margin: Option<Length>,
     device: &DeviceInfo,
     profile: Profile,
+    resolution: Resolution,
     reporter: &mut dyn Reporter,
 ) -> Option<u16> {
     let margin = margin?;
@@ -732,8 +755,36 @@ fn margin_dots(
         reporter.report(Event::MarginIgnored(device.name));
         return None;
     }
-    // 127 mm at 360 dpi is 1800 dots, far below u16::MAX (V21).
-    Some(u16::try_from(margin.to_px(u32::from(device.dpi))).unwrap_or(u16::MAX))
+    // 127 mm at 720 dpi is 3600 dots, far below u16::MAX (V21).
+    Some(u16::try_from(margin.to_px(resolution.along)).unwrap_or(u16::MAX))
+}
+
+/// The resolution of the labels: with `--high-resolution` twice the printer dpi along the tape
+/// if the model has it, on laminated tape where its reference requires it; otherwise a warning
+/// and the normal resolution (FR-PRN-07).
+fn resolution(
+    settings: &Settings,
+    device: &DeviceInfo,
+    status: &Status,
+    reporter: &mut dyn Reporter,
+) -> Resolution {
+    let dpi = u32::from(device.dpi);
+    if !settings.high_resolution {
+        return Resolution::square(dpi);
+    }
+    if !device.flags.contains(DeviceFlags::HIGH_RESOLUTION) {
+        reporter.report(Event::HighResolutionIgnored(device.name));
+        return Resolution::square(dpi);
+    }
+    if device
+        .flags
+        .contains(DeviceFlags::HIGH_RESOLUTION_LAMINATED)
+        && status.media_type() != MEDIA_TYPE_LAMINATED
+    {
+        reporter.report(Event::HighResolutionNeedsLaminated(device.name));
+        return Resolution::square(dpi);
+    }
+    Resolution::high(dpi)
 }
 
 /// Adapter render image → protocol raster image (NFR-12).

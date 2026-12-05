@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Use case "print via `lp`" (FR-LP-01, FR-LP-02).
 
-use pt_print_protocol::MaximumLength;
+use pt_print_render::Resolution;
 
 use crate::output::{Lengths, Ports, UseCaseError, confirm, note_too_long, render};
 use crate::printer::{Reporter, forward};
@@ -54,18 +54,16 @@ pub(crate) fn print(
     reporter: &mut dyn Reporter,
 ) -> Result<Option<Spooled>, UseCaseError> {
     let mut events = Vec::new();
-    let labels = render(request, lp.width_px, lp.dpi, ports, &mut events);
+    // --high-resolution is V10 with -L; from the configuration it has no effect (FR-PRN-07).
+    let resolution = Resolution::square(lp.dpi);
+    let labels = render(request, lp.width_px, resolution, ports, &mut events);
     forward(reporter, events);
     let labels = labels?;
     if labels.is_empty() {
         return Ok(None);
     }
     // Without a printer status: tape (FR-PRN-06).
-    let lengths = Lengths {
-        dpi: lp.dpi,
-        minimum: None,
-        maximum: MaximumLength::new(lp.dpi, None),
-    };
+    let lengths = Lengths::new(resolution, None, None);
     note_too_long(&request.settings, &labels, lengths, reporter);
     confirm(&request.settings, &labels, lp.width_px, lengths, ports)?;
     let pngs = labels
@@ -73,7 +71,7 @@ pub(crate) fn print(
         .map(|label| {
             label
                 .rotate_clockwise()
-                .encode_png(Some(lp.dpi))
+                .encode_png(Some(resolution))
                 .map_err(|error| SpoolError::Failed(error.to_string()))
         })
         .collect::<Result<Vec<_>, _>>()?;

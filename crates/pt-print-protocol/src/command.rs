@@ -24,6 +24,15 @@ pub const PI_RECOVER: u8 = 0x80;
 /// `ESC i M` bit 6: auto cut (Ref. 4 "ESC i M").
 pub const MODE_AUTO_CUT: u8 = 0x40;
 
+/// `ESC i K` bit 3: no chain printing, feed and cut after the last page (Ref. 4 "ESC i K").
+pub const ADVANCED_NO_CHAIN: u8 = 0x08;
+/// `ESC i K` bit 6: high resolution printing (Ref. 4 "ESC i K", 2.3.1; FR-PRN-07).
+pub const ADVANCED_HIGH_RESOLUTION: u8 = 0x40;
+
+/// `ESC i z` n2 for high resolution on models that print it on laminated tape only (Ref-P900,
+/// Ref-E5 4 "ESC i z"; FR-PRN-07).
+pub const MEDIA_TYPE_HIGH_RESOLUTION: u8 = 0x09;
+
 /// Compression of raster data (Ref. 4 "M").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Compression {
@@ -61,6 +70,8 @@ pub enum Command {
     },
     /// `ESC i M n` (Ref. 4 "ESC i M"; `--precut` sends auto cut, E19).
     VariousMode(u8),
+    /// `ESC i K n`: advanced mode settings (Ref. 4 "ESC i K"; FR-PRN-07).
+    AdvancedMode(u8),
     /// `ESC i d n1 n2`: margin in dots (Ref. 2.3.3, 4 "ESC i d"; FR-PRN-05).
     Margin(u16),
     /// `M n` (Ref. 4 "M").
@@ -112,6 +123,7 @@ impl Command {
                 bytes
             }
             Self::VariousMode(mode) => vec![0x1B, 0x69, 0x4D, *mode],
+            Self::AdvancedMode(mode) => vec![0x1B, 0x69, 0x4B, *mode],
             Self::Margin(dots) => {
                 let [low, high] = dots.to_le_bytes();
                 vec![0x1B, 0x69, 0x64, low, high]
@@ -223,7 +235,11 @@ fn describe(bytes: &[u8]) -> (usize, String) {
         [0x1B, 0x69, 0x4B, n, ..] => fixed(
             4,
             "ESC i K",
-            &format!("advanced mode {n:02X}   (Ref. 4 \"ESC i K\")"),
+            &format!(
+                "advanced mode {n:02X}: no chain {}, high resolution {}   (Ref. 4 \"ESC i K\")",
+                on_off(n & ADVANCED_NO_CHAIN),
+                on_off(n & ADVANCED_HIGH_RESOLUTION)
+            ),
         ),
         [0x1B, 0x69, 0x41, ..] => fixed(4, "ESC i A", "cut each * labels   (Ref. 4 \"ESC i A\")"),
         [0x1B, 0x69, 0x64, low, high, ..] => {

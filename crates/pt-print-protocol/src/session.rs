@@ -14,7 +14,10 @@
 
 use std::time::Duration;
 
-use crate::command::{Command, Compression, MODE_AUTO_CUT, PI_RECOVER, PI_WIDTH};
+use crate::command::{
+    ADVANCED_HIGH_RESOLUTION, ADVANCED_NO_CHAIN, Command, Compression, MEDIA_TYPE_HIGH_RESOLUTION,
+    MODE_AUTO_CUT, PI_RECOVER, PI_WIDTH,
+};
 use crate::device::{DeviceFlags, DeviceInfo};
 use crate::raster::{self, RasterImage};
 use crate::status::{STATUS_LEN, Status, StatusKind, phase_type};
@@ -167,6 +170,20 @@ pub struct Page<'i> {
     pub auto_cut: bool,
     /// `--margin` in dots; only sent with the reference profile (FR-PRN-05).
     pub margin_dots: Option<u16>,
+    /// `--high-resolution`, already checked against the device (FR-PRN-07): `ESC i K` with
+    /// bit 6; the image has twice the raster lines.
+    pub high_resolution: bool,
+}
+
+impl Page<'_> {
+    /// `ESC i K` for high resolution: bit 6, plus bit 3 (no chain) without `--chain`
+    /// (FR-PRN-07; as the C version, Q-118 (5)).
+    fn advanced_mode(&self) -> Option<Command> {
+        self.high_resolution.then(|| {
+            let chain = if self.chain { 0 } else { ADVANCED_NO_CHAIN };
+            Command::AdvancedMode(ADVANCED_HIGH_RESOLUTION | chain)
+        })
+    }
 }
 
 struct Link<'a> {
@@ -334,7 +351,7 @@ impl<'a> Session<'a> {
         match self.profile {
             Profile::Reference { auto_status } => {
                 // Ref. 2.1 (2): raster mode, notification, print information, various mode,
-                // margin, compression. E17, E27, E18, E19, FR-PRN-05.
+                // advanced mode, margin, compression. E17, E27, E18, E19, FR-PRN-07, FR-PRN-05.
                 commands.push(Command::RasterMode);
                 if auto_status {
                     commands.push(Command::AutoStatusNotification(true));
@@ -349,6 +366,7 @@ impl<'a> Session<'a> {
                 if page.auto_cut || (page.precut && flags.contains(DeviceFlags::HAS_PRECUT)) {
                     commands.push(Command::VariousMode(MODE_AUTO_CUT));
                 }
+                commands.extend(page.advanced_mode());
                 if let Some(dots) = page.margin_dots {
                     commands.push(Command::Margin(dots));
                 }
@@ -368,9 +386,16 @@ impl<'a> Session<'a> {
                     Command::LegacyRasterStart
                 });
                 if flags.contains(DeviceFlags::USE_INFO_CMD) {
+                    // Ref-P900, Ref-E5 4 "ESC i z": media type 09 for high resolution.
+                    let laminated = page.high_resolution
+                        && flags.contains(DeviceFlags::HIGH_RESOLUTION_LAMINATED);
                     commands.push(Command::PrintInformation {
                         valid: 0,
-                        media_type: 0,
+                        media_type: if laminated {
+                            MEDIA_TYPE_HIGH_RESOLUTION
+                        } else {
+                            0
+                        },
                         width_mm: page.width_mm,
                         raster_lines: lines,
                         page: if magic { 0x02 } else { 0x00 },
@@ -382,7 +407,10 @@ impl<'a> Session<'a> {
                 if page.precut && flags.contains(DeviceFlags::HAS_PRECUT) {
                     commands.push(Command::VariousMode(MODE_AUTO_CUT));
                 }
-                if magic && page.chain {
+                // FR-PRN-02 step 8: `ESC i K` replaces the chain command (FR-PRN-07).
+                if let Some(advanced) = page.advanced_mode() {
+                    commands.push(advanced);
+                } else if magic && page.chain {
                     commands.push(Command::D460btChain);
                 }
             }

@@ -48,6 +48,9 @@ pub enum OptionId {
     Precut,
     NoPrecut,
     Margin,
+    /// `--high-resolution` (FR-PRN-07).
+    HighResolution,
+    NoHighResolution,
     Align,
     Info,
     Usb,
@@ -102,6 +105,8 @@ impl OptionId {
             Self::Precut => "precut",
             Self::NoPrecut => "no-precut",
             Self::Margin => "margin",
+            Self::HighResolution => "high-resolution",
+            Self::NoHighResolution => "no-high-resolution",
             Self::Align => "align",
             Self::Info => "info",
             Self::Usb => "usb",
@@ -169,6 +174,8 @@ pub struct Arguments {
     pub chain: Option<bool>,
     /// `--precut` / `--no-precut`.
     pub precut: Option<bool>,
+    /// `--high-resolution` / `--no-high-resolution` (FR-PRN-07).
+    pub high_resolution: Option<bool>,
     /// `-P` / `--no-preview`.
     pub preview: Option<bool>,
     /// `--debug` / `--no-debug`.
