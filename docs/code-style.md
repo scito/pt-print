@@ -47,7 +47,7 @@ New dependencies only after the review of NFR-11, recorded in [`dependencies.md`
 - Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`), English messages.
 - Small PRs; CI must be green; no force-push to the main branch.
 - PR checklist: tests, docs, specification, `AGENTS.md`, `CHANGELOG.md`; for a new or changed feature also the comparison with related projects in `README.md`.
-- Every source file starts with `SPDX-License-Identifier: GPL-3.0-only`; other files are covered by `REUSE.toml` (checked with `reuse lint` in CI).
+- Every source file starts with an SPDX license identifier line for `GPL-3.0-only`; other files are covered by `REUSE.toml` (checked with `reuse lint` in CI).
 
 ## Versions and releases
 

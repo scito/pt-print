@@ -401,7 +401,7 @@ Documentation: [`docs/specification.md`](docs/specification.md) (requirements), 
 
 ## License and credits
 
-GPL-3.0-only, see [`LICENSE`](LICENSE). The repository follows [REUSE](https://reuse.software): source files start with `SPDX-License-Identifier: GPL-3.0-only`, [`REUSE.toml`](REUSE.toml) covers the other files (fonts: Apache-2.0 and OFL-1.1), and the license texts are in [`LICENSES/`](LICENSES/). `reuse lint` checks it (also in CI).
+GPL-3.0-only, see [`LICENSE`](LICENSE). The repository follows [REUSE](https://reuse.software): source files start with an SPDX license identifier line for `GPL-3.0-only`, [`REUSE.toml`](REUSE.toml) covers the other files (fonts: Apache-2.0 and OFL-1.1), and the license texts are in [`LICENSES/`](LICENSES/). `reuse lint` checks it (also in CI).
 
 - `ptouch-print` by Dominic Radermacher, GPL-3.0.
 - `pt-p710bt-label-maker` by Jason Antman and contributors, CC BY 4.0 (attribution required).

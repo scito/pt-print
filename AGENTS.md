@@ -82,7 +82,7 @@ reuse lint                                   # SPDX license information (REUSE)
 ## Conventions
 
 - No `unsafe`, except in `crates/pt-print-transport/src/windows.rs` (ADR 0012, every block with `// SAFETY:`); no `unwrap`/`expect`/`panic!` outside tests.
-- Every new source file starts with `SPDX-License-Identifier: GPL-3.0-only` in a comment (after a shebang); files without comments are covered by `REUSE.toml`. `reuse lint` runs in CI.
+- Every new source file starts with an SPDX license identifier line for `GPL-3.0-only` in a comment (after a shebang); files without comments are covered by `REUSE.toml`. `reuse lint` runs in CI.
 - Errors as types with `thiserror` in libraries, `anyhow` only in the binary.
 - User-facing messages exactly as specified (text, stderr/stdout, exit code).
 - Test names or comments reference the FR ID; every FR ID needs at least one test.

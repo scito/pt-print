@@ -908,7 +908,7 @@ Proposal; every dependency must meet the criteria from NFR-11, alternatives are 
   - **Dependencies**: reference to NFR-11 and `docs/dependencies.md`.
   - **Git and reviews**: Conventional Commits, small PRs, PR checklist (tests, documentation, specification, `AGENTS.md`, changelog, for new or changed features the comparison with related projects in `README.md`), CI must be green, no force push to `main`.
   - **Versioning and releases**: SemVer, `CHANGELOG.md` according to "Keep a Changelog", release procedure.
-  - **Licensing**: every source file carries `SPDX-License-Identifier: GPL-3.0-only`; other files are covered by `REUSE.toml`; `reuse lint` in CI.
+  - **Licensing**: every source file carries an SPDX license identifier line for `GPL-3.0-only`; other files are covered by `REUSE.toml`; `reuse lint` in CI.
   - **Security**: `cargo deny` (advisories, licenses, sources), no secrets in the repo, handling of external input (paths, `lp` options without shell).
 - Rules that can be checked automatically MUST be checked in CI (fmt, clippy, deny, tests, documentation build). Optionally locally via pre-commit hook.
 - `AGENTS.md` refers to this document instead of duplicating rules.
