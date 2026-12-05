@@ -40,9 +40,57 @@ pub fn find_by_mm(status_mm: u8) -> Option<&'static TapeInfo> {
     TAPES.iter().find(|tape| tape.status_mm == status_mm)
 }
 
+/// The longest label in raster lines (Brother references 2.3.4, spec FR-PRN-06, Q-120).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MaximumLength {
+    /// Raster lines at the given resolution.
+    pub dots: u32,
+    /// Heat shrink tube (500 mm) instead of tape (1000 mm).
+    pub heat_shrink: bool,
+}
+
+/// Maximum length on tape at 180 dpi: 1000 mm (Ref. 2.3.4; the smallest value of the references,
+/// Ref-E5 gives 7087).
+const MAX_TAPE_DOTS_180: u64 = 7086;
+/// Maximum length on heat shrink tube at 180 dpi: 500 mm (Ref. 2.3.4).
+const MAX_HEAT_SHRINK_DOTS_180: u64 = 3543;
+
+impl MaximumLength {
+    /// The maximum at `dpi` along the tape for the media type of the status (`None` without a
+    /// status: tape). Heat shrink tube is media type `11` or `17` (Ref. 4 "ESC i S").
+    pub fn new(dpi: u32, media_type: Option<u8>) -> Self {
+        let heat_shrink = matches!(media_type, Some(0x11 | 0x17));
+        let dots_180 = if heat_shrink {
+            MAX_HEAT_SHRINK_DOTS_180
+        } else {
+            MAX_TAPE_DOTS_180
+        };
+        let dots = u32::try_from(dots_180 * u64::from(dpi) / 180).unwrap_or(u32::MAX);
+        Self { dots, heat_shrink }
+    }
+
+    /// The maximum in millimetres: 1000, on heat shrink tube 500.
+    pub fn mm(self) -> u32 {
+        if self.heat_shrink { 500 } else { 1000 }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fr_prn_06_maximum_length() {
+        let tape = MaximumLength::new(180, Some(0x01));
+        assert_eq!((tape.dots, tape.mm()), (7086, 1000));
+        assert_eq!(MaximumLength::new(180, None), tape);
+        // At 360 dpi within Ref-P900 (14173) and Ref-P710 high resolution (14172).
+        assert_eq!(MaximumLength::new(360, None).dots, 14172);
+        for media in [0x11, 0x17] {
+            let tube = MaximumLength::new(180, Some(media));
+            assert_eq!((tube.dots, tube.mm(), tube.heat_shrink), (3543, 500, true));
+        }
+    }
 
     #[test]
     fn appendix_b_12mm_and_24mm() {

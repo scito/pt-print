@@ -11,14 +11,16 @@ use std::cell::RefCell;
 use pt_print_protocol::device::{DeviceFlags, find_by_usb_id};
 use pt_print_protocol::session::{Observer, Page, PrintError, Profile, Session, StatusReadError};
 use pt_print_protocol::{
-    BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, RasterImage, Status, StatusKind,
-    Transport, TransportError, raster, tape,
+    BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, MaximumLength, RasterImage, Status,
+    StatusKind, Transport, TransportError, raster, tape,
 };
 use pt_print_render::{Bitmap, Length, RenderEvent};
 
 use crate::lp::{self, Spooled};
-use crate::output::{PngWritten, Ports, UseCaseError, confirm, render, write_png, write_sections};
-use crate::preview::{self, LabelLengths, MinimumLength};
+use crate::output::{
+    Lengths, PngWritten, Ports, UseCaseError, confirm, render, write_png, write_sections,
+};
+use crate::preview::{self, LabelLengths, LongLabel, MinimumLength};
 use crate::request::{
     AUTO_BT_CHANNELS, Action, BtChannel, LabelRequest, OutputTarget, PrinterTarget, WidthSource,
 };
@@ -77,6 +79,8 @@ pub enum Event {
     /// The length of each label and the note on the minimum length before printing, as with the
     /// preview (Q-98); not with `--preview`, which shows them already.
     LabelLengths(LabelLengths),
+    /// `-w`, `-L` without `--preview`: a label longer than a printer prints (FR-PRN-06).
+    LongerThanMaximum(LongLabel),
     /// `image size (Wpx x Hpx)` before each page (FR-PRN-02).
     ImageSize {
         /// Label length.
@@ -255,6 +259,9 @@ pub enum PrinterError {
     /// The label is higher than the tape (FR-PRN-02 step 1, E5), exit 1.
     #[error("{0}")]
     TooLarge(PrintError),
+    /// The label is longer than the printer prints (FR-PRN-06), exit 1; nothing was sent.
+    #[error("{0}")]
+    TooLong(LongLabel),
     /// Sending or printing failed (FR-OUT-03, FR-STS-02), exit 2.
     #[error("{0}")]
     Print(PrintError),
@@ -287,10 +294,7 @@ pub fn execute(
         }
         Action::Print(OutputTarget::Lp(lp)) => {
             preview::check(&request.settings, ports)?;
-            let mut events = Vec::new();
-            let result = lp::print(request, lp, ports, &mut events);
-            forward(reporter, events);
-            return result.map(Outcome::Spooled);
+            return lp::print(request, lp, ports, reporter).map(Outcome::Spooled);
         }
     };
     // FR-PRV-01: before any output, so before the printer is opened.
@@ -394,6 +398,11 @@ fn run_session(
     let tape_px = tape_width_px(&device, &status, reporter);
     let dpi = u32::from(device.dpi);
     let minimum = minimum_label(&device, session.profile(), settings.margin);
+    let lengths = Lengths {
+        dpi,
+        minimum,
+        maximum: MaximumLength::new(dpi, Some(status.media_type())),
+    };
     match &request.action {
         Action::Info(_) => {
             return Ok(Outcome::Info(InfoReport {
@@ -409,7 +418,7 @@ fn run_session(
             let labels = render(request, tape_px, dpi, ports, &mut events);
             forward(reporter, events);
             return Ok(Outcome::Png(write_sections(
-                &labels?, path, settings, tape_px, dpi, minimum, ports,
+                &labels?, path, settings, tape_px, lengths, ports, reporter,
             )?));
         }
         _ => {}
@@ -447,15 +456,15 @@ fn run_session(
     if labels.is_empty() {
         return Ok(Outcome::Printed { pages: 0 });
     }
-    confirm(settings, &labels, tape_px, dpi, minimum, ports)?;
+    // FR-PRN-06: before the preview and before anything is sent.
+    if let Some(label) = lengths.of(&labels).too_long().next() {
+        return Err(PrinterError::TooLong(label).into());
+    }
+    confirm(settings, &labels, tape_px, lengths, ports)?;
     let images: Vec<RasterImage> = labels.iter().map(raster_image).collect();
     let margin = margin_dots(settings.margin, &device, session.profile(), reporter);
     if !settings.preview {
-        reporter.report(Event::LabelLengths(LabelLengths {
-            dpi,
-            sections: labels.iter().map(Bitmap::width).collect(),
-            minimum,
-        }));
+        reporter.report(Event::LabelLengths(lengths.of(&labels)));
     }
     let copies = u32::try_from(settings.copies).unwrap_or(1).max(1);
     let sections = u32::try_from(images.len()).unwrap_or(u32::MAX);

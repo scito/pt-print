@@ -4,9 +4,9 @@
 use std::fmt::Write as _;
 
 use pt_print_core::{
-    Event, InfoReport, LabelLengths, Platform, PngWritten, PrinterError, RenderError, RenderEvent,
-    SerialPortInfo, TextEvent, UseCaseError, ValidationError, error_names, media_type_name,
-    raw_dump, tape_color_name, text_color_name,
+    Event, InfoReport, LabelLengths, LongLabel, Platform, PngWritten, PrinterError, RenderError,
+    RenderEvent, SerialPortInfo, TextEvent, UseCaseError, ValidationError, error_names,
+    media_type_name, raw_dump, tape_color_name, text_color_name,
 };
 
 use crate::args::PROGRAM;
@@ -110,6 +110,7 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         }
         Event::MarginIgnored(name) => out(format!("--margin is not supported for {name}, ignored")),
         Event::LabelLengths(lengths) => out(label_lengths(lengths).trim_end().to_owned()),
+        Event::LongerThanMaximum(label) => out(longer_than_maximum(label)),
         Event::ImageSize { length, height } => out(format!("image size ({length}px x {height}px)")),
         Event::Offset { max_px, offset } if debug => {
             out(format!("max_pixels={max_px}, offset={offset}"))
@@ -202,7 +203,20 @@ pub fn label_lengths(lengths: &LabelLengths) -> String {
             );
         }
     }
+    for label in lengths.too_long() {
+        let _ = writeln!(text, "{}", longer_than_maximum(&label));
+    }
     text
+}
+
+/// `note: label 2 is longer than the maximum of 1000 mm (7086 px)` (FR-PRN-06).
+fn longer_than_maximum(label: &LongLabel) -> String {
+    format!(
+        "note: {} is longer than the maximum of {} mm ({} px)",
+        label.name(),
+        label.maximum.mm(),
+        label.maximum.dots
+    )
 }
 
 /// ` (weak batteries, cover open)` after the error number of `--info`; empty without errors
@@ -256,7 +270,8 @@ fn printer_error(error: &PrinterError, platform: Platform) -> (String, u8) {
         | PrinterError::BluetoothPortNoStatus { .. }
         | PrinterError::NoChannel
         | PrinterError::NotReady(_)
-        | PrinterError::TooLarge(_) => exit::FAILURE,
+        | PrinterError::TooLarge(_)
+        | PrinterError::TooLong(_) => exit::FAILURE,
         PrinterError::TurnedOff
         | PrinterError::InvalidStatusType(_)
         | PrinterError::Print(_)

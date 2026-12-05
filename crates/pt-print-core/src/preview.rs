@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Preview before any output (FR-PRV-01).
 
+use pt_print_protocol::MaximumLength;
 use pt_print_render::Bitmap;
 
 use crate::output::{Ports, UseCaseError};
@@ -31,6 +32,66 @@ pub struct LabelLengths {
     pub sections: Vec<u32>,
     /// Shortest label without blank tape after it, if known (Q-97, Q-103).
     pub minimum: Option<MinimumLength>,
+    /// Longest label the printer prints (FR-PRN-06).
+    pub maximum: MaximumLength,
+}
+
+impl LabelLengths {
+    /// The labels longer than the maximum (FR-PRN-06), in order.
+    pub fn too_long(&self) -> impl Iterator<Item = LongLabel> + '_ {
+        let several = self.sections.len() > 1;
+        self.sections
+            .iter()
+            .enumerate()
+            .filter(|(_, px)| **px > self.maximum.dots)
+            .map(move |(index, &px)| LongLabel {
+                number: several.then_some(index + 1),
+                px,
+                dpi: self.dpi,
+                maximum: self.maximum,
+            })
+    }
+}
+
+/// A label longer than the printer prints (FR-PRN-06, Q-120).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LongLabel {
+    /// Number of the section if there are several (FR-CUT).
+    pub number: Option<usize>,
+    /// Length in pixels.
+    pub px: u32,
+    /// Resolution along the tape.
+    pub dpi: u32,
+    /// The maximum.
+    pub maximum: MaximumLength,
+}
+
+impl LongLabel {
+    /// `label` or `label <n>`.
+    pub fn name(&self) -> String {
+        self.number
+            .map_or_else(|| "label".to_owned(), |number| format!("label {number}"))
+    }
+}
+
+/// `label is too long: 1043.2 mm (7391 px), the maximum is 1000 mm (7086 px)`.
+impl std::fmt::Display for LongLabel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mm = f64::from(self.px) * 25.4 / f64::from(self.dpi.max(1));
+        let of = if self.maximum.heat_shrink {
+            "the maximum for heat shrink tube"
+        } else {
+            "the maximum"
+        };
+        write!(
+            f,
+            "{} is too long: {mm:.1} mm ({} px), {of} is {} mm ({} px)",
+            self.name(),
+            self.px,
+            self.maximum.mm(),
+            self.maximum.dots
+        )
+    }
 }
 
 /// The shortest label that needs no blank tape after it (Q-97, Q-103).

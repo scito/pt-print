@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Use case "print via `lp`" (FR-LP-01, FR-LP-02).
 
-use pt_print_render::RenderEvent;
+use pt_print_protocol::MaximumLength;
 
-use crate::output::{Ports, UseCaseError, confirm, render};
+use crate::output::{Lengths, Ports, UseCaseError, confirm, note_too_long, render};
+use crate::printer::{Reporter, forward};
 use crate::request::{LabelRequest, LpTarget};
 
 /// Hands a PNG to the print spooler (port; the CLI runs `lp`, NFR-14).
@@ -50,13 +51,23 @@ pub(crate) fn print(
     request: &LabelRequest,
     lp: &LpTarget,
     ports: &mut Ports<'_>,
-    events: &mut Vec<RenderEvent>,
+    reporter: &mut dyn Reporter,
 ) -> Result<Option<Spooled>, UseCaseError> {
-    let labels = render(request, lp.width_px, lp.dpi, ports, events)?;
+    let mut events = Vec::new();
+    let labels = render(request, lp.width_px, lp.dpi, ports, &mut events);
+    forward(reporter, events);
+    let labels = labels?;
     if labels.is_empty() {
         return Ok(None);
     }
-    confirm(&request.settings, &labels, lp.width_px, lp.dpi, None, ports)?;
+    // Without a printer status: tape (FR-PRN-06).
+    let lengths = Lengths {
+        dpi: lp.dpi,
+        minimum: None,
+        maximum: MaximumLength::new(lp.dpi, None),
+    };
+    note_too_long(&request.settings, &labels, lengths, reporter);
+    confirm(&request.settings, &labels, lp.width_px, lengths, ports)?;
     let pngs = labels
         .iter()
         .map(|label| {

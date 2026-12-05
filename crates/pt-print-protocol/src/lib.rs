@@ -29,4 +29,4 @@ pub use pt_print_transport::{
 pub use raster::RasterImage;
 pub use session::{Observer, Page, PrintError, Printing, Profile, Session, StatusReadError};
 pub use status::{Status, StatusError, StatusKind};
-pub use tape::{TAPES, TapeInfo};
+pub use tape::{MaximumLength, TAPES, TapeInfo};

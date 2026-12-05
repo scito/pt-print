@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use pt_print_protocol::MaximumLength;
 use pt_print_render::{
     Bitmap, FontProvider, ImageSource, LabelStyle, RenderError, RenderEvent, join, marks,
     render_label,
@@ -10,7 +11,7 @@ use pt_print_render::{
 
 use crate::lp::{SpoolError, Spooler};
 use crate::preview::{self, LabelLengths, MinimumLength, Preview, PreviewError};
-use crate::printer::{Reporter, forward};
+use crate::printer::{Event, Reporter, forward};
 use crate::request::{Action, LabelRequest, Settings, WidthSource};
 
 /// Render dpi with `--force-tape-width` (E2: 180 dpi, as the C version renders text).
@@ -98,15 +99,60 @@ pub fn write_png(
     let mut events = Vec::new();
     let labels = render(request, print_width, dpi, ports, &mut events);
     forward(reporter, events);
+    // Without a printer status: tape (FR-PRN-06).
+    let lengths = Lengths {
+        dpi,
+        minimum: None,
+        maximum: MaximumLength::new(dpi, None),
+    };
     write_sections(
         &labels?,
         path,
         &request.settings,
         print_width,
-        dpi,
-        None,
+        lengths,
         ports,
+        reporter,
     )
+}
+
+/// Resolution and length limits of the labels (FR-PRV-01, FR-PRN-06).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Lengths {
+    /// Resolution along the tape.
+    pub dpi: u32,
+    /// Shortest label without blank tape after it (Q-97).
+    pub minimum: Option<MinimumLength>,
+    /// Longest label the printer prints (FR-PRN-06).
+    pub maximum: MaximumLength,
+}
+
+impl Lengths {
+    /// The lengths of `labels` with these limits.
+    pub fn of(self, labels: &[Bitmap]) -> LabelLengths {
+        LabelLengths {
+            dpi: self.dpi,
+            sections: labels.iter().map(Bitmap::width).collect(),
+            minimum: self.minimum,
+            maximum: self.maximum,
+        }
+    }
+}
+
+/// `-w`, `-L` without `--preview`: a note for every label longer than a printer prints
+/// (FR-PRN-06); the preview shows it with the lengths.
+pub(crate) fn note_too_long(
+    settings: &Settings,
+    labels: &[Bitmap],
+    lengths: Lengths,
+    reporter: &mut dyn Reporter,
+) {
+    if settings.preview {
+        return;
+    }
+    for label in lengths.of(labels).too_long() {
+        reporter.report(Event::LongerThanMaximum(label));
+    }
 }
 
 /// Shows the preview and writes one PNG per label (FR-OUT-02, FR-CUT).
@@ -115,14 +161,16 @@ pub(crate) fn write_sections(
     path: &Path,
     settings: &Settings,
     print_width: u32,
-    dpi: u32,
-    minimum: Option<MinimumLength>,
+    lengths: Lengths,
     ports: &mut Ports<'_>,
+    reporter: &mut dyn Reporter,
 ) -> Result<Vec<PngWritten>, UseCaseError> {
     if labels.is_empty() {
         return Ok(Vec::new());
     }
-    confirm(settings, labels, print_width, dpi, minimum, ports)?;
+    note_too_long(settings, labels, lengths, reporter);
+    confirm(settings, labels, print_width, lengths, ports)?;
+    let dpi = lengths.dpi;
     let mut written = Vec::with_capacity(labels.len());
     for (index, label) in labels.iter().enumerate() {
         let path = if labels.len() == 1 {
@@ -140,13 +188,12 @@ pub(crate) fn write_sections(
 }
 
 /// The preview of all labels in one image, with a cut mark between two sections (FR-PRV-01,
-/// FR-CUT), and their lengths; `minimum` is the shortest label without blank tape (Q-97).
+/// FR-CUT), and their lengths with the notes on the minimum (Q-97) and maximum (FR-PRN-06).
 pub(crate) fn confirm(
     settings: &Settings,
     labels: &[Bitmap],
     print_width: u32,
-    dpi: u32,
-    minimum: Option<MinimumLength>,
+    lengths: Lengths,
     ports: &mut Ports<'_>,
 ) -> Result<(), UseCaseError> {
     let images: Vec<Bitmap> = labels
@@ -158,12 +205,7 @@ pub(crate) fn confirm(
         })
         .collect();
     if let Some(image) = join(&images) {
-        let lengths = LabelLengths {
-            dpi,
-            sections: labels.iter().map(Bitmap::width).collect(),
-            minimum,
-        };
-        preview::confirm(settings, &image, &lengths, ports)?;
+        preview::confirm(settings, &image, &lengths.of(labels), ports)?;
     }
     Ok(())
 }
