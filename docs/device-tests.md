@@ -192,8 +192,8 @@ The same label of about 56 mm (caption, 200 white raster lines, black block, thi
 
 | Test | Content | What to look for | Result |
 |---|---|---|---|
-| P1 | `4D 00`, every line `47 10 00` + 16 bytes (9069 bytes at 12 mm) | Time until "printing completed"; when does the tape start to move? | |
-| P2 | `4D 02`, PackBits lines and `5A` for empty lines (3115 bytes at 12 mm) | Looks exactly like P1? Error status? Time until "printing completed" compared with P1; does printing start only after the whole page was sent (buffered printing, Ref. 5)? | |
+| P1 | `4D 00`, every line `47 10 00` + 16 bytes (9069 bytes at 12 mm) | Time until "printing completed"; when does the tape start to move? | 2026-12-05, 24 mm: 9069 bytes sent in 0.04 s; phase change "printing" after 0.09 s, a second phase change after 7.67 s, "printing completed" after 9.27 s. |
+| P2 | `4D 02`, PackBits lines and `5A` for empty lines (3115 bytes at 12 mm) | Looks exactly like P1? Error status? Time until "printing completed" compared with P1; does printing start only after the whole page was sent (buffered printing, Ref. 5)? | 2026-12-05, 24 mm: looks the same as P1, no error. 2515 bytes sent in 0.00 s; phase change "printing" after 0.05 s, "printing completed" after 9.77 s (0.5 s later than P1), no second phase change. Over USB the compression saves bytes but no time; the printing time is set by the mechanics. |
 
 ## Evaluation
 
