@@ -15,6 +15,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `scripts/release.sh`: the tag annotation holds the changelog entries of the release (`-m` to replace, `-e` to edit); the draft release uses it as release notes.
 - SPDX license identifiers in all source files, `REUSE.toml` and `LICENSES/` (REUSE 3.3), `reuse lint` in CI.
 - README: comparison with `ptouch-print` and `pt-p710bt-label-maker`, updating dependencies, releases.
+- PT-2430PC: `--precut` works (flag `PC`, as `ptouch-print`, tested there on the device; Q-108).
 
 ### Changed
 

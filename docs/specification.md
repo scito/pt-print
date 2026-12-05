@@ -1379,7 +1379,7 @@ Flags: `PB` = RASTER_PACKBITS, `PC` = HAS_PRECUT, `P7` = P700_INIT, `IC` = USE_I
 | 2019 | PT-1950 | 112 | 180 | PB | 0 |
 | 201f | PT-2700 | 128 | 180 | PC | 0 |
 | 202c | PT-1230PC | 128 | 180 | – | 0 |
-| 202d | PT-2430PC | 128 | 180 | – | 0 |
+| 202d | PT-2430PC | 128 | 180 | PC | 0 |
 | 2030 | PT-1230PC (PLite Mode) | 128 | 180 | PL | 0 |
 | 2031 | PT-2430PC (PLite Mode) | 128 | 180 | PL | 0 |
 | 2041 | PT-2730 | 128 | 180 | – | 0 |

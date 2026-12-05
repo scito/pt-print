@@ -111,7 +111,8 @@ pub const DEVICES: &[DeviceInfo] = &[
     device(0x2019, "PT-1950", 112, 180, PB, 0),
     device(0x201f, "PT-2700", 128, 180, PC, 0),
     device(0x202c, "PT-1230PC", 128, 180, NONE, 0),
-    device(0x202d, "PT-2430PC", 128, 180, NONE, 0),
+    // `PC` as ptouch-print since upstream 54e046f, tested there on the device (Q-108).
+    device(0x202d, "PT-2430PC", 128, 180, PC, 0),
     device(0x2030, "PT-1230PC (PLite Mode)", 128, 180, PL, 0),
     device(0x2031, "PT-2430PC (PLite Mode)", 128, 180, PL, 0),
     device(0x2041, "PT-2730", 128, 180, NONE, 0),
@@ -283,6 +284,15 @@ mod tests {
         }
         let with_value = DEVICES.iter().filter(|d| d.min_tape_cmm.is_some()).count();
         assert_eq!(with_value, 12);
+    }
+
+    #[test]
+    fn q_108_pt_2430pc_has_precut() {
+        let device = find_by_usb_id(0x04f9, 0x202d).unwrap();
+        assert_eq!(device.flags, DeviceFlags::HAS_PRECUT);
+        // The P-Lite variant was not tested and stays unchanged.
+        let plite = find_by_usb_id(0x04f9, 0x2031).unwrap();
+        assert_eq!(plite.flags, DeviceFlags::PLITE);
     }
 
     #[test]
