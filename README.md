@@ -274,37 +274,58 @@ Scripts should rely on exit codes, not on message texts.
 
 ## Installation
 
-Linux (Fedora 45; Windows and macOS see [below](#windows)):
+Install a prebuilt release; to build `pt-print` yourself, see [Building](#building).
 
-- Build: `cargo` and `rust` from Fedora 45 (`sudo dnf install cargo rust`; the minimum version is `rust-version` in `Cargo.toml`, it follows Fedora's Rust updates). No `-devel` packages are needed. Without Bluetooth: `cargo build --release --no-default-features`.
-- Runtime: `bluez` for Bluetooth (preinstalled on Fedora Workstation); `cups-client` for `-L`; `xdg-utils` and an image viewer for `-P`. The default fonts Roboto and Roboto Mono are built in; installed ones (`google-roboto-fonts`, `google-roboto-mono-fonts`) take precedence.
-- Debian/Ubuntu (untested): `bluez`, `cups-client`, `xdg-utils`.
+### Linux
 
-The script `scripts/build.sh` updates the dependencies, runs the checks and builds the release binaries for Linux and, if the MinGW target is installed (see [Windows](#windows)), Windows; `--install` installs system-wide as below, `--install-user` to `~/.local`. `scripts/build.sh --help` lists the options (`--no-update` keeps `Cargo.lock`).
+Packages for x86_64 and aarch64 are attached to every GitHub release (from M10; until then see [Building](#building)). Check a download first: `sha256sum -c SHA256SUMS --ignore-missing` in the folder with the downloaded files.
 
-Build and install system-wide by hand (binary, man page, udev rule):
+- **Fedora 45** (RPM from COPR):
 
-```sh
-cargo build --release
-sudo install -Dm755 target/release/pt-print /usr/bin/pt-print
-sudo install -Dm644 man/pt-print.1 /usr/share/man/man1/pt-print.1
-sudo install -Dm644 udev/20-usb-pt-print-permissions.rules /etc/udev/rules.d/20-usb-pt-print-permissions.rules
-sudo udevadm control --reload-rules
-sudo udevadm trigger --subsystem-match=usb --attr-match=idVendor=04f9
-```
+  ```sh
+  sudo dnf copr enable OWNER/pt-print
+  sudo dnf install pt-print
+  ```
 
-Or for your user only (the udev rule still needs root; see [USB access](#usb-access)):
+- **Debian/Ubuntu** (untested): download `pt-print_<version>_<arch>.deb` (`amd64` or `arm64`) from the release and install it with `sudo apt install ./pt-print_<version>_<arch>.deb`.
 
-```sh
-cargo install --locked --path crates/pt-print    # to ~/.cargo/bin
-install -Dm644 man/pt-print.1 ~/.local/share/man/man1/pt-print.1
-```
+- **Other distributions** (tarball): download `pt-print-<version>-linux-<arch>.tar.gz` (`x86_64` or `aarch64`) and install binary, man page and udev rule:
 
-`~/.cargo/bin` must be in `PATH`. `man` finds pages in `~/.local/share/man` when `~/.local/bin` is in `PATH`; otherwise add it to `MANPATH`: `export MANPATH="$HOME/.local/share/man:"`. `pt-print` and the C version `ptouch-print` can be installed side by side.
+  ```sh
+  tar xzf pt-print-<version>-linux-<arch>.tar.gz
+  cd pt-print-<version>-linux-<arch>
+  sudo install -Dm755 pt-print /usr/local/bin/pt-print
+  sudo install -Dm644 pt-print.1 /usr/local/share/man/man1/pt-print.1
+  sudo install -Dm644 20-usb-pt-print-permissions.rules /etc/udev/rules.d/20-usb-pt-print-permissions.rules
+  sudo udevadm control --reload-rules
+  sudo udevadm trigger --subsystem-match=usb --attr-match=idVendor=04f9
+  ```
+
+The RPM and the `.deb` install the udev rule (see [USB access](#usb-access)) and recommend `bluez` (Bluetooth, preinstalled on Fedora Workstation) and `cups-client` (`-L`). For `-P` you need `xdg-utils` and an image viewer. The default fonts Roboto and Roboto Mono are built in; installed ones (`google-roboto-fonts`, `google-roboto-mono-fonts`) take precedence. `pt-print` and the C version `ptouch-print` can be installed side by side.
+
+### Windows
+
+Windows 11 on x86_64 or ARM64. **Not tested on a device yet**: please report whether USB and Bluetooth work.
+
+- Install: unpack `pt-print-<version>-windows-<arch>.zip` from the GitHub release (check it first: `Get-FileHash -Algorithm SHA256 <zip>` must match the line in `SHA256SUMS` of the release) and put `pt-print.exe` into a folder in `PATH`. Building see [Building on Windows](#building-on-windows). The program is not signed: on first start SmartScreen may warn "Windows protected your PC"; choose "More info" and "Run anyway".
+- USB: no driver change is needed. `pt-print` uses the printer driver Windows installs (`usbprint`); a printer appears as `PT-P710BT found on USB, serial …`. If it cannot be opened (`cannot open PT-…`), another program (e.g. P-touch Editor or a running print job in the Windows print queue) may be using it: close it and try again.
+- Bluetooth: pair the printer in Settings → Bluetooth & devices. Windows creates a serial port for it: Settings → Bluetooth & devices → Devices → More Bluetooth settings → COM Ports, the "Outgoing" port of the printer, e.g. `COM5`; `pt-print --list-ports` lists the ports (Bluetooth ports are marked). Print with `pt-print --bt-port COM5 'Hello'`, or store `transport = "bluetooth"` and `bt-port = "COM5"` in the configuration file.
+- No `-L` (no `lp` on Windows): write a PNG with `-w` instead.
+- Version: `pt-print --version`, or in Explorer under Properties → Details of `pt-print.exe` (product name, file and product version, description). The program has its own icon and runs without elevation; non-ASCII and long paths work (long paths need `LongPathsEnabled` in Windows).
+- Line breaks in PowerShell: `` pt-print "foo`nbar" `` or `pt-print 'foo\nbar'`; in `cmd.exe`: `pt-print "foo\nbar"` or `-n`.
+
+### macOS
+
+macOS 27.2 or newer on Apple Silicon. **Not tested on a device yet**: please report whether USB and Bluetooth work.
+
+- Install with the Homebrew formula [`packaging/homebrew/pt-print.rb`](packaging/homebrew/pt-print.rb) (builds from source, installs the man page): `brew install --formula packaging/homebrew/pt-print.rb`; building without Homebrew see [Building on macOS](#building-on-macos).
+- USB: no driver is needed. If the printer cannot be opened (`cannot open PT-…`), another program or driver may be using it: quit P-touch Editor and remove a Brother printer queue for this printer in System Settings → Printers & Scanners.
+- Bluetooth: pair the printer in System Settings → Bluetooth. macOS creates a serial port `/dev/cu.<name>` (`pt-print --list-ports`); print with `pt-print --bt-port /dev/cu.PT-P710BT… 'Hello'`.
+- `-L` works as on Linux (CUPS `lp` is part of macOS); `-P` opens the label in Preview.
 
 ### USB access
 
-`pt-print` opens the printer's USB device node `/dev/bus/usb/<bus>/<device>` directly, so your user needs write access to it. The bus number depends on the USB port; the device number changes every time the printer is plugged in or switched on. The udev rule [`udev/20-usb-pt-print-permissions.rules`](udev/20-usb-pt-print-permissions.rules) grants access (`MODE="0660", GROUP="lp", TAG+="uaccess"`) for every printer of the device table to the user at the local seat and to members of the group `lp`, e.g. a service such as a web interface or print server (`sudo usermod -aG lp <user>`); installation see above, it is generated from the device table. Without the rule, a one-off ACL works until the printer is unplugged or switched off: `sudo setfacl -m u:$USER:rw /dev/bus/usb/001/007` (bus and device from `lsusb -d 04f9:`).
+`pt-print` opens the printer's USB device node `/dev/bus/usb/<bus>/<device>` directly, so your user needs write access to it. The bus number depends on the USB port; the device number changes every time the printer is plugged in or switched on. The udev rule [`udev/20-usb-pt-print-permissions.rules`](udev/20-usb-pt-print-permissions.rules) grants access (`MODE="0660", GROUP="lp", TAG+="uaccess"`) for every printer of the device table to the user at the local seat and to members of the group `lp`, e.g. a service such as a web interface or print server (`sudo usermod -aG lp <user>`); the packages install it, otherwise see [Linux](#linux) or [Building](#building); it is generated from the device table. Without the rule, a one-off ACL works until the printer is unplugged or switched off: `sudo setfacl -m u:$USER:rw /dev/bus/usb/001/007` (bus and device from `lsusb -d 04f9:`).
 
 The kernel driver `usblp` claims many Brother printers as `/dev/usb/lp0`. `pt-print` detaches it itself before printing; nothing else is needed. If another program keeps using it, unload it until the next reboot with `sudo rmmod usblp`, or keep it from loading with `echo 'blacklist usblp' | sudo tee /etc/modprobe.d/no-usblp.conf` (this also affects other USB printers).
 
@@ -332,18 +353,39 @@ pt-print -B EC:79:49:00:11:22 --model PT-P750W -t Hallo   # other model: device 
 
 Store address and channel in the [configuration file](#configuration) (`transport = "bluetooth"`) to print without `-B`. Over Bluetooth `pt-print` always waits until the printer reports "printing completed" (at most 30 s per message).
 
-### Windows
+## Building
 
-Windows 11 on x86_64 or ARM64. **Not tested on a device yet**: please report whether USB and Bluetooth work.
+Linux (Fedora 45; Windows and macOS see [Building on Windows](#building-on-windows) and [Building on macOS](#building-on-macos)):
 
-- Install: unpack `pt-print-<version>-windows-<arch>.zip` from the GitHub release (check it first: `Get-FileHash -Algorithm SHA256 <zip>` must match the line in `SHA256SUMS` of the release) and put `pt-print.exe` into a folder in `PATH`, or build it with `cargo install --locked --path crates/pt-print` (Rust with the MSVC toolchain). The program is not signed: on first start SmartScreen may warn "Windows protected your PC"; choose "More info" and "Run anyway".
-- USB: no driver change is needed. `pt-print` uses the printer driver Windows installs (`usbprint`); a printer appears as `PT-P710BT found on USB, serial …`. If it cannot be opened (`cannot open PT-…`), another program (e.g. P-touch Editor or a running print job in the Windows print queue) may be using it: close it and try again.
-- Bluetooth: pair the printer in Settings → Bluetooth & devices. Windows creates a serial port for it: Settings → Bluetooth & devices → Devices → More Bluetooth settings → COM Ports, the "Outgoing" port of the printer, e.g. `COM5`; `pt-print --list-ports` lists the ports (Bluetooth ports are marked). Print with `pt-print --bt-port COM5 'Hello'`, or store `transport = "bluetooth"` and `bt-port = "COM5"` in the configuration file.
-- No `-L` (no `lp` on Windows): write a PNG with `-w` instead.
-- Version: `pt-print --version`, or in Explorer under Properties → Details of `pt-print.exe` (product name, file and product version, description). The program has its own icon and runs without elevation; non-ASCII and long paths work (long paths need `LongPathsEnabled` in Windows).
-- Line breaks in PowerShell: `` pt-print "foo`nbar" `` or `pt-print 'foo\nbar'`; in `cmd.exe`: `pt-print "foo\nbar"` or `-n`.
+- Build: `cargo` and `rust` from Fedora 45 (`sudo dnf install cargo rust`; the minimum version is `rust-version` in `Cargo.toml`, it follows Fedora's Rust updates). No `-devel` packages are needed. Without Bluetooth: `cargo build --release --no-default-features`.
+- Runtime: as for the [packages](#linux): `bluez` for Bluetooth (preinstalled on Fedora Workstation); `cups-client` for `-L`; `xdg-utils` and an image viewer for `-P`. The default fonts Roboto and Roboto Mono are built in; installed ones (`google-roboto-fonts`, `google-roboto-mono-fonts`) take precedence.
+- Debian/Ubuntu (untested): `bluez`, `cups-client`, `xdg-utils`.
 
-Cross-build the Windows binary on Linux (Fedora 45, x86_64 only):
+The script `scripts/build.sh` updates the dependencies, runs the checks and builds the release binaries for Linux and, if the MinGW target is installed (see [Building on Windows](#building-on-windows)), Windows; `--install` installs system-wide as below, `--install-user` to `~/.local`. `scripts/build.sh --help` lists the options (`--no-update` keeps `Cargo.lock`).
+
+Build and install system-wide by hand (binary, man page, udev rule):
+
+```sh
+cargo build --release
+sudo install -Dm755 target/release/pt-print /usr/bin/pt-print
+sudo install -Dm644 man/pt-print.1 /usr/share/man/man1/pt-print.1
+sudo install -Dm644 udev/20-usb-pt-print-permissions.rules /etc/udev/rules.d/20-usb-pt-print-permissions.rules
+sudo udevadm control --reload-rules
+sudo udevadm trigger --subsystem-match=usb --attr-match=idVendor=04f9
+```
+
+Or for your user only (the udev rule still needs root; see [USB access](#usb-access)):
+
+```sh
+cargo install --locked --path crates/pt-print    # to ~/.cargo/bin
+install -Dm644 man/pt-print.1 ~/.local/share/man/man1/pt-print.1
+```
+
+`~/.cargo/bin` must be in `PATH`. `man` finds pages in `~/.local/share/man` when `~/.local/bin` is in `PATH`; otherwise add it to `MANPATH`: `export MANPATH="$HOME/.local/share/man:"`. `pt-print` and the C version `ptouch-print` can be installed side by side.
+
+### Building on Windows
+
+Build on Windows with `cargo install --locked --path crates/pt-print` (Rust with the MSVC toolchain), or cross-build it on Linux (Fedora 45, x86_64 only):
 
 ```sh
 sudo dnf install rust-std-static-x86_64-pc-windows-gnu mingw64-gcc mingw64-winpthreads-static
@@ -355,15 +397,10 @@ x86_64-w64-mingw32-strip target/x86_64-pc-windows-gnu/release/pt-print.exe   # o
 
 The result is `target/x86_64-pc-windows-gnu/release/pt-print.exe`; it needs only DLLs that come with Windows. With `rustup` instead of the Fedora packages, install the target with `rustup target add x86_64-pc-windows-gnu` (`mingw64-gcc` is still needed as linker). The release ZIPs are built natively with the MSVC toolchain (`x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`) by the release workflow; ARM64 cannot be cross-built this way.
 
-### macOS
+### Building on macOS
 
-macOS 27.2 or newer on Apple Silicon. **Not tested on a device yet**: please report whether USB and Bluetooth work.
-
-- Install with the Homebrew formula [`packaging/homebrew/pt-print.rb`](packaging/homebrew/pt-print.rb) (builds from source, installs the man page): `brew install --formula packaging/homebrew/pt-print.rb`, or with `cargo install --locked --path crates/pt-print` and `man/macos/pt-print.1`.
 - Build from the repository with `scripts/build-macos.sh` (updates the dependencies, runs the checks, builds `target/release/pt-print`); `--install [prefix]` installs binary and man page to the Homebrew prefix or `/usr/local`.
-- USB: no driver is needed. If the printer cannot be opened (`cannot open PT-…`), another program or driver may be using it: quit P-touch Editor and remove a Brother printer queue for this printer in System Settings → Printers & Scanners.
-- Bluetooth: pair the printer in System Settings → Bluetooth. macOS creates a serial port `/dev/cu.<name>` (`pt-print --list-ports`); print with `pt-print --bt-port /dev/cu.PT-P710BT… 'Hello'`.
-- `-L` works as on Linux (CUPS `lp` is part of macOS); `-P` opens the label in Preview.
+- Without the script: `cargo install --locked --path crates/pt-print` and the man page `man/macos/pt-print.1`.
 
 ## Troubleshooting
 
