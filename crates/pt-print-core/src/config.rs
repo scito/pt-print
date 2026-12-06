@@ -57,7 +57,7 @@ pub enum ConfigError {
         /// The file.
         file: PathBuf,
     },
-    /// `transport = "bluetooth"` without `bluetooth-address` (Windows, macOS: `bt-port`).
+    /// `transport = "bluetooth"` without `bt-address` (Windows, macOS: `bt-port`).
     #[error("config file '{}': transport 'bluetooth' requires '{key}'", .file.display())]
     BluetoothWithoutAddress {
         /// The file.
@@ -137,7 +137,7 @@ pub fn parse_config(
         values.transport = None;
     }
     let target = match platform {
-        Platform::Linux => &values.bluetooth_address,
+        Platform::Linux => &values.bt_address,
         Platform::Windows | Platform::MacOs => &values.bt_port,
     };
     if values.transport == Some(TransportKind::Bluetooth) && target.is_none() {
@@ -152,7 +152,7 @@ pub fn parse_config(
 /// The option of a key that some platform hides.
 fn hidden_key(key: &str) -> Option<OptionId> {
     Some(match key {
-        "bluetooth-address" => OptionId::BluetoothAddress,
+        "bt-address" => OptionId::BtAddress,
         "bt-channel" => OptionId::BtChannel,
         "bt-port" => OptionId::BtPort,
         "lp-dpi" => OptionId::LpDpi,
@@ -184,7 +184,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         "middlemark" => assign(&mut values.middlemark, value.as_bool()),
         "qr-ecc" => assign(&mut values.qr_ecc, value.as_str().and_then(QrEcc::parse)),
         "chain" => assign(&mut values.chain, value.as_bool()),
-        "precut" => assign(&mut values.precut, value.as_bool()),
+        "auto-cut" => assign(&mut values.auto_cut, value.as_bool()),
         "high-resolution" => assign(&mut values.high_resolution, value.as_bool()),
         "compress" => assign(&mut values.compress, value.as_bool()),
         "halfcut" => assign(&mut values.halfcut, value.as_bool()),
@@ -205,8 +205,8 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
                 _ => None,
             }),
         ),
-        "bluetooth-address" => assign(
-            &mut values.bluetooth_address,
+        "bt-address" => assign(
+            &mut values.bt_address,
             string(value).filter(|address| is_valid_bluetooth_address(address)),
         ),
         // FR-BT-03: a number or "auto"
@@ -304,7 +304,7 @@ pub struct ConfigValues {
     pub middlemark: Option<bool>,
     pub qr_ecc: Option<QrEcc>,
     pub chain: Option<bool>,
-    pub precut: Option<bool>,
+    pub auto_cut: Option<bool>,
     /// `cut-every` (FR-OUT-05).
     pub cut_every: Option<u32>,
     /// `mirror` (FR-OUT-04).
@@ -321,7 +321,7 @@ pub struct ConfigValues {
     pub debug: Option<bool>,
     pub quiet: Option<bool>,
     pub transport: Option<TransportKind>,
-    pub bluetooth_address: Option<String>,
+    pub bt_address: Option<String>,
     pub bt_channel: Option<BtChannel>,
     pub bt_port: Option<String>,
     pub margin: Option<Length>,
@@ -376,7 +376,7 @@ mod tests {
             middlemark = false
             qr-ecc = "Q"
             chain = true
-            precut = true
+            auto-cut = true
             high-resolution = true
             compress = true
             halfcut = true
@@ -387,7 +387,7 @@ mod tests {
             debug = false
             quiet = false
             transport = "bluetooth"
-            bluetooth-address = "EC:79:49:12:34:56"
+            bt-address = "EC:79:49:12:34:56"
             bt-channel = 2
             margin = 5
             model = "pt-p710bt"
@@ -412,7 +412,7 @@ mod tests {
                 middlemark: Some(false),
                 qr_ecc: Some(QrEcc::Q),
                 chain: Some(true),
-                precut: Some(true),
+                auto_cut: Some(true),
                 high_resolution: Some(true),
                 compress: Some(true),
                 halfcut: Some(true),
@@ -423,7 +423,7 @@ mod tests {
                 debug: Some(false),
                 quiet: Some(false),
                 transport: Some(TransportKind::Bluetooth),
-                bluetooth_address: Some("EC:79:49:12:34:56".into()),
+                bt_address: Some("EC:79:49:12:34:56".into()),
                 bt_channel: Some(BtChannel::Fixed(2)),
                 margin: Some(Length::mm(5)),
                 model: Some("pt-p710bt".into()),
@@ -465,7 +465,7 @@ mod tests {
             ("timeout = -1", "timeout"),
             ("markdown = \"yes\"", "markdown"),
             ("transport = \"serial\"", "transport"),
-            ("bluetooth-address = \"EC:79:49\"", "bluetooth-address"),
+            ("bt-address = \"EC:79:49\"", "bt-address"),
             ("bt-channel = 0", "bt-channel"),
             ("bt-channel = \"Auto\"", "bt-channel"),
             ("bt-channel = \"2\"", "bt-channel"),
@@ -503,7 +503,16 @@ mod tests {
 
     #[test]
     fn fr_cfg_04_unknown_key_and_print_commands() {
-        for key in ["text", "writepng", "force-tape-width", "info", "colour"] {
+        for key in [
+            "text",
+            "writepng",
+            "force-tape-width",
+            "info",
+            "colour",
+            // renamed without alias (Q-124)
+            "bluetooth-address",
+            "precut",
+        ] {
             assert_eq!(
                 error(&format!("{key} = 1")),
                 format!("config file 'c.toml': unknown key '{key}'")
@@ -526,25 +535,21 @@ mod tests {
     fn fr_cfg_04_bluetooth_without_address() {
         assert_eq!(
             error("transport = \"bluetooth\""),
-            "config file 'c.toml': transport 'bluetooth' requires 'bluetooth-address'"
+            "config file 'c.toml': transport 'bluetooth' requires 'bt-address'"
         );
-        assert!(parse("bluetooth-address = \"EC:79:49:12:34:56\"").is_ok());
+        assert!(parse("bt-address = \"EC:79:49:12:34:56\"").is_ok());
     }
 
     #[test]
     fn fr_plt_02_keys_of_hidden_options_are_ignored() {
-        let text = "bluetooth-address = \"EC:79:49:12:34:56\"\nbt-channel = 2\nbt-port = \"COM5\"\n\
+        let text = "bt-address = \"EC:79:49:12:34:56\"\nbt-channel = 2\nbt-port = \"COM5\"\n\
                     lp-options = \"-d x\"\ntransport = \"lp\"\n";
         let linux = parse(text).unwrap();
         assert_eq!(linux.bt_port, None);
         assert_eq!(linux.bt_channel, Some(BtChannel::Fixed(2)));
         let windows = parse_config(Path::new("c.toml"), text, Platform::Windows).unwrap();
         assert_eq!(
-            (
-                windows.bluetooth_address,
-                windows.bt_channel,
-                windows.lp_options
-            ),
+            (windows.bt_address, windows.bt_channel, windows.lp_options),
             (None, None, None)
         );
         assert_eq!(windows.bt_port.as_deref(), Some("COM5"));
@@ -568,7 +573,7 @@ mod tests {
         assert_eq!(
             parse_config(
                 Path::new("c.toml"),
-                "transport = \"bluetooth\"\nbluetooth-address = \"EC:79:49:12:34:56\"",
+                "transport = \"bluetooth\"\nbt-address = \"EC:79:49:12:34:56\"",
                 Platform::Windows
             )
             .unwrap_err()

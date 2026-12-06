@@ -54,20 +54,20 @@ integer 0\(en99
 \fBtimeout\fR
 integer \(>= 0
 .TP
-\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBprecut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
+\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBauto\-cut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
 boolean
 .TP
 \fBtransport\fR
 .\" {linux}
 "usb", "bluetooth" or "lp": the transport without \fB\-U\fR, \fB\-B\fR or \fB\-L\fR
 .TP
-\fBbluetooth\-address\fR
+\fBbt\-address\fR
 string (MAC address), required by transport "bluetooth"
 .TP
 \fBbt\-channel\fR
 integer \(>= 1, or "auto" (search channels 1\(en30)
 .\" {macos}
-"usb", "bluetooth" or "lp": the transport without \fB\-U\fR, \fB\-\-bt\-port\fR or \fB\-L\fR
+"usb", "bluetooth" or "lp": the transport without \fB\-U\fR, \fB\-B\fR or \fB\-L\fR
 .TP
 \fBbt\-port\fR
 string (serial port), required by transport "bluetooth"
@@ -80,7 +80,7 @@ integer 2\(en127
 string, see \fB\-\-list\-supported\fR
 .TP
 \fBusb\-serial\fR
-string, see \fB\-\-list\-connected\fR
+string, see \fB\-\-list\-connected\-usb\fR
 .TP
 \fBlp\-dpi\fR, \fBlp\-width\-px\fR
 integer \(>= 1
@@ -100,7 +100,7 @@ align = "center"
 markdown = true
 transport = "bluetooth"
 .\" {linux}
-bluetooth\-address = "EC:79:49:12:34:56"
+bt\-address = "EC:79:49:12:34:56"
 bt\-channel = 1
 .\" {macos}
 bt\-port = "/dev/cu.PT\-P710BT"

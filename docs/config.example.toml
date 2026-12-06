@@ -24,7 +24,7 @@
 # markdown = true
 # middlemark = false
 # chain = false
-# precut = false
+# auto-cut = false
 # preview = false
 # debug = false
 # Print nothing but errors and requested output (-q); not together with debug.
@@ -41,7 +41,7 @@
 # transport = "bluetooth"
 # Bluetooth: address of the paired printer, RFCOMM channel (a number or "auto": search
 # channels 1-30, the default) and model.
-# bluetooth-address = "EC:79:49:12:34:56"
+# bt-address = "EC:79:49:12:34:56"
 # bt-channel = "auto"
 # model = "PT-P710BT"
 

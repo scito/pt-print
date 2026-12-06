@@ -382,7 +382,7 @@ fn serial(printer: &ConnectedPrinter) -> &str {
     printer.serial.as_deref().unwrap_or("-")
 }
 
-/// Output of `--list-connected` (FR-EXT-02): one tab-separated line per printer, as C.
+/// Output of `--list-connected-usb` (FR-EXT-02): one tab-separated line per printer, as C.
 pub fn connected_list(printers: &[ConnectedPrinter]) -> String {
     printers.iter().fold(String::new(), |mut text, printer| {
         let state = if printer.plite {
@@ -477,7 +477,7 @@ mod tests {
             validation_error(&ValidationError::TransportsExclusive(
                 pt_print_core::Platform::Linux
             )),
-            "pt-print: Options --usb, --bluetooth-address and --lp are mutually exclusive: \
+            "pt-print: Options --usb, --bt-address and --lp are mutually exclusive: \
              Invalid argument"
         );
     }

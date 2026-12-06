@@ -68,7 +68,7 @@ pub enum Parsed {
     ListSupported,
     /// `--list-ports` (Windows, macOS; FR-PLT-02, Q-90).
     ListPorts,
-    /// `--list-connected` (FR-EXT-02).
+    /// `--list-connected-usb` (FR-EXT-02).
     ListConnected,
     /// Normal run.
     Run(Box<Arguments>),
@@ -106,6 +106,17 @@ fn appended(arg: Arg) -> Arg {
     arg.action(ArgAction::Append)
 }
 
+/// `-B` selects the Bluetooth printer: `--bt-address` on Linux, `--bt-port` on Windows and macOS
+/// (FR-CLI-01, chapter 18, Q-124). Both options are parsed on every platform (V25), so only the
+/// one of the platform gets the short option.
+fn bluetooth_short(arg: Arg, on_this_platform: bool) -> Arg {
+    if on_this_platform {
+        arg.short('B')
+    } else {
+        arg
+    }
+}
+
 /// The `clap` command of the platform this program is built for (FR-CLI-01…11).
 pub fn command() -> Command {
     command_for(Platform::current())
@@ -114,12 +125,14 @@ pub fn command() -> Command {
 /// The `clap` command of `platform`: options the platform does not support are hidden from help
 /// and usage, but still parsed, so that V25 can name them (chapter 18, Q-78).
 pub fn command_for(platform: Platform) -> Command {
-    OPTION_IDS
-        .iter()
-        .filter(|(_, option)| !platform.supports(*option))
-        .fold(definition(platform), |command, (id, _)| {
-            command.mut_arg(*id, |arg| arg.hide(true))
-        })
+    // `mut_args` keeps the order of the definition (README, NFR-07); `mut_arg` would move the
+    // hidden options to the end.
+    definition(platform).mut_args(|arg| {
+        let hidden = OPTION_IDS
+            .iter()
+            .any(|(id, option)| arg.get_id() == *id && !platform.supports(*option));
+        arg.hide(hidden)
+    })
 }
 
 #[allow(clippy::too_many_lines)]
@@ -219,8 +232,10 @@ fn definition(platform: Platform) -> Command {
                 .help(
                     "Cut the tape here; without print commands: cut immediately",
                 ),
-            flag("chain", "chain").help("Skip final feed of label and any automatic cut"),
-            flag("precut", "precut").help(
+            flag("chain", "chain")
+                .short('8')
+                .help("Skip final feed of label and any automatic cut"),
+            flag("auto-cut", "auto-cut").short('A').alias("precut").help(
                 "Add a cut before the label (useful in chain mode for cuts with minimal waste)",
             ),
             value("margin", "margin", "length").help(
@@ -236,7 +251,10 @@ fn definition(platform: Platform) -> Command {
             ),
             value("feed", "feed", "dots")
                 .help("Margin before and after the label in dots, like --margin <dots>px"),
-            flag("high-resolution", "high-resolution").alias("hires").help(
+            flag("high-resolution", "high-resolution")
+                .short('H')
+                .alias("hires")
+                .help(
                 "Print with twice the resolution along the tape (printers that support it); the \
                  label keeps its length",
             ),
@@ -256,13 +274,20 @@ fn definition(platform: Platform) -> Command {
             flag("usb", "usb").short('U').help("Print via USB (default)"),
             value("usb-serial", "usb-serial", "serial")
                 .alias("serial")
-                .help("Use the USB printer with this serial number (see --list-connected)"),
-            appended(value("bluetooth-address", "bluetooth-address", "MAC").short('B'))
-                .help("Print via Bluetooth (RFCOMM) to the paired printer <MAC>"),
+                .help("Use the USB printer with this serial number (see --list-connected-usb)"),
+            appended(bluetooth_short(
+                value("bt-address", "bt-address", "MAC"),
+                platform == Platform::Linux,
+            ))
+            .help("Print via Bluetooth (RFCOMM) to the paired printer <MAC>"),
             value("bt-channel", "bt-channel", "n|auto")
                 .short('N')
                 .help("RFCOMM channel, or auto (default) to search channels 1-30"),
-            appended(value("bt-port", "bt-port", "port")).help(match platform {
+            appended(bluetooth_short(
+                value("bt-port", "bt-port", "port"),
+                platform != Platform::Linux,
+            ))
+            .help(match platform {
                 Platform::MacOs => {
                     "Print via Bluetooth to the paired printer on serial port <port> \
                      (e.g. /dev/cu.PT-P710BT)"
@@ -289,7 +314,8 @@ fn definition(platform: Platform) -> Command {
             flag("no-middlemark", "no-middlemark")
                 .help("Switch off middlemark from the configuration"),
             flag("no-chain", "no-chain").help("Switch off chain from the configuration"),
-            flag("no-precut", "no-precut").help("Switch off precut from the configuration"),
+            flag("no-auto-cut", "no-auto-cut")
+                .help("Switch off auto-cut from the configuration"),
             flag("no-mirror", "no-mirror").help("Switch off mirror from the configuration"),
             flag("no-high-resolution", "no-high-resolution")
                 .help("Switch off high-resolution from the configuration"),
@@ -303,7 +329,8 @@ fn definition(platform: Platform) -> Command {
         .args([
             flag("info", "info").help("Show info about detected tape"),
             flag("list-supported", "list-supported").help("Show printers supported by this version"),
-            flag("list-connected", "list-connected")
+            flag("list-connected-usb", "list-connected-usb")
+                .alias("list-connected")
                 .help("Show the connected USB printers and their serial numbers"),
             flag("list-ports", "list-ports")
                 .help("Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port)"),
@@ -347,8 +374,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("cut", OptionId::Cut),
     ("chain", OptionId::Chain),
     ("no-chain", OptionId::NoChain),
-    ("precut", OptionId::Precut),
-    ("no-precut", OptionId::NoPrecut),
+    ("auto-cut", OptionId::AutoCut),
+    ("no-auto-cut", OptionId::NoAutoCut),
     ("margin", OptionId::Margin),
     // `--feed` is `--margin <n>px` (Q-107).
     ("feed", OptionId::Margin),
@@ -364,7 +391,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("align", OptionId::Align),
     ("info", OptionId::Info),
     ("usb", OptionId::Usb),
-    ("bluetooth-address", OptionId::BluetoothAddress),
+    ("bt-address", OptionId::BtAddress),
     ("bt-channel", OptionId::BtChannel),
     ("bt-port", OptionId::BtPort),
     ("model", OptionId::Model),
@@ -404,7 +431,7 @@ where
     if matches.get_flag("list-supported") {
         return Ok(Parsed::ListSupported);
     }
-    if matches.get_flag("list-connected") {
+    if matches.get_flag("list-connected-usb") {
         return Ok(Parsed::ListConnected);
     }
     if matches.get_flag("list-ports") {
@@ -613,7 +640,7 @@ fn transports(matches: &ArgMatches) -> Vec<TransportKind> {
     let mut found: Vec<(usize, TransportKind)> = Vec::new();
     for (id, kind) in [
         ("usb", TransportKind::Usb),
-        ("bluetooth-address", TransportKind::Bluetooth),
+        ("bt-address", TransportKind::Bluetooth),
         ("bt-port", TransportKind::Bluetooth),
         ("lp", TransportKind::Lp),
     ] {
@@ -684,7 +711,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         middlemark: switch(matches, "middlemark", "no-middlemark"),
         qr_ecc: qr_ecc(matches)?,
         chain: switch(matches, "chain", "no-chain"),
-        precut: switch(matches, "precut", "no-precut"),
+        auto_cut: switch(matches, "auto-cut", "no-auto-cut"),
         mirror: switch(matches, "mirror", "no-mirror"),
         cut_every: cut_every(matches)?,
         high_resolution: switch(matches, "high-resolution", "no-high-resolution"),
@@ -697,8 +724,8 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         info: is_given(matches, "info"),
         margin: margin(matches)?,
         transports: transports(matches),
-        bluetooth_address: matches
-            .get_many::<String>("bluetooth-address")
+        bt_address: matches
+            .get_many::<String>("bt-address")
             .and_then(Iterator::last)
             .cloned(),
         bt_channel: bt_channel(matches)?,
@@ -732,15 +759,74 @@ mod tests {
     fn fr_plt_05_hidden_options_and_epilog() {
         let help = |platform| command_for(platform).render_help().to_string();
         let linux = help(Platform::Linux);
-        assert!(linux.contains("--bluetooth-address") && !linux.contains("--bt-port"));
+        assert!(linux.contains("--bt-address") && !linux.contains("--bt-port"));
         assert!(linux.contains("~/.config/pt-print/config.toml"));
         let windows = help(Platform::Windows);
         assert!(windows.contains("--bt-port") && !windows.contains("--bt-channel"));
         assert!(!windows.contains("--lp") && windows.contains("PowerShell"));
         assert!(windows.contains("%APPDATA%\\pt-print\\config.toml"));
         let macos = help(Platform::MacOs);
-        assert!(macos.contains("--lp-options") && !macos.contains("--bluetooth-address"));
+        assert!(macos.contains("--lp-options") && !macos.contains("--bt-address"));
         assert!(macos.contains("~/Library/Application Support/pt-print/config.toml"));
         assert!(linux.starts_with(ABOUT) && windows.starts_with(ABOUT));
+    }
+
+    fn run(args: &[&str], platform: Platform) -> Arguments {
+        match parse(
+            std::iter::once("pt-print").chain(args.iter().copied()),
+            platform,
+        ) {
+            Ok(Parsed::Run(arguments)) => *arguments,
+            other => panic!("{args:?}: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn q_124_short_options() {
+        let args = run(&["-8AH", "x"], Platform::Linux);
+        assert_eq!(args.chain, Some(true));
+        assert_eq!(args.auto_cut, Some(true));
+        assert_eq!(args.high_resolution, Some(true));
+    }
+
+    #[test]
+    fn q_124_aliases() {
+        let args = run(&["--precut", "x"], Platform::Linux);
+        assert_eq!(args.auto_cut, Some(true));
+        assert!(args.given.contains(&OptionId::AutoCut));
+        let args = run(&["--auto-cut", "--no-auto-cut", "x"], Platform::Linux);
+        assert_eq!(args.auto_cut, Some(false));
+        // --no-auto-cut has no alias (Q-124).
+        assert!(matches!(
+            parse(["pt-print", "--no-precut", "x"], Platform::Linux),
+            Err(ArgsError::Syntax(_))
+        ));
+        for option in ["--list-connected", "--list-connected-usb"] {
+            assert!(matches!(
+                parse(["pt-print", option], Platform::Linux),
+                Ok(Parsed::ListConnected)
+            ));
+        }
+        // No alias for the old name (Q-124).
+        assert!(matches!(
+            parse(
+                ["pt-print", "--bluetooth-address", "EC:79:49:00:11:22"],
+                Platform::Linux
+            ),
+            Err(ArgsError::Syntax(_))
+        ));
+    }
+
+    #[test]
+    fn q_124_short_b_per_platform() {
+        let args = run(&["-B", "EC:79:49:00:11:22", "x"], Platform::Linux);
+        assert_eq!(args.bt_address.as_deref(), Some("EC:79:49:00:11:22"));
+        assert_eq!(args.bt_port, None);
+        for platform in [Platform::Windows, Platform::MacOs] {
+            let args = run(&["-B", "COM5", "x"], platform);
+            assert_eq!(args.bt_port.as_deref(), Some("COM5"));
+            assert_eq!(args.bt_address, None);
+            assert_eq!(args.transports, [TransportKind::Bluetooth]);
+        }
     }
 }

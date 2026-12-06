@@ -43,7 +43,7 @@ pub struct LabelRequest {
     /// The print commands in order, split at `-C` into sections; each section is a label of its
     /// own (FR-CUT, Q-92). Without `-C` between print commands there is one section.
     pub sections: Vec<Vec<Job>>,
-    /// `-C` before the first section: like `--precut` (Q-92).
+    /// `-C` before the first section: like `--auto-cut` (Q-92).
     pub cut_before: bool,
     /// `-C` after the last section: cut even with `--chain` (Q-92).
     pub cut_after: bool,

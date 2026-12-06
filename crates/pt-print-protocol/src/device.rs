@@ -12,7 +12,7 @@ bitflags! {
     pub struct DeviceFlags: u16 {
         /// `PB`: raster lines are sent as PackBits runs (`4D 02`).
         const RASTER_PACKBITS = 1 << 0;
-        /// `PC`: the device supports `--precut`.
+        /// `PC`: the device supports `--auto-cut`.
         const HAS_PRECUT = 1 << 1;
         /// `P7`: raster start with `1B 69 61 01` plus status.
         const P700_INIT = 1 << 2;

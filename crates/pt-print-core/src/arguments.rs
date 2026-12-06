@@ -45,8 +45,8 @@ pub enum OptionId {
     Cut,
     Chain,
     NoChain,
-    Precut,
-    NoPrecut,
+    AutoCut,
+    NoAutoCut,
     Margin,
     /// `--cut-every` (FR-OUT-05).
     CutEvery,
@@ -67,7 +67,7 @@ pub enum OptionId {
     Align,
     Info,
     Usb,
-    BluetoothAddress,
+    BtAddress,
     BtChannel,
     /// `--bt-port` (Windows, macOS; FR-PLT-02).
     BtPort,
@@ -115,8 +115,8 @@ impl OptionId {
             Self::Cut => "cut",
             Self::Chain => "chain",
             Self::NoChain => "no-chain",
-            Self::Precut => "precut",
-            Self::NoPrecut => "no-precut",
+            Self::AutoCut => "auto-cut",
+            Self::NoAutoCut => "no-auto-cut",
             Self::Margin => "margin",
             Self::CutEvery => "cut-every",
             Self::Mirror => "mirror",
@@ -131,7 +131,7 @@ impl OptionId {
             Self::Align => "align",
             Self::Info => "info",
             Self::Usb => "usb",
-            Self::BluetoothAddress => "bluetooth-address",
+            Self::BtAddress => "bt-address",
             Self::BtChannel => "bt-channel",
             Self::BtPort => "bt-port",
             Self::Model => "model",
@@ -193,8 +193,8 @@ pub struct Arguments {
     pub qr_ecc: Option<QrEcc>,
     /// `--chain` / `--no-chain`.
     pub chain: Option<bool>,
-    /// `--precut` / `--no-precut`.
-    pub precut: Option<bool>,
+    /// `--auto-cut` / `--no-auto-cut` (alias `--precut`).
+    pub auto_cut: Option<bool>,
     /// `--cut-every`, 0–99 (FR-OUT-05).
     pub cut_every: Option<u32>,
     /// `--mirror` / `--no-mirror` (FR-OUT-04).
@@ -222,7 +222,7 @@ pub struct Arguments {
     /// Every transport option given (`-U`, `-B`, `-L`), for V7; the last one is used.
     pub transports: Vec<TransportKind>,
     /// Address of `-B`.
-    pub bluetooth_address: Option<String>,
+    pub bt_address: Option<String>,
     /// `-N`: a number or `auto` (FR-BT-03).
     pub bt_channel: Option<BtChannel>,
     /// `--bt-port` (Windows, macOS; FR-PLT-02).

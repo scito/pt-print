@@ -83,15 +83,15 @@ fn v6_more_than_seven_entries() {
 #[test]
 fn v7_transports_exclusive() {
     run(&["-U", "-L", "-t", "x"])
-        .assert_einval("Options --usb, --bluetooth-address and --lp are mutually exclusive");
+        .assert_einval("Options --usb, --bt-address and --lp are mutually exclusive");
     run(&["-B", "EC:79:49:12:34:56", "-U"])
-        .assert_einval("Options --usb, --bluetooth-address and --lp are mutually exclusive");
+        .assert_einval("Options --usb, --bt-address and --lp are mutually exclusive");
 }
 
 #[test]
 fn v8_requires_bluetooth() {
-    run(&["-N", "2", "-t", "x"]).assert_einval("Option --bt-channel requires --bluetooth-address");
-    run(&["--model", "PT-P710BT"]).assert_einval("Option --model requires --bluetooth-address");
+    run(&["-N", "2", "-t", "x"]).assert_einval("Option --bt-channel requires --bt-address");
+    run(&["--model", "PT-P710BT"]).assert_einval("Option --model requires --bt-address");
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn v9_requires_lp() {
 
 #[test]
 fn v10_not_with_lp() {
-    for option in ["--info", "--chain", "--precut"] {
+    for option in ["--info", "--chain", "--auto-cut"] {
         run(&["-L", option]).assert_einval(&format!("Option {option} can't be used with --lp"));
     }
     run(&["-L", "--timeout", "2"]).assert_einval("Option --timeout can't be used with --lp");
@@ -111,9 +111,8 @@ fn v10_not_with_lp() {
 
 #[test]
 fn v11_force_tape_width_with_transport() {
-    run(&["--force-tape-width", "76", "-w", "x.png", "-U"]).assert_einval(
-        "Option --force-tape-width can't be used with --usb, --bluetooth-address or --lp",
-    );
+    run(&["--force-tape-width", "76", "-w", "x.png", "-U"])
+        .assert_einval("Option --force-tape-width can't be used with --usb, --bt-address or --lp");
 }
 
 #[test]
@@ -137,7 +136,7 @@ fn v21_margin_range() {
 
 #[test]
 fn v22_margin_only_when_printing() {
-    let message = "Option --margin can only be used when printing via --usb or --bluetooth-address";
+    let message = "Option --margin can only be used when printing via --usb or --bt-address";
     run(&["--margin", "5", "-w", "x.png", "-t", "x"]).assert_einval(message);
     run(&["--margin", "5", "-L", "-t", "x"]).assert_einval(message);
 }

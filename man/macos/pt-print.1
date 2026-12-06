@@ -81,10 +81,10 @@ Print a 1mm mark at the top and bottom edge, in the middle of the finished label
 \fB\-C\fR, \fB\-\-cut\fR
 Cut the tape here; without print commands: cut immediately
 .TP
-\fB\-\-chain\fR
+\fB\-8\fR, \fB\-\-chain\fR
 Skip final feed of label and any automatic cut
 .TP
-\fB\-\-precut\fR
+\fB\-A\fR, \fB\-\-auto\-cut\fR
 Add a cut before the label (useful in chain mode for cuts with minimal waste)
 .TP
 \fB\-\-margin\fR \fI<length>\fR
@@ -99,7 +99,7 @@ Mirror the label along the tape, e.g. for clear tape read through a window
 \fB\-\-feed\fR \fI<dots>\fR
 Margin before and after the label in dots, like \-\-margin <dots>px
 .TP
-\fB\-\-high\-resolution\fR
+\fB\-H\fR, \fB\-\-high\-resolution\fR
 Print with twice the resolution along the tape (printers that support it); the label keeps its length
 .TP
 \fB\-\-halfcut\fR
@@ -119,9 +119,9 @@ Text, like \-\-text at the same position; a file ending in .png is an image, lik
 Print via USB (default)
 .TP
 \fB\-\-usb\-serial\fR \fI<serial>\fR
-Use the USB printer with this serial number (see \-\-list\-connected)
+Use the USB printer with this serial number (see \-\-list\-connected\-usb)
 .TP
-\fB\-\-bt\-port\fR \fI<port>\fR
+\fB\-B\fR, \fB\-\-bt\-port\fR \fI<port>\fR
 Print via Bluetooth to the paired printer on serial port <port> (e.g. /dev/cu.PT\-P710BT)
 .TP
 \fB\-\-model\fR \fI<name>\fR
@@ -158,8 +158,8 @@ Switch off middlemark from the configuration
 \fB\-\-no\-chain\fR
 Switch off chain from the configuration
 .TP
-\fB\-\-no\-precut\fR
-Switch off precut from the configuration
+\fB\-\-no\-auto\-cut\fR
+Switch off auto\-cut from the configuration
 .TP
 \fB\-\-no\-mirror\fR
 Switch off mirror from the configuration
@@ -189,7 +189,7 @@ Show info about detected tape
 \fB\-\-list\-supported\fR
 Show printers supported by this version
 .TP
-\fB\-\-list\-connected\fR
+\fB\-\-list\-connected\-usb\fR
 Show the connected USB printers and their serial numbers
 .TP
 \fB\-\-list\-ports\fR
@@ -250,11 +250,11 @@ integer 0\(en99
 \fBtimeout\fR
 integer \(>= 0
 .TP
-\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBprecut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
+\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBauto\-cut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
 boolean
 .TP
 \fBtransport\fR
-"usb", "bluetooth" or "lp": the transport without \fB\-U\fR, \fB\-\-bt\-port\fR or \fB\-L\fR
+"usb", "bluetooth" or "lp": the transport without \fB\-U\fR, \fB\-B\fR or \fB\-L\fR
 .TP
 \fBbt\-port\fR
 string (serial port), required by transport "bluetooth"
@@ -266,7 +266,7 @@ integer 2\(en127
 string, see \fB\-\-list\-supported\fR
 .TP
 \fBusb\-serial\fR
-string, see \fB\-\-list\-connected\fR
+string, see \fB\-\-list\-connected\-usb\fR
 .TP
 \fBlp\-dpi\fR, \fBlp\-width\-px\fR
 integer \(>= 1

@@ -71,7 +71,7 @@ pub enum Command {
         /// n9: `0` first page, `1` other pages (C version: `2` with `D460BT_MAGIC`).
         page: u8,
     },
-    /// `ESC i M n` (Ref. 4 "ESC i M"; `--precut` sends auto cut, E19).
+    /// `ESC i M n` (Ref. 4 "ESC i M"; `--auto-cut` sends auto cut, E19).
     VariousMode(u8),
     /// `ESC i A n`: cut each n labels with auto cut (Ref-P900, Ref-E5 4 "ESC i A"; FR-OUT-05).
     CutEach(u8),

@@ -324,7 +324,7 @@ fn fr_out_03_three_copies() {
 fn fr_out_03_chain_precut_margin() {
     let mock = MockTransport::new();
     ready(&mock, 12);
-    let outcome = p710bt(&mock).invoke(["--chain", "--precut", "--margin", "3", "-p", "2px"]);
+    let outcome = p710bt(&mock).invoke(["--chain", "--auto-cut", "--margin", "3", "-p", "2px"]);
     assert_ok(&outcome);
     // last page ends with 0C: no wait (E20, Q-55)
     mock.finish().unwrap();

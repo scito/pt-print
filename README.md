@@ -15,7 +15,7 @@ Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bl
 - **`ptouch-print`** (C) by Dominic Radermacher: repository <https://git.familie-radermacher.ch/linux/ptouch-print.git>, project page <https://dominic.familie-radermacher.ch/projekte/ptouch-print/>. Usage notes for it (PT-D450 on Linux, USB, examples): <https://github.com/HenrikBengtsson/brother-ptouch-label-printer-on-linux> by Henrik Bengtsson (documentation, not a program).
 - **`pt-p710bt-label-maker`** (Python) by Jason Antman: <https://github.com/jantman/pt-p710bt-label-maker>.
 
-State of the comparison: 2026-12-05 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
+State of the comparison: 2026-12-06 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
 
 **Main differences.** `pt-print` keeps the command line of `ptouch-print` and adds Bluetooth, `lp`, preview, Markdown, QR codes, a configuration file, Windows and macOS. `ptouch-print` is the small original for Linux and USB. `pt-p710bt-label-maker` is built around the PT-P710BT and has the most layout modes (cable flags, rotated and repeated text, patch panels) and 1D barcodes; it does not read the tape width from the printer. `pt-print` takes these layout modes over later (chapter 5 of the specification).
 
@@ -24,7 +24,7 @@ State of the comparison: 2026-12-05 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Language | Rust | C | Python 3 |
 | Platforms | Linux, Windows 11, macOS (Windows and macOS not yet tested on a device) | Linux | Linux |
 | Printers | 33 entries: those of `ptouch-print` plus PT-P900, PT-P950NW, PT-P910BT; tested: PT-P710BT | 30 entries | PT-P710BT (PT-E550W, PT-P750W untested) |
-| USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
+| USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected-usb`, alias `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Tape width | read from the printer | read from the printer | given with `-T` |
@@ -32,8 +32,8 @@ State of the comparison: 2026-12-05 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px (`--margin`, `--feed` in dots) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
-| Several labels | `--copies`, `--cut-every`, `-C` (cut between labels in one print), `--chain`, `--precut`, `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT) | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
-| High resolution | `--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
+| Several labels | `--copies`, `--cut-every`, `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT) | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
+| High resolution | `-H`/`--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
 | Raster compression | opt-in `--compress` (PackBits, `Z` for empty lines; PT-P710BT, PT-P750W), otherwise uncompressed PackBits runs as `ptouch-print` | uncompressed PackBits runs | always (PackBits, `Z` for empty lines) |
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
 | Without printer | PNG (`-w`), preview (`-P`), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
@@ -48,7 +48,7 @@ State of the comparison: 2026-12-05 (`ptouch-print` `master` 657ef66, `pt-p710bt
 
 - Text with up to 4 lines, as option (`-t`, `-n`) or positional argument; inline Markdown (`-m`)
 - PNG images (`-i`, `-I`, or a positional argument ending in `.png`), QR codes (`-Q`), cut marks (`-c`), padding (`-p`), middle mark (`-M`)
-- Printing via USB (`-U`), Bluetooth (Linux: RFCOMM with `-B`; Windows and macOS: serial port with `--bt-port`) or a CUPS printer with `lp` (`-L`, not on Windows)
+- Printing via USB (`-U`), Bluetooth (Linux: RFCOMM with `-B`; Windows and macOS: serial port with `-B`/`--bt-port`) or a CUPS printer with `lp` (`-L`, not on Windows)
 - PNG output without a printer (`-w`), preview in the image viewer before printing (`-P`)
 - Configuration file for defaults such as font, transport and Bluetooth address
 - Roboto and Roboto Mono built in: labels with the default fonts look the same everywhere
@@ -150,7 +150,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `font-margin`, `align`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `precut`, `halfcut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bluetooth-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bluetooth-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `font-margin`, `align`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`; `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -158,104 +158,105 @@ The command line wins over the file. A switch that the file turns on is turned o
 font = "Roboto:bold"
 align = "center"
 transport = "bluetooth"
-bluetooth-address = "EC:79:49:00:11:22"
+bt-address = "EC:79:49:00:11:22"
 bt-channel = 2
 ```
 
 ## Options
 
-<!-- generated from pt-print --help -->
-```text
-pt-print is a command line tool to print labels on Brother P-Touch printers.
+The options of all platforms; an option that exists only on some platforms names them. `pt-print --help` shows the options of the platform it runs on; an option of another platform stops with `Option --<option> is not supported on this platform`. `-B` selects the Bluetooth printer: `--bt-address` on Linux, `--bt-port` on Windows and macOS.
 
-Usage: pt-print [OPTION...] [TEXT...]
+<!-- generated from the options of all platforms -->
 
-options:
-      --debug                  Enable debug output
-  -q, --quiet                  Print nothing but errors and the requested output
-      --font <file>|<name>     Use font <file> or <name>[:<style>...] (default Roboto)
-      --code-font <name>       Font for inline code with --markdown (default Roboto Mono)
-      --font-size <size>       Manually set font size, 0 = automatic
-      --font-margin <size>     Manually set font top/bottom margin (in px)
-  -w, --write-png <file>       Instead of printing, write output to png <file>
-      --force-tape-width <px>  Set tape width in pixels, use together with --writepng without a printer connected
-      --copies <number>        Sets the number of identical prints
-      --timeout <seconds>      Timeout waiting for the printer status. Default: 1, or a minimum known for the printer; 0 means infinity
+**General options**
 
-print commands:
-  -t, --text <text>          Print line of <text>. If the text contains spaces, use quotation marks around it. \n will be replaced by a newline
-  -n, --newline <text>       Add text in a new line (up to 4 lines). \n will be replaced by a newline
-  -i, --image <file>         Print the given png image (converted to black/white)
-  -I, --image-scaled <file>  Print the given png image (converted to black/white), scaled down if higher than the tape width
-  -c, --cutmark              Print a mark where the tape should be cut
-  -p, --pad <length>         Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1-100 mm or 1-1000 px
-  -Q, --qrcode <text>        Print <text> as a QR code across the tape
-      --qr-ecc <L|M|Q|H>     Error correction of QR codes: L, M (default), Q or H
-  -m, --markdown             Interpret texts as Markdown: **bold**, *italic*, ++underline++, ~~strikethrough~~, `code`, --- (rule between lines), ![alt](file.png)
-  -M, --middlemark           Print a 1mm mark at the top and bottom edge, in the middle of the finished label
-  -C, --cut                  Cut the tape here; without print commands: cut immediately
-      --chain                Skip final feed of label and any automatic cut
-      --precut               Add a cut before the label (useful in chain mode for cuts with minimal waste)
-      --margin <length>      Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px); 2-127 mm or 14-900 px (28-1800 px with --high-resolution); default: printer default
-      --cut-every <n>        With --copies, cut after every <n> labels (0-99, default 1; 0: only at the end)
-      --mirror               Mirror the label along the tape, e.g. for clear tape read through a window
-      --feed <dots>          Margin before and after the label in dots, like --margin <dots>px
-      --high-resolution      Print with twice the resolution along the tape (printers that support it); the label keeps its length
-      --halfcut              Cut only the tape, not its backing, between labels (printers with a half cutter)
-      --compress             Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for Bluetooth
-  -a, --align <l|c|r>        Align the lines of the following texts, until the next --align (default: left)
-  [TEXT]...                  Text, like --text at the same position; a file ending in .png is an image, like --image-scaled
+| Option | Description |
+|---|---|
+| `--debug` | Enable debug output |
+| `-q, --quiet` | Print nothing but errors and the requested output |
+| `--font <file>\|<name>` | Use font \<file\> or \<name\>\[:\<style\>...\] (default Roboto) |
+| `--code-font <name>` | Font for inline code with --markdown (default Roboto Mono) |
+| `--font-size <size>` (alias `--fontsize`) | Manually set font size, 0 = automatic |
+| `--font-margin <size>` (alias `--fontmargin`) | Manually set font top/bottom margin (in px) |
+| `-w, --write-png <file>` (alias `--writepng`) | Instead of printing, write output to png \<file\> |
+| `--force-tape-width <px>` | Set tape width in pixels, use together with --writepng without a printer connected |
+| `--copies <number>` | Sets the number of identical prints |
+| `--timeout <seconds>` | Timeout waiting for the printer status. Default: 1, or a minimum known for the printer; 0 means infinity |
 
-transport:
-  -U, --usb                      Print via USB (default)
-      --usb-serial <serial>      Use the USB printer with this serial number (see --list-connected)
-  -B, --bluetooth-address <MAC>  Print via Bluetooth (RFCOMM) to the paired printer <MAC>
-  -N, --bt-channel <n|auto>      RFCOMM channel, or auto (default) to search channels 1-30
-      --model <name>             Printer model for Bluetooth (default PT-P710BT, see --list-supported)
-  -L, --lp                       Print via lp to a CUPS printer
-      --lp-dpi <dpi>             Render resolution for --lp (default 203)
-      --lp-width-px <px>         Tape width in pixels for --lp (default 203)
-      --lp-options <options>     Additional arguments for lp (split like a shell)
-  -P, --preview                  Show the image and ask before printing or writing
+**Print commands**
 
-configuration:
-      --config <file>       Read this configuration file
-      --no-config           Do not read a configuration file
-      --no-markdown         Switch off markdown from the configuration
-      --no-middlemark       Switch off middlemark from the configuration
-      --no-chain            Switch off chain from the configuration
-      --no-precut           Switch off precut from the configuration
-      --no-mirror           Switch off mirror from the configuration
-      --no-high-resolution  Switch off high-resolution from the configuration
-      --no-compress         Switch off compress from the configuration
-      --no-halfcut          Switch off halfcut from the configuration
-      --no-preview          Switch off preview from the configuration
-      --no-debug            Switch off debug from the configuration
-      --no-quiet            Switch off quiet from the configuration
+| Option | Description |
+|---|---|
+| `-t, --text <text>` | Print line of \<text\>. If the text contains spaces, use quotation marks around it. \\n will be replaced by a newline |
+| `[TEXT]...` | Text, like --text at the same position; a file ending in .png is an image, like --image-scaled |
+| `-n, --newline <text>` | Add text in a new line (up to 4 lines). \\n will be replaced by a newline |
+| `-i, --image <file>` | Print the given png image (converted to black/white) |
+| `-I, --image-scaled <file>` | Print the given png image (converted to black/white), scaled down if higher than the tape width |
+| `-c, --cutmark` | Print a mark where the tape should be cut |
+| `-p, --pad <length>` | Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1-100 mm or 1-1000 px |
+| `-Q, --qrcode <text>` | Print \<text\> as a QR code across the tape |
+| `--qr-ecc <L\|M\|Q\|H>` | Error correction of QR codes: L, M (default), Q or H |
+| `-m, --markdown` | Interpret texts as Markdown: \*\*bold\*\*, \*italic\*, ++underline++, \~\~strikethrough\~\~, \`code\`, --- (rule between lines), \!\[alt\](file.png) |
+| `-M, --middlemark` | Print a 1mm mark at the top and bottom edge, in the middle of the finished label |
+| `-C, --cut` | Cut the tape here; without print commands: cut immediately |
+| `-8, --chain` | Skip final feed of label and any automatic cut |
+| `-A, --auto-cut` (alias `--precut`) | Add a cut before the label (useful in chain mode for cuts with minimal waste) |
+| `--margin <length>` | Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px); 2-127 mm or 14-900 px (28-1800 px with --high-resolution); default: printer default |
+| `--cut-every <n>` | With --copies, cut after every \<n\> labels (0-99, default 1; 0: only at the end) |
+| `--mirror` | Mirror the label along the tape, e.g. for clear tape read through a window |
+| `--feed <dots>` | Margin before and after the label in dots, like --margin \<dots\>px |
+| `-H, --high-resolution` (alias `--hires`) | Print with twice the resolution along the tape (printers that support it); the label keeps its length |
+| `--halfcut` | Cut only the tape, not its backing, between labels (printers with a half cutter) |
+| `--compress` | Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for Bluetooth |
+| `-a, --align <l\|c\|r>` | Align the lines of the following texts, until the next --align (default: left) |
 
-other commands:
-      --info            Show info about detected tape
-      --list-supported  Show printers supported by this version
-      --list-connected  Show the connected USB printers and their serial numbers
-  -h, --help            Give this help list
-      --usage           Give a short usage message
-  -V, --version         Print program version
+**Transport**
 
-Configuration file: $XDG_CONFIG_HOME/pt-print/config.toml (default ~/.config/pt-print/config.toml).
+| Option | Description |
+|---|---|
+| `-U, --usb` | Print via USB (default) |
+| `--usb-serial <serial>` (alias `--serial`) | Use the USB printer with this serial number (see --list-connected-usb) |
+| `-B, --bt-address <MAC>` | Print via Bluetooth (RFCOMM) to the paired printer \<MAC\> *(Linux only)* |
+| `-N, --bt-channel <n\|auto>` | RFCOMM channel, or auto (default) to search channels 1-30 *(Linux only)* |
+| `-B, --bt-port <port>` | Windows: Print via Bluetooth to the paired printer on serial port \<port\> (e.g. COM5)<br>macOS: Print via Bluetooth to the paired printer on serial port \<port\> (e.g. /dev/cu.PT-P710BT) *(Windows and macOS only)* |
+| `--model <name>` | Printer model for Bluetooth (default PT-P710BT, see --list-supported) |
+| `-L, --lp` | Print via lp to a CUPS printer *(Linux and macOS only)* |
+| `--lp-dpi <dpi>` | Render resolution for --lp (default 203) *(Linux and macOS only)* |
+| `--lp-width-px <px>` | Tape width in pixels for --lp (default 203) *(Linux and macOS only)* |
+| `--lp-options <options>` | Additional arguments for lp (split like a shell) *(Linux and macOS only)* |
+| `-P, --preview` | Show the image and ask before printing or writing |
 
-Line breaks in text (all equivalent):
-  pt-print -t 'foo\nbar\nbaz'      the program splits at the literal \n
-  pt-print 'foo\nbar\nbaz'         the same as positional argument
-  pt-print -t $'foo\nbar\nbaz'     bash/zsh ANSI-C quoting: real line breaks
-  pt-print -t foo -n bar -n baz    single lines
-  pt-print foo -n bar -n baz       the same with a positional argument
-In $'...' the shell evaluates backslashes itself: double Markdown escapes ($'a\\*b' gives a\*b).
-Inside double quotes, '!' (Markdown images) is subject to bash history expansion.
-Texts starting with '-' go after '--': pt-print -- -5V
-```
-<!-- end of pt-print --help -->
+**Configuration**
 
-These are the options on Linux. On Windows and macOS, `--bt-port <port>` takes the place of `-B` and `-N`, and `--list-ports` shows the serial ports; Windows has no `-L` and `--lp-*`. `pt-print --help` shows the options of the platform; an option of another platform stops with `Option --<option> is not supported on this platform`.
+| Option | Description |
+|---|---|
+| `--config <file>` | Read this configuration file |
+| `--no-config` | Do not read a configuration file |
+| `--no-markdown` | Switch off markdown from the configuration |
+| `--no-middlemark` | Switch off middlemark from the configuration |
+| `--no-chain` | Switch off chain from the configuration |
+| `--no-auto-cut` | Switch off auto-cut from the configuration |
+| `--no-mirror` | Switch off mirror from the configuration |
+| `--no-high-resolution` | Switch off high-resolution from the configuration |
+| `--no-compress` | Switch off compress from the configuration |
+| `--no-halfcut` | Switch off halfcut from the configuration |
+| `--no-preview` | Switch off preview from the configuration |
+| `--no-debug` | Switch off debug from the configuration |
+| `--no-quiet` | Switch off quiet from the configuration |
+
+**Other commands**
+
+| Option | Description |
+|---|---|
+| `--info` | Show info about detected tape |
+| `--list-supported` | Show printers supported by this version |
+| `--list-connected-usb` (alias `--list-connected`) | Show the connected USB printers and their serial numbers |
+| `--list-ports` | Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port) *(Windows and macOS only)* |
+| `-h, --help` | Give this help list |
+| `--usage` | Give a short usage message |
+| `-V, --version` | Print program version |
+
+<!-- end of the generated options -->
 
 The man page `man/pt-print.1` (macOS: `man/macos/pt-print.1`) describes the same options, the configuration file and examples.
 

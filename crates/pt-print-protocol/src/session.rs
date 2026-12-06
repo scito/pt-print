@@ -163,7 +163,7 @@ pub struct Page<'i> {
     pub continued: bool,
     /// `--chain` (PT-D460BT family chain command, FR-PRN-02 step 8).
     pub chain: bool,
-    /// `--precut` (FR-PRN-03, E19).
+    /// `--auto-cut` (FR-PRN-03, E19).
     pub precut: bool,
     /// Cut after this page: `ESC i M 40` with the reference profile, regardless of `PC`
     /// (`--copies` > 1, Q-60). Ignored by the flags profile.

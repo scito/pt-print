@@ -228,7 +228,7 @@ fn q_92_cut_at_start_and_end_with_chain() {
     assert_ok(&outcome);
     mock.finish().unwrap();
     let bytes = annotated(&mock);
-    // -C at the start: like --precut; at the end: cut (1A) even with --chain.
+    // -C at the start: like --auto-cut; at the end: cut (1A) even with --chain.
     insta::assert_snapshot!(bytes);
 }
 

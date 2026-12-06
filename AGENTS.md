@@ -48,7 +48,7 @@ Test locations:
 - Unit tests next to the code; CLI tests in `crates/pt-print/tests/` (`CliRunner` in `tests/common/mod.rs`, `assert_cmd` end-to-end tests in `tests/e2e.rs`).
 - Status fixtures: `pt_print_protocol::testing`; real captures as commented hex in `tests/fixtures/status/`.
 - Golden images: `tests/golden/render/<id>-<case>.png`, helper `pt_print_render::testing::assert_golden`; diffs go to `target/golden-diff/`.
-- Generated files, checked by tests in `crates/pt-print/tests/{man,docs}.rs`: `man/pt-print.1` and `man/macos/pt-print.1` (from `clap` per platform and `man/sections.roff` with `.\" {linux}`/`.\" {macos}` blocks), `udev/20-usb-pt-print-permissions.rules` (from the device table), the options block in `README.md` (from `--help`). README examples in ```` ```sh test ```` blocks are run by the tests.
+- Generated files, checked by tests in `crates/pt-print/tests/{man,docs}.rs`: `man/pt-print.1` and `man/macos/pt-print.1` (from `clap` per platform and `man/sections.roff` with `.\" {linux}`/`.\" {macos}` blocks), `udev/20-usb-pt-print-permissions.rules` (from the device table), the options tables in `README.md` (from the `clap` definitions of all platforms; an option of some platforms only names them, Q-124: so never edit them by hand, regenerate them). README examples in ```` ```sh test ```` blocks are run by the tests.
 - Test fonts: `tests/fonts/` (Roboto, Apache-2.0; Roboto Mono, OFL-1.1); since M7 also embedded in the program (FR-PLT-03). Tests load fonts only from there (`SystemFonts::from_paths`), never from the system, so golden images are reproducible.
 
 - Never put logic in the CLI. Library crates do not write to stdout/stderr, do not call `exit` and read neither arguments nor environment variables.

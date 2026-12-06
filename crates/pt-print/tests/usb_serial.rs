@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! FR-EXT-02 (M9.7, Q-112): `--usb-serial` (alias `--serial`) selects the USB printer by its
-//! serial number, `--list-connected` lists the printers with their serial numbers; the found
+//! serial number, `--list-connected-usb` lists the printers with their serial numbers; the found
 //! line names the serial number (FR-USB-01).
 
 // Test code: helpers outside #[test] functions may panic too.
@@ -171,7 +171,7 @@ fn fr_ext_02_list_connected() {
     let outcome =
         CliRunner::new()
             .discovery(discovery)
-            .invoke(["--list-connected", "-t", "ignored"]);
+            .invoke(["--list-connected", "-t", "ignored"]); // the alias (Q-124)
     assert_eq!(outcome.code, 0, "{outcome:?}");
     assert_eq!(outcome.stderr, "");
     assert_eq!(
@@ -191,7 +191,7 @@ fn fr_ext_02_list_connected_on_windows() {
     let runner = || CliRunner::new().platform(Platform::Windows);
     let outcome = runner()
         .discovery(discovery.clone())
-        .invoke(["--list-connected"]);
+        .invoke(["--list-connected-usb"]);
     assert_eq!(
         outcome.stdout, "PT-P710BT\tserial 000f1z401370\t(USB)\n",
         "{outcome:?}"
@@ -205,7 +205,7 @@ fn fr_ext_02_list_connected_on_windows() {
 
 #[test]
 fn fr_ext_02_list_connected_without_printer() {
-    let outcome = CliRunner::new().invoke(["--list-connected"]);
+    let outcome = CliRunner::new().invoke(["--list-connected-usb"]);
     assert_eq!(
         (
             outcome.code,
@@ -220,7 +220,7 @@ fn fr_ext_02_list_connected_without_printer() {
     );
     let outcome = CliRunner::new()
         .discovery(MockDiscovery::new().failing(TransportError::Io("no usbfs".into())))
-        .invoke(["--list-connected"]);
+        .invoke(["--list-connected-usb"]);
     assert_eq!(
         (outcome.code, outcome.stderr.as_str()),
         (5, "cannot list USB devices: no usbfs\n"),

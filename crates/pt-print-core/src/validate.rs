@@ -232,7 +232,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         middlemark: args.middlemark.or(config.middlemark).unwrap_or(false),
         qr_ecc: args.qr_ecc.or(config.qr_ecc).unwrap_or_default(),
         chain: args.chain.or(config.chain).unwrap_or(false),
-        precut: args.precut.or(config.precut).unwrap_or(false),
+        precut: args.auto_cut.or(config.auto_cut).unwrap_or(false),
         high_resolution,
         compress: args.compress.or(config.compress).unwrap_or(false),
         halfcut: args.halfcut.or(config.halfcut).unwrap_or(false),
@@ -363,7 +363,7 @@ fn check_transport_options(
         let lp_conflicts = [
             (args.info, OptionId::Info),
             (args.has(OptionId::Chain), OptionId::Chain),
-            (args.has(OptionId::Precut), OptionId::Precut),
+            (args.has(OptionId::AutoCut), OptionId::AutoCut),
             (args.has(OptionId::Timeout), OptionId::Timeout),
             (args.has(OptionId::CutEvery), OptionId::CutEvery),
             (args.has(OptionId::HighResolution), OptionId::HighResolution),
@@ -381,7 +381,7 @@ fn check_transport_options(
     if args.usb_serial.is_some() && (bluetooth || lp || args.force_tape_width.is_some()) {
         return Err(ValidationError::UsbSerialNotUsb);
     }
-    if let Some(address) = &args.bluetooth_address
+    if let Some(address) = &args.bt_address
         && !is_valid_bluetooth_address(address)
     {
         return Err(ValidationError::InvalidBluetoothAddress(address.clone()));
@@ -448,9 +448,9 @@ fn printer_target(
         return Ok(PrinterTarget::BluetoothPort { port, model });
     }
     let address = args
-        .bluetooth_address
+        .bt_address
         .clone()
-        .or_else(|| config.bluetooth_address.clone())
+        .or_else(|| config.bt_address.clone())
         .ok_or(missing)?;
     let channel = args
         .bt_channel
@@ -661,12 +661,12 @@ mod tests {
         );
         assert_eq!(
             err(&args).to_string(),
-            "Option --bt-channel requires --bluetooth-address"
+            "Option --bt-channel requires --bt-address"
         );
         // transport from the configuration counts (FR-CFG-04)
         let config = ConfigValues {
             transport: Some(TransportKind::Bluetooth),
-            bluetooth_address: Some("EC:79:49:12:34:56".into()),
+            bt_address: Some("EC:79:49:12:34:56".into()),
             ..ConfigValues::default()
         };
         let mut args = given(&[OptionId::BtChannel]);
@@ -778,17 +778,17 @@ mod tests {
         ] {
             assert!(!is_valid_bluetooth_address(bad), "{bad}");
         }
-        let mut args = given(&[OptionId::BluetoothAddress]);
+        let mut args = given(&[OptionId::BtAddress]);
         args.transports = vec![TransportKind::Bluetooth];
-        args.bluetooth_address = Some("nope".into());
+        args.bt_address = Some("nope".into());
         assert_eq!(err(&args).to_string(), "invalid bluetooth address 'nope'");
     }
 
     #[test]
     fn v13_unknown_model() {
-        let mut args = given(&[OptionId::BluetoothAddress, OptionId::Model]);
+        let mut args = given(&[OptionId::BtAddress, OptionId::Model]);
         args.transports = vec![TransportKind::Bluetooth];
-        args.bluetooth_address = Some("EC:79:49:12:34:56".into());
+        args.bt_address = Some("EC:79:49:12:34:56".into());
         args.model = Some("PT-P700 (PLite Mode)".into());
         assert_eq!(
             err(&args).to_string(),
@@ -953,9 +953,9 @@ mod tests {
 
     #[test]
     fn v25_hidden_options_per_platform() {
-        let mut args = given(&[OptionId::BluetoothAddress]);
+        let mut args = given(&[OptionId::BtAddress]);
         args.transports = vec![TransportKind::Bluetooth];
-        args.bluetooth_address = Some("EC:79:49:12:34:56".into());
+        args.bt_address = Some("EC:79:49:12:34:56".into());
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
         for platform in [Platform::Windows, Platform::MacOs] {
             args.platform = platform;
@@ -963,7 +963,7 @@ mod tests {
             assert_eq!(error.id(), "V25");
             assert_eq!(
                 error.to_string(),
-                "Option --bluetooth-address is not supported on this platform"
+                "Option --bt-address is not supported on this platform"
             );
         }
         let mut args = given(&[OptionId::Lp]);

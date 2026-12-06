@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Generated and tested documentation (NFR-07, FR-INS-02): the udev rule from the device table,
-//! the option overview of the README from `--help`, and the README examples that run without a
-//! printer. `UPDATE_GOLDEN=1 cargo test -p pt-print --test docs` rewrites the generated parts.
+//! the option overview of the README from the options of all platforms (Q-124), and the README
+//! examples that run without a printer. `UPDATE_GOLDEN=1 cargo test -p pt-print --test docs` rewrites the generated parts.
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use common::CliRunner;
+use pt_print_core::Platform;
 use pt_print_protocol::{BROTHER_VENDOR_ID, DEVICES};
 use pt_print_render::Bitmap;
 
@@ -74,20 +75,154 @@ fn fr_ins_02_udev_rule_from_the_device_table() {
     );
 }
 
-const HELP_START: &str = "<!-- generated from pt-print --help -->\n```text\n";
-const HELP_END: &str = "```\n<!-- end of pt-print --help -->";
+const OPTIONS_START: &str = "<!-- generated from the options of all platforms -->\n";
+const OPTIONS_END: &str = "<!-- end of the generated options -->";
 
 fn readme() -> String {
     std::fs::read_to_string(root().join("README.md")).unwrap()
 }
 
+fn platform_name(platform: Platform) -> &'static str {
+    match platform {
+        Platform::Linux => "Linux",
+        Platform::Windows => "Windows",
+        Platform::MacOs => "macOS",
+    }
+}
+
+/// `Linux only`, `Windows and macOS only`; empty for an option of every platform.
+fn platform_note(platforms: &[Platform]) -> String {
+    if platforms.len() == Platform::ALL.len() {
+        return String::new();
+    }
+    let names: Vec<&str> = platforms.iter().map(|p| platform_name(*p)).collect();
+    let names = match names.split_last() {
+        Some((last, [])) => (*last).to_owned(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        None => unreachable!("an option of no platform"),
+    };
+    format!("{names} only")
+}
+
+/// Text for a Markdown table cell: no formatting, no HTML, no column breaks.
+fn plain(text: &str) -> String {
+    let mut escaped = String::new();
+    for c in text.chars() {
+        if "\\*_`~[]|<>!".contains(c) {
+            escaped.push('\\');
+        }
+        escaped.push(c);
+    }
+    escaped
+}
+
+/// `-B, --bt-address <MAC>` in a code span, with the aliases; the positional argument as
+/// `[TEXT]...`.
+fn option_cell(arg: &clap::Arg) -> String {
+    let values: Vec<String> = arg
+        .get_value_names()
+        .unwrap_or_default()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let name = match (arg.get_short(), arg.get_long()) {
+        (Some(short), Some(long)) => format!("-{short}, --{long}"),
+        (None, Some(long)) => format!("--{long}"),
+        (Some(short), None) => format!("-{short}"),
+        (None, None) => format!("[{}]...", values.join(" ")),
+    };
+    let name = if arg.is_positional() || values.is_empty() {
+        name
+    } else {
+        let values: Vec<String> = values.iter().map(|value| format!("<{value}>")).collect();
+        format!("{name} {}", values.join(" "))
+    };
+    let mut cell = format!("`{}`", name.replace('|', "\\|"));
+    if let Some(aliases) = arg.get_all_aliases() {
+        let aliases: Vec<String> = aliases.iter().map(|alias| format!("`--{alias}`")).collect();
+        let word = if aliases.len() == 1 {
+            "alias"
+        } else {
+            "aliases"
+        };
+        let _ = write!(cell, " ({word} {})", aliases.join(", "));
+    }
+    cell
+}
+
+/// The options of all platforms as Markdown tables, one per group of `--help`; options of some
+/// platforms only name them (NFR-07, Q-124).
+fn options_tables() -> String {
+    let commands: Vec<(Platform, clap::Command)> = Platform::ALL
+        .iter()
+        .map(|platform| (*platform, pt_print::args::command_for(*platform)))
+        .collect();
+    let mut out = String::new();
+    let mut heading = None;
+    for arg in commands[0].1.get_arguments() {
+        // The same option on every platform, visible where it exists.
+        let visible: Vec<(Platform, &clap::Arg)> = commands
+            .iter()
+            .filter_map(|(platform, command)| {
+                command
+                    .get_arguments()
+                    .find(|other| other.get_id() == arg.get_id())
+                    .filter(|other| !other.is_hide_set())
+                    .map(|other| (*platform, other))
+            })
+            .collect();
+        let Some((_, first)) = visible.first() else {
+            continue;
+        };
+        if heading != first.get_help_heading() {
+            heading = first.get_help_heading();
+            let title = match heading {
+                Some("options") | None => "General options".to_owned(),
+                Some(name) => name[..1].to_uppercase() + &name[1..],
+            };
+            let _ = write!(
+                out,
+                "\n**{title}**\n\n| Option | Description |\n|---|---|\n"
+            );
+        }
+        // Help texts that differ per platform are shown per platform.
+        let help = |arg: &clap::Arg| arg.get_help().map_or_default(ToString::to_string);
+        let mut description = if visible.iter().all(|(_, other)| help(other) == help(first)) {
+            plain(&help(first))
+        } else {
+            visible
+                .iter()
+                .map(|(platform, other)| {
+                    format!("{}: {}", platform_name(*platform), plain(&help(other)))
+                })
+                .collect::<Vec<_>>()
+                .join("<br>")
+        };
+        let platforms: Vec<Platform> = visible.iter().map(|(platform, _)| *platform).collect();
+        let note = platform_note(&platforms);
+        if !note.is_empty() {
+            let _ = write!(description, " *({note})*");
+        }
+        let _ = writeln!(out, "| {} | {description} |", option_cell(first));
+    }
+    out
+}
+
 #[test]
-fn nfr_07_readme_options_from_help() {
-    let help = CliRunner::new().invoke(["--help"]).stdout;
+fn nfr_07_readme_options_of_all_platforms() {
+    let tables = options_tables();
+    assert!(tables.contains("| `-B, --bt-address <MAC>` | Print via Bluetooth (RFCOMM) to the paired printer \\<MAC\\> *(Linux only)* |"), "{tables}");
+    assert!(tables.contains("`-B, --bt-port <port>`"), "{tables}");
+    assert!(tables.contains("*(Windows and macOS only)*"), "{tables}");
+    assert!(tables.contains("*(Linux and macOS only)*"), "{tables}");
+    assert!(
+        tables.contains("`-A, --auto-cut` (alias `--precut`)"),
+        "{tables}"
+    );
     let readme = readme();
-    let start = readme.find(HELP_START).expect("help start marker") + HELP_START.len();
-    let end = readme.find(HELP_END).expect("help end marker");
-    let expected = format!("{}{help}{}", &readme[..start], &readme[end..]);
+    let start = readme.find(OPTIONS_START).expect("options start marker") + OPTIONS_START.len();
+    let end = readme.find(OPTIONS_END).expect("options end marker");
+    let expected = format!("{}{tables}\n{}", &readme[..start], &readme[end..]);
     assert_generated(&root().join("README.md"), &expected);
 }
 

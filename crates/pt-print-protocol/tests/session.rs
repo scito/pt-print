@@ -184,7 +184,7 @@ fn nfr_14_reference_pt_p750w_without_auto_status() {
     rig.page_completes();
     let image = label();
     let snapshot = rig.run("PT-P750W", |session| {
-        // PT-P750W has no precut flag: --precut sends nothing
+        // PT-P750W has no precut flag: --auto-cut sends nothing
         let page = Page {
             precut: true,
             ..page(&image)

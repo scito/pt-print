@@ -43,7 +43,7 @@ impl Platform {
         match option {
             // Linux: RFCOMM with address and channel (FR-BT-01); elsewhere the OS manages them
             // and a serial port is used (FR-PLT-02).
-            OptionId::BluetoothAddress | OptionId::BtChannel => matches!(self, Self::Linux),
+            OptionId::BtAddress | OptionId::BtChannel => matches!(self, Self::Linux),
             OptionId::BtPort | OptionId::ListPorts => !matches!(self, Self::Linux),
             // No `lp` on Windows (FR-PLT-04, Q-33).
             OptionId::Lp | OptionId::LpDpi | OptionId::LpWidthPx | OptionId::LpOptions => {
@@ -53,10 +53,10 @@ impl Platform {
         }
     }
 
-    /// The option that selects the Bluetooth printer: `--bluetooth-address` or `--bt-port`.
+    /// The option that selects the Bluetooth printer: `--bt-address` or `--bt-port`.
     pub const fn bluetooth_option(self) -> &'static str {
         match self {
-            Self::Linux => "--bluetooth-address",
+            Self::Linux => "--bt-address",
             Self::Windows | Self::MacOs => "--bt-port",
         }
     }
@@ -64,13 +64,13 @@ impl Platform {
     /// The configuration key that selects the Bluetooth printer.
     pub const fn bluetooth_key(self) -> &'static str {
         match self {
-            Self::Linux => "bluetooth-address",
+            Self::Linux => "bt-address",
             Self::Windows | Self::MacOs => "bt-port",
         }
     }
 
     /// The transport options joined with `last` before the last one, e.g.
-    /// `--usb, --bluetooth-address and --lp` (V7, V11).
+    /// `--usb, --bt-address and --lp` (V7, V11).
     pub fn transport_options(self, last: &str) -> String {
         let bluetooth = self.bluetooth_option();
         if self.supports(OptionId::Lp) {
@@ -103,10 +103,10 @@ mod tests {
 
     #[test]
     fn fr_plt_02_hidden_options() {
-        assert!(Platform::Linux.supports(OptionId::BluetoothAddress));
+        assert!(Platform::Linux.supports(OptionId::BtAddress));
         assert!(!Platform::Linux.supports(OptionId::BtPort));
         for platform in [Platform::Windows, Platform::MacOs] {
-            assert!(!platform.supports(OptionId::BluetoothAddress));
+            assert!(!platform.supports(OptionId::BtAddress));
             assert!(!platform.supports(OptionId::BtChannel));
             assert!(platform.supports(OptionId::BtPort));
         }
@@ -119,7 +119,7 @@ mod tests {
     fn v7_transport_options_per_platform() {
         assert_eq!(
             Platform::Linux.transport_options("and"),
-            "--usb, --bluetooth-address and --lp"
+            "--usb, --bt-address and --lp"
         );
         assert_eq!(
             Platform::MacOs.transport_options("or"),

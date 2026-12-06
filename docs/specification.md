@@ -76,6 +76,7 @@ flowchart TD
 ### FR-CLI-01 General behavior
 - Options MUST be accepted in short (`-t X`, `-tX`) and long form (`--text X`, `--text=X`).
 - Short options without argument MUST be combinable (`-cM`).
+- A short option stands for one option per platform: `-B` is `--bt-address` on Linux and `--bt-port` on Windows and macOS (chapter 18, Q-124).
 - Unambiguous abbreviations of long options MUST be accepted (argp behavior, e.g. `--middle` for `--middlemark`).
 - **Positional arguments** are text: Each positional argument creates a new text block, exactly like `-t <argument>` at the same position (FR-TXT-01). They count as print commands; their position relative to the other print commands determines the order on the label. Example: `pt-print Hello -c World` is equivalent to `pt-print -t Hello -c -t World`.
   - A following `-n` appends to the text block of a positional argument (FR-TXT-02).
@@ -124,13 +125,13 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 |---|---|---|---|---|
 | `-m` | `--markdown` | – | Interpret texts as Markdown | FR-MD |
 | `-M` | `--middlemark` | – | Middle mark top/bottom | FR-MRK-03 |
-| | `--chain` | – | No feed/cut at the end | FR-PRN-04 |
-| | `--precut` | – | Cut before the label | FR-PRN-03 |
+| `-8` | `--chain` | – | No feed/cut at the end (Q-124) | FR-PRN-04 |
+| `-A` | `--auto-cut` (alias `--precut`, the C name, Q-124) | – | Cut before the label | FR-PRN-03 |
 | | `--margin` | `<length>` | Margin before and after the label in mm (default) or px, 2–127 mm or 14–900 px, with `--high-resolution` 28–1800 px (Q-39, Q-94, Q-111); if not given, the printer's default | FR-PRN-05 |
 | | `--feed` | `<dots>` | Alias of `--margin <dots>px` (the C name, Q-106, Q-107; M9.2): an integer without unit, the same limits and checks (V21, V22); of `--margin` and `--feed` the last one wins | FR-PRN-05 |
 | | `--cut-every` | `<n>` | Cut after every n copies, 0–99, default 1; 0 = never between copies (M9.4, Q-114) | FR-OUT-05 |
 | | `--mirror` | – | Mirror the label along the tape (M9.3, Q-117) | FR-OUT-04 |
-| | `--high-resolution` (alias `--hires`, Q-106) | – | Twice the resolution along the tape; the label keeps its length (M9.8, Q-111) | FR-PRN-07 |
+| `-H` | `--high-resolution` (alias `--hires`, Q-106; `-H` Q-124) | – | Twice the resolution along the tape; the label keeps its length (M9.8, Q-111) | FR-PRN-07 |
 | | `--compress` | – | Send the raster lines compressed (TIFF PackBits, `Z` for empty lines; M9.5, Q-119) | FR-PRN-08 |
 | | `--halfcut` | – | Half cut between labels: the tape is cut, its backing not (printers with a half cutter; M9.6, Q-113) | FR-PRN-09 |
 | | `--qr-ecc` | `L`, `M`, `Q`, `H` | Error correction of the QR codes, default `M` (M8.4) | FR-QR-01 |
@@ -149,9 +150,9 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 | | `--info` | Print printer and tape info, exit 0 (FR-INF) |
 | | `--list-supported` | List supported printers, immediately exit 0 (FR-INF-02) |
 | | `--list-ports` | Windows and macOS only: list serial ports, immediately exit 0 (FR-PLT-02, Q-90) |
-| | `--list-connected` | List the connected USB printers with their serial numbers, immediately; exit 0, without printers 5 (FR-EXT-02, M9.7) |
+| | `--list-connected-usb` (alias `--list-connected`, the C name, Q-124) | List the connected USB printers with their serial numbers, immediately; exit 0, without printers 5 (FR-EXT-02, M9.7) |
 
-Help, usage, version, `--list-supported`, `--list-ports` and `--list-connected` are executed immediately during parsing and thus take precedence over all validations.
+Help, usage, version, `--list-supported`, `--list-ports` and `--list-connected-usb` are executed immediately during parsing and thus take precedence over all validations.
 
 Help text header: `pt-print is a command line tool to print labels on Brother P-Touch printers on Linux.`; from M7 on all platforms without platform name: `pt-print is a command line tool to print labels on Brother P-Touch printers.` (Q-74).
 Help epilog: names the path of the configuration file (FR-CFG-01) and the notations for line breaks (FR-TXT-01a).
@@ -163,7 +164,7 @@ Help epilog: names the path of the configuration file (FR-CFG-01) and the notati
 |---|---|---|---|---|---|
 | `-U` | `--usb` | – | (implicit) | Search for USB printer automatically | FR-USB-01 |
 | | `--usb-serial` (alias `--serial`, the C name) | `<serial>` | – | Use the USB printer with this serial number (M9.7) | FR-EXT-02 |
-| `-B` | `--bluetooth-address` | `<MAC>` | – | Bluetooth (RFCOMM) to a paired printer | FR-BT |
+| `-B` | `--bt-address` | `<MAC>` | – | Bluetooth (RFCOMM) to a paired printer; Linux only, on Windows and macOS `-B` is `--bt-port` (FR-PLT-02, Q-124) | FR-BT |
 | `-N` | `--bt-channel` | `<n>` or `auto` | `auto` | RFCOMM channel; `auto` searches for it (M8.1, FR-BT-03; default since 2026-12-05, Q-63) | FR-BT-01 |
 | | `--model` | `<name>` | `PT-P710BT` | Device profile for Bluetooth | FR-BT-02 |
 | `-L` | `--lp` | – | – | Output via `lp` to a CUPS printer | FR-LP |
@@ -202,7 +203,7 @@ Note: The label maker uses `-C` for the Bluetooth channel. Here `-C` is already 
 |---|---|---|---|---|
 | | `--config` | `<file>` | Read this configuration file instead of the default file | FR-CFG-01 |
 | | `--no-config` | – | Read no configuration file | FR-CFG-01 |
-| | `--no-markdown`, `--no-middlemark`, `--no-chain`, `--no-precut`, `--no-preview`, `--no-debug`; with M8.3 `--no-quiet`; with M9.3 `--no-mirror`, with M9.8 `--no-high-resolution`, with M9.5 `--no-compress`, with M9.6 `--no-halfcut` | – | Turn off a switch that is turned on in the configuration file | FR-CFG-03 |
+| | `--no-markdown`, `--no-middlemark`, `--no-chain`, `--no-auto-cut` (Q-124; no alias `--no-precut`), `--no-preview`, `--no-debug`; with M8.3 `--no-quiet`; with M9.3 `--no-mirror`, with M9.8 `--no-high-resolution`, with M9.5 `--no-compress`, with M9.6 `--no-halfcut` | – | Turn off a switch that is turned on in the configuration file | FR-CFG-03 |
 
 `--config` and `--no-config` together → `Options --config and --no-config can't be used together`, exit 1.
 
@@ -234,15 +235,15 @@ All checks run after reading all options and merging with the configuration file
 | V4 | `-m` and `--font` or `--code-font` contains `/` or ends (case-insensitive) in `.ttf`, `.otf`, `.ttc` (file path as in FR-TXT-03, Q-50) | `Option --markdown requires a font name, not a font file` |
 | V5 | A text block has more than 4 text lines (with `-m`, horizontal rules do not count) | `Only up to 4 lines are supported` |
 | V6 | A text block has more than 7 entries (already during parsing) | as V5 |
-| V7 | More than one of `-U`, `-B`, `-L` | `Options --usb, --bluetooth-address and --lp are mutually exclusive` |
-| V8 | `-N`/`--bt-channel` or `--model` without Bluetooth transport (`-B` or `transport = "bluetooth"` from the configuration file) | `Option --<option> requires --bluetooth-address` |
+| V7 | More than one of `-U`, `-B`, `-L` | `Options --usb, --bt-address and --lp are mutually exclusive` |
+| V8 | `-N`/`--bt-channel` or `--model` without Bluetooth transport (`-B` or `transport = "bluetooth"` from the configuration file) | `Option --<option> requires --bt-address` |
 | V9 | `--lp-dpi`, `--lp-width-px` or `--lp-options` without `lp` transport (`-L` or `transport = "lp"`) | `Option --<option> requires --lp` |
-| V10 | `-L` with `--info`, `--chain`, `--precut`, `--timeout`, `--cut-every` (M9.4), `--high-resolution` (M9.8), `--compress` (M9.5) or `--halfcut` (M9.6) | `Option --<option> can't be used with --lp` |
-| V11 | `--force-tape-width` with `-U`, `-B` or `-L` or with `transport` from the configuration file (Q-51) | `Option --force-tape-width can't be used with --usb, --bluetooth-address or --lp` |
+| V10 | `-L` with `--info`, `--chain`, `--auto-cut`, `--timeout`, `--cut-every` (M9.4), `--high-resolution` (M9.8), `--compress` (M9.5) or `--halfcut` (M9.6) | `Option --<option> can't be used with --lp` |
+| V11 | `--force-tape-width` with `-U`, `-B` or `-L` or with `transport` from the configuration file (Q-51) | `Option --force-tape-width can't be used with --usb, --bt-address or --lp` |
 | V12 | Invalid MAC address for `-B` (not `XX:XX:XX:XX:XX:XX`, hex) | `invalid bluetooth address '<value>'` |
 | V13 | `--model` not in the device table or P-Lite/not supported | `unknown printer model '<name>' (see --list-supported)` |
 | V21 | `--margin` less than 2 mm or greater than 127 mm, or less than 14 px or greater than 900 px (Q-94); with `--high-resolution` (command line or configuration file) less than 28 px or greater than 1800 px (FR-PRN-07, Q-111) | `Option --margin must be between 2 and 127 mm or 14 and 900 px`, with `--high-resolution` `… or 28 and 1800 px` |
-| V22 | `--margin` with `-w` or `-L` | `Option --margin can only be used when printing via --usb or --bluetooth-address` |
+| V22 | `--margin` with `-w` or `-L` | `Option --margin can only be used when printing via --usb or --bt-address` |
 | V28 | `--usb-serial` with `-B`, `--bt-port`, `-L` or `--force-tape-width`, or with `transport = "bluetooth"` or `"lp"` from the configuration file (M9.7, Q-112 (5)) | `Option --usb-serial can only be used with --usb` |
 | V25 | Option that is hidden on the platform (M7, chapter 18) | `Option --<option> is not supported on this platform` |
 | V23 | `--quiet` with `--debug` (M8.3, Q-71) | `Options --quiet and --debug can't be used together` |
@@ -278,12 +279,12 @@ Default values for global options can be stored in a configuration file. Values 
   align = "center"
   markdown = true
   transport = "bluetooth"
-  bluetooth-address = "EC:79:49:12:34:56"
+  bt-address = "EC:79:49:12:34:56"
   bt-channel = 1
   model = "PT-P710BT"
   ```
 
-- Allowed keys (global options only):
+- Allowed keys (global options only). Aliases of options are no keys: since Q-124 the keys `bluetooth-address` and `precut` are unknown keys (`bt-address`, `auto-cut`).
 
 | Key | Type | Corresponds to |
 |---|---|---|
@@ -293,14 +294,14 @@ Default values for global options can be stored in a configuration file. Values 
 | `align` | `left`, `center`, `right` | `-a` before the first `-a` of the command line (Q-91) |
 | `copies` | integer ≥ 1 | `--copies` |
 | `timeout` | integer ≥ 0 | `--timeout` |
-| `markdown`, `middlemark`, `chain`, `precut`, `preview`, `debug` | boolean | `-m`, `-M`, `--chain`, `--precut`, `-P`, `--debug` |
+| `markdown`, `middlemark`, `chain`, `auto-cut`, `preview`, `debug` | boolean | `-m`, `-M`, `--chain`, `--auto-cut`, `-P`, `--debug` |
 | `high-resolution` | boolean | `--high-resolution` (M9.8) |
 | `compress` | boolean | `--compress` (M9.5) |
 | `halfcut` | boolean | `--halfcut` (M9.6) |
 | `mirror` | boolean | `--mirror` (M9.3) |
 | `cut-every` | integer 0–99 | `--cut-every` (M9.4) |
 | `transport` | `usb`, `bluetooth`, `lp` | `-U`, `-B`, `-L` (default transport) |
-| `bluetooth-address` | string (MAC) | Address for `-B` |
+| `bt-address` | string (MAC) | Address for `--bt-address` (Linux) |
 | `bt-channel` | integer ≥ 1; from M8.1 also `"auto"` | `-N` |
 | `margin` | number in mm (up to 2 decimal places, 2–127) or string with unit such as `"2.5mm"`, `"20px"` (Q-94); px 14–1800 here, the range of the resolution in use is checked by V21 when printing (FR-PRN-07) | `--margin` |
 | `model` | string | `--model` |
@@ -316,13 +317,13 @@ Default values for global options can be stored in a configuration file. Values 
 #### FR-CFG-03 Precedence
 - Order: built-in defaults < configuration file < command line. Within the command line, the last value wins as before (FR-CLI-01).
 - Switches that are turned on in the file are turned off by `--no-<switch>` (FR-CLI-11). `-m` and `--no-markdown` on the command line: the last one wins.
-- Transport: `-U`, `-B` or `-L` on the command line replace `transport` from the file. `transport = "bluetooth"` requires `bluetooth-address`. `-B <MAC>` on the command line replaces `bluetooth-address`.
+- Transport: `-U`, `-B` or `-L` on the command line replace `transport` from the file. `transport = "bluetooth"` requires `bt-address`. `-B <MAC>` on the command line replaces `bt-address`.
 
 #### FR-CFG-04 Checking
 - Syntax error → `config file '<file>': <message of the TOML parser>`, exit 1.
 - Unknown key → `config file '<file>': unknown key '<key>'`, exit 1.
 - Wrong type or invalid value (incl. invalid MAC address and unknown model, cf. V12, V13) → `config file '<file>': invalid value for '<key>'`, exit 1.
-- `transport = "bluetooth"` without `bluetooth-address` → `config file '<file>': transport 'bluetooth' requires 'bluetooth-address'`, exit 1.
+- `transport = "bluetooth"` without `bt-address` → `config file '<file>': transport 'bluetooth' requires 'bt-address'`, exit 1.
 - The combination checks V1–V13, V21, V22 (with chapter 5 additionally V14–V20) refer to the command line; V21 also checks a `margin` from the file against the px range of the resolution in use when it applies (FR-PRN-07). Values from the file that have no effect in the chosen use case are ignored without error (e.g. `font` with `--cut`, `bt-channel` and `model` without Bluetooth, `lp-*` without `lp`, `copies` with `-w`). Exception: A transport from the file counts for the checks as if given on the command line (e.g. V10 with `transport = "lp"` and `--cut`, V11 with `transport` and `--force-tape-width`, Q-51), as long as the command line specifies no transport.
 
 ---
@@ -586,7 +587,7 @@ Reference models (PT-P710BT, PT-P750W) send `ESC i M 40` (auto cut, ref. 4 "ESC 
 - **Reference models** (PT-P710BT, PT-P750W; ref. 3: the PT-P710BT ignores `ESC i A`, device test A1; switching auto cut per page fails, A2): with strips of one copy as before (`ESC i M 40` in every page, FR-OUT-03). With longer strips one job per strip (Q-121 (a), device test A3): pages without `ESC i M`, `0C` between them, `1A` at the end of the strip; after "printing completed" (E22) the next strip starts as a new job with invalidate and initialize (FR-USB-02), without a new status request.
 - **Models with flag `CA`** (`ESC i A` in their Brother reference: PT-P900 family, PT-E310BT, PT-E560BT; Ref-P900, Ref-E5 4 "ESC i A"): if copies are cut between them, every page sends `ESC i M 40` and `ESC i A n` after the steps of FR-PRN-02 step 7 (as C); `0C` between the pages, `1A` at the end. With one strip of all copies neither command is sent (no `ESC i A 00`).
 - **Other models**: one job; a page that ends a strip ends with `1A` (print, feed, cut), the others with `0C`, as between the sections of `-C` (FR-CUT).
-- `--precut` and `-C` at the start (Q-92) send auto cut in the first page; in a strip of several copies (reference models and models without `CA`) it would cut the strip after the first copy. Then a cut of its own comes first, as the standalone `-C` (FR-CUT: one white raster line, `1A`, E26; about 25 mm of tape), after the preview and the lengths; then the strips follow without auto cut in their first page (Q-123 (2)). Reference models wait for the cut to complete and start a new job (invalidate + initialize) for the first strip; models without reference send the strips in the same job after the `1A`. Only on models with flag `PC`; with every copy cut (`--cut-every 1`) and on models with `CA`, `--precut` stays in the first page as before.
+- `--auto-cut` and `-C` at the start (Q-92) send auto cut in the first page; in a strip of several copies (reference models and models without `CA`) it would cut the strip after the first copy. Then a cut of its own comes first, as the standalone `-C` (FR-CUT: one white raster line, `1A`, E26; about 25 mm of tape), after the preview and the lengths; then the strips follow without auto cut in their first page (Q-123 (2)). Reference models wait for the cut to complete and start a new job (invalidate + initialize) for the first strip; models without reference send the strips in the same job after the `1A`. Only on models with flag `PC`; with every copy cut (`--cut-every 1`) and on models with `CA`, `--precut` stays in the first page as before.
 - With strips of more than one copy, the lengths before printing and in the preview (FR-PRN-02, FR-PRV-01) end with the note `note: <k> strip[s] of <n> labels[ and 1 strip of <r> label[s]]` (e.g. `note: 3 strips of 2 labels`, `note: 2 strips of 3 labels and 1 strip of 1 label`).
 - `-w` ignores `--cut-every` (one file per section, FR-CUT); `-L`: error V10. `--cut` alone (FR-CUT): without effect.
 
@@ -691,7 +692,7 @@ Before the first page (after a possible warning about `--margin`), stdout shows 
 4. Raster start: with `FLAG_P700_INIT` `1B 69 61 01` and then discard a status (32 bytes, 1 s timeout); otherwise `1B 69 52 01`.
 5. Reference models: `1B 69 7A` according to E18 (Q-37). Otherwise: `FLAG_USE_INFO_CMD` → `1B 69 7A n1…n10`: n3 (byte 5) = tape width mm from status, n5…n8 (bytes 7–10) = number of raster lines (image length) little endian, n9 (byte 11) = `0x02` with `FLAG_D460BT_MAGIC`, otherwise 0.
 6. `FLAG_D460BT_MAGIC` → `1B 69 64 01 00 4D 00`.
-7. `FLAG_HAS_PRECUT` and `--precut` → `1B 69 4D 40`.
+7. `FLAG_HAS_PRECUT` and `--auto-cut` → `1B 69 4D 40`.
 8. `--high-resolution` (FR-PRN-07) or `--halfcut` (FR-PRN-09) → `1B 69 4B n` with bit 6 or bit 2, plus bit 3 without chain; otherwise `FLAG_D460BT_MAGIC` and chain → `1B 69 4B 00 00` (5 bytes, as before).
 9. Every image column (x = 0 … length−1) as raster line (FR-PRN-01).
 
@@ -744,7 +745,7 @@ Only effective with `FLAG_HAS_PRECUT`, otherwise ignored.
 ### FR-CUT `-C` / `--cut`
 - **Standalone** (no print commands except `-a`): after the status query, print a white image 1 × `print_width` (FR-PRN-02 without chain/precut), then `1A`. Error → `cut failed`, exit 2. Then end. This applies only when printing via USB or Bluetooth (Q-93): with `--info` the program only shows the information, with `-w` or `-L` it outputs nothing, because there is nothing to print. Options without effect (e.g. `--font`, `--copies`, `-M`) are ignored like values from the configuration file.
 - **Between print commands** (Q-92): `-C` is an order-dependent print command (FR-CLI-03) and cuts at its position, e.g. `pt-print -t Cable1 -C -t Cable2`. The print commands between two cuts form a **section**; each section is a separate label with its own image and its own middle mark (`-M`). `-a` continues to apply across `-C` (Q-91). An `-n` after `-C` starts a new text block.
-  - `-C` at the start acts like `--precut`, `-C` at the end cuts even with `--chain` (the label is not chained). Several `-C` in a row count as one cut; sections without visible content (only `-a`) are dropped.
+  - `-C` at the start acts like `--auto-cut`, `-C` at the end cuts even with `--chain` (the label is not chained). Several `-C` in a row count as one cut; sections without visible content (only `-a`) are dropped.
   - Printer (FR-OUT-03): each section is one page. Reference models send auto cut (`ESC i M 40`) in every page and end all pages except the last with `0C` (like `--copies`, Q-60). Models without reference end a page before a new section with `1A` (print, feed, cut), because they do not know auto cut. `--copies n` prints the whole sequence n times (section 1, 2, 1, 2, …). `image size` and the check "image is too large" apply per section.
   - `-w <file>`: with more than one section, one file per section, `<name>-1.<extension>`, `<name>-2.<extension>` … (without extension `<name>-1` …), each with `printing '<file>' requires X.X mm of tape`.
   - `-L`: one `lp` job per section and copy (without `-n`); the outputs of `lp` are passed through one after another.
@@ -823,7 +824,7 @@ For each row it must be determined whether the Rust version **keeps** or **corre
 | E16 | Label maker: every text becomes its own label | **Decided** (Q-02): here one label from all jobs (C behavior) |
 | E17 | C sends `1B 69 52 01` as raster start for the PT-P710BT (without flag `P7`). Reference (ch. 2.1, 4 "ESC i a"): switch to raster mode with `1B 69 61 01`, per page | **Decided** (Q-02): correct for reference models: `1B 69 61 01`. Device test R1: `1B 69 52 01` of the C version works as well, but is not documented in the reference (NFR-13). |
 | E18 | C sends no print information command for PT-P710BT/P750W (without flag `IC`); for other models n1 (validity flags), n2 (media type) and n9 (page) are 0 or a special code. Reference (ch. 4 "ESC i z"): n1 = validity flags, n2 = media type, n9 = 0 first page / 1 further pages | **Decided** (Q-37): correct for reference models: per page `1B 69 7A 84 <media type> <width mm> 00 <raster lines LE> <page 00/01> 00`; n1 = `84` (`PI_WIDTH \| PI_RECOVER`, example of the reference), media type (byte 11) and width (byte 10) from the status query directly before the job. Device test: the PT-P710BT checks the width regardless of the flags; on mismatch error "wrong media" with instruction (FR-STS-01) |
-| E19 | `--precut` sends `1B 69 4D 40`. According to the reference (ch. 4 "ESC i M") bit 6 is "Auto cut"; the reference knows no precut | **Decided** (Q-36): keep as C. Device test: without `ESC i M` the PT-P710BT cuts after the label (auto cut is default), so `--precut` visibly changes nothing there |
+| E19 | `--auto-cut` (C: `--precut`) sends `1B 69 4D 40`. According to the reference (ch. 4 "ESC i M") bit 6 is "Auto cut"; the reference knows no precut | **Decided** (Q-36): keep as C. Device test: without `ESC i M` the PT-P710BT cuts after the label (auto cut is default), so `--precut` visibly changes nothing there |
 | E20 | `--chain` ends with `0C`. Reference (ch. 2.1, 4 "FF", "Control-Z"): `0C` ends every page except the last, `1A` always the last; chain printing is controlled via `ESC i K` bit 3 ("No chain printing") | **Decided** (Q-36): keep as C (`0C` with `--chain`). Known consequence on the PT-P710BT (device test C5): the job stays open, first an empty, cut piece of about 25 mm comes out; the label appears only with the next job (with a longer trailing margin), a long label may be cut off within the text |
 | E21 | C writes USB packets of up to 128 bytes. Reference (appendix A): bulk endpoints with max. 64 byte packet size | **Decided** (Q-02): keep (the USB stack splits bulk transfers itself); document in the transport layer |
 | E22 | Reference (ch. 1, 5): after sending the print data, no command may be sent until the message "Printing completed", not even a status query; with several pages, waiting happens per page. C does not wait via USB (E12) | **Decided** (Q-02): correct for reference models: wait for status type `01` on all transports (this answers Q-07 for these models). Device test 2026-12-04: works via USB; after "printing completed" a phase change to "ready to receive" follows, which must be read. |
@@ -918,7 +919,7 @@ Proposal; every dependency must meet the criteria from NFR-11, alternatives are 
 - **USB access**: udev rule; problem with the kernel driver `usblp` and solutions (automatic detaching by the program, `rmmod usblp`, udev rule for unbind).
 - **Bluetooth**: pairing with `bluetoothctl` (scan, pair), channel (`-N`), storing the address in the configuration file.
 - **Usage**: examples as in the originals, among others `--info`, generating and checking a PNG, printing an image, several images with `--pad` in one print (tape loss of approx. 20–30 mm at the start of each print because of the distance cutter–print head), text as positional argument, multi-line text incl. `$'foo\nbar'` (FR-TXT-01a), Markdown, `lp` for layout tests, `--chain` + `--cut`; with chapter 5 flag label with cable diameter, rotate/repeat, wrap.
-- **Options**: overview (generated from `--help`, not maintained by hand).
+- **Options**: overview of the options of all platforms together (Q-124), generated from the option definition (the same as `--help`), not maintained by hand: one table per group of `--help`, with short option, long option, aliases and argument; an option that exists only on some platforms names them (e.g. `Linux only`, chapter 18). New options and platforms are thus covered without extra work.
 - **Exit codes**, **Troubleshooting** (e.g. no access to the USB device, printer not found, Bluetooth connection fails, font not found).
 - **Development**: build, tests, lint, coverage, hardware tests (`--ignored`), reference to `docs/`.
 - **License and credits**: license of the project (GPL-3.0); naming of the originals and authors (ptouch-print: Dominic Radermacher, GPL-3.0; pt-p710bt-label-maker: CC BY 4.0, attribution required; pil_autowrap).
@@ -1089,7 +1090,7 @@ The status format is protocol knowledge and is therefore located in the crate `p
 - Golden images from the C version are not used (Q-12). The geometry according to NFR-01 (±1 px) is checked by unit tests of the layout formulas (FR-TXT-04, FR-TXT-05, chapters 6 and 7).
 
 #### Snapshot tests for the protocol byte stream
-- Every protocol and core use case that sends bytes is checked as a snapshot (`insta`) of the byte stream recorded by the `MockTransport`. At least per reference profile and per device flag combination from appendix A: `--info`, `--cut`, printing one page, `--copies 3`, `--chain`, `--precut`, errors before and during printing.
+- Every protocol and core use case that sends bytes is checked as a snapshot (`insta`) of the byte stream recorded by the `MockTransport`. At least per reference profile and per device flag combination from appendix A: `--info`, `--cut`, printing one page, `--copies 3`, `--chain`, `--auto-cut`, errors before and during printing.
 - The snapshot is an **annotated hex dump**: one command per line with bytes, command name and reference section, e.g. `1B 69 61 01   ESC i a  switch to raster mode   (Ref. 4)`. Read status responses appear at their position marked with `<<`. The annotation is produced by a decoder in the protocol crate, which `--debug` also uses. Long raster data is not truncated.
 - Snapshot changes are accepted with `cargo insta review` and justified in the PR (reference to FR, E number or reference section). In CI, `INSTA_UPDATE=no` is set; new or changed snapshots make the build fail.
 
@@ -1291,6 +1292,7 @@ Initial list from the creation of this specification; extended during the challe
 | Q-121 | 8, 9 | `--cut-every <n>` on the PT-P710BT: `ESC i A` is ignored and switching auto cut per page fails (Q-115, device tests A1, A2). Device test U4 (before Q-60 (c)) showed that pages without `ESC i M` in one job (`0C` … `1A`) come out as one strip, cut only after the last page. (a) One job per strip: n pages without `ESC i M`, `0C` between them, `1A` at the end; the next strip as a new job (needs a device test with n ≥ 2 and two strips); (b) `--cut-every` is not supported on the PT-P710BT: warning `--cut-every is not supported for <name>, ignored` (as `--margin`), every copy cut as today; (c) error. For models whose reference has `ESC i A` (PT-P900, PT-E310BT/E510/E560BT families) `ESC i A` as C (Q-113)? | answered: (a), device test A3 (2026-12-05): two jobs gave two strips of two labels each, cut only at the end of each job; `ESC i A n` as C for the models whose Brother reference has it (PT-P900, PT-P900Wc, PT-P950NW, PT-P910BT, PT-E310BT, PT-E560BT; device flag) (owner, 2026-12-05); implemented as FR-OUT-05 with flag `CA` (M9.4) |
 | Q-122 | 9 | Q-111 (8): in high resolution `ESC i d` counts dots at 360 dpi along the tape (device test H2: 14 dots gave about half the margin of H1). Without `--margin` pt-print sends no `ESC i d` (FR-PRN-05), so the printer default applies; whether that default is 14 dots at 360 dpi (1 mm) in high resolution is unknown. (a) With `--high-resolution` always send `ESC i d` with twice the default (28 dots), so that the margin stays 2 mm; with `--margin` the value converted at 360 dpi (FR-CLI-13); (b) send nothing without `--margin` and accept the printer default; (c) decide after a device test H3 (H2 without `ESC i d`). Also: the minimum tape length and the minimum margin (V21, 2 mm) in high resolution: same in mm, twice in dots? | answered: (b), without `--margin` no `ESC i d`, the printer default applies (owner, 2026-12-05); with `--margin` the value in dots at 360 dpi along the tape; minimum tape length and minimum margin stay the same in mm and count twice in dots (Q-111 (4)) |
 | Q-123 | 8, 9 | M9.4 (FR-OUT-05): Q-114 and Q-121 leave open: (1) default `--cut-every 1` on models without reference and without `ESC i A`, which do not cut between copies today (as C): (a) cut every copy on all models; (b) keep C until `--cut-every` is given. (2) `--precut` (or `-C` at the start) with strips of several copies: auto cut in the first page cuts the strip after the first copy, switching per page fails (A2): (a) a separate cut first (as standalone `-C`, about 25 mm of tape); (b) warning, ignored; (c) error. (3) With `-C` sections: (a) `-C` always cuts, `--cut-every` only decides between copies; (b) `-C` decides alone, `--cut-every` is ignored | answered (owner, 2026-12-05): (1) (a); (2) (a) a separate cut first (changed by the owner on 2026-12-05, first (b) warning, ignored); (3) (b); implemented as FR-OUT-05 (M9.4) |
+| Q-124 | 2, 11, 18 | Option names (owner, 2026-12-06): `--bluetooth-address` becomes `--bt-address`; `--bt-port` gets `-B`; `--list-connected` becomes `--list-connected-usb` with alias `--list-connected`; `--precut` becomes `--auto-cut` with `-A` and alias `--precut`; `--chain` gets `-8`; `--high-resolution` gets `-H`; the README lists the options of all platforms and names the platforms of platform-specific options. Open: (1) `-B` on Windows and macOS; (2) old names `--bluetooth-address` and configuration keys `bluetooth-address`, `precut`; (3) `--no-precut`; (4) format of the README overview | answered: (1) `-B` is `--bt-address` on Linux and `--bt-port` on Windows and macOS (FR-CLI-01, chapter 18); (2) no aliases, the keys are `bt-address` and `auto-cut`, the old keys are unknown keys (FR-CFG-02); (3) `--no-auto-cut` without alias (FR-CLI-11; the alias `--no-precut` was removed again by the owner on 2026-12-06); (4) one Markdown table per group, generated (NFR-07), 2026-12-06 |
 
 ---
 
@@ -1300,7 +1302,7 @@ Priorities in this order: **low effort and good comprehensibility**, running on 
 
 ### FR-GUI-01 Scope
 - Compose a label from jobs as in the CLI: text blocks (multi-line), images (`-i`/`-I`), cutmark, padding; change order via up/down or drag & drop; remove jobs.
-- Global settings as in the CLI: font, font size, font margin, alignment, Markdown, middle mark, layout modes with their parameters, copies, `--chain`, `--precut`.
+- Global settings as in the CLI: font, font size, font margin, alignment, Markdown, middle mark, layout modes with their parameters, copies, `--chain`, `--auto-cut`.
 - Choose target: USB (automatic), Bluetooth (MAC, channel, model), `lp` (dpi, width, options), or PNG only.
 - **Live preview**: the image is re-rendered on every change (via `pt-print-core` with `pt-print-render`, thus identical to the CLI result) and shown in original pixels as well as zoomed; the length in mm is shown.
 - Tape width: read from the printer (button "Query printer", shows the info from FR-INF-01) or choose manually (corresponds to `--force-tape-width`).
@@ -1344,8 +1346,8 @@ Options that make no sense on a platform are hidden there (Q-32): they do not ap
 
 | Option | Linux | Windows | macOS |
 |---|---|---|---|
-| `-B`/`--bluetooth-address`, `-N`/`--bt-channel` | yes | hidden | hidden |
-| `--bt-port` | hidden | yes | yes |
+| `-B`/`--bt-address`, `-N`/`--bt-channel` | yes | hidden | hidden |
+| `-B`/`--bt-port` | hidden | yes | yes |
 | `-L`, `--lp-dpi`, `--lp-width-px`, `--lp-options` | yes | hidden (Q-33) | yes |
 
 | Platform | Architectures (Q-29) | Minimum version (Q-30) |
@@ -1365,7 +1367,7 @@ Scope, options, messages and results (images, protocol bytes) are the same on al
 
 ### FR-PLT-02 Bluetooth
 - Bluetooth MUST work on all platforms (Q-32).
-- On Windows and macOS, a paired printer with Serial Port Profile appears as a serial port. There, `--bt-port <port>` (e.g. `COM5`, `/dev/cu.PT-P710BT…`; configuration key `bt-port`, `transport = "bluetooth"` then requires `bt-port`) selects the printer. `-B` and `-N` (incl. `-N auto`, FR-BT-03) are hidden there, because the operating system manages address and channel. `--model` applies as FR-BT-02. On Linux, `--bt-port` is hidden.
+- On Windows and macOS, a paired printer with Serial Port Profile appears as a serial port. There, `-B`/`--bt-port <port>` (e.g. `COM5`, `/dev/cu.PT-P710BT…`; configuration key `bt-port`, `transport = "bluetooth"` then requires `bt-port`) selects the printer. `--bt-address` and `-N` (incl. `-N auto`, FR-BT-03) are hidden there, so `-B` stands for `--bt-port` (Q-124), because the operating system manages address and channel. `--model` applies as FR-BT-02. On Linux, `--bt-port` is hidden.
 - Implementation (ADR 0014, Q-89; replaces the corresponding part of ADR 0012): crate `serialport` without default features (no `libudev`), only on Windows and macOS. The port is opened exclusively in raw mode (8N1, without flow control); `COM5` and `\\.\COM5` are both valid. The duplicate crates that `serialport` 4.10 brings along (among others a second `windows-sys` and `nix` version) are allowed as an exception in `deny.toml`. The same code is tested on every Unix with a pseudo terminal.
 - Message on stderr: `connecting to <port>`. Error when opening the port → `could not open bluetooth port <port>: <reason>`, exit 5.
 - Port list (Q-90): after the error messages "port cannot be opened" and "no status response", the line `available serial ports: <port>, <port> (bluetooth), …` or `no serial ports found` follows; `(bluetooth)` is shown for ports that the operating system reports as Bluetooth. If the query fails, the line is omitted. On macOS only the `/dev/cu.*` ports are listed, not the corresponding `/dev/tty.*`.
@@ -1433,7 +1435,7 @@ The model is determined from the Bluetooth device name (e.g. `PT-P710BTxxxx`, vi
 - No printer with this serial number: `No P-Touch printer with serial <s> found`, exit 5.
 - An empty value: `invalid value for --usb-serial: ''`, exit 1 (configuration file: `invalid value for 'usb-serial'`).
 - With `-B`, `--bt-port`, `-L`, `--force-tape-width`: V28. `-w` with the tape width of the printer and `--info` use the selected printer.
-- `--list-connected` lists the printers of the device table on USB, one line each on stdout, as C: `<Name>\tserial <s>\t(USB bus <b>, device <d>)`, on Windows `<Name>\tserial <s>\t(USB)`; P-Lite devices end with ` - in P-Lite mode, unsupported`, `FLAG_UNSUP_RASTER` devices with ` - unsupported`. Exit 0. Without a printer: `No P-Touch printer found on USB (remember to put switch to position E)` on stderr, exit 5; enumeration error: `cannot list USB devices: <reason>`, exit 5. Executed immediately like `--list-supported` (FR-CLI-05), reads no configuration file, on every platform.
+- `--list-connected-usb` (alias `--list-connected`) lists the printers of the device table on USB, one line each on stdout, as C: `<Name>\tserial <s>\t(USB bus <b>, device <d>)`, on Windows `<Name>\tserial <s>\t(USB)`; P-Lite devices end with ` - in P-Lite mode, unsupported`, `FLAG_UNSUP_RASTER` devices with ` - unsupported`. Exit 0. Without a printer: `No P-Touch printer found on USB (remember to put switch to position E)` on stderr, exit 5; enumeration error: `cannot list USB devices: <reason>`, exit 5. Executed immediately like `--list-supported` (FR-CLI-05), reads no configuration file, on every platform.
 
 ### FR-EXT-03 Profiles in the configuration file (Q-43)
 Several named profiles (e.g. `[profile.office]`) with selection via `--profile <name>`, e.g. for several printers. The format from FR-CFG-02 remains valid; keys outside a profile count as default. Until then, `--config <file>` serves.
@@ -1566,7 +1568,7 @@ Mapping of the options from `pt-label-maker` / `pt-label-printer` / `pt-barcode-
 | Label maker | Here | Remark |
 |---|---|---|
 | `-v`, `--verbose` | `--debug` | |
-| `-B`, `--bluetooth-address` | `-B`, `--bluetooth-address` | |
+| `-B`, `--bluetooth-address` | `-B`, `--bt-address` | Renamed (Q-124) |
 | `-C`, `--bt-channel` | `-N`, `--bt-channel` | `-C` is `--cut` |
 | `-U`, `--usb` | `-U`, `--usb` | Label maker PT-P710BT only; here all devices from appendix A |
 | `-L`, `--lp` | `-L`, `--lp` | |

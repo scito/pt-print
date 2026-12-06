@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! FR-OUT-05 (M9.4, Q-114, Q-121, Q-123): `--cut-every <n>` cuts after every n copies. Reference
 //! models print one job per strip, models with `ESC i A` (flag `CA`) send it, the others end a
-//! strip with `1A`; `--precut` with strips cuts first with a blank cut of its own.
+//! strip with `1A`; `--auto-cut` with strips cuts first with a blank cut of its own.
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
@@ -146,7 +146,7 @@ fn q_123_precut_with_strips_cuts_first() {
     let (outcome, sent) = print(
         "PT-P710BT",
         3,
-        &["--precut", "--copies", "2", "--cut-every", "0"],
+        &["--auto-cut", "--copies", "2", "--cut-every", "0"],
     );
     assert!(!outcome.stdout.contains("ignored"), "{outcome:?}");
     assert_eq!(count(&sent, "ESC i M"), 0);
@@ -166,12 +166,12 @@ fn q_123_precut_with_strips_cuts_first() {
     let (_, sent) = print(
         "PT-P700",
         0,
-        &["--precut", "--copies", "2", "--cut-every", "0"],
+        &["--auto-cut", "--copies", "2", "--cut-every", "0"],
     );
     assert_eq!(endings(&sent), ["1A", "0C", "1A"]);
     assert_eq!(count(&sent, "ESC i M"), 0);
-    // Every copy cut: --precut in the first page as before, no extra cut.
-    let (_, sent) = print("PT-P710BT", 2, &["--precut", "--copies", "2"]);
+    // Every copy cut: --auto-cut in the first page as before, no extra cut.
+    let (_, sent) = print("PT-P710BT", 2, &["--auto-cut", "--copies", "2"]);
     assert_eq!(endings(&sent).len(), 2);
 }
 

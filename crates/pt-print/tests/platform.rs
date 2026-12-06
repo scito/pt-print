@@ -166,9 +166,10 @@ fn v25_options_of_other_platforms() {
     windows()
         .invoke(["-L", "x"])
         .assert_einval("Option --lp is not supported on this platform");
+    // On macOS, -B is --bt-port (Q-124); the long name of Linux is hidden.
     macos()
-        .invoke(["-B", "EC:79:49:00:11:22", "x"])
-        .assert_einval("Option --bluetooth-address is not supported on this platform");
+        .invoke(["--bt-address", "EC:79:49:00:11:22", "x"])
+        .assert_einval("Option --bt-address is not supported on this platform");
     CliRunner::new()
         .invoke(["--bt-port", "COM5", "x"])
         .assert_einval("Option --bt-port is not supported on this platform");
@@ -195,13 +196,13 @@ fn fr_plt_04_config_lp_ignored_on_windows() {
     let path = dir.path().join("config.toml");
     std::fs::write(
         &path,
-        "transport = \"lp\"\nlp-dpi = 300\nbluetooth-address = \"EC:79:49:00:11:22\"\n",
+        "transport = \"lp\"\nlp-dpi = 300\nbt-address = \"EC:79:49:00:11:22\"\n",
     )
     .unwrap();
     // Linux: the lp transport of the file counts for V10
     let outcome = CliRunner::new().config_path(&path).invoke(["--info"]);
     assert_eq!(outcome.code, 1, "{outcome:?}");
-    // Windows: lp and bluetooth-address are ignored, USB is used: no printer
+    // Windows: lp and bt-address are ignored, USB is used: no printer
     let outcome = windows().config_path(&path).invoke(["--info"]);
     assert_eq!(outcome.code, 5, "{outcome:?}");
     assert!(

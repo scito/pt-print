@@ -596,7 +596,7 @@ fn print_pages(
     Ok(Outcome::Printed { pages: total })
 }
 
-/// `--precut` or `-C` before the first section (Q-92): auto cut in the first page, and whether
+/// `--auto-cut` or `-C` before the first section (Q-92): auto cut in the first page, and whether
 /// to cut first instead. In strips of several copies without `ESC i A` the first page must not
 /// cut, so a cut of its own comes before the strips (FR-OUT-05, Q-123 (2)).
 fn precut(
@@ -725,7 +725,7 @@ fn print_page(
     })
 }
 
-/// A printer of the device table on USB (FR-USB-01, FR-EXT-02 `--list-connected`).
+/// A printer of the device table on USB (FR-USB-01, FR-EXT-02 `--list-connected-usb`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConnectedPrinter {
     /// Model name.
@@ -756,7 +756,7 @@ impl ConnectedPrinter {
 }
 
 /// The printers of the device table on USB, in the order of the enumeration
-/// (`--list-connected`, FR-EXT-02).
+/// (`--list-connected-usb`, FR-EXT-02).
 ///
 /// # Errors
 /// [`PrinterError::Enumerate`] if the enumeration failed.
