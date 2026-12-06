@@ -13,3 +13,4 @@ docs/erweiterungen.md
 
 # Rust
 /target/
+/dist/

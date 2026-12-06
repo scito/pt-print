@@ -17,7 +17,8 @@ Releases VERSION (default: the version in Cargo.toml):
   1. checks: clean working tree, tag vVERSION does not exist yet, "## [Unreleased]" in
      CHANGELOG.md has entries; scripts/check.sh
   2. commit "chore: release VERSION": Cargo.toml/Cargo.lock (if VERSION differs), CHANGELOG.md
-     "## [Unreleased]" -> "## [VERSION] - <today>", tag in the Homebrew formula
+     "## [Unreleased]" -> "## [VERSION] - <today>", tag in the Homebrew formula, Version in the
+     RPM spec
   3. annotated tag vVERSION; the annotation is "pt-print VERSION" and the changelog entries
      of the release, or the text of --message
   4. commit "chore: bump version to NEXT": Cargo.toml/Cargo.lock, new "## [Unreleased]"
@@ -63,6 +64,9 @@ set_cargo_version() {
     rm -f Cargo.toml.bak
     cargo update --workspace --quiet
     [ "$(cargo_version)" = "$1" ] || die "could not set the version in Cargo.toml"
+    # RPM spec (FR-INS-05)
+    sed -i.bak "s/^Version:\( *\).*/Version:\1$1/" packaging/rpm/pt-print.spec
+    rm -f packaging/rpm/pt-print.spec.bak
 }
 
 current=$(cargo_version)
@@ -99,7 +103,7 @@ sed -i.bak "0,/^## \[Unreleased\]\$/ s//## [$version] - $today/" CHANGELOG.md
 sed -i.bak "s|/archive/refs/tags/v[0-9.]*\.tar\.gz|/archive/refs/tags/$tag.tar.gz|" \
     packaging/homebrew/pt-print.rb
 rm -f CHANGELOG.md.bak packaging/homebrew/pt-print.rb.bak
-git add Cargo.toml Cargo.lock CHANGELOG.md packaging/homebrew/pt-print.rb
+git add Cargo.toml Cargo.lock CHANGELOG.md packaging/homebrew/pt-print.rb packaging/rpm/pt-print.spec
 git commit -q -m "chore: release $version"
 annotation=$(mktemp)
 trap 'rm -f "$annotation"' EXIT
@@ -119,7 +123,7 @@ if [ -n "$bump" ]; then
     # new empty "## [Unreleased]" before the first version heading
     sed -i.bak "0,/^## \[/ s/^## \[/## [Unreleased]\n\n&/" CHANGELOG.md
     rm -f CHANGELOG.md.bak
-    git add Cargo.toml Cargo.lock CHANGELOG.md
+    git add Cargo.toml Cargo.lock CHANGELOG.md packaging/rpm/pt-print.spec
     git commit -q -m "chore: bump version to $next"
     git --no-pager log --oneline -1
 fi
@@ -127,8 +131,10 @@ fi
 step "Next steps"
 cat <<EOF
 1. Push:        git push origin $(git branch --show-current) $tag
-2. GitHub Actions builds the ZIPs, SBOMs and SHA256SUMS and creates a draft release $tag;
-   check it and publish it.
+2. GitHub Actions builds the ZIPs, the Linux tarballs, .debs and the SRPM, SBOMs and SHA256SUMS
+   and creates a draft release $tag; check it and publish it.
+   COPR (Fedora): download pt-print-$version-1.*.src.rpm from the release and run
+                copr-cli build <owner>/pt-print pt-print-$version-1.*.src.rpm
 3. Homebrew:    curl -sL https://github.com/<owner>/pt-print/archive/refs/tags/$tag.tar.gz | sha256sum
                 and put the sum into packaging/homebrew/pt-print.rb (sha256).
 Undo before pushing: git reset --hard $tag~1 && git tag -d $tag   (drops both commits)

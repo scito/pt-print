@@ -41,7 +41,7 @@ State of the comparison: 2026-12-06 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Fonts | system fonts; Roboto and Roboto Mono built in | system fonts (gd) | font file (Pillow) |
 | Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
 | Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
-| Installation | `scripts/build.sh --install`, `cargo install`, Windows ZIP, Homebrew formula | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |
+| Installation | RPM (COPR), `.deb`, tarball (x86_64, aarch64), Windows ZIP, Homebrew formula; `scripts/build.sh --install`, `cargo install` | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |
 | License | GPL-3.0-only | GPL-3.0 | CC BY 4.0 |
 
 ## Features
@@ -278,7 +278,7 @@ Install a prebuilt release; to build `pt-print` yourself, see [Building](#buildi
 
 ### Linux
 
-Packages for x86_64 and aarch64 are attached to every GitHub release (from M10; until then see [Building](#building)). Check a download first: `sha256sum -c SHA256SUMS --ignore-missing` in the folder with the downloaded files.
+Packages for x86_64 and aarch64 are attached to every GitHub release; the binary of the tarball and the `.deb` needs glibc 2.39 or newer (Fedora 40, Debian 13, Ubuntu 24.04). Check a download first: `sha256sum -c SHA256SUMS --ignore-missing` in the folder with the downloaded files.
 
 - **Fedora 45** (RPM from COPR):
 
@@ -456,7 +456,9 @@ scripts/deps.sh msrv --set       # raise rust-version to the Rust of Fedora 45
 
 `scripts/release.sh [X.Y.Z]` prepares a release: it checks the working tree and the changelog, runs `scripts/check.sh`, commits "chore: release X.Y.Z" (changelog heading with date, tag in the Homebrew formula), tags `vX.Y.Z` and commits the version bump to the next minor version (`--next` for another one, `--no-bump` to stop after the tag). It pushes nothing; `git push origin <branch> vX.Y.Z` starts the release workflow.
 
-On a tag `v*` the workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the Windows ZIPs (x86_64, ARM64), one SBOM per ZIP (`*.cdx.json`, CycloneDX 1.5 with `cargo-cyclonedx`: crates, versions, licenses, checksums) and `SHA256SUMS`, and creates a **draft** release with these files. Check the draft on GitHub and publish it by hand. Verify a download with `sha256sum -c SHA256SUMS --ignore-missing`.
+On a tag `v*` the workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the Windows ZIPs (x86_64, ARM64), the Linux tarballs and `.deb` packages (x86_64, aarch64, natively on Ubuntu 24.04), the source RPM for COPR, one SBOM per platform and architecture (`*.cdx.json`, CycloneDX 1.5 with `cargo-cyclonedx`: crates, versions, licenses, checksums) and `SHA256SUMS`, and creates a **draft** release with these files. Check the draft on GitHub and publish it by hand. Then build the RPMs for Fedora in COPR from the source RPM of the release: `copr-cli build OWNER/pt-print pt-print-<version>-1.fc45.src.rpm` (the COPR project has the chroots `fedora-45-x86_64` and `fedora-45-aarch64`).
+
+`scripts/package-linux.sh tarball|deb|srpm|rpm` builds the Linux packages locally into `dist/` (tarball and `.deb` from `target/release/pt-print`; `.deb` needs `cargo install --locked cargo-deb`, the RPM `sudo dnf install rpm-build systemd-rpm-macros`). The RPM spec is [`packaging/rpm/pt-print.spec`](packaging/rpm/pt-print.spec), the `.deb` is described in `[package.metadata.deb]` of [`crates/pt-print/Cargo.toml`](crates/pt-print/Cargo.toml); CI builds and installs both on every push. Verify a download with `sha256sum -c SHA256SUMS --ignore-missing`.
 
 Documentation: [`docs/specification.md`](docs/specification.md) (requirements), [`docs/architecture.md`](docs/architecture.md), [`docs/code-style.md`](docs/code-style.md), [`docs/dependencies.md`](docs/dependencies.md), [`docs/adr/`](docs/adr/README.md).
 

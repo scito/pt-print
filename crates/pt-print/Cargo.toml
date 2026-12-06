@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 [package]
 name = "pt-print"
-description = "Print labels on Brother P-Touch printers via USB, Bluetooth or lp, or write them as PNG"
+description = "Print labels on Brother P-Touch printers via USB, Bluetooth or lp"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,6 +13,32 @@ build = "build.rs"
 default = ["bluetooth"]
 # Bluetooth: RFCOMM on Linux (FR-BT-01), serial ports on Windows and macOS (FR-PLT-02).
 bluetooth = ["pt-print-core/bluetooth"]
+
+# .deb for Debian/Ubuntu with cargo-deb (FR-INS-05): scripts/package-linux.sh deb
+[package.metadata.deb]
+maintainer = "The pt-print contributors"
+copyright = "The pt-print contributors"
+license-file = ["../../LICENSE", "0"]
+extended-description = """\
+pt-print prints labels on Brother P-Touch printers via USB, Bluetooth (RFCOMM) or lp (CUPS), \
+or writes them as PNG. Includes the udev rule that gives the user at the local seat access \
+to the printer."""
+section = "utils"
+priority = "optional"
+revision = ""
+depends = "$auto"
+recommends = "bluez, cups-client, xdg-utils"
+maintainer-scripts = "../../packaging/debian/"
+assets = [
+    ["target/release/pt-print", "usr/bin/", "755"],
+    ["../../man/pt-print.1", "usr/share/man/man1/", "644"],
+    ["../../udev/20-usb-pt-print-permissions.rules", "usr/lib/udev/rules.d/", "644"],
+    ["../../README.md", "usr/share/doc/pt-print/", "644"],
+    ["../../CHANGELOG.md", "usr/share/doc/pt-print/", "644"],
+    ["../../docs/config.example.toml", "usr/share/doc/pt-print/", "644"],
+    ["../../tests/fonts/LICENSE-Roboto.txt", "usr/share/doc/pt-print/", "644"],
+    ["../../tests/fonts/LICENSE-RobotoMono.txt", "usr/share/doc/pt-print/", "644"],
+]
 
 [[bin]]
 name = "pt-print"

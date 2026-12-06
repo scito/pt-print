@@ -6,6 +6,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Added
 
+- Linux packages (FR-INS-05, M10, Q-125, ADR 0016): the release contains a tarball and a `.deb` for x86_64 and aarch64 and a source RPM from which COPR builds the RPMs for Fedora 45; all install binary, man page and udev rule. `scripts/package-linux.sh` builds them locally, CI on every push. README: new chapter Installation (prebuilt packages), the former one is now Building.
 - Dependabot: daily update PRs for Cargo dependencies and GitHub Actions (NFR-11).
 - Build scripts that update the dependencies, run the checks and build the release: `scripts/build.sh` (Linux and Windows via MinGW, `--install`, `--install-user`), `scripts/build-windows.ps1`, `scripts/build-macos.sh`.
 - `scripts/deps.sh` (`status`, `update`, `upgrade`, `msrv`) and `scripts/build.sh --outdated`/`--upgrade`; the test `nfr_11_dependencies_documented` keeps `docs/dependencies.md` in step with `Cargo.lock`; Dependabot patch and minor updates are merged automatically when CI is green.

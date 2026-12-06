@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! Linux packages (FR-INS-05): the RPM spec and the `.deb` metadata stay consistent with the
+//! workspace (version, files that exist, the same installed files in every package). The packages
+//! themselves are built by `scripts/package-linux.sh` in CI.
+
+// Test code: helpers outside #[test] functions may panic too.
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+
+use std::path::PathBuf;
+
+fn root() -> PathBuf {
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+}
+
+fn read(path: &str) -> String {
+    std::fs::read_to_string(root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+/// Repository files the packages ship, besides the binary.
+const SHIPPED: [&str; 7] = [
+    "man/pt-print.1",
+    "udev/20-usb-pt-print-permissions.rules",
+    "docs/config.example.toml",
+    "README.md",
+    "CHANGELOG.md",
+    "tests/fonts/LICENSE-Roboto.txt",
+    "tests/fonts/LICENSE-RobotoMono.txt",
+];
+
+#[test]
+fn fr_ins_05_rpm_spec_version_follows_cargo() {
+    let spec = read("packaging/rpm/pt-print.spec");
+    let version = spec
+        .lines()
+        .find_map(|line| line.strip_prefix("Version:"))
+        .map(str::trim)
+        .expect("Version: in the spec");
+    assert_eq!(
+        version,
+        env!("CARGO_PKG_VERSION"),
+        "packaging/rpm/pt-print.spec: Version must match Cargo.toml (scripts/release.sh sets both)"
+    );
+}
+
+#[test]
+fn fr_ins_05_rpm_spec_ships_binary_man_page_udev_rule_and_docs() {
+    let spec = read("packaging/rpm/pt-print.spec");
+    for file in SHIPPED.iter().chain(&["LICENSE"]) {
+        assert!(spec.contains(file), "the RPM spec does not ship {file}");
+    }
+    for installed in [
+        "%{_bindir}/pt-print",
+        "%{_mandir}/man1/pt-print.1",
+        "%{_udevrulesdir}/20-usb-pt-print-permissions.rules",
+        "%udev_rules_update",
+    ] {
+        assert!(spec.contains(installed), "the RPM spec misses {installed}");
+    }
+}
+
+/// The asset sources of `[package.metadata.deb]`, relative to the repository root.
+fn deb_assets() -> Vec<(String, String)> {
+    let manifest = read("crates/pt-print/Cargo.toml");
+    let section = manifest
+        .split("[package.metadata.deb]")
+        .nth(1)
+        .expect("[package.metadata.deb] in crates/pt-print/Cargo.toml");
+    section
+        .lines()
+        .map(str::trim)
+        .take_while(|line| !line.starts_with("[["))
+        .filter_map(|line| line.strip_prefix("[\""))
+        .map(|line| {
+            let mut fields = line.split('"');
+            let source = fields.next().unwrap().replace("../../", "");
+            let target = fields.nth(1).unwrap().to_owned();
+            (source, target)
+        })
+        .collect()
+}
+
+#[test]
+fn fr_ins_05_deb_assets_exist_and_match_the_rpm() {
+    let assets = deb_assets();
+    let sources: Vec<&str> = assets.iter().map(|(source, _)| source.as_str()).collect();
+    for file in SHIPPED {
+        assert!(sources.contains(&file), "the .deb does not ship {file}");
+        assert!(root().join(file).is_file(), "{file} does not exist");
+    }
+    for (source, target) in [
+        ("target/release/pt-print", "usr/bin/"),
+        ("man/pt-print.1", "usr/share/man/man1/"),
+        (
+            "udev/20-usb-pt-print-permissions.rules",
+            "usr/lib/udev/rules.d/",
+        ),
+    ] {
+        assert!(
+            assets.contains(&(source.to_owned(), target.to_owned())),
+            "the .deb must install {source} to /{target}"
+        );
+    }
+}
+
+#[test]
+fn fr_ins_05_deb_maintainer_scripts_reload_udev() {
+    let manifest = read("crates/pt-print/Cargo.toml");
+    assert!(manifest.contains("maintainer-scripts = \"../../packaging/debian/\""));
+    for script in ["postinst", "postrm"] {
+        let text = read(&format!("packaging/debian/{script}"));
+        assert!(text.starts_with("#!/bin/sh"), "{script}: shebang");
+        assert!(text.contains("udevadm control --reload-rules"), "{script}");
+    }
+}
+
+#[test]
+fn fr_ins_05_tarball_ships_the_same_files() {
+    let script = read("scripts/package-linux.sh");
+    for file in SHIPPED.iter().chain(&["LICENSE"]) {
+        assert!(script.contains(file), "the tarball does not ship {file}");
+    }
+}

@@ -3,7 +3,7 @@
 #
 # Run the checks of the CI locally (ci.yml) before a push or a release: fmt, clippy (Linux, without
 # default features, Windows if the MinGW target is installed), tests, rustdoc, requirement
-# coverage, runtime libraries of the release binary, cargo deny, reuse lint.
+# coverage, runtime libraries of the release binary, Linux packages, cargo deny, reuse lint.
 # Runs every check and prints a summary; the exit code is 1 if one failed.
 #
 # Usage: scripts/check.sh [--quick] [--no-windows]
@@ -88,6 +88,17 @@ if [ -z "$quick" ]; then
     check "requirement coverage (NFR-02)" scripts/fr-coverage.sh
     check "release build" cargo build --release --locked --all-features -p pt-print
     check "runtime libraries (NFR-15)" scripts/check-runtime-deps.sh target/release/pt-print
+    check "tarball (FR-INS-05)" scripts/package-linux.sh tarball
+    if command -v cargo-deb >/dev/null; then
+        check ".deb (FR-INS-05)" scripts/package-linux.sh deb
+    else
+        skip ".deb (FR-INS-05)" "cargo-deb not installed"
+    fi
+    if command -v rpmbuild >/dev/null; then
+        check "RPM (FR-INS-05)" scripts/package-linux.sh rpm
+    else
+        skip "RPM (FR-INS-05)" "rpm-build not installed"
+    fi
     if cargo deny --version >/dev/null 2>&1; then
         check "cargo deny" cargo deny check
     else
