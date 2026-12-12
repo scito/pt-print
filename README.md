@@ -8,42 +8,6 @@ Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bl
 
 `pt-print` is a Rust reimplementation of [`ptouch-print`](https://dominic.familie-radermacher.ch/projekte/ptouch-print/) (C) with ideas from [`pt-p710bt-label-maker`](https://github.com/jantman/pt-p710bt-label-maker) (Python). It keeps the command line of `ptouch-print` and talks to the printer directly: no CUPS driver is needed.
 
-## Comparison with related projects
-
-<!-- Keep up to date: update this section in the same change as every new feature (AGENTS.md). -->
-
-- **`ptouch-print`** (C) by Dominic Radermacher: repository <https://git.familie-radermacher.ch/linux/ptouch-print.git>, project page <https://dominic.familie-radermacher.ch/projekte/ptouch-print/>. Usage notes for it (PT-D450 on Linux, USB, examples): <https://github.com/HenrikBengtsson/brother-ptouch-label-printer-on-linux> by Henrik Bengtsson (documentation, not a program).
-- **`pt-p710bt-label-maker`** (Python) by Jason Antman: <https://github.com/jantman/pt-p710bt-label-maker>.
-
-State of the comparison: 2026-12-06 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
-
-**Main differences.** `pt-print` keeps the command line of `ptouch-print` and adds Bluetooth, `lp`, preview, Markdown, QR codes, a configuration file, Windows and macOS. `ptouch-print` is the small original for Linux and USB. `pt-p710bt-label-maker` is built around the PT-P710BT and has the most layout modes (cable flags, rotated and repeated text, patch panels) and 1D barcodes; it does not read the tape width from the printer. `pt-print` takes these layout modes over later (chapter 5 of the specification).
-
-| | `pt-print` | `ptouch-print` | `pt-p710bt-label-maker` |
-|---|---|---|---|
-| Language | Rust | C | Python 3 |
-| Platforms | Linux, Windows 11, macOS (Windows and macOS not yet tested on a device) | Linux | Linux |
-| Printers | 33 entries: those of `ptouch-print` plus PT-P900, PT-P950NW, PT-P910BT; tested: PT-P710BT | 30 entries | PT-P710BT (PT-E550W, PT-P750W untested) |
-| USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected-usb`, alias `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
-| Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
-| CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
-| Tape width | read from the printer | read from the printer | given with `-T` |
-| Text | up to 4 lines, automatic size, alignment, font styles, inline Markdown (`-m`) | up to 4 lines, automatic size, alignment | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
-| Images | PNG, optionally scaled down (`-I`), inline in Markdown | PNG | PNG (`pt-label-printer`, alpha channel) |
-| Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
-| Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px (`--margin`, `--feed` in dots) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
-| Several labels | `--copies`, `--cut-every`, `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT) | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
-| High resolution | `-H`/`--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
-| Raster compression | opt-in `--compress` (PackBits, `Z` for empty lines; PT-P710BT, PT-P750W), otherwise uncompressed PackBits runs as `ptouch-print` | uncompressed PackBits runs | always (PackBits, `Z` for empty lines) |
-| Mirror printing | `--mirror` (along the tape, for every output) | no | no |
-| Without printer | PNG (`-w`), preview (`-P`), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
-| Configuration | file (`config.toml`), `--no-<switch>` | no | environment variable `PT_FONT_FILE` |
-| Fonts | system fonts; Roboto and Roboto Mono built in | system fonts (gd) | font file (Pillow) |
-| Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
-| Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
-| Installation | RPM (COPR), `.deb`, tarball (x86_64, aarch64), Windows ZIP, Homebrew formula; `scripts/build.sh --install`, `cargo install` | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |
-| License | GPL-3.0-only | GPL-3.0 | CC BY 4.0 |
-
 ## Features
 
 - Text with up to 4 lines, as option (`-t`, `-n`) or positional argument; inline Markdown (`-m`)
@@ -341,6 +305,8 @@ bluetoothctl
 [bluetooth]# quit
 ```
 
+Instead of `bluetoothctl` you can pair the printer in the Bluetooth settings of your desktop, e.g. KDE Plasma (System Settings → Bluetooth → Add New Device) or GNOME (Settings → Bluetooth). The printer does not need to be shown as *connected* there: `pt-print` opens its own RFCOMM connection for every print, so it is enough that the printer is listed as a paired device.
+
 Then print with the address; without `-N` the RFCOMM channel is searched (channels 1-30), `-N <n>` skips the search:
 
 ```sh
@@ -353,6 +319,20 @@ pt-print -B EC:79:49:00:11:22 --model PT-P750W -t Hallo   # other model: device 
 
 Store address and channel in the [configuration file](#configuration) (`transport = "bluetooth"`) to print without `-B`. Over Bluetooth `pt-print` always waits until the printer reports "printing completed" (at most 30 s per message).
 
+If the connection fails with `Permission denied` although the printer is paired, the printer has lost the pairing while the computer still keeps the old key, e.g. after the printer was paired with another device (a phone with the Brother app) or was reset; Linux reports the rejected authentication as "permission denied". It is not a problem with file permissions. `bluetoothctl info EC:79:49:00:11:22` still shows `Paired: yes` then. Remove the pairing and pair again (printer switched on):
+
+```sh
+bluetoothctl remove EC:79:49:00:11:22
+bluetoothctl
+[bluetooth]# scan on                 # wait until "PT-P710BT…" appears
+[bluetooth]# pair EC:79:49:00:11:22
+[bluetooth]# trust EC:79:49:00:11:22
+[bluetooth]# scan off
+[bluetooth]# quit
+```
+
+In the desktop settings, remove the printer and add it again. If it still fails, run `sudo btmon` in a second terminal while `pt-print` connects: `Authentication Failure` or `PIN or Key Missing` confirms a pairing problem.
+
 ## Building
 
 Linux (Fedora 45; Windows and macOS see [Building on Windows](#building-on-windows) and [Building on macOS](#building-on-macos)):
@@ -361,9 +341,19 @@ Linux (Fedora 45; Windows and macOS see [Building on Windows](#building-on-windo
 - Runtime: as for the [packages](#linux): `bluez` for Bluetooth (preinstalled on Fedora Workstation); `cups-client` for `-L`; `xdg-utils` and an image viewer for `-P`. The default fonts Roboto and Roboto Mono are built in; installed ones (`google-roboto-fonts`, `google-roboto-mono-fonts`) take precedence.
 - Debian/Ubuntu (untested): `bluez`, `cups-client`, `xdg-utils`.
 
-The script `scripts/build.sh` updates the dependencies, runs the checks and builds the release binaries for Linux and, if the MinGW target is installed (see [Building on Windows](#building-on-windows)), Windows; `--install` installs system-wide as below, `--install-user` to `~/.local`. `scripts/build.sh --help` lists the options (`--no-update` keeps `Cargo.lock`).
+The simplest way is the build script for your platform. It updates the dependencies (`cargo update`), runs all checks (formatting, lints, tests, `cargo deny`), builds the release binary and, if asked, installs it:
 
-Build and install system-wide by hand (binary, man page, udev rule):
+```sh
+scripts/build.sh                     # Linux, plus Windows if the MinGW target is installed
+scripts/build.sh --install           # and install system-wide: /usr/bin/pt-print, man page, udev rule (sudo)
+scripts/build.sh --install-user      # or for your user: ~/.local/bin/pt-print and the man page
+scripts/build.sh --no-update --no-test   # keep Cargo.lock, skip the checks
+scripts/build-macos.sh --install     # macOS: install to the Homebrew prefix or /usr/local
+```
+
+`scripts/build.sh --help` lists all options; the Windows build is described in [Building on Windows](#building-on-windows) (on Windows itself: `scripts\build-windows.ps1`), the macOS build in [Building on macOS](#building-on-macos).
+
+Without the scripts, build and install system-wide by hand (binary, man page, udev rule):
 
 ```sh
 cargo build --release
@@ -407,6 +397,7 @@ The result is `target/x86_64-pc-windows-gnu/release/pt-print.exe`; it needs only
 - **`No P-Touch printer found on USB (remember to put switch to position E)`**: the printer is off, not connected, or in P-Lite mode (switch to "E"). `lsusb -d 04f9:` lists Brother devices.
 - **`cannot open PT-…: permission denied: /dev/bus/usb/…`** (exit code 5): the udev rule is missing or not yet applied; see [USB access](#usb-access). Unplug and plug in the printer after installing the rule.
 - **`could not connect to bluetooth device … : Host is down`**: the printer is off, out of range, or Bluetooth is disabled on the printer; check the pairing with `bluetoothctl info <MAC>`.
+- **`could not connect to bluetooth device … : permission denied: Permission denied (os error 13)`**: the printer rejects the stored pairing key (it was paired with another device or reset); remove the pairing and pair again, see [Bluetooth](#bluetooth).
 - **`no status reply on bluetooth channel N`**: the printer uses another RFCOMM channel than the one given with `-N` (leave `-N` out to search it), or another program or device is connected to it.
 - **`no status reply on any bluetooth channel (1-30)`** (`-N auto`): the printer is busy printing, or another program or device is connected to it.
 - **`no media`** or another printer error: insert a tape cassette and close the cover.
@@ -461,6 +452,42 @@ On a tag `v*` the workflow [`.github/workflows/release.yml`](.github/workflows/r
 `scripts/package-linux.sh tarball|deb|srpm|rpm` builds the Linux packages locally into `dist/` (tarball and `.deb` from `target/release/pt-print`; `.deb` needs `cargo install --locked cargo-deb`, the RPM `sudo dnf install rpm-build systemd-rpm-macros`). The RPM spec is [`packaging/rpm/pt-print.spec`](packaging/rpm/pt-print.spec), the `.deb` is described in `[package.metadata.deb]` of [`crates/pt-print/Cargo.toml`](crates/pt-print/Cargo.toml); CI builds and installs both on every push. Verify a download with `sha256sum -c SHA256SUMS --ignore-missing`.
 
 Documentation: [`docs/specification.md`](docs/specification.md) (requirements), [`docs/architecture.md`](docs/architecture.md), [`docs/code-style.md`](docs/code-style.md), [`docs/dependencies.md`](docs/dependencies.md), [`docs/adr/`](docs/adr/README.md).
+
+## Comparison with related projects
+
+<!-- Keep up to date: update this section in the same change as every new feature (AGENTS.md). -->
+
+- **`ptouch-print`** (C) by Dominic Radermacher: repository <https://git.familie-radermacher.ch/linux/ptouch-print.git>, project page <https://dominic.familie-radermacher.ch/projekte/ptouch-print/>. Usage notes for it (PT-D450 on Linux, USB, examples): <https://github.com/HenrikBengtsson/brother-ptouch-label-printer-on-linux> by Henrik Bengtsson (documentation, not a program).
+- **`pt-p710bt-label-maker`** (Python) by Jason Antman: <https://github.com/jantman/pt-p710bt-label-maker>.
+
+State of the comparison: 2026-12-06 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
+
+**Main differences.** `pt-print` keeps the command line of `ptouch-print` and adds Bluetooth, `lp`, preview, Markdown, QR codes, a configuration file, Windows and macOS. `ptouch-print` is the small original for Linux and USB. `pt-p710bt-label-maker` is built around the PT-P710BT and has the most layout modes (cable flags, rotated and repeated text, patch panels) and 1D barcodes; it does not read the tape width from the printer. `pt-print` takes these layout modes over later (chapter 5 of the specification).
+
+| | `pt-print` | `ptouch-print` | `pt-p710bt-label-maker` |
+|---|---|---|---|
+| Language | Rust | C | Python 3 |
+| Platforms | Linux, Windows 11, macOS (Windows and macOS not yet tested on a device) | Linux | Linux |
+| Printers | 33 entries: those of `ptouch-print` plus PT-P900, PT-P950NW, PT-P910BT; tested: PT-P710BT | 30 entries | PT-P710BT (PT-E550W, PT-P750W untested) |
+| USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected-usb`, alias `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
+| Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
+| CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
+| Tape width | read from the printer | read from the printer | given with `-T` |
+| Text | up to 4 lines, automatic size, alignment, font styles, inline Markdown (`-m`) | up to 4 lines, automatic size, alignment | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
+| Images | PNG, optionally scaled down (`-I`), inline in Markdown | PNG | PNG (`pt-label-printer`, alpha channel) |
+| Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
+| Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px (`--margin`, `--feed` in dots) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
+| Several labels | `--copies`, `--cut-every`, `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT) | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
+| High resolution | `-H`/`--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
+| Raster compression | opt-in `--compress` (PackBits, `Z` for empty lines; PT-P710BT, PT-P750W), otherwise uncompressed PackBits runs as `ptouch-print` | uncompressed PackBits runs | always (PackBits, `Z` for empty lines) |
+| Mirror printing | `--mirror` (along the tape, for every output) | no | no |
+| Without printer | PNG (`-w`), preview (`-P`), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
+| Configuration | file (`config.toml`), `--no-<switch>` | no | environment variable `PT_FONT_FILE` |
+| Fonts | system fonts; Roboto and Roboto Mono built in | system fonts (gd) | font file (Pillow) |
+| Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
+| Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
+| Installation | RPM (COPR), `.deb`, tarball (x86_64, aarch64), Windows ZIP, Homebrew formula; `scripts/build.sh --install`, `cargo install` | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |
+| License | GPL-3.0-only | GPL-3.0 | CC BY 4.0 |
 
 ## License and credits
 
