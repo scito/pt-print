@@ -29,4 +29,7 @@ pub use job::{Job, MAX_LINES, MAX_TEXT_ENTRIES};
 pub use length::Length;
 pub use qr::{QrEcc, QrError};
 pub use resolution::Resolution;
-pub use text::{Align, DEFAULT_TEXT_THRESHOLD, MAX_TEXT_THRESHOLD, TextEvent};
+pub use text::{
+    Align, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, MAX_TEXT_THRESHOLD,
+    TextEvent,
+};

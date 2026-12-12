@@ -62,8 +62,8 @@ pub struct Settings {
     /// 0 = automatic (FR-TXT-04).
     pub font_size: i64,
     pub font_margin: i64,
-    /// `--text-threshold` in percent (FR-TXT-06).
-    pub text_threshold: u8,
+    /// `--text-threshold` in percent; `None`: the default of the resolution (FR-TXT-06).
+    pub text_threshold: Option<u8>,
     pub align: Align,
     pub markdown: bool,
     pub middlemark: bool,
@@ -189,7 +189,7 @@ mod tests {
             code_font: String::new(),
             font_size: 0,
             font_margin: 0,
-            text_threshold: pt_print_render::DEFAULT_TEXT_THRESHOLD,
+            text_threshold: None,
             align: Align::Left,
             markdown: false,
             middlemark: false,

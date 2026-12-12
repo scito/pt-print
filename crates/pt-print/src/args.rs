@@ -163,8 +163,8 @@ fn definition(platform: Platform) -> Command {
                 .alias("fontmargin")
                 .help("Manually set font top/bottom margin (in px)"),
             value("text-threshold", "text-threshold", "percent").help(
-                "Coverage in percent from which a dot of text is black, 1-100 (default 44); \
-                 smaller is heavier",
+                "Coverage in percent from which a dot of text is black, 1-100 (default 44, 40 \
+                 with --high-resolution); smaller is heavier",
             ),
             value("write-png", "write-png", "file")
                 .short('w')

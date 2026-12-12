@@ -6,7 +6,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Added
 
-- `--text-threshold <1-100>` (configuration key `text-threshold`; FR-TXT-06, M9.10, Q-126, ADR 0017): the coverage in percent from which a dot of text is black, default 44; smaller values print heavier. In high resolution it is lowered by 40/44.
+- `--text-threshold <1-100>` (configuration key `text-threshold`; FR-TXT-06, M9.10, Q-126, ADR 0017): the coverage in percent from which a dot of text is black, default 44; smaller values print heavier. The default is 40 with `--high-resolution`; a given value applies unchanged in both resolutions.
 
 ### Changed
 

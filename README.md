@@ -80,6 +80,22 @@ pt-print -t foo -n bar -n baz    # single lines
 
 In `$'...'` the shell evaluates backslashes itself: double Markdown escapes (`$'a\\*b'` gives `a\*b`). Inside double quotes, `!` (Markdown images) is subject to bash history expansion; use single quotes.
 
+### Text weight (`--text-threshold`)
+
+Text is rasterized like `ptouch-print` (libgd with FreeType), so labels have the same weight. `--text-threshold <percent>` (configuration key `text-threshold`) sets the coverage from which a dot of text is black, 1–100; smaller values print heavier, larger ones thinner. It applies to all text, including Markdown and `--code-font`, not to images and QR codes.
+
+| Resolution | Default | Coverage (0–255) |
+|---|---|---|
+| normal | 44 % (as `ptouch-print`) | 112 |
+| `-H`/`--high-resolution` | 40 % (provisional: keeps about the weight of the normal resolution) | 102 |
+
+Only the default depends on the resolution: a value given with `--text-threshold` or in the configuration file applies unchanged in both resolutions.
+
+```sh
+pt-print --text-threshold 30 -t 'heavier'
+pt-print -H --text-threshold 44 -t 'high resolution, threshold as in normal resolution'
+```
+
 ### Markdown (`-m`)
 
 With `-m` every line of a text block is inline Markdown; formatting never spans lines.
@@ -142,7 +158,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--code-font <name>` | Font for inline code with --markdown (default Roboto Mono) |
 | `--font-size <size>` (alias `--fontsize`) | Manually set font size, 0 = automatic |
 | `--font-margin <size>` (alias `--fontmargin`) | Manually set font top/bottom margin (in px) |
-| `--text-threshold <percent>` | Coverage in percent from which a dot of text is black, 1-100 (default 44); smaller is heavier |
+| `--text-threshold <percent>` | Coverage in percent from which a dot of text is black, 1-100 (default 44, 40 with --high-resolution); smaller is heavier |
 | `-w, --write-png <file>` (alias `--writepng`) | Instead of printing, write output to png \<file\> |
 | `--force-tape-width <px>` | Set tape width in pixels, use together with --writepng without a printer connected |
 | `--copies <number>` | Sets the number of identical prints |

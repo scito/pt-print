@@ -5,9 +5,7 @@
 use std::ops::RangeInclusive;
 
 use pt_print_protocol::device;
-use pt_print_render::{
-    Align, DEFAULT_TEXT_THRESHOLD, Job, Length, MAX_LINES, is_font_file, markdown,
-};
+use pt_print_render::{Align, Job, Length, MAX_LINES, is_font_file, markdown};
 
 use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
@@ -228,10 +226,8 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         code_font: code_font.unwrap_or_else(|| DEFAULT_CODE_FONT.to_owned()),
         font_size: args.font_size.or(config.font_size).unwrap_or(0),
         font_margin: args.font_margin.or(config.font_margin).unwrap_or(0),
-        text_threshold: args
-            .text_threshold
-            .or(config.text_threshold)
-            .unwrap_or(DEFAULT_TEXT_THRESHOLD),
+        // `None`: the default of the resolution in use (FR-TXT-06).
+        text_threshold: args.text_threshold.or(config.text_threshold),
         // Alignment before the first `-a` (Q-91).
         align: config.align.unwrap_or(Align::Left),
         markdown,

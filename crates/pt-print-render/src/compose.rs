@@ -31,8 +31,8 @@ pub struct LabelStyle {
     pub font_size: i64,
     /// `--font-margin`.
     pub font_margin: i64,
-    /// `--text-threshold` in percent (FR-TXT-06).
-    pub text_threshold: u8,
+    /// `--text-threshold` in percent; `None`: the default of the resolution (FR-TXT-06).
+    pub text_threshold: Option<u8>,
     /// `-a`.
     pub align: Align,
     /// `-M`.
@@ -285,7 +285,7 @@ mod tests {
             markdown: false,
             font_size: 0,
             font_margin: 0,
-            text_threshold: crate::text::DEFAULT_TEXT_THRESHOLD,
+            text_threshold: None,
             align: Align::Left,
             middlemark: false,
             mirror: false,
@@ -546,7 +546,7 @@ mod tests {
             let jobs = [text(&["Hallo", "Welt"])];
             assert_golden("fr-txt-06-threshold-44", &label(&jobs, &tape_12mm()));
             let heavy = LabelStyle {
-                text_threshold: 20,
+                text_threshold: Some(20),
                 ..tape_12mm()
             };
             assert_golden("fr-txt-06-threshold-20", &label(&jobs, &heavy));

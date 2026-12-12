@@ -37,12 +37,12 @@ const MAX_FONT_SIZE: u32 = 1000;
 /// (8 levels, black from level 4, FR-TXT-06).
 pub const DEFAULT_TEXT_THRESHOLD: u8 = 44;
 
+/// Default of `--text-threshold` in high resolution: lower, so that text keeps about the weight of
+/// the normal resolution (FR-TXT-06, provisional until device test T2).
+pub const DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION: u8 = 40;
+
 /// Largest `--text-threshold` (FR-TXT-06).
 pub const MAX_TEXT_THRESHOLD: u8 = 100;
-
-/// In high resolution the threshold is lowered by this factor, so that text keeps about the weight
-/// of the normal resolution (FR-TXT-06, provisional until device test T2).
-const HIGH_RESOLUTION_THRESHOLD: (u32, u32) = (40, 44);
 
 /// Points per inch.
 const POINTS_PER_INCH: f32 = 72.0;
@@ -128,8 +128,8 @@ impl Face {
 /// Measures and draws text; keeps the shaping context and the hinting instances.
 pub struct TextEngine {
     shape: ShapeContext,
-    /// `--text-threshold` in percent (FR-TXT-06).
-    threshold: u8,
+    /// `--text-threshold` in percent; `None`: the default of the resolution (FR-TXT-06).
+    threshold: Option<u8>,
     /// Hinting instances by face, weight and pixel size (the font size search measures often).
     hinting: HashMap<HintingKey, Option<HintingInstance>>,
 }
@@ -139,7 +139,7 @@ type HintingKey = ((usize, u32, u16), u32);
 
 impl Default for TextEngine {
     fn default() -> Self {
-        Self::with_threshold(DEFAULT_TEXT_THRESHOLD)
+        Self::with_threshold(None)
     }
 }
 
@@ -191,16 +191,21 @@ impl OutlinePen for PathPen {
     }
 }
 
-/// Coverage from which a dot is black for `threshold` percent at `resolution` (FR-TXT-06): the
-/// threshold is lowered in high resolution, then scaled to 0–255.
+/// The threshold in percent: the given one unchanged, otherwise the default of `resolution`
+/// (44, in high resolution 40; FR-TXT-06).
+pub fn text_threshold(threshold: Option<u8>, resolution: Resolution) -> u8 {
+    threshold.unwrap_or(if resolution.stretch() > 1 {
+        DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION
+    } else {
+        DEFAULT_TEXT_THRESHOLD
+    })
+}
+
+/// Coverage (0–255) from which a dot is black: `round(T · 255 / 100)` with `T` from
+/// [`text_threshold`] (FR-TXT-06).
 #[allow(clippy::cast_possible_truncation)]
-pub fn coverage_threshold(threshold: u8, resolution: Resolution) -> u8 {
-    let mut percent = u32::from(threshold.clamp(1, MAX_TEXT_THRESHOLD));
-    if resolution.stretch() > 1 {
-        let (numerator, denominator) = HIGH_RESOLUTION_THRESHOLD;
-        percent = ((percent * numerator * 2 + denominator) / (denominator * 2)).max(1);
-    }
-    // round(percent · 255 / 100); at most 255.
+pub fn coverage_threshold(threshold: Option<u8>, resolution: Resolution) -> u8 {
+    let percent = u32::from(text_threshold(threshold, resolution).clamp(1, MAX_TEXT_THRESHOLD));
     ((percent * 255 * 2 + 100) / 200) as u8
 }
 
@@ -229,8 +234,9 @@ impl TextEngine {
         Self::default()
     }
 
-    /// A new engine with `--text-threshold` in percent (FR-TXT-06).
-    pub fn with_threshold(threshold: u8) -> Self {
+    /// A new engine with `--text-threshold` in percent; `None` for the default of the resolution
+    /// (FR-TXT-06).
+    pub fn with_threshold(threshold: Option<u8>) -> Self {
         Self {
             shape: ShapeContext::new(),
             threshold,
@@ -787,13 +793,21 @@ mod tests {
     #[test]
     fn fr_txt_06_coverage_threshold() {
         let high = Resolution::high(180);
-        assert_eq!(coverage_threshold(DEFAULT_TEXT_THRESHOLD, DPI_180), 112);
-        assert_eq!(coverage_threshold(DEFAULT_TEXT_THRESHOLD, high), 102);
-        assert_eq!(coverage_threshold(100, DPI_180), 255);
-        assert_eq!(coverage_threshold(100, high), 232);
-        assert_eq!(coverage_threshold(1, DPI_180), 3);
-        assert_eq!(coverage_threshold(1, high), 3);
-        assert_eq!(coverage_threshold(0, DPI_180), 3);
+        // Only the default depends on the resolution; a given value applies unchanged.
+        assert_eq!(coverage_threshold(None, DPI_180), 112);
+        assert_eq!(coverage_threshold(None, high), 102);
+        for resolution in [DPI_180, high] {
+            assert_eq!(coverage_threshold(Some(44), resolution), 112);
+            assert_eq!(coverage_threshold(Some(100), resolution), 255);
+            assert_eq!(coverage_threshold(Some(1), resolution), 3);
+            assert_eq!(coverage_threshold(Some(0), resolution), 3);
+        }
+        assert_eq!(text_threshold(None, DPI_180), DEFAULT_TEXT_THRESHOLD);
+        assert_eq!(
+            text_threshold(None, high),
+            DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION
+        );
+        assert_eq!(text_threshold(Some(30), high), 30);
     }
 
     #[test]
@@ -802,7 +816,7 @@ mod tests {
         let counts: Vec<usize> = [20, DEFAULT_TEXT_THRESHOLD, 80]
             .into_iter()
             .map(|threshold| {
-                let mut engine = TextEngine::with_threshold(threshold);
+                let mut engine = TextEngine::with_threshold(Some(threshold));
                 dots(&drawn(&mut engine, &face, "Hallo Welt", DPI_180))
             })
             .collect();
