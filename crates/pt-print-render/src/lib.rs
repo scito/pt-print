@@ -21,6 +21,7 @@ mod resolution;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod text;
+mod vertical;
 
 pub use bitmap::{Bitmap, PngError};
 pub use compose::{LabelStyle, RenderError, RenderEvent, join, render_label};
@@ -34,4 +35,7 @@ pub use resolution::Resolution;
 pub use text::{
     Align, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, MAX_TEXT_THRESHOLD,
     TextEvent,
+};
+pub use vertical::{
+    LineDistribution, LineSpacing, VAlign, Vertical, VerticalSetting, line_gap_in_range,
 };

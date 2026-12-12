@@ -12,6 +12,9 @@ use crate::markdown::{self, MarkdownError};
 use crate::qr::{self, Neighbours, QrEcc, QrError};
 use crate::resolution::Resolution;
 use crate::text::{Align, Face, TextEngine, TextError, TextEvent, TextStyle, render_text};
+use crate::vertical::Vertical;
+#[cfg(test)]
+use crate::vertical::VerticalSetting;
 use crate::{image, marks};
 
 /// Global settings for rendering a label.
@@ -36,6 +39,8 @@ pub struct LabelStyle {
     pub text_threshold: Option<u8>,
     /// `-a`.
     pub align: Align,
+    /// The vertical placement before the first of its options (FR-TXT-07).
+    pub vertical: Vertical,
     /// `-M`.
     pub middlemark: bool,
     /// `--mirror` (FR-OUT-04).
@@ -134,10 +139,15 @@ pub fn render_label(
     let mut parts = Vec::with_capacity(jobs.len());
     // `style.align` is the alignment before the first `-a` (Q-91).
     let mut align = style.align;
+    let mut vertical = style.vertical;
     for (index, job) in jobs.iter().enumerate() {
         let part = match job {
             Job::Align(next) => {
                 align = *next;
+                continue;
+            }
+            Job::Vertical(setting) => {
+                vertical.apply(*setting);
                 continue;
             }
             Job::Text(lines) if style.markdown => markdown::render_markdown(
@@ -145,6 +155,7 @@ pub fn render_label(
                 lines,
                 &LabelStyle {
                     align,
+                    vertical,
                     ..style.clone()
                 },
             )?,
@@ -157,6 +168,7 @@ pub fn render_label(
                     lines,
                     &TextStyle {
                         align,
+                        vertical,
                         ..style.text_style()
                     },
                     &mut text_events,
@@ -211,7 +223,7 @@ pub fn render_label(
 /// The neighbours of the QR code at `index` (Q-88): the next job on each side that renders
 /// something (`-a` does not), except padding, whose space the user chose.
 fn qr_neighbours(jobs: &[Job], index: usize) -> Neighbours {
-    let visible = |job: &&Job| !matches!(job, Job::Align(_));
+    let visible = |job: &&Job| job.is_visible();
     let neighbour = |job: Option<&Job>| job.is_some_and(|job| !matches!(job, Job::Pad(_)));
     Neighbours {
         before: neighbour(jobs.iter().take(index).rev().find(visible)),
@@ -228,6 +240,7 @@ impl LabelStyle {
             font_size: self.font_size,
             font_margin: self.font_margin,
             align: self.align,
+            vertical: self.vertical,
         }
     }
 }
@@ -288,6 +301,7 @@ mod tests {
             font_margin: 0,
             text_threshold: None,
             align: Align::Left,
+            vertical: Vertical::default(),
             middlemark: false,
             mirror: false,
             qr_ecc: QrEcc::M,
@@ -795,6 +809,139 @@ mod tests {
                 label(&[text(&["a"]), Job::Align(Align::Center)], &style),
                 label(&[text(&["a"])], &style)
             );
+        }
+
+        fn vertical_style(setting: &[VerticalSetting], markdown: bool) -> LabelStyle {
+            let mut vertical = Vertical::default();
+            for setting in setting {
+                vertical.apply(*setting);
+            }
+            LabelStyle {
+                markdown,
+                vertical,
+                ..tape_12mm()
+            }
+        }
+
+        #[test]
+        fn fr_txt_07_distributions() {
+            use crate::vertical::{LineDistribution as D, VAlign as V};
+            let lines = text(&["Hxg", "Abc"]);
+            for (name, settings) in [
+                ("evenly", vec![VerticalSetting::Distribution(D::Evenly)]),
+                ("between", vec![VerticalSetting::Distribution(D::Between)]),
+                ("stack", vec![VerticalSetting::Distribution(D::Stack)]),
+                (
+                    "stack-top",
+                    vec![
+                        VerticalSetting::Distribution(D::Stack),
+                        VerticalSetting::VAlign(V::Top),
+                    ],
+                ),
+                (
+                    "stack-bottom-spacing",
+                    vec![
+                        VerticalSetting::Distribution(D::Stack),
+                        VerticalSetting::VAlign(V::Bottom),
+                        VerticalSetting::Spacing(crate::LineSpacing::parse("0.9").unwrap()),
+                    ],
+                ),
+                (
+                    "around-gap",
+                    vec![VerticalSetting::Gap(crate::Length::Px(6))],
+                ),
+            ] {
+                assert_golden(
+                    &format!("fr-txt-07-{name}"),
+                    &label(
+                        std::slice::from_ref(&lines),
+                        &vertical_style(&settings, false),
+                    ),
+                );
+            }
+        }
+
+        #[test]
+        fn fr_txt_07_markdown() {
+            use crate::vertical::LineDistribution as D;
+            // the rule lies in the middle between the lines
+            assert_golden(
+                "fr-txt-07-markdown-between",
+                &label(
+                    &[text(&["**oben**", "---", "unten"])],
+                    &vertical_style(&[VerticalSetting::Distribution(D::Between)], true),
+                ),
+            );
+            assert_golden(
+                "fr-txt-07-markdown-stack-image",
+                &label_with(
+                    &[text(&["![a](x.png) Logo", "---", "zwei"])],
+                    &vertical_style(&[VerticalSetting::Distribution(D::Stack)], true),
+                    markdown_png(),
+                ),
+            );
+        }
+
+        #[test]
+        fn fr_txt_07_defaults_are_fr_txt_05() {
+            // C-compatible without the options; `--line-distribution around` is the default
+            let lines = [text(&["Ag", "Bx", "Cy"])];
+            assert_eq!(
+                label(
+                    &lines,
+                    &vertical_style(
+                        &[VerticalSetting::Distribution(
+                            crate::vertical::LineDistribution::Around
+                        )],
+                        false
+                    )
+                ),
+                label(&lines, &tape_12mm())
+            );
+        }
+
+        #[test]
+        fn fr_txt_07_settings_per_block() {
+            use crate::vertical::{LineDistribution as D, VAlign as V};
+            let style = tape_12mm();
+            let stack = VerticalSetting::Distribution(D::Stack);
+            let top = VerticalSetting::VAlign(V::Top);
+            let jobs = [
+                text(&["a", "b"]),
+                Job::Vertical(stack),
+                text(&["a", "b"]),
+                Job::Vertical(top),
+                text(&["a", "b"]),
+            ];
+            let parts = [
+                label(&[text(&["a", "b"])], &style),
+                label(&[text(&["a", "b"])], &vertical_style(&[stack], false)),
+                label(&[text(&["a", "b"])], &vertical_style(&[stack, top], false)),
+            ];
+            assert_eq!(label(&jobs, &style), join(&parts).unwrap());
+        }
+
+        #[test]
+        fn fr_txt_07_overlap() {
+            let style = vertical_style(&[VerticalSetting::Spacing(crate::LineSpacing::MIN)], false);
+            let mut fonts = SystemFonts::from_paths([concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/fonts"
+            )]);
+            for markdown in [false, true] {
+                let error = render_label(
+                    &[text(&["gjp", "ÄÖÜ"])],
+                    &LabelStyle {
+                        markdown,
+                        ..style.clone()
+                    },
+                    &mut fonts,
+                    &mut OneImage(test_png()),
+                    &mut Vec::new(),
+                )
+                .unwrap_err();
+                assert_eq!(error.to_string(), "lines 1 and 2 overlap");
+            }
         }
 
         #[test]

@@ -8,7 +8,10 @@
 use std::path::{Path, PathBuf};
 
 use pt_print_protocol::device;
-use pt_print_render::{Align, FontSize, Length, MAX_TEXT_THRESHOLD, QrEcc};
+use pt_print_render::{
+    Align, FontSize, Length, LineDistribution, LineSpacing, MAX_TEXT_THRESHOLD, QrEcc, VAlign,
+    line_gap_in_range,
+};
 use toml::{Table, Value};
 
 use crate::arguments::{OptionId, TransportKind};
@@ -182,6 +185,17 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
                 _ => None,
             }),
         ),
+        // FR-TXT-07 (M11.2)
+        "valign" => assign(&mut values.valign, value.as_str().and_then(VAlign::parse)),
+        "line-distribution" => assign(
+            &mut values.line_distribution,
+            value.as_str().and_then(LineDistribution::parse),
+        ),
+        "line-spacing" => assign(&mut values.line_spacing, line_spacing(value)),
+        "line-gap" => assign(
+            &mut values.line_gap,
+            length(value).filter(|gap| line_gap_in_range(*gap)),
+        ),
         "copies" => assign(&mut values.copies, int(value, 1, i64::MAX)),
         "timeout" => assign(&mut values.timeout, int(value, 0, i64::MAX)),
         "markdown" => assign(&mut values.markdown, value.as_bool()),
@@ -279,6 +293,17 @@ fn font_size(value: &Value) -> Option<FontSize> {
     }
 }
 
+/// A line spacing factor (FR-TXT-07): a TOML integer or float, 0.5–5 with up to two decimal
+/// places.
+#[allow(clippy::cast_precision_loss)]
+fn line_spacing(value: &Value) -> Option<LineSpacing> {
+    match value {
+        Value::Integer(number) => LineSpacing::from_number(*number as f64),
+        Value::Float(number) => LineSpacing::from_number(*number),
+        _ => None,
+    }
+}
+
 /// An integer in `min..=max`, converted to the field type.
 fn int<T: TryFrom<i64>>(value: &Value, min: i64, max: i64) -> Option<T> {
     value
@@ -314,6 +339,14 @@ pub struct ConfigValues {
     /// `text-threshold` (FR-TXT-06).
     pub text_threshold: Option<u8>,
     pub align: Option<Align>,
+    /// `valign` (FR-TXT-07).
+    pub valign: Option<VAlign>,
+    /// `line-distribution` (FR-TXT-07).
+    pub line_distribution: Option<LineDistribution>,
+    /// `line-spacing` (FR-TXT-07).
+    pub line_spacing: Option<LineSpacing>,
+    /// `line-gap` (FR-TXT-07).
+    pub line_gap: Option<Length>,
     pub copies: Option<i64>,
     pub timeout: Option<i64>,
     pub markdown: Option<bool>,
@@ -387,6 +420,10 @@ mod tests {
             font-margin = 3
             text-threshold = 40
             align = "center"
+            valign = "top"
+            line-distribution = "stack"
+            line-spacing = 1.2
+            line-gap = "3px"
             copies = 2
             timeout = 0
             markdown = true
@@ -424,6 +461,10 @@ mod tests {
                 font_margin: Some(3),
                 text_threshold: Some(40),
                 align: Some(Align::Center),
+                valign: Some(VAlign::Top),
+                line_distribution: Some(LineDistribution::Stack),
+                line_spacing: LineSpacing::parse("1.2"),
+                line_gap: Some(Length::Px(3)),
                 copies: Some(2),
                 timeout: Some(0),
                 markdown: Some(true),
@@ -482,6 +523,31 @@ mod tests {
             ("font-size = 144", FontSize::MAX),
         ] {
             assert_eq!(parse(text).unwrap().font_size, Some(size), "{text}");
+        }
+    }
+
+    #[test]
+    fn fr_txt_07_config_keys() {
+        // M11.2: numbers and lengths as `font-size` and `margin`
+        let values = parse("line-spacing = 2\nline-gap = 1.5").unwrap();
+        assert_eq!(values.line_spacing, LineSpacing::parse("2"));
+        assert_eq!(values.line_gap, Some(Length::CentiMm(150)));
+        for text in [
+            "valign = \"middle\"",
+            "valign = \"Top\"",
+            "line-distribution = \"spread\"",
+            "line-spacing = 0.4",
+            "line-spacing = 5.5",
+            "line-spacing = 1.234",
+            "line-spacing = \"1.2\"",
+            "line-gap = 21",
+            "line-gap = \"301px\"",
+            "line-gap = true",
+        ] {
+            assert!(
+                error(text).starts_with("config file 'c.toml': invalid value for '"),
+                "{text}"
+            );
         }
     }
 

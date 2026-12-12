@@ -336,6 +336,83 @@ fn v26_align_inside_a_text_block() {
 }
 
 #[test]
+fn fr_txt_07_vertical_options_apply_from_their_position() {
+    use pt_print_core::{Length, LineDistribution, LineSpacing, VAlign, VerticalSetting};
+    let args = arguments(&[
+        "a",
+        "--valign",
+        "top",
+        "--line-distribution",
+        "stack",
+        "-t",
+        "b",
+        "-n",
+        "c",
+        "--line-spacing",
+        "1,2",
+        "--line-gap",
+        "3px",
+        "d",
+    ]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            text(&["a"]),
+            Job::Vertical(VerticalSetting::VAlign(VAlign::Top)),
+            Job::Vertical(VerticalSetting::Distribution(LineDistribution::Stack)),
+            text(&["b", "c"]),
+            Job::Vertical(VerticalSetting::Spacing(LineSpacing::parse("1.2").unwrap())),
+            Job::Vertical(VerticalSetting::Gap(Length::Px(3))),
+            text(&["d"]),
+        ]
+    );
+}
+
+#[test]
+fn fr_txt_07_invalid_values() {
+    for (option, value) in [
+        ("--valign", "middle"),
+        ("--valign", "Top"),
+        ("--line-distribution", "spread"),
+        ("--line-spacing", "0.49"),
+        ("--line-spacing", "5.01"),
+        ("--line-spacing", "1.234"),
+        ("--line-spacing", "1px"),
+        ("--line-gap", "20.01"),
+        ("--line-gap", "301px"),
+        ("--line-gap", "-1"),
+    ] {
+        let outcome = run(&[option, value, "-t", "x"]);
+        assert_eq!(
+            (outcome.code, outcome.stderr),
+            (
+                1,
+                format!("pt-print: invalid value for {option}: '{value}'\n")
+            ),
+            "{option} {value}"
+        );
+    }
+}
+
+#[test]
+fn v26_vertical_options_inside_a_text_block() {
+    // M11.2: the first option after the block is named
+    for (args, option) in [
+        (&["-t", "a", "--valign", "top", "-n", "b"][..], "valign"),
+        (&["a", "--line-gap", "1", "-a", "c", "-n", "b"], "line-gap"),
+        (&["a", "-a", "c", "--line-spacing", "2", "-n", "b"], "align"),
+        (
+            &["a", "--line-distribution", "stack", "-n", "b"],
+            "line-distribution",
+        ),
+    ] {
+        run(args).assert_einval(&format!(
+            "Option --{option} can't be used between --text and --newline"
+        ));
+    }
+}
+
+#[test]
 fn fr_cfg_03_switch_and_no_switch_last_wins() {
     assert_eq!(arguments(&["-m", "--no-markdown"]).markdown, Some(false));
     assert_eq!(arguments(&["--no-markdown", "-m"]).markdown, Some(true));

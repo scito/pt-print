@@ -55,28 +55,12 @@ impl FontSize {
     /// assert_eq!(FontSize::parse("145"), None);
     /// ```
     pub fn parse(text: &str) -> Option<Self> {
-        let (whole, fraction) = match text.find(['.', ',']) {
-            Some(at) => (&text[..at], digits(&text[at + 1..])?),
-            None => (text, "0"),
-        };
-        if fraction.len() > 2 {
-            return None;
-        }
-        let whole: u32 = digits(whole)?.parse().ok()?;
-        let fraction: u32 = format!("{fraction:0<2}").parse().ok()?;
-        let size = Self(whole.checked_mul(CENTI_PT_PER_PT)?.checked_add(fraction)?);
-        (size <= Self::MAX).then_some(size)
+        hundredths(text).map(Self).filter(|size| *size <= Self::MAX)
     }
 
     /// The size from a number of the configuration file (TOML integer or float).
     pub fn from_number(number: f64) -> Option<Self> {
-        let centi = number * f64::from(CENTI_PT_PER_PT);
-        let rounded = centi.round();
-        if !(0.0..=f64::from(Self::MAX.0)).contains(&rounded) || (centi - rounded).abs() > 1e-6 {
-            return None;
-        }
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        Some(Self(rounded as u32))
+        hundredths_of_number(number, Self::MAX.0).map(Self)
     }
 
     /// The pixel size at `dpi`: `points · dpi / 72`.
@@ -97,6 +81,34 @@ impl fmt::Display for FontSize {
             _ => write!(f, "{whole}.{fraction:02}"),
         }
     }
+}
+
+/// A decimal number in hundredths: digits with an optional decimal separator `.` or `,` and up
+/// to two decimal places, without sign, unit or spaces (FR-CLI-02, M9.11; also `--line-spacing`,
+/// FR-TXT-07).
+pub(crate) fn hundredths(text: &str) -> Option<u32> {
+    let (whole, fraction) = match text.find(['.', ',']) {
+        Some(at) => (&text[..at], digits(&text[at + 1..])?),
+        None => (text, "0"),
+    };
+    if fraction.len() > 2 {
+        return None;
+    }
+    let whole: u32 = digits(whole)?.parse().ok()?;
+    let fraction: u32 = format!("{fraction:0<2}").parse().ok()?;
+    whole.checked_mul(100)?.checked_add(fraction)
+}
+
+/// A number of the configuration file (TOML integer or float) in hundredths, 0 to `max`; `None`
+/// with more than two decimal places.
+pub(crate) fn hundredths_of_number(number: f64, max: u32) -> Option<u32> {
+    let centi = number * 100.0;
+    let rounded = centi.round();
+    if !(0.0..=f64::from(max)).contains(&rounded) || (centi - rounded).abs() > 1e-6 {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    Some(rounded as u32)
 }
 
 /// `text` if it is a non-empty run of ASCII digits.

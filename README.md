@@ -10,7 +10,7 @@ Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bl
 
 ## Features
 
-- Text with any number of lines (as many as fit on the tape), as option (`-t`, `-n`) or positional argument; inline Markdown (`-m`)
+- Text with any number of lines (as many as fit on the tape), as option (`-t`, `-n`) or positional argument; inline Markdown (`-m`); line placement across the tape (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`)
 - PNG images (`-i`, `-I`, or a positional argument ending in `.png`), QR codes (`-Q`), cut marks (`-c`), padding (`-p`), middle mark (`-M`)
 - Printing via USB (`-U`), Bluetooth (Linux: RFCOMM with `-B`; Windows and macOS: serial port with `-B`/`--bt-port`) or a CUPS printer with `lp` (`-L`, not on Windows)
 - PNG output without a printer (`-w`), preview in the image viewer before printing (`-P`)
@@ -90,6 +90,24 @@ At 180 dpi one point is 2.5 dots. Many TrueType fonts are scaled to whole dots, 
 pt-print --font-size 8.5 -t 'between 8 and 9 pt'
 ```
 
+### Line placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`)
+
+These options set where the lines of a text block go across the tape. Like `-a`, each applies to the texts after it, up to its next occurrence; the configuration keys of the same names apply before that.
+
+| `--line-distribution` | Free space |
+|---|---|
+| `around` (default, as `ptouch-print`) | margins of half a gap |
+| `evenly` | margins as large as the gaps |
+| `between` | no margins, all space between the lines |
+| `stack` | lines at the line spacing of the font, the block placed by `--valign center\|top\|bottom` |
+
+`--line-spacing <factor>` (0.5–5) times the line spacing of the font, plus `--line-gap <length>` (mm or px, 0–20 mm), is the distance from line to line; the automatic font size makes the lines fit with it. Below 1 lines may overlap; if their dots touch, `pt-print` stops with `lines 1 and 2 overlap`.
+
+```sh
+pt-print --line-distribution stack --valign top 'Rack 3\nHE 12'
+pt-print --line-gap 1mm 'Port 1\nPort 2'
+```
+
 ### Text weight (`--text-threshold`)
 
 Text is rasterized like `ptouch-print` (libgd with FreeType), so labels have the same weight. `--text-threshold <percent>` (configuration key `text-threshold`) sets the coverage from which a dot of text is black, 1–100; smaller values print heavier, larger ones thinner. It applies to all text, including Markdown and `--code-font`, not to images and QR codes.
@@ -140,7 +158,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `font-margin`, `align`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `font-margin`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`; `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -200,6 +218,10 @@ The options of all platforms; an option that exists only on some platforms names
 | `--halfcut` | Cut only the tape, not its backing, between labels (printers with a half cutter) |
 | `--compress` | Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for Bluetooth |
 | `-a, --align <l\|c\|r>` | Align the lines of the following texts, until the next --align (default: left) |
+| `--valign <center\|top\|bottom>` | Vertical position of the lines of the following texts where space is left over (stack; between with one line), until the next --valign (default: center) |
+| `--line-distribution <around\|evenly\|between\|stack>` | Distribute the free space across the tape for the following texts: around (margins half a gap, default), evenly (margins as gaps), between (no margins), stack (lines at the font's line spacing) |
+| `--line-spacing <factor>` | Baseline distance of the following texts as a factor of the font's line spacing (0.5-5, e.g. 1.2) |
+| `--line-gap <length>` | Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or px (e.g. 4px); 0-20 mm or 0-300 px |
 
 **Transport**
 
@@ -487,7 +509,7 @@ Documentation: [`docs/specification.md`](docs/specification.md) (requirements), 
 - **`ptouch-print`** (C) by Dominic Radermacher: repository <https://git.familie-radermacher.ch/linux/ptouch-print.git>, project page <https://dominic.familie-radermacher.ch/projekte/ptouch-print/>. Usage notes for it (PT-D450 on Linux, USB, examples): <https://github.com/HenrikBengtsson/brother-ptouch-label-printer-on-linux> by Henrik Bengtsson (documentation, not a program).
 - **`pt-p710bt-label-maker`** (Python) by Jason Antman: <https://github.com/jantman/pt-p710bt-label-maker>.
 
-State of the comparison: 2026-12-12 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
+State of the comparison: 2026-12-13 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
 
 **Main differences.** `pt-print` keeps the command line of `ptouch-print` and adds Bluetooth, `lp`, preview, Markdown, QR codes, a configuration file, Windows and macOS. `ptouch-print` is the small original for Linux and USB. `pt-p710bt-label-maker` is built around the PT-P710BT and has the most layout modes (cable flags, rotated and repeated text, patch panels) and 1D barcodes; it does not read the tape width from the printer. `pt-print` takes these layout modes over later (chapter 5 of the specification).
 
@@ -500,7 +522,7 @@ State of the comparison: 2026-12-12 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Tape width | read from the printer | read from the printer | given with `-T` |
-| Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, font styles, inline Markdown (`-m`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
+| Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`), font styles, inline Markdown (`-m`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px (`--margin`, `--feed` in dots) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |

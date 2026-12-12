@@ -67,6 +67,14 @@ pub enum OptionId {
     Halfcut,
     NoHalfcut,
     Align,
+    /// `--valign` (FR-TXT-07).
+    VAlign,
+    /// `--line-distribution` (FR-TXT-07).
+    LineDistribution,
+    /// `--line-spacing` (FR-TXT-07).
+    LineSpacing,
+    /// `--line-gap` (FR-TXT-07).
+    LineGap,
     Info,
     Usb,
     BtAddress,
@@ -132,6 +140,10 @@ impl OptionId {
             Self::Halfcut => "halfcut",
             Self::NoHalfcut => "no-halfcut",
             Self::Align => "align",
+            Self::VAlign => "valign",
+            Self::LineDistribution => "line-distribution",
+            Self::LineSpacing => "line-spacing",
+            Self::LineGap => "line-gap",
             Self::Info => "info",
             Self::Usb => "usb",
             Self::BtAddress => "bt-address",

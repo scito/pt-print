@@ -1,0 +1,563 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! Vertical placement of the lines of a text block (FR-TXT-07, M11.2, Q-128): `--valign`,
+//! `--line-distribution`, `--line-spacing` and `--line-gap`.
+//!
+//! Coordinates are rows across the tape, 0 at the top edge, as in [`crate::text`].
+
+use std::fmt;
+
+use crate::bitmap::Bitmap;
+use crate::font_size::{hundredths, hundredths_of_number};
+use crate::length::Length;
+use crate::text::TextError;
+
+/// `--valign`: where the block goes when space is left over (FR-TXT-07).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum VAlign {
+    /// Half of the free space above (default).
+    #[default]
+    Center,
+    /// No free space above.
+    Top,
+    /// All free space above.
+    Bottom,
+}
+
+impl VAlign {
+    /// Parses `center`, `top`, `bottom` (case-sensitive like `-a`); `None` for anything else.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "center" => Some(Self::Center),
+            "top" => Some(Self::Top),
+            "bottom" => Some(Self::Bottom),
+            _ => None,
+        }
+    }
+
+    /// Free space above the block when `free` rows are left over.
+    fn above(self, free: i64) -> i64 {
+        match self {
+            Self::Top => 0,
+            Self::Center => free / 2,
+            Self::Bottom => free,
+        }
+    }
+}
+
+/// `--line-distribution`: how the free space across the tape is distributed (FR-TXT-07).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LineDistribution {
+    /// Margins of half a gap (default, the C version).
+    #[default]
+    Around,
+    /// Margins as large as the gaps.
+    Evenly,
+    /// No margins, all space between the lines.
+    Between,
+    /// The lines at the baseline distance, the block placed by `--valign`.
+    Stack,
+}
+
+impl LineDistribution {
+    /// Parses `around`, `evenly`, `between`, `stack`; `None` for anything else.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "around" => Some(Self::Around),
+            "evenly" => Some(Self::Evenly),
+            "between" => Some(Self::Between),
+            "stack" => Some(Self::Stack),
+            _ => None,
+        }
+    }
+}
+
+/// `--line-spacing`: a factor of the font's line spacing in hundredths, 0.5–5 (FR-TXT-07).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct LineSpacing(u32);
+
+impl LineSpacing {
+    /// Smallest factor: 0.5.
+    pub const MIN: Self = Self(50);
+    /// Largest factor: 5.
+    pub const MAX: Self = Self(500);
+
+    /// Parses `1`, `1.2` or `0,85`: digits with an optional decimal separator `.` or `,` and up
+    /// to two decimal places, 0.5–5.
+    ///
+    /// ```
+    /// use pt_print_render::LineSpacing;
+    ///
+    /// assert_eq!(LineSpacing::parse("1,25").map(LineSpacing::hundredths), Some(125));
+    /// assert_eq!(LineSpacing::parse("0.4"), None);
+    /// ```
+    pub fn parse(text: &str) -> Option<Self> {
+        hundredths(text).map(Self).filter(|s| s.in_range())
+    }
+
+    /// The factor from a number of the configuration file (TOML integer or float).
+    pub fn from_number(number: f64) -> Option<Self> {
+        hundredths_of_number(number, Self::MAX.0)
+            .map(Self)
+            .filter(|s| s.in_range())
+    }
+
+    /// The factor in hundredths (`1.2` → 120).
+    pub const fn hundredths(self) -> u32 {
+        self.0
+    }
+
+    fn in_range(self) -> bool {
+        (Self::MIN..=Self::MAX).contains(&self)
+    }
+}
+
+impl fmt::Display for LineSpacing {
+    /// `1`, `1.2`, `0.85`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (whole, fraction) = (self.0 / 100, self.0 % 100);
+        match fraction {
+            0 => write!(f, "{whole}"),
+            _ if fraction % 10 == 0 => write!(f, "{whole}.{}", fraction / 10),
+            _ => write!(f, "{whole}.{fraction:02}"),
+        }
+    }
+}
+
+/// Largest `--line-gap` in hundredths of a millimetre: 20 mm (FR-TXT-07).
+const MAX_LINE_GAP_CENTI_MM: u32 = 2000;
+
+/// Largest `--line-gap` in px (FR-TXT-07, Q-138 (4)).
+const MAX_LINE_GAP_PX: u32 = 300;
+
+/// Whether `gap` is a valid `--line-gap`: 0–20 mm or 0–300 px (FR-TXT-07).
+pub fn line_gap_in_range(gap: Length) -> bool {
+    gap.within(&(0..=MAX_LINE_GAP_CENTI_MM), &(0..=MAX_LINE_GAP_PX))
+}
+
+/// One of the order-dependent options of the vertical placement (FR-CLI-03, FR-TXT-07).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerticalSetting {
+    /// `--valign`.
+    VAlign(VAlign),
+    /// `--line-distribution`.
+    Distribution(LineDistribution),
+    /// `--line-spacing`.
+    Spacing(LineSpacing),
+    /// `--line-gap`.
+    Gap(Length),
+}
+
+impl VerticalSetting {
+    /// The long name of the option, for messages (V26).
+    pub fn option(&self) -> &'static str {
+        match self {
+            Self::VAlign(_) => "valign",
+            Self::Distribution(_) => "line-distribution",
+            Self::Spacing(_) => "line-spacing",
+            Self::Gap(_) => "line-gap",
+        }
+    }
+}
+
+/// The vertical placement in effect for a text block (FR-TXT-07).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Vertical {
+    /// `--valign`.
+    pub valign: VAlign,
+    /// `--line-distribution`.
+    pub distribution: LineDistribution,
+    /// `--line-spacing`; `None` if not given.
+    pub line_spacing: Option<LineSpacing>,
+    /// `--line-gap`; `None` if not given.
+    pub line_gap: Option<Length>,
+}
+
+impl Vertical {
+    /// Applies an option of the command line; it replaces the earlier value of the same option.
+    pub fn apply(&mut self, setting: VerticalSetting) {
+        match setting {
+            VerticalSetting::VAlign(valign) => self.valign = valign,
+            VerticalSetting::Distribution(distribution) => self.distribution = distribution,
+            VerticalSetting::Spacing(spacing) => self.line_spacing = Some(spacing),
+            VerticalSetting::Gap(gap) => self.line_gap = Some(gap),
+        }
+    }
+
+    /// The explicit baseline distance `L = round(factor · N) + gap` in px if `--line-spacing` or
+    /// `--line-gap` applies; `normal` is N, `across` the dpi across the tape.
+    pub(crate) fn explicit(&self, normal: i64, across: u32) -> Option<i64> {
+        if self.line_spacing.is_none() && self.line_gap.is_none() {
+            return None;
+        }
+        let factor = i64::from(self.line_spacing.map_or(100, LineSpacing::hundredths));
+        let gap = i64::from(self.line_gap.map_or(0, |gap| gap.to_px(across)));
+        Some((factor * normal + 50).div_euclid(100) + gap)
+    }
+
+    /// The minimum baseline distance `P` with the height `measure` (H) of the measuring texts.
+    pub(crate) fn minimum(&self, measure: i64, normal: i64, across: u32) -> i64 {
+        self.explicit(normal, across)
+            .unwrap_or(match self.distribution {
+                LineDistribution::Stack => measure.max(normal),
+                _ => measure,
+            })
+    }
+
+    /// Height of a block of `lines` lines for the automatic font size: `(lines − 1) · P + H`.
+    pub(crate) fn block_height(&self, lines: usize, measure: i64, normal: i64, across: u32) -> i64 {
+        let gaps = i64::try_from(lines.saturating_sub(1)).unwrap_or(i64::MAX);
+        gaps.saturating_mul(self.minimum(measure, normal, across))
+            .saturating_add(measure)
+    }
+}
+
+/// One line for [`place`]: its ink relative to its baseline (`top` negative above it, `bottom`
+/// one past the lowest row) and the descender correction `ofs` of FR-TXT-05.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LineInk {
+    pub top: i64,
+    pub bottom: i64,
+    pub ofs: i64,
+}
+
+/// What [`place`] needs besides the lines.
+pub(crate) struct Frame {
+    /// Tape width in px.
+    pub print_width: i64,
+    /// `max_height` of FR-TXT-05: the height of the line boxes.
+    pub max_height: i64,
+    /// The explicit distance `L`, if any.
+    pub explicit: Option<i64>,
+    /// The baseline distance of `stack` without an explicit one: `max(H, N)`.
+    pub stack: i64,
+}
+
+/// Where the lines go: their baselines, and the rows they occupy (`start..end`) for the
+/// horizontal rules of Markdown (FR-MD-04).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Placement {
+    pub baselines: Vec<i64>,
+    pub spans: Vec<(i64, i64)>,
+}
+
+/// Places the lines across the tape (FR-TXT-07).
+///
+/// # Errors
+/// [`TextError::TooLarge`] if the block is higher than the tape.
+pub(crate) fn place(
+    vertical: &Vertical,
+    lines: &[LineInk],
+    frame: &Frame,
+    too_large: TextError,
+) -> Result<Placement, TextError> {
+    if vertical.distribution == LineDistribution::Stack {
+        return stack(vertical, lines, frame, too_large);
+    }
+    let count = i64::try_from(lines.len().max(1)).unwrap_or(i64::MAX);
+    let height = frame.max_height;
+    let pitch = frame.explicit.unwrap_or(height);
+    let content = (count - 1) * pitch + height;
+    if content > frame.print_width {
+        return Err(too_large);
+    }
+    let free = frame.print_width - content;
+    let (extra, start) = match vertical.distribution {
+        LineDistribution::Evenly => {
+            let extra = free / (count + 1);
+            (extra, extra)
+        }
+        LineDistribution::Between if count > 1 => (free / (count - 1), 0),
+        LineDistribution::Between => (0, vertical.valign.above(free)),
+        LineDistribution::Around | LineDistribution::Stack => {
+            let extra = free / count;
+            (extra, extra / 2)
+        }
+    };
+    let mut placement = Placement {
+        baselines: Vec::with_capacity(lines.len()),
+        spans: Vec::with_capacity(lines.len()),
+    };
+    for (index, line) in (0i64..).zip(lines) {
+        let top = start + index * (pitch + extra);
+        placement.baselines.push(top + height - line.ofs);
+        placement.spans.push((top, top + height));
+    }
+    Ok(placement)
+}
+
+/// `stack`: baselines exactly `L` or `max(H, N)` apart, the block from its highest to its lowest
+/// ink placed by `--valign`.
+fn stack(
+    vertical: &Vertical,
+    lines: &[LineInk],
+    frame: &Frame,
+    too_large: TextError,
+) -> Result<Placement, TextError> {
+    let distance = frame.explicit.unwrap_or(frame.stack);
+    let baselines: Vec<i64> = (0i64..)
+        .take(lines.len())
+        .map(|index| index * distance)
+        .collect();
+    let top = baselines
+        .iter()
+        .zip(lines)
+        .map(|(baseline, line)| baseline + line.top)
+        .min()
+        .unwrap_or(0);
+    let bottom = baselines
+        .iter()
+        .zip(lines)
+        .map(|(baseline, line)| baseline + line.bottom)
+        .max()
+        .unwrap_or(0);
+    let height = bottom - top;
+    if height > frame.print_width {
+        return Err(too_large);
+    }
+    let shift = vertical.valign.above(frame.print_width - height) - top;
+    let baselines: Vec<i64> = baselines.iter().map(|baseline| baseline + shift).collect();
+    let spans = baselines
+        .iter()
+        .zip(lines)
+        .map(|(baseline, line)| (baseline + line.top, baseline + line.bottom))
+        .collect();
+    Ok(Placement { baselines, spans })
+}
+
+/// Whether lines may overlap: an explicit distance below the height of the measuring texts.
+pub(crate) fn may_overlap(explicit: Option<i64>, measure: i64) -> bool {
+    explicit.is_some_and(|distance| distance < measure)
+}
+
+/// Checks that no dot of one line lies on or next to a dot of another (FR-TXT-07) and joins the
+/// lines into `target`.
+///
+/// # Errors
+/// [`TextError::LinesOverlap`] with the 1-based numbers of the first two such lines.
+pub(crate) fn join_lines(target: &mut Bitmap, lines: &[Bitmap]) -> Result<(), TextError> {
+    for (second, later) in lines.iter().enumerate().skip(1) {
+        for (first, earlier) in lines.iter().enumerate().take(second) {
+            if touch(earlier, later) {
+                return Err(TextError::LinesOverlap {
+                    first: first + 1,
+                    second: second + 1,
+                });
+            }
+        }
+    }
+    for line in lines {
+        for y in 0..line.height().min(target.height()) {
+            for x in 0..line.width().min(target.width()) {
+                if line.get(x, y) {
+                    target.set(x, y, true);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether a black dot of `b` lies on or next to (8 neighbours) a black dot of `a`.
+fn touch(a: &Bitmap, b: &Bitmap) -> bool {
+    let (width, height) = (a.width().min(b.width()), a.height().min(b.height()));
+    (0..height).any(|y| {
+        (0..width).any(|x| {
+            b.get(x, y)
+                && (y.saturating_sub(1)..=(y + 1).min(height - 1)).any(|ny| {
+                    (x.saturating_sub(1)..=(x + 1).min(width - 1)).any(|nx| a.get(nx, ny))
+                })
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::font_size::FontSize;
+
+    fn too_large() -> TextError {
+        TextError::TooLarge {
+            size: FontSize::points(10),
+            lines: 2,
+        }
+    }
+
+    fn ink(top: i64, bottom: i64, ofs: i64) -> LineInk {
+        LineInk { top, bottom, ofs }
+    }
+
+    fn frame(explicit: Option<i64>) -> Frame {
+        Frame {
+            print_width: 76,
+            max_height: 20,
+            explicit,
+            stack: 24,
+        }
+    }
+
+    fn vertical(distribution: LineDistribution, valign: VAlign) -> Vertical {
+        Vertical {
+            valign,
+            distribution,
+            ..Vertical::default()
+        }
+    }
+
+    #[test]
+    fn fr_txt_07_parse() {
+        assert_eq!(VAlign::parse("top"), Some(VAlign::Top));
+        assert_eq!(VAlign::parse("bottom"), Some(VAlign::Bottom));
+        assert_eq!(VAlign::parse("center"), Some(VAlign::Center));
+        assert_eq!(VAlign::parse("c"), None);
+        for (text, value) in [
+            ("around", LineDistribution::Around),
+            ("evenly", LineDistribution::Evenly),
+            ("between", LineDistribution::Between),
+            ("stack", LineDistribution::Stack),
+        ] {
+            assert_eq!(LineDistribution::parse(text), Some(value));
+        }
+        assert_eq!(LineDistribution::parse("Stack"), None);
+        assert_eq!(LineSpacing::parse("0.5"), Some(LineSpacing::MIN));
+        assert_eq!(LineSpacing::parse("5"), Some(LineSpacing::MAX));
+        assert_eq!(
+            LineSpacing::parse("1,2").map(|s| s.to_string()),
+            Some("1.2".into())
+        );
+        for text in ["0.49", "5.01", "0", "-1", "1x", "1.234", ""] {
+            assert_eq!(LineSpacing::parse(text), None, "{text}");
+        }
+        assert_eq!(LineSpacing::from_number(1.5), LineSpacing::parse("1.5"));
+        assert_eq!(LineSpacing::from_number(0.4), None);
+        assert!(line_gap_in_range(Length::mm(20)));
+        assert!(line_gap_in_range(Length::Px(0)));
+        assert!(line_gap_in_range(Length::Px(300)));
+        assert!(!line_gap_in_range(Length::CentiMm(2001)));
+        assert!(!line_gap_in_range(Length::Px(301)));
+    }
+
+    #[test]
+    fn fr_txt_07_explicit_distance() {
+        let mut v = Vertical::default();
+        assert_eq!(v.explicit(30, 180), None);
+        assert_eq!(v.minimum(25, 30, 180), 25);
+        v.apply(VerticalSetting::Distribution(LineDistribution::Stack));
+        assert_eq!(v.minimum(25, 30, 180), 30);
+        assert_eq!(v.minimum(35, 30, 180), 35);
+        v.apply(VerticalSetting::Spacing(LineSpacing(150)));
+        assert_eq!(v.explicit(30, 180), Some(45));
+        v.apply(VerticalSetting::Gap(Length::mm(1)));
+        // 1 mm at 180 dpi = 7 px
+        assert_eq!(v.explicit(30, 180), Some(52));
+        assert_eq!(v.block_height(3, 25, 30, 180), 2 * 52 + 25);
+        let gap_only = Vertical {
+            line_gap: Some(Length::Px(4)),
+            ..Vertical::default()
+        };
+        assert_eq!(gap_only.explicit(30, 180), Some(34));
+    }
+
+    #[test]
+    fn fr_txt_07_around_is_fr_txt_05() {
+        // the C formula: i · (pw / n) + max_height − ofs + (unused / n) / 2
+        let lines = [ink(-15, 0, 0), ink(-15, 5, 5), ink(-10, 0, 0)];
+        let placement = place(&Vertical::default(), &lines, &frame(None), too_large()).unwrap();
+        let unused = 76 - 3 * 20;
+        let expected: Vec<i64> = (0i64..)
+            .zip(&lines)
+            .map(|(i, line)| i * (76 / 3) + 20 - line.ofs + (unused / 3) / 2)
+            .collect();
+        assert_eq!(placement.baselines, expected);
+    }
+
+    #[test]
+    fn fr_txt_07_evenly_and_between() {
+        let lines = [ink(-15, 0, 0), ink(-15, 0, 0)];
+        let evenly = place(
+            &vertical(LineDistribution::Evenly, VAlign::Center),
+            &lines,
+            &frame(None),
+            too_large(),
+        )
+        .unwrap();
+        // free 36, three gaps of 12
+        assert_eq!(evenly.spans, vec![(12, 32), (44, 64)]);
+        let between = place(
+            &vertical(LineDistribution::Between, VAlign::Center),
+            &lines,
+            &frame(None),
+            too_large(),
+        )
+        .unwrap();
+        assert_eq!(between.spans, vec![(0, 20), (56, 76)]);
+        // Q-138 (2): a single line with `between` follows `--valign`
+        for (valign, start) in [(VAlign::Top, 0), (VAlign::Center, 28), (VAlign::Bottom, 56)] {
+            let single = place(
+                &vertical(LineDistribution::Between, valign),
+                &lines[..1],
+                &frame(None),
+                too_large(),
+            )
+            .unwrap();
+            assert_eq!(single.spans, vec![(start, start + 20)], "{valign:?}");
+        }
+    }
+
+    #[test]
+    fn fr_txt_07_explicit_box_distance() {
+        let lines = [ink(-15, 0, 0), ink(-15, 0, 0)];
+        let around = place(&Vertical::default(), &lines, &frame(Some(30)), too_large()).unwrap();
+        // content 50, free 26: box distance 30 + 13, first box at 6
+        assert_eq!(around.spans, vec![(6, 26), (49, 69)]);
+        assert_eq!(
+            place(&Vertical::default(), &lines, &frame(Some(57)), too_large()),
+            Err(too_large())
+        );
+    }
+
+    #[test]
+    fn fr_txt_07_stack_and_valign() {
+        let lines = [ink(-15, 0, 0), ink(-15, 5, 5)];
+        for (valign, top) in [(VAlign::Top, 0), (VAlign::Center, 16), (VAlign::Bottom, 32)] {
+            let placement = place(
+                &vertical(LineDistribution::Stack, valign),
+                &lines,
+                &frame(None),
+                too_large(),
+            )
+            .unwrap();
+            // block from −15 to 24 + 5: 44 rows, 32 free
+            assert_eq!(placement.baselines, vec![top + 15, top + 39], "{valign:?}");
+            assert_eq!(placement.spans[0].0, top);
+            assert_eq!(placement.spans[1].1, top + 44);
+        }
+        let mut tall = vertical(LineDistribution::Stack, VAlign::Center);
+        tall.line_gap = Some(Length::Px(50));
+        assert_eq!(
+            place(&tall, &lines, &frame(Some(70)), too_large()),
+            Err(too_large())
+        );
+    }
+
+    #[test]
+    fn fr_txt_07_overlap() {
+        assert!(!may_overlap(None, 30));
+        assert!(!may_overlap(Some(30), 30));
+        assert!(may_overlap(Some(29), 30));
+        let mut a = Bitmap::new(10, 10);
+        let mut b = Bitmap::new(10, 10);
+        a.set(3, 3, true);
+        b.set(5, 5, true);
+        let mut target = Bitmap::new(10, 10);
+        assert_eq!(join_lines(&mut target, &[a.clone(), b.clone()]), Ok(()));
+        assert!(target.get(3, 3) && target.get(5, 5));
+        b.set(4, 4, true);
+        assert_eq!(
+            join_lines(&mut Bitmap::new(10, 10), &[a, Bitmap::new(10, 10), b]),
+            Err(TextError::LinesOverlap {
+                first: 1,
+                second: 3
+            })
+        );
+    }
+}

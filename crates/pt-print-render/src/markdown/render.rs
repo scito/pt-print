@@ -9,6 +9,7 @@ use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError};
 use crate::font_size::FontSize;
 use crate::text::{Align, BASELINE_REFERENCE, Face, MEASURE_SUFFIX, TextError, TextEvent};
+use crate::vertical::{self, Frame, LineDistribution, LineInk};
 use crate::{RenderEvent, image};
 
 /// Errors of a Markdown text block.
@@ -81,15 +82,26 @@ struct Line {
     rule_after: bool,
 }
 
-/// Renders a Markdown text block to an image of height `print_width` (FR-MD-01…07).
+impl Line {
+    /// Height of the images of the line (they all have the same height), if it has any.
+    fn image_height(&self) -> Option<i64> {
+        self.parts.iter().find_map(|(part, _, _)| match part {
+            Part::Image(image) => Some(i64::from(image.height())),
+            Part::Text { .. } => None,
+        })
+    }
+}
+
+/// Renders a Markdown text block to an image of height `print_width` (FR-MD-01…07, FR-TXT-07).
 ///
 /// # Errors
-/// [`RenderError`] for rules in the wrong place, remote or unreadable images, fonts and font
-/// sizes.
+/// [`RenderError`] for rules in the wrong place, remote or unreadable images, fonts, font
+/// sizes and overlapping lines.
 #[allow(
     clippy::cast_possible_wrap,
     clippy::cast_sign_loss,
-    clippy::cast_possible_truncation
+    clippy::cast_possible_truncation,
+    clippy::too_many_lines
 )]
 pub(crate) fn render_markdown(
     context: &mut Context<'_>,
@@ -100,22 +112,33 @@ pub(crate) fn render_markdown(
     let count = lines.len().max(1);
     let count_i64 = count as i64;
     let print_width = i64::from(style.print_width);
-    let size = font_size(context, &lines, style)?;
-
     let regular = context.face(&style.font)?;
-    let (mut max_height, ofs) = line_heights(context, &lines, &regular, size, style)?;
+    let measuring = measuring_runs(context, &lines, style)?;
+    let size = font_size(context, &measuring, &regular, style)?;
+    let (measure, normal) = measure_lines(context, &measuring, &regular, size, style);
+    let explicit = style.vertical.explicit(normal, style.resolution.across);
+
+    let (mut max_height, text_inks) = line_heights(context, &lines, &regular, size, style)?;
     if max_height == 0 {
         // only images
         max_height = print_width / count_i64;
     }
-    if max_height * count_i64 > print_width {
-        return Err(TextError::TooLarge { size, lines: count }.into());
+    let too_large = || TextError::TooLarge { size, lines: count };
+    let frame = Frame {
+        print_width,
+        max_height,
+        explicit,
+        stack: measure.max(normal),
+    };
+    if style.vertical.distribution != LineDistribution::Stack {
+        // the boxes do not depend on the images: fail before loading them
+        vertical::place(&style.vertical, &text_inks, &frame, too_large())?;
     }
 
     let mut laid = Vec::with_capacity(count);
-    for ((sections, rule_after), ofs) in lines.into_iter().zip(rule_after).zip(&ofs) {
+    for ((sections, rule_after), ink) in lines.into_iter().zip(rule_after).zip(&text_inks) {
         // images reach from the top of the line to the baseline (FR-MD-05, Q-61)
-        let image_height = (max_height - ofs).clamp(1, max_height);
+        let image_height = (max_height - ink.ofs).clamp(1, max_height);
         laid.push(lay_out(
             context,
             sections,
@@ -125,6 +148,20 @@ pub(crate) fn render_markdown(
             style,
         )?);
     }
+    // with `stack` the ink of a line includes its images (FR-TXT-07)
+    let inks: Vec<LineInk> = laid
+        .iter()
+        .zip(&text_inks)
+        .map(|(line, ink)| match line.image_height() {
+            Some(height) => LineInk {
+                top: ink.top.min(-height),
+                bottom: ink.bottom.max(0),
+                ..*ink
+            },
+            None => *ink,
+        })
+        .collect();
+    let placement = vertical::place(&style.vertical, &inks, &frame, too_large())?;
     let length = laid.iter().map(|line| line.width).max().unwrap_or(0).max(0);
 
     let mut bitmap = Bitmap::new(length as u32, style.print_width);
@@ -135,10 +172,19 @@ pub(crate) fn render_markdown(
             .measure(&regular, X_HEIGHT_REFERENCE, size, style.resolution)
             .height(),
     );
-    let unused = print_width - max_height * count_i64;
     let pitch = print_width / count_i64;
-    for (index, (line, ofs)) in laid.iter().zip(ofs).enumerate() {
-        let baseline = index as i64 * pitch + max_height - ofs + (unused / count_i64) / 2;
+    // FR-MD-04: the C position only for the layout of FR-TXT-05
+    let rule_in_strip =
+        style.vertical.distribution == LineDistribution::Around && explicit.is_none();
+    let overlap = vertical::may_overlap(explicit, measure);
+    let mut separate = Vec::new();
+    for (line, &baseline) in laid.iter().zip(&placement.baselines) {
+        let target = if overlap {
+            separate.push(Bitmap::new(length as u32, style.print_width));
+            separate.last_mut().unwrap_or(&mut bitmap)
+        } else {
+            &mut bitmap
+        };
         let mut x = i64::from(match style.align {
             Align::Left => 0,
             Align::Center => (length - line.width) / 2,
@@ -152,7 +198,7 @@ pub(crate) fn render_markdown(
             });
             match part {
                 Part::Image(image) => {
-                    copy(&mut bitmap, image, x, baseline - i64::from(image.height()));
+                    copy(target, image, x, baseline - i64::from(image.height()));
                 }
                 Part::Text {
                     text,
@@ -161,7 +207,7 @@ pub(crate) fn render_markdown(
                 } => {
                     context.engine.draw(
                         face,
-                        &mut bitmap,
+                        target,
                         x as i32,
                         baseline as i32,
                         text,
@@ -169,44 +215,49 @@ pub(crate) fn render_markdown(
                         style.resolution,
                     );
                     if s.contains(Style::UNDERLINE) {
-                        fill(&mut bitmap, x, baseline + thick, width, thick);
+                        fill(target, x, baseline + thick, width, thick);
                     }
                     if s.contains(Style::STRIKE) {
-                        fill(
-                            &mut bitmap,
-                            x,
-                            baseline - x_height / 2 - thick / 2,
-                            width,
-                            thick,
-                        );
+                        fill(target, x, baseline - x_height / 2 - thick / 2, width, thick);
                     }
                 }
             }
             x += i64::from(*advance);
         }
-        if line.rule_after {
-            let y = (index as i64 + 1) * pitch;
-            fill(&mut bitmap, 0, y - 1, i64::from(length), 2);
+    }
+    vertical::join_lines(&mut bitmap, &separate)?;
+    for (index, line) in laid.iter().enumerate() {
+        if !line.rule_after {
+            continue;
         }
+        let y = match (
+            rule_in_strip,
+            placement.spans.get(index),
+            placement.spans.get(index + 1),
+        ) {
+            (false, Some(&(_, end)), Some(&(start, _))) => (end + start + 1) / 2,
+            _ => (index as i64 + 1) * pitch,
+        };
+        fill(&mut bitmap, 0, y - 1, i64::from(length), 2);
     }
     Ok(bitmap)
 }
 
-/// `max_height` and the descender offsets `ofs` of the lines, measured on the plain text in the
-/// regular variants (FR-MD-06, FR-TXT-05).
+/// `max_height` and the ink of the lines (top, bottom and the descender offset `ofs`), measured
+/// on the plain text in the regular variants (FR-MD-06, FR-TXT-05).
 fn line_heights(
     context: &mut Context<'_>,
     lines: &[Vec<Section>],
     regular: &Face,
     size: FontSize,
     style: &LabelStyle,
-) -> Result<(i64, Vec<i64>), RenderError> {
+) -> Result<(i64, Vec<LineInk>), RenderError> {
     let z_bottom = context
         .engine
         .measure(regular, BASELINE_REFERENCE, size, style.resolution)
         .bottom;
     let mut max_height = 0i64;
-    let mut ofs = Vec::with_capacity(lines.len());
+    let mut inks = Vec::with_capacity(lines.len());
     for sections in lines {
         let runs = runs(context, sections, style, |s| Variant {
             code: s.contains(Style::CODE),
@@ -215,9 +266,13 @@ fn line_heights(
         })?;
         let bounds = context.engine.measure_runs(&runs, size, style.resolution);
         max_height = max_height.max(i64::from(bounds.height()));
-        ofs.push(i64::from(bounds.bottom - z_bottom));
+        inks.push(LineInk {
+            top: i64::from(bounds.top),
+            bottom: i64::from(bounds.bottom),
+            ofs: i64::from(bounds.bottom - z_bottom),
+        });
     }
-    Ok((max_height, ofs))
+    Ok((max_height, inks))
 }
 
 /// Splits the entries into text lines and rules (FR-MD-04) and parses the lines; checks image
@@ -255,10 +310,64 @@ fn local_path(path: &str) -> Result<&str, MarkdownError> {
     Ok(path)
 }
 
-/// Fixed (`--font-size`) or automatic font size (FR-TXT-04, FR-MD-06, FR-MD-07).
-fn font_size(
+/// The measuring text of every line as runs (FR-TXT-04, FR-MD-06, FR-MD-07): the plain text,
+/// in bold if the line contains bold text, followed by the measuring suffix.
+fn measuring_runs(
     context: &mut Context<'_>,
     lines: &[Vec<Section>],
+    style: &LabelStyle,
+) -> Result<Vec<Vec<(Face, String)>>, RenderError> {
+    lines
+        .iter()
+        .map(|sections| {
+            let bold = sections.iter().any(|section| {
+                matches!(section, Section::Text { style, .. } if style.contains(Style::BOLD))
+            });
+            let mut runs = runs(context, sections, style, |s| Variant {
+                code: s.contains(Style::CODE),
+                bold,
+                italic: false,
+            })?;
+            let suffix_face = context.face(
+                &Variant {
+                    code: false,
+                    bold,
+                    italic: false,
+                }
+                .font(style),
+            )?;
+            runs.push((suffix_face, MEASURE_SUFFIX.to_owned()));
+            Ok(runs)
+        })
+        .collect()
+}
+
+/// Height H of the measuring texts (the highest one) and the normal line spacing N of the
+/// regular face at `size` (FR-TXT-07).
+fn measure_lines(
+    context: &mut Context<'_>,
+    measuring: &[Vec<(Face, String)>],
+    regular: &Face,
+    size: FontSize,
+    style: &LabelStyle,
+) -> (i64, i64) {
+    let engine = &mut *context.engine;
+    let measure = measuring
+        .iter()
+        .map(|runs| i64::from(engine.measure_runs(runs, size, style.resolution).height()))
+        .max()
+        .unwrap_or(0);
+    (
+        measure,
+        engine.line_spacing(regular, size, style.resolution),
+    )
+}
+
+/// Fixed (`--font-size`) or automatic font size (FR-TXT-04, FR-TXT-07, FR-MD-06, FR-MD-07).
+fn font_size(
+    context: &mut Context<'_>,
+    measuring: &[Vec<(Face, String)>],
+    regular: &Face,
     style: &LabelStyle,
 ) -> Result<FontSize, RenderError> {
     if !style.font_size.is_automatic() {
@@ -276,37 +385,26 @@ fn font_size(
         }
         return Ok(style.font_size);
     }
-    let count = i64::try_from(lines.len().max(1)).unwrap_or(i64::MAX);
-    let want = (i64::from(style.print_width) - 2 * style.font_margin) / count;
-    let mut size: Option<FontSize> = None;
-    for sections in lines {
-        // a line with bold text is measured in bold (FR-MD-06)
-        let bold = sections.iter().any(
-            |section| matches!(section, Section::Text { style, .. } if style.contains(Style::BOLD)),
-        );
-        let mut runs = runs(context, sections, style, |s| Variant {
-            code: s.contains(Style::CODE),
-            bold,
-            italic: false,
-        })?;
-        let suffix_face = context.face(
-            &Variant {
-                code: false,
-                bold,
-                italic: false,
-            }
-            .font(style),
-        )?;
-        runs.push((suffix_face, MEASURE_SUFFIX.to_owned()));
-        let found = context
-            .engine
-            .find_size(want, |engine, size| {
-                engine.measure_runs(&runs, size, style.resolution).height()
-            })
-            .ok_or_else(|| TextError::not_found(lines.len(), style.print_width))?;
-        size = Some(size.map_or(found, |s| s.min(found)));
+    let not_found = || TextError::not_found(measuring.len(), style.print_width);
+    if measuring.is_empty() {
+        return Err(not_found().into());
     }
-    let size = size.ok_or_else(|| TextError::not_found(lines.len(), style.print_width))?;
+    let want = i64::from(style.print_width) - 2 * style.font_margin;
+    let across = style.resolution.across;
+    let size = context
+        .engine
+        .find_size(want, |engine, size| {
+            let measure = measuring
+                .iter()
+                .map(|runs| i64::from(engine.measure_runs(runs, size, style.resolution).height()))
+                .max()
+                .unwrap_or(0);
+            let normal = engine.line_spacing(regular, size, style.resolution);
+            style
+                .vertical
+                .block_height(measuring.len(), measure, normal, across)
+        })
+        .ok_or_else(not_found)?;
     context
         .events
         .push(RenderEvent::Text(TextEvent::ChoosingFontSize(size)));
@@ -471,6 +569,7 @@ mod tests {
             font_margin: 0,
             text_threshold: None,
             align: Align::Left,
+            vertical: crate::Vertical::default(),
             middlemark: false,
             mirror: false,
             qr_ecc: crate::QrEcc::M,

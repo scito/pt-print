@@ -5,7 +5,7 @@
 use std::ops::RangeInclusive;
 
 use pt_print_protocol::device;
-use pt_print_render::{Align, FontSize, Job, Length, is_font_file};
+use pt_print_render::{Align, FontSize, Job, Length, Vertical, is_font_file};
 
 use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
@@ -54,9 +54,10 @@ pub enum ValidationError {
     /// V4.
     #[error("Option --markdown requires a font name, not a font file")]
     MarkdownFontFile,
-    /// V26: `-a` between a text block and its `-n` (Q-91; detected while building the job list).
-    #[error("Option --align can't be used between --text and --newline")]
-    AlignInsideBlock,
+    /// V26: `-a` or an option of FR-TXT-07 between a text block and its `-n` (Q-91, M11.2;
+    /// detected while building the job list); the long name of the option.
+    #[error("Option --{0} can't be used between --text and --newline")]
+    SettingInsideBlock(&'static str),
     /// V7.
     #[error("Options {} are mutually exclusive", .0.transport_options("and"))]
     TransportsExclusive(Platform),
@@ -113,7 +114,7 @@ impl ValidationError {
             Self::WritePngMissing => "V1",
             Self::ForceTapeWidthWithInfo => "V2",
             Self::MarkdownFontFile => "V4",
-            Self::AlignInsideBlock => "V26",
+            Self::SettingInsideBlock(_) => "V26",
             Self::TransportsExclusive(_) => "V7",
             Self::RequiresBluetooth(..) => "V8",
             Self::RequiresLp(_) => "V9",
@@ -217,6 +218,13 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         text_threshold: args.text_threshold.or(config.text_threshold),
         // Alignment before the first `-a` (Q-91).
         align: config.align.unwrap_or(Align::Left),
+        // The vertical placement before the first of its options (FR-TXT-07).
+        vertical: Vertical {
+            valign: config.valign.unwrap_or_default(),
+            distribution: config.line_distribution.unwrap_or_default(),
+            line_spacing: config.line_spacing,
+            line_gap: config.line_gap,
+        },
         markdown,
         middlemark: args.middlemark.or(config.middlemark).unwrap_or(false),
         qr_ecc: args.qr_ecc.or(config.qr_ecc).unwrap_or_default(),
@@ -251,16 +259,18 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     })
 }
 
-/// Whether there are print commands besides `-a`; without them `-C` cuts at once (FR-CUT, Q-92).
+/// Whether there are print commands besides `-a` and the options of FR-TXT-07; without them
+/// `-C` cuts at once (FR-CUT, Q-92).
 fn has_print_commands(args: &Arguments) -> bool {
-    args.jobs.iter().any(|job| !matches!(job, Job::Align(_)))
+    args.jobs.iter().any(Job::is_visible)
 }
 
 /// Splits the jobs at the cuts into sections (FR-CUT, Q-92): sections without visible jobs are
-/// dropped (so `-C -C` is one cut), each section starts with the alignment in effect (Q-91).
+/// dropped (so `-C -C` is one cut), each section starts with the settings of the earlier ones:
+/// the alignment (Q-91) and the vertical placement (FR-TXT-07) stay in effect.
 /// Returns the sections and whether a cut stands before the first and after the last one.
 fn sections(jobs: &[Job], cuts: &[usize]) -> (Vec<Vec<Job>>, bool, bool) {
-    let visible = |job: &Job| !matches!(job, Job::Align(_));
+    let visible = Job::is_visible;
     let (Some(first), Some(last)) = (
         jobs.iter().position(visible),
         jobs.iter().rposition(visible),
@@ -268,27 +278,14 @@ fn sections(jobs: &[Job], cuts: &[usize]) -> (Vec<Vec<Job>>, bool, bool) {
         return (vec![jobs.to_vec()], false, false);
     };
     let mut sections = Vec::new();
-    let mut align = None;
+    let mut settings: Vec<Job> = Vec::new();
     let mut start = 0;
     for end in cuts.iter().copied().chain([jobs.len()]) {
         let part = jobs.get(start..end).unwrap_or_default();
         if part.iter().any(visible) {
-            sections.push(
-                align
-                    .map(Job::Align)
-                    .into_iter()
-                    .chain(part.iter().cloned())
-                    .collect(),
-            );
+            sections.push(settings.iter().chain(part).cloned().collect());
         }
-        align = part
-            .iter()
-            .rev()
-            .find_map(|job| match job {
-                Job::Align(align) => Some(*align),
-                _ => None,
-            })
-            .or(align);
+        settings.extend(part.iter().filter(|job| !visible(job)).cloned());
         start = end.max(start);
     }
     let cut_before = cuts.iter().any(|&cut| cut <= first);

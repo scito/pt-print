@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use pt_print_protocol::DeviceInfo;
-use pt_print_render::{Align, FontSize, Job, Length, QrEcc};
+use pt_print_render::{Align, FontSize, Job, Length, QrEcc, Vertical};
 
 /// Default font (FR-TXT-03, Q-45).
 pub const DEFAULT_FONT: &str = "Roboto";
@@ -65,6 +65,8 @@ pub struct Settings {
     /// `--text-threshold` in percent; `None`: the default of the resolution (FR-TXT-06).
     pub text_threshold: Option<u8>,
     pub align: Align,
+    /// Vertical placement before the first of its options (FR-TXT-07).
+    pub vertical: Vertical,
     pub markdown: bool,
     pub middlemark: bool,
     /// `--qr-ecc` (FR-QR-01).
@@ -191,6 +193,7 @@ mod tests {
             font_margin: 0,
             text_threshold: None,
             align: Align::Left,
+            vertical: Vertical::default(),
             markdown: false,
             middlemark: false,
             qr_ecc: QrEcc::default(),

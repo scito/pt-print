@@ -23,6 +23,7 @@ use crate::bitmap::Bitmap;
 use crate::font::FontData;
 use crate::font_size::FontSize;
 use crate::resolution::Resolution;
+use crate::vertical::{self, Frame, LineInk, Vertical};
 
 /// Appended to each line for the font size search, so that every line gets the same ascenders
 /// and descenders (FR-TXT-04).
@@ -393,7 +394,7 @@ impl TextEngine {
     ) -> Option<FontSize> {
         let text = format!("{line}{MEASURE_SUFFIX}");
         self.find_size(want_px, |engine, size| {
-            engine.measure(face, &text, size, resolution).height()
+            i64::from(engine.measure(face, &text, size, resolution).height())
         })
     }
 
@@ -404,9 +405,9 @@ impl TextEngine {
     pub fn find_size(
         &mut self,
         want_px: i64,
-        mut height: impl FnMut(&mut Self, FontSize) -> i32,
+        mut height: impl FnMut(&mut Self, FontSize) -> i64,
     ) -> Option<FontSize> {
-        let mut fits = |engine: &mut Self, size| i64::from(height(engine, size)) <= want_px;
+        let mut fits = |engine: &mut Self, size| height(engine, size) <= want_px;
         let mut found = None;
         for points in MIN_FONT_SIZE..=MAX_FONT_SIZE {
             let size = FontSize::points(points);
@@ -424,6 +425,37 @@ impl TextEngine {
             found = Some(size);
         }
         found
+    }
+
+    /// The normal line spacing N of the font in px (rounded): ascender − descender + line gap,
+    /// from the `OS/2` typo metrics if the font sets `USE_TYPO_METRICS`, otherwise from `hhea`
+    /// (FR-TXT-07); at the pixel size of [`measure`](Self::measure).
+    #[allow(clippy::cast_possible_truncation)]
+    pub fn line_spacing(&self, face: &Face, size: FontSize, resolution: Resolution) -> i64 {
+        let Some(font) = face.outline_font() else {
+            return 0;
+        };
+        let px = pixel_size(&font, &font.outline_glyphs(), size.to_px(resolution.across));
+        let location = font.axes().location([("wght", face.weight())]);
+        let metrics = font.metrics(Size::new(px), &location);
+        (metrics.ascent - metrics.descent + metrics.leading).round() as i64
+    }
+
+    /// Height H of the measuring texts of `lines` (the highest one) and the normal line spacing
+    /// N at `size` (FR-TXT-04, FR-TXT-07).
+    fn measure_lines(
+        &mut self,
+        face: &Face,
+        texts: &[String],
+        size: FontSize,
+        resolution: Resolution,
+    ) -> (i64, i64) {
+        let measure = texts
+            .iter()
+            .map(|text| i64::from(self.measure(face, text, size, resolution).height()))
+            .max()
+            .unwrap_or(0);
+        (measure, self.line_spacing(face, size, resolution))
     }
 
     /// Advance of `text` including trailing spaces: width of `text + "|"` minus width of `"|"`
@@ -530,6 +562,8 @@ pub struct TextStyle {
     pub font_margin: i64,
     /// `-a`.
     pub align: Align,
+    /// `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap` (FR-TXT-07).
+    pub vertical: Vertical,
 }
 
 /// What happened while rendering text; the CLI turns it into output (FR-TXT-04).
@@ -557,6 +591,14 @@ pub enum TextError {
         /// Tape width in pixels.
         print_width: u32,
     },
+    /// FR-TXT-07: the ink of two lines touches (1-based line numbers).
+    #[error("lines {first} and {second} overlap")]
+    LinesOverlap {
+        /// The earlier line.
+        first: usize,
+        /// The later line.
+        second: usize,
+    },
     /// FR-TXT-05.
     #[error("Font size {size} too large for {lines} lines")]
     TooLarge {
@@ -579,10 +621,10 @@ impl TextError {
     }
 }
 
-/// Renders a text block to an image of height `print_width` (FR-TXT-04, FR-TXT-05).
+/// Renders a text block to an image of height `print_width` (FR-TXT-04, FR-TXT-05, FR-TXT-07).
 ///
 /// # Errors
-/// [`TextError`] if no font size fits.
+/// [`TextError`] if no font size fits, the block is too high or lines overlap.
 #[allow(
     clippy::cast_possible_wrap,
     clippy::cast_sign_loss,
@@ -596,18 +638,26 @@ pub fn render_text(
     events: &mut Vec<TextEvent>,
 ) -> Result<Bitmap, TextError> {
     let count = lines.len().max(1);
-    let count_i64 = count as i64;
     let print_width = i64::from(style.print_width);
+    let across = style.resolution.across;
+    let texts: Vec<String> = lines
+        .iter()
+        .map(|line| format!("{line}{MEASURE_SUFFIX}"))
+        .collect();
     let size = if style.font_size.is_automatic() {
-        let want = (print_width - 2 * style.font_margin) / count_i64;
-        let mut size: Option<FontSize> = None;
-        for line in lines {
-            let found = engine
-                .find_font_size(face, line, want, style.resolution)
-                .ok_or_else(|| TextError::not_found(count, style.print_width))?;
-            size = Some(size.map_or(found, |s| s.min(found)));
+        if lines.is_empty() {
+            return Err(TextError::not_found(count, style.print_width));
         }
-        let size = size.ok_or_else(|| TextError::not_found(count, style.print_width))?;
+        // FR-TXT-07: the largest size at which all lines fit with the minimum distance; with
+        // the defaults the rule of FR-TXT-04.
+        let size = engine
+            .find_size(print_width - 2 * style.font_margin, |engine, size| {
+                let (measure, normal) = engine.measure_lines(face, &texts, size, style.resolution);
+                style
+                    .vertical
+                    .block_height(lines.len(), measure, normal, across)
+            })
+            .ok_or_else(|| TextError::not_found(count, style.print_width))?;
         events.push(TextEvent::ChoosingFontSize(size));
         size
     } else {
@@ -624,34 +674,57 @@ pub fn render_text(
         .collect();
     let length = boxes.iter().map(TextBox::width).max().unwrap_or(0).max(0);
     let max_height = i64::from(boxes.iter().map(TextBox::height).max().unwrap_or(0));
-    if max_height * count_i64 > print_width {
-        return Err(TextError::TooLarge { size, lines: count });
-    }
-    let unused = print_width - max_height * count_i64;
     let z_bottom = engine
         .measure(face, BASELINE_REFERENCE, size, style.resolution)
         .bottom;
+    let (measure, normal) = engine.measure_lines(face, &texts, size, style.resolution);
+    let explicit = style.vertical.explicit(normal, across);
+    let inks: Vec<LineInk> = boxes
+        .iter()
+        .map(|bounds| LineInk {
+            top: i64::from(bounds.top),
+            bottom: i64::from(bounds.bottom),
+            ofs: i64::from(bounds.bottom - z_bottom),
+        })
+        .collect();
+    let placement = vertical::place(
+        &style.vertical,
+        &inks,
+        &Frame {
+            print_width,
+            max_height,
+            explicit,
+            stack: measure.max(normal),
+        },
+        TextError::TooLarge { size, lines: count },
+    )?;
 
     let mut bitmap = Bitmap::new(length as u32, style.print_width);
-    for (index, (line, bounds)) in lines.iter().zip(&boxes).enumerate() {
-        let ofs = i64::from(bounds.bottom - z_bottom);
-        let baseline =
-            index as i64 * (print_width / count_i64) + max_height - ofs + (unused / count_i64) / 2;
+    let overlap = vertical::may_overlap(explicit, measure);
+    let mut separate = Vec::new();
+    for ((line, bounds), baseline) in lines.iter().zip(&boxes).zip(&placement.baselines) {
         let align_offset = match style.align {
             Align::Left => 0,
             Align::Center => (length - bounds.width()) / 2,
             Align::Right => length - bounds.width(),
         };
+        let target = if overlap {
+            separate.push(Bitmap::new(length as u32, style.print_width));
+            separate.last_mut().unwrap_or(&mut bitmap)
+        } else {
+            &mut bitmap
+        };
         engine.draw(
             face,
-            &mut bitmap,
+            target,
             -bounds.left + align_offset,
-            baseline as i32,
+            *baseline as i32,
             line,
             size,
             style.resolution,
         );
     }
+    vertical::join_lines(&mut bitmap, &separate)?;
     Ok(bitmap)
 }
 
@@ -675,6 +748,7 @@ mod tests {
             font_size: FontSize::AUTOMATIC,
             font_margin: 0,
             align: Align::Left,
+            vertical: Vertical::default(),
         }
     }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Builds the job list from the print commands in command-line order (FR-CLI-03, FR-TXT-01/02).
 
-use pt_print_render::{Align, Job, Length};
+use pt_print_render::{Align, Job, Length, VerticalSetting};
 
 use crate::ValidationError;
 
@@ -45,14 +45,15 @@ impl JobListBuilder {
     /// `-n`: appends to the last job if it is a text block, else starts one (FR-TXT-02).
     ///
     /// # Errors
-    /// [`ValidationError::AlignInsideBlock`] (V26) if an `-a` stands between the block and this
-    /// `-n`.
+    /// [`ValidationError::SettingInsideBlock`] (V26) if an `-a` or an option of FR-TXT-07 stands
+    /// between the block and this `-n`; it names the first one.
     pub fn newline(&mut self, text: &str) -> Result<(), ValidationError> {
-        if self
+        if let Some(option) = self
             .open_block()
-            .is_some_and(|index| index + 1 < self.jobs.len())
+            .and_then(|index| self.jobs.get(index + 1))
+            .and_then(Job::setting_option)
         {
-            return Err(ValidationError::AlignInsideBlock);
+            return Err(ValidationError::SettingInsideBlock(option));
         }
         self.add_text(text, false);
         Ok(())
@@ -71,6 +72,12 @@ impl JobListBuilder {
     /// `-a`: alignment of the following text blocks until the next `-a` (FR-TXT-05, Q-91).
     pub fn align(&mut self, align: Align) {
         self.jobs.push(Job::Align(align));
+    }
+
+    /// `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`: for the following text
+    /// blocks until the next one of the same option (FR-TXT-07, M11.2).
+    pub fn vertical(&mut self, setting: VerticalSetting) {
+        self.jobs.push(Job::Vertical(setting));
     }
 
     /// `-i` / `-I`.
@@ -104,10 +111,7 @@ impl JobListBuilder {
     /// The text block an `-n` would continue: the last job that is not `-a`, if it is a text
     /// block and no `-C` follows it.
     fn open_block(&self) -> Option<usize> {
-        let index = self
-            .jobs
-            .iter()
-            .rposition(|job| !matches!(job, Job::Align(_)))?;
+        let index = self.jobs.iter().rposition(Job::is_visible)?;
         let cut_after = self.cuts.last().is_some_and(|&cut| cut > index);
         (matches!(self.jobs.get(index), Some(Job::Text(_))) && !cut_after).then_some(index)
     }

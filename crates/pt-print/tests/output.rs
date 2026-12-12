@@ -276,6 +276,115 @@ fn q_91_config_align_until_the_first_a() {
 }
 
 #[test]
+fn fr_txt_07_config_until_the_first_option() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(
+        &config,
+        "valign = \"top\"\nline-distribution = \"stack\"\nline-gap = \"2px\"\n",
+    )
+    .unwrap();
+    let block = r"Hxg\nAbc";
+    let render = |runner: &CliRunner, args: &[&str]| {
+        let outcome = write(runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        read_label(dir.path())
+    };
+    let plain = CliRunner::new();
+    let expected = render(
+        &plain,
+        &[
+            "--valign",
+            "top",
+            "--line-distribution",
+            "stack",
+            "--line-gap",
+            "2px",
+            block,
+            "--valign",
+            "bottom",
+            block,
+        ],
+    );
+    let configured = CliRunner::new().config_path(&config);
+    assert_eq!(
+        render(&configured, &[block, "--valign", "bottom", block]),
+        expected
+    );
+    assert_ne!(
+        render(&plain, &[block, "--valign", "bottom", block]),
+        expected
+    );
+}
+
+#[test]
+fn fr_txt_07_stack_and_valign() {
+    // the ink rows of a two-line block: stack keeps the lines together, --valign moves them
+    let dir = tempfile::tempdir().unwrap();
+    let rows = |args: &[&str]| {
+        let mut all = vec!["--line-distribution", "stack"];
+        all.extend_from_slice(args);
+        all.push(r"Hxg\nAbc");
+        let outcome = write(&CliRunner::new(), dir.path(), &all);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        let label = read_label(dir.path());
+        let ink: Vec<u32> = (0..label.height())
+            .filter(|&y| (0..label.width()).any(|x| label.get(x, y)))
+            .collect();
+        (ink[0], label.height() - 1 - ink[ink.len() - 1])
+    };
+    let (top, bottom) = rows(&["--valign", "top"]);
+    assert_eq!(top, 0);
+    assert!(bottom > 4, "{bottom}");
+    let (top, bottom) = rows(&["--valign", "bottom"]);
+    assert_eq!(bottom, 0);
+    assert!(top > 4, "{top}");
+    let (top, bottom) = rows(&[]);
+    assert!(top.abs_diff(bottom) <= 1, "{top} {bottom}");
+}
+
+#[test]
+fn fr_txt_07_lines_overlap() {
+    let dir = tempfile::tempdir().unwrap();
+    for markdown in [false, true] {
+        let mut args = vec!["--line-spacing", "0.5", r"gjp\nÄÖÜ"];
+        if markdown {
+            args.push("-m");
+        }
+        let outcome = write(&CliRunner::new(), dir.path(), &args);
+        assert_eq!(outcome.code, 1);
+        assert!(
+            outcome
+                .stderr
+                .ends_with("lines 1 and 2 overlap\ncould not render text\n"),
+            "{outcome:?}"
+        );
+    }
+    // a larger factor keeps them apart
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["--line-spacing", "1", r"gjp\nÄÖÜ"],
+    );
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+}
+
+#[test]
+fn fr_txt_07_fixed_size_too_large() {
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["--font-size", "10", "--line-gap", "15mm", r"a\nb"],
+    );
+    assert_eq!(outcome.code, 1);
+    assert_eq!(
+        outcome.stderr,
+        "Font size 10 too large for 2 lines\ncould not render text\n"
+    );
+}
+
+#[test]
 fn q_52_write_error_exits_1() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("missing/out.png");

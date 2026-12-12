@@ -8,8 +8,9 @@ use std::ffi::OsString;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
-    Align, Arguments, BtChannel, FontSize, JobListBuilder, Length, MAX_CUT_EVERY,
-    MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TransportKind, ValidationError,
+    Align, Arguments, BtChannel, FontSize, JobListBuilder, Length, LineDistribution, LineSpacing,
+    MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TransportKind, VAlign,
+    ValidationError, VerticalSetting, line_gap_in_range,
 };
 
 /// Program name used in messages.
@@ -272,6 +273,28 @@ fn definition(platform: Platform) -> Command {
             appended(value("align", "align", "l|c|r").short('a')).help(
                 "Align the lines of the following texts, until the next --align (default: left)",
             ),
+            appended(value("valign", "valign", "center|top|bottom")).help(
+                "Vertical position of the lines of the following texts where space is left over \
+                 (stack; between with one line), until the next --valign (default: center)",
+            ),
+            appended(value(
+                "line-distribution",
+                "line-distribution",
+                "around|evenly|between|stack",
+            ))
+            .help(
+                "Distribute the free space across the tape for the following texts: around \
+                 (margins half a gap, default), evenly (margins as gaps), between (no margins), \
+                 stack (lines at the font's line spacing)",
+            ),
+            appended(value("line-spacing", "line-spacing", "factor")).help(
+                "Baseline distance of the following texts as a factor of the font's line spacing \
+                 (0.5-5, e.g. 1.2)",
+            ),
+            appended(value("line-gap", "line-gap", "length")).help(
+                "Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or \
+                 px (e.g. 4px); 0-20 mm or 0-300 px",
+            ),
         ])
         .next_help_heading(TRANSPORT)
         .args([
@@ -394,6 +417,10 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("halfcut", OptionId::Halfcut),
     ("no-halfcut", OptionId::NoHalfcut),
     ("align", OptionId::Align),
+    ("valign", OptionId::VAlign),
+    ("line-distribution", OptionId::LineDistribution),
+    ("line-spacing", OptionId::LineSpacing),
+    ("line-gap", OptionId::LineGap),
     ("info", OptionId::Info),
     ("usb", OptionId::Usb),
     ("bt-address", OptionId::BtAddress),
@@ -601,6 +628,19 @@ fn margin(matches: &ArgMatches) -> Result<Option<Length>, ArgsError> {
     )
 }
 
+/// An option of the vertical placement (FR-TXT-07): unknown or out-of-range values are invalid.
+fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetting, ArgsError> {
+    let setting = match option {
+        "valign" => VAlign::parse(&value).map(VerticalSetting::VAlign),
+        "line-distribution" => LineDistribution::parse(&value).map(VerticalSetting::Distribution),
+        "line-spacing" => LineSpacing::parse(&value).map(VerticalSetting::Spacing),
+        _ => Length::parse(&value)
+            .filter(|gap| line_gap_in_range(*gap))
+            .map(VerticalSetting::Gap),
+    };
+    setting.ok_or(ArgsError::InvalidValue { option, value })
+}
+
 /// A length in mm or px (Q-94); the range is a rule of the core (V21, V27).
 fn length(option: &'static str, value: String) -> Result<Length, ArgsError> {
     Length::parse(&value).ok_or(ArgsError::InvalidValue { option, value })
@@ -631,6 +671,8 @@ enum PrintCommand {
     Pad(String),
     QrCode(String),
     Align(String),
+    /// An option of FR-TXT-07: its id and value.
+    Vertical(&'static str, String),
     Cut,
 }
 
@@ -655,6 +697,9 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
     values("pad", &PrintCommand::Pad);
     values("qrcode", &PrintCommand::QrCode);
     values("align", &PrintCommand::Align);
+    for id in ["valign", "line-distribution", "line-spacing", "line-gap"] {
+        values(id, &|value| PrintCommand::Vertical(id, value));
+    }
     for (id, command) in [
         ("cutmark", PrintCommand::Cutmark),
         ("cut", PrintCommand::Cut),
@@ -722,6 +767,10 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
                     value,
                 })?;
                 builder.align(align);
+                Ok(())
+            }
+            PrintCommand::Vertical(option, value) => {
+                builder.vertical(vertical_setting(option, value)?);
                 Ok(())
             }
         }

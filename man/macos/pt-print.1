@@ -114,6 +114,18 @@ Send the raster lines compressed (PT\-P710BT, PT\-P750W); fewer bytes, e.g. for 
 \fB\-a\fR, \fB\-\-align\fR \fI<l|c|r>\fR
 Align the lines of the following texts, until the next \-\-align (default: left)
 .TP
+\fB\-\-valign\fR \fI<center|top|bottom>\fR
+Vertical position of the lines of the following texts where space is left over (stack; between with one line), until the next \-\-valign (default: center)
+.TP
+\fB\-\-line\-distribution\fR \fI<around|evenly|between|stack>\fR
+Distribute the free space across the tape for the following texts: around (margins half a gap, default), evenly (margins as gaps), between (no margins), stack (lines at the font\*(Aqs line spacing)
+.TP
+\fB\-\-line\-spacing\fR \fI<factor>\fR
+Baseline distance of the following texts as a factor of the font\*(Aqs line spacing (0.5\-5, e.g. 1.2)
+.TP
+\fB\-\-line\-gap\fR \fI<length>\fR
+Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or px (e.g. 4px); 0\-20 mm or 0\-300 px
+.TP
 [\fITEXT\fR]
 Text, like \-\-text at the same position; a file ending in .png is an image, like \-\-image\-scaled
 .SH TRANSPORT
@@ -229,6 +241,17 @@ of a point.
 At 180 dpi one point is 2.5 dots.
 Many TrueType fonts are scaled to whole dots, so their text only changes in steps of about
 0.4 pt: 8.25 and 8.5 look the same.
+.SH "LINE PLACEMENT"
+\fB\-\-line\-distribution\fR sets how the space across the tape is shared:
+\fBaround\fR (default, as \fBptouch\-print\fR) gives the margins half a gap,
+\fBevenly\fR makes margins and gaps equal, \fBbetween\fR puts all space between the
+lines, \fBstack\fR sets the lines at the line spacing of the font and places the block
+with \fB\-\-valign\fR (\fBcenter\fR, \fBtop\fR, \fBbottom\fR).
+\fB\-\-line\-spacing\fR \fIfactor\fR (0.5 to 5) times the line spacing of the font
+plus \fB\-\-line\-gap\fR \fIlength\fR (mm or px) is the distance from line to line;
+the automatic font size makes the lines fit with it.
+Below 1, lines may overlap; if their dots touch, \fBpt\-print\fR stops with an error.
+Like \fB\-a\fR, these options apply to the texts that follow them.
 .SH CONFIGURATION
 Global options can be stored in a TOML file.
 \fBpt\-print\fR reads \fI~/Library/Application Support/pt\-print/config.toml\fR.
@@ -251,6 +274,18 @@ integer \(>= 0
 .TP
 \fBalign\fR
 "left", "center" or "right"
+.TP
+\fBvalign\fR
+"center", "top" or "bottom"
+.TP
+\fBline\-distribution\fR
+"around", "evenly", "between" or "stack"
+.TP
+\fBline\-spacing\fR
+number, 0.5 to 5
+.TP
+\fBline\-gap\fR
+number in mm (0 to 20) or string such as "4px" (0 to 300 px)
 .TP
 \fBqr\-ecc\fR
 "L", "M", "Q" or "H"
@@ -312,6 +347,9 @@ Write a two\-line label for 12 mm tape at 180 dpi to a PNG file, without a print
 .TP
 \fBpt\-print \-a center \-t $'Line 1\enLine 2' \-a left 'Port\en12'\fR
 A centered two\-line text and a left\-aligned one: \fB\-a\fR applies to the following texts.
+.TP
+\fBpt\-print \-\-line\-distribution stack \-\-valign top 'Rack 3\enHE 12'\fR
+Two lines at the line spacing of the font, at the top edge of the tape.
 .TP
 \fBpt\-print Cable \-c \-p 3 Power\fR
 Two texts as arguments with a cut mark and padding between them.

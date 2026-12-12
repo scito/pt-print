@@ -277,6 +277,7 @@ fn label_style(settings: &Settings, print_width: u32, resolution: Resolution) ->
         font_margin: settings.font_margin,
         text_threshold: settings.text_threshold,
         align: settings.align,
+        vertical: settings.vertical,
         middlemark: settings.middlemark,
         mirror: settings.mirror,
         qr_ecc: settings.qr_ecc,
