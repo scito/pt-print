@@ -69,7 +69,15 @@ fn fr_out_02_write_png_with_font_file() {
         "/../../tests/fonts/Roboto-Regular.ttf"
     );
     pt_print()
-        .args(["--force-tape-width", "76", "--font", font, "-w"])
+        // Without the configuration file of the user (FR-CFG-01): it may set a transport (V2).
+        .args([
+            "--no-config",
+            "--force-tape-width",
+            "76",
+            "--font",
+            font,
+            "-w",
+        ])
         .arg(&out)
         .args(["-t", "Hallo"])
         .assert()
