@@ -359,3 +359,15 @@ Run with a PT-P710BT on USB, 12 mm tape. Answer `n` to every preview question, n
 | M2 | `pt-print -P Hi` | `label length: … mm (… px)` and the note `shorter than the minimum of 20.6 mm (146 px)`, then the question | |
 | M3 | `pt-print -P -p 25 Hi -C Hallo` | `label 1 length: …` without a note, `label 2 length: …` with the note | |
 | M4 | `pt-print Hi` (uses about 25 mm of tape) | before `image size …`: `label length: …` and the note, as in M2 | |
+
+## M9.10 checklist: text weight (FR-TXT-06, Q-126)
+
+Run with the release binary (`cargo build --release`) and the installed `ptouch-print` (C version) for comparison. Use the same font for both programs; the examples use Arial Nova (the font of Q-126), any other installed font works as well. Lay the labels side by side and compare them with a magnifier.
+
+Tape usage: about 7 labels. Record date, tape and result.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| T1 | `ptouch-print --font "Arial Nova" --fontsize 8 --text 'label.maker@example.com' --newline '+41 00 000 00 00'`, then `pt-print --font "Arial Nova" --font-size 8 -t 'label.maker@example.com\n+41 00 000 00 00'` | both labels equally heavy: stems 2 dots wide, no thin 1-dot stems on the `pt-print` label; the `pt-print` label at most about 3 % longer (kerning and unrounded advances, FR-TXT-06) | |
+| T2 | the `pt-print` command of T1 with `-H`; if its weight differs from T1, repeat it with `--text-threshold 40` and `--text-threshold 48` (in high resolution the threshold is lowered by 40/44: effective 36 and 44 instead of 40 for the default) | as heavy as T1, with finer curves and diagonals (`@`, `8`, `7`); the same length as T1. Record the effective value that matches T1 best: divided by 44 it sets the high-resolution factor of FR-TXT-06 (provisional 40/44) | |
+| T3 | the `pt-print` command of T1 with `--text-threshold 30`, then with `--text-threshold 60` | 30 clearly heavier than T1, counters of `e`, `a`, `@` still open; 60 clearly thinner, still readable | |
