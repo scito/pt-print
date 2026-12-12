@@ -65,19 +65,21 @@ fn v4_markdown_with_font_file() {
 }
 
 #[test]
-fn v5_more_than_four_lines() {
-    let message = "Only up to 4 lines are supported";
-    run(&["-t", r"1\n2\n3\n4\n5"]).assert_einval(message);
-    run(&["-t", r"1\n---\n2\n3\n4"]).assert_einval(message);
-    // with -m rules do not count, -m may come later
-    let outcome = run(&["-t", r"1\n---\n2\n3\n4", "-m"]);
-    assert_eq!(outcome.stderr, NOT_FOUND);
+fn v5_dropped_more_than_four_lines() {
+    // M11.1, Q-135: no limit of 4 lines; the command line is valid, the printer is searched
+    for args in [
+        &["-t", r"1\n2\n3\n4\n5"][..],
+        &["-t", r"1\n---\n2\n3\n4"][..],
+        &["-t", r"1\n---\n2\n3\n4", "-m"][..],
+    ] {
+        assert_eq!(run(args).stderr, NOT_FOUND, "{args:?}");
+    }
 }
 
 #[test]
-fn v6_more_than_seven_entries() {
-    run(&["-m", "-t", r"1\n-\n2\n-\n3\n-\n4", "-n", "x"])
-        .assert_einval("Only up to 4 lines are supported");
+fn v6_dropped_more_than_seven_entries() {
+    let outcome = run(&["-m", "-t", r"1\n-\n2\n-\n3\n-\n4", "-n", "x"]);
+    assert_eq!(outcome.stderr, NOT_FOUND);
 }
 
 #[test]

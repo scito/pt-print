@@ -5,7 +5,7 @@
 use std::ops::RangeInclusive;
 
 use pt_print_protocol::device;
-use pt_print_render::{Align, FontSize, Job, Length, MAX_LINES, is_font_file, markdown};
+use pt_print_render::{Align, FontSize, Job, Length, is_font_file};
 
 use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
@@ -54,12 +54,6 @@ pub enum ValidationError {
     /// V4.
     #[error("Option --markdown requires a font name, not a font file")]
     MarkdownFontFile,
-    /// V5.
-    #[error("Only up to 4 lines are supported")]
-    TooManyLines,
-    /// V6 (detected while building the job list).
-    #[error("Only up to 4 lines are supported")]
-    TooManyEntries,
     /// V26: `-a` between a text block and its `-n` (Q-91; detected while building the job list).
     #[error("Option --align can't be used between --text and --newline")]
     AlignInsideBlock,
@@ -119,8 +113,6 @@ impl ValidationError {
             Self::WritePngMissing => "V1",
             Self::ForceTapeWidthWithInfo => "V2",
             Self::MarkdownFontFile => "V4",
-            Self::TooManyLines => "V5",
-            Self::TooManyEntries => "V6",
             Self::AlignInsideBlock => "V26",
             Self::TransportsExclusive(_) => "V7",
             Self::RequiresBluetooth(..) => "V8",
@@ -201,14 +193,6 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         .any(|job| matches!(job, Job::Pad(pad) if !pad.within(&PAD.0, &PAD.1)))
     {
         return Err(ValidationError::PadOutOfRange);
-    }
-    // V5
-    if args
-        .jobs
-        .iter()
-        .any(|job| text_lines(job, markdown) > MAX_LINES)
-    {
-        return Err(ValidationError::TooManyLines);
     }
     check_transport_options(args, transport)?;
     let high_resolution = args
@@ -325,17 +309,6 @@ pub fn debug_and_quiet(args: &Arguments, config: &ConfigValues) -> (bool, bool) 
         merged(args.debug, args.quiet, config.debug),
         merged(args.quiet, args.debug, config.quiet),
     )
-}
-
-/// Text lines of a job; with Markdown, rules do not count (V5, FR-MD-04).
-fn text_lines(job: &Job, markdown: bool) -> usize {
-    match job {
-        Job::Text(lines) => lines
-            .iter()
-            .filter(|line| !(markdown && markdown::is_rule(line)))
-            .count(),
-        _ => 0,
-    }
 }
 
 /// V7–V13.
@@ -632,13 +605,14 @@ mod tests {
     }
 
     #[test]
-    fn v5_rules_only_skipped_with_markdown() {
+    fn v5_dropped_any_number_of_lines() {
+        // M11.1, Q-135: more than 4 lines are no error any more, with and without Markdown
         let five = Job::Text(["a", "---", "b", "c", "d"].map(String::from).to_vec());
         let mut args = Arguments {
             jobs: vec![five],
             ..linux()
         };
-        assert_eq!(err(&args), ValidationError::TooManyLines);
+        assert!(resolve(&args, &ConfigValues::default()).is_ok());
         args.markdown = Some(true);
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
     }

@@ -303,10 +303,10 @@ fn font_size(
             .find_size(want, |engine, size| {
                 engine.measure_runs(&runs, size, style.resolution).height()
             })
-            .ok_or(TextError::FontSizeNotFound)?;
+            .ok_or_else(|| TextError::not_found(lines.len(), style.print_width))?;
         size = Some(size.map_or(found, |s| s.min(found)));
     }
-    let size = size.ok_or(TextError::FontSizeNotFound)?;
+    let size = size.ok_or_else(|| TextError::not_found(lines.len(), style.print_width))?;
     context
         .events
         .push(RenderEvent::Text(TextEvent::ChoosingFontSize(size)));

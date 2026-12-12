@@ -134,6 +134,33 @@ fn fr_txt_04_automatic_size_to_a_tenth() {
 }
 
 #[test]
+fn fr_txt_01_more_than_four_lines() {
+    // M11.1, Q-135: five lines on 76 px fit at a smaller size
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(&CliRunner::new(), dir.path(), &["-t", r"1\n2\n3\n4\n5"]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert_eq!(read_label(dir.path()).height(), 76);
+}
+
+#[test]
+fn fr_txt_04_lines_do_not_fit() {
+    // M11.1, Q-135: a clearer message than `could not estimate needed font size`
+    let dir = tempfile::tempdir().unwrap();
+    let lines = vec!["x"; 20].join(r"\n");
+    let outcome = write(&CliRunner::new(), dir.path(), &["-t", &lines]);
+    assert_eq!(outcome.code, 1);
+    assert_eq!(
+        outcome.stderr,
+        "20 lines do not fit on a tape of 76 px\ncould not render text\n"
+    );
+    let outcome = write(&CliRunner::new(), dir.path(), &["-m", "-t", &lines]);
+    assert_eq!(
+        outcome.stderr,
+        "20 lines do not fit on a tape of 76 px\ncould not render text\n"
+    );
+}
+
+#[test]
 fn fr_txt_04_too_large() {
     let dir = tempfile::tempdir().unwrap();
     let outcome = write(

@@ -10,7 +10,7 @@ Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bl
 
 ## Features
 
-- Text with up to 4 lines, as option (`-t`, `-n`) or positional argument; inline Markdown (`-m`)
+- Text with any number of lines (as many as fit on the tape), as option (`-t`, `-n`) or positional argument; inline Markdown (`-m`)
 - PNG images (`-i`, `-I`, or a positional argument ending in `.png`), QR codes (`-Q`), cut marks (`-c`), padding (`-p`), middle mark (`-M`)
 - Printing via USB (`-U`), Bluetooth (Linux: RFCOMM with `-B`; Windows and macOS: serial port with `-B`/`--bt-port`) or a CUPS printer with `lp` (`-L`, not on Windows)
 - PNG output without a printer (`-w`), preview in the image viewer before printing (`-P`)
@@ -180,7 +180,7 @@ The options of all platforms; an option that exists only on some platforms names
 |---|---|
 | `-t, --text <text>` | Print line of \<text\>. If the text contains spaces, use quotation marks around it. \\n will be replaced by a newline |
 | `[TEXT]...` | Text, like --text at the same position; a file ending in .png is an image, like --image-scaled |
-| `-n, --newline <text>` | Add text in a new line (up to 4 lines). \\n will be replaced by a newline |
+| `-n, --newline <text>` | Add text in a new line. \\n will be replaced by a newline |
 | `-i, --image <file>` | Print the given png image (converted to black/white) |
 | `-I, --image-scaled <file>` | Print the given png image (converted to black/white), scaled down if higher than the tape width |
 | `-c, --cutmark` | Print a mark where the tape should be cut |
@@ -500,7 +500,7 @@ State of the comparison: 2026-12-12 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Tape width | read from the printer | read from the printer | given with `-T` |
-| Text | up to 4 lines, automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, font styles, inline Markdown (`-m`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
+| Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, font styles, inline Markdown (`-m`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px (`--margin`, `--feed` in dots) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |

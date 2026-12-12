@@ -549,6 +549,14 @@ pub enum TextError {
     /// FR-TXT-04.
     #[error("could not estimate needed font size")]
     FontSizeNotFound,
+    /// FR-TXT-04 (M11.1, Q-135): several lines that do not fit even at the smallest size.
+    #[error("{lines} lines do not fit on a tape of {print_width} px")]
+    LinesDoNotFit {
+        /// Number of text lines.
+        lines: usize,
+        /// Tape width in pixels.
+        print_width: u32,
+    },
     /// FR-TXT-05.
     #[error("Font size {size} too large for {lines} lines")]
     TooLarge {
@@ -557,6 +565,18 @@ pub enum TextError {
         /// Number of lines.
         lines: usize,
     },
+}
+
+impl TextError {
+    /// No automatic font size fits `lines` lines on `print_width` px: with several lines the
+    /// clearer message of M11.1 (FR-TXT-04, Q-135).
+    pub fn not_found(lines: usize, print_width: u32) -> Self {
+        if lines > 1 {
+            Self::LinesDoNotFit { lines, print_width }
+        } else {
+            Self::FontSizeNotFound
+        }
+    }
 }
 
 /// Renders a text block to an image of height `print_width` (FR-TXT-04, FR-TXT-05).
@@ -584,10 +604,10 @@ pub fn render_text(
         for line in lines {
             let found = engine
                 .find_font_size(face, line, want, style.resolution)
-                .ok_or(TextError::FontSizeNotFound)?;
+                .ok_or_else(|| TextError::not_found(count, style.print_width))?;
             size = Some(size.map_or(found, |s| s.min(found)));
         }
-        let size = size.ok_or(TextError::FontSizeNotFound)?;
+        let size = size.ok_or_else(|| TextError::not_found(count, style.print_width))?;
         events.push(TextEvent::ChoosingFontSize(size));
         size
     } else {
@@ -736,6 +756,19 @@ mod tests {
                 TextEvent::SettingFontSize(FontSize::points(12)),
                 TextEvent::IgnoringFontMargin(3)
             ]
+        );
+    }
+
+    #[test]
+    fn fr_txt_04_not_found_messages() {
+        // M11.1, Q-135: one line keeps the message of the C version
+        assert_eq!(
+            TextError::not_found(1, 76).to_string(),
+            "could not estimate needed font size"
+        );
+        assert_eq!(
+            TextError::not_found(5, 76).to_string(),
+            "5 lines do not fit on a tape of 76 px"
         );
     }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Builds the job list from the print commands in command-line order (FR-CLI-03, FR-TXT-01/02).
 
-use pt_print_render::{Align, Job, Length, MAX_TEXT_ENTRIES};
+use pt_print_render::{Align, Job, Length};
 
 use crate::ValidationError;
 
@@ -11,7 +11,7 @@ use crate::ValidationError;
 /// use pt_print_core::{Job, JobListBuilder};
 ///
 /// let mut builder = JobListBuilder::new();
-/// builder.text(r"foo\nbar").unwrap();
+/// builder.text(r"foo\nbar");
 /// builder.cutmark();
 /// builder.newline("baz").unwrap();
 /// assert_eq!(
@@ -36,18 +36,15 @@ impl JobListBuilder {
         Self::default()
     }
 
-    /// `-t` or a positional argument: always starts a new text block (FR-TXT-01, FR-CLI-01).
-    ///
-    /// # Errors
-    /// [`ValidationError::TooManyEntries`] (V6) if the block gets more than 7 entries.
-    pub fn text(&mut self, text: &str) -> Result<(), ValidationError> {
-        self.add_text(text, true)
+    /// `-t` or a positional argument: always starts a new text block with any number of lines
+    /// (FR-TXT-01, FR-CLI-01, M11.1).
+    pub fn text(&mut self, text: &str) {
+        self.add_text(text, true);
     }
 
     /// `-n`: appends to the last job if it is a text block, else starts one (FR-TXT-02).
     ///
     /// # Errors
-    /// [`ValidationError::TooManyEntries`] (V6) if the block gets more than 7 entries;
     /// [`ValidationError::AlignInsideBlock`] (V26) if an `-a` stands between the block and this
     /// `-n`.
     pub fn newline(&mut self, text: &str) -> Result<(), ValidationError> {
@@ -57,7 +54,8 @@ impl JobListBuilder {
         {
             return Err(ValidationError::AlignInsideBlock);
         }
-        self.add_text(text, false)
+        self.add_text(text, false);
+        Ok(())
     }
 
     /// `-C` between print commands: cut here (FR-CUT, Q-92); a following `-n` starts a new block.
@@ -114,21 +112,15 @@ impl JobListBuilder {
         (matches!(self.jobs.get(index), Some(Job::Text(_))) && !cut_after).then_some(index)
     }
 
-    fn add_text(&mut self, text: &str, new_block: bool) -> Result<(), ValidationError> {
+    fn add_text(&mut self, text: &str, new_block: bool) {
         for (index, line) in split_lines(text).into_iter().enumerate() {
             let starts_block = new_block && index == 0;
             let open = self.open_block() == Some(self.jobs.len().wrapping_sub(1));
             match self.jobs.last_mut() {
-                Some(Job::Text(lines)) if !starts_block && open => {
-                    if lines.len() >= MAX_TEXT_ENTRIES {
-                        return Err(ValidationError::TooManyEntries);
-                    }
-                    lines.push(line.to_owned());
-                }
+                Some(Job::Text(lines)) if !starts_block && open => lines.push(line.to_owned()),
                 _ => self.jobs.push(Job::Text(vec![line.to_owned()])),
             }
         }
-        Ok(())
     }
 }
 
@@ -173,8 +165,8 @@ mod tests {
     #[test]
     fn fr_txt_01_text_starts_new_block() {
         let mut builder = JobListBuilder::new();
-        builder.text("a").unwrap();
-        builder.text("b").unwrap();
+        builder.text("a");
+        builder.text("b");
         assert_eq!(builder.build(), vec![text(&["a"]), text(&["b"])]);
     }
 
@@ -201,14 +193,20 @@ mod tests {
     }
 
     #[test]
-    fn v6_more_than_seven_entries() {
+    fn v6_dropped_any_number_of_entries() {
+        // M11.1, Q-135: no limit of 7 entries any more
         let mut builder = JobListBuilder::new();
-        builder.text(r"1\n2\n3\n4\n5\n6\n7").unwrap();
-        assert_eq!(builder.newline("8"), Err(ValidationError::TooManyEntries));
-        let mut builder = JobListBuilder::new();
-        assert_eq!(
-            builder.text(r"1\n2\n3\n4\n5\n6\n7\n8"),
-            Err(ValidationError::TooManyEntries)
-        );
+        builder.text(r"1\n2\n3\n4\n5\n6\n7");
+        builder.newline("8").unwrap();
+        builder.text(r"1\n2\n3\n4\n5\n6\n7\n8\n9");
+        let lines: Vec<usize> = builder
+            .build()
+            .iter()
+            .map(|job| match job {
+                Job::Text(lines) => lines.len(),
+                _ => 0,
+            })
+            .collect();
+        assert_eq!(lines, [8, 9]);
     }
 }

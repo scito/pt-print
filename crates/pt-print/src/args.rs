@@ -194,7 +194,7 @@ fn definition(platform: Platform) -> Command {
                      like --image-scaled",
                 ),
             appended(value("newline", "newline", "text").short('n')).help(
-                "Add text in a new line (up to 4 lines). \\n will be replaced by a newline",
+                "Add text in a new line. \\n will be replaced by a newline",
             ),
             appended(value("image", "image", "file").short('i'))
                 .help("Print the given png image (converted to black/white)"),
@@ -691,7 +691,10 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
     let mut builder = JobListBuilder::new();
     for (_, command) in print_commands(matches) {
         match command {
-            PrintCommand::Text(text) => builder.text(&text),
+            PrintCommand::Text(text) => {
+                builder.text(&text);
+                Ok(())
+            }
             PrintCommand::Newline(text) => builder.newline(&text),
             PrintCommand::Image(path, scaled) => {
                 builder.image(path, scaled);

@@ -6,16 +6,10 @@ use std::path::PathBuf;
 use crate::Length;
 use crate::text::Align;
 
-/// Maximum number of text lines in one text block (FR-TXT, V5).
-pub const MAX_LINES: usize = 4;
-
-/// Maximum number of entries in one text block: 4 text lines plus 3 Markdown rules (V6, FR-MD-04).
-pub const MAX_TEXT_ENTRIES: usize = 2 * MAX_LINES - 1;
-
 /// One print command; jobs are rendered in order and joined horizontally (FR-OUT-01).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Job {
-    /// A text block with up to [`MAX_TEXT_ENTRIES`] entries (FR-TXT-01).
+    /// A text block with any number of lines (FR-TXT-01, M11.1).
     Text(Vec<String>),
     /// A PNG image; `scaled` shrinks it to the tape width (FR-IMG-01, FR-IMG-02).
     Image {

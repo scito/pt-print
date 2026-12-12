@@ -321,7 +321,7 @@ mod tests {
         arguments.given.insert(OptionId::WritePng);
         let mut jobs = JobListBuilder::new();
         if !text.is_empty() {
-            jobs.text(text).unwrap();
+            jobs.text(text);
         }
         arguments.jobs = jobs.build();
         resolve(&arguments, &ConfigValues::default()).unwrap()
