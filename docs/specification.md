@@ -1,7 +1,7 @@
 # Specification pt-print
 
 As of: 2026-12-04.
-Status: **Version 1 implemented** (M1–M6, 2026-12-04). Planned are M7 (CLI on Windows and macOS), M8 (extensions in the sub-steps M8.1–M8.5, NFR-09) and M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.8, M9.10 and M9.11, Q-106–Q-122, Q-126, Q-129; M9.1–M9.8 implemented, 2026-12-05; M9.10 implemented, 2026-12-12; M9.11 planned). The questions on M7, M8 and M9 are answered except Q-118 (M9.9); only the questions on later versions remain open (chapters 5, 17, 19 and the part of Q-43 concerning chapter 5).
+Status: **Version 1 implemented** (M1–M6, 2026-12-04). Planned are M7 (CLI on Windows and macOS), M8 (extensions in the sub-steps M8.1–M8.5, NFR-09) and M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.8, M9.10 and M9.11, Q-106–Q-122, Q-126, Q-129; M9.1–M9.8 implemented, 2026-12-05; M9.10 and M9.11 implemented, 2026-12-12). The questions on M7, M8 and M9 are answered except Q-118 (M9.9); only the questions on later versions remain open (chapters 5, 17, 19 and the part of Q-43 concerning chapter 5).
 Language: All documents, including this specification (under `docs/` incl. ADRs, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, man page), as well as code, code comments and commit messages are in English, both content and file and directory names (Q-47).
 
 Sources:

@@ -8,8 +8,8 @@ use std::ffi::OsString;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
-    Align, Arguments, BtChannel, JobListBuilder, Length, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD,
-    OptionId, Platform, QrEcc, TransportKind, ValidationError,
+    Align, Arguments, BtChannel, FontSize, JobListBuilder, Length, MAX_CUT_EVERY,
+    MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TransportKind, ValidationError,
 };
 
 /// Program name used in messages.
@@ -158,7 +158,7 @@ fn definition(platform: Platform) -> Command {
                 .help("Font for inline code with --markdown (default Roboto Mono)"),
             value("font-size", "font-size", "size")
                 .alias("fontsize")
-                .help("Manually set font size, 0 = automatic"),
+                .help("Manually set font size in pt, e.g. 8.5; 0 = automatic"),
             value("font-margin", "font-margin", "size")
                 .alias("fontmargin")
                 .help("Manually set font top/bottom margin (in px)"),
@@ -527,6 +527,18 @@ fn strict_at_least(
     Ok(strict_number(matches, id, min)?.map(i64::from))
 }
 
+/// `--font-size`: 0 (automatic) or 0.01–144 with up to two decimal places (FR-CLI-02, Q-129).
+fn font_size(matches: &ArgMatches) -> Result<Option<FontSize>, ArgsError> {
+    string(matches, "font-size")
+        .map(|value| {
+            FontSize::parse(&value).ok_or(ArgsError::InvalidValue {
+                option: "font-size",
+                value,
+            })
+        })
+        .transpose()
+}
+
 /// `--qr-ecc`: `L`, `M`, `Q` or `H` (FR-QR-01).
 fn qr_ecc(matches: &ArgMatches) -> Result<Option<QrEcc>, ArgsError> {
     string(matches, "qr-ecc")
@@ -722,7 +734,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         jobs: builder.build(),
         font: string(matches, "font"),
         code_font: string(matches, "code-font"),
-        font_size: strict_at_least(matches, "font-size", 0)?,
+        font_size: font_size(matches)?,
         font_margin: strict_at_least(matches, "font-margin", 0)?,
         text_threshold: text_threshold(matches)?,
         write_png: string(matches, "write-png").map(Into::into),

@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use pt_print_render::{Job, Length, QrEcc};
+use pt_print_render::{FontSize, Job, Length, QrEcc};
 
 use crate::platform::Platform;
 use crate::request::BtChannel;
@@ -176,8 +176,8 @@ pub struct Arguments {
     pub font: Option<String>,
     /// `--code-font`.
     pub code_font: Option<String>,
-    /// `--font-size`, ≥ 0 (FR-CLI-10, Q-96).
-    pub font_size: Option<i64>,
+    /// `--font-size`, 0 or 0.01–144 (FR-CLI-02, Q-129).
+    pub font_size: Option<FontSize>,
     /// `--font-margin`, ≥ 0 (Q-96).
     pub font_margin: Option<i64>,
     /// `--text-threshold`, 1–100 (FR-TXT-06).

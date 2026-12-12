@@ -42,7 +42,7 @@ pub use pt_print_protocol::{
     UsbDiscovery, bluetooth_connector,
 };
 pub use pt_print_render::{
-    Align, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, Job, Length,
+    Align, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, FontSize, Job, Length,
     MAX_TEXT_THRESHOLD, QrEcc, is_font_file,
 };
 pub use pt_print_render::{

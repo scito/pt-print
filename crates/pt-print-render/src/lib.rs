@@ -10,6 +10,7 @@
 mod bitmap;
 mod compose;
 pub mod font;
+mod font_size;
 pub mod image;
 mod job;
 mod length;
@@ -24,6 +25,7 @@ pub mod text;
 pub use bitmap::{Bitmap, PngError};
 pub use compose::{LabelStyle, RenderError, RenderEvent, join, render_label};
 pub use font::{FontProvider, SystemFonts, is_font_file};
+pub use font_size::FontSize;
 pub use image::{FileImageSource, ImageSource};
 pub use job::{Job, MAX_LINES, MAX_TEXT_ENTRIES};
 pub use length::Length;

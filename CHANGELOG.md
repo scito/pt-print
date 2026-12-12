@@ -6,6 +6,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Added
 
+- Font sizes with decimals (FR-TXT-04, M9.11, Q-129): `--font-size` and the configuration key `font-size` take points with up to two decimal places, with `.` or `,` (e.g. `8.5`), 0.01–144; 0 stays automatic. The automatic font size is searched in whole points as in `ptouch-print` and then to 0.1 pt, so text can get slightly larger (e.g. three lines on 12 mm tape: 9.9 instead of 9 pt). Messages show the size with a point (`setting font size=8.5`), whole sizes as before.
 - `--text-threshold <1-100>` (configuration key `text-threshold`; FR-TXT-06, M9.10, Q-126, ADR 0017): the coverage in percent from which a dot of text is black, default 44; smaller values print heavier. The default is 40 with `--high-resolution`; a given value applies unchanged in both resolutions.
 
 ### Changed

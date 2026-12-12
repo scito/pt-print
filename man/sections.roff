@@ -15,6 +15,14 @@ pt\-print \-t foo \-n bar \-n baz
 .PP
 In \fB$'...'\fR the shell evaluates backslashes itself: double Markdown escapes.
 Texts starting with \fB\-\fR go after \fB\-\-\fR: \fBpt\-print \-\- \-5V\fR.
+.SH "FONT SIZE"
+\fB\-\-font\-size\fR takes points with up to two decimal places, with \fB.\fR or \fB,\fR
+(e.g. \fB8.5\fR), 0.01 to 144; 0 chooses the size automatically.
+The automatic size is searched in whole points as in \fBptouch\-print\fR, then to a tenth
+of a point.
+At 180 dpi one point is 2.5 dots.
+Many TrueType fonts are scaled to whole dots, so their text only changes in steps of about
+0.4 pt: 8.25 and 8.5 look the same.
 .SH CONFIGURATION
 Global options can be stored in a TOML file.
 .\" {linux}
@@ -36,7 +44,10 @@ Keys are the long option names without \fB\-\-\fR:
 \fBfont\fR, \fBcode\-font\fR
 string
 .TP
-\fBfont\-size\fR, \fBfont\-margin\fR
+\fBfont\-size\fR
+number, 0 or 0.01 to 144 with up to two decimal places
+.TP
+\fBfont\-margin\fR
 integer \(>= 0
 .TP
 \fBalign\fR

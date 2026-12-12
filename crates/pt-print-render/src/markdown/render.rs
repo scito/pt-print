@@ -7,6 +7,7 @@ use std::path::Path;
 use super::{Section, Style, is_rule, parse_line};
 use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError};
+use crate::font_size::FontSize;
 use crate::text::{Align, BASELINE_REFERENCE, Face, MEASURE_SUFFIX, TextError, TextEvent};
 use crate::{RenderEvent, image};
 
@@ -197,7 +198,7 @@ fn line_heights(
     context: &mut Context<'_>,
     lines: &[Vec<Section>],
     regular: &Face,
-    size: u32,
+    size: FontSize,
     style: &LabelStyle,
 ) -> Result<(i64, Vec<i64>), RenderError> {
     let z_bottom = context
@@ -259,8 +260,8 @@ fn font_size(
     context: &mut Context<'_>,
     lines: &[Vec<Section>],
     style: &LabelStyle,
-) -> Result<u32, RenderError> {
-    if style.font_size > 0 {
+) -> Result<FontSize, RenderError> {
+    if !style.font_size.is_automatic() {
         context
             .events
             .push(RenderEvent::Text(TextEvent::SettingFontSize(
@@ -273,11 +274,11 @@ fn font_size(
                     style.font_margin,
                 )));
         }
-        return Ok(u32::try_from(style.font_size).unwrap_or(u32::MAX));
+        return Ok(style.font_size);
     }
     let count = i64::try_from(lines.len().max(1)).unwrap_or(i64::MAX);
     let want = (i64::from(style.print_width) - 2 * style.font_margin) / count;
-    let mut size: Option<u32> = None;
+    let mut size: Option<FontSize> = None;
     for sections in lines {
         // a line with bold text is measured in bold (FR-MD-06)
         let bold = sections.iter().any(
@@ -341,7 +342,7 @@ fn lay_out(
     context: &mut Context<'_>,
     sections: Vec<Section>,
     rule_after: bool,
-    size: u32,
+    size: FontSize,
     image_height: i64,
     style: &LabelStyle,
 ) -> Result<Line, RenderError> {
@@ -466,7 +467,7 @@ mod tests {
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),
             markdown: true,
-            font_size: 0,
+            font_size: FontSize::AUTOMATIC,
             font_margin: 0,
             text_threshold: None,
             align: Align::Left,

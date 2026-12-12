@@ -9,7 +9,7 @@ mod common;
 
 use common::CliRunner;
 use pt_print::args::{Parsed, parse};
-use pt_print_core::{Arguments, Job, Length};
+use pt_print_core::{Arguments, FontSize, Job, Length};
 
 fn run(args: &[&str]) -> common::Outcome {
     CliRunner::new().invoke(args.iter().copied())
@@ -285,7 +285,7 @@ fn fr_cli_01_abbreviations_and_aliases() {
         "F",
     ]);
     assert_eq!(args.middlemark, Some(true));
-    assert_eq!(args.font_size, Some(12));
+    assert_eq!(args.font_size, Some(FontSize::points(12)));
     assert_eq!(args.write_png, Some("x.png".into()));
     assert_eq!(args.font.as_deref(), Some("F"));
 }
@@ -341,11 +341,29 @@ fn fr_cfg_03_switch_and_no_switch_last_wins() {
 }
 
 #[test]
+fn fr_cli_02_font_size_with_decimals() {
+    // M9.11, Q-129: `.` or `,`, up to two decimal places, 0 or 0.01–144
+    for (value, size) in [
+        ("8.5", FontSize::centi_points(850)),
+        ("8,25", FontSize::centi_points(825)),
+        ("0.01", FontSize::centi_points(1)),
+        ("144", FontSize::MAX),
+    ] {
+        let args = arguments(&["--font-size", value, "-t", "x"]);
+        assert_eq!(args.font_size, Some(size), "{value}");
+    }
+}
+
+#[test]
 fn fr_cli_02_strict_numbers() {
     // No strtol any more (Q-96): invalid values and values out of range are an error.
     for (option, value) in [
         ("--font-size", "12pt"),
         ("--font-size", "-3"),
+        ("--font-size", "8.555"),
+        ("--font-size", "8."),
+        ("--font-size", "144.01"),
+        ("--font-size", "8 "),
         ("--font-margin", "-10"),
         ("--font-margin", "x"),
         ("--copies", "0"),
@@ -378,7 +396,7 @@ fn fr_cli_02_strict_numbers() {
     ]);
     assert_eq!(
         (args.font_size, args.font_margin, args.copies, args.timeout),
-        (Some(0), Some(3), Some(2), Some(0))
+        (Some(FontSize::AUTOMATIC), Some(3), Some(2), Some(0))
     );
 }
 

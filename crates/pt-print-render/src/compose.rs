@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use crate::bitmap::Bitmap;
 use crate::font::{FontError, FontProvider, FontSpec};
+use crate::font_size::FontSize;
 use crate::image::{ImageError, ImageSource};
 use crate::job::Job;
 use crate::markdown::{self, MarkdownError};
@@ -28,7 +29,7 @@ pub struct LabelStyle {
     /// `-m`: text blocks are Markdown (FR-MD).
     pub markdown: bool,
     /// `--font-size`.
-    pub font_size: i64,
+    pub font_size: FontSize,
     /// `--font-margin`.
     pub font_margin: i64,
     /// `--text-threshold` in percent; `None`: the default of the resolution (FR-TXT-06).
@@ -283,7 +284,7 @@ mod tests {
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),
             markdown: false,
-            font_size: 0,
+            font_size: FontSize::AUTOMATIC,
             font_margin: 0,
             text_threshold: None,
             align: Align::Left,
@@ -531,7 +532,7 @@ mod tests {
         fn fr_txt_04_fixed_size_and_style() {
             let style = LabelStyle {
                 font: "Roboto:bold:italic".into(),
-                font_size: 20,
+                font_size: FontSize::points(20),
                 ..tape_12mm()
             };
             assert_golden(

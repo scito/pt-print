@@ -104,17 +104,47 @@ fn fr_txt_04_fixed_font_size_messages() {
 }
 
 #[test]
+fn fr_txt_04_font_size_with_decimals() {
+    // M9.11, Q-129: a fixed size with a decimal comma is shown with a point
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["--font-size", "8,5", "-t", "x"],
+    );
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert!(
+        outcome.stdout.starts_with("setting font size=8.5\n"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn fr_txt_04_automatic_size_to_a_tenth() {
+    // M9.11, Q-129: whole points as the C version (29), then tenths
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(&CliRunner::new(), dir.path(), &["-t", "Hxg"]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    let size = outcome
+        .stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("choosing font size="))
+        .expect("choosing font size");
+    assert!(size.starts_with("29"), "{size}");
+}
+
+#[test]
 fn fr_txt_04_too_large() {
     let dir = tempfile::tempdir().unwrap();
     let outcome = write(
         &CliRunner::new(),
         dir.path(),
-        &["--font-size", "200", "-t", "x"],
+        &["--font-size", "144", "-t", "x"],
     );
     assert_eq!(outcome.code, 1);
     assert_eq!(
         outcome.stderr,
-        "Font size 200 too large for 1 lines\ncould not render text\n"
+        "Font size 144 too large for 1 lines\ncould not render text\n"
     );
     assert!(!dir.path().join("out.png").exists());
 }

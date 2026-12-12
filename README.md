@@ -80,6 +80,16 @@ pt-print -t foo -n bar -n baz    # single lines
 
 In `$'...'` the shell evaluates backslashes itself: double Markdown escapes (`$'a\\*b'` gives `a\*b`). Inside double quotes, `!` (Markdown images) is subject to bash history expansion; use single quotes.
 
+### Font size (`--font-size`)
+
+`--font-size` (configuration key `font-size`) takes points with up to two decimal places, with `.` or `,`, from 0.01 to 144; `0` (the default) chooses the size automatically. The automatic size is searched in whole points as in `ptouch-print`, then to a tenth of a point, so it is never smaller than there and less than 1 pt larger.
+
+At 180 dpi one point is 2.5 dots. Many TrueType fonts are scaled to whole dots, so their text only changes in steps of about 0.4 pt: `8.25` and `8.5` look the same, `8`, `8.5` and `9` differ.
+
+```sh
+pt-print --font-size 8.5 -t 'between 8 and 9 pt'
+```
+
 ### Text weight (`--text-threshold`)
 
 Text is rasterized like `ptouch-print` (libgd with FreeType), so labels have the same weight. `--text-threshold <percent>` (configuration key `text-threshold`) sets the coverage from which a dot of text is black, 1–100; smaller values print heavier, larger ones thinner. It applies to all text, including Markdown and `--code-font`, not to images and QR codes.
@@ -156,7 +166,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `-q, --quiet` | Print nothing but errors and the requested output |
 | `--font <file>\|<name>` | Use font \<file\> or \<name\>\[:\<style\>...\] (default Roboto) |
 | `--code-font <name>` | Font for inline code with --markdown (default Roboto Mono) |
-| `--font-size <size>` (alias `--fontsize`) | Manually set font size, 0 = automatic |
+| `--font-size <size>` (alias `--fontsize`) | Manually set font size in pt, e.g. 8.5; 0 = automatic |
 | `--font-margin <size>` (alias `--fontmargin`) | Manually set font top/bottom margin (in px) |
 | `--text-threshold <percent>` | Coverage in percent from which a dot of text is black, 1-100 (default 44, 40 with --high-resolution); smaller is heavier |
 | `-w, --write-png <file>` (alias `--writepng`) | Instead of printing, write output to png \<file\> |
@@ -490,7 +500,7 @@ State of the comparison: 2026-12-12 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Tape width | read from the printer | read from the printer | given with `-T` |
-| Text | up to 4 lines, automatic size, alignment, font styles, inline Markdown (`-m`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
+| Text | up to 4 lines, automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, font styles, inline Markdown (`-m`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px (`--margin`, `--feed` in dots) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |

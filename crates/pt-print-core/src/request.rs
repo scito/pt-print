@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use pt_print_protocol::DeviceInfo;
-use pt_print_render::{Align, Job, Length, QrEcc};
+use pt_print_render::{Align, FontSize, Job, Length, QrEcc};
 
 /// Default font (FR-TXT-03, Q-45).
 pub const DEFAULT_FONT: &str = "Roboto";
@@ -59,8 +59,8 @@ pub struct LabelRequest {
 pub struct Settings {
     pub font: String,
     pub code_font: String,
-    /// 0 = automatic (FR-TXT-04).
-    pub font_size: i64,
+    /// [`FontSize::AUTOMATIC`] = automatic (FR-TXT-04).
+    pub font_size: FontSize,
     pub font_margin: i64,
     /// `--text-threshold` in percent; `None`: the default of the resolution (FR-TXT-06).
     pub text_threshold: Option<u8>,
@@ -187,7 +187,7 @@ mod tests {
         Settings {
             font: String::new(),
             code_font: String::new(),
-            font_size: 0,
+            font_size: FontSize::AUTOMATIC,
             font_margin: 0,
             text_threshold: None,
             align: Align::Left,

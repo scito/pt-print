@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use pt_print_protocol::device;
-use pt_print_render::{Align, Length, MAX_TEXT_THRESHOLD, QrEcc};
+use pt_print_render::{Align, FontSize, Length, MAX_TEXT_THRESHOLD, QrEcc};
 use toml::{Table, Value};
 
 use crate::arguments::{OptionId, TransportKind};
@@ -167,7 +167,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
     let ok = match key {
         "font" => assign(&mut values.font, string(value)),
         "code-font" => assign(&mut values.code_font, string(value)),
-        "font-size" => assign(&mut values.font_size, int(value, 0, i64::MAX)),
+        "font-size" => assign(&mut values.font_size, font_size(value)),
         "font-margin" => assign(&mut values.font_margin, int(value, 0, i64::MAX)),
         "text-threshold" => assign(
             &mut values.text_threshold,
@@ -269,6 +269,16 @@ fn length(value: &Value) -> Option<Length> {
     Length::parse(&text)
 }
 
+/// A font size (Q-129): a TOML integer or float, 0 or 0.01–144 with up to two decimal places.
+#[allow(clippy::cast_precision_loss)]
+fn font_size(value: &Value) -> Option<FontSize> {
+    match value {
+        Value::Integer(number) => FontSize::from_number(*number as f64),
+        Value::Float(number) => FontSize::from_number(*number),
+        _ => None,
+    }
+}
+
 /// An integer in `min..=max`, converted to the field type.
 fn int<T: TryFrom<i64>>(value: &Value, min: i64, max: i64) -> Option<T> {
     value
@@ -299,7 +309,7 @@ pub struct ConfigValues {
     pub file: Option<PathBuf>,
     pub font: Option<String>,
     pub code_font: Option<String>,
-    pub font_size: Option<i64>,
+    pub font_size: Option<FontSize>,
     pub font_margin: Option<i64>,
     /// `text-threshold` (FR-TXT-06).
     pub text_threshold: Option<u8>,
@@ -410,7 +420,7 @@ mod tests {
                 file: Some("c.toml".into()),
                 font: Some("Roboto:bold".into()),
                 code_font: Some("Noto Sans Mono".into()),
-                font_size: Some(0),
+                font_size: Some(FontSize::AUTOMATIC),
                 font_margin: Some(3),
                 text_threshold: Some(40),
                 align: Some(Align::Center),
@@ -463,11 +473,26 @@ mod tests {
     }
 
     #[test]
+    fn fr_cfg_02_font_size_with_decimals() {
+        // M9.11, Q-129: TOML integer or float with up to two decimal places
+        for (text, size) in [
+            ("font-size = 8", FontSize::points(8)),
+            ("font-size = 8.5", FontSize::centi_points(850)),
+            ("font-size = 8.25", FontSize::centi_points(825)),
+            ("font-size = 144", FontSize::MAX),
+        ] {
+            assert_eq!(parse(text).unwrap().font_size, Some(size), "{text}");
+        }
+    }
+
+    #[test]
     fn fr_cfg_04_invalid_values() {
         for (text, key) in [
             ("font = 1", "font"),
             ("font-size = -1", "font-size"),
             ("font-size = \"5\"", "font-size"),
+            ("font-size = 8.125", "font-size"),
+            ("font-size = 145", "font-size"),
             ("align = \"c\"", "align"),
             ("copies = 0", "copies"),
             ("timeout = -1", "timeout"),

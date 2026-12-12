@@ -21,17 +21,21 @@ use swash::zeno::{Command, Format, Mask, Vector};
 
 use crate::bitmap::Bitmap;
 use crate::font::FontData;
+use crate::font_size::FontSize;
 use crate::resolution::Resolution;
 
 /// Appended to each line for the font size search, so that every line gets the same ascenders
 /// and descenders (FR-TXT-04).
 pub const MEASURE_SUFFIX: &str = "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnoprqstuvwxyz{|}~";
 
-/// Smallest font size tried by the automatic search (FR-TXT-04).
+/// Smallest font size in whole points tried by the automatic search (FR-TXT-04).
 pub const MIN_FONT_SIZE: u32 = 4;
 
-/// Safety limit of the automatic search; far above any tape width.
+/// Safety limit of the automatic search in whole points; far above any tape width.
 const MAX_FONT_SIZE: u32 = 1000;
+
+/// Step of the second stage of the automatic search: 0.1 pt (FR-TXT-04, M9.11).
+const SEARCH_STEP: u32 = 10;
 
 /// Default of `--text-threshold`: coverage in percent from which a dot of text is black, as libgd
 /// (8 levels, black from level 4, FR-TXT-06).
@@ -43,9 +47,6 @@ pub const DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION: u8 = 40;
 
 /// Largest `--text-threshold` (FR-TXT-06).
 pub const MAX_TEXT_THRESHOLD: u8 = 100;
-
-/// Points per inch.
-const POINTS_PER_INCH: f32 = 72.0;
 
 /// Character whose bottom edge defines the baseline (FR-TXT-05).
 pub(crate) const BASELINE_REFERENCE: &str = "z";
@@ -215,12 +216,6 @@ impl std::fmt::Debug for TextEngine {
     }
 }
 
-/// Pixel size of a font size in points at `dpi`.
-#[allow(clippy::cast_precision_loss)]
-fn pixels(size_pt: u32, dpi: u32) -> f32 {
-    size_pt as f32 * dpi as f32 / POINTS_PER_INCH
-}
-
 /// The pixel size follows the resolution across the tape; along the tape the outlines are
 /// scaled by the stretch of the resolution before rasterization (FR-PRN-07).
 #[allow(clippy::cast_precision_loss)]
@@ -252,7 +247,7 @@ impl TextEngine {
         &mut self,
         face: &Face,
         text: &str,
-        size_pt: u32,
+        size: FontSize,
         resolution: Resolution,
         mut f: impl FnMut(&GlyphMask, i32, i32),
     ) {
@@ -260,7 +255,7 @@ impl TextEngine {
             return;
         };
         let outlines = outline_font.outline_glyphs();
-        let px = pixel_size(&outline_font, &outlines, pixels(size_pt, resolution.across));
+        let px = pixel_size(&outline_font, &outlines, size.to_px(resolution.across));
         let along = stretch(resolution);
         let variations = [("wght", face.weight())];
         let mut glyphs = Vec::new();
@@ -321,12 +316,12 @@ impl TextEngine {
         &mut self,
         face: &Face,
         text: &str,
-        size_pt: u32,
+        size: FontSize,
         resolution: Resolution,
         mut f: impl FnMut(i32, i32),
     ) {
         let threshold = coverage_threshold(self.threshold, resolution);
-        self.for_each_glyph(face, text, size_pt, resolution, |mask, gx, gy| {
+        self.for_each_glyph(face, text, size, resolution, |mask, gx, gy| {
             for (index, &coverage) in mask.coverage.iter().enumerate() {
                 if coverage < threshold {
                     continue;
@@ -342,17 +337,17 @@ impl TextEngine {
         });
     }
 
-    /// Bounding rectangle of the black dots of `text` at `size_pt` points at `resolution`
+    /// Bounding rectangle of the black dots of `text` at `size` points at `resolution`
     /// (libgd `brect`, FR-TXT-06: measured with the same rasterization as drawn).
     pub fn measure(
         &mut self,
         face: &Face,
         text: &str,
-        size_pt: u32,
+        size: FontSize,
         resolution: Resolution,
     ) -> TextBox {
         let mut bounds = TextBox::default();
-        self.for_each_dot(face, text, size_pt, resolution, |x, y| {
+        self.for_each_dot(face, text, size, resolution, |x, y| {
             bounds = bounds.union(TextBox {
                 left: x,
                 top: y,
@@ -376,10 +371,10 @@ impl TextEngine {
         x: i32,
         y: i32,
         text: &str,
-        size_pt: u32,
+        size: FontSize,
         resolution: Resolution,
     ) {
-        self.for_each_dot(face, text, size_pt, resolution, |dx, dy| {
+        self.for_each_dot(face, text, size, resolution, |dx, dy| {
             let (px, py) = (x + dx, y + dy);
             if px >= 0 && py >= 0 {
                 bitmap.set(px as u32, py as u32, true);
@@ -387,30 +382,43 @@ impl TextEngine {
         });
     }
 
-    /// Largest font size from 4 pt up whose measure text fits into `want_px` (FR-TXT-04).
+    /// Automatic font size whose measure text fits into `want_px` (FR-TXT-04, see
+    /// [`find_size`](Self::find_size)).
     pub fn find_font_size(
         &mut self,
         face: &Face,
         line: &str,
         want_px: i64,
         resolution: Resolution,
-    ) -> Option<u32> {
+    ) -> Option<FontSize> {
         let text = format!("{line}{MEASURE_SUFFIX}");
         self.find_size(want_px, |engine, size| {
             engine.measure(face, &text, size, resolution).height()
         })
     }
 
-    /// Largest font size from 4 pt up for which `height(size)` is at most `want_px`
-    /// (FR-TXT-04, FR-MD-06).
+    /// Automatic font size for which `height(size)` is at most `want_px`, in two stages
+    /// (FR-TXT-04, FR-MD-06, M9.11): from 4 pt up in whole points, as the C version, the size N
+    /// before the first one that is too high; then N.1 … N.9 in steps of 0.1 pt, the size before
+    /// the first one that is too high. `None` if 4 pt is already too high.
     pub fn find_size(
         &mut self,
         want_px: i64,
-        mut height: impl FnMut(&mut Self, u32) -> i32,
-    ) -> Option<u32> {
+        mut height: impl FnMut(&mut Self, FontSize) -> i32,
+    ) -> Option<FontSize> {
+        let mut fits = |engine: &mut Self, size| i64::from(height(engine, size)) <= want_px;
         let mut found = None;
-        for size in MIN_FONT_SIZE..=MAX_FONT_SIZE {
-            if i64::from(height(self, size)) > want_px {
+        for points in MIN_FONT_SIZE..=MAX_FONT_SIZE {
+            let size = FontSize::points(points);
+            if !fits(self, size) {
+                break;
+            }
+            found = Some(size);
+        }
+        let whole = found?.as_centi_points();
+        for step in 1..FontSize::points(1).as_centi_points() / SEARCH_STEP {
+            let size = FontSize::centi_points(whole + step * SEARCH_STEP);
+            if !fits(self, size) {
                 break;
             }
             found = Some(size);
@@ -424,13 +432,13 @@ impl TextEngine {
         &mut self,
         face: &Face,
         text: &str,
-        size_pt: u32,
+        size: FontSize,
         resolution: Resolution,
     ) -> i32 {
         let with_bar = self
-            .measure(face, &format!("{text}|"), size_pt, resolution)
+            .measure(face, &format!("{text}|"), size, resolution)
             .right;
-        with_bar - self.measure(face, "|", size_pt, resolution).right
+        with_bar - self.measure(face, "|", size, resolution).right
     }
 
     /// Bounding rectangle of runs in different faces set one after the other; each run starts at
@@ -438,13 +446,13 @@ impl TextEngine {
     pub fn measure_runs(
         &mut self,
         runs: &[(Face, String)],
-        size_pt: u32,
+        size: FontSize,
         resolution: Resolution,
     ) -> TextBox {
         let mut bounds = TextBox::default();
         let mut pen = 0;
         for (face, text) in runs {
-            let run = self.measure(face, text, size_pt, resolution);
+            let run = self.measure(face, text, size, resolution);
             if run != TextBox::default() {
                 bounds = bounds.union(TextBox {
                     left: run.left + pen,
@@ -452,7 +460,7 @@ impl TextEngine {
                     ..run
                 });
             }
-            pen += self.advance(face, text, size_pt, resolution);
+            pen += self.advance(face, text, size, resolution);
         }
         bounds
     }
@@ -516,8 +524,8 @@ pub struct TextStyle {
     pub print_width: u32,
     /// Render resolution (FR-PRN-07).
     pub resolution: Resolution,
-    /// `--font-size`; 0 or less = automatic.
-    pub font_size: i64,
+    /// `--font-size`; [`FontSize::AUTOMATIC`] = automatic.
+    pub font_size: FontSize,
     /// `--font-margin` in pixels.
     pub font_margin: i64,
     /// `-a`.
@@ -528,11 +536,11 @@ pub struct TextStyle {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextEvent {
     /// `setting font size=N`.
-    SettingFontSize(i64),
+    SettingFontSize(FontSize),
     /// `ignoring setting font margin=M`.
     IgnoringFontMargin(i64),
     /// `choosing font size=N`.
-    ChoosingFontSize(u32),
+    ChoosingFontSize(FontSize),
 }
 
 /// Errors when rendering a text block.
@@ -544,8 +552,8 @@ pub enum TextError {
     /// FR-TXT-05.
     #[error("Font size {size} too large for {lines} lines")]
     TooLarge {
-        /// Font size in points.
-        size: u32,
+        /// Font size.
+        size: FontSize,
         /// Number of lines.
         lines: usize,
     },
@@ -570,15 +578,9 @@ pub fn render_text(
     let count = lines.len().max(1);
     let count_i64 = count as i64;
     let print_width = i64::from(style.print_width);
-    let size = if style.font_size > 0 {
-        events.push(TextEvent::SettingFontSize(style.font_size));
-        if style.font_margin > 0 {
-            events.push(TextEvent::IgnoringFontMargin(style.font_margin));
-        }
-        u32::try_from(style.font_size).unwrap_or(u32::MAX)
-    } else {
+    let size = if style.font_size.is_automatic() {
         let want = (print_width - 2 * style.font_margin) / count_i64;
-        let mut size: Option<u32> = None;
+        let mut size: Option<FontSize> = None;
         for line in lines {
             let found = engine
                 .find_font_size(face, line, want, style.resolution)
@@ -588,6 +590,12 @@ pub fn render_text(
         let size = size.ok_or(TextError::FontSizeNotFound)?;
         events.push(TextEvent::ChoosingFontSize(size));
         size
+    } else {
+        events.push(TextEvent::SettingFontSize(style.font_size));
+        if style.font_margin > 0 {
+            events.push(TextEvent::IgnoringFontMargin(style.font_margin));
+        }
+        style.font_size
     };
 
     let boxes: Vec<TextBox> = lines
@@ -644,7 +652,7 @@ mod tests {
         TextStyle {
             print_width,
             resolution: Resolution::square(180),
-            font_size: 0,
+            font_size: FontSize::AUTOMATIC,
             font_margin: 0,
             align: Align::Left,
         }
@@ -654,15 +662,23 @@ mod tests {
     fn fr_txt_04_measure_grows_with_size() {
         let face = roboto();
         let mut engine = TextEngine::new();
-        let small = engine.measure(&face, "Hg", 10, DPI_180);
-        let large = engine.measure(&face, "Hg", 20, DPI_180);
+        let small = engine.measure(&face, "Hg", FontSize::points(10), DPI_180);
+        let large = engine.measure(&face, "Hg", FontSize::points(20), DPI_180);
         assert!(small.height() > 0 && large.height() > small.height());
         assert!(
             small.top < 0 && small.bottom > 0,
             "descender below the baseline: {small:?}"
         );
-        assert_eq!(engine.measure(&face, "", 10, DPI_180), TextBox::default());
-        assert_eq!(engine.measure(&face, " ", 10, DPI_180).width(), 0);
+        assert_eq!(
+            engine.measure(&face, "", FontSize::points(10), DPI_180),
+            TextBox::default()
+        );
+        assert_eq!(
+            engine
+                .measure(&face, " ", FontSize::points(10), DPI_180)
+                .width(),
+            0
+        );
     }
 
     #[test]
@@ -672,7 +688,8 @@ mod tests {
         let size = engine.find_font_size(&face, "Hallo", 76, DPI_180).unwrap();
         let text = format!("Hallo{MEASURE_SUFFIX}");
         assert!(engine.measure(&face, &text, size, DPI_180).height() <= 76);
-        assert!(engine.measure(&face, &text, size + 1, DPI_180).height() > 76);
+        let next = FontSize::centi_points(size.as_centi_points() + 10);
+        assert!(engine.measure(&face, &text, next, DPI_180).height() > 76);
         assert_eq!(engine.find_font_size(&face, "Hallo", 3, DPI_180), None);
     }
 
@@ -701,7 +718,7 @@ mod tests {
         let face = roboto();
         let mut events = Vec::new();
         let fixed = TextStyle {
-            font_size: 12,
+            font_size: FontSize::points(12),
             font_margin: 3,
             ..style(76)
         };
@@ -716,7 +733,7 @@ mod tests {
         assert_eq!(
             events,
             vec![
-                TextEvent::SettingFontSize(12),
+                TextEvent::SettingFontSize(FontSize::points(12)),
                 TextEvent::IgnoringFontMargin(3)
             ]
         );
@@ -726,7 +743,7 @@ mod tests {
     fn fr_txt_05_too_large() {
         let face = roboto();
         let fixed = TextStyle {
-            font_size: 40,
+            font_size: FontSize::points(40),
             ..style(76)
         };
         let error = render_text(
@@ -779,7 +796,15 @@ mod tests {
     /// `text` drawn at the baseline (10, 40) of a 400 × 60 bitmap.
     fn drawn(engine: &mut TextEngine, face: &Face, text: &str, resolution: Resolution) -> Bitmap {
         let mut bitmap = Bitmap::new(400, 60);
-        engine.draw(face, &mut bitmap, 10, 40, text, 9, resolution);
+        engine.draw(
+            face,
+            &mut bitmap,
+            10,
+            40,
+            text,
+            FontSize::points(9),
+            resolution,
+        );
         bitmap
     }
 
@@ -853,7 +878,11 @@ mod tests {
         for (name, expected) in [("Roboto", 22.5), ("Roboto Mono", 23.0)] {
             let face = face(name);
             let font = face.outline_font().unwrap();
-            let size = pixel_size(&font, &font.outline_glyphs(), pixels(9, 180));
+            let size = pixel_size(
+                &font,
+                &font.outline_glyphs(),
+                FontSize::points(9).to_px(180),
+            );
             assert!((size - expected).abs() < f32::EPSILON, "{name}: {size}");
         }
     }
@@ -868,7 +897,7 @@ mod tests {
                 .flat_map(|y| (0..bitmap.width()).map(move |x| (x, y)))
                 .filter(|&(x, y)| bitmap.get(x, y))
                 .collect();
-            let bounds = engine.measure(&face, "Hg@", 9, resolution);
+            let bounds = engine.measure(&face, "Hg@", FontSize::points(9), resolution);
             let left = ink.iter().map(|p| p.0).min().unwrap();
             let right = ink.iter().map(|p| p.0).max().unwrap() + 1;
             let top = ink.iter().map(|p| p.1).min().unwrap();
