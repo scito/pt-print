@@ -142,6 +142,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--code-font <name>` | Font for inline code with --markdown (default Roboto Mono) |
 | `--font-size <size>` (alias `--fontsize`) | Manually set font size, 0 = automatic |
 | `--font-margin <size>` (alias `--fontmargin`) | Manually set font top/bottom margin (in px) |
+| `--text-threshold <percent>` | Coverage in percent from which a dot of text is black, 1-100 (default 44); smaller is heavier |
 | `-w, --write-png <file>` (alias `--writepng`) | Instead of printing, write output to png \<file\> |
 | `--force-tape-width <px>` | Set tape width in pixels, use together with --writepng without a printer connected |
 | `--copies <number>` | Sets the number of identical prints |
@@ -460,7 +461,7 @@ Documentation: [`docs/specification.md`](docs/specification.md) (requirements), 
 - **`ptouch-print`** (C) by Dominic Radermacher: repository <https://git.familie-radermacher.ch/linux/ptouch-print.git>, project page <https://dominic.familie-radermacher.ch/projekte/ptouch-print/>. Usage notes for it (PT-D450 on Linux, USB, examples): <https://github.com/HenrikBengtsson/brother-ptouch-label-printer-on-linux> by Henrik Bengtsson (documentation, not a program).
 - **`pt-p710bt-label-maker`** (Python) by Jason Antman: <https://github.com/jantman/pt-p710bt-label-maker>.
 
-State of the comparison: 2026-12-06 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
+State of the comparison: 2026-12-12 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
 
 **Main differences.** `pt-print` keeps the command line of `ptouch-print` and adds Bluetooth, `lp`, preview, Markdown, QR codes, a configuration file, Windows and macOS. `ptouch-print` is the small original for Linux and USB. `pt-p710bt-label-maker` is built around the PT-P710BT and has the most layout modes (cable flags, rotated and repeated text, patch panels) and 1D barcodes; it does not read the tape width from the printer. `pt-print` takes these layout modes over later (chapter 5 of the specification).
 
@@ -473,7 +474,7 @@ State of the comparison: 2026-12-06 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Tape width | read from the printer | read from the printer | given with `-T` |
-| Text | up to 4 lines, automatic size, alignment, font styles, inline Markdown (`-m`) | up to 4 lines, automatic size, alignment | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
+| Text | up to 4 lines, automatic size, alignment, font styles, inline Markdown (`-m`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px (`--margin`, `--feed` in dots) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |

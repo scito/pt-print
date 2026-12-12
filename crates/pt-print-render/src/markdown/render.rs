@@ -468,6 +468,7 @@ mod tests {
             markdown: true,
             font_size: 0,
             font_margin: 0,
+            text_threshold: crate::text::DEFAULT_TEXT_THRESHOLD,
             align: Align::Left,
             middlemark: false,
             mirror: false,

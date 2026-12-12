@@ -22,6 +22,8 @@ pub enum OptionId {
     CodeFont,
     FontSize,
     FontMargin,
+    /// `--text-threshold` (FR-TXT-06).
+    TextThreshold,
     WritePng,
     ForceTapeWidth,
     Copies,
@@ -96,6 +98,7 @@ impl OptionId {
             Self::CodeFont => "code-font",
             Self::FontSize => "font-size",
             Self::FontMargin => "font-margin",
+            Self::TextThreshold => "text-threshold",
             Self::WritePng => "write-png",
             Self::ForceTapeWidth => "force-tape-width",
             Self::Copies => "copies",
@@ -177,6 +180,8 @@ pub struct Arguments {
     pub font_size: Option<i64>,
     /// `--font-margin`, ≥ 0 (Q-96).
     pub font_margin: Option<i64>,
+    /// `--text-threshold`, 1–100 (FR-TXT-06).
+    pub text_threshold: Option<u8>,
     /// `-w`.
     pub write_png: Option<PathBuf>,
     /// `--force-tape-width`, ≥ 1 (Q-53, Q-96).

@@ -6,6 +6,12 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Added
 
+- `--text-threshold <1-100>` (configuration key `text-threshold`; FR-TXT-06, M9.10, Q-126, ADR 0017): the coverage in percent from which a dot of text is black, default 44; smaller values print heavier. In high resolution it is lowered by 40/44.
+
+### Changed
+
+- Text is rasterized like `ptouch-print` (libgd with FreeType): glyph outlines and hinting with `skrifa` (normal hinting, as FreeType `FT_LOAD_DEFAULT`), glyphs on whole dots, coverage threshold 44 % instead of 50 %. Labels are printed as heavy as with `ptouch-print` (Arial Nova 8: 1699 dots as `ptouch-print` instead of 1462); the automatic font size can differ by one.
+
 - Linux packages (FR-INS-05, M10, Q-125, ADR 0016): the release contains a tarball and a `.deb` for x86_64 and aarch64 and a source RPM from which COPR builds the RPMs for Fedora 45; all install binary, man page and udev rule. `scripts/package-linux.sh` builds them locally, CI on every push. README: new chapter Installation (prebuilt packages), the former one is now Building.
 - Dependabot: daily update PRs for Cargo dependencies and GitHub Actions (NFR-11).
 - Build scripts that update the dependencies, run the checks and build the release: `scripts/build.sh` (Linux and Windows via MinGW, `--install`, `--install-user`), `scripts/build-windows.ps1`, `scripts/build-macos.sh`.

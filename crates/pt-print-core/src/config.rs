@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use pt_print_protocol::device;
-use pt_print_render::{Align, Length, QrEcc};
+use pt_print_render::{Align, Length, MAX_TEXT_THRESHOLD, QrEcc};
 use toml::{Table, Value};
 
 use crate::arguments::{OptionId, TransportKind};
@@ -169,6 +169,10 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         "code-font" => assign(&mut values.code_font, string(value)),
         "font-size" => assign(&mut values.font_size, int(value, 0, i64::MAX)),
         "font-margin" => assign(&mut values.font_margin, int(value, 0, i64::MAX)),
+        "text-threshold" => assign(
+            &mut values.text_threshold,
+            int(value, 1, i64::from(MAX_TEXT_THRESHOLD)),
+        ),
         "align" => assign(
             &mut values.align,
             value.as_str().and_then(|align| match align {
@@ -297,6 +301,8 @@ pub struct ConfigValues {
     pub code_font: Option<String>,
     pub font_size: Option<i64>,
     pub font_margin: Option<i64>,
+    /// `text-threshold` (FR-TXT-06).
+    pub text_threshold: Option<u8>,
     pub align: Option<Align>,
     pub copies: Option<i64>,
     pub timeout: Option<i64>,
@@ -369,6 +375,7 @@ mod tests {
             code-font = "Noto Sans Mono"
             font-size = 0
             font-margin = 3
+            text-threshold = 40
             align = "center"
             copies = 2
             timeout = 0
@@ -405,6 +412,7 @@ mod tests {
                 code_font: Some("Noto Sans Mono".into()),
                 font_size: Some(0),
                 font_margin: Some(3),
+                text_threshold: Some(40),
                 align: Some(Align::Center),
                 copies: Some(2),
                 timeout: Some(0),

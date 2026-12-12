@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Text blocks (FR-TXT-04, FR-TXT-05): measuring and drawing with `swash`, font size search and
-//! line layout.
+//! Text blocks (FR-TXT-04…06): shaping with `swash`, outlines and hinting with `skrifa`,
+//! rasterization with `zeno`, font size search and line layout.
 //!
 //! Coordinates follow libgd: the origin is the start of the baseline, y grows downwards. A
 //! [`TextBox`] is the bounding rectangle of the inked pixels of a string drawn at the origin.
 
+use std::collections::HashMap;
+
+use skrifa::instance::{Location, Size};
+use skrifa::outline::{
+    DrawSettings, Engine, HintingInstance, HintingOptions, OutlineGlyphCollection,
+    OutlineGlyphFormat, OutlinePen, SmoothMode,
+};
+use skrifa::raw::TableProvider;
+use skrifa::raw::tables::head;
+use skrifa::{GlyphId, MetadataProvider};
 use swash::FontRef;
-use swash::scale::{Render, ScaleContext, Source, image::Image};
 use swash::shape::ShapeContext;
-use swash::zeno::{Format, Transform, Vector};
+use swash::zeno::{Command, Format, Mask, Vector};
 
 use crate::bitmap::Bitmap;
 use crate::font::FontData;
@@ -24,8 +33,16 @@ pub const MIN_FONT_SIZE: u32 = 4;
 /// Safety limit of the automatic search; far above any tape width.
 const MAX_FONT_SIZE: u32 = 1000;
 
-/// Coverage from which a pixel is black: rendering without antialiasing (FR-TXT-03).
-const COVERAGE_THRESHOLD: u8 = 128;
+/// Default of `--text-threshold`: coverage in percent from which a dot of text is black, as libgd
+/// (8 levels, black from level 4, FR-TXT-06).
+pub const DEFAULT_TEXT_THRESHOLD: u8 = 44;
+
+/// Largest `--text-threshold` (FR-TXT-06).
+pub const MAX_TEXT_THRESHOLD: u8 = 100;
+
+/// In high resolution the threshold is lowered by this factor, so that text keeps about the weight
+/// of the normal resolution (FR-TXT-06, provisional until device test T2).
+const HIGH_RESOLUTION_THRESHOLD: (u32, u32) = (40, 44);
 
 /// Points per inch.
 const POINTS_PER_INCH: f32 = 72.0;
@@ -90,16 +107,101 @@ impl Face {
         FontRef::from_index(&self.data.bytes, usize::try_from(self.data.index).ok()?)
     }
 
+    fn outline_font(&self) -> Option<skrifa::FontRef<'_>> {
+        skrifa::FontRef::from_index(&self.data.bytes, self.data.index).ok()
+    }
+
+    /// Identifies the face and its weight in the hinting cache.
+    fn key(&self) -> (usize, u32, u16) {
+        (
+            self.data.bytes.as_ptr() as usize,
+            self.data.index,
+            self.data.weight,
+        )
+    }
+
     fn weight(&self) -> f32 {
         f32::from(self.data.weight)
     }
 }
 
-/// Measures and draws text; keeps the shaping and scaling caches.
-#[derive(Default)]
+/// Measures and draws text; keeps the shaping context and the hinting instances.
 pub struct TextEngine {
     shape: ShapeContext,
-    scale: ScaleContext,
+    /// `--text-threshold` in percent (FR-TXT-06).
+    threshold: u8,
+    /// Hinting instances by face, weight and pixel size (the font size search measures often).
+    hinting: HashMap<HintingKey, Option<HintingInstance>>,
+}
+
+/// Face (data address, index, weight) and pixel size in 1/64 px.
+type HintingKey = ((usize, u32, u16), u32);
+
+impl Default for TextEngine {
+    fn default() -> Self {
+        Self::with_threshold(DEFAULT_TEXT_THRESHOLD)
+    }
+}
+
+/// A rasterized glyph: coverage (0–255) per pixel, row by row from the bottom, and its bottom
+/// left pixel relative to the glyph origin (y up, as the outline).
+struct GlyphMask {
+    left: i32,
+    bottom: i32,
+    width: usize,
+    coverage: Vec<u8>,
+}
+
+/// Collects an outline as a `zeno` path, x stretched along the tape (FR-PRN-07). y stays up: with
+/// the orientation of the font the coverage is the one of `FreeType` (libgd, FR-TXT-06).
+struct PathPen {
+    commands: Vec<Command>,
+    along: f32,
+}
+
+impl PathPen {
+    fn point(&self, x: f32, y: f32) -> Vector {
+        Vector::new(x * self.along, y)
+    }
+}
+
+impl OutlinePen for PathPen {
+    fn move_to(&mut self, x: f32, y: f32) {
+        let to = self.point(x, y);
+        self.commands.push(Command::MoveTo(to));
+    }
+
+    fn line_to(&mut self, x: f32, y: f32) {
+        let to = self.point(x, y);
+        self.commands.push(Command::LineTo(to));
+    }
+
+    fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
+        let (control, to) = (self.point(cx0, cy0), self.point(x, y));
+        self.commands.push(Command::QuadTo(control, to));
+    }
+
+    fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+        let (first, second, to) = (self.point(cx0, cy0), self.point(cx1, cy1), self.point(x, y));
+        self.commands.push(Command::CurveTo(first, second, to));
+    }
+
+    fn close(&mut self) {
+        self.commands.push(Command::Close);
+    }
+}
+
+/// Coverage from which a dot is black for `threshold` percent at `resolution` (FR-TXT-06): the
+/// threshold is lowered in high resolution, then scaled to 0–255.
+#[allow(clippy::cast_possible_truncation)]
+pub fn coverage_threshold(threshold: u8, resolution: Resolution) -> u8 {
+    let mut percent = u32::from(threshold.clamp(1, MAX_TEXT_THRESHOLD));
+    if resolution.stretch() > 1 {
+        let (numerator, denominator) = HIGH_RESOLUTION_THRESHOLD;
+        percent = ((percent * numerator * 2 + denominator) / (denominator * 2)).max(1);
+    }
+    // round(percent · 255 / 100); at most 255.
+    ((percent * 255 * 2 + 100) / 200) as u8
 }
 
 impl std::fmt::Debug for TextEngine {
@@ -122,28 +224,38 @@ fn stretch(resolution: Resolution) -> f32 {
 }
 
 impl TextEngine {
-    /// A new engine.
+    /// A new engine with the default threshold.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Calls `f` with the image and its pixel origin for every glyph of `text`.
-    #[allow(clippy::cast_possible_truncation)]
+    /// A new engine with `--text-threshold` in percent (FR-TXT-06).
+    pub fn with_threshold(threshold: u8) -> Self {
+        Self {
+            shape: ShapeContext::new(),
+            threshold,
+            hinting: HashMap::new(),
+        }
+    }
+
+    /// Calls `f` with the mask and the pixel origin of every glyph of `text` (FR-TXT-06): lines
+    /// are shaped by `swash`, every glyph origin is rounded to a whole dot, the outline is hinted
+    /// across the tape and stretched along it.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn for_each_glyph(
         &mut self,
         face: &Face,
         text: &str,
         size_pt: u32,
         resolution: Resolution,
-        mut f: impl FnMut(&Image, i32, i32),
+        mut f: impl FnMut(&GlyphMask, i32, i32),
     ) {
-        let Some(font) = face.font_ref() else {
+        let (Some(font), Some(outline_font)) = (face.font_ref(), face.outline_font()) else {
             return;
         };
-        let px = pixels(size_pt, resolution.across);
+        let outlines = outline_font.outline_glyphs();
+        let px = pixel_size(&outline_font, &outlines, pixels(size_pt, resolution.across));
         let along = stretch(resolution);
-        // No transform at the normal resolution keeps the images bit for bit (golden images).
-        let transform = (resolution.stretch() > 1).then(|| Transform::scale(along, 1.0));
         let variations = [("wght", face.weight())];
         let mut glyphs = Vec::new();
         let mut shaper = self
@@ -160,36 +272,72 @@ impl TextEngine {
                 pen += glyph.advance;
             }
         });
-        let mut scaler = self
-            .scale
-            .builder(font)
-            .size(px)
-            .hint(false)
-            .variations(variations.iter().copied())
-            .build();
+        let location = outline_font.axes().location(variations.iter().copied());
+        let key = (face.key(), (px * 64.0).round() as u32);
+        let hinting = self
+            .hinting
+            .entry(key)
+            .or_insert_with(|| hinting_instance(&outlines, px, &location))
+            .as_ref();
         for (id, x, y) in glyphs {
-            let whole = x.floor();
-            let Some(image) = Render::new(&[Source::Outline])
-                .format(Format::Alpha)
-                .offset(Vector::new(x - whole, 0.0))
-                .transform(transform)
-                .render(&mut scaler, id)
-            else {
+            let Some(outline) = outlines.get(GlyphId::new(u32::from(id))) else {
                 continue;
             };
-            if image.placement.width == 0 || image.placement.height == 0 {
+            let settings = match hinting {
+                Some(instance) => DrawSettings::hinted(instance, false),
+                None => DrawSettings::unhinted(Size::new(px), &location),
+            };
+            let mut path = PathPen {
+                commands: Vec::new(),
+                along,
+            };
+            if outline.draw(settings, &mut path).is_err() || path.commands.is_empty() {
                 continue;
             }
-            f(
-                &image,
-                whole as i32 + image.placement.left,
-                -(y.round() as i32) - image.placement.top,
-            );
+            let (coverage, placement) =
+                Mask::new(&path.commands[..]).format(Format::Alpha).render();
+            if placement.width == 0 || placement.height == 0 {
+                continue;
+            }
+            let mask = GlyphMask {
+                left: placement.left,
+                bottom: placement.top,
+                width: placement.width as usize,
+                coverage,
+            };
+            f(&mask, x.round() as i32, -(y.round() as i32));
         }
     }
 
-    /// Bounding rectangle of `text` at `size_pt` points at `resolution` (libgd `brect`).
+    /// The black dots of every glyph of `text` relative to the baseline origin.
     #[allow(clippy::cast_possible_wrap)]
+    fn for_each_dot(
+        &mut self,
+        face: &Face,
+        text: &str,
+        size_pt: u32,
+        resolution: Resolution,
+        mut f: impl FnMut(i32, i32),
+    ) {
+        let threshold = coverage_threshold(self.threshold, resolution);
+        self.for_each_glyph(face, text, size_pt, resolution, |mask, gx, gy| {
+            for (index, &coverage) in mask.coverage.iter().enumerate() {
+                if coverage < threshold {
+                    continue;
+                }
+                let (Ok(column), Ok(row)) = (
+                    i32::try_from(index % mask.width),
+                    i32::try_from(index / mask.width),
+                ) else {
+                    continue;
+                };
+                f(gx + mask.left + column, gy - (mask.bottom + row + 1));
+            }
+        });
+    }
+
+    /// Bounding rectangle of the black dots of `text` at `size_pt` points at `resolution`
+    /// (libgd `brect`, FR-TXT-06: measured with the same rasterization as drawn).
     pub fn measure(
         &mut self,
         face: &Face,
@@ -198,13 +346,12 @@ impl TextEngine {
         resolution: Resolution,
     ) -> TextBox {
         let mut bounds = TextBox::default();
-        self.for_each_glyph(face, text, size_pt, resolution, |image, x, y| {
-            let placement = image.placement;
+        self.for_each_dot(face, text, size_pt, resolution, |x, y| {
             bounds = bounds.union(TextBox {
                 left: x,
                 top: y,
-                right: x + placement.width as i32,
-                bottom: y + placement.height as i32,
+                right: x + 1,
+                bottom: y + 1,
             });
         });
         bounds
@@ -226,21 +373,10 @@ impl TextEngine {
         size_pt: u32,
         resolution: Resolution,
     ) {
-        self.for_each_glyph(face, text, size_pt, resolution, |image, gx, gy| {
-            let width = image.placement.width as usize;
-            for (index, &coverage) in image.data.iter().enumerate() {
-                if coverage < COVERAGE_THRESHOLD {
-                    continue;
-                }
-                let (Ok(column), Ok(row)) =
-                    (i32::try_from(index % width), i32::try_from(index / width))
-                else {
-                    continue;
-                };
-                let (px, py) = (x + gx + column, y + gy + row);
-                if px >= 0 && py >= 0 {
-                    bitmap.set(px as u32, py as u32, true);
-                }
+        self.for_each_dot(face, text, size_pt, resolution, |dx, dy| {
+            let (px, py) = (x + dx, y + dy);
+            if px >= 0 && py >= 0 {
+                bitmap.set(px as u32, py as u32, true);
             }
         });
     }
@@ -314,6 +450,32 @@ impl TextEngine {
         }
         bounds
     }
+}
+
+/// The pixel size of the outlines: TrueType fonts with hinting instructions that demand integer
+/// sizes (`head` flags bit 3) are scaled at the rounded size, as `FreeType` does; the automatic
+/// hinter keeps the exact size (FR-TXT-06).
+fn pixel_size(font: &skrifa::FontRef<'_>, outlines: &OutlineGlyphCollection<'_>, px: f32) -> f32 {
+    let integer = outlines.format() == Some(OutlineGlyphFormat::Glyf)
+        && outlines.prefer_interpreter()
+        && font
+            .head()
+            .is_ok_and(|head| head.flags().contains(head::Flags::FORCE_INTEGER_PPEM));
+    if integer { px.round() } else { px }
+}
+
+/// Hinting instance for normal hinting at `px` (FR-TXT-06); `None` if the font cannot be hinted,
+/// it is then drawn unhinted.
+fn hinting_instance(
+    outlines: &OutlineGlyphCollection<'_>,
+    px: f32,
+    location: &Location,
+) -> Option<HintingInstance> {
+    let options = HintingOptions {
+        engine: Engine::AutoFallback,
+        target: SmoothMode::Normal.into(),
+    };
+    HintingInstance::new(outlines, Size::new(px), location, options).ok()
 }
 
 /// Alignment of the lines of a text block (FR-TXT-05).
@@ -599,6 +761,112 @@ mod tests {
                     assert!(middle.abs_diff(image.width() / 2) <= 2, "{middle}");
                 }
             }
+        }
+    }
+
+    fn face(name: &str) -> Face {
+        let mut fonts =
+            SystemFonts::from_paths([concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fonts")]);
+        Face::new(fonts.load(&FontSpec::parse(name).unwrap()).unwrap()).unwrap()
+    }
+
+    /// `text` drawn at the baseline (10, 40) of a 400 × 60 bitmap.
+    fn drawn(engine: &mut TextEngine, face: &Face, text: &str, resolution: Resolution) -> Bitmap {
+        let mut bitmap = Bitmap::new(400, 60);
+        engine.draw(face, &mut bitmap, 10, 40, text, 9, resolution);
+        bitmap
+    }
+
+    fn dots(bitmap: &Bitmap) -> usize {
+        (0..bitmap.height())
+            .flat_map(|y| (0..bitmap.width()).map(move |x| (x, y)))
+            .filter(|&(x, y)| bitmap.get(x, y))
+            .count()
+    }
+
+    #[test]
+    fn fr_txt_06_coverage_threshold() {
+        let high = Resolution::high(180);
+        assert_eq!(coverage_threshold(DEFAULT_TEXT_THRESHOLD, DPI_180), 112);
+        assert_eq!(coverage_threshold(DEFAULT_TEXT_THRESHOLD, high), 102);
+        assert_eq!(coverage_threshold(100, DPI_180), 255);
+        assert_eq!(coverage_threshold(100, high), 232);
+        assert_eq!(coverage_threshold(1, DPI_180), 3);
+        assert_eq!(coverage_threshold(1, high), 3);
+        assert_eq!(coverage_threshold(0, DPI_180), 3);
+    }
+
+    #[test]
+    fn fr_txt_06_lower_threshold_is_heavier() {
+        let face = roboto();
+        let counts: Vec<usize> = [20, DEFAULT_TEXT_THRESHOLD, 80]
+            .into_iter()
+            .map(|threshold| {
+                let mut engine = TextEngine::with_threshold(threshold);
+                dots(&drawn(&mut engine, &face, "Hallo Welt", DPI_180))
+            })
+            .collect();
+        assert!(counts[0] > counts[1] && counts[1] > counts[2], "{counts:?}");
+        assert_eq!(
+            dots(&drawn(&mut TextEngine::new(), &face, "Hallo Welt", DPI_180)),
+            counts[1]
+        );
+    }
+
+    #[test]
+    fn fr_txt_06_glyphs_start_on_whole_dots() {
+        // Every `l` gets the same dots: the origins are rounded, the advances are not.
+        let face = roboto();
+        let bitmap = drawn(&mut TextEngine::new(), &face, "llllllll", DPI_180);
+        let columns: Vec<u32> = (0..bitmap.width())
+            .filter(|&x| (0..bitmap.height()).any(|y| bitmap.get(x, y)))
+            .collect();
+        let mut stems = Vec::new();
+        for &x in &columns {
+            match stems.last_mut() {
+                Some((_, end)) if *end + 1 == x => *end = x,
+                _ => stems.push((x, x)),
+            }
+        }
+        assert_eq!(stems.len(), 8, "{stems:?}");
+        assert!(stems.iter().all(|(a, b)| b - a == stems[0].1 - stems[0].0));
+    }
+
+    #[test]
+    fn fr_txt_06_integer_pixel_size_with_instructions() {
+        // Both set head flags bit 3; only Roboto Mono has TrueType instructions (FreeType does
+        // the same: the automatic hinter keeps the exact size).
+        for (name, expected) in [("Roboto", 22.5), ("Roboto Mono", 23.0)] {
+            let face = face(name);
+            let font = face.outline_font().unwrap();
+            let size = pixel_size(&font, &font.outline_glyphs(), pixels(9, 180));
+            assert!((size - expected).abs() < f32::EPSILON, "{name}: {size}");
+        }
+    }
+
+    #[test]
+    fn fr_txt_06_measure_matches_the_drawing() {
+        let face = roboto();
+        let mut engine = TextEngine::new();
+        for resolution in [DPI_180, Resolution::high(180)] {
+            let bitmap = drawn(&mut engine, &face, "Hg@", resolution);
+            let ink: Vec<(u32, u32)> = (0..bitmap.height())
+                .flat_map(|y| (0..bitmap.width()).map(move |x| (x, y)))
+                .filter(|&(x, y)| bitmap.get(x, y))
+                .collect();
+            let bounds = engine.measure(&face, "Hg@", 9, resolution);
+            let left = ink.iter().map(|p| p.0).min().unwrap();
+            let right = ink.iter().map(|p| p.0).max().unwrap() + 1;
+            let top = ink.iter().map(|p| p.1).min().unwrap();
+            let bottom = ink.iter().map(|p| p.1).max().unwrap() + 1;
+            #[allow(clippy::cast_possible_wrap)]
+            let drawn_box = TextBox {
+                left: left as i32 - 10,
+                top: top as i32 - 40,
+                right: right as i32 - 10,
+                bottom: bottom as i32 - 40,
+            };
+            assert_eq!(bounds, drawn_box, "{resolution:?}");
         }
     }
 

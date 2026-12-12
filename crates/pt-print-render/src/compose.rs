@@ -31,6 +31,8 @@ pub struct LabelStyle {
     pub font_size: i64,
     /// `--font-margin`.
     pub font_margin: i64,
+    /// `--text-threshold` in percent (FR-TXT-06).
+    pub text_threshold: u8,
     /// `-a`.
     pub align: Align,
     /// `-M`.
@@ -119,7 +121,7 @@ pub fn render_label(
     images: &mut dyn ImageSource,
     events: &mut Vec<RenderEvent>,
 ) -> Result<Option<Bitmap>, RenderError> {
-    let mut engine = TextEngine::new();
+    let mut engine = TextEngine::with_threshold(style.text_threshold);
     let mut faces = FaceCache::default();
     let mut context = Context {
         engine: &mut engine,
@@ -283,6 +285,7 @@ mod tests {
             markdown: false,
             font_size: 0,
             font_margin: 0,
+            text_threshold: crate::text::DEFAULT_TEXT_THRESHOLD,
             align: Align::Left,
             middlemark: false,
             mirror: false,
@@ -535,6 +538,18 @@ mod tests {
                 "fr-txt-04-fixed-bold-italic",
                 &label(&[text(&["Fix"])], &style),
             );
+        }
+
+        #[test]
+        fn fr_txt_06_text_threshold() {
+            // FR-TXT-06: the default of libgd (44 %) and a heavier 20 %.
+            let jobs = [text(&["Hallo", "Welt"])];
+            assert_golden("fr-txt-06-threshold-44", &label(&jobs, &tape_12mm()));
+            let heavy = LabelStyle {
+                text_threshold: 20,
+                ..tape_12mm()
+            };
+            assert_golden("fr-txt-06-threshold-20", &label(&jobs, &heavy));
         }
 
         fn high(style: LabelStyle) -> LabelStyle {

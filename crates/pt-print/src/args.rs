@@ -8,8 +8,8 @@ use std::ffi::OsString;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
-    Align, Arguments, BtChannel, JobListBuilder, Length, MAX_CUT_EVERY, OptionId, Platform, QrEcc,
-    TransportKind, ValidationError,
+    Align, Arguments, BtChannel, JobListBuilder, Length, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD,
+    OptionId, Platform, QrEcc, TransportKind, ValidationError,
 };
 
 /// Program name used in messages.
@@ -162,6 +162,10 @@ fn definition(platform: Platform) -> Command {
             value("font-margin", "font-margin", "size")
                 .alias("fontmargin")
                 .help("Manually set font top/bottom margin (in px)"),
+            value("text-threshold", "text-threshold", "percent").help(
+                "Coverage in percent from which a dot of text is black, 1-100 (default 44); \
+                 smaller is heavier",
+            ),
             value("write-png", "write-png", "file")
                 .short('w')
                 .alias("writepng")
@@ -354,6 +358,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("code-font", OptionId::CodeFont),
     ("font-size", OptionId::FontSize),
     ("font-margin", OptionId::FontMargin),
+    ("text-threshold", OptionId::TextThreshold),
     ("write-png", OptionId::WritePng),
     ("force-tape-width", OptionId::ForceTapeWidth),
     ("copies", OptionId::Copies),
@@ -553,6 +558,22 @@ fn cut_every(matches: &ArgMatches) -> Result<Option<u32>, ArgsError> {
     }
 }
 
+/// `--text-threshold`: 1–100 (FR-TXT-06); the message names the value as given.
+fn text_threshold(matches: &ArgMatches) -> Result<Option<u8>, ArgsError> {
+    let invalid = || ArgsError::InvalidValue {
+        option: "text-threshold",
+        value: string(matches, "text-threshold").unwrap_or_default(),
+    };
+    match strict_number(matches, "text-threshold", 1)? {
+        Some(n) => u8::try_from(n)
+            .ok()
+            .filter(|&n| n <= MAX_TEXT_THRESHOLD)
+            .map(Some)
+            .ok_or_else(invalid),
+        None => Ok(None),
+    }
+}
+
 /// `--margin <length>` or `--feed <dots>` (= `--margin <dots>px`, Q-107), the later one wins.
 fn margin(matches: &ArgMatches) -> Result<Option<Length>, ArgsError> {
     let margin = string(matches, "margin")
@@ -703,6 +724,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         code_font: string(matches, "code-font"),
         font_size: strict_at_least(matches, "font-size", 0)?,
         font_margin: strict_at_least(matches, "font-margin", 0)?,
+        text_threshold: text_threshold(matches)?,
         write_png: string(matches, "write-png").map(Into::into),
         force_tape_width: strict_number(matches, "force-tape-width", 1)?,
         copies: strict_at_least(matches, "copies", 1)?,

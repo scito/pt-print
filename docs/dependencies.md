@@ -39,6 +39,7 @@ Legend: ✓ met, ✗ not met, ⚠ met, but narrowly or with a caveat.
 | `ab_glyph` | Render glyphs | 0.2.32 | Apache-2.0 | 455 | 59.3 M | 2025-09-28 | 3 | 2026-11-23 | – | ✗ release; depends on `ttf-parser` |
 | `fontdue` | Render glyphs | 0.9.5 | MIT OR Apache-2.0 OR Zlib | 1,723 | 16.5 M | 2026-10-19 | 3 | 2026-10-19 | – | ✗ depends on `ttf-parser` |
 | `swash` | Render glyphs (alternative) | 0.2.10 | Apache-2.0 OR MIT | 887 | 22.3 M | 2026-07-17 | 10 | 2026-11-13 | – | ✓ (uses `skrifa`, see below) |
+| `skrifa` | Outlines and hinting of glyphs (M9.10, FR-TXT-06; review 2026-12-12) | 0.44.0 (latest 0.50.0) | MIT OR Apache-2.0 | 863 (`googlefonts/fontations`) | 71.7 M | 2026-11-10 | 45 | 2026-12-12 | 1.85 | ✓; pinned to 0.44, the version `swash` 0.2.10 allows (no second `skrifa` in the build), ADR 0017 |
 | `cosmic-text` | Text layout and shaping | 0.19.0 | MIT OR Apache-2.0 | 2,200 | 14.3 M | 2026-04-22 | 15 | 2026-10-27 | 1.89 | ⚠ met, but many transitive dependencies |
 | `comrak` | Markdown | 1.3.0 | BSD-2-Clause | 1,761 | 11.4 M | 2026-12-03 | 37 | 2026-12-04 | 1.89 | ✓ criteria met, but not used: own parser (Q-48) |
 | `toml` | Configuration file | 1.2.3 | MIT OR Apache-2.0 | 1,094 | 1.24 bn | 2026-11-25 | 38 | 2026-12-01 | 1.85 | ✓ |
@@ -151,7 +152,8 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `clap` | 4.6.10 | `pt-print` | normal (`std`, `help`, `usage`, `error-context`; no derive, no colour) |
 | `image` | 0.25.10 | `pt-print-render` | normal (PNG only) |
 | `png` | 0.18.1 | `pt-print-render` | normal (1-bit palette PNG with `pHYs`; already in the build via `image`, ADR 0011) |
-| `swash` | 0.2.10 | `pt-print-render` | normal (`std`, `scale`, `render`) |
+| `swash` | 0.2.10 | `pt-print-render` | normal (`std`, `scale`, `render`); shaping; its `zeno` rasterizes text (FR-TXT-06) |
+| `skrifa` | 0.44.0 | `pt-print-render` | normal (`std`; outlines and hinting of text, M9.10, FR-TXT-06, ADR 0017); already in the build through `swash`, kept at its version |
 | `fontique` | 0.14.0 | `pt-print-render` | normal (`system`, `fontconfig-dlopen`) |
 | `qrcode` | 0.15.0 | `pt-print-render` | normal (QR codes, FR-QR-01; no default features). MIT OR Apache-2.0, 565 stars, 29.4 M downloads, last release 2026-11-19, but only 1 release in 24 months: exception, ADR 0013 |
 | `bitflags` | 2.13.2 | `pt-print-protocol` | normal |

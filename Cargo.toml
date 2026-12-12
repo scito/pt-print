@@ -30,6 +30,8 @@ predicates = "3"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 serde_json = "1.0"
 swash = { version = "0.2", default-features = false, features = ["std", "scale", "render"] }
+# Outlines and hinting of text (FR-TXT-06, ADR 0017); the version swash uses.
+skrifa = { version = "0.44", default-features = false, features = ["std"] }
 tempfile = "3.27"
 thiserror = "2.0"
 toml = { version = "1.2", default-features = false, features = ["std", "parse", "serde"] }
