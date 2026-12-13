@@ -344,6 +344,70 @@ fn fr_txt_07_stack_and_valign() {
 }
 
 #[test]
+fn q_138_ignored_distribution_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let args = [
+        "--valign",
+        "top",
+        "--line-distribution",
+        "evenly",
+        r"Hxg\nAbc",
+    ];
+    let outcome = write(&CliRunner::new(), dir.path(), &args);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert!(
+        outcome
+            .stdout
+            .starts_with("warning: --line-distribution evenly ignored, --valign top applies\n"),
+        "{outcome:?}"
+    );
+    let evenly = read_label(dir.path());
+    // the same compact block as around
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["--valign", "top", r"Hxg\nAbc"],
+    );
+    assert!(!outcome.stdout.contains("warning"), "{outcome:?}");
+    assert_eq!(read_label(dir.path()), evenly);
+    // quiet suppresses the warning
+    let mut quiet = vec!["-q"];
+    quiet.extend_from_slice(&args);
+    let outcome = write(&CliRunner::new(), dir.path(), &quiet);
+    assert_eq!((outcome.stdout.as_str(), outcome.stderr.as_str()), ("", ""));
+}
+
+#[test]
+fn q_138_config_normal_and_valign_priority() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(
+        &config,
+        "valign = \"bottom\"\nline-distribution = \"between\"\nline-spacing = \"normal\"\n",
+    )
+    .unwrap();
+    let outcome = write(
+        &CliRunner::new().config_path(&config),
+        dir.path(),
+        &[r"Hxg\nAbc"],
+    );
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert!(
+        outcome
+            .stdout
+            .contains("warning: --line-distribution between ignored, --valign bottom applies"),
+        "{outcome:?}"
+    );
+    // --valign center resets the priority
+    let outcome = write(
+        &CliRunner::new().config_path(&config),
+        dir.path(),
+        &["--valign", "center", r"Hxg\nAbc"],
+    );
+    assert!(!outcome.stdout.contains("warning"), "{outcome:?}");
+}
+
+#[test]
 fn fr_txt_07_lines_overlap() {
     let dir = tempfile::tempdir().unwrap();
     for markdown in [false, true] {

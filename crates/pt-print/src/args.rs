@@ -274,8 +274,8 @@ fn definition(platform: Platform) -> Command {
                 "Align the lines of the following texts, until the next --align (default: left)",
             ),
             appended(value("valign", "valign", "center|top|bottom")).help(
-                "Vertical position of the lines of the following texts where space is left over \
-                 (stack; between with one line), until the next --valign (default: center)",
+                "top/bottom: set the lines of the following texts as a compact block at that edge, \
+                 before --line-distribution; center (default): as --line-distribution says",
             ),
             appended(value(
                 "line-distribution",
@@ -289,11 +289,11 @@ fn definition(platform: Platform) -> Command {
             ),
             appended(value("line-spacing", "line-spacing", "factor")).help(
                 "Baseline distance of the following texts as a factor of the font's line spacing \
-                 (0.5-5, e.g. 1.2)",
+                 (0.5-5, e.g. 1.2); normal: not set",
             ),
             appended(value("line-gap", "line-gap", "length")).help(
                 "Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or \
-                 px (e.g. 4px); 0-20 mm or 0-300 px",
+                 px (e.g. 4px); 0-20 mm or 0-300 px; normal: not set",
             ),
         ])
         .next_help_heading(TRANSPORT)
@@ -628,15 +628,21 @@ fn margin(matches: &ArgMatches) -> Result<Option<Length>, ArgsError> {
     )
 }
 
+/// Value of `--line-spacing` and `--line-gap` that returns to "not given" (Q-138).
+const NORMAL: &str = "normal";
+
 /// An option of the vertical placement (FR-TXT-07): unknown or out-of-range values are invalid.
 fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetting, ArgsError> {
     let setting = match option {
         "valign" => VAlign::parse(&value).map(VerticalSetting::VAlign),
         "line-distribution" => LineDistribution::parse(&value).map(VerticalSetting::Distribution),
-        "line-spacing" => LineSpacing::parse(&value).map(VerticalSetting::Spacing),
+        // `normal`: not given (Q-138)
+        "line-spacing" if value == NORMAL => Some(VerticalSetting::Spacing(None)),
+        "line-gap" if value == NORMAL => Some(VerticalSetting::Gap(None)),
+        "line-spacing" => LineSpacing::parse(&value).map(|s| VerticalSetting::Spacing(Some(s))),
         _ => Length::parse(&value)
             .filter(|gap| line_gap_in_range(*gap))
-            .map(VerticalSetting::Gap),
+            .map(|gap| VerticalSetting::Gap(Some(gap))),
     };
     setting.ok_or(ArgsError::InvalidValue { option, value })
 }

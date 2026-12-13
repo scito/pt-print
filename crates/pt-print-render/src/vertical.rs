@@ -34,6 +34,20 @@ impl VAlign {
         }
     }
 
+    /// The value as given on the command line.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Center => "center",
+            Self::Top => "top",
+            Self::Bottom => "bottom",
+        }
+    }
+
+    /// Whether the block goes to an edge before the distribution (Q-138).
+    fn has_priority(self) -> bool {
+        self != Self::Center
+    }
+
     /// Free space above the block when `free` rows are left over.
     fn above(self, free: i64) -> i64 {
         match self {
@@ -67,6 +81,16 @@ impl LineDistribution {
             "between" => Some(Self::Between),
             "stack" => Some(Self::Stack),
             _ => None,
+        }
+    }
+
+    /// The value as given on the command line.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Around => "around",
+            Self::Evenly => "evenly",
+            Self::Between => "between",
+            Self::Stack => "stack",
         }
     }
 }
@@ -141,10 +165,10 @@ pub enum VerticalSetting {
     VAlign(VAlign),
     /// `--line-distribution`.
     Distribution(LineDistribution),
-    /// `--line-spacing`.
-    Spacing(LineSpacing),
-    /// `--line-gap`.
-    Gap(Length),
+    /// `--line-spacing`; `None` for `normal` (not given, Q-138).
+    Spacing(Option<LineSpacing>),
+    /// `--line-gap`; `None` for `normal` (not given, Q-138).
+    Gap(Option<Length>),
 }
 
 impl VerticalSetting {
@@ -178,9 +202,20 @@ impl Vertical {
         match setting {
             VerticalSetting::VAlign(valign) => self.valign = valign,
             VerticalSetting::Distribution(distribution) => self.distribution = distribution,
-            VerticalSetting::Spacing(spacing) => self.line_spacing = Some(spacing),
-            VerticalSetting::Gap(gap) => self.line_gap = Some(gap),
+            VerticalSetting::Spacing(spacing) => self.line_spacing = spacing,
+            VerticalSetting::Gap(gap) => self.line_gap = gap,
         }
+    }
+
+    /// The distribution `--valign top`/`bottom` ignores, with the `--valign` value (Q-138):
+    /// `evenly` and `between`; `stack` and `around` only set how close the lines stand.
+    pub fn ignored_distribution(&self) -> Option<(LineDistribution, VAlign)> {
+        (self.valign.has_priority()
+            && matches!(
+                self.distribution,
+                LineDistribution::Evenly | LineDistribution::Between
+            ))
+        .then_some((self.distribution, self.valign))
     }
 
     /// The explicit baseline distance `L = round(factor · N) + gap` in px if `--line-spacing` or
@@ -261,7 +296,9 @@ pub(crate) fn place(
         return Err(too_large);
     }
     let free = frame.print_width - content;
+    // `--valign top`/`bottom`: a compact block at the edge (Q-138)
     let (extra, start) = match vertical.distribution {
+        _ if vertical.valign.has_priority() => (0, vertical.valign.above(free)),
         LineDistribution::Evenly => {
             let extra = free / (count + 1);
             (extra, extra)
@@ -444,9 +481,9 @@ mod tests {
         v.apply(VerticalSetting::Distribution(LineDistribution::Stack));
         assert_eq!(v.minimum(25, 30, 180), 30);
         assert_eq!(v.minimum(35, 30, 180), 35);
-        v.apply(VerticalSetting::Spacing(LineSpacing(150)));
+        v.apply(VerticalSetting::Spacing(Some(LineSpacing(150))));
         assert_eq!(v.explicit(30, 180), Some(45));
-        v.apply(VerticalSetting::Gap(Length::mm(1)));
+        v.apply(VerticalSetting::Gap(Some(Length::mm(1))));
         // 1 mm at 180 dpi = 7 px
         assert_eq!(v.explicit(30, 180), Some(52));
         assert_eq!(v.block_height(3, 25, 30, 180), 2 * 52 + 25);
@@ -501,6 +538,66 @@ mod tests {
             .unwrap();
             assert_eq!(single.spans, vec![(start, start + 20)], "{valign:?}");
         }
+    }
+
+    #[test]
+    fn q_138_valign_top_and_bottom_take_priority() {
+        let lines = [ink(-15, 0, 0), ink(-15, 0, 0)];
+        for distribution in [
+            LineDistribution::Around,
+            LineDistribution::Evenly,
+            LineDistribution::Between,
+        ] {
+            // a compact block of the boxes: 36 rows free
+            for (valign, start) in [(VAlign::Top, 0), (VAlign::Bottom, 36)] {
+                let placement = place(
+                    &vertical(distribution, valign),
+                    &lines,
+                    &frame(None),
+                    too_large(),
+                )
+                .unwrap();
+                assert_eq!(
+                    placement.spans,
+                    vec![(start, start + 20), (start + 20, start + 40)],
+                    "{distribution:?} {valign:?}"
+                );
+            }
+        }
+        // around with an explicit distance: the boxes L apart
+        let placement = place(
+            &vertical(LineDistribution::Around, VAlign::Bottom),
+            &lines,
+            &frame(Some(30)),
+            too_large(),
+        )
+        .unwrap();
+        assert_eq!(placement.spans, vec![(26, 46), (56, 76)]);
+        // only evenly and between are reported as ignored
+        let ignored = |distribution, valign| vertical(distribution, valign).ignored_distribution();
+        assert_eq!(
+            ignored(LineDistribution::Evenly, VAlign::Top),
+            Some((LineDistribution::Evenly, VAlign::Top))
+        );
+        assert_eq!(
+            ignored(LineDistribution::Between, VAlign::Bottom),
+            Some((LineDistribution::Between, VAlign::Bottom))
+        );
+        assert_eq!(ignored(LineDistribution::Around, VAlign::Top), None);
+        assert_eq!(ignored(LineDistribution::Stack, VAlign::Top), None);
+        assert_eq!(ignored(LineDistribution::Evenly, VAlign::Center), None);
+    }
+
+    #[test]
+    fn q_138_normal_resets() {
+        let mut v = Vertical::default();
+        v.apply(VerticalSetting::Spacing(LineSpacing::parse("2")));
+        v.apply(VerticalSetting::Gap(Some(Length::Px(3))));
+        assert_eq!(v.explicit(30, 180), Some(63));
+        v.apply(VerticalSetting::Spacing(None));
+        assert_eq!(v.explicit(30, 180), Some(33));
+        v.apply(VerticalSetting::Gap(None));
+        assert_eq!(v.explicit(30, 180), None);
     }
 
     #[test]

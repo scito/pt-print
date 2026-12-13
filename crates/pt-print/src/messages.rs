@@ -83,6 +83,14 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         Event::Render(RenderEvent::Text(TextEvent::ChoosingFontSize(size))) => {
             out(format!("choosing font size={size}"))
         }
+        Event::Render(RenderEvent::Text(TextEvent::DistributionIgnored {
+            distribution,
+            valign,
+        })) => out(format!(
+            "warning: --line-distribution {} ignored, --valign {} applies",
+            distribution.name(),
+            valign.name()
+        )),
         Event::Found(printer) => Some((
             Stream::Err,
             format!(

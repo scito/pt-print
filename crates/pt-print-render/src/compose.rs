@@ -141,6 +141,15 @@ pub fn render_label(
     let mut align = style.align;
     let mut vertical = style.vertical;
     for (index, job) in jobs.iter().enumerate() {
+        if let (Job::Text(_), Some((distribution, valign))) = (job, vertical.ignored_distribution())
+        {
+            context
+                .events
+                .push(RenderEvent::Text(TextEvent::DistributionIgnored {
+                    distribution,
+                    valign,
+                }));
+        }
         let part = match job {
             Job::Align(next) => {
                 align = *next;
@@ -843,12 +852,12 @@ mod tests {
                     vec![
                         VerticalSetting::Distribution(D::Stack),
                         VerticalSetting::VAlign(V::Bottom),
-                        VerticalSetting::Spacing(crate::LineSpacing::parse("0.9").unwrap()),
+                        VerticalSetting::Spacing(crate::LineSpacing::parse("0.9")),
                     ],
                 ),
                 (
                     "around-gap",
-                    vec![VerticalSetting::Gap(crate::Length::Px(6))],
+                    vec![VerticalSetting::Gap(Some(crate::Length::Px(6)))],
                 ),
             ] {
                 assert_golden(
@@ -923,7 +932,10 @@ mod tests {
 
         #[test]
         fn fr_txt_07_overlap() {
-            let style = vertical_style(&[VerticalSetting::Spacing(crate::LineSpacing::MIN)], false);
+            let style = vertical_style(
+                &[VerticalSetting::Spacing(Some(crate::LineSpacing::MIN))],
+                false,
+            );
             let mut fonts = SystemFonts::from_paths([concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../tests/fonts"

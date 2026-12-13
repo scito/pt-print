@@ -575,6 +575,14 @@ pub enum TextEvent {
     IgnoringFontMargin(i64),
     /// `choosing font size=N`.
     ChoosingFontSize(FontSize),
+    /// `--valign top`/`bottom` ignores `--line-distribution evenly`/`between` for a block
+    /// (FR-TXT-07, Q-138).
+    DistributionIgnored {
+        /// The ignored distribution.
+        distribution: crate::vertical::LineDistribution,
+        /// The `--valign` that applies.
+        valign: crate::vertical::VAlign,
+    },
 }
 
 /// Errors when rendering a text block.

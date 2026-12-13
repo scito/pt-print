@@ -99,9 +99,11 @@ These options set where the lines of a text block go across the tape. Like `-a`,
 | `around` (default, as `ptouch-print`) | margins of half a gap |
 | `evenly` | margins as large as the gaps |
 | `between` | no margins, all space between the lines |
-| `stack` | lines at the line spacing of the font, the block placed by `--valign center\|top\|bottom` |
+| `stack` | lines at the line spacing of the font, the block centered |
 
-`--line-spacing <factor>` (0.5–5) times the line spacing of the font, plus `--line-gap <length>` (mm or px, 0–20 mm), is the distance from line to line; the automatic font size makes the lines fit with it. Below 1 lines may overlap; if their dots touch, `pt-print` stops with `lines 1 and 2 overlap`.
+`--valign top` or `bottom` sets the lines as a compact block at that edge and takes priority over `--line-distribution`: `stack` and `around` then only set how close the lines stand, `evenly` and `between` are ignored with a warning. `--valign center` (the default) returns to `--line-distribution`.
+
+`--line-spacing <factor>` (0.5–5) times the line spacing of the font, plus `--line-gap <length>` (mm or px, 0–20 mm), is the distance from line to line; the automatic font size makes the lines fit with it. `normal` returns either option to not set. Below 1 lines may overlap; if their dots touch, `pt-print` stops with `lines 1 and 2 overlap`.
 
 ```sh
 pt-print --line-distribution stack --valign top 'Rack 3\nHE 12'
@@ -218,10 +220,10 @@ The options of all platforms; an option that exists only on some platforms names
 | `--halfcut` | Cut only the tape, not its backing, between labels (printers with a half cutter) |
 | `--compress` | Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for Bluetooth |
 | `-a, --align <l\|c\|r>` | Align the lines of the following texts, until the next --align (default: left) |
-| `--valign <center\|top\|bottom>` | Vertical position of the lines of the following texts where space is left over (stack; between with one line), until the next --valign (default: center) |
+| `--valign <center\|top\|bottom>` | top/bottom: set the lines of the following texts as a compact block at that edge, before --line-distribution; center (default): as --line-distribution says |
 | `--line-distribution <around\|evenly\|between\|stack>` | Distribute the free space across the tape for the following texts: around (margins half a gap, default), evenly (margins as gaps), between (no margins), stack (lines at the font's line spacing) |
-| `--line-spacing <factor>` | Baseline distance of the following texts as a factor of the font's line spacing (0.5-5, e.g. 1.2) |
-| `--line-gap <length>` | Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or px (e.g. 4px); 0-20 mm or 0-300 px |
+| `--line-spacing <factor>` | Baseline distance of the following texts as a factor of the font's line spacing (0.5-5, e.g. 1.2); normal: not set |
+| `--line-gap <length>` | Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or px (e.g. 4px); 0-20 mm or 0-300 px; normal: not set |
 
 **Transport**
 

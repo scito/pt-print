@@ -27,11 +27,15 @@ Many TrueType fonts are scaled to whole dots, so their text only changes in step
 \fB\-\-line\-distribution\fR sets how the space across the tape is shared:
 \fBaround\fR (default, as \fBptouch\-print\fR) gives the margins half a gap,
 \fBevenly\fR makes margins and gaps equal, \fBbetween\fR puts all space between the
-lines, \fBstack\fR sets the lines at the line spacing of the font and places the block
-with \fB\-\-valign\fR (\fBcenter\fR, \fBtop\fR, \fBbottom\fR).
+lines, \fBstack\fR sets the lines at the line spacing of the font and centers the block.
+\fB\-\-valign top\fR or \fBbottom\fR sets the lines as a compact block at that edge and
+takes priority: \fBstack\fR and \fBaround\fR then only set how close the lines stand,
+\fBevenly\fR and \fBbetween\fR are ignored with a warning;
+\fB\-\-valign center\fR (default) returns to \fB\-\-line\-distribution\fR.
 \fB\-\-line\-spacing\fR \fIfactor\fR (0.5 to 5) times the line spacing of the font
 plus \fB\-\-line\-gap\fR \fIlength\fR (mm or px) is the distance from line to line;
-the automatic font size makes the lines fit with it.
+the automatic font size makes the lines fit with it; \fBnormal\fR returns either option
+to not set.
 Below 1, lines may overlap; if their dots touch, \fBpt\-print\fR stops with an error.
 Like \fB\-a\fR, these options apply to the texts that follow them.
 .SH CONFIGURATION
@@ -71,10 +75,10 @@ integer \(>= 0
 "around", "evenly", "between" or "stack"
 .TP
 \fBline\-spacing\fR
-number, 0.5 to 5
+number, 0.5 to 5, or "normal"
 .TP
 \fBline\-gap\fR
-number in mm (0 to 20) or string such as "4px" (0 to 300 px)
+number in mm (0 to 20), string such as "4px" (0 to 300 px), or "normal"
 .TP
 \fBqr\-ecc\fR
 "L", "M", "Q" or "H"

@@ -361,10 +361,30 @@ fn fr_txt_07_vertical_options_apply_from_their_position() {
             Job::Vertical(VerticalSetting::VAlign(VAlign::Top)),
             Job::Vertical(VerticalSetting::Distribution(LineDistribution::Stack)),
             text(&["b", "c"]),
-            Job::Vertical(VerticalSetting::Spacing(LineSpacing::parse("1.2").unwrap())),
-            Job::Vertical(VerticalSetting::Gap(Length::Px(3))),
+            Job::Vertical(VerticalSetting::Spacing(LineSpacing::parse("1.2"))),
+            Job::Vertical(VerticalSetting::Gap(Some(Length::Px(3)))),
             text(&["d"]),
         ]
+    );
+}
+
+#[test]
+fn q_138_normal_values() {
+    use pt_print_core::VerticalSetting;
+    let args = arguments(&["--line-spacing", "normal", "--line-gap", "normal", "x"]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            Job::Vertical(VerticalSetting::Spacing(None)),
+            Job::Vertical(VerticalSetting::Gap(None)),
+            text(&["x"]),
+        ]
+    );
+    // not a value of --valign: center is its reset
+    let outcome = run(&["--valign", "normal", "x"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (1, "pt-print: invalid value for --valign: 'normal'\n")
     );
 }
 

@@ -191,6 +191,15 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
             &mut values.line_distribution,
             value.as_str().and_then(LineDistribution::parse),
         ),
+        // `"normal"`: not set (Q-138)
+        "line-spacing" | "line-gap" if value.as_str() == Some("normal") => {
+            if key == "line-spacing" {
+                values.line_spacing = None;
+            } else {
+                values.line_gap = None;
+            }
+            true
+        }
         "line-spacing" => assign(&mut values.line_spacing, line_spacing(value)),
         "line-gap" => assign(
             &mut values.line_gap,
@@ -530,6 +539,9 @@ mod tests {
     fn fr_txt_07_config_keys() {
         // M11.2: numbers and lengths as `font-size` and `margin`
         let values = parse("line-spacing = 2\nline-gap = 1.5").unwrap();
+        // Q-138: "normal" is the same as not set
+        let normal = parse("line-spacing = \"normal\"\nline-gap = \"normal\"").unwrap();
+        assert_eq!((normal.line_spacing, normal.line_gap), (None, None));
         assert_eq!(values.line_spacing, LineSpacing::parse("2"));
         assert_eq!(values.line_gap, Some(Length::CentiMm(150)));
         for text in [
