@@ -385,6 +385,59 @@ fn fr_txt_07_vbox_applies_from_its_position() {
 }
 
 #[test]
+fn fr_txt_07_tight_lines_applies_from_its_position() {
+    // M11.6: --tight-lines and --no-tight-lines are order-dependent, the last one wins
+    use pt_print_core::VerticalSetting;
+    let args = arguments(&["a", "--tight-lines", "b", "--no-tight-lines", "c"]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            text(&["a"]),
+            Job::Vertical(VerticalSetting::TightLines(true)),
+            text(&["b"]),
+            Job::Vertical(VerticalSetting::TightLines(false)),
+            text(&["c"]),
+        ]
+    );
+}
+
+#[test]
+fn v30_tight_lines_with_line_spacing() {
+    // Q-143 (4): per text block, after the order-dependent options
+    for args in [
+        &["--tight-lines", "--line-spacing", "1.2", "x"][..],
+        &["--line-gap", "1", "a", "--tight-lines", "b"],
+        &["-m", "--tight-lines", "--line-gap", "2px", "x"],
+    ] {
+        run(args)
+            .assert_einval("--tight-lines cannot be combined with --line-spacing or --line-gap");
+    }
+    for args in [
+        &[
+            "--tight-lines",
+            "a",
+            "--no-tight-lines",
+            "--line-spacing",
+            "1.2",
+            "b",
+        ][..],
+        &[
+            "--line-gap",
+            "1",
+            "a",
+            "--line-gap",
+            "normal",
+            "--tight-lines",
+            "b",
+        ],
+        &["--tight-lines", "--line-gap", "1", "-c"],
+    ] {
+        let outcome = run(&[args, &["-w", "/dev/null", "--force-tape-width", "76"]].concat());
+        assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
+    }
+}
+
+#[test]
 fn q_138_normal_values() {
     use pt_print_core::VerticalSetting;
     let args = arguments(&["--line-spacing", "normal", "--line-gap", "normal", "x"]);
@@ -458,6 +511,11 @@ fn v26_vertical_options_inside_a_text_block() {
         (&["-t", "a", "--valign", "top", "-n", "b"][..], "valign"),
         (&["-t", "a", "--vbox", "cap", "-n", "b"], "vbox"),
         (&["-t", "a", "--vmargin", "1", "-n", "b"], "vmargin"),
+        (&["-t", "a", "--tight-lines", "-n", "b"], "tight-lines"),
+        (
+            &["-t", "a", "--no-tight-lines", "-n", "b"],
+            "no-tight-lines",
+        ),
         (&["a", "--line-gap", "1", "-a", "c", "-n", "b"], "line-gap"),
         (&["a", "-a", "c", "--line-spacing", "2", "-n", "b"], "align"),
         (

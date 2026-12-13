@@ -1276,6 +1276,96 @@ mod tests {
             assert!(accented < chosen("HHH"));
         }
 
+        /// The automatic font size chosen for `lines` with `settings` (FR-TXT-07).
+        fn chosen_size(lines: &[&str], settings: &[VerticalSetting], print_width: u32) -> f64 {
+            let mut fonts = SystemFonts::from_paths([concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/fonts"
+            )]);
+            let mut events = Vec::new();
+            render_label(
+                &[text(lines)],
+                &LabelStyle {
+                    print_width,
+                    ..vertical_style(settings, false)
+                },
+                &mut fonts,
+                &mut OneImage(test_png()),
+                &mut events,
+            )
+            .unwrap()
+            .unwrap();
+            events
+                .iter()
+                .find_map(|event| match event {
+                    RenderEvent::Text(TextEvent::ChoosingFontSize(size)) => {
+                        Some(f64::from(size.as_centi_points()) / 100.0)
+                    }
+                    _ => None,
+                })
+                .unwrap()
+        }
+
+        #[test]
+        fn fr_txt_07_tight_lines() {
+            // M11.6, Q-143: descenders reach down to the capitals of the next line
+            use crate::vertical::{LineDistribution as D, VBox};
+            let tight = VerticalSetting::TightLines(true);
+            let lines = ["Hgj", "Agy", "Tpq", "Lyg"];
+            assert_golden(
+                "fr-txt-07-tight-lines",
+                &label(&[text(&lines)], &vertical_style(&[tight], false)),
+            );
+            assert_golden(
+                "fr-txt-07-tight-lines-stack",
+                &label(
+                    &[text(&lines)],
+                    &vertical_style(&[tight, VerticalSetting::Distribution(D::Stack)], false),
+                ),
+            );
+            assert_golden(
+                "fr-txt-07-tight-lines-markdown",
+                &label(&[text(&["**Hg**", "Ay"])], &vertical_style(&[tight], true)),
+            );
+            // larger on a 128 px tape; never smaller; no effect with `cap`
+            assert!(chosen_size(&lines, &[tight], 128) > chosen_size(&lines, &[], 128));
+            assert!(chosen_size(&lines, &[tight], 76) >= chosen_size(&lines, &[], 76));
+            let cap = VerticalSetting::VBox(VBox::Cap);
+            assert_eq!(
+                chosen_size(&lines, &[cap, tight], 128),
+                chosen_size(&lines, &[cap], 128)
+            );
+        }
+
+        #[test]
+        fn fr_txt_07_tight_lines_overlap() {
+            // Q-143 (3): the automatic size shrinks until no pixel is inked twice; with
+            // --font-size an error
+            let tight = VerticalSetting::TightLines(true);
+            let lines = ["ggjj", "Äg"];
+            let plain = ["ggjj", "Hg"];
+            assert!(chosen_size(&lines, &[tight], 76) < chosen_size(&plain, &[tight], 76));
+            let mut fonts = SystemFonts::from_paths([concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/fonts"
+            )]);
+            let size = chosen_size(&plain, &[tight], 76);
+            for markdown in [false, true] {
+                let error = render_label(
+                    &[text(&lines)],
+                    &LabelStyle {
+                        font_size: FontSize::parse(&size.to_string()).unwrap(),
+                        ..vertical_style(&[tight], markdown)
+                    },
+                    &mut fonts,
+                    &mut OneImage(test_png()),
+                    &mut Vec::new(),
+                )
+                .unwrap_err();
+                assert_eq!(error.to_string(), "lines 1 and 2 overlap");
+            }
+        }
+
         fn vmargin(text: &str) -> Job {
             Job::Vertical(VerticalSetting::VMargin(crate::Ends::parse(text).unwrap()))
         }

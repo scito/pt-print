@@ -208,6 +208,8 @@ pub enum VerticalSetting {
     VBox(VBox),
     /// `--vmargin` (M11.5, FR-OUT-06): for every job, not only text.
     VMargin(Ends),
+    /// `--tight-lines` (`true`) or `--no-tight-lines` (`false`, M11.6).
+    TightLines(bool),
 }
 
 impl VerticalSetting {
@@ -220,6 +222,8 @@ impl VerticalSetting {
             Self::Gap(_) => "line-gap",
             Self::VBox(_) => "vbox",
             Self::VMargin(_) => "vmargin",
+            Self::TightLines(true) => "tight-lines",
+            Self::TightLines(false) => "no-tight-lines",
         }
     }
 }
@@ -239,6 +243,8 @@ pub struct Vertical {
     pub vbox: VBox,
     /// `--vmargin`: top and bottom margin of every job (FR-OUT-06).
     pub vmargin: Ends,
+    /// `--tight-lines` (M11.6, Q-143).
+    pub tight_lines: bool,
 }
 
 impl Vertical {
@@ -251,6 +257,7 @@ impl Vertical {
             VerticalSetting::Gap(gap) => self.line_gap = gap,
             VerticalSetting::VBox(vbox) => self.vbox = vbox,
             VerticalSetting::VMargin(vmargin) => self.vmargin = vmargin,
+            VerticalSetting::TightLines(tight) => self.tight_lines = tight,
         }
     }
 
@@ -276,6 +283,23 @@ impl Vertical {
         Some((factor * normal + 50).div_euclid(100) + gap)
     }
 
+    /// Whether `--tight-lines` meets `--line-spacing` or `--line-gap` (V30, Q-143).
+    pub fn tight_lines_conflict(&self) -> bool {
+        self.tight_lines && (self.line_spacing.is_some() || self.line_gap.is_some())
+    }
+
+    /// The fixed baseline distance: the explicit `L`, otherwise with `--tight-lines`
+    /// `min(h, C + D)` (cap height plus descender, Q-143); used like `L` for the size, the box
+    /// distance and `stack`.
+    pub(crate) fn distance(&self, measures: &Measures, across: u32) -> Option<i64> {
+        self.explicit(measures.normal, across).or_else(|| {
+            self.tight_lines.then(|| {
+                self.box_height(measures)
+                    .min(measures.measure_bottom - measures.cap_top)
+            })
+        })
+    }
+
     /// The line box `T..B` relative to the baseline; `None` with `ink`, whose boxes follow the
     /// ink of each line (M11.3).
     pub(crate) fn box_edges(&self, measures: &Measures) -> Option<(i64, i64)> {
@@ -294,10 +318,11 @@ impl Vertical {
             .map_or(measures.measure_height, |(top, bottom)| bottom - top)
     }
 
-    /// The minimum baseline distance `P`: explicit `L`, otherwise `h`, with `stack` `max(h, N)`.
+    /// The minimum baseline distance `P`: explicit `L` or that of `--tight-lines`, otherwise `h`,
+    /// with `stack` `max(h, N)`.
     pub(crate) fn minimum(&self, measures: &Measures, across: u32) -> i64 {
         let height = self.box_height(measures);
-        self.explicit(measures.normal, across)
+        self.distance(measures, across)
             .unwrap_or(match self.distribution {
                 LineDistribution::Stack => height.max(measures.normal),
                 _ => height,
@@ -311,28 +336,30 @@ impl Vertical {
             .saturating_add(self.box_height(measures))
     }
 
-    /// Whether lines may overlap: an explicit distance below `h`, or `cap`, whose descenders reach
-    /// out of the box (Q-139 (2)).
+    /// Whether lines may overlap: an explicit distance below `h`, `cap`, whose descenders reach
+    /// out of the box (Q-139 (2)), or `--tight-lines` (Q-143).
     pub(crate) fn may_overlap(&self, measures: &Measures, across: u32, lines: usize) -> bool {
         lines > 1
             && (self.vbox == VBox::Cap
+                || self.tight_lines
                 || self
                     .explicit(measures.normal, across)
                     .is_some_and(|distance| distance < self.box_height(measures)))
     }
 
-    /// Whether the automatic font size is reduced while the ink does not fit (Q-128, Q-139).
+    /// Whether the automatic font size is reduced while the ink does not fit (Q-128, Q-139), or
+    /// with `--tight-lines` while lines overlap (Q-143).
     pub(crate) fn shrinks(&self) -> bool {
-        matches!(self.vbox, VBox::Font | VBox::Cap)
+        matches!(self.vbox, VBox::Font | VBox::Cap) || self.tight_lines
     }
 
     /// Whether a smaller automatic size may cure `error`: ink beyond the tape, and with `cap`
-    /// overlapping lines (Q-139).
+    /// overlapping lines (Q-139), as with `--tight-lines` (Q-143).
     pub(crate) fn shrinkable(&self, error: &TextError) -> bool {
         match error {
             TextError::TooLarge { .. } => true,
             TextError::LinesOverlap { .. } | TextError::RuleOverlaps { .. } => {
-                self.vbox == VBox::Cap
+                self.vbox == VBox::Cap || self.tight_lines
             }
             _ => false,
         }
@@ -824,6 +851,51 @@ mod tests {
             ..Vertical::default()
         };
         assert_eq!(gap_only.explicit(30, 180), Some(34));
+    }
+
+    #[test]
+    fn fr_txt_07_tight_lines() {
+        // Q-143: P = min(h, C + D), used like an explicit L; never apart, no effect with `cap`
+        let m = Measures {
+            measure_top: -20,
+            measure_bottom: 5,
+            measure_height: 25,
+            normal: 29,
+            ascent: 23,
+            descent: 6,
+            cap_top: -17,
+            z_bottom: 0,
+        };
+        let mut v = Vertical::default();
+        assert_eq!(v.distance(&m, 180), None);
+        assert!(!v.may_overlap(&m, 180, 2) && !v.shrinks());
+        v.apply(VerticalSetting::TightLines(true));
+        assert_eq!(v.distance(&m, 180), Some(22));
+        assert_eq!(v.block_height(3, &m, 180), 2 * 22 + 25);
+        assert!(v.may_overlap(&m, 180, 2) && !v.may_overlap(&m, 180, 1) && v.shrinks());
+        assert!(v.shrinkable(&TextError::LinesOverlap {
+            first: 1,
+            second: 2
+        }));
+        v.apply(VerticalSetting::Distribution(LineDistribution::Stack));
+        assert_eq!(v.minimum(&m, 180), 22);
+        v.apply(VerticalSetting::VBox(VBox::Cap));
+        assert_eq!(v.distance(&m, 180), Some(v.box_height(&m)));
+        v.apply(VerticalSetting::VBox(VBox::Font));
+        assert_eq!(v.distance(&m, 180), Some(22));
+        assert!(!v.tight_lines_conflict());
+        v.apply(VerticalSetting::Gap(Some(Length::Px(4))));
+        // V30; in the renderer the explicit L wins
+        assert!(v.tight_lines_conflict());
+        assert_eq!(v.distance(&m, 180), Some(33));
+        v.apply(VerticalSetting::Gap(None));
+        v.apply(VerticalSetting::TightLines(false));
+        assert_eq!(v.distance(&m, 180), None);
+        assert_eq!(VerticalSetting::TightLines(true).option(), "tight-lines");
+        assert_eq!(
+            VerticalSetting::TightLines(false).option(),
+            "no-tight-lines"
+        );
     }
 
     #[test]

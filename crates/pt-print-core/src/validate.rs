@@ -97,6 +97,9 @@ pub enum ValidationError {
     /// V29: `--font-margin` was removed (M11.5, Q-128).
     #[error("Option --font-margin was removed, use --vmargin")]
     FontMarginRemoved,
+    /// V30: `--tight-lines` with `--line-spacing` or `--line-gap` for a text block (M11.6, Q-143).
+    #[error("--tight-lines cannot be combined with --line-spacing or --line-gap")]
+    TightLinesWithSpacing,
     /// FR-CFG-04: Bluetooth transport from the configuration file without an address (Windows,
     /// macOS: without a port).
     #[error("transport 'bluetooth' requires '{}'", .0.bluetooth_key())]
@@ -130,6 +133,7 @@ impl ValidationError {
             Self::MarginNotPrinting(_) => "V22",
             Self::QuietAndDebug => "V23",
             Self::FontMarginRemoved => "V29",
+            Self::TightLinesWithSpacing => "V30",
             Self::UsbSerialNotUsb => "V28",
             Self::BluetoothWithoutAddress(_) => "FR-CFG-04",
             Self::NotSupported(_) => "V25",
@@ -229,6 +233,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
             line_spacing: config.line_spacing,
             line_gap: config.line_gap,
             vbox: config.vbox.unwrap_or_default(),
+            tight_lines: config.tight_lines.unwrap_or(false),
             vmargin: config.vmargin.unwrap_or_default(),
         },
         measure_extra: measure_extra(args, config),
@@ -256,6 +261,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         timeout: args.timeout.or(config.timeout),
         margin,
     };
+    check_tight_lines(&args.jobs, settings.vertical)?;
     let action = action(args, config, transport)?;
     let (sections, cut_before, cut_after) = sections(&args.jobs, &args.cuts);
     Ok(LabelRequest {
@@ -389,6 +395,21 @@ fn check_transport_options(
 fn check_removed(args: &Arguments) -> Result<(), ValidationError> {
     if args.has(OptionId::FontMargin) {
         return Err(ValidationError::FontMarginRemoved);
+    }
+    Ok(())
+}
+
+/// V30: the vertical settings of every text block, after the configuration keys and the
+/// order-dependent options before it (FR-CLI-03, Q-143).
+fn check_tight_lines(jobs: &[Job], mut vertical: Vertical) -> Result<(), ValidationError> {
+    for job in jobs {
+        match job {
+            Job::Vertical(setting) => vertical.apply(*setting),
+            Job::Text(_) if vertical.tight_lines_conflict() => {
+                return Err(ValidationError::TightLinesWithSpacing);
+            }
+            _ => {}
+        }
     }
     Ok(())
 }

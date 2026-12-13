@@ -400,6 +400,55 @@ fn fr_txt_07_vbox_config_key() {
 }
 
 #[test]
+fn fr_txt_07_tight_lines_config_key() {
+    // M11.6: the key applies before the first --tight-lines/--no-tight-lines; V30 also with
+    // --line-spacing from the configuration file
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "tight-lines = true\n").unwrap();
+    let render = |runner: &CliRunner, args: &[&str]| {
+        let outcome = write(runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        read_label(dir.path())
+    };
+    let lines = ["Hgj", "-n", "Agy"];
+    let expected = render(
+        &CliRunner::new(),
+        &[
+            &["--tight-lines", "-t"][..],
+            &lines,
+            &["--no-tight-lines", "-t"],
+            &lines,
+        ]
+        .concat(),
+    );
+    assert_ne!(
+        expected,
+        render(
+            &CliRunner::new(),
+            &[&["-t"][..], &lines, &["-t"], &lines].concat()
+        )
+    );
+    assert_eq!(
+        render(
+            &CliRunner::new().config_path(&config),
+            &[&["-t"][..], &lines, &["--no-tight-lines", "-t"], &lines].concat()
+        ),
+        expected
+    );
+    std::fs::write(&config, "tight-lines = true\nline-spacing = 1.2\n").unwrap();
+    let outcome = write(&CliRunner::new().config_path(&config), dir.path(), &["x"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (
+            1,
+            "pt-print: --tight-lines cannot be combined with --line-spacing or --line-gap: \
+             Invalid argument\n"
+        )
+    );
+}
+
+#[test]
 fn q_141_measure_extra() {
     // global, the last one wins, also between a text block and its -n; the configuration key
     // applies without the option; an empty value turns it off

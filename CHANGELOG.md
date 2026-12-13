@@ -6,6 +6,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Added
 
+- `--tight-lines` and `--no-tight-lines` (configuration key `tight-lines`; FR-TXT-07, M11.6, Q-128, Q-143): the lines of the following texts stand closer, descenders may reach down to the capitals of the next line, so the automatic font size gets larger; if a dot would be printed by two lines, the automatic size is reduced, with `--font-size` it is the error `lines <i> and <j> overlap` (`-f`: a warning). Together with `--line-spacing` or `--line-gap` an error (V30).
 - `--vmargin <length>` and `<top>:<bottom>` (configuration key `vmargin`; FR-OUT-06, M11.5, Q-128, Q-142): margins at the top and bottom edge for the following texts, images and QR codes; order-dependent like `-a`. `--margin` takes two values `<before>:<after>` as well (`ESC i d` gets the smaller one, the rest are white raster lines).
 - `-f`/`--force` (FR-CLI-14, M11.4, Q-131): an image higher than the tape, a text block higher than the tape with `--font-size`, overlapping lines and a Markdown rule over a line become warnings (`warning: …, clipped`), and the label is produced clipped; text is placed by `--valign` before it is cut. No configuration key; the automatic font size is unchanged.
 - Q-140 (FR-TXT-07, FR-MD-04): where lines may overlap (`--vbox cap`, `--line-spacing`/`--line-gap` below the line height), a Markdown horizontal rule must not overlap a text line either: the automatic size gets smaller, with `--font-size` the message is `horizontal rule overlaps line <i>`.

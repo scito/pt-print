@@ -200,7 +200,7 @@ fn render_at(
     let print_width = i64::from(style.print_width);
     let across = style.resolution.across;
     let measures = measures(context, measuring, regular, size, style);
-    let explicit = style.vertical.explicit(measures.normal, across);
+    let explicit = style.vertical.distance(&measures, across);
     let edges = style.vertical.box_edges(&measures);
 
     let (mut max_height, text_boxes) = line_heights(context, lines, size, style)?;

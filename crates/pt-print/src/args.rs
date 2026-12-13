@@ -301,6 +301,22 @@ fn definition(platform: Platform) -> Command {
                  measure (measuring text), font (ascender to descender), cap (capitals, \
                  descenders outside)",
             ),
+            // Append without value, like --cutmark: one index per occurrence (FR-CLI-03).
+            Arg::new("tight-lines")
+                .long("tight-lines")
+                .action(ArgAction::Append)
+                .num_args(0)
+                .default_missing_value("")
+                .help(
+                    "Set the lines of the following texts closer: descenders may reach down to \
+                     the capitals of the next line, larger automatic font size",
+                ),
+            Arg::new("no-tight-lines")
+                .long("no-tight-lines")
+                .action(ArgAction::Append)
+                .num_args(0)
+                .default_missing_value("")
+                .help("Switch off --tight-lines for the following texts"),
             appended(value("line-spacing", "line-spacing", "factor")).help(
                 "Baseline distance of the following texts as a factor of the font's line spacing \
                  (0.5-5, e.g. 1.2); normal: not set",
@@ -444,6 +460,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("line-spacing", OptionId::LineSpacing),
     ("line-gap", OptionId::LineGap),
     ("vbox", OptionId::VBox),
+    ("tight-lines", OptionId::TightLines),
+    ("no-tight-lines", OptionId::NoTightLines),
     ("vmargin", OptionId::VMargin),
     ("measure-extra", OptionId::MeasureExtra),
     ("info", OptionId::Info),
@@ -679,6 +697,8 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "valign" => VAlign::parse(&value).map(VerticalSetting::VAlign),
         "line-distribution" => LineDistribution::parse(&value).map(VerticalSetting::Distribution),
         "vbox" => VBox::parse(&value).map(VerticalSetting::VBox),
+        "tight-lines" => Some(VerticalSetting::TightLines(true)),
+        "no-tight-lines" => Some(VerticalSetting::TightLines(false)),
         "vmargin" => Ends::parse(&value).map(VerticalSetting::VMargin),
         // `normal`: not given (Q-138)
         "line-spacing" if value == NORMAL => Some(VerticalSetting::Spacing(None)),
@@ -753,6 +773,8 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "line-spacing",
         "line-gap",
         "vbox",
+        "tight-lines",
+        "no-tight-lines",
         "vmargin",
     ] {
         values(id, &|value| PrintCommand::Vertical(id, value));

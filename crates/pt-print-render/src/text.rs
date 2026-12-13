@@ -792,7 +792,7 @@ fn render_lines(
     let length = boxes.iter().map(TextBox::width).max().unwrap_or(0).max(0);
     let max_height = i64::from(boxes.iter().map(TextBox::height).max().unwrap_or(0));
     let measures = engine.measures(face, texts, size, style.resolution);
-    let explicit = style.vertical.explicit(measures.normal, across);
+    let explicit = style.vertical.distance(&measures, across);
     let edges = style.vertical.box_edges(&measures);
     let inks: Vec<LineInk> = boxes
         .iter()

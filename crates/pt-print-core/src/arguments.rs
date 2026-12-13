@@ -79,6 +79,10 @@ pub enum OptionId {
     LineGap,
     /// `--vbox` (FR-TXT-07, M11.3).
     VBox,
+    /// `--tight-lines` (FR-TXT-07, M11.6).
+    TightLines,
+    /// `--no-tight-lines` (FR-TXT-07, M11.6).
+    NoTightLines,
     /// `--vmargin` (FR-OUT-06, M11.5).
     VMargin,
     /// `--measure-extra` (Q-141).
@@ -154,6 +158,8 @@ impl OptionId {
             Self::LineSpacing => "line-spacing",
             Self::LineGap => "line-gap",
             Self::VBox => "vbox",
+            Self::TightLines => "tight-lines",
+            Self::NoTightLines => "no-tight-lines",
             Self::VMargin => "vmargin",
             Self::MeasureExtra => "measure-extra",
             Self::Info => "info",

@@ -190,6 +190,8 @@ fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
         // FR-TXT-07 (M11.2)
         "valign" => assign(&mut values.valign, value.as_str().and_then(VAlign::parse)),
         "vbox" => assign(&mut values.vbox, value.as_str().and_then(VBox::parse)),
+        // M11.6, Q-143
+        "tight-lines" => assign(&mut values.tight_lines, value.as_bool()),
         // M11.5, Q-142
         "vmargin" => assign(&mut values.vmargin, ends(value)),
         // Q-141
@@ -238,8 +240,8 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
                 _ => None,
             }),
         ),
-        "valign" | "vbox" | "vmargin" | "measure-extra" | "line-distribution" | "line-spacing"
-        | "line-gap" => set_vertical(values, key, value),
+        "valign" | "vbox" | "tight-lines" | "vmargin" | "measure-extra" | "line-distribution"
+        | "line-spacing" | "line-gap" => set_vertical(values, key, value),
         "copies" => assign(&mut values.copies, int(value, 1, i64::MAX)),
         "timeout" => assign(&mut values.timeout, int(value, 0, i64::MAX)),
         "markdown" => assign(&mut values.markdown, value.as_bool()),
@@ -407,6 +409,8 @@ pub struct ConfigValues {
     pub line_gap: Option<Length>,
     /// `vbox` (FR-TXT-07, M11.3).
     pub vbox: Option<VBox>,
+    /// `tight-lines` (FR-TXT-07, M11.6).
+    pub tight_lines: Option<bool>,
     /// `vmargin` (FR-OUT-06, M11.5).
     pub vmargin: Option<Ends>,
     /// `measure-extra` (Q-141).
@@ -488,6 +492,7 @@ mod tests {
             line-spacing = 1.2
             line-gap = "3px"
             vbox = "cap"
+            tight-lines = true
             vmargin = "1:2px"
             measure-extra = "ÄÖÜ"
             copies = 2
@@ -531,6 +536,7 @@ mod tests {
                 line_spacing: LineSpacing::parse("1.2"),
                 line_gap: Some(Length::Px(3)),
                 vbox: Some(VBox::Cap),
+                tight_lines: Some(true),
                 vmargin: Some(Ends {
                     first: Length::mm(1),
                     second: Length::Px(2)

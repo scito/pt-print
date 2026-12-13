@@ -18,6 +18,9 @@
 # Alignment of multiple lines: "left", "center" or "right"; applies until the first -a
 # on the command line.
 # align = "center"
+# Lines closer, descenders down to the capitals of the next line (--tight-lines); applies
+# until the first --tight-lines or --no-tight-lines.
+# tight-lines = true
 # Error correction of QR codes (-Q): "L", "M" (default), "Q" or "H".
 # qr-ecc = "M"
 
