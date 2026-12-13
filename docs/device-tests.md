@@ -180,7 +180,7 @@ C3 (`ESC i K 00`, end `1A`) was tested once on 2026-12-04. K1 checks whether sev
 
 | Test | Content | What to look for | Result |
 |---|---|---|---|
-| K1 | Two chained jobs (C3), then one job without chain (C2) | Three separately cut labels without blank pieces? Where are the cuts: between the labels, or only at the end? Does every job report "printing completed"? Lengths of the pieces? | |
+| K1 | Two chained jobs (C3), then one job without chain (C2) | Three separately cut labels without blank pieces? Where are the cuts: between the labels, or only at the end? Does every job report "printing completed"? Lengths of the pieces? | 2026-12-13, 12 mm: three separately cut labels (C3, C3, C2), cut between the labels, no blank pieces. Every job reports "printing completed" (C3 after about 4.3 s, C2 after 7.0 s, the extra time is the feed to the cutter) and then the phase changes back to "receiving". Each label about 27 mm long, text about 21 mm, about 3 mm margin before and after the text on every label. So chained labels in a row behave as C3 + C2: no feed of about 25 mm per label, only the last job feeds. |
 
 ### P: PackBits compression (Q-119, E24)
 
