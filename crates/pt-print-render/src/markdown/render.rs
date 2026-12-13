@@ -286,6 +286,7 @@ fn render_at(
         }
     }
     vertical::join_lines(&mut bitmap, &separate)?;
+    let mut rules = Bitmap::new(length as u32, style.print_width);
     for (index, line) in laid.iter().enumerate() {
         if !line.rule_after {
             continue;
@@ -304,8 +305,17 @@ fn render_at(
             (false, Some(end), Some(start)) => (end + start + 1) / 2,
             _ => (index as i64 + 1) * pitch,
         };
-        fill(&mut bitmap, 0, y - 1, i64::from(length), 2);
+        fill(&mut rules, 0, y - 1, i64::from(length), 2);
     }
+    // Q-140: where lines may overlap, a rule must not overlap a text line either
+    if overlap
+        && let Some(line) = separate
+            .iter()
+            .position(|text| vertical::overlap(text, &rules))
+    {
+        return Err(TextError::RuleOverlaps { line: line + 1 }.into());
+    }
+    vertical::join_lines(&mut bitmap, &[rules])?;
     Ok(bitmap)
 }
 

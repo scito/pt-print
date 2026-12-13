@@ -637,6 +637,13 @@ pub enum TextError {
         /// The later line.
         second: usize,
     },
+    /// FR-TXT-07, Q-140: a pixel of a Markdown horizontal rule is inked by a text line
+    /// (1-based number of the text line).
+    #[error("horizontal rule overlaps line {line}")]
+    RuleOverlaps {
+        /// The text line.
+        line: usize,
+    },
     /// FR-TXT-05.
     #[error("Font size {size} too large for {lines} lines")]
     TooLarge {

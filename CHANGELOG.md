@@ -6,6 +6,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Added
 
+- Q-140 (FR-TXT-07, FR-MD-04): where lines may overlap (`--vbox cap`, `--line-spacing`/`--line-gap` below the line height), a Markdown horizontal rule must not overlap a text line either: the automatic size gets smaller, with `--font-size` the message is `horizontal rule overlaps line <i>`.
 - `--measure-extra <characters>` (configuration key `measure-extra`; FR-TXT-07, Q-141): characters added to the measuring text of `--vbox measure`, e.g. `--measure-extra ÄÖÜ`, so texts with these characters keep the baseline and size of texts without (the font gets slightly smaller). Global, at most 100 characters; default none.
 - Q-139 (FR-TXT-07): lines may touch: `lines <i> and <j> overlap` (with `--line-spacing`/`--line-gap` and with `--vbox cap`) now means that a dot is printed by two lines, dots side by side are allowed, so `cap` keeps a larger size.
 - `--vbox ink|measure|font|cap` (configuration key `vbox`; FR-TXT-07, M11.3, Q-127, Q-128): what a line measures for the automatic font size and the position. `ink` (default) is the behaviour of `ptouch-print`; with `measure`, `font` or `cap` all lines of a block have the same box, so texts of the same size stand on the same baseline, also next to each other and across labels. `cap` measures the capitals: text gets larger, descenders and accents lie outside the box, and the automatic size is reduced until they stay on the tape. Like `-a` it applies to the following texts.

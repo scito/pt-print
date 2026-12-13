@@ -325,7 +325,9 @@ impl Vertical {
     pub(crate) fn shrinkable(&self, error: &TextError) -> bool {
         match error {
             TextError::TooLarge { .. } => true,
-            TextError::LinesOverlap { .. } => self.vbox == VBox::Cap,
+            TextError::LinesOverlap { .. } | TextError::RuleOverlaps { .. } => {
+                self.vbox == VBox::Cap
+            }
             _ => false,
         }
     }
@@ -546,7 +548,7 @@ pub(crate) fn join_lines(target: &mut Bitmap, lines: &[Bitmap]) -> Result<(), Te
 }
 
 /// Whether a pixel is black in both `a` and `b`.
-fn overlap(a: &Bitmap, b: &Bitmap) -> bool {
+pub(crate) fn overlap(a: &Bitmap, b: &Bitmap) -> bool {
     let (width, height) = (a.width().min(b.width()), a.height().min(b.height()));
     (0..height).any(|y| (0..width).any(|x| a.get(x, y) && b.get(x, y)))
 }

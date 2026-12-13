@@ -112,7 +112,7 @@ These options set where the lines of a text block go across the tape. Like `-a`,
 | `ink` (default, as `ptouch-print`) | the printed dots of each line; texts next to each other have different baselines (`HHH` higher than `ggg`) |
 | `measure` | the measuring text of the automatic font size (all characters of the line plus all ASCII characters): the same baseline for all texts of the same size; characters beyond them, such as `Ä` or `É`, make the box taller unless they are given with `--measure-extra` |
 | `font` | ascender to descender of the font file |
-| `cap` | the capitals: larger text, descenders and accents reach beyond the box; the size is reduced until they stay on the tape and no dot is printed by two lines (dots of two lines may touch) |
+| `cap` | the capitals: larger text, descenders and accents reach beyond the box; the size is reduced until they stay on the tape and no dot is printed by two lines or by a line and a Markdown rule (dots may touch) |
 
 ```sh
 pt-print --vbox measure HHH -t aaa -t ggg

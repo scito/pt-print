@@ -446,6 +446,36 @@ fn q_141_measure_extra() {
 }
 
 #[test]
+fn q_140_rule_overlaps_line() {
+    // with --vbox cap the rule may not overlap a text line: an error with --font-size, a
+    // smaller automatic size otherwise
+    let dir = tempfile::tempdir().unwrap();
+    let text = r"Hg\n---\nÄb";
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["--vbox", "cap", "-m", "--font-size", "16", text],
+    );
+    assert_eq!(outcome.code, 1);
+    assert!(
+        outcome
+            .stderr
+            .ends_with("horizontal rule overlaps line 1\ncould not render text\n"),
+        "{outcome:?}"
+    );
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["--vbox", "cap", "-m", text],
+    );
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert!(
+        outcome.stdout.contains("choosing font size=13.6"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
 fn q_138_ignored_distribution_warning() {
     let dir = tempfile::tempdir().unwrap();
     let args = [
