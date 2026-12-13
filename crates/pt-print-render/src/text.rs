@@ -702,6 +702,36 @@ pub enum TextError {
         /// The dpi along the tape.
         dpi: u32,
     },
+    /// FR-LAY-08 (M11.11, Q-148 (2)): no text space is left in the halves of a flag label.
+    #[error(
+        "flag label of {} mm ({length} px) is too short for a wrap area of {} mm ({wrap} px)",
+        mm(*length, *dpi),
+        mm(*wrap, *dpi)
+    )]
+    FlagTooShort {
+        /// Length W of the flag in px.
+        length: u32,
+        /// Wrap area in px.
+        wrap: u32,
+        /// The dpi along the tape.
+        dpi: u32,
+    },
+    /// FR-LAY-08 (M11.11, Q-148 (3)): a copy longer than the text space of its half.
+    #[error(
+        "text '{line}' is longer than half of the flag: {} mm ({length} px), half {} mm ({half} px)",
+        mm(*length, *dpi),
+        mm(*half, *dpi)
+    )]
+    LongerThanHalf {
+        /// The first line of the block as given.
+        line: String,
+        /// Length of the copy in px.
+        length: u32,
+        /// The text space of a half in px.
+        half: u32,
+        /// The dpi along the tape.
+        dpi: u32,
+    },
     /// FR-TXT-05.
     #[error("Font size {size} too large for {lines} lines")]
     TooLarge {

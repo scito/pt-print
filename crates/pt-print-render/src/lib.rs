@@ -9,6 +9,7 @@
 
 mod bitmap;
 mod compose;
+mod flag;
 pub mod font;
 mod font_size;
 pub mod image;
@@ -42,5 +43,5 @@ pub use text::{
 };
 pub use vertical::{
     Angle, LineDistribution, LineSpacing, VAlign, VBox, Vertical, VerticalSetting,
-    line_gap_in_range, measure_extra_valid,
+    cable_diameter_in_range, line_gap_in_range, measure_extra_valid,
 };

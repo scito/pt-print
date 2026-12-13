@@ -105,6 +105,16 @@ pub enum OptionId {
     NoRotateRepeat,
     /// `--angle` (FR-LAY-06, M11.10).
     Angle,
+    /// `-F` (FR-LAY-08, M11.11).
+    Flag,
+    /// `--no-flag` (FR-LAY-08, M11.11).
+    NoFlag,
+    /// `--fold-marks` (FR-LAY-08, M11.11).
+    FoldMarks,
+    /// `--no-fold-marks` (FR-LAY-08, M11.11).
+    NoFoldMarks,
+    /// `--cable-diameter` (FR-LAY-08, M11.11).
+    CableDiameter,
     /// `--vmargin` (FR-OUT-06, M11.5).
     VMargin,
     /// `--measure-extra` (Q-141).
@@ -193,6 +203,11 @@ impl OptionId {
             Self::RotateRepeat => "rotate-repeat",
             Self::NoRotateRepeat => "no-rotate-repeat",
             Self::Angle => "angle",
+            Self::Flag => "flag",
+            Self::NoFlag => "no-flag",
+            Self::FoldMarks => "fold-marks",
+            Self::NoFoldMarks => "no-fold-marks",
+            Self::CableDiameter => "cable-diameter",
             Self::VMargin => "vmargin",
             Self::MeasureExtra => "measure-extra",
             Self::Info => "info",

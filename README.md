@@ -171,6 +171,15 @@ pt-print --rotate-repeat --max-len 60 'CAT6'
 pt-print -r --angle 270 --fixed-len 20 --valign top 'A1\nB2'
 ```
 
+### Flag labels for cables (`-F`)
+
+`-F`/`--flag` prints the following text blocks as flag labels: the label is `--max-len` or `--fixed-len` long (one of them is needed), the text stands in each half, the middle wraps around the cable. The wrap area is π · `--cable-diameter` (without it a tenth of the length); fold marks (0.3 mm, `--no-fold-marks` switches them off) mark the inner ends of the halves. `-a left` (the default) puts both copies at the outer ends, `right` next to the wrap area. With `-r` the copies are turned towards the middle and placed by `--valign` (`bottom` = outer ends). A copy longer than its half is an error (`-f` cuts it). `--no-flag` switches it off; configuration keys `flag`, `cable-diameter`, `fold-marks`. Not with `--rotate-repeat` or `--angle`.
+
+```sh
+pt-print -F --max-len 60 --cable-diameter 5 'Server 3'
+pt-print -F -r --fixed-len 50 'Rack 3\nPort 12'
+```
+
 ### Forcing output (`-f`)
 
 An image (`-i`) higher than the tape, a text block higher than the tape (with `--font-size`), overlapping lines and a Markdown rule over a line are errors. `-f`/`--force` turns them into warnings and prints anyway: images are cut evenly at the top and bottom, text is placed by `--valign` and cut. `-f` does not change the automatic font size and has no configuration key. `--force` is `-f`; `--force-tape-width` needs at least `--force-`.
@@ -229,7 +238,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `vmargin`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-len`, `fixed-len`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `vmargin`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-len`, `fixed-len`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`; `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -305,6 +314,11 @@ The options of all platforms; an option that exists only on some platforms names
 | `--rotate-repeat` | Rotate the following texts by --angle and repeat them along --max-len or --fixed-len |
 | `--no-rotate-repeat` | Switch off --rotate-repeat for the following texts |
 | `--angle <90\|180\|270\|-90>` | Angle of --rotate and --rotate-repeat for the following texts, counterclockwise (default 90) |
+| `-F, --flag` | Print the following texts as flag labels for cables, --max-len or --fixed-len long, the text in each half |
+| `--no-flag` | Switch off --flag for the following texts |
+| `--cable-diameter <length>` | Cable diameter of the following flag labels for the wrap area: mm (default) or px, 1-50 mm; none: a tenth of the length |
+| `--fold-marks` | Fold marks on the following flag labels (default) |
+| `--no-fold-marks` | No fold marks on the following flag labels |
 | `--fixed-len <length>` | Fixed length of the following texts, padded by -a, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1-1000 mm; none: off |
 | `--max-font-size <pt>` | Largest automatic font size of the following texts (0.01-144); none: no limit |
 | `--min-font-size <pt>` | Smallest automatic font size of the following texts (default 4) |
@@ -609,7 +623,7 @@ State of the comparison: 2026-12-13 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Tape width | read from the printer | read from the printer | given with `-T` |
-| Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-len`, `--fixed-len`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
+| Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-len`, `--fixed-len`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown; higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px, the same or different at both ends (`--margin`, `--feed` in dots), margin at the top and bottom edge (`--vmargin`) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |

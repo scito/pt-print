@@ -654,6 +654,111 @@ fn v33_angle_without_rotation() {
 }
 
 #[test]
+fn fr_lay_08_flag_applies_from_its_position() {
+    // M11.11: -F, --fold-marks and --cable-diameter are order-dependent (Q-148 (1))
+    use pt_print_core::{Length, VerticalSetting};
+    let args = arguments(&[
+        "-F",
+        "--cable-diameter",
+        "5",
+        "--no-fold-marks",
+        "a",
+        "--fold-marks",
+        "--cable-diameter",
+        "none",
+        "--no-flag",
+        "b",
+    ]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            Job::Vertical(VerticalSetting::Flag(true)),
+            Job::Vertical(VerticalSetting::CableDiameter(Some(Length::mm(5)))),
+            Job::Vertical(VerticalSetting::FoldMarks(false)),
+            text(&["a"]),
+            Job::Vertical(VerticalSetting::FoldMarks(true)),
+            Job::Vertical(VerticalSetting::CableDiameter(None)),
+            Job::Vertical(VerticalSetting::Flag(false)),
+            text(&["b"]),
+        ]
+    );
+    for value in ["0", "51", "709px", "abc"] {
+        let outcome = run(&["-F", "--max-len", "60", "--cable-diameter", value, "x"]);
+        assert_eq!(
+            (outcome.code, outcome.stderr),
+            (
+                1,
+                format!("pt-print: invalid value for --cable-diameter: '{value}'\n")
+            )
+        );
+    }
+}
+
+#[test]
+fn v16_v17_v34_flag_per_text_block() {
+    // V16, V17, V34 (Q-148 (1)): after the order-dependent options
+    for (args, message) in [
+        (
+            &["-F", "x"][..],
+            "Option --flag requires --max-len or --fixed-len",
+        ),
+        (
+            &["-F", "--rotate-repeat", "--max-len", "30", "x"],
+            "Option --flag can't be used with --rotate-repeat",
+        ),
+        (
+            &["-r", "--angle", "180", "a", "-F", "--max-len", "30", "b"],
+            "Option --angle can't be used with --flag",
+        ),
+    ] {
+        run(args).assert_einval(message);
+    }
+    for args in [
+        &["-F", "--max-len", "30", "x"][..],
+        &["-F", "--fixed-len", "30", "-r", "x"],
+        &[
+            "-F",
+            "--max-len",
+            "30",
+            "a",
+            "--no-flag",
+            "--rotate-repeat",
+            "b",
+        ],
+        &["-F", "-c"],
+    ] {
+        let outcome = run(&[args, &["-w", "/dev/null", "--force-tape-width", "76"]].concat());
+        assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
+    }
+}
+
+#[test]
+fn v19_flag_options_without_flag() {
+    // Q-148 (1): on the command line, only if no text block is a flag label
+    for (args, option) in [
+        (&["--cable-diameter", "5", "x"][..], "cable-diameter"),
+        (&["x", "--no-fold-marks"], "no-fold-marks"),
+        (&["--fold-marks", "x"], "fold-marks"),
+    ] {
+        run(args).assert_einval(&format!("Option --{option} can only be used with --flag"));
+    }
+    let outcome = run(&[
+        "--cable-diameter",
+        "5",
+        "a",
+        "-F",
+        "--max-len",
+        "30",
+        "b",
+        "-w",
+        "/dev/null",
+        "--force-tape-width",
+        "76",
+    ]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+}
+
+#[test]
 fn v32_fixed_len_with_max_len() {
     // Q-145 (3): per text block, after the order-dependent options
     for args in [
@@ -854,6 +959,14 @@ fn v26_vertical_options_inside_a_text_block() {
             "no-rotate-repeat",
         ),
         (&["-t", "a", "--angle", "180", "-n", "b"], "angle"),
+        (&["-t", "a", "-F", "-n", "b"], "flag"),
+        (&["-t", "a", "--no-flag", "-n", "b"], "no-flag"),
+        (&["-t", "a", "--fold-marks", "-n", "b"], "fold-marks"),
+        (&["-t", "a", "--no-fold-marks", "-n", "b"], "no-fold-marks"),
+        (
+            &["-t", "a", "--cable-diameter", "5", "-n", "b"],
+            "cable-diameter",
+        ),
         (
             &["-t", "a", "--max-font-size", "none", "-n", "b"],
             "max-font-size",

@@ -15,7 +15,7 @@ use crate::text::{Align, Face, TextEngine, TextError, TextEvent, TextStyle, rend
 use crate::vertical::Vertical;
 #[cfg(test)]
 use crate::vertical::VerticalSetting;
-use crate::{image, marks, max_len, rotate, wrap};
+use crate::{flag, image, marks, max_len, rotate, wrap};
 
 /// Global settings for rendering a label.
 #[derive(Debug, Clone)]
@@ -271,6 +271,11 @@ fn between_margins(
         print_width: space,
         ..style.clone()
     };
+    if let Job::Text(lines) = job
+        && inner.vertical.flag
+    {
+        return flag::render_flag(context, lines, &inner, style.print_width, top, text_block);
+    }
     let part = match job {
         Job::Text(lines) if inner.vertical.rotated() => {
             rotate::render_rotated(context, lines, &inner, text_block)?
@@ -1772,6 +1777,145 @@ mod tests {
             let fixed = VerticalSetting::FixedLen(Some(Length::mm(40)));
             let (same, _) = limited(&[text(&["Rack", "3"])], &[repeat, fixed], |_| {});
             assert_eq!(same.unwrap(), label);
+        }
+
+        #[test]
+        fn fr_lay_08_flag() {
+            // M11.11: the copies in the halves, -a mirrored, fold marks at the inner ends; with
+            // -r turned towards the wrap area (Q-148)
+            let flag = VerticalSetting::Flag(true);
+            let max = |mm| VerticalSetting::MaxLen(Some(Length::mm(mm)));
+            assert_golden(
+                "fr-lay-08-flag",
+                &label(
+                    &[
+                        Job::Vertical(flag),
+                        Job::Vertical(max(50)),
+                        text(&["Rack 3"]),
+                        Job::Cutmark,
+                        Job::Align(Align::Right),
+                        Job::Vertical(VerticalSetting::CableDiameter(Some(Length::mm(4)))),
+                        text(&["Rack 3"]),
+                        Job::Cutmark,
+                        Job::Vertical(VerticalSetting::Rotate(true)),
+                        Job::Vertical(VerticalSetting::FoldMarks(false)),
+                        text(&["Rack", "3"]),
+                    ],
+                    &tape_12mm(),
+                ),
+            );
+            // exactly the length; the copies the same, mirrored by -a
+            let (label, _) = limited(&[text(&["Rack 3"])], &[flag, max(50)], |_| {});
+            let label = label.unwrap();
+            // 50 mm = 354 px, w = 35, h = 159, m = 2, 1 mm = 7, t = 150
+            assert_eq!((label.width(), label.height()), (354, 76));
+            let columns = |range: std::ops::Range<u32>| -> Vec<Vec<bool>> {
+                range
+                    .map(|x| (12..64).map(|y| label.get(x, y)).collect())
+                    .collect()
+            };
+            let left = columns(0..150);
+            let right = columns(204..354);
+            let ink = |columns: &Vec<Vec<bool>>| {
+                columns
+                    .iter()
+                    .position(|column| column.contains(&true))
+                    .unwrap()
+            };
+            // -a left: the left copy at the outer start, the right one at the outer end
+            assert_eq!(ink(&left), 0);
+            assert!(right.last().unwrap().contains(&true));
+            // fold marks at the inner ends, top and bottom rows only
+            for x in [157, 158, 195, 196] {
+                assert!(label.get(x, 0) && label.get(x, 75), "{x}");
+                assert!(!label.get(x, 38), "{x}");
+            }
+            // --vmargin leaves the fold marks at the edges of the tape
+            let (margins, _) = limited(
+                &[text(&["Rack 3"])],
+                &[
+                    flag,
+                    max(50),
+                    VerticalSetting::VMargin(crate::Ends::both(Length::Px(10))),
+                ],
+                |_| {},
+            );
+            let margins = margins.unwrap();
+            assert!(margins.get(157, 0) && margins.get(157, 75));
+            assert!(
+                (0..354).all(|x| !(0..10).any(|y| margins.get(x, y) && !(157..197).contains(&x)))
+            );
+            // with -r the right copy is the left one turned by 180°
+            let (rotated, _) = limited(
+                &[text(&["Rack", "3"])],
+                &[
+                    flag,
+                    max(50),
+                    VerticalSetting::Rotate(true),
+                    VerticalSetting::FoldMarks(false),
+                ],
+                |_| {},
+            );
+            let rotated = rotated.unwrap();
+            for x in 0..150 {
+                for y in 0..76 {
+                    assert_eq!(rotated.get(x, y), rotated.get(353 - x, 75 - y), "{x} {y}");
+                }
+            }
+        }
+
+        #[test]
+        fn fr_lay_08_flag_messages() {
+            // Q-148 (2), (3): too short for the wrap area, a copy longer than its half; -f clips
+            // with the outer ends kept
+            let flag = VerticalSetting::Flag(true);
+            let max = |mm| VerticalSetting::MaxLen(Some(Length::mm(mm)));
+            let (error, _) = limited(
+                &[text(&["x"])],
+                &[
+                    flag,
+                    max(20),
+                    VerticalSetting::CableDiameter(Some(Length::mm(10))),
+                ],
+                |_| {},
+            );
+            assert_eq!(
+                error.unwrap_err(),
+                "flag label of 20.0 mm (142 px) is too short for a wrap area of 31.5 mm (223 px)"
+            );
+            let jobs = [text(&["Kommunikation"])];
+            let size = |style: &mut LabelStyle| style.font_size = FontSize::points(12);
+            let (error, _) = limited(&jobs, &[flag, max(20)], size);
+            assert!(
+                error
+                    .unwrap_err()
+                    .starts_with("text 'Kommunikation' is longer than half of the flag: "),
+            );
+            let (clipped, events) = limited(&jobs, &[flag, max(20)], |style| {
+                size(style);
+                style.force = true;
+            });
+            let clipped = clipped.unwrap();
+            assert_eq!(clipped.width(), 142);
+            assert!(events.iter().any(|event| matches!(
+                event,
+                RenderEvent::Text(TextEvent::Forced(TextError::LongerThanHalf { .. }))
+            )));
+            // the outer ends keep their ink
+            assert!((0..76).any(|y| clipped.get(0, y) || clipped.get(1, y)));
+            assert!((0..76).any(|y| clipped.get(141, y) || clipped.get(140, y)));
+            // with -r the length of the unrotated block, named along the tape
+            let (error, _) = limited(
+                &[text(&["a", "b", "c", "d"])],
+                &[flag, max(20), VerticalSetting::Rotate(true)],
+                size,
+            );
+            let error = error.unwrap_err();
+            assert!(
+                error.starts_with("text 'a' is longer than half of the flag: ")
+                    && error.ends_with("half 7.8 mm (55 px)"),
+                "{error}"
+            );
         }
 
         #[test]

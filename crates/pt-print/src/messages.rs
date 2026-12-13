@@ -93,7 +93,8 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         Event::Render(RenderEvent::Text(TextEvent::Forced(error))) => match error {
             TextError::TooLarge { .. }
             | TextError::TooLong { .. }
-            | TextError::WordTooLong { .. } => out(format!("warning: {error}, clipped")),
+            | TextError::WordTooLong { .. }
+            | TextError::LongerThanHalf { .. } => out(format!("warning: {error}, clipped")),
             _ => out(format!("warning: {error}")),
         },
         Event::Render(RenderEvent::ImageClipped(image)) => {

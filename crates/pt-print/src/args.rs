@@ -10,8 +10,8 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     Align, Angle, Arguments, BtChannel, Ends, FontSize, JobListBuilder, Length, LineDistribution,
     LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TransportKind,
-    VAlign, VBox, ValidationError, VerticalSetting, line_gap_in_range, max_len_in_range,
-    measure_extra_valid,
+    VAlign, VBox, ValidationError, VerticalSetting, cable_diameter_in_range, line_gap_in_range,
+    max_len_in_range, measure_extra_valid,
 };
 
 /// Program name used in messages.
@@ -379,6 +379,22 @@ fn definition(platform: Platform) -> Command {
                     "Angle of --rotate and --rotate-repeat for the following texts, \
                      counterclockwise (default 90)",
                 ),
+            order_switch(
+                "flag",
+                "Print the following texts as flag labels for cables, --max-len or --fixed-len \
+                 long, the text in each half",
+            )
+            .short('F'),
+            order_switch("no-flag", "Switch off --flag for the following texts"),
+            appended(value("cable-diameter", "cable-diameter", "length")).help(
+                "Cable diameter of the following flag labels for the wrap area: mm (default) or \
+                 px, 1-50 mm; none: a tenth of the length",
+            ),
+            order_switch("fold-marks", "Fold marks on the following flag labels (default)"),
+            order_switch(
+                "no-fold-marks",
+                "No fold marks on the following flag labels",
+            ),
             appended(value("fixed-len", "fixed-len", "length")).help(
                 "Fixed length of the following texts, padded by -a, the font gets smaller: mm \
                  (default) or px, e.g. 60 or 300px; 1-1000 mm; none: off",
@@ -532,6 +548,11 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("rotate-repeat", OptionId::RotateRepeat),
     ("no-rotate-repeat", OptionId::NoRotateRepeat),
     ("angle", OptionId::Angle),
+    ("flag", OptionId::Flag),
+    ("no-flag", OptionId::NoFlag),
+    ("fold-marks", OptionId::FoldMarks),
+    ("no-fold-marks", OptionId::NoFoldMarks),
+    ("cable-diameter", OptionId::CableDiameter),
     ("vmargin", OptionId::VMargin),
     ("measure-extra", OptionId::MeasureExtra),
     ("info", OptionId::Info),
@@ -787,6 +808,14 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "rotate-repeat" => Some(VerticalSetting::RotateRepeat(true)),
         "no-rotate-repeat" => Some(VerticalSetting::RotateRepeat(false)),
         "angle" => Angle::parse(&value).map(VerticalSetting::Angle),
+        "flag" => Some(VerticalSetting::Flag(true)),
+        "no-flag" => Some(VerticalSetting::Flag(false)),
+        "fold-marks" => Some(VerticalSetting::FoldMarks(true)),
+        "no-fold-marks" => Some(VerticalSetting::FoldMarks(false)),
+        "cable-diameter" if value == NONE => Some(VerticalSetting::CableDiameter(None)),
+        "cable-diameter" => Length::parse(&value)
+            .filter(|diameter| cable_diameter_in_range(*diameter))
+            .map(|diameter| VerticalSetting::CableDiameter(Some(diameter))),
         "fixed-len" => Length::parse(&value)
             .filter(|length| max_len_in_range(*length))
             .map(|length| VerticalSetting::FixedLen(Some(length))),
@@ -884,6 +913,11 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "rotate-repeat",
         "no-rotate-repeat",
         "angle",
+        "flag",
+        "no-flag",
+        "fold-marks",
+        "no-fold-marks",
+        "cable-diameter",
     ] {
         values(id, &|value| PrintCommand::Vertical(id, value));
     }

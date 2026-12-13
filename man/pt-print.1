@@ -162,6 +162,21 @@ Switch off \-\-rotate\-repeat for the following texts
 \fB\-\-angle\fR \fI<90|180|270|\-90>\fR
 Angle of \-\-rotate and \-\-rotate\-repeat for the following texts, counterclockwise (default 90)
 .TP
+\fB\-F\fR, \fB\-\-flag\fR
+Print the following texts as flag labels for cables, \-\-max\-len or \-\-fixed\-len long, the text in each half
+.TP
+\fB\-\-no\-flag\fR
+Switch off \-\-flag for the following texts
+.TP
+\fB\-\-cable\-diameter\fR \fI<length>\fR
+Cable diameter of the following flag labels for the wrap area: mm (default) or px, 1\-50 mm; none: a tenth of the length
+.TP
+\fB\-\-fold\-marks\fR
+Fold marks on the following flag labels (default)
+.TP
+\fB\-\-no\-fold\-marks\fR
+No fold marks on the following flag labels
+.TP
 \fB\-\-fixed\-len\fR \fI<length>\fR
 Fixed length of the following texts, padded by \-a, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1\-1000 mm; none: off
 .TP
@@ -325,6 +340,15 @@ is as long as the block, at most \fB\-\-max\-len\fR, or exactly \fB\-\-fixed\-le
 180 turns a normal text block upside down.
 \fB\-\-no\-rotate\fR and \fB\-\-no\-rotate\-repeat\fR switch them off; not with
 \fB\-W\fR.
+.SH "FLAG LABELS"
+\fB\-F\fR/\fB\-\-flag\fR prints the following text blocks as flag labels for cables,
+\fB\-\-max\-len\fR or \fB\-\-fixed\-len\fR long: the text in each half, the wrap area
+(\(*p \(mu \fB\-\-cable\-diameter\fR, without it a tenth of the length) in the middle,
+fold marks at the inner ends of the halves (\fB\-\-no\-fold\-marks\fR switches them off).
+\fB\-a left\fR puts the copies at the outer ends; with \fB\-r\fR they are turned towards
+the middle and placed by \fB\-\-valign\fR.
+A copy longer than its half is an error (\fB\-f\fR cuts it).
+\fB\-\-no\-flag\fR switches it off; not with \fB\-\-rotate\-repeat\fR or \fB\-\-angle\fR.
 .SH "FORCING OUTPUT"
 An image (\fB\-i\fR) higher than the tape, a text block higher than the tape (with
 \fB\-\-font\-size\fR), overlapping lines and a Markdown rule over a line are errors.
@@ -385,8 +409,11 @@ number, 0 or 0.01 to 144 with up to two decimal places
 \fBvbox\fR
 "ink", "measure", "font" or "cap"
 .TP
-\fBtight\-lines\fR, \fBwrap\fR, \fBrotate\fR, \fBrotate\-repeat\fR
+\fBtight\-lines\fR, \fBwrap\fR, \fBrotate\fR, \fBrotate\-repeat\fR, \fBflag\fR, \fBfold\-marks\fR
 true or false
+.TP
+\fBcable\-diameter\fR
+a length as \fBmargin\fR, or "none"
 .TP
 \fBangle\fR
 90, 180, 270 or \-90

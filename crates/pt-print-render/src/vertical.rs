@@ -210,6 +210,17 @@ impl Angle {
     }
 }
 
+/// Range of `--cable-diameter` (FR-LAY-08, Q-130): 1–50 mm in hundredths of a millimetre.
+const CABLE_DIAMETER_CENTI_MM: std::ops::RangeInclusive<u32> = 100..=5_000;
+
+/// Range of `--cable-diameter` in px: up to 50 mm at 360 dpi.
+const CABLE_DIAMETER_PX: std::ops::RangeInclusive<u32> = 1..=708;
+
+/// Whether `diameter` is a valid `--cable-diameter`: 1–50 mm or 1–708 px (FR-LAY-08).
+pub fn cable_diameter_in_range(diameter: Length) -> bool {
+    diameter.within(&CABLE_DIAMETER_CENTI_MM, &CABLE_DIAMETER_PX)
+}
+
 /// Largest `--line-gap` in px (FR-TXT-07, Q-138 (4)).
 const MAX_LINE_GAP_PX: u32 = 300;
 
@@ -259,6 +270,12 @@ pub enum VerticalSetting {
     RotateRepeat(bool),
     /// `--angle` (FR-LAY-06, M11.10).
     Angle(Angle),
+    /// `-F` (`true`) or `--no-flag` (`false`, FR-LAY-08, M11.11).
+    Flag(bool),
+    /// `--fold-marks` (`true`) or `--no-fold-marks` (`false`, FR-LAY-08, M11.11).
+    FoldMarks(bool),
+    /// `--cable-diameter` (FR-LAY-08, M11.11); `None` for `none`.
+    CableDiameter(Option<Length>),
 }
 
 impl VerticalSetting {
@@ -284,6 +301,11 @@ impl VerticalSetting {
             Self::RotateRepeat(true) => "rotate-repeat",
             Self::RotateRepeat(false) => "no-rotate-repeat",
             Self::Angle(_) => "angle",
+            Self::Flag(true) => "flag",
+            Self::Flag(false) => "no-flag",
+            Self::FoldMarks(true) => "fold-marks",
+            Self::FoldMarks(false) => "no-fold-marks",
+            Self::CableDiameter(_) => "cable-diameter",
         }
     }
 }
@@ -323,6 +345,12 @@ pub struct Vertical {
     pub rotate_repeat: bool,
     /// `--angle` of `-r` and `--rotate-repeat` (FR-LAY-06, M11.10).
     pub angle: Angle,
+    /// `-F`: the text block as a flag label (FR-LAY-08, M11.11).
+    pub flag: bool,
+    /// `--no-fold-marks`: a flag label without fold marks (FR-LAY-08, M11.11).
+    pub no_fold_marks: bool,
+    /// `--cable-diameter` of a flag label (FR-LAY-08, M11.11).
+    pub cable_diameter: Option<Length>,
 }
 
 impl Vertical {
@@ -344,6 +372,9 @@ impl Vertical {
             VerticalSetting::Rotate(rotate) => self.rotate = rotate,
             VerticalSetting::RotateRepeat(repeat) => self.rotate_repeat = repeat,
             VerticalSetting::Angle(angle) => self.angle = angle,
+            VerticalSetting::Flag(flag) => self.flag = flag,
+            VerticalSetting::FoldMarks(marks) => self.no_fold_marks = !marks,
+            VerticalSetting::CableDiameter(diameter) => self.cable_diameter = diameter,
         }
     }
 
@@ -401,6 +432,16 @@ impl Vertical {
     /// Whether `--rotate-repeat` applies without `--max-len` or `--fixed-len` (V16, Q-147 (4)).
     pub fn repeat_without_length(&self) -> bool {
         self.rotate_repeat && self.max_len.is_none() && self.fixed_len.is_none()
+    }
+
+    /// Whether `-F` applies without `--max-len` or `--fixed-len` (V16, Q-148 (1)).
+    pub fn flag_without_length(&self) -> bool {
+        self.flag && self.max_len.is_none() && self.fixed_len.is_none()
+    }
+
+    /// Whether `-F` meets `--rotate-repeat` (V17).
+    pub fn flag_repeated(&self) -> bool {
+        self.flag && self.rotate_repeat
     }
 
     /// Whether `-W` meets `-r` or `--rotate-repeat` (V18, Q-147 (4)).

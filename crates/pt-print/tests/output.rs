@@ -491,6 +491,90 @@ fn fr_lay_05_wrap_config_key_and_messages() {
 }
 
 #[test]
+fn fr_lay_08_flag_config_keys_and_messages() {
+    // M11.11: the keys apply before the first option and are no error alone (V19); the angle key
+    // is ignored for -F (V34 only from the command line); too long with and without -f
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(
+        &config,
+        "flag = true\nmax-len = 50\ncable-diameter = 4\nfold-marks = false\nangle = 180\n",
+    )
+    .unwrap();
+    let render = |runner: &CliRunner, args: &[&str]| {
+        let outcome = write(runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        read_label(dir.path())
+    };
+    assert_eq!(
+        render(&CliRunner::new().config_path(&config), &["Rack"]),
+        render(
+            &CliRunner::new(),
+            &[
+                "-F",
+                "--max-len",
+                "50",
+                "--cable-diameter",
+                "4",
+                "--no-fold-marks",
+                "Rack"
+            ]
+        )
+    );
+    std::fs::write(&config, "cable-diameter = 4\nfold-marks = false\n").unwrap();
+    render(&CliRunner::new().config_path(&config), &["Rack"]);
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &[
+            "-F",
+            "--max-len",
+            "20",
+            "--font-size",
+            "12",
+            "Kommunikation",
+        ],
+    );
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+    assert!(
+        outcome
+            .stderr
+            .starts_with("text 'Kommunikation' is longer than half of the flag: "),
+        "{outcome:?}"
+    );
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &[
+            "-f",
+            "-F",
+            "--max-len",
+            "20",
+            "--font-size",
+            "12",
+            "Kommunikation",
+        ],
+    );
+    assert!(
+        outcome
+            .stdout
+            .contains("warning: text 'Kommunikation' is longer than half of the flag: ")
+            && outcome.stdout.contains("), clipped\n"),
+        "{outcome:?}"
+    );
+    assert_eq!(read_label(dir.path()).width(), 142);
+    std::fs::write(&config, "flag = true\n").unwrap();
+    let outcome = write(&CliRunner::new().config_path(&config), dir.path(), &["x"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (
+            1,
+            "pt-print: Option --flag requires --max-len or --fixed-len: Invalid argument\n"
+        )
+    );
+}
+
+#[test]
 fn fr_lay_06_rotate_config_keys_and_messages() {
     // M11.10: the keys apply before the first option; the key angle alone is no error (V33);
     // V16 also from the file; too long with and without -f

@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use pt_print_protocol::device;
 use pt_print_render::{
     Align, Angle, Ends, FontSize, Length, LineDistribution, LineSpacing, MAX_TEXT_THRESHOLD, QrEcc,
-    VAlign, VBox, line_gap_in_range, max_len_in_range, measure_extra_valid,
+    VAlign, VBox, cable_diameter_in_range, line_gap_in_range, max_len_in_range,
+    measure_extra_valid,
 };
 use toml::{Table, Value};
 
@@ -197,6 +198,17 @@ fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
         // M11.10, Q-147 (1)
         "rotate" => assign(&mut values.rotate, value.as_bool()),
         "rotate-repeat" => assign(&mut values.rotate_repeat, value.as_bool()),
+        // M11.11, Q-148 (1)
+        "flag" => assign(&mut values.flag, value.as_bool()),
+        "fold-marks" => assign(&mut values.fold_marks, value.as_bool()),
+        "cable-diameter" if value.as_str() == Some("none") => {
+            values.cable_diameter = None;
+            true
+        }
+        "cable-diameter" => assign(
+            &mut values.cable_diameter,
+            length(value).filter(|diameter| cable_diameter_in_range(*diameter)),
+        ),
         "angle" => assign(
             &mut values.angle,
             value
@@ -273,9 +285,8 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         ),
         "valign" | "vbox" | "tight-lines" | "vmargin" | "measure-extra" | "line-distribution"
         | "line-spacing" | "line-gap" | "max-len" | "max-font-size" | "min-font-size"
-        | "fixed-len" | "wrap" | "rotate" | "rotate-repeat" | "angle" => {
-            set_vertical(values, key, value)
-        }
+        | "fixed-len" | "wrap" | "rotate" | "rotate-repeat" | "angle" | "flag" | "fold-marks"
+        | "cable-diameter" => set_vertical(values, key, value),
         "copies" => assign(&mut values.copies, int(value, 1, i64::MAX)),
         "timeout" => assign(&mut values.timeout, int(value, 0, i64::MAX)),
         "markdown" => assign(&mut values.markdown, value.as_bool()),
@@ -466,6 +477,12 @@ pub struct ConfigValues {
     pub rotate_repeat: Option<bool>,
     /// `angle` (FR-LAY-06, M11.10).
     pub angle: Option<Angle>,
+    /// `flag` (FR-LAY-08, M11.11).
+    pub flag: Option<bool>,
+    /// `fold-marks` (FR-LAY-08, M11.11).
+    pub fold_marks: Option<bool>,
+    /// `cable-diameter` (FR-LAY-08, M11.11).
+    pub cable_diameter: Option<Length>,
     /// `vmargin` (FR-OUT-06, M11.5).
     pub vmargin: Option<Ends>,
     /// `measure-extra` (Q-141).
@@ -557,6 +574,9 @@ mod tests {
             rotate = true
             rotate-repeat = false
             angle = -90
+            flag = true
+            fold-marks = false
+            cable-diameter = "5mm"
             vmargin = "1:2px"
             measure-extra = "ÄÖÜ"
             copies = 2
@@ -609,6 +629,9 @@ mod tests {
                 rotate: Some(true),
                 rotate_repeat: Some(false),
                 angle: Some(Angle::ThreeQuarters),
+                flag: Some(true),
+                fold_marks: Some(false),
+                cable_diameter: Some(Length::mm(5)),
                 vmargin: Some(Ends {
                     first: Length::mm(1),
                     second: Length::Px(2)

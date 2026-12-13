@@ -32,6 +32,11 @@
 # rotate = true
 # rotate-repeat = true
 # angle = 90
+# Flag labels for cables (-F, needs max-len or fixed-len), cable diameter for the wrap area
+# (--cable-diameter, a number in mm or a string with unit) and fold marks (--no-fold-marks).
+# flag = true
+# cable-diameter = 5
+# fold-marks = false
 # Limits of the automatic font size in points (--max-font-size, --min-font-size, default 4).
 # max-font-size = 24
 # min-font-size = 6

@@ -104,6 +104,18 @@ pub enum ValidationError {
     /// Q-147 (4)).
     #[error("Option --rotate-repeat requires --max-len or --fixed-len")]
     RepeatWithoutLength,
+    /// V16: `-F` without `--max-len` or `--fixed-len` for a text block (M11.11, Q-148 (1)).
+    #[error("Option --flag requires --max-len or --fixed-len")]
+    FlagWithoutLength,
+    /// V17: `-F` with `--rotate-repeat` for a text block (M11.11).
+    #[error("Option --flag can't be used with --rotate-repeat")]
+    FlagWithRepeat,
+    /// V19: a flag option on the command line without a `-F` text block (M11.11, Q-148 (1)).
+    #[error("Option --{0} can only be used with --flag")]
+    RequiresFlag(&'static str),
+    /// V34: `-F` with an `--angle` of the command line for a text block (M11.11, Q-148 (1)).
+    #[error("Option --angle can't be used with --flag")]
+    AngleWithFlag,
     /// V15: `-r` and `--rotate-repeat` for a text block (M11.10, Q-147 (1)).
     #[error("Options --rotate and --rotate-repeat are mutually exclusive")]
     RotateAndRepeat,
@@ -161,7 +173,10 @@ impl ValidationError {
             Self::TightLinesWithSpacing => "V30",
             Self::MinAboveMax(..) => "V31",
             Self::FixedLenWithMaxLen => "V32",
-            Self::WrapWithoutLength | Self::RepeatWithoutLength => "V16",
+            Self::WrapWithoutLength | Self::RepeatWithoutLength | Self::FlagWithoutLength => "V16",
+            Self::FlagWithRepeat => "V17",
+            Self::RequiresFlag(_) => "V19",
+            Self::AngleWithFlag => "V34",
             Self::RotateAndRepeat => "V15",
             Self::WrapRotated => "V18",
             Self::AngleWithoutRotation => "V33",
@@ -441,6 +456,9 @@ fn vertical(config: &ConfigValues) -> Vertical {
         rotate: config.rotate.unwrap_or(false),
         rotate_repeat: config.rotate_repeat.unwrap_or(false),
         angle: config.angle.unwrap_or_default(),
+        flag: config.flag.unwrap_or(false),
+        no_fold_marks: !config.fold_marks.unwrap_or(true),
+        cable_diameter: config.cable_diameter,
         vmargin: config.vmargin.unwrap_or_default(),
     }
 }
@@ -454,9 +472,23 @@ fn check_blocks(
     markdown: bool,
 ) -> Result<(), ValidationError> {
     let mut rotated = false;
+    let mut flag = false;
+    // an `--angle` of the command line applies from here (V34)
+    let mut angle = false;
     for job in jobs {
         match job {
-            Job::Vertical(setting) => vertical.apply(*setting),
+            Job::Vertical(setting) => {
+                angle |= matches!(setting, VerticalSetting::Angle(_));
+                vertical.apply(*setting);
+            }
+            // V17, V34, V16 (M11.11, Q-148 (1))
+            Job::Text(_) if vertical.flag_repeated() => {
+                return Err(ValidationError::FlagWithRepeat);
+            }
+            Job::Text(_) if vertical.flag && angle => return Err(ValidationError::AngleWithFlag),
+            Job::Text(_) if vertical.flag_without_length() => {
+                return Err(ValidationError::FlagWithoutLength);
+            }
             Job::Text(_) if vertical.tight_lines_conflict() => {
                 return Err(ValidationError::TightLinesWithSpacing);
             }
@@ -483,6 +515,7 @@ fn check_blocks(
                     return Err(ValidationError::FixedLenWithMaxLen);
                 }
                 rotated |= vertical.rotated();
+                flag |= vertical.flag;
             }
             _ => {}
         }
@@ -493,6 +526,16 @@ fn check_blocks(
         .any(|job| matches!(job, Job::Vertical(VerticalSetting::Angle(_))));
     if angle && !rotated {
         return Err(ValidationError::AngleWithoutRotation);
+    }
+    // V19: the configuration keys alone are no error
+    let flag_option = jobs.iter().find_map(|job| match job {
+        Job::Vertical(
+            setting @ (VerticalSetting::FoldMarks(_) | VerticalSetting::CableDiameter(_)),
+        ) => Some(setting.option()),
+        _ => None,
+    });
+    if let (Some(option), false) = (flag_option, flag) {
+        return Err(ValidationError::RequiresFlag(option));
     }
     Ok(())
 }
