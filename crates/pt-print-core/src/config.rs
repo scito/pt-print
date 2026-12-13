@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use pt_print_protocol::device;
 use pt_print_render::{
     Align, FontSize, Length, LineDistribution, LineSpacing, MAX_TEXT_THRESHOLD, QrEcc, VAlign,
-    line_gap_in_range,
+    VBox, line_gap_in_range,
 };
 use toml::{Table, Value};
 
@@ -187,6 +187,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         ),
         // FR-TXT-07 (M11.2)
         "valign" => assign(&mut values.valign, value.as_str().and_then(VAlign::parse)),
+        "vbox" => assign(&mut values.vbox, value.as_str().and_then(VBox::parse)),
         "line-distribution" => assign(
             &mut values.line_distribution,
             value.as_str().and_then(LineDistribution::parse),
@@ -356,6 +357,8 @@ pub struct ConfigValues {
     pub line_spacing: Option<LineSpacing>,
     /// `line-gap` (FR-TXT-07).
     pub line_gap: Option<Length>,
+    /// `vbox` (FR-TXT-07, M11.3).
+    pub vbox: Option<VBox>,
     pub copies: Option<i64>,
     pub timeout: Option<i64>,
     pub markdown: Option<bool>,
@@ -433,6 +436,7 @@ mod tests {
             line-distribution = "stack"
             line-spacing = 1.2
             line-gap = "3px"
+            vbox = "cap"
             copies = 2
             timeout = 0
             markdown = true
@@ -474,6 +478,7 @@ mod tests {
                 line_distribution: Some(LineDistribution::Stack),
                 line_spacing: LineSpacing::parse("1.2"),
                 line_gap: Some(Length::Px(3)),
+                vbox: Some(VBox::Cap),
                 copies: Some(2),
                 timeout: Some(0),
                 markdown: Some(true),
@@ -546,6 +551,7 @@ mod tests {
         assert_eq!(values.line_gap, Some(Length::CentiMm(150)));
         for text in [
             "valign = \"middle\"",
+            "vbox = \"x-height\"",
             "valign = \"Top\"",
             "line-distribution = \"spread\"",
             "line-spacing = 0.4",

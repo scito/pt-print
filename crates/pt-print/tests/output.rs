@@ -344,6 +344,62 @@ fn fr_txt_07_stack_and_valign() {
 }
 
 #[test]
+fn fr_txt_07_vbox_cap() {
+    let dir = tempfile::tempdir().unwrap();
+    // with --font-size the ink must fit the tape (Q-128)
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["--vbox", "cap", "--font-size", "30", "gÄ"],
+    );
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (
+            1,
+            "Font size 30 too large for 1 lines\ncould not render text\n"
+        )
+    );
+    // automatic: larger than with ink, and the ink stays on the tape
+    let size = |args: &[&str]| {
+        let outcome = write(&CliRunner::new(), dir.path(), args);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        outcome
+            .stdout
+            .lines()
+            .find_map(|line| line.strip_prefix("choosing font size="))
+            .unwrap()
+            .parse::<f64>()
+            .unwrap()
+    };
+    assert!(size(&["--vbox", "cap", "HHH"]) > size(&["HHH"]));
+    let label = read_label(dir.path());
+    assert_eq!(label.height(), 76);
+}
+
+#[test]
+fn fr_txt_07_vbox_config_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "vbox = \"measure\"\n").unwrap();
+    let render = |runner: &CliRunner, args: &[&str]| {
+        let outcome = write(runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        read_label(dir.path())
+    };
+    let expected = render(
+        &CliRunner::new(),
+        &["--vbox", "measure", "aaa", "--vbox", "ink", "aaa"],
+    );
+    assert_eq!(
+        render(
+            &CliRunner::new().config_path(&config),
+            &["aaa", "--vbox", "ink", "aaa"]
+        ),
+        expected
+    );
+}
+
+#[test]
 fn q_138_ignored_distribution_warning() {
     let dir = tempfile::tempdir().unwrap();
     let args = [

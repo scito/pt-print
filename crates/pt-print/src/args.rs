@@ -9,7 +9,7 @@ use std::ffi::OsString;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     Align, Arguments, BtChannel, FontSize, JobListBuilder, Length, LineDistribution, LineSpacing,
-    MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TransportKind, VAlign,
+    MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TransportKind, VAlign, VBox,
     ValidationError, VerticalSetting, line_gap_in_range,
 };
 
@@ -287,6 +287,11 @@ fn definition(platform: Platform) -> Command {
                  (margins half a gap, default), evenly (margins as gaps), between (no margins), \
                  stack (lines at the font's line spacing)",
             ),
+            appended(value("vbox", "vbox", "ink|measure|font|cap")).help(
+                "Line box of the following texts for font size and position: ink (default), \
+                 measure (measuring text), font (ascender to descender), cap (capitals, \
+                 descenders outside)",
+            ),
             appended(value("line-spacing", "line-spacing", "factor")).help(
                 "Baseline distance of the following texts as a factor of the font's line spacing \
                  (0.5-5, e.g. 1.2); normal: not set",
@@ -421,6 +426,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("line-distribution", OptionId::LineDistribution),
     ("line-spacing", OptionId::LineSpacing),
     ("line-gap", OptionId::LineGap),
+    ("vbox", OptionId::VBox),
     ("info", OptionId::Info),
     ("usb", OptionId::Usb),
     ("bt-address", OptionId::BtAddress),
@@ -636,6 +642,7 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
     let setting = match option {
         "valign" => VAlign::parse(&value).map(VerticalSetting::VAlign),
         "line-distribution" => LineDistribution::parse(&value).map(VerticalSetting::Distribution),
+        "vbox" => VBox::parse(&value).map(VerticalSetting::VBox),
         // `normal`: not given (Q-138)
         "line-spacing" if value == NORMAL => Some(VerticalSetting::Spacing(None)),
         "line-gap" if value == NORMAL => Some(VerticalSetting::Gap(None)),
@@ -703,7 +710,13 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
     values("pad", &PrintCommand::Pad);
     values("qrcode", &PrintCommand::QrCode);
     values("align", &PrintCommand::Align);
-    for id in ["valign", "line-distribution", "line-spacing", "line-gap"] {
+    for id in [
+        "valign",
+        "line-distribution",
+        "line-spacing",
+        "line-gap",
+        "vbox",
+    ] {
         values(id, &|value| PrintCommand::Vertical(id, value));
     }
     for (id, command) in [

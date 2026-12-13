@@ -23,7 +23,7 @@ use crate::bitmap::Bitmap;
 use crate::font::FontData;
 use crate::font_size::FontSize;
 use crate::resolution::Resolution;
-use crate::vertical::{self, Frame, LineInk, Vertical};
+use crate::vertical::{self, Frame, LineInk, Measures, Vertical};
 
 /// Appended to each line for the font size search, so that every line gets the same ascenders
 /// and descenders (FR-TXT-04).
@@ -48,6 +48,9 @@ pub const DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION: u8 = 40;
 
 /// Largest `--text-threshold` (FR-TXT-06).
 pub const MAX_TEXT_THRESHOLD: u8 = 100;
+
+/// Character whose top edge is the cap height of `--vbox cap` (FR-TXT-07).
+pub(crate) const CAP_REFERENCE: &str = "H";
 
 /// Character whose bottom edge defines the baseline (FR-TXT-05).
 pub(crate) const BASELINE_REFERENCE: &str = "z";
@@ -427,35 +430,60 @@ impl TextEngine {
         found
     }
 
-    /// The normal line spacing N of the font in px (rounded): ascender − descender + line gap,
-    /// from the `OS/2` typo metrics if the font sets `USE_TYPO_METRICS`, otherwise from `hhea`
-    /// (FR-TXT-07); at the pixel size of [`measure`](Self::measure).
+    /// The measures of the font at `size` (FR-TXT-07): the normal line spacing N (ascender −
+    /// descender + line gap, from the `OS/2` typo metrics if the font sets `USE_TYPO_METRICS`,
+    /// otherwise from `hhea`), ascender and descender (rounded px, at the pixel size of
+    /// [`measure`](Self::measure)), the top of `H` and the bottom of `z`.
     #[allow(clippy::cast_possible_truncation)]
-    pub fn line_spacing(&self, face: &Face, size: FontSize, resolution: Resolution) -> i64 {
+    pub(crate) fn font_measures(
+        &mut self,
+        face: &Face,
+        size: FontSize,
+        resolution: Resolution,
+    ) -> Measures {
+        let cap_top = i64::from(self.measure(face, CAP_REFERENCE, size, resolution).top);
+        let z_bottom = i64::from(
+            self.measure(face, BASELINE_REFERENCE, size, resolution)
+                .bottom,
+        );
         let Some(font) = face.outline_font() else {
-            return 0;
+            return Measures {
+                cap_top,
+                z_bottom,
+                ..Measures::default()
+            };
         };
         let px = pixel_size(&font, &font.outline_glyphs(), size.to_px(resolution.across));
         let location = font.axes().location([("wght", face.weight())]);
         let metrics = font.metrics(Size::new(px), &location);
-        (metrics.ascent - metrics.descent + metrics.leading).round() as i64
+        Measures {
+            normal: (metrics.ascent - metrics.descent + metrics.leading).round() as i64,
+            ascent: metrics.ascent.round() as i64,
+            descent: (-metrics.descent).round() as i64,
+            cap_top,
+            z_bottom,
+            ..Measures::default()
+        }
     }
 
-    /// Height H of the measuring texts of `lines` (the highest one) and the normal line spacing
-    /// N at `size` (FR-TXT-04, FR-TXT-07).
-    fn measure_lines(
+    /// The measures of a block: those of the font and of the measuring texts `texts`
+    /// (FR-TXT-04, FR-TXT-07).
+    fn measures(
         &mut self,
         face: &Face,
         texts: &[String],
         size: FontSize,
         resolution: Resolution,
-    ) -> (i64, i64) {
-        let measure = texts
+    ) -> Measures {
+        let boxes: Vec<(i64, i64)> = texts
             .iter()
-            .map(|text| i64::from(self.measure(face, text, size, resolution).height()))
-            .max()
-            .unwrap_or(0);
-        (measure, self.line_spacing(face, size, resolution))
+            .map(|text| {
+                let bounds = self.measure(face, text, size, resolution);
+                (i64::from(bounds.top), i64::from(bounds.bottom))
+            })
+            .collect();
+        self.font_measures(face, size, resolution)
+            .with_measuring_texts(boxes)
     }
 
     /// Advance of `text` including trailing spaces: width of `text + "|"` minus width of `"|"`
@@ -633,11 +661,6 @@ impl TextError {
 ///
 /// # Errors
 /// [`TextError`] if no font size fits, the block is too high or lines overlap.
-#[allow(
-    clippy::cast_possible_wrap,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_truncation
-)]
 pub fn render_text(
     engine: &mut TextEngine,
     face: &Face,
@@ -652,63 +675,112 @@ pub fn render_text(
         .iter()
         .map(|line| format!("{line}{MEASURE_SUFFIX}"))
         .collect();
-    let size = if style.font_size.is_automatic() {
-        if lines.is_empty() {
-            return Err(TextError::not_found(count, style.print_width));
-        }
-        // FR-TXT-07: the largest size at which all lines fit with the minimum distance; with
-        // the defaults the rule of FR-TXT-04.
-        let size = engine
-            .find_size(print_width - 2 * style.font_margin, |engine, size| {
-                let (measure, normal) = engine.measure_lines(face, &texts, size, style.resolution);
-                style
-                    .vertical
-                    .block_height(lines.len(), measure, normal, across)
-            })
-            .ok_or_else(|| TextError::not_found(count, style.print_width))?;
-        events.push(TextEvent::ChoosingFontSize(size));
-        size
-    } else {
+    let not_found = || TextError::not_found(count, style.print_width);
+    if !style.font_size.is_automatic() {
         events.push(TextEvent::SettingFontSize(style.font_size));
         if style.font_margin > 0 {
             events.push(TextEvent::IgnoringFontMargin(style.font_margin));
         }
-        style.font_size
-    };
+        return render_lines(engine, face, lines, &texts, style, style.font_size);
+    }
+    if lines.is_empty() {
+        return Err(not_found());
+    }
+    // FR-TXT-07: the largest size at which all lines fit with the minimum distance; with the
+    // defaults the rule of FR-TXT-04.
+    let mut size = engine
+        .find_size(print_width - 2 * style.font_margin, |engine, size| {
+            let measures = engine.measures(face, &texts, size, style.resolution);
+            style.vertical.block_height(lines.len(), &measures, across)
+        })
+        .ok_or_else(not_found)?;
+    let shrinks = style.vertical.shrinks();
+    if !shrinks {
+        events.push(TextEvent::ChoosingFontSize(size));
+    }
+    loop {
+        match render_lines(engine, face, lines, &texts, style, size) {
+            Ok(bitmap) => {
+                if shrinks {
+                    events.push(TextEvent::ChoosingFontSize(size));
+                }
+                return Ok(bitmap);
+            }
+            // `font`, `cap`: smaller until the ink fits (Q-128, Q-139)
+            Err(error) if shrinks && style.vertical.shrinkable(&error) => {
+                size = smaller(size).ok_or_else(not_found)?;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
 
+/// The next smaller automatic size, 0.1 pt less; `None` below the smallest size (FR-TXT-04).
+pub(crate) fn smaller(size: FontSize) -> Option<FontSize> {
+    let next = size.as_centi_points().checked_sub(SEARCH_STEP)?;
+    (next >= FontSize::points(MIN_FONT_SIZE).as_centi_points())
+        .then_some(FontSize::centi_points(next))
+}
+
+/// Lays out and draws the lines at `size` (FR-TXT-05, FR-TXT-07).
+#[allow(
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_truncation
+)]
+fn render_lines(
+    engine: &mut TextEngine,
+    face: &Face,
+    lines: &[String],
+    texts: &[String],
+    style: &TextStyle,
+    size: FontSize,
+) -> Result<Bitmap, TextError> {
+    let count = lines.len().max(1);
+    let print_width = i64::from(style.print_width);
+    let across = style.resolution.across;
     let boxes: Vec<TextBox> = lines
         .iter()
         .map(|line| engine.measure(face, line, size, style.resolution))
         .collect();
     let length = boxes.iter().map(TextBox::width).max().unwrap_or(0).max(0);
     let max_height = i64::from(boxes.iter().map(TextBox::height).max().unwrap_or(0));
-    let z_bottom = engine
-        .measure(face, BASELINE_REFERENCE, size, style.resolution)
-        .bottom;
-    let (measure, normal) = engine.measure_lines(face, &texts, size, style.resolution);
-    let explicit = style.vertical.explicit(normal, across);
+    let measures = engine.measures(face, texts, size, style.resolution);
+    let explicit = style.vertical.explicit(measures.normal, across);
+    let edges = style.vertical.box_edges(&measures);
     let inks: Vec<LineInk> = boxes
         .iter()
-        .map(|bounds| LineInk {
-            top: i64::from(bounds.top),
-            bottom: i64::from(bounds.bottom),
-            ofs: i64::from(bounds.bottom - z_bottom),
+        .map(|bounds| {
+            let (top, bottom) = (i64::from(bounds.top), i64::from(bounds.bottom));
+            match edges {
+                None => LineInk::ink(top, bottom, bottom - measures.z_bottom, max_height),
+                Some((box_top, _)) => LineInk {
+                    top,
+                    bottom,
+                    box_top,
+                },
+            }
         })
         .collect();
+    let too_large = || TextError::TooLarge { size, lines: count };
     let placement = vertical::place(
         &style.vertical,
         &inks,
         &Frame {
             print_width,
-            max_height,
+            box_height: edges.map_or(max_height, |(top, bottom)| bottom - top),
+            edges,
             explicit,
-            stack: measure.max(normal),
+            stack: style.vertical.box_height(&measures).max(measures.normal),
         },
-        TextError::TooLarge { size, lines: count },
+        too_large(),
     )?;
+    if edges.is_some() && !vertical::ink_fits(&placement, &inks, print_width) {
+        return Err(too_large());
+    }
 
     let mut bitmap = Bitmap::new(length as u32, style.print_width);
-    let overlap = vertical::may_overlap(explicit, measure);
+    let overlap = style.vertical.may_overlap(&measures, across, lines.len());
     let mut separate = Vec::new();
     for ((line, bounds), baseline) in lines.iter().zip(&boxes).zip(&placement.baselines) {
         let align_offset = match style.align {

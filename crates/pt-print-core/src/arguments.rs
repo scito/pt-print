@@ -75,6 +75,8 @@ pub enum OptionId {
     LineSpacing,
     /// `--line-gap` (FR-TXT-07).
     LineGap,
+    /// `--vbox` (FR-TXT-07, M11.3).
+    VBox,
     Info,
     Usb,
     BtAddress,
@@ -144,6 +146,7 @@ impl OptionId {
             Self::LineDistribution => "line-distribution",
             Self::LineSpacing => "line-spacing",
             Self::LineGap => "line-gap",
+            Self::VBox => "vbox",
             Self::Info => "info",
             Self::Usb => "usb",
             Self::BtAddress => "bt-address",

@@ -931,6 +931,118 @@ mod tests {
         }
 
         #[test]
+        fn fr_txt_07_vbox() {
+            use crate::vertical::{LineDistribution as D, VBox};
+            for (name, vbox) in [
+                ("measure", VBox::Measure),
+                ("font", VBox::Font),
+                ("cap", VBox::Cap),
+            ] {
+                let style = vertical_style(&[VerticalSetting::VBox(vbox)], false);
+                assert_golden(
+                    &format!("fr-txt-07-vbox-{name}"),
+                    &label(&[text(&["HHH"]), text(&["Hxg", "Abc"])], &style),
+                );
+            }
+            assert_golden(
+                "fr-txt-07-vbox-cap-markdown",
+                &label(
+                    &[text(&["**Hg**", "---", "Äb"])],
+                    &vertical_style(&[VerticalSetting::VBox(VBox::Cap)], true),
+                ),
+            );
+            assert_golden(
+                "fr-txt-07-vbox-measure-stack",
+                &label(
+                    &[text(&["Hxg", "Abc"])],
+                    &vertical_style(
+                        &[
+                            VerticalSetting::VBox(VBox::Measure),
+                            VerticalSetting::Distribution(D::Stack),
+                        ],
+                        false,
+                    ),
+                ),
+            );
+        }
+
+        /// The lowest row with ink of the columns `columns` of `image`.
+        fn lowest_ink(image: &Bitmap, columns: std::ops::Range<u32>) -> Option<u32> {
+            (0..image.height())
+                .rev()
+                .find(|&y| columns.clone().any(|x| image.get(x, y)))
+        }
+
+        #[test]
+        fn q_127_common_baseline_with_vbox() {
+            // `HHH` and `aaa` next to each other: with `measure`, `font` and `cap` on the same
+            // baseline, with `ink` (C) not
+            use crate::vertical::VBox;
+            let mut fonts = SystemFonts::from_paths([concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/fonts"
+            )]);
+            let mut baselines = |vbox| {
+                let style = LabelStyle {
+                    font_size: FontSize::points(20),
+                    ..vertical_style(&[VerticalSetting::VBox(vbox)], false)
+                };
+                let mut images = Vec::new();
+                for word in ["HHH", "aaa"] {
+                    let image = render_label(
+                        &[text(&[word])],
+                        &style,
+                        &mut fonts,
+                        &mut OneImage(test_png()),
+                        &mut Vec::new(),
+                    )
+                    .unwrap()
+                    .unwrap();
+                    images.push(lowest_ink(&image, 0..image.width()));
+                }
+                images
+            };
+            for vbox in [VBox::Measure, VBox::Font, VBox::Cap] {
+                let rows = baselines(vbox);
+                assert_eq!(rows[0], rows[1], "{vbox:?}");
+            }
+            let rows = baselines(VBox::Ink);
+            assert_ne!(rows[0], rows[1]);
+        }
+
+        #[test]
+        fn fr_txt_07_cap_shrinks_for_accents() {
+            // Q-128: ink above the capitals must stay on the tape, so the size gets smaller
+            use crate::vertical::VBox;
+            let mut fonts = SystemFonts::from_paths([concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/fonts"
+            )]);
+            let mut chosen = |word: &str| {
+                let mut events = Vec::new();
+                let image = render_label(
+                    &[text(&[word])],
+                    &vertical_style(&[VerticalSetting::VBox(VBox::Cap)], false),
+                    &mut fonts,
+                    &mut OneImage(test_png()),
+                    &mut events,
+                )
+                .unwrap()
+                .unwrap();
+                assert!(image.count_black() > 0);
+                events
+                    .iter()
+                    .find_map(|event| match event {
+                        RenderEvent::Text(TextEvent::ChoosingFontSize(size)) => Some(*size),
+                        _ => None,
+                    })
+                    .unwrap()
+            };
+            let accented = chosen("ÄHg");
+            assert!(accented < chosen("HHH"));
+        }
+
+        #[test]
         fn fr_txt_07_overlap() {
             let style = vertical_style(
                 &[VerticalSetting::Spacing(Some(crate::LineSpacing::MIN))],

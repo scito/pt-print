@@ -369,6 +369,22 @@ fn fr_txt_07_vertical_options_apply_from_their_position() {
 }
 
 #[test]
+fn fr_txt_07_vbox_applies_from_its_position() {
+    use pt_print_core::{VBox, VerticalSetting};
+    let args = arguments(&["a", "--vbox", "measure", "b", "--vbox", "ink", "c"]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            text(&["a"]),
+            Job::Vertical(VerticalSetting::VBox(VBox::Measure)),
+            text(&["b"]),
+            Job::Vertical(VerticalSetting::VBox(VBox::Ink)),
+            text(&["c"]),
+        ]
+    );
+}
+
+#[test]
 fn q_138_normal_values() {
     use pt_print_core::VerticalSetting;
     let args = arguments(&["--line-spacing", "normal", "--line-gap", "normal", "x"]);
@@ -393,6 +409,8 @@ fn fr_txt_07_invalid_values() {
     for (option, value) in [
         ("--valign", "middle"),
         ("--valign", "Top"),
+        ("--vbox", "x-height"),
+        ("--vbox", "Cap"),
         ("--line-distribution", "spread"),
         ("--line-spacing", "0.49"),
         ("--line-spacing", "5.01"),
@@ -419,6 +437,7 @@ fn v26_vertical_options_inside_a_text_block() {
     // M11.2: the first option after the block is named
     for (args, option) in [
         (&["-t", "a", "--valign", "top", "-n", "b"][..], "valign"),
+        (&["-t", "a", "--vbox", "cap", "-n", "b"], "vbox"),
         (&["a", "--line-gap", "1", "-a", "c", "-n", "b"], "line-gap"),
         (&["a", "-a", "c", "--line-spacing", "2", "-n", "b"], "align"),
         (

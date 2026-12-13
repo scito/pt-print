@@ -37,5 +37,5 @@ pub use text::{
     TextEvent,
 };
 pub use vertical::{
-    LineDistribution, LineSpacing, VAlign, Vertical, VerticalSetting, line_gap_in_range,
+    LineDistribution, LineSpacing, VAlign, VBox, Vertical, VerticalSetting, line_gap_in_range,
 };
