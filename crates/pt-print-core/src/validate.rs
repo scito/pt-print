@@ -97,6 +97,9 @@ pub enum ValidationError {
     /// V29: `--font-margin` was removed (M11.5, Q-128).
     #[error("Option --font-margin was removed, use --vmargin")]
     FontMarginRemoved,
+    /// V32: `--fixed-len` with `--max-len` for a text block (M11.8, Q-145 (3)).
+    #[error("--fixed-len cannot be combined with --max-len")]
+    FixedLenWithMaxLen,
     /// V31: `--min-font-size` larger than `--max-font-size` for a text block (M11.7, Q-144).
     #[error("--min-font-size {0} is larger than --max-font-size {1}")]
     MinAboveMax(FontSize, FontSize),
@@ -138,6 +141,7 @@ impl ValidationError {
             Self::FontMarginRemoved => "V29",
             Self::TightLinesWithSpacing => "V30",
             Self::MinAboveMax(..) => "V31",
+            Self::FixedLenWithMaxLen => "V32",
             Self::UsbSerialNotUsb => "V28",
             Self::BluetoothWithoutAddress(_) => "FR-CFG-04",
             Self::NotSupported(_) => "V25",
@@ -408,11 +412,12 @@ fn vertical(config: &ConfigValues) -> Vertical {
         max_len: config.max_len,
         max_font_size: config.max_font_size,
         min_font_size: config.min_font_size,
+        fixed_len: config.fixed_len,
         vmargin: config.vmargin.unwrap_or_default(),
     }
 }
 
-/// V30, V31: the order-dependent settings of every text block, after the configuration keys and
+/// V30, V31, V32: the order-dependent settings of every text block, after the configuration keys and
 /// the options before it (FR-CLI-03, Q-143, Q-144 (3)).
 fn check_blocks(jobs: &[Job], mut vertical: Vertical) -> Result<(), ValidationError> {
     for job in jobs {
@@ -424,6 +429,9 @@ fn check_blocks(jobs: &[Job], mut vertical: Vertical) -> Result<(), ValidationEr
             Job::Text(_) => {
                 if let Some((min, max)) = vertical.size_conflict() {
                     return Err(ValidationError::MinAboveMax(min, max));
+                }
+                if vertical.length_conflict() {
+                    return Err(ValidationError::FixedLenWithMaxLen);
                 }
             }
             _ => {}

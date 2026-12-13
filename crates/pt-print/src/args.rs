@@ -334,6 +334,10 @@ fn definition(platform: Platform) -> Command {
                 "Maximum length of the following texts, the font gets smaller: mm (default) or \
                  px, e.g. 60 or 300px; 1-1000 mm; none: no limit",
             ),
+            appended(value("fixed-len", "fixed-len", "length")).help(
+                "Fixed length of the following texts, padded by -a, the font gets smaller: mm \
+                 (default) or px, e.g. 60 or 300px; 1-1000 mm; none: off",
+            ),
             appended(value("max-font-size", "max-font-size", "pt")).help(
                 "Largest automatic font size of the following texts (0.01-144); none: no limit",
             ),
@@ -475,6 +479,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("max-len", OptionId::MaxLen),
     ("max-font-size", OptionId::MaxFontSize),
     ("min-font-size", OptionId::MinFontSize),
+    ("fixed-len", OptionId::FixedLen),
     ("vmargin", OptionId::VMargin),
     ("measure-extra", OptionId::MeasureExtra),
     ("info", OptionId::Info),
@@ -722,6 +727,10 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         // M11.7: `none` is no limit (Q-144 (1))
         "max-len" if value == NONE => Some(VerticalSetting::MaxLen(None)),
         "max-font-size" if value == NONE => Some(VerticalSetting::MaxFontSize(None)),
+        "fixed-len" if value == NONE => Some(VerticalSetting::FixedLen(None)),
+        "fixed-len" => Length::parse(&value)
+            .filter(|length| max_len_in_range(*length))
+            .map(|length| VerticalSetting::FixedLen(Some(length))),
         "max-len" => Length::parse(&value)
             .filter(|length| max_len_in_range(*length))
             .map(|length| VerticalSetting::MaxLen(Some(length))),
@@ -808,6 +817,7 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "max-len",
         "max-font-size",
         "min-font-size",
+        "fixed-len",
     ] {
         values(id, &|value| PrintCommand::Vertical(id, value));
     }

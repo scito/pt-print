@@ -443,6 +443,50 @@ fn fr_cli_08_limits_apply_from_their_position() {
 }
 
 #[test]
+fn fr_lay_04_fixed_len_applies_from_its_position() {
+    // M11.8: order-dependent like -a; `none` is off (Q-145 (1))
+    use pt_print_core::{Length, VerticalSetting};
+    let args = arguments(&["a", "--fixed-len", "40", "b", "--fixed-len", "none", "c"]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            text(&["a"]),
+            Job::Vertical(VerticalSetting::FixedLen(Some(Length::mm(40)))),
+            text(&["b"]),
+            Job::Vertical(VerticalSetting::FixedLen(None)),
+            text(&["c"]),
+        ]
+    );
+}
+
+#[test]
+fn v32_fixed_len_with_max_len() {
+    // Q-145 (3): per text block, after the order-dependent options
+    for args in [
+        &["--fixed-len", "40", "--max-len", "30", "x"][..],
+        &["--max-len", "30", "a", "--fixed-len", "40", "b"],
+    ] {
+        run(args).assert_einval("--fixed-len cannot be combined with --max-len");
+    }
+    for args in [
+        &[
+            "--fixed-len",
+            "40",
+            "a",
+            "--fixed-len",
+            "none",
+            "--max-len",
+            "30",
+            "b",
+        ][..],
+        &["--fixed-len", "40", "--max-len", "30", "-c"],
+    ] {
+        let outcome = run(&[args, &["-w", "/dev/null", "--force-tape-width", "76"]].concat());
+        assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
+    }
+}
+
+#[test]
 fn v31_min_font_size_above_max_font_size() {
     // Q-144 (3): per text block, after the order-dependent options; also with the default 4
     for (args, message) in [
@@ -559,6 +603,10 @@ fn fr_txt_07_invalid_values() {
         ("--max-len", "14173px"),
         ("--max-len", "0px"),
         ("--max-len", "normal"),
+        ("--fixed-len", "0"),
+        ("--fixed-len", "1001"),
+        ("--fixed-len", "14173px"),
+        ("--fixed-len", "normal"),
         ("--max-font-size", "0"),
         ("--max-font-size", "144.01"),
         ("--max-font-size", "9.255"),
@@ -601,6 +649,7 @@ fn v26_vertical_options_inside_a_text_block() {
         (&["-t", "a", "--vmargin", "1", "-n", "b"], "vmargin"),
         (&["-t", "a", "--tight-lines", "-n", "b"], "tight-lines"),
         (&["-t", "a", "--max-len", "20", "-n", "b"], "max-len"),
+        (&["-t", "a", "--fixed-len", "none", "-n", "b"], "fixed-len"),
         (
             &["-t", "a", "--max-font-size", "none", "-n", "b"],
             "max-font-size",

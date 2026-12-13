@@ -433,6 +433,44 @@ fn fr_lay_02_max_len_messages() {
 }
 
 #[test]
+fn fr_lay_04_fixed_len_config_key() {
+    // M11.8: the key applies before the first --fixed-len; V32 with max-len from the file
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "fixed-len = 20\n").unwrap();
+    let outcome = write(
+        &CliRunner::new().config_path(&config),
+        dir.path(),
+        &["Rack"],
+    );
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    // 20 mm at 180 dpi
+    assert_eq!(read_label(dir.path()).width(), 142);
+    let outcome = write(
+        &CliRunner::new().config_path(&config),
+        dir.path(),
+        &["-f", "--fixed-len", "35px", "Rack 3 Port 12"],
+    );
+    assert!(
+        outcome.stdout.contains(
+            "warning: text 'Rack 3 Port 12' is longer than --fixed-len: 8.9 mm (63 px), \
+             --fixed-len 4.9 mm (35 px), clipped\n"
+        ),
+        "{outcome:?}"
+    );
+    assert_eq!(read_label(dir.path()).width(), 35);
+    std::fs::write(&config, "fixed-len = 20\nmax-len = \"30mm\"\n").unwrap();
+    let outcome = write(&CliRunner::new().config_path(&config), dir.path(), &["x"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (
+            1,
+            "pt-print: --fixed-len cannot be combined with --max-len: Invalid argument\n"
+        )
+    );
+}
+
+#[test]
 fn fr_lay_03_config_keys() {
     // M11.7: max-len, max-font-size and min-font-size before the first option; "none"
     let dir = tempfile::tempdir().unwrap();

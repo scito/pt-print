@@ -216,6 +216,8 @@ pub enum VerticalSetting {
     MaxFontSize(Option<FontSize>),
     /// `--min-font-size` (FR-LAY-03, M11.7, Q-137).
     MinFontSize(FontSize),
+    /// `--fixed-len` (FR-LAY-04, M11.8); `None` for `none`.
+    FixedLen(Option<Length>),
 }
 
 impl VerticalSetting {
@@ -233,6 +235,7 @@ impl VerticalSetting {
             Self::MaxLen(_) => "max-len",
             Self::MaxFontSize(_) => "max-font-size",
             Self::MinFontSize(_) => "min-font-size",
+            Self::FixedLen(_) => "fixed-len",
         }
     }
 }
@@ -261,6 +264,8 @@ pub struct Vertical {
     pub max_font_size: Option<FontSize>,
     /// `--min-font-size`; `None` is the default of 4 pt (FR-LAY-03, Q-137).
     pub min_font_size: Option<FontSize>,
+    /// `--fixed-len`: the length of the segment of a text block (FR-LAY-04, M11.8).
+    pub fixed_len: Option<Length>,
 }
 
 impl Vertical {
@@ -277,6 +282,7 @@ impl Vertical {
             VerticalSetting::MaxLen(length) => self.max_len = length,
             VerticalSetting::MaxFontSize(size) => self.max_font_size = size,
             VerticalSetting::MinFontSize(size) => self.min_font_size = Some(size),
+            VerticalSetting::FixedLen(length) => self.fixed_len = length,
         }
     }
 
@@ -314,6 +320,11 @@ impl Vertical {
         self.max_font_size
             .filter(|max| min > *max)
             .map(|max| (min, max))
+    }
+
+    /// Whether `--fixed-len` meets `--max-len` (V32, Q-145 (3)).
+    pub fn length_conflict(&self) -> bool {
+        self.fixed_len.is_some() && self.max_len.is_some()
     }
 
     /// Whether `--tight-lines` meets `--line-spacing` or `--line-gap` (V30, Q-143).
@@ -902,6 +913,14 @@ mod tests {
         v.apply(VerticalSetting::MaxFontSize(None));
         assert_eq!(v.max_font_size, None);
         assert_eq!(VerticalSetting::MaxLen(None).option(), "max-len");
+        assert_eq!(VerticalSetting::FixedLen(None).option(), "fixed-len");
+        // V32
+        v.apply(VerticalSetting::FixedLen(Some(Length::mm(20))));
+        assert!(!v.length_conflict());
+        v.apply(VerticalSetting::MaxLen(Some(Length::mm(30))));
+        assert!(v.length_conflict());
+        v.apply(VerticalSetting::FixedLen(None));
+        assert!(!v.length_conflict());
         assert_eq!(
             VerticalSetting::MinFontSize(FontSize::points(3)).option(),
             "min-font-size"

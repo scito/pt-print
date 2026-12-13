@@ -657,20 +657,23 @@ pub enum TextError {
         /// The text line.
         line: usize,
     },
-    /// FR-LAY-02 (M11.7, Q-144 (2)): a text block longer than `--max-len`.
+    /// FR-LAY-02, FR-LAY-04 (M11.7, M11.8, Q-144 (2), Q-145 (2)): a text block longer than
+    /// `--max-len` or `--fixed-len`.
     #[error(
-        "text '{line}' is longer than --max-len: {} mm ({length} px), --max-len {} mm ({max_px} px)",
+        "text '{line}' is longer than --{option}: {} mm ({length} px), --{option} {} mm ({max_px} px)",
         mm(*length, *dpi),
         max_len_mm(*max_len, *dpi)
     )]
     TooLong {
         /// The first line of the block as given.
         line: String,
+        /// `max-len` or `fixed-len`.
+        option: &'static str,
         /// Length of the block in px.
         length: u32,
-        /// `--max-len` as given.
+        /// The limit as given.
         max_len: Length,
-        /// `--max-len` in px.
+        /// The limit in px.
         max_px: u32,
         /// The dpi along the tape.
         dpi: u32,

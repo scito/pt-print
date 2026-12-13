@@ -272,7 +272,7 @@ fn between_margins(
         ..style.clone()
     };
     let part = match job {
-        Job::Text(lines) => max_len::within_max_len(context, lines, &inner, |context, style| {
+        Job::Text(lines) => max_len::within_length(context, lines, &inner, |context, style| {
             text_block(context, lines, style)
         })?,
         // Images and QR codes keep their size on the tape (FR-PRN-07).
@@ -1441,6 +1441,63 @@ mod tests {
                     RenderEvent::Text(TextEvent::Forced(TextError::TooLong { .. }))
                 )));
             }
+        }
+
+        #[test]
+        fn fr_lay_04_fixed_len() {
+            // M11.8: limited as --max-len, then padded to exactly the length by -a (Q-145 (4))
+            let fixed = |length| VerticalSetting::FixedLen(Some(Length::mm(length)));
+            let align = |align| Job::Align(align);
+            assert_golden(
+                "fr-lay-04-fixed-len",
+                &label(
+                    &[
+                        Job::Vertical(fixed(20)),
+                        text(&["Hi"]),
+                        Job::Cutmark,
+                        align(Align::Center),
+                        text(&["Hi"]),
+                        Job::Cutmark,
+                        align(Align::Right),
+                        text(&["Hi"]),
+                        Job::Cutmark,
+                        text(&["Rack 3 Port 12"]),
+                    ],
+                    &tape_12mm(),
+                ),
+            );
+            for markdown in [false, true] {
+                for words in [&["Rack"][..], &["Rack 3 Port 12", "Patch"]] {
+                    let (label, _) = limited(&[text(words)], &[fixed(20)], |style| {
+                        style.markdown = markdown;
+                    });
+                    // 20 mm at 180 dpi
+                    assert_eq!(label.unwrap().width(), 142);
+                }
+            }
+            let (error, _) = limited(&[text(&["Rack 3 Port 12"])], &[fixed(5)], |_| {});
+            assert_eq!(
+                error.unwrap_err(),
+                "text 'Rack 3 Port 12' is longer than --fixed-len: 8.9 mm (63 px), --fixed-len \
+                 5.0 mm (35 px)"
+            );
+            let (clipped, _) = limited(&[text(&["Rack 3 Port 12"])], &[fixed(5)], |style| {
+                style.force = true;
+            });
+            assert_eq!(clipped.unwrap().width(), 35);
+            // `none` and other jobs
+            let (label, _) = limited(
+                &[
+                    Job::Vertical(fixed(20)),
+                    Job::Vertical(VerticalSetting::FixedLen(None)),
+                    text(&["R"]),
+                ],
+                &[],
+                |_| {},
+            );
+            assert!(label.unwrap().width() < 142);
+            let (qr, _) = limited(&[Job::QrCode("x".into())], &[fixed(20)], |_| {});
+            assert!(qr.unwrap().width() < 142);
         }
 
         #[test]

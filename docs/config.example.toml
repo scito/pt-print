@@ -23,6 +23,8 @@
 # tight-lines = true
 # Longest text block (--max-len): a number in mm or a string with unit, "none" = no limit.
 # max-len = 60
+# Fixed length of every text block (--fixed-len), padded by align; not together with max-len.
+# fixed-len = 25
 # Limits of the automatic font size in points (--max-font-size, --min-font-size, default 4).
 # max-font-size = 24
 # min-font-size = 6
