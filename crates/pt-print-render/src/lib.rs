@@ -23,6 +23,7 @@ mod resolution;
 pub mod testing;
 pub mod text;
 mod vertical;
+mod wrap;
 
 pub use bitmap::{Bitmap, PngError};
 pub use compose::{ImageTooHigh, LabelStyle, RenderError, RenderEvent, join, render_label};

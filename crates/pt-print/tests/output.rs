@@ -433,6 +433,64 @@ fn fr_lay_02_max_len_messages() {
 }
 
 #[test]
+fn fr_lay_05_wrap_config_key_and_messages() {
+    // M11.9: the key applies before the first -W/--no-wrap; V16 also from the file; the
+    // message for a long word, with -f a warning
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "wrap = true\nmax-len = 30\n").unwrap();
+    let render = |runner: &CliRunner, args: &[&str]| {
+        let outcome = write(runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        read_label(dir.path())
+    };
+    let text = "Server Rack Room 3";
+    assert_eq!(
+        render(&CliRunner::new().config_path(&config), &[text]),
+        render(&CliRunner::new(), &["-W", "--max-len", "30", text])
+    );
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["-W", "--max-len", "10", "Hi Kommunikationsverteiler 3"],
+    );
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+    assert!(
+        outcome.stderr.contains(
+            "word 'Kommunikationsverteiler' is longer than --max-len: 15.7 mm (111 px), \
+             --max-len 10.0 mm (71 px)\n"
+        ),
+        "{outcome:?}"
+    );
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &[
+            "-f",
+            "-W",
+            "--max-len",
+            "10",
+            "Hi Kommunikationsverteiler 3",
+        ],
+    );
+    assert!(
+        outcome
+            .stdout
+            .contains("warning: word 'Kommunikationsverteiler' is longer than --max-len: 15.7 mm (111 px), --max-len 10.0 mm (71 px), clipped\n"),
+        "{outcome:?}"
+    );
+    std::fs::write(&config, "wrap = true\n").unwrap();
+    let outcome = write(&CliRunner::new().config_path(&config), dir.path(), &["x"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (
+            1,
+            "pt-print: Option --wrap requires --max-len or --fixed-len: Invalid argument\n"
+        )
+    );
+}
+
+#[test]
 fn fr_lay_04_fixed_len_config_key() {
     // M11.8: the key applies before the first --fixed-len; V32 with max-len from the file
     let dir = tempfile::tempdir().unwrap();

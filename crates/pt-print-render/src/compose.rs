@@ -15,7 +15,7 @@ use crate::text::{Align, Face, TextEngine, TextError, TextEvent, TextStyle, rend
 use crate::vertical::Vertical;
 #[cfg(test)]
 use crate::vertical::VerticalSetting;
-use crate::{image, marks, max_len};
+use crate::{image, marks, max_len, wrap};
 
 /// Global settings for rendering a label.
 #[derive(Debug, Clone)]
@@ -299,6 +299,9 @@ fn text_block(
         return markdown::render_markdown(context, lines, style);
     }
     let face = context.face(&style.font)?;
+    if style.vertical.wrap {
+        return wrap::render_wrapped(context, lines, style, &face);
+    }
     let mut text_events = Vec::new();
     let result = render_text(
         context.engine,
@@ -1498,6 +1501,87 @@ mod tests {
             assert!(label.unwrap().width() < 142);
             let (qr, _) = limited(&[Job::QrCode("x".into())], &[fixed(20)], |_| {});
             assert!(qr.unwrap().width() < 142);
+        }
+
+        #[test]
+        fn fr_lay_05_wrap() {
+            // M11.9: balanced lines, the number of lines with the largest size wins
+            let wrap = VerticalSetting::Wrap(true);
+            let max = |mm| VerticalSetting::MaxLen(Some(Length::mm(mm)));
+            assert_golden(
+                "fr-lay-05-wrap",
+                &label(
+                    &[
+                        Job::Vertical(wrap),
+                        Job::Vertical(max(30)),
+                        text(&["Server Rack Room 3"]),
+                        Job::Cutmark,
+                        Job::Vertical(max(20)),
+                        Job::Align(Align::Center),
+                        text(&["Patch Panel Port 12 Floor 2"]),
+                        Job::Cutmark,
+                        // hard lines stay apart
+                        text(&["Rack 3", "Port 12 Floor 2"]),
+                    ],
+                    &tape_12mm(),
+                ),
+            );
+            let lines_of = |label: &Bitmap| {
+                // rows with ink, in runs
+                let mut runs = 0;
+                let mut inked = false;
+                for y in 0..label.height() {
+                    let row = (0..label.width()).any(|x| label.get(x, y));
+                    runs += usize::from(row && !inked);
+                    inked = row;
+                }
+                runs
+            };
+            let (label, events) =
+                limited(&[text(&["Server Rack Room 3"])], &[wrap, max(30)], |_| {});
+            let label = label.unwrap();
+            assert!(label.width() <= 213);
+            assert_eq!(lines_of(&label), 2);
+            assert_eq!(size_of(&events), FontSize::parse("14.3"));
+            // larger than without -W
+            let (_, plain) = limited(&[text(&["Server Rack Room 3"])], &[max(30)], |_| {});
+            assert!(size_of(&plain) < size_of(&events));
+            // --fixed-len pads, --font-size takes the fewest lines that fit
+            let fixed = VerticalSetting::FixedLen(Some(Length::mm(40)));
+            let (label, _) = limited(&[text(&["Server Rack Room 3"])], &[wrap, fixed], |_| {});
+            assert_eq!(label.unwrap().width(), 283);
+            let (label, _) = limited(
+                &[text(&["Server Rack Room 3"])],
+                &[wrap, max(30)],
+                |style| {
+                    style.font_size = FontSize::points(8);
+                },
+            );
+            assert_eq!(lines_of(&label.unwrap()), 1);
+        }
+
+        #[test]
+        fn fr_lay_05_word_too_long() {
+            // Q-146 (2): the first word that is too long; -f clips; the height first
+            let wrap = VerticalSetting::Wrap(true);
+            let max = VerticalSetting::MaxLen(Some(Length::mm(10)));
+            let jobs = [text(&["Hi Kommunikationsverteiler 3"])];
+            let (error, _) = limited(&jobs, &[wrap, max], |_| {});
+            assert_eq!(
+                error.unwrap_err(),
+                "word 'Kommunikationsverteiler' is longer than --max-len: 15.7 mm (111 px), \
+                 --max-len 10.0 mm (71 px)"
+            );
+            let (clipped, events) = limited(&jobs, &[wrap, max], |style| style.force = true);
+            assert_eq!(clipped.unwrap().width(), 71);
+            assert_eq!(size_of(&events), Some(FontSize::points(4)));
+            assert!(events.iter().any(|event| matches!(
+                event,
+                RenderEvent::Text(TextEvent::Forced(TextError::WordTooLong { .. }))
+            )));
+            let tall: Vec<&str> = vec!["a"; 12];
+            let (error, _) = limited(&[text(&tall)], &[wrap, max], |_| {});
+            assert_eq!(error.unwrap_err(), "12 lines do not fit on a tape of 76 px");
         }
 
         #[test]

@@ -43,6 +43,12 @@ placed by \fB\-a\fR; it cannot be combined with \fB\-\-max\-len\fR.
 font size.
 Like \fB\-a\fR, they apply to the texts after them; \fBnone\fR removes the limit of
 \fB\-\-max\-len\fR, \fB\-\-fixed\-len\fR and \fB\-\-max\-font\-size\fR.
+.SH "WORD WRAP"
+\fB\-W\fR/\fB\-\-wrap\fR wraps the lines of the following text blocks at spaces so that each
+fits \fB\-\-max\-len\fR or \fB\-\-fixed\-len\fR as large as possible, with balanced lines;
+lines given with \fB\-n\fR stay apart.
+A word longer than the length even at the smallest size is an error (\fB\-f\fR cuts it).
+\fB\-\-no\-wrap\fR switches it off; not with \fB\-m\fR.
 .SH "FORCING OUTPUT"
 An image (\fB\-i\fR) higher than the tape, a text block higher than the tape (with
 \fB\-\-font\-size\fR), overlapping lines and a Markdown rule over a line are errors.
@@ -110,7 +116,7 @@ number, 0 or 0.01 to 144 with up to two decimal places
 \fBvbox\fR
 "ink", "measure", "font" or "cap"
 .TP
-\fBtight\-lines\fR
+\fBtight\-lines\fR, \fBwrap\fR
 true or false
 .TP
 \fBmax\-len\fR, \fBfixed\-len\fR

@@ -460,6 +460,62 @@ fn fr_lay_04_fixed_len_applies_from_its_position() {
 }
 
 #[test]
+fn fr_lay_05_wrap_applies_from_its_position() {
+    // M11.9: -W/--wrap and --no-wrap are order-dependent, the last one wins
+    use pt_print_core::VerticalSetting;
+    let args = arguments(&["a", "-W", "b", "--no-wrap", "c", "--wrap", "d"]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            text(&["a"]),
+            Job::Vertical(VerticalSetting::Wrap(true)),
+            text(&["b"]),
+            Job::Vertical(VerticalSetting::Wrap(false)),
+            text(&["c"]),
+            Job::Vertical(VerticalSetting::Wrap(true)),
+            text(&["d"]),
+        ]
+    );
+}
+
+#[test]
+fn v16_wrap_per_text_block() {
+    // Q-146 (1): after the order-dependent options
+    for args in [
+        &["-W", "x"][..],
+        &["--max-len", "30", "a", "--max-len", "none", "-W", "b"],
+    ] {
+        run(args).assert_einval("Option --wrap requires --max-len or --fixed-len");
+    }
+    for args in [
+        &["-W", "--max-len", "30", "a"][..],
+        &["-W", "--fixed-len", "30", "a"],
+        &["-W", "-c"],
+    ] {
+        let outcome = run(&[args, &["-w", "/dev/null", "--force-tape-width", "76"]].concat());
+        assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
+    }
+}
+
+#[test]
+fn v20_markdown_with_wrap() {
+    // Q-146 (1): only for a text block to which -W applies
+    run(&["-m", "-W", "--max-len", "30", "x"])
+        .assert_einval("Option --markdown can't be combined with --wrap");
+    let outcome = run(&[
+        "-m",
+        "-W",
+        "--no-wrap",
+        "x",
+        "-w",
+        "/dev/null",
+        "--force-tape-width",
+        "76",
+    ]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+}
+
+#[test]
 fn v32_fixed_len_with_max_len() {
     // Q-145 (3): per text block, after the order-dependent options
     for args in [
@@ -650,6 +706,8 @@ fn v26_vertical_options_inside_a_text_block() {
         (&["-t", "a", "--tight-lines", "-n", "b"], "tight-lines"),
         (&["-t", "a", "--max-len", "20", "-n", "b"], "max-len"),
         (&["-t", "a", "--fixed-len", "none", "-n", "b"], "fixed-len"),
+        (&["-t", "a", "-W", "-n", "b"], "wrap"),
+        (&["-t", "a", "--no-wrap", "-n", "b"], "no-wrap"),
         (
             &["-t", "a", "--max-font-size", "none", "-n", "b"],
             "max-font-size",

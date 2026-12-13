@@ -97,6 +97,12 @@ pub enum ValidationError {
     /// V29: `--font-margin` was removed (M11.5, Q-128).
     #[error("Option --font-margin was removed, use --vmargin")]
     FontMarginRemoved,
+    /// V16: `-W` without `--max-len` or `--fixed-len` for a text block (M11.9, Q-146 (1)).
+    #[error("Option --wrap requires --max-len or --fixed-len")]
+    WrapWithoutLength,
+    /// V20: `-m` and `-W` for a text block (M11.9, Q-15).
+    #[error("Option --markdown can't be combined with --wrap")]
+    MarkdownWithWrap,
     /// V32: `--fixed-len` with `--max-len` for a text block (M11.8, Q-145 (3)).
     #[error("--fixed-len cannot be combined with --max-len")]
     FixedLenWithMaxLen,
@@ -142,6 +148,8 @@ impl ValidationError {
             Self::TightLinesWithSpacing => "V30",
             Self::MinAboveMax(..) => "V31",
             Self::FixedLenWithMaxLen => "V32",
+            Self::WrapWithoutLength => "V16",
+            Self::MarkdownWithWrap => "V20",
             Self::UsbSerialNotUsb => "V28",
             Self::BluetoothWithoutAddress(_) => "FR-CFG-04",
             Self::NotSupported(_) => "V25",
@@ -261,7 +269,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         timeout: args.timeout.or(config.timeout),
         margin,
     };
-    check_blocks(&args.jobs, settings.vertical)?;
+    check_blocks(&args.jobs, settings.vertical, settings.markdown)?;
     let action = action(args, config, transport)?;
     let (sections, cut_before, cut_after) = sections(&args.jobs, &args.cuts);
     Ok(LabelRequest {
@@ -413,18 +421,30 @@ fn vertical(config: &ConfigValues) -> Vertical {
         max_font_size: config.max_font_size,
         min_font_size: config.min_font_size,
         fixed_len: config.fixed_len,
+        wrap: config.wrap.unwrap_or(false),
         vmargin: config.vmargin.unwrap_or_default(),
     }
 }
 
-/// V30, V31, V32: the order-dependent settings of every text block, after the configuration keys and
+/// V16, V20, V30, V31, V32: the order-dependent settings of every text block, after the configuration keys and
 /// the options before it (FR-CLI-03, Q-143, Q-144 (3)).
-fn check_blocks(jobs: &[Job], mut vertical: Vertical) -> Result<(), ValidationError> {
+fn check_blocks(
+    jobs: &[Job],
+    mut vertical: Vertical,
+    markdown: bool,
+) -> Result<(), ValidationError> {
     for job in jobs {
         match job {
             Job::Vertical(setting) => vertical.apply(*setting),
             Job::Text(_) if vertical.tight_lines_conflict() => {
                 return Err(ValidationError::TightLinesWithSpacing);
+            }
+            // V20, V16 (M11.9, Q-146 (1))
+            Job::Text(_) if vertical.wrap && markdown => {
+                return Err(ValidationError::MarkdownWithWrap);
+            }
+            Job::Text(_) if vertical.wrap_without_length() => {
+                return Err(ValidationError::WrapWithoutLength);
             }
             Job::Text(_) => {
                 if let Some((min, max)) = vertical.size_conflict() {

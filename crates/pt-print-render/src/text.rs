@@ -678,6 +678,26 @@ pub enum TextError {
         /// The dpi along the tape.
         dpi: u32,
     },
+    /// FR-LAY-05 (M11.9, Q-146 (2)): with `-W` a word longer than `--max-len` or `--fixed-len`.
+    #[error(
+        "word '{word}' is longer than --{option}: {} mm ({length} px), --{option} {} mm ({max_px} px)",
+        mm(*length, *dpi),
+        max_len_mm(*max_len, *dpi)
+    )]
+    WordTooLong {
+        /// The first word that is too long.
+        word: String,
+        /// `max-len` or `fixed-len`.
+        option: &'static str,
+        /// Width of the word in px.
+        length: u32,
+        /// The limit as given.
+        max_len: Length,
+        /// The limit in px.
+        max_px: u32,
+        /// The dpi along the tape.
+        dpi: u32,
+    },
     /// FR-TXT-05.
     #[error("Font size {size} too large for {lines} lines")]
     TooLarge {

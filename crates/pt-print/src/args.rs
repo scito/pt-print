@@ -334,6 +334,23 @@ fn definition(platform: Platform) -> Command {
                 "Maximum length of the following texts, the font gets smaller: mm (default) or \
                  px, e.g. 60 or 300px; 1-1000 mm; none: no limit",
             ),
+            // Append without value, like --cutmark: one index per occurrence (FR-CLI-03).
+            Arg::new("wrap")
+                .short('W')
+                .long("wrap")
+                .action(ArgAction::Append)
+                .num_args(0)
+                .default_missing_value("")
+                .help(
+                    "Wrap the lines of the following texts into --max-len or --fixed-len, as \
+                     large as possible",
+                ),
+            Arg::new("no-wrap")
+                .long("no-wrap")
+                .action(ArgAction::Append)
+                .num_args(0)
+                .default_missing_value("")
+                .help("Switch off --wrap for the following texts"),
             appended(value("fixed-len", "fixed-len", "length")).help(
                 "Fixed length of the following texts, padded by -a, the font gets smaller: mm \
                  (default) or px, e.g. 60 or 300px; 1-1000 mm; none: off",
@@ -480,6 +497,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("max-font-size", OptionId::MaxFontSize),
     ("min-font-size", OptionId::MinFontSize),
     ("fixed-len", OptionId::FixedLen),
+    ("wrap", OptionId::Wrap),
+    ("no-wrap", OptionId::NoWrap),
     ("vmargin", OptionId::VMargin),
     ("measure-extra", OptionId::MeasureExtra),
     ("info", OptionId::Info),
@@ -728,6 +747,8 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "max-len" if value == NONE => Some(VerticalSetting::MaxLen(None)),
         "max-font-size" if value == NONE => Some(VerticalSetting::MaxFontSize(None)),
         "fixed-len" if value == NONE => Some(VerticalSetting::FixedLen(None)),
+        "wrap" => Some(VerticalSetting::Wrap(true)),
+        "no-wrap" => Some(VerticalSetting::Wrap(false)),
         "fixed-len" => Length::parse(&value)
             .filter(|length| max_len_in_range(*length))
             .map(|length| VerticalSetting::FixedLen(Some(length))),
@@ -818,6 +839,8 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "max-font-size",
         "min-font-size",
         "fixed-len",
+        "wrap",
+        "no-wrap",
     ] {
         values(id, &|value| PrintCommand::Vertical(id, value));
     }

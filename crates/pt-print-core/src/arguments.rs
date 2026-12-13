@@ -91,6 +91,10 @@ pub enum OptionId {
     MinFontSize,
     /// `--fixed-len` (FR-LAY-04, M11.8).
     FixedLen,
+    /// `-W` (FR-LAY-05, M11.9).
+    Wrap,
+    /// `--no-wrap` (FR-LAY-05, M11.9).
+    NoWrap,
     /// `--vmargin` (FR-OUT-06, M11.5).
     VMargin,
     /// `--measure-extra` (Q-141).
@@ -172,6 +176,8 @@ impl OptionId {
             Self::MaxFontSize => "max-font-size",
             Self::MinFontSize => "min-font-size",
             Self::FixedLen => "fixed-len",
+            Self::Wrap => "wrap",
+            Self::NoWrap => "no-wrap",
             Self::VMargin => "vmargin",
             Self::MeasureExtra => "measure-extra",
             Self::Info => "info",

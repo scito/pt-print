@@ -204,7 +204,7 @@ fn too_long(
     clippy::cast_sign_loss,
     clippy::cast_possible_truncation
 )]
-fn fit_to(bitmap: &Bitmap, length: u32, align: Align) -> Bitmap {
+pub(crate) fn fit_to(bitmap: &Bitmap, length: u32, align: Align) -> Bitmap {
     let difference = i64::from(length) - i64::from(bitmap.width());
     // where the block starts in the result; negative: cut at its start
     let offset = match align {

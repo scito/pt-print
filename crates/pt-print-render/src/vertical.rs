@@ -218,6 +218,8 @@ pub enum VerticalSetting {
     MinFontSize(FontSize),
     /// `--fixed-len` (FR-LAY-04, M11.8); `None` for `none`.
     FixedLen(Option<Length>),
+    /// `--wrap` (`true`) or `--no-wrap` (`false`, FR-LAY-05, M11.9).
+    Wrap(bool),
 }
 
 impl VerticalSetting {
@@ -236,6 +238,8 @@ impl VerticalSetting {
             Self::MaxFontSize(_) => "max-font-size",
             Self::MinFontSize(_) => "min-font-size",
             Self::FixedLen(_) => "fixed-len",
+            Self::Wrap(true) => "wrap",
+            Self::Wrap(false) => "no-wrap",
         }
     }
 }
@@ -266,6 +270,8 @@ pub struct Vertical {
     pub min_font_size: Option<FontSize>,
     /// `--fixed-len`: the length of the segment of a text block (FR-LAY-04, M11.8).
     pub fixed_len: Option<Length>,
+    /// `-W`: wrap the lines into `--max-len` or `--fixed-len` (FR-LAY-05, M11.9).
+    pub wrap: bool,
 }
 
 impl Vertical {
@@ -283,6 +289,7 @@ impl Vertical {
             VerticalSetting::MaxFontSize(size) => self.max_font_size = size,
             VerticalSetting::MinFontSize(size) => self.min_font_size = Some(size),
             VerticalSetting::FixedLen(length) => self.fixed_len = length,
+            VerticalSetting::Wrap(wrap) => self.wrap = wrap,
         }
     }
 
@@ -320,6 +327,11 @@ impl Vertical {
         self.max_font_size
             .filter(|max| min > *max)
             .map(|max| (min, max))
+    }
+
+    /// Whether `-W` applies without `--max-len` or `--fixed-len` (V16, Q-146 (1)).
+    pub fn wrap_without_length(&self) -> bool {
+        self.wrap && self.max_len.is_none() && self.fixed_len.is_none()
     }
 
     /// Whether `--fixed-len` meets `--max-len` (V32, Q-145 (3)).
@@ -914,6 +926,13 @@ mod tests {
         assert_eq!(v.max_font_size, None);
         assert_eq!(VerticalSetting::MaxLen(None).option(), "max-len");
         assert_eq!(VerticalSetting::FixedLen(None).option(), "fixed-len");
+        assert_eq!(VerticalSetting::Wrap(false).option(), "no-wrap");
+        // V16
+        v.apply(VerticalSetting::Wrap(true));
+        assert!(v.wrap_without_length());
+        v.apply(VerticalSetting::MaxLen(Some(Length::mm(30))));
+        assert!(!v.wrap_without_length());
+        v.apply(VerticalSetting::MaxLen(None));
         // V32
         v.apply(VerticalSetting::FixedLen(Some(Length::mm(20))));
         assert!(!v.length_conflict());

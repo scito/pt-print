@@ -192,6 +192,8 @@ fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
         "vbox" => assign(&mut values.vbox, value.as_str().and_then(VBox::parse)),
         // M11.6, Q-143
         "tight-lines" => assign(&mut values.tight_lines, value.as_bool()),
+        // M11.9, Q-146
+        "wrap" => assign(&mut values.wrap, value.as_bool()),
         // M11.5, Q-142
         "vmargin" => assign(&mut values.vmargin, ends(value)),
         // Q-141
@@ -262,7 +264,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         ),
         "valign" | "vbox" | "tight-lines" | "vmargin" | "measure-extra" | "line-distribution"
         | "line-spacing" | "line-gap" | "max-len" | "max-font-size" | "min-font-size"
-        | "fixed-len" => set_vertical(values, key, value),
+        | "fixed-len" | "wrap" => set_vertical(values, key, value),
         "copies" => assign(&mut values.copies, int(value, 1, i64::MAX)),
         "timeout" => assign(&mut values.timeout, int(value, 0, i64::MAX)),
         "markdown" => assign(&mut values.markdown, value.as_bool()),
@@ -445,6 +447,8 @@ pub struct ConfigValues {
     pub min_font_size: Option<FontSize>,
     /// `fixed-len` (FR-LAY-04, M11.8).
     pub fixed_len: Option<Length>,
+    /// `wrap` (FR-LAY-05, M11.9).
+    pub wrap: Option<bool>,
     /// `vmargin` (FR-OUT-06, M11.5).
     pub vmargin: Option<Ends>,
     /// `measure-extra` (Q-141).
@@ -532,6 +536,7 @@ mod tests {
             max-font-size = 20.5
             min-font-size = 6
             fixed-len = "300px"
+            wrap = true
             vmargin = "1:2px"
             measure-extra = "ÄÖÜ"
             copies = 2
@@ -580,6 +585,7 @@ mod tests {
                 max_font_size: FontSize::parse("20.5"),
                 min_font_size: Some(FontSize::points(6)),
                 fixed_len: Some(Length::Px(300)),
+                wrap: Some(true),
                 vmargin: Some(Ends {
                     first: Length::mm(1),
                     second: Length::Px(2)
