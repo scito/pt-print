@@ -95,6 +95,16 @@ pub enum OptionId {
     Wrap,
     /// `--no-wrap` (FR-LAY-05, M11.9).
     NoWrap,
+    /// `-r` (FR-LAY-06, M11.10).
+    Rotate,
+    /// `--no-rotate` (FR-LAY-06, M11.10).
+    NoRotate,
+    /// `--rotate-repeat` (FR-LAY-07, M11.10).
+    RotateRepeat,
+    /// `--no-rotate-repeat` (FR-LAY-07, M11.10).
+    NoRotateRepeat,
+    /// `--angle` (FR-LAY-06, M11.10).
+    Angle,
     /// `--vmargin` (FR-OUT-06, M11.5).
     VMargin,
     /// `--measure-extra` (Q-141).
@@ -178,6 +188,11 @@ impl OptionId {
             Self::FixedLen => "fixed-len",
             Self::Wrap => "wrap",
             Self::NoWrap => "no-wrap",
+            Self::Rotate => "rotate",
+            Self::NoRotate => "no-rotate",
+            Self::RotateRepeat => "rotate-repeat",
+            Self::NoRotateRepeat => "no-rotate-repeat",
+            Self::Angle => "angle",
             Self::VMargin => "vmargin",
             Self::MeasureExtra => "measure-extra",
             Self::Info => "info",

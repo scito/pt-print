@@ -147,6 +147,21 @@ Wrap the lines of the following texts into \-\-max\-len or \-\-fixed\-len, as la
 \fB\-\-no\-wrap\fR
 Switch off \-\-wrap for the following texts
 .TP
+\fB\-r\fR, \fB\-\-rotate\fR
+Rotate the following texts by \-\-angle
+.TP
+\fB\-\-no\-rotate\fR
+Switch off \-\-rotate for the following texts
+.TP
+\fB\-\-rotate\-repeat\fR
+Rotate the following texts by \-\-angle and repeat them along \-\-max\-len or \-\-fixed\-len
+.TP
+\fB\-\-no\-rotate\-repeat\fR
+Switch off \-\-rotate\-repeat for the following texts
+.TP
+\fB\-\-angle\fR \fI<90|180|270|\-90>\fR
+Angle of \-\-rotate and \-\-rotate\-repeat for the following texts, counterclockwise (default 90)
+.TP
 \fB\-\-fixed\-len\fR \fI<length>\fR
 Fixed length of the following texts, padded by \-a, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1\-1000 mm; none: off
 .TP
@@ -300,6 +315,16 @@ fits \fB\-\-max\-len\fR or \fB\-\-fixed\-len\fR as large as possible, with balan
 lines given with \fB\-n\fR stay apart.
 A word longer than the length even at the smallest size is an error (\fB\-f\fR cuts it).
 \fB\-\-no\-wrap\fR switches it off; not with \fB\-m\fR.
+.SH "ROTATED TEXT"
+\fB\-r\fR/\fB\-\-rotate\fR turns the following text blocks by \fB\-\-angle\fR (90, the
+default, 180, 270 or \-90, counterclockwise).
+With 90 and 270 the block is laid out unrotated as large as the tape width allows; the label
+is as long as the block, at most \fB\-\-max\-len\fR, or exactly \fB\-\-fixed\-len\fR.
+\fB\-\-rotate\-repeat\fR repeats the turned block along \fB\-\-max\-len\fR or
+\fB\-\-fixed\-len\fR; the copies continue the line spacing, the last one is cut.
+180 turns a normal text block upside down.
+\fB\-\-no\-rotate\fR and \fB\-\-no\-rotate\-repeat\fR switch them off; not with
+\fB\-W\fR.
 .SH "FORCING OUTPUT"
 An image (\fB\-i\fR) higher than the tape, a text block higher than the tape (with
 \fB\-\-font\-size\fR), overlapping lines and a Markdown rule over a line are errors.
@@ -360,8 +385,11 @@ number, 0 or 0.01 to 144 with up to two decimal places
 \fBvbox\fR
 "ink", "measure", "font" or "cap"
 .TP
-\fBtight\-lines\fR, \fBwrap\fR
+\fBtight\-lines\fR, \fBwrap\fR, \fBrotate\fR, \fBrotate\-repeat\fR
 true or false
+.TP
+\fBangle\fR
+90, 180, 270 or \-90
 .TP
 \fBmax\-len\fR, \fBfixed\-len\fR
 a length as \fBmargin\fR, or "none"

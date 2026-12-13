@@ -516,6 +516,144 @@ fn v20_markdown_with_wrap() {
 }
 
 #[test]
+fn fr_lay_06_rotate_applies_from_its_position() {
+    // M11.10: -r, --rotate-repeat and --angle are order-dependent (Q-147 (1)); -90 is 270
+    use pt_print_core::{Angle, VerticalSetting};
+    let args = arguments(&[
+        "a",
+        "-r",
+        "--angle",
+        "-90",
+        "b",
+        "--no-rotate",
+        "--rotate-repeat",
+        "--angle=180",
+        "c",
+        "--no-rotate-repeat",
+        "d",
+    ]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            text(&["a"]),
+            Job::Vertical(VerticalSetting::Rotate(true)),
+            Job::Vertical(VerticalSetting::Angle(Angle::ThreeQuarters)),
+            text(&["b"]),
+            Job::Vertical(VerticalSetting::Rotate(false)),
+            Job::Vertical(VerticalSetting::RotateRepeat(true)),
+            Job::Vertical(VerticalSetting::Angle(Angle::Half)),
+            text(&["c"]),
+            Job::Vertical(VerticalSetting::RotateRepeat(false)),
+            text(&["d"]),
+        ]
+    );
+    for value in ["0", "45", "360", "-180", "90deg"] {
+        let outcome = run(&["-r", "--angle", value, "x"]);
+        assert_eq!(
+            (outcome.code, outcome.stderr),
+            (
+                1,
+                format!("pt-print: invalid value for --angle: '{value}'\n")
+            )
+        );
+    }
+}
+
+#[test]
+fn v15_rotate_with_rotate_repeat() {
+    // Q-147 (1): per text block, after the order-dependent options
+    run(&["-r", "--rotate-repeat", "--max-len", "30", "x"])
+        .assert_einval("Options --rotate and --rotate-repeat are mutually exclusive");
+    let outcome = run(&[
+        "-r",
+        "a",
+        "--no-rotate",
+        "--rotate-repeat",
+        "--max-len",
+        "30",
+        "b",
+        "-w",
+        "/dev/null",
+        "--force-tape-width",
+        "76",
+    ]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+}
+
+#[test]
+fn v16_rotate_repeat_without_length() {
+    // Q-147 (4): --rotate-repeat needs a length, -r does not
+    for args in [
+        &["--rotate-repeat", "x"][..],
+        &[
+            "--rotate-repeat",
+            "--fixed-len",
+            "30",
+            "a",
+            "--fixed-len",
+            "none",
+            "b",
+        ],
+    ] {
+        run(args).assert_einval("Option --rotate-repeat requires --max-len or --fixed-len");
+    }
+    for args in [
+        &["-r", "x"][..],
+        &["--rotate-repeat", "--max-len", "30", "x"],
+        &["--rotate-repeat", "-c"],
+    ] {
+        let outcome = run(&[args, &["-w", "/dev/null", "--force-tape-width", "76"]].concat());
+        assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
+    }
+}
+
+#[test]
+fn v18_wrap_with_rotation() {
+    // Q-147 (4): per text block
+    for args in [
+        &["-W", "-r", "--max-len", "30", "x"][..],
+        &["-W", "--rotate-repeat", "--max-len", "30", "x"],
+    ] {
+        run(args).assert_einval("Text wrap is not implemented for rotated text");
+    }
+    let outcome = run(&[
+        "-W",
+        "--max-len",
+        "30",
+        "a",
+        "--no-wrap",
+        "-r",
+        "b",
+        "-w",
+        "/dev/null",
+        "--force-tape-width",
+        "76",
+    ]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+}
+
+#[test]
+fn v33_angle_without_rotation() {
+    // Q-147 (1): --angle on the command line needs a rotated text block somewhere
+    for args in [&["--angle", "180", "x"][..], &["x", "--angle", "90"]] {
+        run(args).assert_einval("Option --angle requires --rotate or --rotate-repeat");
+    }
+    let outcome = run(&[
+        "-r",
+        "a",
+        "--no-rotate",
+        "--angle",
+        "180",
+        "b",
+        "-w",
+        "/dev/null",
+        "--force-tape-width",
+        "76",
+    ]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+}
+
+#[test]
 fn v32_fixed_len_with_max_len() {
     // Q-145 (3): per text block, after the order-dependent options
     for args in [
@@ -708,6 +846,14 @@ fn v26_vertical_options_inside_a_text_block() {
         (&["-t", "a", "--fixed-len", "none", "-n", "b"], "fixed-len"),
         (&["-t", "a", "-W", "-n", "b"], "wrap"),
         (&["-t", "a", "--no-wrap", "-n", "b"], "no-wrap"),
+        (&["-t", "a", "-r", "-n", "b"], "rotate"),
+        (&["-t", "a", "--no-rotate", "-n", "b"], "no-rotate"),
+        (&["-t", "a", "--rotate-repeat", "-n", "b"], "rotate-repeat"),
+        (
+            &["-t", "a", "--no-rotate-repeat", "-n", "b"],
+            "no-rotate-repeat",
+        ),
+        (&["-t", "a", "--angle", "180", "-n", "b"], "angle"),
         (
             &["-t", "a", "--max-font-size", "none", "-n", "b"],
             "max-font-size",

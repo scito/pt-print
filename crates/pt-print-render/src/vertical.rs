@@ -177,6 +177,39 @@ impl fmt::Display for LineSpacing {
 /// Largest `--line-gap` in hundredths of a millimetre: 20 mm (FR-TXT-07).
 const MAX_LINE_GAP_CENTI_MM: u32 = 2000;
 
+/// `--angle`: the angle of `-r` and `--rotate-repeat`, counterclockwise (FR-LAY-06, Q-134).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Angle {
+    /// 90° (default): the text reads from bottom to top.
+    #[default]
+    Quarter,
+    /// 180°: upside down.
+    Half,
+    /// 270° (also `-90`): the text reads from top to bottom.
+    ThreeQuarters,
+}
+
+impl Angle {
+    /// Parses `90`, `180`, `270` and `-90` (= `270`); `None` for anything else (Q-134).
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "90" => Some(Self::Quarter),
+            "180" => Some(Self::Half),
+            "270" | "-90" => Some(Self::ThreeQuarters),
+            _ => None,
+        }
+    }
+
+    /// The angle in degrees.
+    pub fn degrees(self) -> u32 {
+        match self {
+            Self::Quarter => 90,
+            Self::Half => 180,
+            Self::ThreeQuarters => 270,
+        }
+    }
+}
+
 /// Largest `--line-gap` in px (FR-TXT-07, Q-138 (4)).
 const MAX_LINE_GAP_PX: u32 = 300;
 
@@ -220,6 +253,12 @@ pub enum VerticalSetting {
     FixedLen(Option<Length>),
     /// `--wrap` (`true`) or `--no-wrap` (`false`, FR-LAY-05, M11.9).
     Wrap(bool),
+    /// `-r` (`true`) or `--no-rotate` (`false`, FR-LAY-06, M11.10).
+    Rotate(bool),
+    /// `--rotate-repeat` (`true`) or `--no-rotate-repeat` (`false`, FR-LAY-07, M11.10).
+    RotateRepeat(bool),
+    /// `--angle` (FR-LAY-06, M11.10).
+    Angle(Angle),
 }
 
 impl VerticalSetting {
@@ -240,6 +279,11 @@ impl VerticalSetting {
             Self::FixedLen(_) => "fixed-len",
             Self::Wrap(true) => "wrap",
             Self::Wrap(false) => "no-wrap",
+            Self::Rotate(true) => "rotate",
+            Self::Rotate(false) => "no-rotate",
+            Self::RotateRepeat(true) => "rotate-repeat",
+            Self::RotateRepeat(false) => "no-rotate-repeat",
+            Self::Angle(_) => "angle",
         }
     }
 }
@@ -247,6 +291,7 @@ impl VerticalSetting {
 /// The order-dependent settings in effect for a text block: the vertical placement (FR-TXT-07),
 /// `--vmargin` (FR-OUT-06) and the limits of chapter 5 (FR-LAY-02, FR-LAY-03).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct Vertical {
     /// `--valign`.
     pub valign: VAlign,
@@ -272,6 +317,12 @@ pub struct Vertical {
     pub fixed_len: Option<Length>,
     /// `-W`: wrap the lines into `--max-len` or `--fixed-len` (FR-LAY-05, M11.9).
     pub wrap: bool,
+    /// `-r`: rotate the text block (FR-LAY-06, M11.10).
+    pub rotate: bool,
+    /// `--rotate-repeat`: rotate the text block and repeat it (FR-LAY-07, M11.10).
+    pub rotate_repeat: bool,
+    /// `--angle` of `-r` and `--rotate-repeat` (FR-LAY-06, M11.10).
+    pub angle: Angle,
 }
 
 impl Vertical {
@@ -290,6 +341,9 @@ impl Vertical {
             VerticalSetting::MinFontSize(size) => self.min_font_size = Some(size),
             VerticalSetting::FixedLen(length) => self.fixed_len = length,
             VerticalSetting::Wrap(wrap) => self.wrap = wrap,
+            VerticalSetting::Rotate(rotate) => self.rotate = rotate,
+            VerticalSetting::RotateRepeat(repeat) => self.rotate_repeat = repeat,
+            VerticalSetting::Angle(angle) => self.angle = angle,
         }
     }
 
@@ -332,6 +386,26 @@ impl Vertical {
     /// Whether `-W` applies without `--max-len` or `--fixed-len` (V16, Q-146 (1)).
     pub fn wrap_without_length(&self) -> bool {
         self.wrap && self.max_len.is_none() && self.fixed_len.is_none()
+    }
+
+    /// Whether `-r` or `--rotate-repeat` applies (FR-LAY-06, FR-LAY-07).
+    pub fn rotated(&self) -> bool {
+        self.rotate || self.rotate_repeat
+    }
+
+    /// Whether `-r` meets `--rotate-repeat` (V15, Q-147 (1)).
+    pub fn rotation_conflict(&self) -> bool {
+        self.rotate && self.rotate_repeat
+    }
+
+    /// Whether `--rotate-repeat` applies without `--max-len` or `--fixed-len` (V16, Q-147 (4)).
+    pub fn repeat_without_length(&self) -> bool {
+        self.rotate_repeat && self.max_len.is_none() && self.fixed_len.is_none()
+    }
+
+    /// Whether `-W` meets `-r` or `--rotate-repeat` (V18, Q-147 (4)).
+    pub fn wrap_rotated(&self) -> bool {
+        self.wrap && self.rotated()
     }
 
     /// Whether `--fixed-len` meets `--max-len` (V32, Q-145 (3)).

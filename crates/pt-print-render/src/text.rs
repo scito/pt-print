@@ -606,6 +606,10 @@ pub struct TextStyle<'a> {
     pub measure_extra: &'a str,
     /// `-f`: errors of a block that does not fit become warnings (FR-CLI-14).
     pub force: bool,
+    /// The image is exactly as high as the block at the chosen size (FR-TXT-07:
+    /// `(lines − 1) · P + h`, no free space); `print_width` then only limits the automatic font
+    /// size. For the unrotated block of `-r` and `--rotate-repeat` (FR-LAY-06, Q-147 (2)).
+    pub compact: bool,
 }
 
 /// What happened while rendering text; the CLI turns it into output (FR-TXT-04).
@@ -840,6 +844,18 @@ pub(crate) fn smaller(size: FontSize, min: FontSize) -> Option<FontSize> {
     (next >= min.as_centi_points()).then_some(FontSize::centi_points(next))
 }
 
+/// The height of the image of a block of `lines` lines: `print_width`, with
+/// [`TextStyle::compact`] the height of the block at these measures (at least 1).
+pub(crate) fn frame_height(style: &TextStyle, lines: usize, measures: &Measures) -> u32 {
+    if !style.compact {
+        return style.print_width;
+    }
+    let height = style
+        .vertical
+        .block_height(lines.max(1), measures, style.resolution.across);
+    u32::try_from(height.max(1)).unwrap_or(u32::MAX)
+}
+
 /// Lays out and draws the lines at `size` (FR-TXT-05, FR-TXT-07).
 #[allow(
     clippy::cast_possible_wrap,
@@ -856,7 +872,6 @@ fn render_lines(
     problems: &mut Problems,
 ) -> Result<Bitmap, TextError> {
     let count = lines.len().max(1);
-    let print_width = i64::from(style.print_width);
     let across = style.resolution.across;
     let boxes: Vec<TextBox> = lines
         .iter()
@@ -865,6 +880,8 @@ fn render_lines(
     let length = boxes.iter().map(TextBox::width).max().unwrap_or(0).max(0);
     let max_height = i64::from(boxes.iter().map(TextBox::height).max().unwrap_or(0));
     let measures = engine.measures(face, texts, size, style.resolution);
+    let frame = frame_height(style, lines.len(), &measures);
+    let print_width = i64::from(frame);
     let explicit = style.vertical.distance(&measures, across);
     let edges = style.vertical.box_edges(&measures);
     let inks: Vec<LineInk> = boxes
@@ -899,7 +916,7 @@ fn render_lines(
         problems.report(too_large())?;
     }
 
-    let mut bitmap = Bitmap::new(length as u32, style.print_width);
+    let mut bitmap = Bitmap::new(length as u32, frame);
     let overlap = style.vertical.may_overlap(&measures, across, lines.len());
     let mut separate = Vec::new();
     for ((line, bounds), baseline) in lines.iter().zip(&boxes).zip(&placement.baselines) {
@@ -909,7 +926,7 @@ fn render_lines(
             Align::Right => length - bounds.width(),
         };
         let target = if overlap {
-            separate.push(Bitmap::new(length as u32, style.print_width));
+            separate.push(Bitmap::new(length as u32, frame));
             separate.last_mut().unwrap_or(&mut bitmap)
         } else {
             &mut bitmap
@@ -950,6 +967,7 @@ mod tests {
             vertical: Vertical::default(),
             measure_extra: "",
             force: false,
+            compact: false,
         }
     }
 

@@ -491,6 +491,90 @@ fn fr_lay_05_wrap_config_key_and_messages() {
 }
 
 #[test]
+fn fr_lay_06_rotate_config_keys_and_messages() {
+    // M11.10: the keys apply before the first option; the key angle alone is no error (V33);
+    // V16 also from the file; too long with and without -f
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "rotate = true\nangle = 270\n").unwrap();
+    let render = |runner: &CliRunner, args: &[&str]| {
+        let outcome = write(runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        read_label(dir.path())
+    };
+    assert_eq!(
+        render(&CliRunner::new().config_path(&config), &["Rack"]),
+        render(&CliRunner::new(), &["-r", "--angle", "-90", "Rack"])
+    );
+    std::fs::write(&config, "angle = 180\n").unwrap();
+    assert_eq!(
+        render(&CliRunner::new().config_path(&config), &["Rack"]),
+        render(&CliRunner::new(), &["Rack"])
+    );
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &[
+            "-r",
+            "--max-len",
+            "3",
+            "Rack",
+            "-n",
+            "3",
+            "-n",
+            "Port",
+            "-n",
+            "12",
+        ],
+    );
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (
+            1,
+            "text 'Rack' is longer than --max-len: 6.2 mm (44 px), --max-len 3.0 mm (21 px)\n\
+             could not render text\n"
+        )
+    );
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &[
+            "-f",
+            "-r",
+            "--max-len",
+            "3",
+            "Rack",
+            "-n",
+            "3",
+            "-n",
+            "Port",
+            "-n",
+            "12",
+        ],
+    );
+    assert!(
+        outcome.stdout.contains(
+            "warning: text 'Rack' is longer than --max-len: 6.2 mm (44 px), --max-len 3.0 mm \
+             (21 px), clipped\n"
+        ),
+        "{outcome:?}"
+    );
+    assert_eq!(read_label(dir.path()).width(), 21);
+    std::fs::write(&config, "rotate-repeat = true\n").unwrap();
+    let outcome = write(&CliRunner::new().config_path(&config), dir.path(), &["x"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (
+            1,
+            "pt-print: Option --rotate-repeat requires --max-len or --fixed-len: Invalid argument\n"
+        )
+    );
+    std::fs::write(&config, "angle = 45\n").unwrap();
+    let outcome = write(&CliRunner::new().config_path(&config), dir.path(), &["x"]);
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+}
+
+#[test]
 fn fr_lay_04_fixed_len_config_key() {
     // M11.8: the key applies before the first --fixed-len; V32 with max-len from the file
     let dir = tempfile::tempdir().unwrap();

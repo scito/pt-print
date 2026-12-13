@@ -27,6 +27,11 @@
 # fixed-len = 25
 # Wrap the lines into max-len or fixed-len (-W); applies until the first -W or --no-wrap.
 # wrap = true
+# Rotate every text block (-r) or rotate and repeat it (--rotate-repeat, needs max-len or
+# fixed-len); angle 90, 180, 270 or -90 (--angle).
+# rotate = true
+# rotate-repeat = true
+# angle = 90
 # Limits of the automatic font size in points (--max-font-size, --min-font-size, default 4).
 # max-font-size = 24
 # min-font-size = 6

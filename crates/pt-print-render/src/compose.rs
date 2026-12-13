@@ -15,7 +15,7 @@ use crate::text::{Align, Face, TextEngine, TextError, TextEvent, TextStyle, rend
 use crate::vertical::Vertical;
 #[cfg(test)]
 use crate::vertical::VerticalSetting;
-use crate::{image, marks, max_len, wrap};
+use crate::{image, marks, max_len, rotate, wrap};
 
 /// Global settings for rendering a label.
 #[derive(Debug, Clone)]
@@ -272,8 +272,11 @@ fn between_margins(
         ..style.clone()
     };
     let part = match job {
+        Job::Text(lines) if inner.vertical.rotated() => {
+            rotate::render_rotated(context, lines, &inner, text_block)?
+        }
         Job::Text(lines) => max_len::within_length(context, lines, &inner, |context, style| {
-            text_block(context, lines, style)
+            text_block(context, lines, style, false)
         })?,
         // Images and QR codes keep their size on the tape (FR-PRN-07).
         Job::Image { path, scaled } => {
@@ -289,14 +292,16 @@ fn between_margins(
     Ok(below(part, top))
 }
 
-/// A text block, with `-m` as Markdown (FR-TXT, FR-MD).
+/// A text block, with `-m` as Markdown (FR-TXT, FR-MD); `compact`: as high as the block
+/// ([`TextStyle::compact`], FR-LAY-06).
 fn text_block(
     context: &mut Context<'_>,
     lines: &[String],
     style: &LabelStyle,
+    compact: bool,
 ) -> Result<Bitmap, RenderError> {
     if style.markdown {
-        return markdown::render_markdown(context, lines, style);
+        return markdown::render_markdown(context, lines, style, compact);
     }
     let face = context.face(&style.font)?;
     if style.vertical.wrap {
@@ -307,7 +312,10 @@ fn text_block(
         context.engine,
         &face,
         lines,
-        &style.text_style(),
+        &TextStyle {
+            compact,
+            ..style.text_style()
+        },
         &mut text_events,
     );
     context
@@ -390,6 +398,7 @@ impl LabelStyle {
             vertical: self.vertical,
             measure_extra: &self.measure_extra,
             force: self.force,
+            compact: false,
         }
     }
 }
@@ -1582,6 +1591,187 @@ mod tests {
             let tall: Vec<&str> = vec!["a"; 12];
             let (error, _) = limited(&[text(&tall)], &[wrap, max], |_| {});
             assert_eq!(error.unwrap_err(), "12 lines do not fit on a tape of 76 px");
+        }
+
+        #[test]
+        fn fr_lay_06_rotate() {
+            // M11.10: laid out unrotated, compact, as large as the space across the tape allows,
+            // padded by -a and turned (Q-147 (2))
+            use crate::vertical::{Angle, VAlign};
+            let rotate = VerticalSetting::Rotate(true);
+            let angle = VerticalSetting::Angle;
+            let fixed = |mm| VerticalSetting::FixedLen(Some(Length::mm(mm)));
+            assert_golden(
+                "fr-lay-06-rotate",
+                &label(
+                    &[
+                        Job::Vertical(rotate),
+                        text(&["Rack 3"]),
+                        Job::Cutmark,
+                        Job::Align(Align::Center),
+                        text(&["Rack", "3"]),
+                        Job::Cutmark,
+                        Job::Vertical(angle(Angle::ThreeQuarters)),
+                        Job::Vertical(fixed(20)),
+                        Job::Vertical(VerticalSetting::VAlign(VAlign::Top)),
+                        text(&["Rack 3"]),
+                        Job::Cutmark,
+                        Job::Vertical(angle(Angle::Half)),
+                        Job::Vertical(VerticalSetting::FixedLen(None)),
+                        text(&["Rack 3"]),
+                    ],
+                    &tape_12mm(),
+                ),
+            );
+            let jobs = [text(&["Rack 3", "Port"])];
+            let (quarter, events) = limited(&jobs, &[rotate], |_| {});
+            let quarter = quarter.unwrap();
+            assert_eq!(quarter.height(), 76);
+            // the largest size of the grid: 0.1 pt more does not fit across the tape
+            let size = size_of(&events).unwrap();
+            let larger = FontSize::centi_points(size.as_centi_points() + 10);
+            let (error, _) = limited(
+                &jobs,
+                &[rotate, VerticalSetting::MinFontSize(larger)],
+                |_| {},
+            );
+            assert_eq!(error.unwrap_err(), "could not estimate needed font size");
+            // 270 is 90 upside down; 180 is the normal block upside down
+            let (three, _) = limited(&jobs, &[rotate, angle(Angle::ThreeQuarters)], |_| {});
+            assert_eq!(three.unwrap(), quarter.rotate_half());
+            let (half, _) = limited(&jobs, &[rotate, angle(Angle::Half)], |_| {});
+            let (normal, _) = limited(&jobs, &[], |_| {});
+            assert_eq!(half.unwrap(), normal.unwrap().rotate_half());
+            // --vmargin stays at the edges of the tape
+            let (margins, _) = limited(
+                &jobs,
+                &[
+                    rotate,
+                    VerticalSetting::VMargin(crate::Ends::both(Length::Px(10))),
+                ],
+                |_| {},
+            );
+            let margins = margins.unwrap();
+            // below the top margin, as high as the space between the margins (FR-OUT-06)
+            assert_eq!(margins.height(), 66);
+            for x in 0..margins.width() {
+                for y in 0..10 {
+                    assert!(!margins.get(x, y), "{x} {y}");
+                }
+            }
+            // --fixed-len: exactly the length, also in high resolution and with Markdown
+            for (resolution, markdown, width) in [
+                (Resolution::square(180), false, 142),
+                (Resolution::high(180), false, 283),
+                (Resolution::square(180), true, 142),
+            ] {
+                let (label, _) = limited(&jobs, &[rotate, fixed(20)], |style| {
+                    style.resolution = resolution;
+                    style.markdown = markdown;
+                });
+                let label = label.unwrap();
+                assert_eq!((label.width(), label.height()), (width, 76));
+            }
+        }
+
+        #[test]
+        fn fr_lay_06_rotate_messages() {
+            // Q-147 (2): too long along the length, too wide across the tape; -f clips
+            let rotate = VerticalSetting::Rotate(true);
+            let max = |mm| VerticalSetting::MaxLen(Some(Length::mm(mm)));
+            let jobs = [text(&["Rack", "3", "Port", "12"])];
+            let (label, _) = limited(&jobs, &[rotate, max(20)], |_| {});
+            assert!(label.unwrap().width() <= 142);
+            let (error, _) = limited(&jobs, &[rotate, max(3)], |_| {});
+            assert_eq!(
+                error.unwrap_err(),
+                "text 'Rack' is longer than --max-len: 6.2 mm (44 px), --max-len 3.0 mm (21 px)"
+            );
+            let (clipped, events) = limited(&jobs, &[rotate, max(3)], |style| style.force = true);
+            assert_eq!(clipped.unwrap().width(), 21);
+            assert!(events.iter().any(|event| matches!(
+                event,
+                RenderEvent::Text(TextEvent::Forced(TextError::TooLong { .. }))
+            )));
+            let size = |style: &mut LabelStyle| style.font_size = FontSize::points(30);
+            let (error, _) = limited(&[text(&["Rack 3"])], &[rotate], size);
+            assert_eq!(error.unwrap_err(), "Font size 30 too large for 1 lines");
+            let (clipped, events) = limited(&[text(&["Rack 3"])], &[rotate], |style| {
+                size(style);
+                style.force = true;
+            });
+            assert_eq!(clipped.unwrap().height(), 76);
+            assert!(events.iter().any(|event| matches!(
+                event,
+                RenderEvent::Text(TextEvent::Forced(TextError::TooLarge { .. }))
+            )));
+            // the warning stays when --fixed-len lays the block out again
+            let (clipped, events) = limited(
+                &[text(&["Rack 3"])],
+                &[rotate, VerticalSetting::FixedLen(Some(Length::mm(20)))],
+                |style| {
+                    size(style);
+                    style.force = true;
+                },
+            );
+            assert_eq!(clipped.unwrap().width(), 142);
+            assert!(events.iter().any(|event| matches!(
+                event,
+                RenderEvent::Text(TextEvent::Forced(TextError::TooLarge { .. }))
+            )));
+            let (error, _) = limited(
+                &[text(&["Kommunikationsverteiler"])],
+                &[
+                    rotate,
+                    max(3),
+                    VerticalSetting::MinFontSize(FontSize::points(20)),
+                ],
+                |_| {},
+            );
+            assert_eq!(error.unwrap_err(), "could not estimate needed font size");
+        }
+
+        #[test]
+        fn fr_lay_07_rotate_repeat() {
+            // M11.10: the copies continue the line grid (period = lines · P), the last one cut at
+            // the length (Q-147 (3))
+            use crate::vertical::Angle;
+            let repeat = VerticalSetting::RotateRepeat(true);
+            let max = VerticalSetting::MaxLen(Some(Length::mm(40)));
+            assert_golden(
+                "fr-lay-07-rotate-repeat",
+                &label(
+                    &[
+                        Job::Vertical(repeat),
+                        Job::Vertical(max),
+                        text(&["Rack 3"]),
+                        Job::Cutmark,
+                        text(&["Rack", "3"]),
+                        Job::Cutmark,
+                        Job::Vertical(VerticalSetting::Angle(Angle::Half)),
+                        text(&["Rack 3"]),
+                    ],
+                    &tape_12mm(),
+                ),
+            );
+            let rotate = VerticalSetting::Rotate(true);
+            let width = |lines: &[&str]| {
+                let (label, _) = limited(&[text(lines)], &[rotate], |_| {});
+                label.unwrap().width()
+            };
+            let period = width(&["Rack", "3", "Rack", "3"]) - width(&["Rack", "3"]);
+            let (label, _) = limited(&[text(&["Rack", "3"])], &[repeat, max], |_| {});
+            let label = label.unwrap();
+            assert_eq!(label.width(), 283);
+            for x in 0..label.width() - period {
+                for y in 0..label.height() {
+                    assert_eq!(label.get(x, y), label.get(x + period, y), "{x} {y}");
+                }
+            }
+            // --fixed-len gives the same length
+            let fixed = VerticalSetting::FixedLen(Some(Length::mm(40)));
+            let (same, _) = limited(&[text(&["Rack", "3"])], &[repeat, fixed], |_| {});
+            assert_eq!(same.unwrap(), label);
         }
 
         #[test]

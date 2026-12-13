@@ -19,6 +19,7 @@ pub mod marks;
 mod max_len;
 pub mod qr;
 mod resolution;
+mod rotate;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod text;
@@ -40,6 +41,6 @@ pub use text::{
     TextError, TextEvent,
 };
 pub use vertical::{
-    LineDistribution, LineSpacing, VAlign, VBox, Vertical, VerticalSetting, line_gap_in_range,
-    measure_extra_valid,
+    Angle, LineDistribution, LineSpacing, VAlign, VBox, Vertical, VerticalSetting,
+    line_gap_in_range, measure_extra_valid,
 };

@@ -5,7 +5,7 @@
 use std::ops::RangeInclusive;
 
 use pt_print_protocol::device;
-use pt_print_render::{Align, Ends, FontSize, Job, Vertical, is_font_file};
+use pt_print_render::{Align, Ends, FontSize, Job, Vertical, VerticalSetting, is_font_file};
 
 use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
@@ -100,6 +100,19 @@ pub enum ValidationError {
     /// V16: `-W` without `--max-len` or `--fixed-len` for a text block (M11.9, Q-146 (1)).
     #[error("Option --wrap requires --max-len or --fixed-len")]
     WrapWithoutLength,
+    /// V16: `--rotate-repeat` without `--max-len` or `--fixed-len` for a text block (M11.10,
+    /// Q-147 (4)).
+    #[error("Option --rotate-repeat requires --max-len or --fixed-len")]
+    RepeatWithoutLength,
+    /// V15: `-r` and `--rotate-repeat` for a text block (M11.10, Q-147 (1)).
+    #[error("Options --rotate and --rotate-repeat are mutually exclusive")]
+    RotateAndRepeat,
+    /// V18: `-W` with `-r` or `--rotate-repeat` for a text block (M11.10, Q-147 (4)).
+    #[error("Text wrap is not implemented for rotated text")]
+    WrapRotated,
+    /// V33: `--angle` on the command line without a rotated text block (M11.10, Q-147 (1)).
+    #[error("Option --angle requires --rotate or --rotate-repeat")]
+    AngleWithoutRotation,
     /// V20: `-m` and `-W` for a text block (M11.9, Q-15).
     #[error("Option --markdown can't be combined with --wrap")]
     MarkdownWithWrap,
@@ -148,7 +161,10 @@ impl ValidationError {
             Self::TightLinesWithSpacing => "V30",
             Self::MinAboveMax(..) => "V31",
             Self::FixedLenWithMaxLen => "V32",
-            Self::WrapWithoutLength => "V16",
+            Self::WrapWithoutLength | Self::RepeatWithoutLength => "V16",
+            Self::RotateAndRepeat => "V15",
+            Self::WrapRotated => "V18",
+            Self::AngleWithoutRotation => "V33",
             Self::MarkdownWithWrap => "V20",
             Self::UsbSerialNotUsb => "V28",
             Self::BluetoothWithoutAddress(_) => "FR-CFG-04",
@@ -422,22 +438,35 @@ fn vertical(config: &ConfigValues) -> Vertical {
         min_font_size: config.min_font_size,
         fixed_len: config.fixed_len,
         wrap: config.wrap.unwrap_or(false),
+        rotate: config.rotate.unwrap_or(false),
+        rotate_repeat: config.rotate_repeat.unwrap_or(false),
+        angle: config.angle.unwrap_or_default(),
         vmargin: config.vmargin.unwrap_or_default(),
     }
 }
 
-/// V16, V20, V30, V31, V32: the order-dependent settings of every text block, after the configuration keys and
-/// the options before it (FR-CLI-03, Q-143, Q-144 (3)).
+/// V15, V16, V18, V20, V30, V31, V32, V33: the order-dependent settings of every text block,
+/// after the configuration keys and the options before it (FR-CLI-03, Q-143, Q-144 (3),
+/// Q-147).
 fn check_blocks(
     jobs: &[Job],
     mut vertical: Vertical,
     markdown: bool,
 ) -> Result<(), ValidationError> {
+    let mut rotated = false;
     for job in jobs {
         match job {
             Job::Vertical(setting) => vertical.apply(*setting),
             Job::Text(_) if vertical.tight_lines_conflict() => {
                 return Err(ValidationError::TightLinesWithSpacing);
+            }
+            // V15, V18, V16 (M11.10, Q-147)
+            Job::Text(_) if vertical.rotation_conflict() => {
+                return Err(ValidationError::RotateAndRepeat);
+            }
+            Job::Text(_) if vertical.wrap_rotated() => return Err(ValidationError::WrapRotated),
+            Job::Text(_) if vertical.repeat_without_length() => {
+                return Err(ValidationError::RepeatWithoutLength);
             }
             // V20, V16 (M11.9, Q-146 (1))
             Job::Text(_) if vertical.wrap && markdown => {
@@ -453,9 +482,17 @@ fn check_blocks(
                 if vertical.length_conflict() {
                     return Err(ValidationError::FixedLenWithMaxLen);
                 }
+                rotated |= vertical.rotated();
             }
             _ => {}
         }
+    }
+    // V33: `--angle` on the command line, the configuration key alone is no error
+    let angle = jobs
+        .iter()
+        .any(|job| matches!(job, Job::Vertical(VerticalSetting::Angle(_))));
+    if angle && !rotated {
+        return Err(ValidationError::AngleWithoutRotation);
     }
     Ok(())
 }

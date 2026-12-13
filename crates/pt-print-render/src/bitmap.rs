@@ -91,6 +91,35 @@ impl Bitmap {
         rotated
     }
 
+    /// The image turned by 90° counterclockwise: the top edge becomes the left edge (label
+    /// start), text reads from bottom to top (FR-LAY-06).
+    #[must_use]
+    pub fn rotate_counterclockwise(&self) -> Self {
+        let mut rotated = Self::new(self.height, self.width);
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if self.get(x, y) {
+                    rotated.set(y, self.width - 1 - x, true);
+                }
+            }
+        }
+        rotated
+    }
+
+    /// The image turned by 180° (FR-LAY-06).
+    #[must_use]
+    pub fn rotate_half(&self) -> Self {
+        let mut rotated = Self::new(self.width, self.height);
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if self.get(x, y) {
+                    rotated.set(self.width - 1 - x, self.height - 1 - y, true);
+                }
+            }
+        }
+        rotated
+    }
+
     fn index(&self, x: u32, y: u32) -> Option<usize> {
         (x < self.width && y < self.height)
             .then(|| usize::try_from(u64::from(y) * u64::from(self.width) + u64::from(x)).ok())
@@ -247,6 +276,22 @@ mod tests {
                 .rotate_clockwise(),
             bitmap
         );
+    }
+
+    #[test]
+    fn fr_lay_06_rotate_counterclockwise_and_half() {
+        let mut bitmap = Bitmap::new(3, 2);
+        bitmap.set(0, 0, true);
+        bitmap.set(2, 1, true);
+        let rotated = bitmap.rotate_counterclockwise();
+        assert_eq!((rotated.width(), rotated.height()), (2, 3));
+        // the top edge becomes the left edge, the start of a line the bottom
+        assert!(rotated.get(0, 2));
+        assert!(rotated.get(1, 0));
+        assert_eq!(rotated.rotate_clockwise(), bitmap);
+        let half = bitmap.rotate_half();
+        assert!(half.get(2, 1) && half.get(0, 0) && half.count_black() == 2);
+        assert_eq!(half, rotated.rotate_counterclockwise());
     }
 
     #[test]

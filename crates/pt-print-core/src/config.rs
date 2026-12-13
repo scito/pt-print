@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use pt_print_protocol::device;
 use pt_print_render::{
-    Align, Ends, FontSize, Length, LineDistribution, LineSpacing, MAX_TEXT_THRESHOLD, QrEcc,
+    Align, Angle, Ends, FontSize, Length, LineDistribution, LineSpacing, MAX_TEXT_THRESHOLD, QrEcc,
     VAlign, VBox, line_gap_in_range, max_len_in_range, measure_extra_valid,
 };
 use toml::{Table, Value};
@@ -194,6 +194,15 @@ fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
         "tight-lines" => assign(&mut values.tight_lines, value.as_bool()),
         // M11.9, Q-146
         "wrap" => assign(&mut values.wrap, value.as_bool()),
+        // M11.10, Q-147 (1)
+        "rotate" => assign(&mut values.rotate, value.as_bool()),
+        "rotate-repeat" => assign(&mut values.rotate_repeat, value.as_bool()),
+        "angle" => assign(
+            &mut values.angle,
+            value
+                .as_integer()
+                .and_then(|angle| Angle::parse(&angle.to_string())),
+        ),
         // M11.5, Q-142
         "vmargin" => assign(&mut values.vmargin, ends(value)),
         // Q-141
@@ -264,7 +273,9 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         ),
         "valign" | "vbox" | "tight-lines" | "vmargin" | "measure-extra" | "line-distribution"
         | "line-spacing" | "line-gap" | "max-len" | "max-font-size" | "min-font-size"
-        | "fixed-len" | "wrap" => set_vertical(values, key, value),
+        | "fixed-len" | "wrap" | "rotate" | "rotate-repeat" | "angle" => {
+            set_vertical(values, key, value)
+        }
         "copies" => assign(&mut values.copies, int(value, 1, i64::MAX)),
         "timeout" => assign(&mut values.timeout, int(value, 0, i64::MAX)),
         "markdown" => assign(&mut values.markdown, value.as_bool()),
@@ -449,6 +460,12 @@ pub struct ConfigValues {
     pub fixed_len: Option<Length>,
     /// `wrap` (FR-LAY-05, M11.9).
     pub wrap: Option<bool>,
+    /// `rotate` (FR-LAY-06, M11.10).
+    pub rotate: Option<bool>,
+    /// `rotate-repeat` (FR-LAY-07, M11.10).
+    pub rotate_repeat: Option<bool>,
+    /// `angle` (FR-LAY-06, M11.10).
+    pub angle: Option<Angle>,
     /// `vmargin` (FR-OUT-06, M11.5).
     pub vmargin: Option<Ends>,
     /// `measure-extra` (Q-141).
@@ -537,6 +554,9 @@ mod tests {
             min-font-size = 6
             fixed-len = "300px"
             wrap = true
+            rotate = true
+            rotate-repeat = false
+            angle = -90
             vmargin = "1:2px"
             measure-extra = "ÄÖÜ"
             copies = 2
@@ -586,6 +606,9 @@ mod tests {
                 min_font_size: Some(FontSize::points(6)),
                 fixed_len: Some(Length::Px(300)),
                 wrap: Some(true),
+                rotate: Some(true),
+                rotate_repeat: Some(false),
+                angle: Some(Angle::ThreeQuarters),
                 vmargin: Some(Ends {
                     first: Length::mm(1),
                     second: Length::Px(2)

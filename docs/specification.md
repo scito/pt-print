@@ -189,7 +189,7 @@ Note: The label maker uses `-C` for the Bluetooth channel. Here `-C` is already 
 
 ### FR-CLI-08 Layout options for text blocks (new, order-dependent like `-a`; chapter 5)
 
-All options of this table are order-dependent like `-a` (Q-133 (1)): they apply from their position to the following text blocks up to the next occurrence of the same option; before the first occurrence the configuration key of the same name applies (FR-CFG-02), otherwise the default; between a text block and an `-n` that continues it they are an error (V26). Implemented: `--max-len`, `--max-font-size`, `--min-font-size` (M11.7), `--fixed-len` (M11.8), `-W` (M11.9); the others follow with M11.10–M11.11 (names after Q-130).
+All options of this table are order-dependent like `-a` (Q-133 (1)): they apply from their position to the following text blocks up to the next occurrence of the same option; before the first occurrence the configuration key of the same name applies (FR-CFG-02), otherwise the default; between a text block and an `-n` that continues it they are an error (V26). Implemented: `--max-len`, `--max-font-size`, `--min-font-size` (M11.7), `--fixed-len` (M11.8), `-W` (M11.9), `-r`, `--rotate-repeat`, `--angle` (M11.10); the others follow with M11.11 (names after Q-130).
 
 | Short | Long | Argument | Default | Meaning | Specification |
 |---|---|---|---|---|---|
@@ -198,8 +198,9 @@ All options of this table are order-dependent like `-a` (Q-133 (1)): they apply 
 | | `--min-font-size` | `<pt>` | 4 | Lower limit of the automatic font size, where its search starts, 0.01–144 (M11.7, Q-137) | FR-LAY-03 |
 | | `--fixed-len` | `<length>` or `none` | none | Each text block in a segment of exactly this length: mm (default) or px, 1–1000 mm or 1–14172 px; `none` = off (M11.8, Q-130, Q-145) | FR-LAY-04 |
 | `-W` | `--wrap` / `--no-wrap` | – | off | Wrap the lines of each text block into `--max-len` or `--fixed-len` as large as possible; configuration key `wrap` (M11.9, Q-132, Q-146) | FR-LAY-05 |
-| `-r` | `--rotate` | – | off | Text rotated by 90°, once | FR-LAY-06 |
-| `-R` | `--rotate-repeat` | – | off | Text rotated by 90°, repeated | FR-LAY-07 |
+| `-r` | `--rotate` / `--no-rotate` | – | off | Each text block rotated by `--angle`, once; configuration key `rotate` (M11.10, Q-134, Q-147) | FR-LAY-06 |
+| | `--rotate-repeat` / `--no-rotate-repeat` | – | off | Each text block rotated by `--angle` and repeated along `--max-len` or `--fixed-len`; configuration key `rotate-repeat` (M11.10, Q-134, Q-147) | FR-LAY-07 |
+| | `--angle` | `90`, `180`, `270`, `-90` | 90 | Angle of `-r` and `--rotate-repeat`, counterclockwise; `-90` = `270` (M11.10, Q-134) | FR-LAY-06 |
 | `-F` | `--flag` | – | off | Flag label for cables | FR-LAY-08 |
 | | `--cable-diameter` | `<length>` | – | Cable diameter for the wrap area (M11.11, Q-130) | FR-LAY-08 |
 | | `--no-fold-marks` | – | fold marks on | No fold marks in flag mode | FR-LAY-08 |
@@ -278,13 +279,14 @@ All checks run after reading all options and merging with the configuration file
 | V28 | `--usb-serial` with `-B`, `--bt-port`, `-L` or `--force-tape-width`, or with `transport = "bluetooth"` or `"lp"` from the configuration file (M9.7, Q-112 (5)) | `Option --usb-serial can only be used with --usb` |
 | V25 | Option that is hidden on the platform (M7, chapter 18) | `Option --<option> is not supported on this platform` |
 | V23 | `--quiet` with `--debug` (M8.3, Q-71) | `Options --quiet and --debug can't be used together` |
-| V26 | `-a`, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap` (M11.2) or `--vbox` (M11.3) or `--vmargin` (M11.5) or `--tight-lines`/`--no-tight-lines` (M11.6) or `--max-len`, `--max-font-size`, `--min-font-size` (M11.7) or `--fixed-len` (M11.8) or `--wrap`/`--no-wrap` (M11.9) between a text block and an `-n` that continues it (`-t a -a c -n b`; Q-91, already during parsing); the first such option after the block is named | `Option --<option> can't be used between --text and --newline` |
+| V26 | `-a`, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap` (M11.2) or `--vbox` (M11.3) or `--vmargin` (M11.5) or `--tight-lines`/`--no-tight-lines` (M11.6) or `--max-len`, `--max-font-size`, `--min-font-size` (M11.7) or `--fixed-len` (M11.8) or `--wrap`/`--no-wrap` (M11.9) or `-r`/`--no-rotate`, `--rotate-repeat`/`--no-rotate-repeat`, `--angle` (M11.10) between a text block and an `-n` that continues it (`-t a -a c -n b`; Q-91, already during parsing); the first such option after the block is named | `Option --<option> can't be used between --text and --newline` |
 | V27 | `-p` less than 0.1 mm or greater than 100 mm, or less than 1 px or greater than 1000 px (Q-94) | `Option --pad must be between 0.1 and 100 mm or 1 and 1000 px` |
 | V14 | dropped (Q-130 (2): no `--maxlen-*` and `--cable-diameter-*` variants) | – |
-| V15 | `-r` and `-R` together | `Options --rotate and --rotate-repeat are mutually exclusive` |
-| V16 | A text block for which `-W` applies without `--max-len` or `--fixed-len`, after the order-dependent options and the configuration keys (M11.9, Q-146 (1)); `-r`, `-R`, `-F` with M11.10, M11.11 | `Option --wrap requires --max-len or --fixed-len` |
-| V17 | `-F` with `-R` (M11.11; `--fixed-len` gives the length of the flag, Q-130) | `Option --flag can't be used with --rotate-repeat` |
-| V18 | `-W` with `-r` or `-R` | `Text wrap is not implemented for rotated text` |
+| V15 | A text block for which `-r` and `--rotate-repeat` apply, after the order-dependent options and the configuration keys (M11.10, Q-147 (1)) | `Options --rotate and --rotate-repeat are mutually exclusive` |
+| V16 | A text block for which `-W` or `--rotate-repeat` applies without `--max-len` or `--fixed-len`, after the order-dependent options and the configuration keys (M11.9, M11.10, Q-146 (1), Q-147 (4)); `-F` with M11.11 | `Option --<option> requires --max-len or --fixed-len` (`wrap` or `rotate-repeat`) |
+| V17 | `-F` with `--rotate-repeat` (M11.11; `--fixed-len` gives the length of the flag, Q-130) | `Option --flag can't be used with --rotate-repeat` |
+| V18 | A text block for which `-W` and `-r` or `--rotate-repeat` apply (checked as V16, M11.10, Q-147 (4)) | `Text wrap is not implemented for rotated text` |
+| V33 | `--angle` on the command line, but no text block for which `-r` or `--rotate-repeat` applies (M11.10, Q-147 (1)); the configuration key `angle` alone is no error | `Option --angle requires --rotate or --rotate-repeat` |
 | V19 | `--cable-diameter` or `--no-fold-marks` without `-F` | `Option --<option> can only be used with --flag` |
 | V20 | A text block for which `-m` and `-W` apply (checked as V16, Q-146 (1); Q-15: Markdown works with the other layout modes; `-W` with Markdown is a possible extension, FR-EXT-04) | `Option --markdown can't be combined with --wrap` |
 
@@ -331,6 +333,8 @@ Default values for global options can be stored in a configuration file. Values 
 | `vbox` | `ink`, `measure`, `font`, `cap` | `--vbox` before its first occurrence (M11.3) |
 | `tight-lines` | `true`, `false` | `--tight-lines`/`--no-tight-lines` before their first occurrence (M11.6) |
 | `wrap` | `true`, `false` | `--wrap`/`--no-wrap` before their first occurrence (M11.9) |
+| `rotate`, `rotate-repeat` | `true`, `false` | `-r`/`--no-rotate`, `--rotate-repeat`/`--no-rotate-repeat` before their first occurrence (M11.10) |
+| `angle` | `90`, `180`, `270`, `-90` (number) | `--angle` before its first occurrence (M11.10) |
 | `max-len`, `fixed-len` | a length as `margin` (number in mm or string with unit), or `"none"` | `--max-len` (M11.7), `--fixed-len` (M11.8) before their first occurrence |
 | `max-font-size`, `min-font-size` | number as `font-size` (0.01–144); `max-font-size` also `"none"` | `--max-font-size`, `--min-font-size` before their first occurrence (M11.7) |
 | `line-spacing` | number (TOML integer or float, up to 2 decimal places), 0.5–5, or `"normal"` (= not set) | `--line-spacing` before its first occurrence (M11.2) |
@@ -356,7 +360,7 @@ Default values for global options can be stored in a configuration file. Values 
 | `qr-ecc` | `L`, `M`, `Q`, `H` | `--qr-ecc` (M8.4) |
 
 - Not allowed are print commands (`-t`, `-n`, `-i`, `-I`, `-c`, `-p`, positional arguments), one-off commands (`-C`, `--info`, `--help` …), `-w` and `--force-tape-width`.
-- The layout options of chapter 5 are added with their milestones (Q-43): `max-len`, `max-font-size`, `min-font-size` with M11.7, `fixed-len` with M11.8, `wrap` with M11.9.
+- The layout options of chapter 5 are added with their milestones (Q-43): `max-len`, `max-font-size`, `min-font-size` with M11.7, `fixed-len` with M11.8, `wrap` with M11.9, `rotate`, `rotate-repeat`, `angle` with M11.10.
 
 #### FR-CFG-03 Precedence
 - Order: built-in defaults < configuration file < command line. Within the command line, the last value wins as before (FR-CLI-01).
@@ -547,7 +551,7 @@ Implemented with M8.2 (2026-12-05); FR-MD-01…07 describe the result. Compared 
 
 ## 5. Layout modes for text blocks (later version, not version 1; from the label maker)
 
-This chapter including the options from FR-CLI-08 and the validations V14–V20 is not part of version 1. It is implemented in the steps M11.7–M11.11 (Q-136); each step is challenged before it starts (NFR-09). The sections FR-LAY-04…08 still have the wording before Q-130, Q-131, Q-133 and are revised with their steps; where they differ, the answers in chapter 16 apply.
+This chapter including the options from FR-CLI-08 and the validations V14–V20 is not part of version 1. It is implemented in the steps M11.7–M11.11 (Q-136); each step is challenged before it starts (NFR-09). The section FR-LAY-08 still has the wording before Q-130, Q-131, Q-133 and is revised with its step; where it differs, the answers in chapter 16 apply.
 
 General (Q-133):
 - The layout options are order-dependent like `-a` (FR-CLI-08) and apply to every text block (also `-m`) on its own (Q-13). Each text block is rendered into one segment; images, QR codes, cut marks and padding are not affected.
@@ -574,7 +578,7 @@ General (Q-133):
 - `--fixed-len <length>` (FR-LAY-01; `none` = off): every following text block (also `-m`) becomes a segment of exactly this length. Images, QR codes, marks and padding are not affected.
 - The automatic font size is limited as with `--max-len` of the same length (FR-LAY-02, the same search, the height first); then the block is padded with white to exactly the length: `-a left` the block at the start, `-a right` at the end, `-a center` in the middle (an odd white column at the end). Across the tape the block keeps its rows (FR-TXT-07, `--vmargin`).
 - Too long (at `--min-font-size` or with `--font-size`): `text '<first line>' is longer than --fixed-len: <a> mm (<p> px), --fixed-len <b> mm (<q> px)`, exit 1; with `-f` `warning: …, clipped`, the block is clipped by `-a` as with `--max-len` and so fills the segment.
-- `--fixed-len` and `--max-len` for the same block: V32. Later also with `-W`, `-r`, `--rotate-repeat` (M11.9, M11.10); with `-F` it gives the length of the flag (M11.11).
+- `--fixed-len` and `--max-len` for the same block: V32, also with `-W`, `-r`, `--rotate-repeat` (FR-LAY-05…07); with `-F` it gives the length of the flag (M11.11).
 
 ### FR-LAY-05 Word wrap `-W` (M11.9, Q-132, Q-146)
 - `-W`/`--wrap` (order-dependent, `--no-wrap`, configuration key `wrap`): the lines of every following text block are wrapped so that the block fits `--max-len` or `--fixed-len` (L in px, FR-LAY-01) as large as possible; without one of them V16, with `-m` V20.
@@ -585,12 +589,25 @@ General (Q-133):
 - If the lines do not fit across the tape even with one line per hard line at `--min-font-size`: the message of FR-TXT-04 (the height first, Q-144 (5)). If a word is longer than L even at `--min-font-size` (or at `--font-size`): `word '<word>' is longer than --max-len: <a> mm (<p> px), --max-len <b> mm (<q> px)` (or `--fixed-len`; the first such word), exit 1; with `-f` `warning: …, clipped` (FR-CLI-14): the block is wrapped at that size as if L were the width of the longest word, so that word stands on a line of its own, and clipped to L by `-a` as FR-LAY-02.
 - With `--fixed-len` the block is then padded to L by `-a` (FR-LAY-04). Segment length otherwise = widest line. Not with `-r`, `--rotate-repeat` (V18).
 
-### FR-LAY-06 Rotate `-r`
-- The text is set as large as possible into a box of width `print_width` and height `maxlen` (search 4 … `--max-font-size`/144, largest fitting size), block horizontally centered in the box.
-- The text image is rotated by 90° **counterclockwise** (text reads from bottom to top) and placed at the start of a segment of length `ceil(maxlen)`; the rest is white.
+### FR-LAY-06 Rotate `-r` (M11.10, Q-134, Q-147)
+- `-r`/`--rotate` (order-dependent, `--no-rotate`, configuration key `rotate`): every following text block (also `-m`, Q-15) is rotated by `--angle` (`90`, default, `180`, `270` or `-90` = `270`, counterclockwise; configuration key `angle`; other values: `invalid value for --angle: '<value>'`, exit 1). `--angle` only sets the angle of `-r` and `--rotate-repeat`; without them V33. With `-W`: V18; with `--rotate-repeat` for the same block: V15.
+- The block is laid out unrotated and then turned (Q-133 (3)): `-a`, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines` apply to the unrotated block as to a normal text block. `--vmargin` stays a margin at the top and bottom edge of the tape (FR-OUT-06).
+- `90` and `270` (Q-147 (2)): the unrotated block is set on a "tape" that runs along the label:
+  - with `--fixed-len` L the "tape" is exactly L long, so `--valign` and `--line-distribution` place the lines along the label;
+  - with `--max-len` L or without a length it is compact: exactly as long as the block (FR-TXT-07: `(lines − 1) · P + h`, no free space), with `--max-len` at most L;
+  - across the tape the widest line of the unrotated block (its ink width, FR-TXT-05; with Markdown including images) must fit the space between the `--vmargin` margins; the block is padded to that space by `-a` before it is turned (with `-a left` the lines start at the bottom edge of the tape with `90`, at the top edge with `270`);
+  - automatic font size: the largest size of the search grid (FR-TXT-04, FR-LAY-03) at which the block fits across the tape and, with a length, along L;
+  - if the widest line does not fit across the tape even at `--min-font-size`: `could not estimate needed font size` (exit 1, also with `-f`, as FR-TXT-04); with `--font-size`: `Font size <N> too large for <L> lines` (FR-TXT-05; with `-f` a warning and the block clipped across by `-a`);
+  - if the block is longer than L even at `--min-font-size`, or with `--font-size`: `text '<first line>' is longer than --<option>: …` (FR-LAY-02, FR-LAY-04), with `-f` a warning and the block cut to L by `--valign` (`top` keeps the start of the unrotated block, `bottom` its end, `center` cuts evenly);
+  - `90`: the top edge of the unrotated block comes to the start of the label (the text reads from bottom to top); `270`: to the end of the label (top to bottom).
+- `180`: the block is laid out as a normal text block (FR-TXT, FR-LAY-02, FR-LAY-04, FR-MD) and turned upside down.
+- Segment length: with `--fixed-len` L, otherwise the length of the turned block.
+- In high resolution (FR-PRN-07) the unrotated block is rendered at the dpi across the tape and stretched along it after turning, like images; lengths along the label are measured at that dpi.
 
-### FR-LAY-07 Rotate-repeat `-R`
-Like `-r`, but the rotated text image is inserted repeatedly from x = 0 at a spacing of `text block height + font line spacing` (at least 0), as long as x < `maxlen`. The last copy is clipped at the segment end.
+### FR-LAY-07 Rotate-repeat `--rotate-repeat` (M11.10, Q-134, Q-147)
+- `--rotate-repeat` (order-dependent, `--no-rotate-repeat`, configuration key `rotate-repeat`; no short option, `-R` is dropped): like `-r`, but the turned block is repeated along the label. It needs `--max-len` or `--fixed-len` L (V16); with `-W`: V18.
+- `90` and `270`: the font size is that of one compact copy (FR-LAY-06, at most L long); the copies continue the line grid of the block, as if its lines went on (period = lines · P, FR-TXT-07; the same distance as between two lines of the block, without depending on descenders, Q-147 (3)). `180`: the copies stand side by side along the label with the width of a space at that font size between them.
+- The first copy starts at the start of the segment; copies are added while they start before L; the last one is cut at L without a message (Q-131 (3)(c)). Segment length = L, also with `--max-len`.
 
 ### FR-LAY-08 Flag label `-F`
 For cable flags: text in each half, wrap area in the middle.
@@ -1720,7 +1737,7 @@ Mapping of the options from `pt-label-maker` / `pt-label-printer` / `pt-barcode-
 | `--max-font-size` | same | |
 | `--fixed-len-px` | same | |
 | `-r`, `--rotate` | `-r`, `--rotate` | |
-| `-R`, `--rotate-repeat` | `-R`, `--rotate-repeat` | |
+| `-R`, `--rotate-repeat` | `--rotate-repeat` | No short option (Q-134); angle with `--angle` |
 | `-F`, `--flag` | `-F`, `--flag` | |
 | `--cable-diameter-mm`, `--cable-diameter-inches` | same | |
 | `--no-fold-marks` | same | |

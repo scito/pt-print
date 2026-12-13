@@ -8,7 +8,7 @@ use std::ffi::OsString;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
-    Align, Arguments, BtChannel, Ends, FontSize, JobListBuilder, Length, LineDistribution,
+    Align, Angle, Arguments, BtChannel, Ends, FontSize, JobListBuilder, Length, LineDistribution,
     LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TransportKind,
     VAlign, VBox, ValidationError, VerticalSetting, line_gap_in_range, max_len_in_range,
     measure_extra_valid,
@@ -106,6 +106,17 @@ fn flag(id: &'static str, long: &'static str) -> Arg {
 
 fn appended(arg: Arg) -> Arg {
     arg.action(ArgAction::Append)
+}
+
+/// An order-dependent switch without a value, like `--cutmark`: one index per occurrence
+/// (FR-CLI-03).
+fn order_switch(id: &'static str, help: &'static str) -> Arg {
+    Arg::new(id)
+        .long(id)
+        .action(ArgAction::Append)
+        .num_args(0)
+        .default_missing_value("")
+        .help(help)
 }
 
 /// `-B` selects the Bluetooth printer: `--bt-address` on Linux, `--bt-port` on Windows and macOS
@@ -351,6 +362,23 @@ fn definition(platform: Platform) -> Command {
                 .num_args(0)
                 .default_missing_value("")
                 .help("Switch off --wrap for the following texts"),
+            order_switch("rotate", "Rotate the following texts by --angle").short('r'),
+            order_switch("no-rotate", "Switch off --rotate for the following texts"),
+            order_switch(
+                "rotate-repeat",
+                "Rotate the following texts by --angle and repeat them along --max-len or \
+                 --fixed-len",
+            ),
+            order_switch(
+                "no-rotate-repeat",
+                "Switch off --rotate-repeat for the following texts",
+            ),
+            appended(value("angle", "angle", "90|180|270|-90"))
+                .allow_negative_numbers(true)
+                .help(
+                    "Angle of --rotate and --rotate-repeat for the following texts, \
+                     counterclockwise (default 90)",
+                ),
             appended(value("fixed-len", "fixed-len", "length")).help(
                 "Fixed length of the following texts, padded by -a, the font gets smaller: mm \
                  (default) or px, e.g. 60 or 300px; 1-1000 mm; none: off",
@@ -499,6 +527,11 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("fixed-len", OptionId::FixedLen),
     ("wrap", OptionId::Wrap),
     ("no-wrap", OptionId::NoWrap),
+    ("rotate", OptionId::Rotate),
+    ("no-rotate", OptionId::NoRotate),
+    ("rotate-repeat", OptionId::RotateRepeat),
+    ("no-rotate-repeat", OptionId::NoRotateRepeat),
+    ("angle", OptionId::Angle),
     ("vmargin", OptionId::VMargin),
     ("measure-extra", OptionId::MeasureExtra),
     ("info", OptionId::Info),
@@ -749,6 +782,11 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "fixed-len" if value == NONE => Some(VerticalSetting::FixedLen(None)),
         "wrap" => Some(VerticalSetting::Wrap(true)),
         "no-wrap" => Some(VerticalSetting::Wrap(false)),
+        "rotate" => Some(VerticalSetting::Rotate(true)),
+        "no-rotate" => Some(VerticalSetting::Rotate(false)),
+        "rotate-repeat" => Some(VerticalSetting::RotateRepeat(true)),
+        "no-rotate-repeat" => Some(VerticalSetting::RotateRepeat(false)),
+        "angle" => Angle::parse(&value).map(VerticalSetting::Angle),
         "fixed-len" => Length::parse(&value)
             .filter(|length| max_len_in_range(*length))
             .map(|length| VerticalSetting::FixedLen(Some(length))),
@@ -841,6 +879,11 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "fixed-len",
         "wrap",
         "no-wrap",
+        "rotate",
+        "no-rotate",
+        "rotate-repeat",
+        "no-rotate-repeat",
+        "angle",
     ] {
         values(id, &|value| PrintCommand::Vertical(id, value));
     }

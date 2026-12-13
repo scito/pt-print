@@ -28,7 +28,10 @@ pub fn max_len_in_range(length: Length) -> bool {
 }
 
 /// A rendered attempt and the events it gave.
-type Attempt = (Bitmap, Vec<RenderEvent>);
+pub(crate) type Attempt = (Bitmap, Vec<RenderEvent>);
+
+/// The result of [`fit`]: the block, or the last attempt, which is still too long.
+pub(crate) type Fitted = Result<Bitmap, Attempt>;
 
 /// The length limit of a text block: the option and its value.
 #[derive(Debug, Clone, Copy)]
@@ -66,7 +69,11 @@ pub(crate) fn within_length(
         ),
         (None, None) => return render(context, style),
     };
-    let bitmap = fit(context, lines, style, limit, render)?;
+    let max_px = limit.length.to_px(style.resolution.along);
+    let bitmap = match fit(context, style, max_px, render)? {
+        Ok(bitmap) => bitmap,
+        Err(attempt) => too_long(context, attempt, lines, style, limit)?,
+    };
     Ok(if fixed {
         fit_to(
             &bitmap,
@@ -78,7 +85,7 @@ pub(crate) fn within_length(
     })
 }
 
-/// Renders a text block with `render`, at most `limit` long.
+/// Renders a text block with `render`, at most `max_px` long.
 ///
 /// The automatic font size is the largest size
 /// of the search grid (FR-TXT-04, FR-LAY-03) at which the block also is at most `limit`
@@ -86,18 +93,17 @@ pub(crate) fn within_length(
 /// as a render with `--max-font-size` at that size, so the grid and the rules of FR-TXT-07 stay
 /// the same. Only the events of the last render are kept.
 ///
+/// The last attempt (its events not kept yet) if the block is too long even at
+/// `--min-font-size` or with `--font-size`.
+///
 /// # Errors
-/// The errors of `render` (the height comes first, Q-144 (5)), and [`TextError::TooLong`] if
-/// the block is too long even at `--min-font-size` or with `--font-size`; with `-f` a warning
-/// and the block clipped by `-a` (FR-CLI-14).
-fn fit(
+/// The errors of `render` (the height comes first, Q-144 (5)).
+pub(crate) fn fit(
     context: &mut Context<'_>,
-    lines: &[String],
     style: &LabelStyle,
-    limit: Limit,
+    max_px: u32,
     mut render: impl FnMut(&mut Context<'_>, &LabelStyle) -> Result<Bitmap, RenderError>,
-) -> Result<Bitmap, RenderError> {
-    let max_px = limit.length.to_px(style.resolution.along);
+) -> Result<Fitted, RenderError> {
     let mut attempt = |context: &mut Context<'_>, max_font_size: Option<FontSize>| {
         let limited = LabelStyle {
             vertical: Vertical {
@@ -120,10 +126,10 @@ fn fit(
     let fits = |attempt: &Attempt| attempt.0.width() <= max_px;
     let first = attempt(context, style.vertical.max_font_size)?;
     if fits(&first) {
-        return Ok(keep(context, first));
+        return Ok(Ok(keep(context, first)));
     }
     let Some(chosen) = chosen_size(&first.1).filter(|_| style.font_size.is_automatic()) else {
-        return too_long(context, first, lines, style, limit);
+        return Ok(Err(first));
     };
     let min = style.vertical.min_size().as_centi_points();
     // whole points down from the size chosen without the limit
@@ -136,7 +142,7 @@ fn fit(
             break (cap, next);
         }
         if cap == min {
-            return too_long(context, next, lines, style, limit);
+            return Ok(Err(next));
         }
         too_large = cap;
     };
@@ -149,11 +155,11 @@ fn fit(
         size += TENTH;
         best = next;
     }
-    Ok(keep(context, best))
+    Ok(Ok(keep(context, best)))
 }
 
 /// The automatic size an attempt chose.
-fn chosen_size(events: &[RenderEvent]) -> Option<FontSize> {
+pub(crate) fn chosen_size(events: &[RenderEvent]) -> Option<FontSize> {
     events.iter().rev().find_map(|event| match event {
         RenderEvent::Text(TextEvent::ChoosingFontSize(size)) => Some(*size),
         _ => None,
@@ -161,7 +167,7 @@ fn chosen_size(events: &[RenderEvent]) -> Option<FontSize> {
 }
 
 /// The bitmap of `attempt`, with its events.
-fn keep(context: &mut Context<'_>, attempt: Attempt) -> Bitmap {
+pub(crate) fn keep(context: &mut Context<'_>, attempt: Attempt) -> Bitmap {
     let (bitmap, events) = attempt;
     context.events.extend(events);
     bitmap

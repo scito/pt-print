@@ -92,7 +92,8 @@ impl Line {
     }
 }
 
-/// Renders a Markdown text block to an image of height `print_width` (FR-MD-01…07, FR-TXT-07).
+/// Renders a Markdown text block to an image of height `print_width` (FR-MD-01…07, FR-TXT-07);
+/// with `compact` as high as the block (as [`crate::text::TextStyle::compact`], FR-LAY-06).
 ///
 /// # Errors
 /// [`RenderError`] for rules in the wrong place, remote or unreadable images, fonts, font
@@ -101,6 +102,7 @@ pub(crate) fn render_markdown(
     context: &mut Context<'_>,
     entries: &[String],
     style: &LabelStyle,
+    compact: bool,
 ) -> Result<Bitmap, RenderError> {
     let (lines, rule_after) = parse_entries(entries)?;
     let regular = context.face(&style.font)?;
@@ -123,7 +125,7 @@ pub(crate) fn render_markdown(
             &measuring,
             &regular,
             size,
-            style,
+            (style, compact),
             &mut attempt,
         ) {
             Ok(bitmap) => {
@@ -160,7 +162,7 @@ pub(crate) fn render_markdown(
         &measuring,
         &regular,
         size,
-        style,
+        (style, compact),
         &mut problems,
     )?;
     forced(context, problems);
@@ -192,14 +194,20 @@ fn render_at(
     measuring: &[Vec<(Face, String)>],
     regular: &Face,
     size: FontSize,
-    style: &LabelStyle,
+    (style, compact): (&LabelStyle, bool),
     problems: &mut Problems,
 ) -> Result<Bitmap, RenderError> {
     let count = lines.len().max(1);
     let count_i64 = count as i64;
-    let print_width = i64::from(style.print_width);
     let across = style.resolution.across;
     let measures = measures(context, measuring, regular, size, style);
+    let height_px = if compact {
+        let height = style.vertical.block_height(count, &measures, across).max(1);
+        u32::try_from(height).unwrap_or(u32::MAX)
+    } else {
+        style.print_width
+    };
+    let print_width = i64::from(height_px);
     let explicit = style.vertical.distance(&measures, across);
     let edges = style.vertical.box_edges(&measures);
 
@@ -272,7 +280,7 @@ fn render_at(
     }
     let length = laid.iter().map(|line| line.width).max().unwrap_or(0).max(0);
 
-    let mut bitmap = Bitmap::new(length as u32, style.print_width);
+    let mut bitmap = Bitmap::new(length as u32, height_px);
     let thick = (max_height / LINE_DIVISOR).max(1);
     let x_height = i64::from(
         context
@@ -289,7 +297,7 @@ fn render_at(
     let mut separate = Vec::new();
     for (line, &baseline) in laid.iter().zip(&placement.baselines) {
         let target = if overlap {
-            separate.push(Bitmap::new(length as u32, style.print_width));
+            separate.push(Bitmap::new(length as u32, height_px));
             separate.last_mut().unwrap_or(&mut bitmap)
         } else {
             &mut bitmap
@@ -335,7 +343,7 @@ fn render_at(
         }
     }
     vertical::join_lines_with(&mut bitmap, &separate, problems)?;
-    let mut rules = Bitmap::new(length as u32, style.print_width);
+    let mut rules = Bitmap::new(length as u32, height_px);
     for (index, line) in laid.iter().enumerate() {
         if !line.rule_after {
             continue;
