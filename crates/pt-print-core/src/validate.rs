@@ -97,6 +97,9 @@ pub enum ValidationError {
     /// V29: `--font-margin` was removed (M11.5, Q-128).
     #[error("Option --font-margin was removed, use --vmargin")]
     FontMarginRemoved,
+    /// V31: `--min-font-size` larger than `--max-font-size` for a text block (M11.7, Q-144).
+    #[error("--min-font-size {0} is larger than --max-font-size {1}")]
+    MinAboveMax(FontSize, FontSize),
     /// V30: `--tight-lines` with `--line-spacing` or `--line-gap` for a text block (M11.6, Q-143).
     #[error("--tight-lines cannot be combined with --line-spacing or --line-gap")]
     TightLinesWithSpacing,
@@ -134,6 +137,7 @@ impl ValidationError {
             Self::QuietAndDebug => "V23",
             Self::FontMarginRemoved => "V29",
             Self::TightLinesWithSpacing => "V30",
+            Self::MinAboveMax(..) => "V31",
             Self::UsbSerialNotUsb => "V28",
             Self::BluetoothWithoutAddress(_) => "FR-CFG-04",
             Self::NotSupported(_) => "V25",
@@ -226,16 +230,8 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         text_threshold: args.text_threshold.or(config.text_threshold),
         // Alignment before the first `-a` (Q-91).
         align: config.align.unwrap_or(Align::Left),
-        // The vertical placement before the first of its options (FR-TXT-07).
-        vertical: Vertical {
-            valign: config.valign.unwrap_or_default(),
-            distribution: config.line_distribution.unwrap_or_default(),
-            line_spacing: config.line_spacing,
-            line_gap: config.line_gap,
-            vbox: config.vbox.unwrap_or_default(),
-            tight_lines: config.tight_lines.unwrap_or(false),
-            vmargin: config.vmargin.unwrap_or_default(),
-        },
+        // The order-dependent settings before the first of their options (FR-CLI-03).
+        vertical: vertical(config),
         measure_extra: measure_extra(args, config),
         markdown,
         middlemark: args.middlemark.or(config.middlemark).unwrap_or(false),
@@ -261,7 +257,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         timeout: args.timeout.or(config.timeout),
         margin,
     };
-    check_tight_lines(&args.jobs, settings.vertical)?;
+    check_blocks(&args.jobs, settings.vertical)?;
     let action = action(args, config, transport)?;
     let (sections, cut_before, cut_after) = sections(&args.jobs, &args.cuts);
     Ok(LabelRequest {
@@ -399,14 +395,36 @@ fn check_removed(args: &Arguments) -> Result<(), ValidationError> {
     Ok(())
 }
 
-/// V30: the vertical settings of every text block, after the configuration keys and the
-/// order-dependent options before it (FR-CLI-03, Q-143).
-fn check_tight_lines(jobs: &[Job], mut vertical: Vertical) -> Result<(), ValidationError> {
+/// The order-dependent settings before the first of their options: the configuration keys
+/// (FR-TXT-07, FR-OUT-06, FR-LAY-02, FR-LAY-03).
+fn vertical(config: &ConfigValues) -> Vertical {
+    Vertical {
+        valign: config.valign.unwrap_or_default(),
+        distribution: config.line_distribution.unwrap_or_default(),
+        line_spacing: config.line_spacing,
+        line_gap: config.line_gap,
+        vbox: config.vbox.unwrap_or_default(),
+        tight_lines: config.tight_lines.unwrap_or(false),
+        max_len: config.max_len,
+        max_font_size: config.max_font_size,
+        min_font_size: config.min_font_size,
+        vmargin: config.vmargin.unwrap_or_default(),
+    }
+}
+
+/// V30, V31: the order-dependent settings of every text block, after the configuration keys and
+/// the options before it (FR-CLI-03, Q-143, Q-144 (3)).
+fn check_blocks(jobs: &[Job], mut vertical: Vertical) -> Result<(), ValidationError> {
     for job in jobs {
         match job {
             Job::Vertical(setting) => vertical.apply(*setting),
             Job::Text(_) if vertical.tight_lines_conflict() => {
                 return Err(ValidationError::TightLinesWithSpacing);
+            }
+            Job::Text(_) => {
+                if let Some((min, max)) = vertical.size_conflict() {
+                    return Err(ValidationError::MinAboveMax(min, max));
+                }
             }
             _ => {}
         }

@@ -137,7 +137,7 @@ pub(crate) fn render_markdown(
             }
             // `font`, `cap`: smaller until the ink fits (Q-128, Q-139)
             Err(RenderError::Text(error)) if shrinks && style.vertical.shrinkable(&error) => {
-                match smaller(size) {
+                match smaller(size, style.vertical.min_size()) {
                     Some(next) => size = next,
                     // `-f`: at 4 pt with warnings (FR-CLI-14)
                     None if style.force => break,
@@ -509,21 +509,26 @@ fn font_size(
     let across = style.resolution.across;
     let size = context
         .engine
-        .find_size(want, |engine, size| {
-            let boxes: Vec<(i64, i64)> = measuring
-                .iter()
-                .map(|runs| {
-                    let bounds = engine.measure_runs(runs, size, style.resolution);
-                    (i64::from(bounds.top), i64::from(bounds.bottom))
-                })
-                .collect();
-            let measures = engine
-                .font_measures(regular, size, style.resolution)
-                .with_measuring_texts(boxes);
-            style
-                .vertical
-                .block_height(measuring.len(), &measures, across)
-        })
+        .find_size(
+            want,
+            style.vertical.min_size(),
+            style.vertical.max_font_size,
+            |engine, size| {
+                let boxes: Vec<(i64, i64)> = measuring
+                    .iter()
+                    .map(|runs| {
+                        let bounds = engine.measure_runs(runs, size, style.resolution);
+                        (i64::from(bounds.top), i64::from(bounds.bottom))
+                    })
+                    .collect();
+                let measures = engine
+                    .font_measures(regular, size, style.resolution)
+                    .with_measuring_texts(boxes);
+                style
+                    .vertical
+                    .block_height(measuring.len(), &measures, across)
+            },
+        )
         .ok_or_else(not_found)?;
     if announce {
         context

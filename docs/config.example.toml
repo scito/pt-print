@@ -21,6 +21,11 @@
 # Lines closer, descenders down to the capitals of the next line (--tight-lines); applies
 # until the first --tight-lines or --no-tight-lines.
 # tight-lines = true
+# Longest text block (--max-len): a number in mm or a string with unit, "none" = no limit.
+# max-len = 60
+# Limits of the automatic font size in points (--max-font-size, --min-font-size, default 4).
+# max-font-size = 24
+# min-font-size = 6
 # Error correction of QR codes (-Q): "L", "M" (default), "Q" or "H".
 # qr-ecc = "M"
 

@@ -240,5 +240,5 @@ fn fr_ins_03_example_config_is_valid() {
         Some("-d Label_Printer -o media=Custom.24x100mm")
     );
     // every key of FR-CFG-02
-    assert_eq!(enabled.lines().count(), 24);
+    assert_eq!(enabled.lines().count(), 27);
 }

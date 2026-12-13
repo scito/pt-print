@@ -32,6 +32,14 @@ It replaces the font margin option of \fBptouch\-print\fR, which is removed.
 \fB\-\-margin\fR sets the margin before and after the label when printing.
 Both take one value for both ends or two values \fIfirst\fR:\fIsecond\fR (top and bottom,
 before and after), each in mm or px.
+.SH "LENGTH AND FONT SIZE LIMITS"
+\fB\-\-max\-len\fR \fIlength\fR (mm or px) limits the length of each following text block:
+the automatic font size gets smaller until it fits; if it does not fit even at the smallest
+size, or with \fB\-\-font\-size\fR, it is an error (with \fB\-f\fR the text is cut).
+\fB\-\-max\-font\-size\fR and \fB\-\-min\-font\-size\fR (default 4) limit the automatic
+font size.
+Like \fB\-a\fR, they apply to the texts after them; \fBnone\fR removes the limit of
+\fB\-\-max\-len\fR and \fB\-\-max\-font\-size\fR.
 .SH "FORCING OUTPUT"
 An image (\fB\-i\fR) higher than the tape, a text block higher than the tape (with
 \fB\-\-font\-size\fR), overlapping lines and a Markdown rule over a line are errors.
@@ -101,6 +109,12 @@ number, 0 or 0.01 to 144 with up to two decimal places
 .TP
 \fBtight\-lines\fR
 true or false
+.TP
+\fBmax\-len\fR
+a length as \fBmargin\fR, or "none"
+.TP
+\fBmax\-font\-size\fR, \fBmin\-font\-size\fR
+number, 0.01 to 144; \fBmax\-font\-size\fR also "none"
 .TP
 \fBvmargin\fR
 a length, "\fItop\fR:\fIbottom\fR" or an array of two lengths

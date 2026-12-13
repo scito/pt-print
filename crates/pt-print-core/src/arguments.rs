@@ -83,6 +83,12 @@ pub enum OptionId {
     TightLines,
     /// `--no-tight-lines` (FR-TXT-07, M11.6).
     NoTightLines,
+    /// `--max-len` (FR-LAY-02, M11.7).
+    MaxLen,
+    /// `--max-font-size` (FR-LAY-03, M11.7).
+    MaxFontSize,
+    /// `--min-font-size` (FR-LAY-03, M11.7).
+    MinFontSize,
     /// `--vmargin` (FR-OUT-06, M11.5).
     VMargin,
     /// `--measure-extra` (Q-141).
@@ -160,6 +166,9 @@ impl OptionId {
             Self::VBox => "vbox",
             Self::TightLines => "tight-lines",
             Self::NoTightLines => "no-tight-lines",
+            Self::MaxLen => "max-len",
+            Self::MaxFontSize => "max-font-size",
+            Self::MinFontSize => "min-font-size",
             Self::VMargin => "vmargin",
             Self::MeasureExtra => "measure-extra",
             Self::Info => "info",

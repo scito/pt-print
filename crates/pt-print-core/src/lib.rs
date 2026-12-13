@@ -44,7 +44,7 @@ pub use pt_print_protocol::{
 pub use pt_print_render::{
     Align, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, Ends, FontSize, Job,
     Length, LineDistribution, LineSpacing, MAX_TEXT_THRESHOLD, QrEcc, VAlign, VBox, Vertical,
-    VerticalSetting, is_font_file, line_gap_in_range, measure_extra_valid,
+    VerticalSetting, is_font_file, line_gap_in_range, max_len_in_range, measure_extra_valid,
 };
 pub use pt_print_render::{
     FileImageSource, FontProvider, ImageSource, RenderError, RenderEvent, SystemFonts, TextError,

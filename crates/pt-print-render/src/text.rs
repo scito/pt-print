@@ -22,6 +22,7 @@ use swash::zeno::{Command, Format, Mask, Vector};
 use crate::bitmap::Bitmap;
 use crate::font::FontData;
 use crate::font_size::FontSize;
+use crate::length::Length;
 use crate::resolution::Resolution;
 use crate::vertical::{self, Frame, LineInk, Measures, Problems, Vertical};
 
@@ -396,38 +397,49 @@ impl TextEngine {
         resolution: Resolution,
     ) -> Option<FontSize> {
         let text = format!("{line}{MEASURE_SUFFIX}");
-        self.find_size(want_px, |engine, size| {
-            i64::from(engine.measure(face, &text, size, resolution).height())
-        })
+        self.find_size(
+            want_px,
+            FontSize::points(MIN_FONT_SIZE),
+            None,
+            |engine, size| i64::from(engine.measure(face, &text, size, resolution).height()),
+        )
     }
 
     /// Automatic font size for which `height(size)` is at most `want_px`, in two stages
-    /// (FR-TXT-04, FR-MD-06, M9.11): from 4 pt up in whole points, as the C version, the size N
-    /// before the first one that is too high; then N.1 … N.9 in steps of 0.1 pt, the size before
-    /// the first one that is too high. `None` if 4 pt is already too high.
+    /// (FR-TXT-04, FR-MD-06, M9.11): from `min` (`--min-font-size`, default 4 pt) up in whole
+    /// points, as the C version, the size N before the first one that is too high; then N.1 …
+    /// N.9 in steps of 0.1 pt, the size before the first one that is too high. Only sizes up to
+    /// `max` (`--max-font-size`, FR-LAY-03; Q-144 (4): only sizes of this grid). `None` if `min`
+    /// is already too high.
     pub fn find_size(
         &mut self,
         want_px: i64,
+        min: FontSize,
+        max: Option<FontSize>,
         mut height: impl FnMut(&mut Self, FontSize) -> i64,
     ) -> Option<FontSize> {
-        let mut fits = |engine: &mut Self, size| height(engine, size) <= want_px;
+        let limit = max
+            .unwrap_or(FontSize::points(MAX_FONT_SIZE))
+            .as_centi_points();
+        let mut fits = |engine: &mut Self, size: u32| {
+            size <= limit && height(engine, FontSize::centi_points(size)) <= want_px
+        };
+        let point = FontSize::points(1).as_centi_points();
         let mut found = None;
-        for points in MIN_FONT_SIZE..=MAX_FONT_SIZE {
-            let size = FontSize::points(points);
+        let mut size = min.as_centi_points();
+        while fits(self, size) {
+            found = Some(size);
+            size += point;
+        }
+        let whole = found?;
+        for step in 1..point / SEARCH_STEP {
+            let size = whole + step * SEARCH_STEP;
             if !fits(self, size) {
                 break;
             }
             found = Some(size);
         }
-        let whole = found?.as_centi_points();
-        for step in 1..FontSize::points(1).as_centi_points() / SEARCH_STEP {
-            let size = FontSize::centi_points(whole + step * SEARCH_STEP);
-            if !fits(self, size) {
-                break;
-            }
-            found = Some(size);
-        }
-        found
+        found.map(FontSize::centi_points)
     }
 
     /// The measures of the font at `size` (FR-TXT-07): the normal line spacing N (ascender −
@@ -645,6 +657,24 @@ pub enum TextError {
         /// The text line.
         line: usize,
     },
+    /// FR-LAY-02 (M11.7, Q-144 (2)): a text block longer than `--max-len`.
+    #[error(
+        "text '{line}' is longer than --max-len: {} mm ({length} px), --max-len {} mm ({max_px} px)",
+        mm(*length, *dpi),
+        max_len_mm(*max_len, *dpi)
+    )]
+    TooLong {
+        /// The first line of the block as given.
+        line: String,
+        /// Length of the block in px.
+        length: u32,
+        /// `--max-len` as given.
+        max_len: Length,
+        /// `--max-len` in px.
+        max_px: u32,
+        /// The dpi along the tape.
+        dpi: u32,
+    },
     /// FR-TXT-05.
     #[error("Font size {size} too large for {lines} lines")]
     TooLarge {
@@ -653,6 +683,19 @@ pub enum TextError {
         /// Number of lines.
         lines: usize,
     },
+}
+
+/// `px` along the tape in mm with one decimal place (FR-LAY-02).
+fn mm(px: u32, dpi: u32) -> String {
+    format!("{:.1}", f64::from(px) * 25.4 / f64::from(dpi.max(1)))
+}
+
+/// `--max-len` in mm with one decimal place: as given, or from px.
+fn max_len_mm(max_len: Length, dpi: u32) -> String {
+    match max_len {
+        Length::CentiMm(centi) => format!("{:.1}", f64::from(centi) / 100.0),
+        Length::Px(px) => mm(px, dpi),
+    }
 }
 
 impl TextError {
@@ -701,10 +744,15 @@ pub fn render_text(
     // FR-TXT-07: the largest size at which all lines fit with the minimum distance; with the
     // defaults the rule of FR-TXT-04.
     let mut size = engine
-        .find_size(print_width, |engine, size| {
-            let measures = engine.measures(face, &texts, size, style.resolution);
-            style.vertical.block_height(lines.len(), &measures, across)
-        })
+        .find_size(
+            print_width,
+            style.vertical.min_size(),
+            style.vertical.max_font_size,
+            |engine, size| {
+                let measures = engine.measures(face, &texts, size, style.resolution);
+                style.vertical.block_height(lines.len(), &measures, across)
+            },
+        )
         .ok_or_else(not_found)?;
     let shrinks = style.vertical.shrinks();
     if !shrinks {
@@ -727,12 +775,14 @@ pub fn render_text(
                 return Ok(bitmap);
             }
             // `font`, `cap`: smaller until the ink fits (Q-128, Q-139)
-            Err(error) if shrinks && style.vertical.shrinkable(&error) => match smaller(size) {
-                Some(next) => size = next,
-                // `-f`: at 4 pt with warnings (FR-CLI-14)
-                None if style.force => break,
-                None => return Err(not_found()),
-            },
+            Err(error) if shrinks && style.vertical.shrinkable(&error) => {
+                match smaller(size, style.vertical.min_size()) {
+                    Some(next) => size = next,
+                    // `-f`: at 4 pt with warnings (FR-CLI-14)
+                    None if style.force => break,
+                    None => return Err(not_found()),
+                }
+            }
             Err(error) if style.force && vertical::forceable(&error) => break,
             Err(error) => return Err(error),
         }
@@ -760,11 +810,11 @@ fn render_forced(
     Ok(bitmap)
 }
 
-/// The next smaller automatic size, 0.1 pt less; `None` below the smallest size (FR-TXT-04).
-pub(crate) fn smaller(size: FontSize) -> Option<FontSize> {
+/// The next smaller automatic size, 0.1 pt less; `None` below `min`, the smallest size
+/// (FR-TXT-04, `--min-font-size`).
+pub(crate) fn smaller(size: FontSize, min: FontSize) -> Option<FontSize> {
     let next = size.as_centi_points().checked_sub(SEARCH_STEP)?;
-    (next >= FontSize::points(MIN_FONT_SIZE).as_centi_points())
-        .then_some(FontSize::centi_points(next))
+    (next >= min.as_centi_points()).then_some(FontSize::centi_points(next))
 }
 
 /// Lays out and draws the lines at `size` (FR-TXT-05, FR-TXT-07).

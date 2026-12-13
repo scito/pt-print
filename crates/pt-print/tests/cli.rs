@@ -402,6 +402,84 @@ fn fr_txt_07_tight_lines_applies_from_its_position() {
 }
 
 #[test]
+fn fr_cli_08_limits_apply_from_their_position() {
+    // M11.7: order-dependent like -a; `none` is no limit (Q-144 (1))
+    use pt_print_core::{FontSize, Length, VerticalSetting};
+    let args = arguments(&[
+        "a",
+        "--max-len",
+        "300px",
+        "--max-font-size",
+        "9.5",
+        "--min-font-size",
+        "6",
+        "b",
+        "--max-len",
+        "none",
+        "--max-font-size",
+        "none",
+        "c",
+    ]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            text(&["a"]),
+            Job::Vertical(VerticalSetting::MaxLen(Some(Length::Px(300)))),
+            Job::Vertical(VerticalSetting::MaxFontSize(FontSize::parse("9.5"))),
+            Job::Vertical(VerticalSetting::MinFontSize(FontSize::points(6))),
+            text(&["b"]),
+            Job::Vertical(VerticalSetting::MaxLen(None)),
+            Job::Vertical(VerticalSetting::MaxFontSize(None)),
+            text(&["c"]),
+        ]
+    );
+    assert_eq!(
+        arguments(&["--max-len", "1000", "--max-len", "14172px", "x"]).jobs[..2],
+        [
+            Job::Vertical(VerticalSetting::MaxLen(Some(Length::mm(1000)))),
+            Job::Vertical(VerticalSetting::MaxLen(Some(Length::Px(14172)))),
+        ]
+    );
+}
+
+#[test]
+fn v31_min_font_size_above_max_font_size() {
+    // Q-144 (3): per text block, after the order-dependent options; also with the default 4
+    for (args, message) in [
+        (
+            &["--min-font-size", "10", "--max-font-size", "9", "x"][..],
+            "10 is larger than --max-font-size 9",
+        ),
+        (
+            &["--max-font-size", "3.5", "x"],
+            "4 is larger than --max-font-size 3.5",
+        ),
+        (
+            &["--max-font-size", "9", "a", "--min-font-size", "9.5", "b"],
+            "9.5 is larger than --max-font-size 9",
+        ),
+    ] {
+        run(args).assert_einval(&format!("--min-font-size {message}"));
+    }
+    for args in [
+        &["--max-font-size", "3", "-c", "--min-font-size", "3", "x"][..],
+        &[
+            "--min-font-size",
+            "10",
+            "a",
+            "--min-font-size",
+            "4",
+            "--max-font-size",
+            "9",
+            "b",
+        ],
+    ] {
+        let outcome = run(&[args, &["-w", "/dev/null", "--force-tape-width", "76"]].concat());
+        assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
+    }
+}
+
+#[test]
 fn v30_tight_lines_with_line_spacing() {
     // Q-143 (4): per text block, after the order-dependent options
     for args in [
@@ -476,6 +554,16 @@ fn fr_txt_07_invalid_values() {
         ("--vmargin", "1:2:3"),
         ("--vmargin", "1:"),
         ("--vmargin", "1cm"),
+        ("--max-len", "0"),
+        ("--max-len", "1000.01"),
+        ("--max-len", "14173px"),
+        ("--max-len", "0px"),
+        ("--max-len", "normal"),
+        ("--max-font-size", "0"),
+        ("--max-font-size", "144.01"),
+        ("--max-font-size", "9.255"),
+        ("--min-font-size", "none"),
+        ("--min-font-size", "0"),
     ] {
         let outcome = run(&[option, value, "-t", "x"]);
         assert_eq!(
@@ -512,6 +600,15 @@ fn v26_vertical_options_inside_a_text_block() {
         (&["-t", "a", "--vbox", "cap", "-n", "b"], "vbox"),
         (&["-t", "a", "--vmargin", "1", "-n", "b"], "vmargin"),
         (&["-t", "a", "--tight-lines", "-n", "b"], "tight-lines"),
+        (&["-t", "a", "--max-len", "20", "-n", "b"], "max-len"),
+        (
+            &["-t", "a", "--max-font-size", "none", "-n", "b"],
+            "max-font-size",
+        ),
+        (
+            &["-t", "a", "--min-font-size", "6", "-n", "b"],
+            "min-font-size",
+        ),
         (
             &["-t", "a", "--no-tight-lines", "-n", "b"],
             "no-tight-lines",

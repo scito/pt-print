@@ -138,6 +138,15 @@ Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or
 \fB\-\-vmargin\fR \fI<length>\fR
 Margin at the top and bottom edge for the following texts, images and QR codes: mm (default) or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm
 .TP
+\fB\-\-max\-len\fR \fI<length>\fR
+Maximum length of the following texts, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1\-1000 mm; none: no limit
+.TP
+\fB\-\-max\-font\-size\fR \fI<pt>\fR
+Largest automatic font size of the following texts (0.01\-144); none: no limit
+.TP
+\fB\-\-min\-font\-size\fR \fI<pt>\fR
+Smallest automatic font size of the following texts (default 4)
+.TP
 \fB\-\-measure\-extra\fR \fI<characters>\fR
 Characters added to the measuring text of \-\-vbox measure, e.g. ÄÖÜ (at most 100)
 .TP
@@ -265,6 +274,14 @@ It replaces the font margin option of \fBptouch\-print\fR, which is removed.
 \fB\-\-margin\fR sets the margin before and after the label when printing.
 Both take one value for both ends or two values \fIfirst\fR:\fIsecond\fR (top and bottom,
 before and after), each in mm or px.
+.SH "LENGTH AND FONT SIZE LIMITS"
+\fB\-\-max\-len\fR \fIlength\fR (mm or px) limits the length of each following text block:
+the automatic font size gets smaller until it fits; if it does not fit even at the smallest
+size, or with \fB\-\-font\-size\fR, it is an error (with \fB\-f\fR the text is cut).
+\fB\-\-max\-font\-size\fR and \fB\-\-min\-font\-size\fR (default 4) limit the automatic
+font size.
+Like \fB\-a\fR, they apply to the texts after them; \fBnone\fR removes the limit of
+\fB\-\-max\-len\fR and \fB\-\-max\-font\-size\fR.
 .SH "FORCING OUTPUT"
 An image (\fB\-i\fR) higher than the tape, a text block higher than the tape (with
 \fB\-\-font\-size\fR), overlapping lines and a Markdown rule over a line are errors.
@@ -327,6 +344,12 @@ number, 0 or 0.01 to 144 with up to two decimal places
 .TP
 \fBtight\-lines\fR
 true or false
+.TP
+\fBmax\-len\fR
+a length as \fBmargin\fR, or "none"
+.TP
+\fBmax\-font\-size\fR, \fBmin\-font\-size\fR
+number, 0.01 to 144; \fBmax\-font\-size\fR also "none"
 .TP
 \fBvmargin\fR
 a length, "\fItop\fR:\fIbottom\fR" or an array of two lengths

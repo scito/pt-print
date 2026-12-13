@@ -400,6 +400,89 @@ fn fr_txt_07_vbox_config_key() {
 }
 
 #[test]
+fn fr_lay_02_max_len_messages() {
+    // M11.7, Q-144 (2): error with the first line; with -f a warning and the text clipped
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["--max-len", "5", "Rack 3 Port 12", "-n", "x"],
+    );
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+    assert!(
+        outcome.stderr.contains(
+            "text 'Rack 3 Port 12' is longer than --max-len: 8.9 mm (63 px), --max-len 5.0 mm \
+             (35 px)\n"
+        ),
+        "{outcome:?}"
+    );
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["-f", "--max-len", "35px", "Rack 3 Port 12"],
+    );
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert!(
+        outcome.stdout.contains(
+            "warning: text 'Rack 3 Port 12' is longer than --max-len: 8.9 mm (63 px), --max-len \
+             4.9 mm (35 px), clipped\n"
+        ),
+        "{outcome:?}"
+    );
+    assert_eq!(read_label(dir.path()).width(), 35);
+}
+
+#[test]
+fn fr_lay_03_config_keys() {
+    // M11.7: max-len, max-font-size and min-font-size before the first option; "none"
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(
+        &config,
+        "max-len = \"20mm\"\nmax-font-size = 7\nmin-font-size = 5\n",
+    )
+    .unwrap();
+    let render = |runner: &CliRunner, args: &[&str]| {
+        let outcome = write(runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        read_label(dir.path())
+    };
+    let expected = render(
+        &CliRunner::new(),
+        &[
+            "--max-len",
+            "20",
+            "--max-font-size",
+            "7",
+            "--min-font-size",
+            "5",
+            "Rack 3 Port 12",
+        ],
+    );
+    assert_eq!(
+        render(&CliRunner::new().config_path(&config), &["Rack 3 Port 12"]),
+        expected
+    );
+    std::fs::write(&config, "max-len = \"none\"\nmax-font-size = \"none\"\n").unwrap();
+    assert_eq!(
+        render(&CliRunner::new().config_path(&config), &["Rack"]),
+        render(&CliRunner::new(), &["Rack"])
+    );
+    std::fs::write(&config, "min-font-size = 10\nmax-font-size = 9\n").unwrap();
+    let outcome = write(&CliRunner::new().config_path(&config), dir.path(), &["x"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (
+            1,
+            "pt-print: --min-font-size 10 is larger than --max-font-size 9: Invalid argument\n"
+        )
+    );
+    // only with a text block
+    let outcome = write(&CliRunner::new().config_path(&config), dir.path(), &["-c"]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+}
+
+#[test]
 fn fr_txt_07_tight_lines_config_key() {
     // M11.6: the key applies before the first --tight-lines/--no-tight-lines; V30 also with
     // --line-spacing from the configuration file

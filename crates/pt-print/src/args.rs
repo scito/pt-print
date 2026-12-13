@@ -10,7 +10,8 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     Align, Arguments, BtChannel, Ends, FontSize, JobListBuilder, Length, LineDistribution,
     LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TransportKind,
-    VAlign, VBox, ValidationError, VerticalSetting, line_gap_in_range, measure_extra_valid,
+    VAlign, VBox, ValidationError, VerticalSetting, line_gap_in_range, max_len_in_range,
+    measure_extra_valid,
 };
 
 /// Program name used in messages.
@@ -329,6 +330,15 @@ fn definition(platform: Platform) -> Command {
                 "Margin at the top and bottom edge for the following texts, images and QR codes: \
                  mm (default) or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm",
             ),
+            appended(value("max-len", "max-len", "length")).help(
+                "Maximum length of the following texts, the font gets smaller: mm (default) or \
+                 px, e.g. 60 or 300px; 1-1000 mm; none: no limit",
+            ),
+            appended(value("max-font-size", "max-font-size", "pt")).help(
+                "Largest automatic font size of the following texts (0.01-144); none: no limit",
+            ),
+            appended(value("min-font-size", "min-font-size", "pt"))
+                .help("Smallest automatic font size of the following texts (default 4)"),
             appended(value("measure-extra", "measure-extra", "characters")).help(
                 "Characters added to the measuring text of --vbox measure, e.g. ÄÖÜ (at most 100)",
             ),
@@ -462,6 +472,9 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("vbox", OptionId::VBox),
     ("tight-lines", OptionId::TightLines),
     ("no-tight-lines", OptionId::NoTightLines),
+    ("max-len", OptionId::MaxLen),
+    ("max-font-size", OptionId::MaxFontSize),
+    ("min-font-size", OptionId::MinFontSize),
     ("vmargin", OptionId::VMargin),
     ("measure-extra", OptionId::MeasureExtra),
     ("info", OptionId::Info),
@@ -691,6 +704,14 @@ fn margin(matches: &ArgMatches) -> Result<Option<Ends>, ArgsError> {
 /// Value of `--line-spacing` and `--line-gap` that returns to "not given" (Q-138).
 const NORMAL: &str = "normal";
 
+/// Value of `--max-len` and `--max-font-size` for no limit (Q-144 (1)).
+const NONE: &str = "none";
+
+/// A limit of the automatic font size (FR-LAY-03): as `--font-size`, but not 0.
+fn size_limit(value: &str) -> Option<FontSize> {
+    FontSize::parse(value).filter(|size| !size.is_automatic())
+}
+
 /// An option of the vertical placement (FR-TXT-07): unknown or out-of-range values are invalid.
 fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetting, ArgsError> {
     let setting = match option {
@@ -698,6 +719,14 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "line-distribution" => LineDistribution::parse(&value).map(VerticalSetting::Distribution),
         "vbox" => VBox::parse(&value).map(VerticalSetting::VBox),
         "tight-lines" => Some(VerticalSetting::TightLines(true)),
+        // M11.7: `none` is no limit (Q-144 (1))
+        "max-len" if value == NONE => Some(VerticalSetting::MaxLen(None)),
+        "max-font-size" if value == NONE => Some(VerticalSetting::MaxFontSize(None)),
+        "max-len" => Length::parse(&value)
+            .filter(|length| max_len_in_range(*length))
+            .map(|length| VerticalSetting::MaxLen(Some(length))),
+        "max-font-size" => size_limit(&value).map(|size| VerticalSetting::MaxFontSize(Some(size))),
+        "min-font-size" => size_limit(&value).map(VerticalSetting::MinFontSize),
         "no-tight-lines" => Some(VerticalSetting::TightLines(false)),
         "vmargin" => Ends::parse(&value).map(VerticalSetting::VMargin),
         // `normal`: not given (Q-138)
@@ -776,6 +805,9 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "tight-lines",
         "no-tight-lines",
         "vmargin",
+        "max-len",
+        "max-font-size",
+        "min-font-size",
     ] {
         values(id, &|value| PrintCommand::Vertical(id, value));
     }

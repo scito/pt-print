@@ -15,7 +15,7 @@ use crate::text::{Align, Face, TextEngine, TextError, TextEvent, TextStyle, rend
 use crate::vertical::Vertical;
 #[cfg(test)]
 use crate::vertical::VerticalSetting;
-use crate::{image, marks};
+use crate::{image, marks, max_len};
 
 /// Global settings for rendering a label.
 #[derive(Debug, Clone)]
@@ -272,22 +272,9 @@ fn between_margins(
         ..style.clone()
     };
     let part = match job {
-        Job::Text(lines) if style.markdown => markdown::render_markdown(context, lines, &inner)?,
-        Job::Text(lines) => {
-            let face = context.face(&style.font)?;
-            let mut text_events = Vec::new();
-            let result = render_text(
-                context.engine,
-                &face,
-                lines,
-                &inner.text_style(),
-                &mut text_events,
-            );
-            context
-                .events
-                .extend(text_events.into_iter().map(RenderEvent::Text));
-            result?
-        }
+        Job::Text(lines) => max_len::within_max_len(context, lines, &inner, |context, style| {
+            text_block(context, lines, style)
+        })?,
         // Images and QR codes keep their size on the tape (FR-PRN-07).
         Job::Image { path, scaled } => {
             let image = image::load(context.images, path, scaled.then_some(space))?;
@@ -300,6 +287,30 @@ fn between_margins(
         _ => return Ok(Bitmap::new(0, 0)),
     };
     Ok(below(part, top))
+}
+
+/// A text block, with `-m` as Markdown (FR-TXT, FR-MD).
+fn text_block(
+    context: &mut Context<'_>,
+    lines: &[String],
+    style: &LabelStyle,
+) -> Result<Bitmap, RenderError> {
+    if style.markdown {
+        return markdown::render_markdown(context, lines, style);
+    }
+    let face = context.face(&style.font)?;
+    let mut text_events = Vec::new();
+    let result = render_text(
+        context.engine,
+        &face,
+        lines,
+        &style.text_style(),
+        &mut text_events,
+    );
+    context
+        .events
+        .extend(text_events.into_iter().map(RenderEvent::Text));
+    Ok(result?)
 }
 
 /// `part` moved down by `top` rows (the top `--vmargin`, FR-OUT-06).
@@ -1304,6 +1315,168 @@ mod tests {
                     _ => None,
                 })
                 .unwrap()
+        }
+
+        /// The label of `jobs` with `settings` on a 76 px tape, its events, or the error.
+        fn limited(
+            jobs: &[Job],
+            settings: &[VerticalSetting],
+            change: impl FnOnce(&mut LabelStyle),
+        ) -> (Result<Bitmap, String>, Vec<RenderEvent>) {
+            let mut fonts = SystemFonts::from_paths([concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/fonts"
+            )]);
+            let mut style = vertical_style(settings, false);
+            change(&mut style);
+            let mut events = Vec::new();
+            let result = render_label(
+                jobs,
+                &style,
+                &mut fonts,
+                &mut OneImage(test_png()),
+                &mut events,
+            )
+            .map(|label| label.unwrap())
+            .map_err(|error| error.to_string());
+            (result, events)
+        }
+
+        fn size_of(events: &[RenderEvent]) -> Option<FontSize> {
+            events.iter().find_map(|event| match event {
+                RenderEvent::Text(TextEvent::ChoosingFontSize(size)) => Some(*size),
+                _ => None,
+            })
+        }
+
+        #[test]
+        fn fr_lay_02_max_len() {
+            // M11.7: the largest size of the grid at which the block is at most --max-len long
+            let max = VerticalSetting::MaxLen(Some(crate::Length::mm(20)));
+            let jobs = [text(&["Rack 3 Port 12"])];
+            for markdown in [false, true] {
+                let (label, events) = limited(&jobs, &[max], |style| style.markdown = markdown);
+                let label = label.unwrap();
+                // 20 mm at 180 dpi
+                assert!(label.width() <= 142, "{}", label.width());
+                let size = size_of(&events).unwrap();
+                let bigger = FontSize::centi_points(size.as_centi_points() + 10);
+                let (wider, _) = limited(&jobs, &[], |style| {
+                    style.markdown = markdown;
+                    style.font_size = bigger;
+                });
+                assert!(wider.unwrap().width() > 142, "{size} is the largest");
+                // only the events of the last attempt
+                let chosen = events
+                    .iter()
+                    .filter(|e| matches!(e, RenderEvent::Text(TextEvent::ChoosingFontSize(_))))
+                    .count();
+                assert_eq!(chosen, 1);
+            }
+            assert_golden(
+                "fr-lay-02-max-len",
+                &label(
+                    &[
+                        text(&["Rack 3 Port 12"]),
+                        Job::Vertical(max),
+                        text(&["Rack 3", "Port 12"]),
+                    ],
+                    &tape_12mm(),
+                ),
+            );
+            // images, QR codes and marks are not limited
+            let (qr, _) = limited(
+                &[Job::QrCode("https://example.ch".into())],
+                &[VerticalSetting::MaxLen(Some(crate::Length::Px(5)))],
+                |_| {},
+            );
+            assert!(qr.unwrap().width() > 5);
+        }
+
+        #[test]
+        fn fr_lay_02_too_long() {
+            // Q-144 (2): at --min-font-size or with --font-size; -f clips by -a
+            let max = VerticalSetting::MaxLen(Some(crate::Length::mm(5)));
+            let jobs = [text(&["Rack 3 Port 12"])];
+            let (error, _) = limited(&jobs, &[max], |_| {});
+            assert_eq!(
+                error.unwrap_err(),
+                "text 'Rack 3 Port 12' is longer than --max-len: 8.9 mm (63 px), --max-len 5.0 mm \
+                 (35 px)"
+            );
+            let (error, _) = limited(&jobs, &[max], |style| style.font_size = FontSize::points(8));
+            assert!(
+                error
+                    .unwrap_err()
+                    .starts_with("text 'Rack 3 Port 12' is longer")
+            );
+            // the height first (Q-144 (5))
+            let (error, _) = limited(
+                &[text(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"])],
+                &[max],
+                |_| {},
+            );
+            assert_eq!(error.unwrap_err(), "10 lines do not fit on a tape of 76 px");
+            let (whole, _) = limited(&jobs, &[], |style| style.font_size = FontSize::points(4));
+            let whole = whole.unwrap();
+            for align in [Align::Left, Align::Center, Align::Right] {
+                let (clipped, events) = limited(&jobs, &[max], |style| {
+                    style.force = true;
+                    style.align = align;
+                });
+                let clipped = clipped.unwrap();
+                assert_eq!(clipped.width(), 35);
+                let start = match align {
+                    Align::Left => 0,
+                    Align::Center => (63 - 35) / 2,
+                    Align::Right => 63 - 35,
+                };
+                for x in 0..35 {
+                    for y in 0..76 {
+                        assert_eq!(clipped.get(x, y), whole.get(start + x, y), "{align:?}");
+                    }
+                }
+                assert!(events.iter().any(|event| matches!(
+                    event,
+                    RenderEvent::Text(TextEvent::Forced(TextError::TooLong { .. }))
+                )));
+            }
+        }
+
+        #[test]
+        fn fr_lay_03_font_size_limits() {
+            // the grid starts at --min-font-size; --max-font-size is never chosen between two
+            // sizes of it (Q-144 (4))
+            let jobs = [text(&["Rack"])];
+            let size = |settings: &[VerticalSetting]| size_of(&limited(&jobs, settings, |_| {}).1);
+            let pt = |text: &str| FontSize::parse(text).unwrap();
+            assert_eq!(
+                size(&[VerticalSetting::MaxFontSize(Some(pt("9.25")))]),
+                Some(pt("9.2"))
+            );
+            assert_eq!(
+                size(&[VerticalSetting::MaxFontSize(Some(pt("9")))]),
+                Some(pt("9"))
+            );
+            assert_eq!(
+                size(&[
+                    VerticalSetting::MinFontSize(pt("6.55")),
+                    VerticalSetting::MaxFontSize(Some(pt("9.5")))
+                ]),
+                Some(pt("9.45"))
+            );
+            let tall = [text(&["a", "b", "c", "d", "e", "f"])];
+            let (error, _) = limited(&tall, &[VerticalSetting::MinFontSize(pt("8"))], |_| {});
+            assert_eq!(error.unwrap_err(), "6 lines do not fit on a tape of 76 px");
+            assert!(limited(&tall, &[], |_| {}).0.is_ok());
+            // `none` returns to no limit
+            assert_eq!(
+                size(&[
+                    VerticalSetting::MaxFontSize(Some(pt("9"))),
+                    VerticalSetting::MaxFontSize(None)
+                ]),
+                size(&[])
+            );
         }
 
         #[test]

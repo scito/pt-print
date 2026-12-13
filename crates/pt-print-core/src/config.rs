@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use pt_print_protocol::device;
 use pt_print_render::{
     Align, Ends, FontSize, Length, LineDistribution, LineSpacing, MAX_TEXT_THRESHOLD, QrEcc,
-    VAlign, VBox, line_gap_in_range, measure_extra_valid,
+    VAlign, VBox, line_gap_in_range, max_len_in_range, measure_extra_valid,
 };
 use toml::{Table, Value};
 
@@ -203,6 +203,21 @@ fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
             &mut values.line_distribution,
             value.as_str().and_then(LineDistribution::parse),
         ),
+        // M11.7: `"none"` is no limit (Q-144 (1))
+        "max-len" | "max-font-size" if value.as_str() == Some("none") => {
+            if key == "max-len" {
+                values.max_len = None;
+            } else {
+                values.max_font_size = None;
+            }
+            true
+        }
+        "max-len" => assign(
+            &mut values.max_len,
+            length(value).filter(|length| max_len_in_range(*length)),
+        ),
+        "max-font-size" => assign(&mut values.max_font_size, size_limit(value)),
+        "min-font-size" => assign(&mut values.min_font_size, size_limit(value)),
         // `"normal"`: not set (Q-138)
         "line-spacing" | "line-gap" if value.as_str() == Some("normal") => {
             if key == "line-spacing" {
@@ -241,7 +256,9 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
             }),
         ),
         "valign" | "vbox" | "tight-lines" | "vmargin" | "measure-extra" | "line-distribution"
-        | "line-spacing" | "line-gap" => set_vertical(values, key, value),
+        | "line-spacing" | "line-gap" | "max-len" | "max-font-size" | "min-font-size" => {
+            set_vertical(values, key, value)
+        }
         "copies" => assign(&mut values.copies, int(value, 1, i64::MAX)),
         "timeout" => assign(&mut values.timeout, int(value, 0, i64::MAX)),
         "markdown" => assign(&mut values.markdown, value.as_bool()),
@@ -354,6 +371,11 @@ fn font_size(value: &Value) -> Option<FontSize> {
     }
 }
 
+/// A limit of the automatic font size (FR-LAY-03): as `font-size`, but not 0.
+fn size_limit(value: &Value) -> Option<FontSize> {
+    font_size(value).filter(|size| !size.is_automatic())
+}
+
 /// A line spacing factor (FR-TXT-07): a TOML integer or float, 0.5–5 with up to two decimal
 /// places.
 #[allow(clippy::cast_precision_loss)]
@@ -411,6 +433,12 @@ pub struct ConfigValues {
     pub vbox: Option<VBox>,
     /// `tight-lines` (FR-TXT-07, M11.6).
     pub tight_lines: Option<bool>,
+    /// `max-len` (FR-LAY-02, M11.7).
+    pub max_len: Option<Length>,
+    /// `max-font-size` (FR-LAY-03, M11.7).
+    pub max_font_size: Option<FontSize>,
+    /// `min-font-size` (FR-LAY-03, M11.7).
+    pub min_font_size: Option<FontSize>,
     /// `vmargin` (FR-OUT-06, M11.5).
     pub vmargin: Option<Ends>,
     /// `measure-extra` (Q-141).
@@ -479,6 +507,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn fr_cfg_02_all_keys() {
         let values = parse(
             r#"
@@ -493,6 +522,9 @@ mod tests {
             line-gap = "3px"
             vbox = "cap"
             tight-lines = true
+            max-len = "60mm"
+            max-font-size = 20.5
+            min-font-size = 6
             vmargin = "1:2px"
             measure-extra = "ÄÖÜ"
             copies = 2
@@ -537,6 +569,9 @@ mod tests {
                 line_gap: Some(Length::Px(3)),
                 vbox: Some(VBox::Cap),
                 tight_lines: Some(true),
+                max_len: Some(Length::mm(60)),
+                max_font_size: FontSize::parse("20.5"),
+                min_font_size: Some(FontSize::points(6)),
                 vmargin: Some(Ends {
                     first: Length::mm(1),
                     second: Length::Px(2)

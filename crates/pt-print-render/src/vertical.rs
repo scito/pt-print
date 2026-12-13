@@ -7,9 +7,9 @@
 use std::fmt;
 
 use crate::bitmap::Bitmap;
-use crate::font_size::{hundredths, hundredths_of_number};
+use crate::font_size::{FontSize, hundredths, hundredths_of_number};
 use crate::length::{Ends, Length};
-use crate::text::TextError;
+use crate::text::{MIN_FONT_SIZE, TextError};
 
 /// `--valign`: where the block goes when space is left over (FR-TXT-07).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -210,6 +210,12 @@ pub enum VerticalSetting {
     VMargin(Ends),
     /// `--tight-lines` (`true`) or `--no-tight-lines` (`false`, M11.6).
     TightLines(bool),
+    /// `--max-len` (FR-LAY-02, M11.7); `None` for `none`.
+    MaxLen(Option<Length>),
+    /// `--max-font-size` (FR-LAY-03, M11.7); `None` for `none`.
+    MaxFontSize(Option<FontSize>),
+    /// `--min-font-size` (FR-LAY-03, M11.7, Q-137).
+    MinFontSize(FontSize),
 }
 
 impl VerticalSetting {
@@ -224,11 +230,15 @@ impl VerticalSetting {
             Self::VMargin(_) => "vmargin",
             Self::TightLines(true) => "tight-lines",
             Self::TightLines(false) => "no-tight-lines",
+            Self::MaxLen(_) => "max-len",
+            Self::MaxFontSize(_) => "max-font-size",
+            Self::MinFontSize(_) => "min-font-size",
         }
     }
 }
 
-/// The vertical placement in effect for a text block (FR-TXT-07).
+/// The order-dependent settings in effect for a text block: the vertical placement (FR-TXT-07),
+/// `--vmargin` (FR-OUT-06) and the limits of chapter 5 (FR-LAY-02, FR-LAY-03).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Vertical {
     /// `--valign`.
@@ -245,6 +255,12 @@ pub struct Vertical {
     pub vmargin: Ends,
     /// `--tight-lines` (M11.6, Q-143).
     pub tight_lines: bool,
+    /// `--max-len`: the longest a text block may be (FR-LAY-02, M11.7).
+    pub max_len: Option<Length>,
+    /// `--max-font-size` (FR-LAY-03, M11.7).
+    pub max_font_size: Option<FontSize>,
+    /// `--min-font-size`; `None` is the default of 4 pt (FR-LAY-03, Q-137).
+    pub min_font_size: Option<FontSize>,
 }
 
 impl Vertical {
@@ -258,6 +274,9 @@ impl Vertical {
             VerticalSetting::VBox(vbox) => self.vbox = vbox,
             VerticalSetting::VMargin(vmargin) => self.vmargin = vmargin,
             VerticalSetting::TightLines(tight) => self.tight_lines = tight,
+            VerticalSetting::MaxLen(length) => self.max_len = length,
+            VerticalSetting::MaxFontSize(size) => self.max_font_size = size,
+            VerticalSetting::MinFontSize(size) => self.min_font_size = Some(size),
         }
     }
 
@@ -281,6 +300,20 @@ impl Vertical {
         let factor = i64::from(self.line_spacing.map_or(100, LineSpacing::hundredths));
         let gap = i64::from(self.line_gap.map_or(0, |gap| gap.to_px(across)));
         Some((factor * normal + 50).div_euclid(100) + gap)
+    }
+
+    /// The smallest automatic font size: `--min-font-size`, default 4 pt (Q-137).
+    pub fn min_size(&self) -> FontSize {
+        self.min_font_size
+            .unwrap_or(FontSize::points(MIN_FONT_SIZE))
+    }
+
+    /// `--min-font-size` and `--max-font-size` if the minimum is the larger one (V31, Q-144 (3)).
+    pub fn size_conflict(&self) -> Option<(FontSize, FontSize)> {
+        let min = self.min_size();
+        self.max_font_size
+            .filter(|max| min > *max)
+            .map(|max| (min, max))
     }
 
     /// Whether `--tight-lines` meets `--line-spacing` or `--line-gap` (V30, Q-143).
@@ -851,6 +884,28 @@ mod tests {
             ..Vertical::default()
         };
         assert_eq!(gap_only.explicit(30, 180), Some(34));
+    }
+
+    #[test]
+    fn fr_lay_03_limits() {
+        let mut v = Vertical::default();
+        assert_eq!(v.min_size(), FontSize::points(4));
+        assert_eq!(v.size_conflict(), None);
+        v.apply(VerticalSetting::MaxFontSize(Some(FontSize::points(3))));
+        // V31 also with the default minimum
+        assert_eq!(
+            v.size_conflict(),
+            Some((FontSize::points(4), FontSize::points(3)))
+        );
+        v.apply(VerticalSetting::MinFontSize(FontSize::points(3)));
+        assert_eq!(v.size_conflict(), None);
+        v.apply(VerticalSetting::MaxFontSize(None));
+        assert_eq!(v.max_font_size, None);
+        assert_eq!(VerticalSetting::MaxLen(None).option(), "max-len");
+        assert_eq!(
+            VerticalSetting::MinFontSize(FontSize::points(3)).option(),
+            "min-font-size"
+        );
     }
 
     #[test]
