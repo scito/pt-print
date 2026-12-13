@@ -67,6 +67,8 @@ pub struct Settings {
     pub align: Align,
     /// Vertical placement before the first of its options (FR-TXT-07).
     pub vertical: Vertical,
+    /// `--measure-extra`: added to the measuring text with `--vbox measure` (Q-141).
+    pub measure_extra: String,
     pub markdown: bool,
     pub middlemark: bool,
     /// `--qr-ecc` (FR-QR-01).
@@ -194,6 +196,7 @@ mod tests {
             text_threshold: None,
             align: Align::Left,
             vertical: Vertical::default(),
+            measure_extra: String::new(),
             markdown: false,
             middlemark: false,
             qr_ecc: QrEcc::default(),

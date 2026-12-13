@@ -110,12 +110,13 @@ These options set where the lines of a text block go across the tape. Like `-a`,
 | `--vbox` | Line box |
 |---|---|
 | `ink` (default, as `ptouch-print`) | the printed dots of each line; texts next to each other have different baselines (`HHH` higher than `ggg`) |
-| `measure` | the measuring text of the automatic font size (all characters of the line plus all ASCII characters and `ÄÖÜ`): the same baseline for all texts of the same size; other accents such as `É` or `Å` make the box taller |
+| `measure` | the measuring text of the automatic font size (all characters of the line plus all ASCII characters): the same baseline for all texts of the same size; characters beyond them, such as `Ä` or `É`, make the box taller unless they are given with `--measure-extra` |
 | `font` | ascender to descender of the font file |
 | `cap` | the capitals: larger text, descenders and accents reach beyond the box; the size is reduced until they stay on the tape and no dot is printed by two lines (dots of two lines may touch) |
 
 ```sh
 pt-print --vbox measure HHH -t aaa -t ggg
+pt-print --vbox measure --measure-extra ÄÖÜ Apfel -t Äpfel
 pt-print --vbox cap 'ROOM 12'
 pt-print --line-distribution stack --valign top 'Rack 3\nHE 12'
 pt-print --line-gap 1mm 'Port 1\nPort 2'
@@ -171,7 +172,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `font-margin`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `font-margin`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`; `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -236,6 +237,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--vbox <ink\|measure\|font\|cap>` | Line box of the following texts for font size and position: ink (default), measure (measuring text), font (ascender to descender), cap (capitals, descenders outside) |
 | `--line-spacing <factor>` | Baseline distance of the following texts as a factor of the font's line spacing (0.5-5, e.g. 1.2); normal: not set |
 | `--line-gap <length>` | Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or px (e.g. 4px); 0-20 mm or 0-300 px; normal: not set |
+| `--measure-extra <characters>` | Characters added to the measuring text of --vbox measure, e.g. ÄÖÜ (at most 100) |
 
 **Transport**
 

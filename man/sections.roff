@@ -40,8 +40,8 @@ Below 1, lines may come close; if a dot is printed by two lines, \fBpt\-print\fR
 error.
 \fB\-\-vbox\fR sets what a line measures for the font size and the position:
 \fBink\fR (default, as \fBptouch\-print\fR) the printed dots, so texts next to each other
-have different baselines; \fBmeasure\fR the measuring text of the automatic size (with \(:A\(:O\(:U), the same
-baseline for all texts of one size; \fBfont\fR ascender to descender of the font;
+have different baselines; \fBmeasure\fR the measuring text of the automatic size, the same baseline for all texts of
+one size (\fB\-\-measure\-extra\fR adds characters to it, e.g. \(:A\(:O\(:U); \fBfont\fR ascender to descender of the font;
 \fBcap\fR the capitals, with descenders and accents outside (the size is reduced until they
 stay on the tape and no dot is printed by two lines).
 Like \fB\-a\fR, these options apply to the texts that follow them.
@@ -80,6 +80,9 @@ integer \(>= 0
 .TP
 \fBvbox\fR
 "ink", "measure", "font" or "cap"
+.TP
+\fBmeasure\-extra\fR
+string of at most 100 characters
 .TP
 \fBline\-distribution\fR
 "around", "evenly", "between" or "stack"

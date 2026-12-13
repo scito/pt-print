@@ -9,7 +9,7 @@ use std::fmt;
 use crate::bitmap::Bitmap;
 use crate::font_size::{hundredths, hundredths_of_number};
 use crate::length::Length;
-use crate::text::{MEASURE_UMLAUTS, TextError};
+use crate::text::TextError;
 
 /// `--valign`: where the block goes when space is left over (FR-TXT-07).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -185,6 +185,14 @@ pub fn line_gap_in_range(gap: Length) -> bool {
     gap.within(&(0..=MAX_LINE_GAP_CENTI_MM), &(0..=MAX_LINE_GAP_PX))
 }
 
+/// Most characters of `--measure-extra` (Q-141).
+const MAX_MEASURE_EXTRA: usize = 100;
+
+/// Whether `extra` is a valid `--measure-extra`: at most 100 characters, no line break (Q-141).
+pub fn measure_extra_valid(extra: &str) -> bool {
+    extra.chars().count() <= MAX_MEASURE_EXTRA && !extra.contains(['\n', '\r'])
+}
+
 /// One of the order-dependent options of the vertical placement (FR-CLI-03, FR-TXT-07).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerticalSetting {
@@ -322,11 +330,11 @@ impl Vertical {
         }
     }
 
-    /// Characters added to the measuring text after the ASCII suffix: `ÄÖÜ` with `--vbox
-    /// measure`, so German texts share one baseline (Q-139 (3)); none otherwise (C-compatible).
-    pub(crate) fn measuring_extra(&self) -> &'static str {
+    /// Characters added to the measuring text after the ASCII suffix: `--measure-extra` with
+    /// `--vbox measure` (Q-141); none otherwise (C-compatible).
+    pub(crate) fn measuring_extra<'a>(&self, extra: &'a str) -> &'a str {
         if self.vbox == VBox::Measure {
-            MEASURE_UMLAUTS
+            extra
         } else {
             ""
         }

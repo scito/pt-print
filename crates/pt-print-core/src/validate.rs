@@ -226,6 +226,12 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
             line_gap: config.line_gap,
             vbox: config.vbox.unwrap_or_default(),
         },
+        // Q-141: global, the command line before the configuration file.
+        measure_extra: args
+            .measure_extra
+            .clone()
+            .or_else(|| config.measure_extra.clone())
+            .unwrap_or_default(),
         markdown,
         middlemark: args.middlemark.or(config.middlemark).unwrap_or(false),
         qr_ecc: args.qr_ecc.or(config.qr_ecc).unwrap_or_default(),

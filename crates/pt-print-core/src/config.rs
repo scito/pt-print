@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use pt_print_protocol::device;
 use pt_print_render::{
     Align, FontSize, Length, LineDistribution, LineSpacing, MAX_TEXT_THRESHOLD, QrEcc, VAlign,
-    VBox, line_gap_in_range,
+    VBox, line_gap_in_range, measure_extra_valid,
 };
 use toml::{Table, Value};
 
@@ -165,6 +165,40 @@ fn hidden_key(key: &str) -> Option<OptionId> {
     })
 }
 
+/// The keys of the vertical placement (FR-TXT-07, M11.2, M11.3, Q-141); `false` for a wrong type
+/// or value.
+fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
+    match key {
+        // FR-TXT-07 (M11.2)
+        "valign" => assign(&mut values.valign, value.as_str().and_then(VAlign::parse)),
+        "vbox" => assign(&mut values.vbox, value.as_str().and_then(VBox::parse)),
+        // Q-141
+        "measure-extra" => assign(
+            &mut values.measure_extra,
+            string(value).filter(|extra| measure_extra_valid(extra)),
+        ),
+        "line-distribution" => assign(
+            &mut values.line_distribution,
+            value.as_str().and_then(LineDistribution::parse),
+        ),
+        // `"normal"`: not set (Q-138)
+        "line-spacing" | "line-gap" if value.as_str() == Some("normal") => {
+            if key == "line-spacing" {
+                values.line_spacing = None;
+            } else {
+                values.line_gap = None;
+            }
+            true
+        }
+        "line-spacing" => assign(&mut values.line_spacing, line_spacing(value)),
+        "line-gap" => assign(
+            &mut values.line_gap,
+            length(value).filter(|gap| line_gap_in_range(*gap)),
+        ),
+        _ => false,
+    }
+}
+
 /// Sets one key; `None` for an unknown key, `Some(false)` for a wrong type or value.
 fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
     let ok = match key {
@@ -185,27 +219,9 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
                 _ => None,
             }),
         ),
-        // FR-TXT-07 (M11.2)
-        "valign" => assign(&mut values.valign, value.as_str().and_then(VAlign::parse)),
-        "vbox" => assign(&mut values.vbox, value.as_str().and_then(VBox::parse)),
-        "line-distribution" => assign(
-            &mut values.line_distribution,
-            value.as_str().and_then(LineDistribution::parse),
-        ),
-        // `"normal"`: not set (Q-138)
-        "line-spacing" | "line-gap" if value.as_str() == Some("normal") => {
-            if key == "line-spacing" {
-                values.line_spacing = None;
-            } else {
-                values.line_gap = None;
-            }
-            true
+        "valign" | "vbox" | "measure-extra" | "line-distribution" | "line-spacing" | "line-gap" => {
+            set_vertical(values, key, value)
         }
-        "line-spacing" => assign(&mut values.line_spacing, line_spacing(value)),
-        "line-gap" => assign(
-            &mut values.line_gap,
-            length(value).filter(|gap| line_gap_in_range(*gap)),
-        ),
         "copies" => assign(&mut values.copies, int(value, 1, i64::MAX)),
         "timeout" => assign(&mut values.timeout, int(value, 0, i64::MAX)),
         "markdown" => assign(&mut values.markdown, value.as_bool()),
@@ -359,6 +375,8 @@ pub struct ConfigValues {
     pub line_gap: Option<Length>,
     /// `vbox` (FR-TXT-07, M11.3).
     pub vbox: Option<VBox>,
+    /// `measure-extra` (Q-141).
+    pub measure_extra: Option<String>,
     pub copies: Option<i64>,
     pub timeout: Option<i64>,
     pub markdown: Option<bool>,
@@ -437,6 +455,7 @@ mod tests {
             line-spacing = 1.2
             line-gap = "3px"
             vbox = "cap"
+            measure-extra = "ÄÖÜ"
             copies = 2
             timeout = 0
             markdown = true
@@ -479,6 +498,7 @@ mod tests {
                 line_spacing: LineSpacing::parse("1.2"),
                 line_gap: Some(Length::Px(3)),
                 vbox: Some(VBox::Cap),
+                measure_extra: Some("ÄÖÜ".into()),
                 copies: Some(2),
                 timeout: Some(0),
                 markdown: Some(true),
@@ -564,6 +584,26 @@ mod tests {
         ] {
             assert!(
                 error(text).starts_with("config file 'c.toml': invalid value for '"),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn q_141_measure_extra_key() {
+        assert_eq!(
+            parse("measure-extra = \"\"").unwrap().measure_extra,
+            Some(String::new())
+        );
+        let long = format!("measure-extra = \"{}\"", "Ä".repeat(100));
+        assert_eq!(parse(&long).unwrap().measure_extra, Some("Ä".repeat(100)));
+        for text in [
+            format!("measure-extra = \"{}\"", "Ä".repeat(101)),
+            "measure-extra = \"Ä\\nÖ\"".to_owned(),
+            "measure-extra = 1".to_owned(),
+        ] {
+            assert!(
+                error(&text).starts_with("config file 'c.toml': invalid value for 'measure-extra'"),
                 "{text}"
             );
         }

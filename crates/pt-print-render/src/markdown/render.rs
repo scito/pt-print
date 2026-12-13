@@ -395,7 +395,10 @@ fn measuring_runs(
             )?;
             runs.push((
                 suffix_face,
-                format!("{MEASURE_SUFFIX}{}", style.vertical.measuring_extra()),
+                format!(
+                    "{MEASURE_SUFFIX}{}",
+                    style.vertical.measuring_extra(&style.measure_extra)
+                ),
             ));
             Ok(runs)
         })
@@ -639,6 +642,7 @@ mod tests {
             text_threshold: None,
             align: Align::Left,
             vertical: crate::Vertical::default(),
+            measure_extra: String::new(),
             middlemark: false,
             mirror: false,
             qr_ecc: crate::QrEcc::M,

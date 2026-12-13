@@ -10,7 +10,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     Align, Arguments, BtChannel, FontSize, JobListBuilder, Length, LineDistribution, LineSpacing,
     MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TransportKind, VAlign, VBox,
-    ValidationError, VerticalSetting, line_gap_in_range,
+    ValidationError, VerticalSetting, line_gap_in_range, measure_extra_valid,
 };
 
 /// Program name used in messages.
@@ -273,6 +273,9 @@ fn definition(platform: Platform) -> Command {
             appended(value("align", "align", "l|c|r").short('a')).help(
                 "Align the lines of the following texts, until the next --align (default: left)",
             ),
+        ])
+        // Vertical placement (FR-TXT-07); a separate array keeps the stack small.
+        .args([
             appended(value("valign", "valign", "center|top|bottom")).help(
                 "top/bottom: set the lines of the following texts as a compact block at that edge, \
                  before --line-distribution; center (default): as --line-distribution says",
@@ -299,6 +302,9 @@ fn definition(platform: Platform) -> Command {
             appended(value("line-gap", "line-gap", "length")).help(
                 "Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or \
                  px (e.g. 4px); 0-20 mm or 0-300 px; normal: not set",
+            ),
+            appended(value("measure-extra", "measure-extra", "characters")).help(
+                "Characters added to the measuring text of --vbox measure, e.g. ÄÖÜ (at most 100)",
             ),
         ])
         .next_help_heading(TRANSPORT)
@@ -427,6 +433,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("line-spacing", OptionId::LineSpacing),
     ("line-gap", OptionId::LineGap),
     ("vbox", OptionId::VBox),
+    ("measure-extra", OptionId::MeasureExtra),
     ("info", OptionId::Info),
     ("usb", OptionId::Usb),
     ("bt-address", OptionId::BtAddress),
@@ -619,6 +626,17 @@ fn text_threshold(matches: &ArgMatches) -> Result<Option<u8>, ArgsError> {
     }
 }
 
+/// `--measure-extra`: at most 100 characters, no line break (Q-141).
+fn measure_extra(matches: &ArgMatches) -> Result<Option<String>, ArgsError> {
+    match string(matches, "measure-extra") {
+        Some(value) if !measure_extra_valid(&value) => Err(ArgsError::InvalidValue {
+            option: "measure-extra",
+            value,
+        }),
+        value => Ok(value),
+    }
+}
+
 /// `--margin <length>` or `--feed <dots>` (= `--margin <dots>px`, Q-107), the later one wins.
 fn margin(matches: &ArgMatches) -> Result<Option<Length>, ArgsError> {
     let margin = string(matches, "margin")
@@ -807,6 +825,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         code_font: string(matches, "code-font"),
         font_size: font_size(matches)?,
         font_margin: strict_at_least(matches, "font-margin", 0)?,
+        measure_extra: measure_extra(matches)?,
         text_threshold: text_threshold(matches)?,
         write_png: string(matches, "write-png").map(Into::into),
         force_tape_width: strict_number(matches, "force-tape-width", 1)?,

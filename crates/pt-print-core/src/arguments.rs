@@ -77,6 +77,8 @@ pub enum OptionId {
     LineGap,
     /// `--vbox` (FR-TXT-07, M11.3).
     VBox,
+    /// `--measure-extra` (Q-141).
+    MeasureExtra,
     Info,
     Usb,
     BtAddress,
@@ -147,6 +149,7 @@ impl OptionId {
             Self::LineSpacing => "line-spacing",
             Self::LineGap => "line-gap",
             Self::VBox => "vbox",
+            Self::MeasureExtra => "measure-extra",
             Self::Info => "info",
             Self::Usb => "usb",
             Self::BtAddress => "bt-address",
@@ -195,6 +198,8 @@ pub struct Arguments {
     pub font_size: Option<FontSize>,
     /// `--font-margin`, ≥ 0 (Q-96).
     pub font_margin: Option<i64>,
+    /// `--measure-extra` (Q-141).
+    pub measure_extra: Option<String>,
     /// `--text-threshold`, 1–100 (FR-TXT-06).
     pub text_threshold: Option<u8>,
     /// `-w`.

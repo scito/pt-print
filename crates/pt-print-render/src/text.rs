@@ -25,10 +25,6 @@ use crate::font_size::FontSize;
 use crate::resolution::Resolution;
 use crate::vertical::{self, Frame, LineInk, Measures, Vertical};
 
-/// Added to the measuring text after [`MEASURE_SUFFIX`] with `--vbox measure` (FR-TXT-07,
-/// Q-139 (3)).
-pub const MEASURE_UMLAUTS: &str = "ÄÖÜ";
-
 /// Appended to each line for the font size search, so that every line gets the same ascenders
 /// and descenders (FR-TXT-04).
 pub const MEASURE_SUFFIX: &str = "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnoprqstuvwxyz{|}~";
@@ -583,7 +579,7 @@ impl Align {
 
 /// Parameters of a text block.
 #[derive(Debug, Clone, Copy)]
-pub struct TextStyle {
+pub struct TextStyle<'a> {
     /// Tape width in pixels.
     pub print_width: u32,
     /// Render resolution (FR-PRN-07).
@@ -596,6 +592,8 @@ pub struct TextStyle {
     pub align: Align,
     /// `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap` (FR-TXT-07).
     pub vertical: Vertical,
+    /// `--measure-extra`: added to the measuring text with `--vbox measure` (Q-141).
+    pub measure_extra: &'a str,
 }
 
 /// What happened while rendering text; the CLI turns it into output (FR-TXT-04).
@@ -677,7 +675,12 @@ pub fn render_text(
     let across = style.resolution.across;
     let texts: Vec<String> = lines
         .iter()
-        .map(|line| format!("{line}{MEASURE_SUFFIX}{}", style.vertical.measuring_extra()))
+        .map(|line| {
+            format!(
+                "{line}{MEASURE_SUFFIX}{}",
+                style.vertical.measuring_extra(style.measure_extra)
+            )
+        })
         .collect();
     let not_found = || TextError::not_found(count, style.print_width);
     if !style.font_size.is_automatic() {
@@ -825,7 +828,7 @@ mod tests {
         Face::new(fonts.load(&FontSpec::parse("Roboto").unwrap()).unwrap()).unwrap()
     }
 
-    fn style(print_width: u32) -> TextStyle {
+    fn style(print_width: u32) -> TextStyle<'static> {
         TextStyle {
             print_width,
             resolution: Resolution::square(180),
@@ -833,6 +836,7 @@ mod tests {
             font_margin: 0,
             align: Align::Left,
             vertical: Vertical::default(),
+            measure_extra: "",
         }
     }
 

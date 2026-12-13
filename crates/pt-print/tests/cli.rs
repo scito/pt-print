@@ -433,6 +433,21 @@ fn fr_txt_07_invalid_values() {
 }
 
 #[test]
+fn q_141_measure_extra_values() {
+    let long = "Ä".repeat(101);
+    for value in [long.as_str(), "Ä\nÖ"] {
+        let outcome = run(&["--measure-extra", value, "-t", "x"]);
+        assert_eq!(
+            (outcome.code, outcome.stderr),
+            (
+                1,
+                format!("pt-print: invalid value for --measure-extra: '{value}'\n")
+            ),
+        );
+    }
+}
+
+#[test]
 fn v26_vertical_options_inside_a_text_block() {
     // M11.2: the first option after the block is named
     for (args, option) in [

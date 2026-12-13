@@ -41,6 +41,8 @@ pub struct LabelStyle {
     pub align: Align,
     /// The vertical placement before the first of its options (FR-TXT-07).
     pub vertical: Vertical,
+    /// `--measure-extra`: added to the measuring text with `--vbox measure` (Q-141).
+    pub measure_extra: String,
     /// `-M`.
     pub middlemark: bool,
     /// `--mirror` (FR-OUT-04).
@@ -242,7 +244,7 @@ fn qr_neighbours(jobs: &[Job], index: usize) -> Neighbours {
 
 impl LabelStyle {
     /// The parameters of a text block (FR-TXT-04, FR-TXT-05).
-    pub(crate) fn text_style(&self) -> TextStyle {
+    pub(crate) fn text_style(&self) -> TextStyle<'_> {
         TextStyle {
             print_width: self.print_width,
             resolution: self.resolution,
@@ -250,6 +252,7 @@ impl LabelStyle {
             font_margin: self.font_margin,
             align: self.align,
             vertical: self.vertical,
+            measure_extra: &self.measure_extra,
         }
     }
 }
@@ -311,6 +314,7 @@ mod tests {
             text_threshold: None,
             align: Align::Left,
             vertical: Vertical::default(),
+            measure_extra: String::new(),
             middlemark: false,
             mirror: false,
             qr_ecc: QrEcc::M,
@@ -1011,19 +1015,23 @@ mod tests {
         }
 
         #[test]
-        fn q_139_measure_includes_umlauts() {
-            // `--vbox measure` measures with `ÄÖÜ` as well: `Apfel` and `Äpfel` get the same
-            // automatic size and baseline; with `ink` the umlaut makes the size smaller
+        fn q_141_measure_extra() {
+            // `--measure-extra ÄÖÜ` with `--vbox measure`: `Apfel` and `Äpfel` get the same
+            // automatic size and baseline; without it, or with `ink`, the umlaut makes the size
+            // smaller (Q-139, Q-141)
             use crate::vertical::VBox;
             let mut fonts = SystemFonts::from_paths([concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../tests/fonts"
             )]);
-            let mut render = |vbox, word: &str| {
+            let mut render = |vbox, extra: &str, word: &str| {
                 let mut events = Vec::new();
                 let image = render_label(
                     &[text(&[word])],
-                    &vertical_style(&[VerticalSetting::VBox(vbox)], false),
+                    &LabelStyle {
+                        measure_extra: extra.to_owned(),
+                        ..vertical_style(&[VerticalSetting::VBox(vbox)], false)
+                    },
                     &mut fonts,
                     &mut OneImage(test_png()),
                     &mut events,
@@ -1037,10 +1045,42 @@ mod tests {
                 (size, lowest_ink(&image, 0..image.width()))
             };
             assert_eq!(
-                render(VBox::Measure, "Apfel"),
-                render(VBox::Measure, "Äpfel")
+                render(VBox::Measure, "ÄÖÜ", "Apfel"),
+                render(VBox::Measure, "ÄÖÜ", "Äpfel")
             );
-            assert_ne!(render(VBox::Ink, "Apfel").0, render(VBox::Ink, "Äpfel").0);
+            assert_ne!(
+                render(VBox::Measure, "", "Apfel").0,
+                render(VBox::Measure, "", "Äpfel").0
+            );
+            assert_ne!(
+                render(VBox::Ink, "ÄÖÜ", "Apfel").0,
+                render(VBox::Ink, "ÄÖÜ", "Äpfel").0
+            );
+            // Markdown measures them as well
+            let markdown = |extra: &str, word: &str| {
+                let style = LabelStyle {
+                    measure_extra: extra.to_owned(),
+                    ..vertical_style(&[VerticalSetting::VBox(VBox::Measure)], true)
+                };
+                let mut events = Vec::new();
+                render_label(
+                    &[text(&[word])],
+                    &style,
+                    &mut SystemFonts::from_paths([concat!(
+                        env!("CARGO_MANIFEST_DIR"),
+                        "/../../tests/fonts"
+                    )]),
+                    &mut OneImage(test_png()),
+                    &mut events,
+                )
+                .unwrap();
+                events.into_iter().find_map(|event| match event {
+                    RenderEvent::Text(TextEvent::ChoosingFontSize(size)) => Some(size),
+                    _ => None,
+                })
+            };
+            assert_eq!(markdown("ÄÖÜ", "**Apfel**"), markdown("ÄÖÜ", "**Äpfel**"));
+            assert_ne!(markdown("", "**Apfel**"), markdown("", "**Äpfel**"));
         }
 
         #[test]

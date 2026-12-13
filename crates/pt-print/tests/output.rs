@@ -400,6 +400,52 @@ fn fr_txt_07_vbox_config_key() {
 }
 
 #[test]
+fn q_141_measure_extra() {
+    // global, the last one wins, also between a text block and its -n; the configuration key
+    // applies without the option; an empty value turns it off
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "measure-extra = \"ÄÖÜ\"\n").unwrap();
+    let render = |runner: &CliRunner, args: &[&str]| {
+        let outcome = write(runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        read_label(dir.path())
+    };
+    let plain = render(&CliRunner::new(), &["--vbox", "measure", "Apfel"]);
+    let extra = render(
+        &CliRunner::new(),
+        &["--vbox", "measure", "--measure-extra", "ÄÖÜ", "Apfel"],
+    );
+    assert_ne!(plain, extra);
+    assert_eq!(
+        render(
+            &CliRunner::new(),
+            &["--vbox", "measure", "-t", "Apfel", "--measure-extra", "ÄÖÜ"]
+        ),
+        extra
+    );
+    assert_eq!(
+        render(
+            &CliRunner::new().config_path(&config),
+            &["--vbox", "measure", "Apfel"]
+        ),
+        extra
+    );
+    assert_eq!(
+        render(
+            &CliRunner::new().config_path(&config),
+            &["--vbox", "measure", "--measure-extra", "", "Apfel"]
+        ),
+        plain
+    );
+    // no effect without --vbox measure
+    assert_eq!(
+        render(&CliRunner::new(), &["--measure-extra", "ÄÖÜ", "Apfel"]),
+        render(&CliRunner::new(), &["Apfel"])
+    );
+}
+
+#[test]
 fn q_138_ignored_distribution_warning() {
     let dir = tempfile::tempdir().unwrap();
     let args = [
