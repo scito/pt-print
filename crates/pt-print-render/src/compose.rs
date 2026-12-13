@@ -34,8 +34,6 @@ pub struct LabelStyle {
     pub markdown: bool,
     /// `--font-size`.
     pub font_size: FontSize,
-    /// `--font-margin`.
-    pub font_margin: i64,
     /// `--text-threshold` in percent; `None`: the default of the resolution (FR-TXT-06).
     pub text_threshold: Option<u8>,
     /// `-a`.
@@ -64,14 +62,40 @@ pub enum RenderEvent {
     /// Font size events of a text block (FR-TXT-04).
     Text(TextEvent),
     /// `-f`: an image higher than the tape was clipped (FR-IMG-01, FR-CLI-14).
-    ImageClipped {
-        /// The image.
-        path: std::path::PathBuf,
-        /// Its height in px.
-        height: u32,
-        /// The tape width in px.
-        print_width: u32,
-    },
+    ImageClipped(ImageTooHigh),
+}
+
+/// An image `-i` higher than the tape or than the space between the `--vmargin` margins
+/// (FR-IMG-01, FR-OUT-06).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageTooHigh {
+    /// The image.
+    pub path: std::path::PathBuf,
+    /// Its height in px.
+    pub height: u32,
+    /// The tape width in px, or the space between the margins.
+    pub space: u32,
+    /// Whether `--vmargin` sets margins.
+    pub vmargin: bool,
+}
+
+impl std::fmt::Display for ImageTooHigh {
+    /// `image '<file>' is higher than the tape: <h> px, tape <n> px`, or with margins
+    /// `… than the space between the --vmargin margins: <h> px, space <n> px`.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (what, name) = if self.vmargin {
+            ("the space between the --vmargin margins", "space")
+        } else {
+            ("the tape", "tape")
+        };
+        write!(
+            f,
+            "image '{}' is higher than {what}: {} px, {name} {} px",
+            self.path.display(),
+            self.height,
+            self.space
+        )
+    }
 }
 
 /// Errors when rendering a label.
@@ -93,15 +117,15 @@ pub enum RenderError {
     #[error(transparent)]
     Qr(#[from] QrError),
     /// An image `-i` higher than the tape, without `-f` (FR-IMG-01, FR-CLI-14).
-    #[error(
-        "image '{}' is higher than the tape: {height} px, tape {print_width} px",
-        path.display()
-    )]
-    ImageTooHigh {
-        /// The image.
-        path: std::path::PathBuf,
-        /// Its height in px.
-        height: u32,
+    #[error("{0}")]
+    ImageTooHigh(ImageTooHigh),
+    /// `--vmargin` leaves no dot between the margins (FR-OUT-06).
+    #[error("--vmargin of {top} px and {bottom} px leaves no dot on a tape of {print_width} px")]
+    NoRoom {
+        /// The top margin in px.
+        top: u32,
+        /// The bottom margin in px.
+        bottom: u32,
         /// The tape width in px.
         print_width: u32,
     },
@@ -186,39 +210,13 @@ pub fn render_label(
                 vertical.apply(*setting);
                 continue;
             }
-            Job::Text(lines) if style.markdown => markdown::render_markdown(
-                &mut context,
-                lines,
-                &LabelStyle {
+            Job::Text(_) | Job::Image { .. } | Job::QrCode(_) => {
+                let inner = LabelStyle {
                     align,
                     vertical,
                     ..style.clone()
-                },
-            )?,
-            Job::Text(lines) => {
-                let face = context.face(&style.font)?;
-                let mut text_events = Vec::new();
-                let result = render_text(
-                    context.engine,
-                    &face,
-                    lines,
-                    &TextStyle {
-                        align,
-                        vertical,
-                        ..style.text_style()
-                    },
-                    &mut text_events,
-                );
-                context
-                    .events
-                    .extend(text_events.into_iter().map(RenderEvent::Text));
-                result?
-            }
-            // Images, cut marks and QR codes keep their size on the tape (FR-PRN-07).
-            Job::Image { path, scaled } => {
-                let image = image::load(context.images, path, scaled.then_some(style.print_width))?;
-                fit_image(image, path, style, context.events)?
-                    .stretch_along(style.resolution.stretch())
+                };
+                between_margins(&mut context, job, &inner, qr_neighbours(jobs, index))?
             }
             Job::Cutmark => {
                 marks::cutmark(style.print_width).stretch_along(style.resolution.stretch())
@@ -227,13 +225,6 @@ pub fn render_label(
                 style.print_width,
                 length.to_px(style.resolution.along).max(1),
             ),
-            Job::QrCode(text) => qr::render_qr(
-                text,
-                style.qr_ecc,
-                style.print_width,
-                qr_neighbours(jobs, index),
-            )?
-            .stretch_along(style.resolution.stretch()),
         };
         parts.push(part);
     }
@@ -257,30 +248,100 @@ pub fn render_label(
     }))
 }
 
-/// An image higher than the tape is an error, with `-f` it is cut evenly at the top and bottom,
-/// an odd pixel at the bottom (FR-IMG-01, FR-CLI-14).
+/// Text, an image or a QR code, rendered into the space between the `--vmargin` margins and
+/// placed below the top one (FR-OUT-06). `style` carries the alignment and the vertical
+/// placement in effect.
+fn between_margins(
+    context: &mut Context<'_>,
+    job: &Job,
+    style: &LabelStyle,
+    neighbours: Neighbours,
+) -> Result<Bitmap, RenderError> {
+    let (top, bottom) = style.vertical.vmargin.to_px(style.resolution.across);
+    let space = style
+        .print_width
+        .checked_sub(top.saturating_add(bottom))
+        .filter(|space| *space > 0)
+        .ok_or(RenderError::NoRoom {
+            top,
+            bottom,
+            print_width: style.print_width,
+        })?;
+    let inner = LabelStyle {
+        print_width: space,
+        ..style.clone()
+    };
+    let part = match job {
+        Job::Text(lines) if style.markdown => markdown::render_markdown(context, lines, &inner)?,
+        Job::Text(lines) => {
+            let face = context.face(&style.font)?;
+            let mut text_events = Vec::new();
+            let result = render_text(
+                context.engine,
+                &face,
+                lines,
+                &inner.text_style(),
+                &mut text_events,
+            );
+            context
+                .events
+                .extend(text_events.into_iter().map(RenderEvent::Text));
+            result?
+        }
+        // Images and QR codes keep their size on the tape (FR-PRN-07).
+        Job::Image { path, scaled } => {
+            let image = image::load(context.images, path, scaled.then_some(space))?;
+            let margins = top > 0 || bottom > 0;
+            fit_image(image, path, &inner, margins, context.events)?
+                .stretch_along(style.resolution.stretch())
+        }
+        Job::QrCode(text) => qr::render_qr(text, style.qr_ecc, space, neighbours)?
+            .stretch_along(style.resolution.stretch()),
+        _ => return Ok(Bitmap::new(0, 0)),
+    };
+    Ok(below(part, top))
+}
+
+/// `part` moved down by `top` rows (the top `--vmargin`, FR-OUT-06).
+fn below(part: Bitmap, top: u32) -> Bitmap {
+    if top == 0 {
+        return part;
+    }
+    let mut moved = Bitmap::new(part.width(), part.height() + top);
+    for y in 0..part.height() {
+        for x in 0..part.width() {
+            if part.get(x, y) {
+                moved.set(x, y + top, true);
+            }
+        }
+    }
+    moved
+}
+
+/// An image higher than the tape, or than the space between the `--vmargin` margins, is an
+/// error, with `-f` it is cut evenly at the top and bottom, an odd pixel at the bottom (FR-IMG-01,
+/// FR-CLI-14, FR-OUT-06).
 fn fit_image(
     image: Bitmap,
     path: &std::path::Path,
     style: &LabelStyle,
+    vmargin: bool,
     events: &mut Vec<RenderEvent>,
 ) -> Result<Bitmap, RenderError> {
     let (height, print_width) = (image.height(), style.print_width);
     if height <= print_width {
         return Ok(image);
     }
-    if !style.force {
-        return Err(RenderError::ImageTooHigh {
-            path: path.to_owned(),
-            height,
-            print_width,
-        });
-    }
-    events.push(RenderEvent::ImageClipped {
+    let too_high = ImageTooHigh {
         path: path.to_owned(),
         height,
-        print_width,
-    });
+        space: print_width,
+        vmargin,
+    };
+    if !style.force {
+        return Err(RenderError::ImageTooHigh(too_high));
+    }
+    events.push(RenderEvent::ImageClipped(too_high));
     let top = (height - print_width) / 2;
     let mut clipped = Bitmap::new(image.width(), print_width);
     for y in 0..print_width {
@@ -311,7 +372,6 @@ impl LabelStyle {
             print_width: self.print_width,
             resolution: self.resolution,
             font_size: self.font_size,
-            font_margin: self.font_margin,
             align: self.align,
             vertical: self.vertical,
             measure_extra: &self.measure_extra,
@@ -373,7 +433,6 @@ mod tests {
             code_font: "Roboto Mono".into(),
             markdown: false,
             font_size: FontSize::AUTOMATIC,
-            font_margin: 0,
             text_threshold: None,
             align: Align::Left,
             vertical: Vertical::default(),
@@ -725,11 +784,12 @@ mod tests {
             .unwrap();
             assert_eq!(
                 events,
-                [RenderEvent::ImageClipped {
+                [RenderEvent::ImageClipped(ImageTooHigh {
                     path: "x.png".into(),
                     height: 100,
-                    print_width: 76
-                }]
+                    space: 76,
+                    vmargin: false,
+                })]
             );
             // 24 px cut, 12 at the top and 12 at the bottom
             assert_golden("fr-cli-14-image-clipped", &clipped);
@@ -1214,6 +1274,117 @@ mod tests {
             };
             let accented = chosen("ÄHg");
             assert!(accented < chosen("HHH"));
+        }
+
+        fn vmargin(text: &str) -> Job {
+            Job::Vertical(VerticalSetting::VMargin(crate::Ends::parse(text).unwrap()))
+        }
+
+        #[test]
+        fn fr_out_06_vmargin() {
+            // text, -I and QR codes go between the margins; the cut mark keeps the whole width;
+            // `--vmargin` applies from its position on
+            let style = tape_12mm();
+            let image = Job::Image {
+                path: "x.png".into(),
+                scaled: true,
+            };
+            let jobs = [
+                text(&["HHH"]),
+                vmargin("2"),
+                text(&["HHH"]),
+                Job::Cutmark,
+                vmargin("0:4mm"),
+                text(&["Hg", "Hg"]),
+                image,
+                Job::QrCode("x".into()),
+            ];
+            assert_golden("fr-out-06-vmargin", &label(&jobs, &style));
+            // 2 mm = 14 px at 180 dpi: the text is the text of a 48 px tape, 14 px lower
+            let narrow = LabelStyle {
+                print_width: 48,
+                ..tape_12mm()
+            };
+            let inner = label(&[text(&["HHH"])], &narrow);
+            let outer = label(&[vmargin("2"), text(&["HHH"])], &style);
+            for y in 0..48 {
+                for x in 0..inner.width() {
+                    assert_eq!(inner.get(x, y), outer.get(x, y + 14), "{x} {y}");
+                }
+            }
+            assert!(
+                (0..14)
+                    .chain(62..76)
+                    .all(|y| (0..outer.width()).all(|x| !outer.get(x, y)))
+            );
+        }
+
+        #[test]
+        fn fr_out_06_no_room_and_image() {
+            let mut fonts = SystemFonts::from_paths(Vec::<std::path::PathBuf>::new());
+            let mut render = |jobs: &[Job], style: &LabelStyle, events: &mut Vec<RenderEvent>| {
+                render_label(jobs, style, &mut fonts, &mut OneImage(test_png()), events)
+            };
+            let error = render(
+                &[vmargin("38px:38px"), text(&["x"])],
+                &tape_12mm(),
+                &mut Vec::new(),
+            )
+            .unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                "--vmargin of 38 px and 38 px leaves no dot on a tape of 76 px"
+            );
+            // the cut mark needs no space between the margins
+            assert!(
+                render(
+                    &[vmargin("38px"), Job::Cutmark],
+                    &tape_12mm(),
+                    &mut Vec::new()
+                )
+                .is_ok()
+            );
+            let image = Job::Image {
+                path: "x.png".into(),
+                scaled: false,
+            };
+            let small = Job::Image {
+                path: "x.png".into(),
+                scaled: true,
+            };
+            let error = render(
+                &[vmargin("1px"), image.clone()],
+                &tape_12mm(),
+                &mut Vec::new(),
+            )
+            .unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                "image 'x.png' is higher than the space between the --vmargin margins: 100 px, \
+                 space 74 px"
+            );
+            let mut events = Vec::new();
+            let forced = LabelStyle {
+                force: true,
+                ..tape_12mm()
+            };
+            let clipped = render(&[vmargin("1px"), image], &forced, &mut events)
+                .unwrap()
+                .unwrap();
+            assert_eq!(clipped.height(), 75);
+            assert!(matches!(
+                events.as_slice(),
+                [RenderEvent::ImageClipped(ImageTooHigh {
+                    vmargin: true,
+                    space: 74,
+                    ..
+                })]
+            ));
+            // -I is scaled to the space between the margins
+            let scaled = render(&[vmargin("10px"), small], &tape_12mm(), &mut Vec::new())
+                .unwrap()
+                .unwrap();
+            assert_eq!(scaled.height(), 66);
         }
 
         /// Renders `jobs` with `-f`: the image and the events.

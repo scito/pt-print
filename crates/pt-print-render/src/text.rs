@@ -586,8 +586,6 @@ pub struct TextStyle<'a> {
     pub resolution: Resolution,
     /// `--font-size`; [`FontSize::AUTOMATIC`] = automatic.
     pub font_size: FontSize,
-    /// `--font-margin` in pixels.
-    pub font_margin: i64,
     /// `-a`.
     pub align: Align,
     /// `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap` (FR-TXT-07).
@@ -603,8 +601,6 @@ pub struct TextStyle<'a> {
 pub enum TextEvent {
     /// `setting font size=N`.
     SettingFontSize(FontSize),
-    /// `ignoring setting font margin=M`.
-    IgnoringFontMargin(i64),
     /// `choosing font size=N`.
     ChoosingFontSize(FontSize),
     /// `--valign top`/`bottom` ignores `--line-distribution evenly`/`between` for a block
@@ -697,9 +693,6 @@ pub fn render_text(
     let not_found = || TextError::not_found(count, style.print_width);
     if !style.font_size.is_automatic() {
         events.push(TextEvent::SettingFontSize(style.font_size));
-        if style.font_margin > 0 {
-            events.push(TextEvent::IgnoringFontMargin(style.font_margin));
-        }
         return render_forced(engine, face, lines, &texts, style, style.font_size, events);
     }
     if lines.is_empty() {
@@ -708,7 +701,7 @@ pub fn render_text(
     // FR-TXT-07: the largest size at which all lines fit with the minimum distance; with the
     // defaults the rule of FR-TXT-04.
     let mut size = engine
-        .find_size(print_width - 2 * style.font_margin, |engine, size| {
+        .find_size(print_width, |engine, size| {
             let measures = engine.measures(face, &texts, size, style.resolution);
             style.vertical.block_height(lines.len(), &measures, across)
         })
@@ -880,7 +873,6 @@ mod tests {
             print_width,
             resolution: Resolution::square(180),
             font_size: FontSize::AUTOMATIC,
-            font_margin: 0,
             align: Align::Left,
             vertical: Vertical::default(),
             measure_extra: "",
@@ -941,32 +933,6 @@ mod tests {
             events.as_slice(),
             [TextEvent::ChoosingFontSize(_)]
         ));
-    }
-
-    #[test]
-    fn fr_txt_04_fixed_size_ignores_margin() {
-        let face = roboto();
-        let mut events = Vec::new();
-        let fixed = TextStyle {
-            font_size: FontSize::points(12),
-            font_margin: 3,
-            ..style(76)
-        };
-        render_text(
-            &mut TextEngine::new(),
-            &face,
-            &["x".into()],
-            &fixed,
-            &mut events,
-        )
-        .unwrap();
-        assert_eq!(
-            events,
-            vec![
-                TextEvent::SettingFontSize(FontSize::points(12)),
-                TextEvent::IgnoringFontMargin(3)
-            ]
-        );
     }
 
     #[test]

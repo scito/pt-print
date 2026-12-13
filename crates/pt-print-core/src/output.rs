@@ -274,7 +274,6 @@ fn label_style(settings: &Settings, print_width: u32, resolution: Resolution) ->
         code_font: settings.code_font.clone(),
         markdown: settings.markdown,
         font_size: settings.font_size,
-        font_margin: settings.font_margin,
         text_threshold: settings.text_threshold,
         align: settings.align,
         vertical: settings.vertical,

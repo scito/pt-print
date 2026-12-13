@@ -35,9 +35,6 @@ Font for inline code with \-\-markdown (default Roboto Mono)
 \fB\-\-font\-size\fR \fI<size>\fR
 Manually set font size in pt, e.g. 8.5; 0 = automatic
 .TP
-\fB\-\-font\-margin\fR \fI<size>\fR
-Manually set font top/bottom margin (in px)
-.TP
 \fB\-\-text\-threshold\fR \fI<percent>\fR
 Coverage in percent from which a dot of text is black, 1\-100 (default 44, 40 with \-\-high\-resolution); smaller is heavier
 .TP
@@ -94,7 +91,7 @@ Skip final feed of label and any automatic cut
 Add a cut before the label (useful in chain mode for cuts with minimal waste)
 .TP
 \fB\-\-margin\fR \fI<length>\fR
-Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px); 2\-127 mm or 14\-900 px (28\-1800 px with \-\-high\-resolution); default: printer default
+Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px), one value or <before>:<after>; 2\-127 mm or 14\-900 px (28\-1800 px with \-\-high\-resolution); default: printer default
 .TP
 \fB\-\-cut\-every\fR \fI<n>\fR
 With \-\-copies, cut after every <n> labels (0\-99, default 1; 0: only at the end)
@@ -131,6 +128,9 @@ Baseline distance of the following texts as a factor of the font\*(Aqs line spac
 .TP
 \fB\-\-line\-gap\fR \fI<length>\fR
 Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or px (e.g. 4px); 0\-20 mm or 0\-300 px; normal: not set
+.TP
+\fB\-\-vmargin\fR \fI<length>\fR
+Margin at the top and bottom edge for the following texts, images and QR codes: mm (default) or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm
 .TP
 \fB\-\-measure\-extra\fR \fI<characters>\fR
 Characters added to the measuring text of \-\-vbox measure, e.g. ÄÖÜ (at most 100)
@@ -250,6 +250,15 @@ of a point.
 At 180 dpi one point is 2.5 dots.
 Many TrueType fonts are scaled to whole dots, so their text only changes in steps of about
 0.4 pt: 8.25 and 8.5 look the same.
+.SH MARGINS
+\fB\-\-vmargin\fR keeps the following texts, images (\fB\-I\fR is scaled to the space left)
+and QR codes away from the top and bottom edge of the tape; the cut mark and the middle mark
+keep the whole width.
+Like \fB\-a\fR it applies from its position on.
+It replaces the font margin option of \fBptouch\-print\fR, which is removed.
+\fB\-\-margin\fR sets the margin before and after the label when printing.
+Both take one value for both ends or two values \fIfirst\fR:\fIsecond\fR (top and bottom,
+before and after), each in mm or px.
 .SH "FORCING OUTPUT"
 An image (\fB\-i\fR) higher than the tape, a text block higher than the tape (with
 \fB\-\-font\-size\fR), overlapping lines and a Markdown rule over a line are errors.
@@ -307,6 +316,9 @@ integer \(>= 0
 .TP
 \fBvbox\fR
 "ink", "measure", "font" or "cap"
+.TP
+\fBvmargin\fR
+a length, "\fItop\fR:\fIbottom\fR" or an array of two lengths
 .TP
 \fBmeasure\-extra\fR
 string of at most 100 characters

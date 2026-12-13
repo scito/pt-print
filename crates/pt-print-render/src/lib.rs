@@ -24,12 +24,12 @@ pub mod text;
 mod vertical;
 
 pub use bitmap::{Bitmap, PngError};
-pub use compose::{LabelStyle, RenderError, RenderEvent, join, render_label};
+pub use compose::{ImageTooHigh, LabelStyle, RenderError, RenderEvent, join, render_label};
 pub use font::{FontProvider, SystemFonts, is_font_file};
 pub use font_size::FontSize;
 pub use image::{FileImageSource, ImageSource};
 pub use job::Job;
-pub use length::Length;
+pub use length::{Ends, Length};
 pub use qr::{QrEcc, QrError};
 pub use resolution::Resolution;
 pub use text::{

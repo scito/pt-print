@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use pt_print_render::{FontSize, Job, Length, QrEcc};
+use pt_print_render::{Ends, FontSize, Job, QrEcc};
 
 use crate::platform::Platform;
 use crate::request::BtChannel;
@@ -79,6 +79,8 @@ pub enum OptionId {
     LineGap,
     /// `--vbox` (FR-TXT-07, M11.3).
     VBox,
+    /// `--vmargin` (FR-OUT-06, M11.5).
+    VMargin,
     /// `--measure-extra` (Q-141).
     MeasureExtra,
     Info,
@@ -152,6 +154,7 @@ impl OptionId {
             Self::LineSpacing => "line-spacing",
             Self::LineGap => "line-gap",
             Self::VBox => "vbox",
+            Self::VMargin => "vmargin",
             Self::MeasureExtra => "measure-extra",
             Self::Info => "info",
             Self::Usb => "usb",
@@ -200,8 +203,6 @@ pub struct Arguments {
     pub code_font: Option<String>,
     /// `--font-size`, 0 or 0.01–144 (FR-CLI-02, Q-129).
     pub font_size: Option<FontSize>,
-    /// `--font-margin`, ≥ 0 (Q-96).
-    pub font_margin: Option<i64>,
     /// `--measure-extra` (Q-141).
     pub measure_extra: Option<String>,
     /// `--text-threshold`, 1–100 (FR-TXT-06).
@@ -249,7 +250,7 @@ pub struct Arguments {
     /// `--info`.
     pub info: bool,
     /// `--margin` in mm or px (Q-94; range check V21).
-    pub margin: Option<Length>,
+    pub margin: Option<Ends>,
     /// Every transport option given (`-U`, `-B`, `-L`), for V7; the last one is used.
     pub transports: Vec<TransportKind>,
     /// Address of `-B`.

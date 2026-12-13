@@ -15,7 +15,7 @@ use pt_print_protocol::{
     BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, RasterImage, Status, StatusKind,
     Transport, TransportError, UsbDeviceInfo, raster, tape,
 };
-use pt_print_render::{Bitmap, Length, RenderEvent, Resolution};
+use pt_print_render::{Bitmap, Ends, Length, RenderEvent, Resolution};
 
 use crate::lp::{self, Spooled};
 use crate::output::{
@@ -146,12 +146,13 @@ const DM_MARGIN_DOTS: u32 = 1;
 pub(crate) fn minimum_label(
     device: &DeviceInfo,
     profile: Profile,
-    margin: Option<Length>,
+    margin: Option<Ends>,
     dpi: u32,
 ) -> Option<MinimumLength> {
     let tape_cmm = u32::from(device.min_tape_cmm?);
+    // the printer margin; a larger end is part of the image (Q-142)
     let margin = match margin {
-        Some(margin) if profile.is_reference() => margin.to_px(dpi),
+        Some(margin) if profile.is_reference() => printer_margin(margin, dpi),
         _ if device.flags.contains(DeviceFlags::D460BT_MAGIC) => DM_MARGIN_DOTS,
         _ => DEFAULT_MARGIN_DOTS,
     };
@@ -469,7 +470,7 @@ fn run_session(
     let mut events = Vec::new();
     let labels = render(request, tape_px, resolution, ports, &mut events);
     forward(reporter, events);
-    let labels = labels?;
+    let labels = with_margin_lines(labels?, settings.margin, profile, resolution.along);
     if labels.is_empty() {
         return Ok(Outcome::Printed { pages: 0 });
     }
@@ -948,8 +949,52 @@ fn tape_width_px(device: &DeviceInfo, status: &Status, reporter: &mut dyn Report
 
 /// `--margin` in dots along the tape for reference models; a warning and `None` for the others
 /// (FR-PRN-05, FR-PRN-07).
+/// Every label with the white raster lines of [`margin_lines`], for models that take `--margin`
+/// (FR-PRN-05, Q-142).
+fn with_margin_lines(
+    labels: Vec<Bitmap>,
+    margin: Option<Ends>,
+    profile: Profile,
+    dpi: u32,
+) -> Vec<Bitmap> {
+    match margin.filter(|_| profile.is_reference()) {
+        Some(margin) => labels
+            .iter()
+            .map(|label| margin_lines(label, margin, dpi))
+            .collect(),
+        None => labels,
+    }
+}
+
+/// The margin sent with `ESC i d` (ref. 4): the smaller of the two ends (Q-142).
+fn printer_margin(margin: Ends, dpi: u32) -> u32 {
+    let (before, after) = margin.to_px(dpi);
+    before.min(after)
+}
+
+/// `label` with white raster lines for the part of `--margin` beyond the printer margin: at the
+/// start for a larger margin before the label, at the end for a larger one after it (FR-PRN-05,
+/// Q-142).
+fn margin_lines(label: &Bitmap, margin: Ends, dpi: u32) -> Bitmap {
+    let (before, after) = margin.to_px(dpi);
+    let common = before.min(after);
+    let (start, end) = (before - common, after - common);
+    if start == 0 && end == 0 {
+        return label.clone();
+    }
+    let mut padded = Bitmap::new(label.width() + start + end, label.height());
+    for y in 0..label.height() {
+        for x in 0..label.width() {
+            if label.get(x, y) {
+                padded.set(x + start, y, true);
+            }
+        }
+    }
+    padded
+}
+
 fn margin_dots(
-    margin: Option<Length>,
+    margin: Option<Ends>,
     device: &DeviceInfo,
     profile: Profile,
     resolution: Resolution,
@@ -961,7 +1006,7 @@ fn margin_dots(
         return None;
     }
     // 127 mm at 720 dpi is 3600 dots, far below u16::MAX (V21).
-    Some(u16::try_from(margin.to_px(resolution.along)).unwrap_or(u16::MAX))
+    Some(u16::try_from(printer_margin(margin, resolution.along)).unwrap_or(u16::MAX))
 }
 
 /// `--compress` for reference models; a warning and `false` for the others (FR-PRN-08).

@@ -476,6 +476,54 @@ fn q_140_rule_overlaps_line() {
 }
 
 #[test]
+fn fr_out_06_vmargin() {
+    // M11.5: from its position on; the configuration key before the first one; px as given
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "vmargin = [\"10px\", \"10px\"]\n").unwrap();
+    let render = |runner: &CliRunner, args: &[&str]| {
+        let outcome = write(runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        read_label(dir.path())
+    };
+    let expected = render(
+        &CliRunner::new(),
+        &["--vmargin", "10px", "HHH", "--vmargin", "0", "HHH"],
+    );
+    assert_eq!(
+        render(
+            &CliRunner::new().config_path(&config),
+            &["HHH", "--vmargin", "0", "HHH"]
+        ),
+        expected
+    );
+    assert_ne!(render(&CliRunner::new(), &["HHH", "HHH"]), expected);
+    let outcome = write(&CliRunner::new(), dir.path(), &["--vmargin", "38px", "x"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (
+            1,
+            "--vmargin of 38 px and 38 px leaves no dot on a tape of 76 px\n"
+        )
+    );
+}
+
+#[test]
+fn v29_font_margin_config_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "font-margin = 3\n").unwrap();
+    let outcome = write(&CliRunner::new().config_path(&config), dir.path(), &["x"]);
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+    assert!(
+        outcome
+            .stderr
+            .contains("key 'font-margin' was removed, use 'vmargin'"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
 fn fr_cli_14_force_text() {
     // -f: the errors of text that does not fit become warnings on stdout, exit 0
     let dir = tempfile::tempdir().unwrap();

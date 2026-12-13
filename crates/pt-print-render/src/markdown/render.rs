@@ -499,20 +499,13 @@ fn font_size(
             .push(RenderEvent::Text(TextEvent::SettingFontSize(
                 style.font_size,
             )));
-        if style.font_margin > 0 {
-            context
-                .events
-                .push(RenderEvent::Text(TextEvent::IgnoringFontMargin(
-                    style.font_margin,
-                )));
-        }
         return Ok(style.font_size);
     }
     let not_found = || TextError::not_found(measuring.len(), style.print_width);
     if measuring.is_empty() {
         return Err(not_found().into());
     }
-    let want = i64::from(style.print_width) - 2 * style.font_margin;
+    let want = i64::from(style.print_width);
     let across = style.resolution.across;
     let size = context
         .engine
@@ -695,7 +688,6 @@ mod tests {
             code_font: "Roboto Mono".into(),
             markdown: true,
             font_size: FontSize::AUTOMATIC,
-            font_margin: 0,
             text_threshold: None,
             align: Align::Left,
             vertical: crate::Vertical::default(),

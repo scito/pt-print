@@ -122,6 +122,18 @@ pt-print --line-distribution stack --valign top 'Rack 3\nHE 12'
 pt-print --line-gap 1mm 'Port 1\nPort 2'
 ```
 
+### Margins (`--vmargin`, `--margin`)
+
+`--vmargin <length>` (configuration key `vmargin`) keeps the following texts, images (`-I` is scaled to the space left) and QR codes away from the top and bottom edge of the tape; the cut mark and the middle mark keep the whole width. Like `-a` it applies from its position on. It replaces `--font-margin`, which only made the automatic font size smaller and is removed.
+
+`--margin <length>` sets the margin before and after the label when printing. Both options take one value for both ends or two values `<first>:<second>` (top and bottom, before and after), each in mm or px.
+
+```sh
+pt-print --vmargin 1 'Rack 3'
+pt-print --vmargin 0:2mm HHH -t ggg
+pt-print --margin 3mm:10mm 'Port 1'
+```
+
 ### Forcing output (`-f`)
 
 An image (`-i`) higher than the tape, a text block higher than the tape (with `--font-size`), overlapping lines and a Markdown rule over a line are errors. `-f`/`--force` turns them into warnings and prints anyway: images are cut evenly at the top and bottom, text is placed by `--valign` and cut. `-f` does not change the automatic font size and has no configuration key. `--force` is `-f`; `--force-tape-width` needs at least `--force-`.
@@ -180,7 +192,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `font-margin`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `vmargin`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`; `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -208,7 +220,6 @@ The options of all platforms; an option that exists only on some platforms names
 | `--font <file>\|<name>` | Use font \<file\> or \<name\>\[:\<style\>...\] (default Roboto) |
 | `--code-font <name>` | Font for inline code with --markdown (default Roboto Mono) |
 | `--font-size <size>` (alias `--fontsize`) | Manually set font size in pt, e.g. 8.5; 0 = automatic |
-| `--font-margin <size>` (alias `--fontmargin`) | Manually set font top/bottom margin (in px) |
 | `--text-threshold <percent>` | Coverage in percent from which a dot of text is black, 1-100 (default 44, 40 with --high-resolution); smaller is heavier |
 | `-w, --write-png <file>` (alias `--writepng`) | Instead of printing, write output to png \<file\> |
 | `--force-tape-width <px>` | Set tape width in pixels, use together with --writepng without a printer connected |
@@ -233,7 +244,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `-C, --cut` | Cut the tape here; without print commands: cut immediately |
 | `-8, --chain` | Skip final feed of label and any automatic cut |
 | `-A, --auto-cut` (alias `--precut`) | Add a cut before the label (useful in chain mode for cuts with minimal waste) |
-| `--margin <length>` | Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px); 2-127 mm or 14-900 px (28-1800 px with --high-resolution); default: printer default |
+| `--margin <length>` | Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px), one value or \<before\>:\<after\>; 2-127 mm or 14-900 px (28-1800 px with --high-resolution); default: printer default |
 | `--cut-every <n>` | With --copies, cut after every \<n\> labels (0-99, default 1; 0: only at the end) |
 | `--mirror` | Mirror the label along the tape, e.g. for clear tape read through a window |
 | `--feed <dots>` | Margin before and after the label in dots, like --margin \<dots\>px |
@@ -246,6 +257,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--vbox <ink\|measure\|font\|cap>` | Line box of the following texts for font size and position: ink (default), measure (measuring text), font (ascender to descender), cap (capitals, descenders outside) |
 | `--line-spacing <factor>` | Baseline distance of the following texts as a factor of the font's line spacing (0.5-5, e.g. 1.2); normal: not set |
 | `--line-gap <length>` | Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or px (e.g. 4px); 0-20 mm or 0-300 px; normal: not set |
+| `--vmargin <length>` | Margin at the top and bottom edge for the following texts, images and QR codes: mm (default) or px, one value or \<top\>:\<bottom\>, e.g. 1 or 1mm:2mm |
 | `--measure-extra <characters>` | Characters added to the measuring text of --vbox measure, e.g. ÄÖÜ (at most 100) |
 
 **Transport**
@@ -550,7 +562,7 @@ State of the comparison: 2026-12-13 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`; common baselines with `--vbox measure`), font styles, inline Markdown (`-m`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown; higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
-| Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px (`--margin`, `--feed` in dots) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
+| Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px, the same or different at both ends (`--margin`, `--feed` in dots), margin at the top and bottom edge (`--vmargin`) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
 | Several labels | `--copies`, `--cut-every`, `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT) | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
 | High resolution | `-H`/`--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
 | Raster compression | opt-in `--compress` (PackBits, `Z` for empty lines; PT-P710BT, PT-P750W), otherwise uncompressed PackBits runs as `ptouch-print` | uncompressed PackBits runs | always (PackBits, `Z` for empty lines) |

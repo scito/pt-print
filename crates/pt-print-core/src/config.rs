@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 
 use pt_print_protocol::device;
 use pt_print_render::{
-    Align, FontSize, Length, LineDistribution, LineSpacing, MAX_TEXT_THRESHOLD, QrEcc, VAlign,
-    VBox, line_gap_in_range, measure_extra_valid,
+    Align, Ends, FontSize, Length, LineDistribution, LineSpacing, MAX_TEXT_THRESHOLD, QrEcc,
+    VAlign, VBox, line_gap_in_range, measure_extra_valid,
 };
 use toml::{Table, Value};
 
@@ -45,6 +45,16 @@ pub enum ConfigError {
         file: PathBuf,
         /// The key.
         key: String,
+    },
+    /// A key that was removed (V29).
+    #[error("config file '{}': key '{key}' was removed, use '{instead}'", .file.display())]
+    RemovedKey {
+        /// The file.
+        file: PathBuf,
+        /// The key.
+        key: String,
+        /// The key to use instead.
+        instead: &'static str,
     },
     /// Wrong type or invalid value.
     #[error("config file '{}': invalid value for '{key}'", .file.display())]
@@ -122,6 +132,14 @@ pub fn parse_config(
             file: file.to_owned(),
             key: key.clone(),
         };
+        // V29: removed in M11.5 (Q-128)
+        if key == "font-margin" {
+            return Err(ConfigError::RemovedKey {
+                file: file.to_owned(),
+                key: key.clone(),
+                instead: "vmargin",
+            });
+        }
         let ok = set(&mut values, key, value).ok_or_else(|| ConfigError::UnknownKey {
             file: file.to_owned(),
             key: key.clone(),
@@ -172,6 +190,8 @@ fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
         // FR-TXT-07 (M11.2)
         "valign" => assign(&mut values.valign, value.as_str().and_then(VAlign::parse)),
         "vbox" => assign(&mut values.vbox, value.as_str().and_then(VBox::parse)),
+        // M11.5, Q-142
+        "vmargin" => assign(&mut values.vmargin, ends(value)),
         // Q-141
         "measure-extra" => assign(
             &mut values.measure_extra,
@@ -205,7 +225,6 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         "font" => assign(&mut values.font, string(value)),
         "code-font" => assign(&mut values.code_font, string(value)),
         "font-size" => assign(&mut values.font_size, font_size(value)),
-        "font-margin" => assign(&mut values.font_margin, int(value, 0, i64::MAX)),
         "text-threshold" => assign(
             &mut values.text_threshold,
             int(value, 1, i64::from(MAX_TEXT_THRESHOLD)),
@@ -219,9 +238,8 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
                 _ => None,
             }),
         ),
-        "valign" | "vbox" | "measure-extra" | "line-distribution" | "line-spacing" | "line-gap" => {
-            set_vertical(values, key, value)
-        }
+        "valign" | "vbox" | "vmargin" | "measure-extra" | "line-distribution" | "line-spacing"
+        | "line-gap" => set_vertical(values, key, value),
         "copies" => assign(&mut values.copies, int(value, 1, i64::MAX)),
         "timeout" => assign(&mut values.timeout, int(value, 0, i64::MAX)),
         "markdown" => assign(&mut values.markdown, value.as_bool()),
@@ -267,7 +285,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         ),
         "margin" => assign(
             &mut values.margin,
-            length(value).filter(|margin| crate::validate::margin_possible(*margin)),
+            ends(value).filter(|margin| crate::validate::margin_possible(*margin)),
         ),
         "usb-serial" => assign(
             &mut values.usb_serial,
@@ -299,6 +317,21 @@ fn string(value: &Value) -> Option<String> {
 }
 
 /// A length (Q-94): a number in mm (`2`, `2.5`) or a string like `"2.5mm"` or `"20px"`.
+/// One or two lengths (Q-142): a length, a string `"<length>:<length>"` or an array of two.
+fn ends(value: &Value) -> Option<Ends> {
+    match value {
+        Value::String(text) => Ends::parse(text),
+        Value::Array(items) => match items.as_slice() {
+            [first, second] => Some(Ends {
+                first: length(first)?,
+                second: length(second)?,
+            }),
+            _ => None,
+        },
+        _ => length(value).map(Ends::both),
+    }
+}
+
 fn length(value: &Value) -> Option<Length> {
     let text = match value {
         Value::Integer(number) => number.to_string(),
@@ -361,7 +394,6 @@ pub struct ConfigValues {
     pub font: Option<String>,
     pub code_font: Option<String>,
     pub font_size: Option<FontSize>,
-    pub font_margin: Option<i64>,
     /// `text-threshold` (FR-TXT-06).
     pub text_threshold: Option<u8>,
     pub align: Option<Align>,
@@ -375,6 +407,8 @@ pub struct ConfigValues {
     pub line_gap: Option<Length>,
     /// `vbox` (FR-TXT-07, M11.3).
     pub vbox: Option<VBox>,
+    /// `vmargin` (FR-OUT-06, M11.5).
+    pub vmargin: Option<Ends>,
     /// `measure-extra` (Q-141).
     pub measure_extra: Option<String>,
     pub copies: Option<i64>,
@@ -403,7 +437,7 @@ pub struct ConfigValues {
     pub bt_address: Option<String>,
     pub bt_channel: Option<BtChannel>,
     pub bt_port: Option<String>,
-    pub margin: Option<Length>,
+    pub margin: Option<Ends>,
     pub model: Option<String>,
     pub lp_dpi: Option<u32>,
     pub lp_width_px: Option<u32>,
@@ -447,7 +481,6 @@ mod tests {
             font = "Roboto:bold"
             code-font = "Noto Sans Mono"
             font-size = 0
-            font-margin = 3
             text-threshold = 40
             align = "center"
             valign = "top"
@@ -455,6 +488,7 @@ mod tests {
             line-spacing = 1.2
             line-gap = "3px"
             vbox = "cap"
+            vmargin = "1:2px"
             measure-extra = "ÄÖÜ"
             copies = 2
             timeout = 0
@@ -490,7 +524,6 @@ mod tests {
                 font: Some("Roboto:bold".into()),
                 code_font: Some("Noto Sans Mono".into()),
                 font_size: Some(FontSize::AUTOMATIC),
-                font_margin: Some(3),
                 text_threshold: Some(40),
                 align: Some(Align::Center),
                 valign: Some(VAlign::Top),
@@ -498,6 +531,10 @@ mod tests {
                 line_spacing: LineSpacing::parse("1.2"),
                 line_gap: Some(Length::Px(3)),
                 vbox: Some(VBox::Cap),
+                vmargin: Some(Ends {
+                    first: Length::mm(1),
+                    second: Length::Px(2)
+                }),
                 measure_extra: Some("ÄÖÜ".into()),
                 copies: Some(2),
                 timeout: Some(0),
@@ -518,7 +555,7 @@ mod tests {
                 transport: Some(TransportKind::Bluetooth),
                 bt_address: Some("EC:79:49:12:34:56".into()),
                 bt_channel: Some(BtChannel::Fixed(2)),
-                margin: Some(Length::mm(5)),
+                margin: Some(Ends::both(Length::mm(5))),
                 model: Some("pt-p710bt".into()),
                 lp_dpi: Some(300),
                 lp_width_px: Some(100),
@@ -536,6 +573,38 @@ mod tests {
     }
 
     #[test]
+    fn q_142_two_values() {
+        let two = Ends {
+            first: Length::mm(3),
+            second: Length::Px(20),
+        };
+        for text in ["margin = \"3:20px\"", "margin = [3, \"20px\"]"] {
+            assert_eq!(parse(text).unwrap().margin, Some(two), "{text}");
+        }
+        for text in ["vmargin = \"3:20px\"", "vmargin = [3, \"20px\"]"] {
+            assert_eq!(parse(text).unwrap().vmargin, Some(two), "{text}");
+        }
+        assert_eq!(
+            parse("vmargin = 1").unwrap().vmargin,
+            Some(Ends::both(Length::mm(1)))
+        );
+        for text in [
+            "margin = [3]",
+            "margin = [3, 1]",
+            "margin = \"3:20px:4\"",
+            "vmargin = [1, 2, 3]",
+            "vmargin = true",
+        ] {
+            assert!(error(text).contains("invalid value"), "{text}");
+        }
+        // V29
+        assert_eq!(
+            error("font-margin = 3"),
+            "config file 'c.toml': key 'font-margin' was removed, use 'vmargin'"
+        );
+    }
+
+    #[test]
     fn fr_cli_13_margin_values() {
         for (text, margin) in [
             ("margin = 3", Length::mm(3)),
@@ -543,7 +612,11 @@ mod tests {
             ("margin = \"2,25mm\"", Length::CentiMm(225)),
             ("margin = \"20px\"", Length::Px(20)),
         ] {
-            assert_eq!(parse(text).unwrap().margin, Some(margin), "{text}");
+            assert_eq!(
+                parse(text).unwrap().margin,
+                Some(Ends::both(margin)),
+                "{text}"
+            );
         }
     }
 

@@ -78,9 +78,6 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         Event::Render(RenderEvent::Text(TextEvent::SettingFontSize(size))) => {
             out(format!("setting font size={size}"))
         }
-        Event::Render(RenderEvent::Text(TextEvent::IgnoringFontMargin(margin))) => {
-            out(format!("ignoring setting font margin={margin}"))
-        }
         Event::Render(RenderEvent::Text(TextEvent::ChoosingFontSize(size))) => {
             out(format!("choosing font size={size}"))
         }
@@ -97,15 +94,9 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
             TextError::TooLarge { .. } => out(format!("warning: {error}, clipped")),
             _ => out(format!("warning: {error}")),
         },
-        Event::Render(RenderEvent::ImageClipped {
-            path,
-            height,
-            print_width,
-        }) => out(format!(
-            "warning: image '{}' is higher than the tape: {height} px, tape {print_width} px, \
-             clipped",
-            path.display()
-        )),
+        Event::Render(RenderEvent::ImageClipped(image)) => {
+            out(format!("warning: {image}, clipped"))
+        }
         Event::Found(printer) => Some((
             Stream::Err,
             format!(

@@ -5,7 +5,7 @@
 use std::ops::RangeInclusive;
 
 use pt_print_protocol::device;
-use pt_print_render::{Align, FontSize, Job, Length, Vertical, is_font_file};
+use pt_print_render::{Align, Ends, FontSize, Job, Vertical, is_font_file};
 
 use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
@@ -28,14 +28,14 @@ const fn margin_px(high_resolution: bool) -> RangeInclusive<u32> {
 /// `--pad` in hundredths of a mm and in px: 0.1–100 mm, 1–1000 px (V27, Q-94).
 const PAD: (RangeInclusive<u32>, RangeInclusive<u32>) = (10..=10_000, 1..=1000);
 
-/// Whether a `--margin` lies in its range at the resolution in use (V21).
-fn margin_in_range(margin: Length, high_resolution: bool) -> bool {
+/// Whether both values of a `--margin` lie in their range at the resolution in use (V21, Q-142).
+fn margin_in_range(margin: Ends, high_resolution: bool) -> bool {
     margin.within(&MARGIN_CENTI_MM, &margin_px(high_resolution))
 }
 
 /// Whether a `margin` of the configuration file lies in one of the ranges (FR-CFG-02): 2–127 mm
 /// or 14–1800 px; V21 checks the resolution in use when it applies (FR-PRN-07).
-pub(crate) fn margin_possible(margin: Length) -> bool {
+pub(crate) fn margin_possible(margin: Ends) -> bool {
     margin.within(&MARGIN_CENTI_MM, &(14..=1800))
 }
 
@@ -94,6 +94,9 @@ pub enum ValidationError {
     /// V23 (FR-CLI-12).
     #[error("Options --quiet and --debug can't be used together")]
     QuietAndDebug,
+    /// V29: `--font-margin` was removed (M11.5, Q-128).
+    #[error("Option --font-margin was removed, use --vmargin")]
+    FontMarginRemoved,
     /// FR-CFG-04: Bluetooth transport from the configuration file without an address (Windows,
     /// macOS: without a port).
     #[error("transport 'bluetooth' requires '{}'", .0.bluetooth_key())]
@@ -126,6 +129,7 @@ impl ValidationError {
             Self::PadOutOfRange => "V27",
             Self::MarginNotPrinting(_) => "V22",
             Self::QuietAndDebug => "V23",
+            Self::FontMarginRemoved => "V29",
             Self::UsbSerialNotUsb => "V28",
             Self::BluetoothWithoutAddress(_) => "FR-CFG-04",
             Self::NotSupported(_) => "V25",
@@ -162,6 +166,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     if args.config_file.is_some() && args.no_config {
         return Err(ValidationError::ConfigAndNoConfig);
     }
+    check_removed(args)?;
     // V25
     if let Some(option) = args
         .given
@@ -213,7 +218,6 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
             .font_size
             .or(config.font_size)
             .unwrap_or(FontSize::AUTOMATIC),
-        font_margin: args.font_margin.or(config.font_margin).unwrap_or(0),
         // `None`: the default of the resolution in use (FR-TXT-06).
         text_threshold: args.text_threshold.or(config.text_threshold),
         // Alignment before the first `-a` (Q-91).
@@ -225,6 +229,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
             line_spacing: config.line_spacing,
             line_gap: config.line_gap,
             vbox: config.vbox.unwrap_or_default(),
+            vmargin: config.vmargin.unwrap_or_default(),
         },
         measure_extra: measure_extra(args, config),
         markdown,
@@ -380,6 +385,14 @@ fn check_transport_options(
     Ok(())
 }
 
+/// V29: options that were removed (M11.5, Q-128).
+fn check_removed(args: &Arguments) -> Result<(), ValidationError> {
+    if args.has(OptionId::FontMargin) {
+        return Err(ValidationError::FontMarginRemoved);
+    }
+    Ok(())
+}
+
 /// V21, V22. A margin from the configuration only applies when printing via USB/Bluetooth; it is
 /// checked against the px range of the resolution in use then (FR-PRN-07).
 fn check_margin(
@@ -387,9 +400,9 @@ fn check_margin(
     config: &ConfigValues,
     transport: Option<TransportKind>,
     high_resolution: bool,
-) -> Result<Option<Length>, ValidationError> {
+) -> Result<Option<Ends>, ValidationError> {
     let printing = args.write_png.is_none() && transport != Some(TransportKind::Lp);
-    let in_range = |margin: Length| {
+    let in_range = |margin: Ends| {
         margin_in_range(margin, high_resolution)
             .then_some(margin)
             .ok_or(ValidationError::MarginOutOfRange(high_resolution))
@@ -505,6 +518,7 @@ fn action(
 mod tests {
     use super::*;
     use crate::request::BtChannel;
+    use pt_print_render::Length;
 
     /// Arguments of a Linux command line, whatever platform the tests run on.
     fn linux() -> Arguments {
@@ -800,7 +814,7 @@ mod tests {
             (Length::Px(901), false),
         ] {
             let args = Arguments {
-                margin: Some(margin),
+                margin: Some(Ends::both(margin)),
                 ..given(&[OptionId::Margin])
             };
             assert_eq!(
@@ -810,7 +824,7 @@ mod tests {
             );
         }
         let args = Arguments {
-            margin: Some(Length::mm(5)),
+            margin: Some(Ends::both(Length::mm(5))),
             write_png: Some("x.png".into()),
             ..given(&[OptionId::Margin, OptionId::WritePng])
         };
@@ -819,7 +833,7 @@ mod tests {
             ValidationError::MarginNotPrinting(Platform::Linux)
         );
         let args = Arguments {
-            margin: Some(Length::mm(5)),
+            margin: Some(Ends::both(Length::mm(5))),
             transports: vec![TransportKind::Lp],
             ..given(&[OptionId::Margin, OptionId::Lp])
         };
@@ -828,7 +842,7 @@ mod tests {
             ValidationError::MarginNotPrinting(Platform::Linux)
         );
         let args = Arguments {
-            margin: Some(Length::mm(5)),
+            margin: Some(Ends::both(Length::mm(5))),
             ..given(&[OptionId::Margin])
         };
         assert_eq!(
@@ -836,25 +850,41 @@ mod tests {
                 .unwrap()
                 .settings
                 .margin,
-            Some(Length::mm(5))
+            Some(Ends::both(Length::mm(5)))
         );
         // Q-94: the margin of the configuration file applies when printing, else it is ignored.
         let config = ConfigValues {
-            margin: Some(Length::Px(20)),
+            margin: Some(Ends::both(Length::Px(20))),
             ..ConfigValues::default()
         };
         let margin = |args: &Arguments| resolve(args, &config).unwrap().settings.margin;
-        assert_eq!(margin(&linux()), Some(Length::Px(20)));
+        assert_eq!(margin(&linux()), Some(Ends::both(Length::Px(20))));
         let png = Arguments {
             write_png: Some("x.png".into()),
             ..linux()
         };
         assert_eq!(margin(&png), None);
         let args = Arguments {
-            margin: Some(Length::mm(3)),
+            margin: Some(Ends::both(Length::mm(3))),
             ..given(&[OptionId::Margin])
         };
-        assert_eq!(margin(&args), Some(Length::mm(3)));
+        assert_eq!(margin(&args), Some(Ends::both(Length::mm(3))));
+        // Q-142: both values are checked
+        for (first, second, ok) in [
+            (Length::mm(3), Length::mm(10), true),
+            (Length::mm(3), Length::mm(1), false),
+            (Length::Px(13), Length::mm(3), false),
+        ] {
+            let args = Arguments {
+                margin: Some(Ends { first, second }),
+                ..given(&[OptionId::Margin])
+            };
+            assert_eq!(
+                resolve(&args, &ConfigValues::default()).is_ok(),
+                ok,
+                "{first}:{second}"
+            );
+        }
     }
 
     #[test]

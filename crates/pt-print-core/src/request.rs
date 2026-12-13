@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use pt_print_protocol::DeviceInfo;
-use pt_print_render::{Align, FontSize, Job, Length, QrEcc, Vertical};
+use pt_print_render::{Align, Ends, FontSize, Job, QrEcc, Vertical};
 
 /// Default font (FR-TXT-03, Q-45).
 pub const DEFAULT_FONT: &str = "Roboto";
@@ -61,7 +61,6 @@ pub struct Settings {
     pub code_font: String,
     /// [`FontSize::AUTOMATIC`] = automatic (FR-TXT-04).
     pub font_size: FontSize,
-    pub font_margin: i64,
     /// `--text-threshold` in percent; `None`: the default of the resolution (FR-TXT-06).
     pub text_threshold: Option<u8>,
     pub align: Align,
@@ -98,7 +97,7 @@ pub struct Settings {
     /// Seconds; 0 = wait forever (FR-USB-03); `None` = not given, see [`Settings::status_timeout`].
     pub timeout: Option<i64>,
     /// `--margin` (2–127 mm or 14–900 px, Q-94); `None` = printer default (FR-PRN-05).
-    pub margin: Option<Length>,
+    pub margin: Option<Ends>,
 }
 
 impl Settings {
@@ -194,7 +193,6 @@ mod tests {
             font: String::new(),
             code_font: String::new(),
             font_size: FontSize::AUTOMATIC,
-            font_margin: 0,
             text_threshold: None,
             align: Align::Left,
             vertical: Vertical::default(),

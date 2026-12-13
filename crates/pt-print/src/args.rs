@@ -8,9 +8,9 @@ use std::ffi::OsString;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
-    Align, Arguments, BtChannel, FontSize, JobListBuilder, Length, LineDistribution, LineSpacing,
-    MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TransportKind, VAlign, VBox,
-    ValidationError, VerticalSetting, line_gap_in_range, measure_extra_valid,
+    Align, Arguments, BtChannel, Ends, FontSize, JobListBuilder, Length, LineDistribution,
+    LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TransportKind,
+    VAlign, VBox, ValidationError, VerticalSetting, line_gap_in_range, measure_extra_valid,
 };
 
 /// Program name used in messages.
@@ -132,6 +132,8 @@ pub fn command_for(platform: Platform) -> Command {
         let hidden = OPTION_IDS
             .iter()
             .any(|(id, option)| arg.get_id() == *id && !platform.supports(*option));
+        // `--font-margin` stays hidden everywhere (removed, V29)
+        let hidden = hidden || arg.is_hide_set();
         arg.hide(hidden)
     })
 }
@@ -163,9 +165,10 @@ fn definition(platform: Platform) -> Command {
             value("font-size", "font-size", "size")
                 .alias("fontsize")
                 .help("Manually set font size in pt, e.g. 8.5; 0 = automatic"),
+            // removed in M11.5 (V29): accepted only to name --vmargin
             value("font-margin", "font-margin", "size")
                 .alias("fontmargin")
-                .help("Manually set font top/bottom margin (in px)"),
+                .hide(true),
             value("text-threshold", "text-threshold", "percent").help(
                 "Coverage in percent from which a dot of text is black, 1-100 (default 44, 40 \
                  with --high-resolution); smaller is heavier",
@@ -247,9 +250,9 @@ fn definition(platform: Platform) -> Command {
                 "Add a cut before the label (useful in chain mode for cuts with minimal waste)",
             ),
             value("margin", "margin", "length").help(
-                "Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px); \
-                 2-127 mm or 14-900 px (28-1800 px with --high-resolution); default: printer \
-                 default",
+                "Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px), one \
+                 value or <before>:<after>; 2-127 mm or 14-900 px (28-1800 px with \
+                 --high-resolution); default: printer default",
             ),
             value("cut-every", "cut-every", "n").help(
                 "With --copies, cut after every <n> labels (0-99, default 1; 0: only at the end)",
@@ -305,6 +308,10 @@ fn definition(platform: Platform) -> Command {
             appended(value("line-gap", "line-gap", "length")).help(
                 "Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or \
                  px (e.g. 4px); 0-20 mm or 0-300 px; normal: not set",
+            ),
+            appended(value("vmargin", "vmargin", "length")).help(
+                "Margin at the top and bottom edge for the following texts, images and QR codes: \
+                 mm (default) or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm",
             ),
             appended(value("measure-extra", "measure-extra", "characters")).help(
                 "Characters added to the measuring text of --vbox measure, e.g. ÄÖÜ (at most 100)",
@@ -437,6 +444,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("line-spacing", OptionId::LineSpacing),
     ("line-gap", OptionId::LineGap),
     ("vbox", OptionId::VBox),
+    ("vmargin", OptionId::VMargin),
     ("measure-extra", OptionId::MeasureExtra),
     ("info", OptionId::Info),
     ("usb", OptionId::Usb),
@@ -642,11 +650,17 @@ fn measure_extra(matches: &ArgMatches) -> Result<Option<String>, ArgsError> {
 }
 
 /// `--margin <length>` or `--feed <dots>` (= `--margin <dots>px`, Q-107), the later one wins.
-fn margin(matches: &ArgMatches) -> Result<Option<Length>, ArgsError> {
+fn margin(matches: &ArgMatches) -> Result<Option<Ends>, ArgsError> {
     let margin = string(matches, "margin")
-        .map(|value| length("margin", value))
+        .map(|value| {
+            Ends::parse(&value).ok_or(ArgsError::InvalidValue {
+                option: "margin",
+                value,
+            })
+        })
         .transpose()?;
-    let feed = strict_number(matches, "feed", 0)?.map(Length::Px);
+    // `--feed` keeps one value (Q-142)
+    let feed = strict_number(matches, "feed", 0)?.map(|dots| Ends::both(Length::Px(dots)));
     Ok(
         if last_index(matches, "feed") > last_index(matches, "margin") {
             feed
@@ -665,6 +679,7 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "valign" => VAlign::parse(&value).map(VerticalSetting::VAlign),
         "line-distribution" => LineDistribution::parse(&value).map(VerticalSetting::Distribution),
         "vbox" => VBox::parse(&value).map(VerticalSetting::VBox),
+        "vmargin" => Ends::parse(&value).map(VerticalSetting::VMargin),
         // `normal`: not given (Q-138)
         "line-spacing" if value == NORMAL => Some(VerticalSetting::Spacing(None)),
         "line-gap" if value == NORMAL => Some(VerticalSetting::Gap(None)),
@@ -738,6 +753,7 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "line-spacing",
         "line-gap",
         "vbox",
+        "vmargin",
     ] {
         values(id, &|value| PrintCommand::Vertical(id, value));
     }
@@ -828,7 +844,6 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         font: string(matches, "font"),
         code_font: string(matches, "code-font"),
         font_size: font_size(matches)?,
-        font_margin: strict_at_least(matches, "font-margin", 0)?,
         measure_extra: measure_extra(matches)?,
         text_threshold: text_threshold(matches)?,
         write_png: string(matches, "write-png").map(Into::into),

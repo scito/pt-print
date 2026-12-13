@@ -93,6 +93,76 @@ impl fmt::Display for Length {
     }
 }
 
+/// The two ends of a margin (FR-CLI-13, Q-142): `--margin` before and after the label,
+/// `--vmargin` at the top and bottom edge. One value applies to both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ends {
+    /// Before the label, or at the top edge.
+    pub first: Length,
+    /// After the label, or at the bottom edge.
+    pub second: Length,
+}
+
+impl Ends {
+    /// The same length at both ends.
+    pub const fn both(length: Length) -> Self {
+        Self {
+            first: length,
+            second: length,
+        }
+    }
+
+    /// Parses `<length>` or `<length>:<length>` (Q-142).
+    ///
+    /// ```
+    /// use pt_print_render::{Ends, Length};
+    ///
+    /// assert_eq!(Ends::parse("2"), Some(Ends::both(Length::mm(2))));
+    /// assert_eq!(
+    ///     Ends::parse("3mm:14px"),
+    ///     Some(Ends { first: Length::mm(3), second: Length::Px(14) })
+    /// );
+    /// assert_eq!(Ends::parse("1:2:3"), None);
+    /// ```
+    pub fn parse(text: &str) -> Option<Self> {
+        match text.split_once(':') {
+            Some((first, second)) => Some(Self {
+                first: Length::parse(first)?,
+                second: Length::parse(second)?,
+            }),
+            None => Length::parse(text).map(Self::both),
+        }
+    }
+
+    /// Whether both lengths lie in the ranges of [`Length::within`].
+    pub fn within(self, centi_mm: &RangeInclusive<u32>, px: &RangeInclusive<u32>) -> bool {
+        self.first.within(centi_mm, px) && self.second.within(centi_mm, px)
+    }
+
+    /// Both lengths in pixels at `dpi`.
+    pub fn to_px(self, dpi: u32) -> (u32, u32) {
+        (self.first.to_px(dpi), self.second.to_px(dpi))
+    }
+}
+
+impl Default for Ends {
+    /// No margin.
+    fn default() -> Self {
+        Self::both(Length::Px(0))
+    }
+}
+
+impl fmt::Display for Ends {
+    /// `2mm`, or `3mm:14px` for two different ends.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.first == self.second {
+            write!(f, "{}", self.first)
+        } else {
+            write!(f, "{}:{}", self.first, self.second)
+        }
+    }
+}
+
 /// `text` if it is a non-empty run of ASCII digits.
 fn digits(text: &str) -> Option<&str> {
     (!text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())).then_some(text)

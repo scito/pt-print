@@ -9,7 +9,7 @@ mod common;
 
 use common::CliRunner;
 use pt_print::args::{Parsed, parse};
-use pt_print_core::{Arguments, FontSize, Job, Length};
+use pt_print_core::{Arguments, Ends, FontSize, Job, Length};
 
 fn run(args: &[&str]) -> common::Outcome {
     CliRunner::new().invoke(args.iter().copied())
@@ -419,6 +419,10 @@ fn fr_txt_07_invalid_values() {
         ("--line-gap", "20.01"),
         ("--line-gap", "301px"),
         ("--line-gap", "-1"),
+        ("--vmargin", "-1"),
+        ("--vmargin", "1:2:3"),
+        ("--vmargin", "1:"),
+        ("--vmargin", "1cm"),
     ] {
         let outcome = run(&[option, value, "-t", "x"]);
         assert_eq!(
@@ -453,6 +457,7 @@ fn v26_vertical_options_inside_a_text_block() {
     for (args, option) in [
         (&["-t", "a", "--valign", "top", "-n", "b"][..], "valign"),
         (&["-t", "a", "--vbox", "cap", "-n", "b"], "vbox"),
+        (&["-t", "a", "--vmargin", "1", "-n", "b"], "vmargin"),
         (&["a", "--line-gap", "1", "-a", "c", "-n", "b"], "line-gap"),
         (&["a", "-a", "c", "--line-spacing", "2", "-n", "b"], "align"),
         (
@@ -497,8 +502,6 @@ fn fr_cli_02_strict_numbers() {
         ("--font-size", "8."),
         ("--font-size", "144.01"),
         ("--font-size", "8 "),
-        ("--font-margin", "-10"),
-        ("--font-margin", "x"),
         ("--copies", "0"),
         ("--copies", "+2"),
         ("--copies", "abc"),
@@ -518,8 +521,6 @@ fn fr_cli_02_strict_numbers() {
     let args = arguments(&[
         "--font-size",
         "0",
-        "--font-margin",
-        "3",
         "--copies",
         "2",
         "--timeout",
@@ -528,9 +529,17 @@ fn fr_cli_02_strict_numbers() {
         "x",
     ]);
     assert_eq!(
-        (args.font_size, args.font_margin, args.copies, args.timeout),
-        (Some(FontSize::AUTOMATIC), Some(3), Some(2), Some(0))
+        (args.font_size, args.copies, args.timeout),
+        (Some(FontSize::AUTOMATIC), Some(2), Some(0))
     );
+}
+
+#[test]
+fn v29_font_margin_removed() {
+    for option in ["--font-margin", "--fontmargin"] {
+        run(&[option, "3", "-t", "x"])
+            .assert_einval("Option --font-margin was removed, use --vmargin");
+    }
 }
 
 #[test]
@@ -544,6 +553,8 @@ fn fr_cli_13_pad_and_margin_values() {
         ("--margin", "5cm"),
         ("--margin", "-3"),
         ("--margin", "2 mm"),
+        ("--margin", "2:"),
+        ("--margin", "2:3:4"),
     ] {
         let outcome = run(&[option, value]);
         let long = if option == "-p" { "--pad" } else { option };
@@ -555,7 +566,16 @@ fn fr_cli_13_pad_and_margin_values() {
         assert_eq!(outcome.code, 1);
     }
     let args = arguments(&["--margin", "2,25", "-t", "x"]);
-    assert_eq!(args.margin, Some(Length::CentiMm(225)));
+    assert_eq!(args.margin, Some(Ends::both(Length::CentiMm(225))));
+    // Q-142: two values
+    let args = arguments(&["--margin", "3mm:14px", "-t", "x"]);
+    assert_eq!(
+        args.margin,
+        Some(Ends {
+            first: Length::mm(3),
+            second: Length::Px(14)
+        })
+    );
 }
 
 #[test]

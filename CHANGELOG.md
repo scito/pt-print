@@ -6,6 +6,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Added
 
+- `--vmargin <length>` and `<top>:<bottom>` (configuration key `vmargin`; FR-OUT-06, M11.5, Q-128, Q-142): margins at the top and bottom edge for the following texts, images and QR codes; order-dependent like `-a`. `--margin` takes two values `<before>:<after>` as well (`ESC i d` gets the smaller one, the rest are white raster lines).
 - `-f`/`--force` (FR-CLI-14, M11.4, Q-131): an image higher than the tape, a text block higher than the tape with `--font-size`, overlapping lines and a Markdown rule over a line become warnings (`warning: …, clipped`), and the label is produced clipped; text is placed by `--valign` before it is cut. No configuration key; the automatic font size is unchanged.
 - Q-140 (FR-TXT-07, FR-MD-04): where lines may overlap (`--vbox cap`, `--line-spacing`/`--line-gap` below the line height), a Markdown horizontal rule must not overlap a text line either: the automatic size gets smaller, with `--font-size` the message is `horizontal rule overlaps line <i>`.
 - `--measure-extra <characters>` (configuration key `measure-extra`; FR-TXT-07, Q-141): characters added to the measuring text of `--vbox measure`, e.g. `--measure-extra ÄÖÜ`, so texts with these characters keep the baseline and size of texts without (the font gets slightly smaller). Global, at most 100 characters; default none.
@@ -18,6 +19,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Changed
 
+- `--font-margin` (alias `--fontmargin`) and the configuration key `font-margin` are removed: using them is an error that names `--vmargin` (V29, M11.5, Q-128).
 - An image (`-i`) higher than the tape is now an error for every output, also with `-w`: `image '<file>' is higher than the tape: <h> px, tape <N> px` (FR-IMG-01, M11.4); before, only printing failed. `--force` is now `-f` and no longer an abbreviation of `--force-tape-width`; write at least `--force-`.
 - Text is rasterized like `ptouch-print` (libgd with FreeType): glyph outlines and hinting with `skrifa` (normal hinting, as FreeType `FT_LOAD_DEFAULT`), glyphs on whole dots, coverage threshold 44 % instead of 50 %. Labels are printed as heavy as with `ptouch-print` (Arial Nova 8: 1699 dots as `ptouch-print` instead of 1462); the automatic font size can differ by one.
 

@@ -8,7 +8,7 @@ use std::fmt;
 
 use crate::bitmap::Bitmap;
 use crate::font_size::{hundredths, hundredths_of_number};
-use crate::length::Length;
+use crate::length::{Ends, Length};
 use crate::text::TextError;
 
 /// `--valign`: where the block goes when space is left over (FR-TXT-07).
@@ -206,6 +206,8 @@ pub enum VerticalSetting {
     Gap(Option<Length>),
     /// `--vbox` (M11.3).
     VBox(VBox),
+    /// `--vmargin` (M11.5, FR-OUT-06): for every job, not only text.
+    VMargin(Ends),
 }
 
 impl VerticalSetting {
@@ -217,6 +219,7 @@ impl VerticalSetting {
             Self::Spacing(_) => "line-spacing",
             Self::Gap(_) => "line-gap",
             Self::VBox(_) => "vbox",
+            Self::VMargin(_) => "vmargin",
         }
     }
 }
@@ -234,6 +237,8 @@ pub struct Vertical {
     pub line_gap: Option<Length>,
     /// `--vbox`.
     pub vbox: VBox,
+    /// `--vmargin`: top and bottom margin of every job (FR-OUT-06).
+    pub vmargin: Ends,
 }
 
 impl Vertical {
@@ -245,6 +250,7 @@ impl Vertical {
             VerticalSetting::Spacing(spacing) => self.line_spacing = spacing,
             VerticalSetting::Gap(gap) => self.line_gap = gap,
             VerticalSetting::VBox(vbox) => self.vbox = vbox,
+            VerticalSetting::VMargin(vmargin) => self.vmargin = vmargin,
         }
     }
 

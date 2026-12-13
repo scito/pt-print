@@ -349,6 +349,31 @@ fn fr_prn_05_margin_in_mm_and_px() {
 }
 
 #[test]
+fn q_142_margin_with_two_values() {
+    // ESC i d gets the smaller value, the rest are white raster lines at that end
+    let bytes = |margin: &str| {
+        let mock = MockTransport::new();
+        ready(&mock, 12);
+        page_completes(&mock);
+        assert_ok(&p710bt(&mock).invoke(["--margin", margin, "-p", "2px"]));
+        mock.finish().unwrap();
+        annotated(&mock)
+    };
+    let two = bytes("14px:21px");
+    assert!(two.contains("1B 69 64 0E 00"), "{two}");
+    let same = bytes("14px");
+    assert!(same.contains("1B 69 64 0E 00"), "{same}");
+    // 2 lines of padding plus 7 white lines
+    let lines = |text: &str| {
+        text.lines()
+            .filter(|line| line.contains("raster line"))
+            .count()
+    };
+    assert_eq!(lines(&two), lines(&same) + 7, "{two}");
+    assert_eq!(lines(&bytes("21px:14px")), lines(&two));
+}
+
+#[test]
 fn fr_prn_05_feed_is_margin_in_px() {
     // M9.2, Q-107: --feed <n> ≡ --margin <n>px; the last of both wins.
     let bytes = |args: &[&str]| {
