@@ -393,7 +393,10 @@ fn measuring_runs(
                 }
                 .font(style),
             )?;
-            runs.push((suffix_face, MEASURE_SUFFIX.to_owned()));
+            runs.push((
+                suffix_face,
+                format!("{MEASURE_SUFFIX}{}", style.vertical.measuring_extra()),
+            ));
             Ok(runs)
         })
         .collect()

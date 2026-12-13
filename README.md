@@ -103,16 +103,16 @@ These options set where the lines of a text block go across the tape. Like `-a`,
 
 `--valign top` or `bottom` sets the lines as a compact block at that edge and takes priority over `--line-distribution`: `stack` and `around` then only set how close the lines stand, `evenly` and `between` are ignored with a warning. `--valign center` (the default) returns to `--line-distribution`.
 
-`--line-spacing <factor>` (0.5–5) times the line spacing of the font, plus `--line-gap <length>` (mm or px, 0–20 mm), is the distance from line to line; the automatic font size makes the lines fit with it. `normal` returns either option to not set. Below 1 lines may overlap; if their dots touch, `pt-print` stops with `lines 1 and 2 overlap`.
+`--line-spacing <factor>` (0.5–5) times the line spacing of the font, plus `--line-gap <length>` (mm or px, 0–20 mm), is the distance from line to line; the automatic font size makes the lines fit with it. `normal` returns either option to not set. Below 1 lines may come close; dots side by side are fine, but if a dot is printed by two lines, `pt-print` stops with `lines 1 and 2 overlap`.
 
 `--vbox` sets what a line measures for the font size and the position:
 
 | `--vbox` | Line box |
 |---|---|
 | `ink` (default, as `ptouch-print`) | the printed dots of each line; texts next to each other have different baselines (`HHH` higher than `ggg`) |
-| `measure` | the measuring text of the automatic font size (all characters of the line plus all ASCII characters): the same baseline for all texts of the same size |
+| `measure` | the measuring text of the automatic font size (all characters of the line plus all ASCII characters and `ÄÖÜ`): the same baseline for all texts of the same size; other accents such as `É` or `Å` make the box taller |
 | `font` | ascender to descender of the font file |
-| `cap` | the capitals: larger text, descenders and accents reach beyond the box; the size is reduced until they stay on the tape |
+| `cap` | the capitals: larger text, descenders and accents reach beyond the box; the size is reduced until they stay on the tape and no dot is printed by two lines (dots of two lines may touch) |
 
 ```sh
 pt-print --vbox measure HHH -t aaa -t ggg

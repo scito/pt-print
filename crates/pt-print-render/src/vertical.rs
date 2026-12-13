@@ -9,7 +9,7 @@ use std::fmt;
 use crate::bitmap::Bitmap;
 use crate::font_size::{hundredths, hundredths_of_number};
 use crate::length::Length;
-use crate::text::TextError;
+use crate::text::{MEASURE_UMLAUTS, TextError};
 
 /// `--valign`: where the block goes when space is left over (FR-TXT-07).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -313,12 +313,22 @@ impl Vertical {
     }
 
     /// Whether a smaller automatic size may cure `error`: ink beyond the tape, and with `cap`
-    /// touching lines (Q-139).
+    /// overlapping lines (Q-139).
     pub(crate) fn shrinkable(&self, error: &TextError) -> bool {
         match error {
             TextError::TooLarge { .. } => true,
             TextError::LinesOverlap { .. } => self.vbox == VBox::Cap,
             _ => false,
+        }
+    }
+
+    /// Characters added to the measuring text after the ASCII suffix: `ÄÖÜ` with `--vbox
+    /// measure`, so German texts share one baseline (Q-139 (3)); none otherwise (C-compatible).
+    pub(crate) fn measuring_extra(&self) -> &'static str {
+        if self.vbox == VBox::Measure {
+            MEASURE_UMLAUTS
+        } else {
+            ""
         }
     }
 }
@@ -499,15 +509,15 @@ pub(crate) fn ink_fits(placement: &Placement, lines: &[LineInk], print_width: i6
         .all(|(baseline, line)| baseline + line.top >= 0 && baseline + line.bottom <= print_width)
 }
 
-/// Checks that no dot of one line lies on or next to a dot of another (FR-TXT-07) and joins the
-/// lines into `target`.
+/// Checks that no pixel is inked by two lines (FR-TXT-07; dots side by side are allowed, Q-139)
+/// and joins the lines into `target`.
 ///
 /// # Errors
 /// [`TextError::LinesOverlap`] with the 1-based numbers of the first two such lines.
 pub(crate) fn join_lines(target: &mut Bitmap, lines: &[Bitmap]) -> Result<(), TextError> {
     for (second, later) in lines.iter().enumerate().skip(1) {
         for (first, earlier) in lines.iter().enumerate().take(second) {
-            if touch(earlier, later) {
+            if overlap(earlier, later) {
                 return Err(TextError::LinesOverlap {
                     first: first + 1,
                     second: second + 1,
@@ -527,17 +537,10 @@ pub(crate) fn join_lines(target: &mut Bitmap, lines: &[Bitmap]) -> Result<(), Te
     Ok(())
 }
 
-/// Whether a black dot of `b` lies on or next to (8 neighbours) a black dot of `a`.
-fn touch(a: &Bitmap, b: &Bitmap) -> bool {
+/// Whether a pixel is black in both `a` and `b`.
+fn overlap(a: &Bitmap, b: &Bitmap) -> bool {
     let (width, height) = (a.width().min(b.width()), a.height().min(b.height()));
-    (0..height).any(|y| {
-        (0..width).any(|x| {
-            b.get(x, y)
-                && (y.saturating_sub(1)..=(y + 1).min(height - 1)).any(|ny| {
-                    (x.saturating_sub(1)..=(x + 1).min(width - 1)).any(|nx| a.get(nx, ny))
-                })
-        })
-    })
+    (0..height).any(|y| (0..width).any(|x| a.get(x, y) && b.get(x, y)))
 }
 
 #[cfg(test)]
@@ -890,7 +893,14 @@ mod tests {
         let mut target = Bitmap::new(10, 10);
         assert_eq!(join_lines(&mut target, &[a.clone(), b.clone()]), Ok(()));
         assert!(target.get(3, 3) && target.get(5, 5));
+        // Q-139: touching dots, also diagonally, are allowed
         b.set(4, 4, true);
+        b.set(3, 4, true);
+        assert_eq!(
+            join_lines(&mut Bitmap::new(10, 10), &[a.clone(), b.clone()]),
+            Ok(())
+        );
+        b.set(3, 3, true);
         assert_eq!(
             join_lines(&mut Bitmap::new(10, 10), &[a, Bitmap::new(10, 10), b]),
             Err(TextError::LinesOverlap {

@@ -36,13 +36,14 @@ takes priority: \fBstack\fR and \fBaround\fR then only set how close the lines s
 plus \fB\-\-line\-gap\fR \fIlength\fR (mm or px) is the distance from line to line;
 the automatic font size makes the lines fit with it; \fBnormal\fR returns either option
 to not set.
-Below 1, lines may overlap; if their dots touch, \fBpt\-print\fR stops with an error.
+Below 1, lines may come close; if a dot is printed by two lines, \fBpt\-print\fR stops with an
+error.
 \fB\-\-vbox\fR sets what a line measures for the font size and the position:
 \fBink\fR (default, as \fBptouch\-print\fR) the printed dots, so texts next to each other
-have different baselines; \fBmeasure\fR the measuring text of the automatic size, the same
+have different baselines; \fBmeasure\fR the measuring text of the automatic size (with \(:A\(:O\(:U), the same
 baseline for all texts of one size; \fBfont\fR ascender to descender of the font;
 \fBcap\fR the capitals, with descenders and accents outside (the size is reduced until they
-stay on the tape).
+stay on the tape and no dot is printed by two lines).
 Like \fB\-a\fR, these options apply to the texts that follow them.
 .SH CONFIGURATION
 Global options can be stored in a TOML file.

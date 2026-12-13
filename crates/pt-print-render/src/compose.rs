@@ -1011,6 +1011,39 @@ mod tests {
         }
 
         #[test]
+        fn q_139_measure_includes_umlauts() {
+            // `--vbox measure` measures with `ÄÖÜ` as well: `Apfel` and `Äpfel` get the same
+            // automatic size and baseline; with `ink` the umlaut makes the size smaller
+            use crate::vertical::VBox;
+            let mut fonts = SystemFonts::from_paths([concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/fonts"
+            )]);
+            let mut render = |vbox, word: &str| {
+                let mut events = Vec::new();
+                let image = render_label(
+                    &[text(&[word])],
+                    &vertical_style(&[VerticalSetting::VBox(vbox)], false),
+                    &mut fonts,
+                    &mut OneImage(test_png()),
+                    &mut events,
+                )
+                .unwrap()
+                .unwrap();
+                let size = events.iter().find_map(|event| match event {
+                    RenderEvent::Text(TextEvent::ChoosingFontSize(size)) => Some(*size),
+                    _ => None,
+                });
+                (size, lowest_ink(&image, 0..image.width()))
+            };
+            assert_eq!(
+                render(VBox::Measure, "Apfel"),
+                render(VBox::Measure, "Äpfel")
+            );
+            assert_ne!(render(VBox::Ink, "Apfel").0, render(VBox::Ink, "Äpfel").0);
+        }
+
+        #[test]
         fn fr_txt_07_cap_shrinks_for_accents() {
             // Q-128: ink above the capitals must stay on the tape, so the size gets smaller
             use crate::vertical::VBox;

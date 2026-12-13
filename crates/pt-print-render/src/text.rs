@@ -25,6 +25,10 @@ use crate::font_size::FontSize;
 use crate::resolution::Resolution;
 use crate::vertical::{self, Frame, LineInk, Measures, Vertical};
 
+/// Added to the measuring text after [`MEASURE_SUFFIX`] with `--vbox measure` (FR-TXT-07,
+/// Q-139 (3)).
+pub const MEASURE_UMLAUTS: &str = "ÄÖÜ";
+
 /// Appended to each line for the font size search, so that every line gets the same ascenders
 /// and descenders (FR-TXT-04).
 pub const MEASURE_SUFFIX: &str = "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnoprqstuvwxyz{|}~";
@@ -627,7 +631,7 @@ pub enum TextError {
         /// Tape width in pixels.
         print_width: u32,
     },
-    /// FR-TXT-07: the ink of two lines touches (1-based line numbers).
+    /// FR-TXT-07: a pixel is inked by two lines (1-based line numbers).
     #[error("lines {first} and {second} overlap")]
     LinesOverlap {
         /// The earlier line.
@@ -673,7 +677,7 @@ pub fn render_text(
     let across = style.resolution.across;
     let texts: Vec<String> = lines
         .iter()
-        .map(|line| format!("{line}{MEASURE_SUFFIX}"))
+        .map(|line| format!("{line}{MEASURE_SUFFIX}{}", style.vertical.measuring_extra()))
         .collect();
     let not_found = || TextError::not_found(count, style.print_width);
     if !style.font_size.is_automatic() {
