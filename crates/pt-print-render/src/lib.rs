@@ -34,7 +34,7 @@ pub use qr::{QrEcc, QrError};
 pub use resolution::Resolution;
 pub use text::{
     Align, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, MAX_TEXT_THRESHOLD,
-    TextEvent,
+    TextError, TextEvent,
 };
 pub use vertical::{
     LineDistribution, LineSpacing, VAlign, VBox, Vertical, VerticalSetting, line_gap_in_range,

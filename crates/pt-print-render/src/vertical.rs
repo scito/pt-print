@@ -419,30 +419,103 @@ pub(crate) struct Placement {
     pub spans: Vec<(i64, i64)>,
 }
 
+/// Errors that `-f` turns into warnings (FR-CLI-14, Q-131): returned at once without `-f`,
+/// collected with it.
+#[derive(Debug, Default)]
+pub(crate) struct Problems {
+    force: bool,
+    found: Vec<TextError>,
+}
+
+impl Problems {
+    /// Every problem is an error.
+    pub(crate) fn strict() -> Self {
+        Self::default()
+    }
+
+    /// With `force` the problems are collected instead (`-f`).
+    pub(crate) fn new(force: bool) -> Self {
+        Self {
+            force,
+            found: Vec::new(),
+        }
+    }
+
+    /// Whether problems are collected (`-f`).
+    pub(crate) fn force(&self) -> bool {
+        self.force
+    }
+
+    /// Reports `error`: `Err` without `-f`, otherwise collected.
+    ///
+    /// # Errors
+    /// `error` without `-f`.
+    pub(crate) fn report(&mut self, error: TextError) -> Result<(), TextError> {
+        if self.force {
+            self.found.push(error);
+            Ok(())
+        } else {
+            Err(error)
+        }
+    }
+
+    /// The collected problems.
+    pub(crate) fn into_found(self) -> Vec<TextError> {
+        self.found
+    }
+}
+
+/// Whether `-f` can turn `error` into a warning (FR-CLI-14).
+pub(crate) fn forceable(error: &TextError) -> bool {
+    matches!(
+        error,
+        TextError::TooLarge { .. }
+            | TextError::LinesOverlap { .. }
+            | TextError::RuleOverlaps { .. }
+    )
+}
+
 /// Places the lines across the tape (FR-TXT-07).
 ///
 /// # Errors
 /// [`TextError::TooLarge`] if the block is higher than the tape.
+#[cfg(test)]
 pub(crate) fn place(
     vertical: &Vertical,
     lines: &[LineInk],
     frame: &Frame,
     too_large: TextError,
 ) -> Result<Placement, TextError> {
+    place_with(vertical, lines, frame, too_large, &mut Problems::strict())
+}
+
+/// Places the lines across the tape (FR-TXT-07); a block higher than the tape is reported to
+/// `problems` and, with `-f`, placed by `--valign` without extra space (FR-CLI-14).
+///
+/// # Errors
+/// [`TextError::TooLarge`] if the block is higher than the tape, without `-f`.
+pub(crate) fn place_with(
+    vertical: &Vertical,
+    lines: &[LineInk],
+    frame: &Frame,
+    too_large: TextError,
+    problems: &mut Problems,
+) -> Result<Placement, TextError> {
     if vertical.distribution == LineDistribution::Stack {
-        return stack(vertical, lines, frame, too_large);
+        return stack(vertical, lines, frame, too_large, problems);
     }
     let count = i64::try_from(lines.len().max(1)).unwrap_or(i64::MAX);
     let height = frame.box_height;
     let pitch = frame.explicit.unwrap_or(height);
     let content = (count - 1) * pitch + height;
-    if content > frame.print_width {
-        return Err(too_large);
-    }
     let free = frame.print_width - content;
-    // `--valign top`/`bottom`: a compact block at the edge (Q-138)
+    if free < 0 {
+        problems.report(too_large)?;
+    }
+    // `--valign top`/`bottom`: a compact block at the edge (Q-138); `-f`: the same when the
+    // block is too high (FR-CLI-14)
     let (extra, start) = match vertical.distribution {
-        _ if vertical.valign.has_priority() => (0, vertical.valign.above(free)),
+        _ if vertical.valign.has_priority() || free < 0 => (0, vertical.valign.above(free)),
         LineDistribution::Evenly => {
             let extra = free / (count + 1);
             (extra, extra)
@@ -473,6 +546,7 @@ fn stack(
     lines: &[LineInk],
     frame: &Frame,
     too_large: TextError,
+    problems: &mut Problems,
 ) -> Result<Placement, TextError> {
     let distance = frame.explicit.unwrap_or(frame.stack);
     let edges = |line: &LineInk| frame.edges.unwrap_or((line.top, line.bottom));
@@ -494,7 +568,7 @@ fn stack(
         .unwrap_or(0);
     let height = bottom - top;
     if height > frame.print_width {
-        return Err(too_large);
+        problems.report(too_large)?;
     }
     let shift = vertical.valign.above(frame.print_width - height) - top;
     let baselines: Vec<i64> = baselines.iter().map(|baseline| baseline + shift).collect();
@@ -525,13 +599,26 @@ pub(crate) fn ink_fits(placement: &Placement, lines: &[LineInk], print_width: i6
 /// # Errors
 /// [`TextError::LinesOverlap`] with the 1-based numbers of the first two such lines.
 pub(crate) fn join_lines(target: &mut Bitmap, lines: &[Bitmap]) -> Result<(), TextError> {
+    join_lines_with(target, lines, &mut Problems::strict())
+}
+
+/// [`join_lines`], with every overlapping pair reported to `problems` (`-f`: drawn over each
+/// other, FR-CLI-14).
+///
+/// # Errors
+/// [`TextError::LinesOverlap`] without `-f`.
+pub(crate) fn join_lines_with(
+    target: &mut Bitmap,
+    lines: &[Bitmap],
+    problems: &mut Problems,
+) -> Result<(), TextError> {
     for (second, later) in lines.iter().enumerate().skip(1) {
         for (first, earlier) in lines.iter().enumerate().take(second) {
             if overlap(earlier, later) {
-                return Err(TextError::LinesOverlap {
+                problems.report(TextError::LinesOverlap {
                     first: first + 1,
                     second: second + 1,
-                });
+                })?;
             }
         }
     }

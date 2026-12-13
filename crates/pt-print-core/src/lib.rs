@@ -47,7 +47,8 @@ pub use pt_print_render::{
     VerticalSetting, is_font_file, line_gap_in_range, measure_extra_valid,
 };
 pub use pt_print_render::{
-    FileImageSource, FontProvider, ImageSource, RenderError, RenderEvent, SystemFonts, TextEvent,
+    FileImageSource, FontProvider, ImageSource, RenderError, RenderEvent, SystemFonts, TextError,
+    TextEvent,
 };
 pub use request::{
     AUTO_BT_CHANNELS, Action, BtChannel, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES,

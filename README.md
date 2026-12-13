@@ -122,6 +122,14 @@ pt-print --line-distribution stack --valign top 'Rack 3\nHE 12'
 pt-print --line-gap 1mm 'Port 1\nPort 2'
 ```
 
+### Forcing output (`-f`)
+
+An image (`-i`) higher than the tape, a text block higher than the tape (with `--font-size`), overlapping lines and a Markdown rule over a line are errors. `-f`/`--force` turns them into warnings and prints anyway: images are cut evenly at the top and bottom, text is placed by `--valign` and cut. `-f` does not change the automatic font size and has no configuration key. `--force` is `-f`; `--force-tape-width` needs at least `--force-`.
+
+```sh
+pt-print -f --font-size 30 'Hg\nHg'
+```
+
 ### Text weight (`--text-threshold`)
 
 Text is rasterized like `ptouch-print` (libgd with FreeType), so labels have the same weight. `--text-threshold <percent>` (configuration key `text-threshold`) sets the coverage from which a dot of text is black, 1–100; smaller values print heavier, larger ones thinner. It applies to all text, including Markdown and `--code-font`, not to images and QR codes.
@@ -196,6 +204,7 @@ The options of all platforms; an option that exists only on some platforms names
 |---|---|
 | `--debug` | Enable debug output |
 | `-q, --quiet` | Print nothing but errors and the requested output |
+| `-f, --force` | Clip an image or text that does not fit, with a warning, instead of failing |
 | `--font <file>\|<name>` | Use font \<file\> or \<name\>\[:\<style\>...\] (default Roboto) |
 | `--code-font <name>` | Font for inline code with --markdown (default Roboto Mono) |
 | `--font-size <size>` (alias `--fontsize`) | Manually set font size in pt, e.g. 8.5; 0 = automatic |
@@ -539,7 +548,7 @@ State of the comparison: 2026-12-13 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Tape width | read from the printer | read from the printer | given with `-T` |
 | Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`; common baselines with `--vbox measure`), font styles, inline Markdown (`-m`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
-| Images | PNG, optionally scaled down (`-I`), inline in Markdown | PNG | PNG (`pt-label-printer`, alpha channel) |
+| Images | PNG, optionally scaled down (`-I`), inline in Markdown; higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px (`--margin`, `--feed` in dots) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
 | Several labels | `--copies`, `--cut-every`, `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT) | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |

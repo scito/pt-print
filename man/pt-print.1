@@ -23,6 +23,9 @@ Enable debug output
 \fB\-q\fR, \fB\-\-quiet\fR
 Print nothing but errors and the requested output
 .TP
+\fB\-f\fR, \fB\-\-force\fR
+Clip an image or text that does not fit, with a warning, instead of failing
+.TP
 \fB\-\-font\fR \fI<file>|<name>\fR
 Use font <file> or <name>[:<style>...] (default Roboto)
 .TP
@@ -247,6 +250,13 @@ of a point.
 At 180 dpi one point is 2.5 dots.
 Many TrueType fonts are scaled to whole dots, so their text only changes in steps of about
 0.4 pt: 8.25 and 8.5 look the same.
+.SH "FORCING OUTPUT"
+An image (\fB\-i\fR) higher than the tape, a text block higher than the tape (with
+\fB\-\-font\-size\fR), overlapping lines and a Markdown rule over a line are errors.
+\fB\-f\fR/\fB\-\-force\fR turns them into warnings and prints anyway: images are cut evenly
+at the top and bottom, text is placed by \fB\-\-valign\fR and cut.
+\fB\-f\fR does not change the automatic font size.
+\fB\-\-force\fR is \fB\-f\fR; \fB\-\-force\-tape\-width\fR needs at least \fB\-\-force\-\fR.
 .SH "LINE PLACEMENT"
 \fB\-\-line\-distribution\fR sets how the space across the tape is shared:
 \fBaround\fR (default, as \fBptouch\-print\fR) gives the margins half a gap,

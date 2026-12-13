@@ -153,6 +153,9 @@ fn definition(platform: Platform) -> Command {
             flag("quiet", "quiet")
                 .short('q')
                 .help("Print nothing but errors and the requested output"),
+            flag("force", "force").short('f').help(
+                "Clip an image or text that does not fit, with a warning, instead of failing",
+            ),
             value("font", "font", "file>|<name")
                 .help("Use font <file> or <name>[:<style>...] (default Roboto)"),
             value("code-font", "code-font", "name")
@@ -388,6 +391,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("no-debug", OptionId::NoDebug),
     ("quiet", OptionId::Quiet),
     ("no-quiet", OptionId::NoQuiet),
+    ("force", OptionId::Force),
     ("font", OptionId::Font),
     ("code-font", OptionId::CodeFont),
     ("font-size", OptionId::FontSize),
@@ -846,6 +850,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         quiet: switch(matches, "quiet", "no-quiet"),
         cut: is_given(matches, "cut"),
         info: is_given(matches, "info"),
+        force: is_given(matches, "force"),
         margin: margin(matches)?,
         transports: transports(matches),
         bt_address: matches

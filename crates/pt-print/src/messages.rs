@@ -5,8 +5,9 @@ use std::fmt::Write as _;
 
 use pt_print_core::{
     ConnectedPrinter, Event, InfoReport, LabelLengths, LongLabel, Platform, PngWritten,
-    PrinterError, RenderError, RenderEvent, SerialPortInfo, Strips, TextEvent, UseCaseError,
-    ValidationError, error_names, media_type_name, raw_dump, tape_color_name, text_color_name,
+    PrinterError, RenderError, RenderEvent, SerialPortInfo, Strips, TextError, TextEvent,
+    UseCaseError, ValidationError, error_names, media_type_name, raw_dump, tape_color_name,
+    text_color_name,
 };
 
 use crate::args::PROGRAM;
@@ -90,6 +91,20 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
             "warning: --line-distribution {} ignored, --valign {} applies",
             distribution.name(),
             valign.name()
+        )),
+        // FR-CLI-14: `-f` turned an error into a warning
+        Event::Render(RenderEvent::Text(TextEvent::Forced(error))) => match error {
+            TextError::TooLarge { .. } => out(format!("warning: {error}, clipped")),
+            _ => out(format!("warning: {error}")),
+        },
+        Event::Render(RenderEvent::ImageClipped {
+            path,
+            height,
+            print_width,
+        }) => out(format!(
+            "warning: image '{}' is higher than the tape: {height} px, tape {print_width} px, \
+             clipped",
+            path.display()
         )),
         Event::Found(printer) => Some((
             Stream::Err,

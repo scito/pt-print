@@ -462,6 +462,7 @@ fn e12_models_without_reference_do_not_wait() {
 
 #[test]
 fn e5_image_too_large_exit_1() {
+    // FR-IMG-01 (M11.4): an image higher than the tape fails before printing, nothing is sent
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tall.png");
     let tall = image_png(4, 100);
@@ -471,11 +472,32 @@ fn e5_image_too_large_exit_1() {
     let outcome = p710bt(&mock).invoke(["-i", path.to_str().unwrap()]);
     assert_eq!(outcome.code, 1);
     assert!(
-        outcome.stderr.ends_with(
-            "image is too large (4px x 100px)\nmaximum printing width for this tape is 76px\n"
-        ),
+        outcome.stderr.ends_with(&format!(
+            "image '{}' is higher than the tape: 100 px, tape 76 px\n",
+            path.display()
+        )),
         "{outcome:?}"
     );
+}
+
+#[test]
+fn fr_cli_14_force_clips_the_image() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tall.png");
+    std::fs::write(&path, image_png(4, 100)).unwrap();
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    page_completes(&mock);
+    let outcome = p710bt(&mock).invoke(["-f", "-i", path.to_str().unwrap()]);
+    assert_ok(&outcome);
+    assert!(
+        outcome.stdout.contains(&format!(
+            "warning: image '{}' is higher than the tape: 100 px, tape 76 px, clipped\n",
+            path.display()
+        )),
+        "{outcome:?}"
+    );
+    mock.finish().unwrap();
 }
 
 #[test]

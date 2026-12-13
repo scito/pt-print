@@ -19,6 +19,7 @@ use crate::{image, marks};
 
 /// Global settings for rendering a label.
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct LabelStyle {
     /// Tape width in pixels.
     pub print_width: u32,
@@ -49,6 +50,8 @@ pub struct LabelStyle {
     pub mirror: bool,
     /// `--qr-ecc` (FR-QR-01).
     pub qr_ecc: QrEcc,
+    /// `-f`: an image or text that does not fit is clipped with a warning (FR-CLI-14).
+    pub force: bool,
 }
 
 /// What happened while rendering; the CLI turns events into output.
@@ -60,6 +63,15 @@ pub enum RenderEvent {
     UsingFontFile(std::path::PathBuf),
     /// Font size events of a text block (FR-TXT-04).
     Text(TextEvent),
+    /// `-f`: an image higher than the tape was clipped (FR-IMG-01, FR-CLI-14).
+    ImageClipped {
+        /// The image.
+        path: std::path::PathBuf,
+        /// Its height in px.
+        height: u32,
+        /// The tape width in px.
+        print_width: u32,
+    },
 }
 
 /// Errors when rendering a label.
@@ -80,6 +92,19 @@ pub enum RenderError {
     /// A QR code could not be rendered (FR-QR-01).
     #[error(transparent)]
     Qr(#[from] QrError),
+    /// An image `-i` higher than the tape, without `-f` (FR-IMG-01, FR-CLI-14).
+    #[error(
+        "image '{}' is higher than the tape: {height} px, tape {print_width} px",
+        path.display()
+    )]
+    ImageTooHigh {
+        /// The image.
+        path: std::path::PathBuf,
+        /// Its height in px.
+        height: u32,
+        /// The tape width in px.
+        print_width: u32,
+    },
 }
 
 /// What rendering a job needs besides the job and the style.
@@ -191,7 +216,8 @@ pub fn render_label(
             }
             // Images, cut marks and QR codes keep their size on the tape (FR-PRN-07).
             Job::Image { path, scaled } => {
-                image::load(context.images, path, scaled.then_some(style.print_width))?
+                let image = image::load(context.images, path, scaled.then_some(style.print_width))?;
+                fit_image(image, path, style, context.events)?
                     .stretch_along(style.resolution.stretch())
             }
             Job::Cutmark => {
@@ -231,6 +257,42 @@ pub fn render_label(
     }))
 }
 
+/// An image higher than the tape is an error, with `-f` it is cut evenly at the top and bottom,
+/// an odd pixel at the bottom (FR-IMG-01, FR-CLI-14).
+fn fit_image(
+    image: Bitmap,
+    path: &std::path::Path,
+    style: &LabelStyle,
+    events: &mut Vec<RenderEvent>,
+) -> Result<Bitmap, RenderError> {
+    let (height, print_width) = (image.height(), style.print_width);
+    if height <= print_width {
+        return Ok(image);
+    }
+    if !style.force {
+        return Err(RenderError::ImageTooHigh {
+            path: path.to_owned(),
+            height,
+            print_width,
+        });
+    }
+    events.push(RenderEvent::ImageClipped {
+        path: path.to_owned(),
+        height,
+        print_width,
+    });
+    let top = (height - print_width) / 2;
+    let mut clipped = Bitmap::new(image.width(), print_width);
+    for y in 0..print_width {
+        for x in 0..image.width() {
+            if image.get(x, y + top) {
+                clipped.set(x, y, true);
+            }
+        }
+    }
+    Ok(clipped)
+}
+
 /// The neighbours of the QR code at `index` (Q-88): the next job on each side that renders
 /// something (`-a` does not), except padding, whose space the user chose.
 fn qr_neighbours(jobs: &[Job], index: usize) -> Neighbours {
@@ -253,6 +315,7 @@ impl LabelStyle {
             align: self.align,
             vertical: self.vertical,
             measure_extra: &self.measure_extra,
+            force: self.force,
         }
     }
 }
@@ -318,6 +381,7 @@ mod tests {
             middlemark: false,
             mirror: false,
             qr_ecc: QrEcc::M,
+            force: false,
         }
     }
 
@@ -631,7 +695,44 @@ mod tests {
                 path: "x.png".into(),
                 scaled,
             };
-            assert_golden("fr-img-01-unscaled", &label(&[image(false)], &tape_12mm()));
+            // the test image is 100 px high: an error without `-f`, clipped with it (M11.4)
+            let mut fonts = SystemFonts::from_paths(Vec::<std::path::PathBuf>::new());
+            let error = render_label(
+                &[image(false)],
+                &tape_12mm(),
+                &mut fonts,
+                &mut OneImage(test_png()),
+                &mut Vec::new(),
+            )
+            .unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                "image 'x.png' is higher than the tape: 100 px, tape 76 px"
+            );
+            let forced = LabelStyle {
+                force: true,
+                ..tape_12mm()
+            };
+            let mut events = Vec::new();
+            let clipped = render_label(
+                &[image(false)],
+                &forced,
+                &mut fonts,
+                &mut OneImage(test_png()),
+                &mut events,
+            )
+            .unwrap()
+            .unwrap();
+            assert_eq!(
+                events,
+                [RenderEvent::ImageClipped {
+                    path: "x.png".into(),
+                    height: 100,
+                    print_width: 76
+                }]
+            );
+            // 24 px cut, 12 at the top and 12 at the bottom
+            assert_golden("fr-cli-14-image-clipped", &clipped);
             assert_golden("fr-img-02-scaled", &label(&[image(true)], &tape_12mm()));
         }
 
@@ -1113,6 +1214,156 @@ mod tests {
             };
             let accented = chosen("ÄHg");
             assert!(accented < chosen("HHH"));
+        }
+
+        /// Renders `jobs` with `-f`: the image and the events.
+        fn forced(jobs: &[Job], style: &LabelStyle) -> (Bitmap, Vec<RenderEvent>) {
+            let mut fonts = SystemFonts::from_paths([concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/fonts"
+            )]);
+            let mut events = Vec::new();
+            let image = render_label(
+                jobs,
+                &LabelStyle {
+                    force: true,
+                    ..style.clone()
+                },
+                &mut fonts,
+                &mut OneImage(test_png()),
+                &mut events,
+            )
+            .unwrap()
+            .unwrap();
+            (image, events)
+        }
+
+        fn warnings(events: &[RenderEvent]) -> Vec<TextError> {
+            events
+                .iter()
+                .filter_map(|event| match event {
+                    RenderEvent::Text(TextEvent::Forced(error)) => Some(error.clone()),
+                    _ => None,
+                })
+                .collect()
+        }
+
+        #[test]
+        fn fr_cli_14_text_too_large() {
+            // a fixed size too large: placed by --valign and clipped, with a warning
+            use crate::vertical::VAlign;
+            let too_large = TextError::TooLarge {
+                size: FontSize::points(30),
+                lines: 2,
+            };
+            for (name, valign) in [
+                ("center", VAlign::Center),
+                ("top", VAlign::Top),
+                ("bottom", VAlign::Bottom),
+            ] {
+                let style = LabelStyle {
+                    font_size: FontSize::points(30),
+                    ..vertical_style(&[VerticalSetting::VAlign(valign)], false)
+                };
+                let jobs = [text(&["Hg", "Hg"])];
+                let mut fonts = SystemFonts::from_paths([concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../tests/fonts"
+                )]);
+                let error = render_label(
+                    &jobs,
+                    &style,
+                    &mut fonts,
+                    &mut OneImage(test_png()),
+                    &mut Vec::new(),
+                )
+                .unwrap_err();
+                assert_eq!(error, RenderError::Text(too_large.clone()));
+                for markdown in [false, true] {
+                    let (image, events) = forced(
+                        &jobs,
+                        &LabelStyle {
+                            markdown,
+                            ..style.clone()
+                        },
+                    );
+                    assert_eq!(
+                        warnings(&events),
+                        std::slice::from_ref(&too_large),
+                        "{name}"
+                    );
+                    assert_eq!(image.height(), 76);
+                    if !markdown {
+                        assert_golden(&format!("fr-cli-14-too-large-{name}"), &image);
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn fr_cli_14_overlap() {
+            // overlapping lines and a rule over a line: drawn, with a warning each
+            let style = vertical_style(
+                &[VerticalSetting::Spacing(Some(crate::LineSpacing::MIN))],
+                false,
+            );
+            let (_, events) = forced(&[text(&["gjp", "ÄÖÜ"])], &style);
+            assert_eq!(
+                warnings(&events),
+                [TextError::LinesOverlap {
+                    first: 1,
+                    second: 2
+                }]
+            );
+            let cap = LabelStyle {
+                font_size: FontSize::points(16),
+                ..vertical_style(&[VerticalSetting::VBox(crate::VBox::Cap)], true)
+            };
+            let (_, events) = forced(&[text(&["Hg", "---", "Äb"])], &cap);
+            assert!(
+                warnings(&events).contains(&TextError::RuleOverlaps { line: 1 }),
+                "{events:?}"
+            );
+        }
+
+        #[test]
+        fn fr_cli_14_cap_at_the_smallest_size() {
+            // `cap` does not fit even at 4 pt: an error without -f, 4 pt and clipped with it;
+            // -f does not change the automatic size otherwise
+            let style = LabelStyle {
+                print_width: 8,
+                ..vertical_style(&[VerticalSetting::VBox(crate::VBox::Cap)], false)
+            };
+            let jobs = [text(&["Äg"])];
+            let mut fonts = SystemFonts::from_paths([concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/fonts"
+            )]);
+            let error = render_label(
+                &jobs,
+                &style,
+                &mut fonts,
+                &mut OneImage(test_png()),
+                &mut Vec::new(),
+            )
+            .unwrap_err();
+            assert_eq!(error, RenderError::Text(TextError::FontSizeNotFound));
+            let (image, events) = forced(&jobs, &style);
+            assert_eq!(image.height(), 8);
+            assert!(
+                events.contains(&RenderEvent::Text(TextEvent::ChoosingFontSize(
+                    FontSize::points(4)
+                )))
+            );
+            assert!(
+                matches!(warnings(&events)[..], [TextError::TooLarge { .. }]),
+                "{events:?}"
+            );
+            let fits = vertical_style(&[], false);
+            assert_eq!(
+                forced(&[text(&["Hallo"])], &fits).0,
+                label(&[text(&["Hallo"])], &fits)
+            );
         }
 
         #[test]

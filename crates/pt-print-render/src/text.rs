@@ -23,7 +23,7 @@ use crate::bitmap::Bitmap;
 use crate::font::FontData;
 use crate::font_size::FontSize;
 use crate::resolution::Resolution;
-use crate::vertical::{self, Frame, LineInk, Measures, Vertical};
+use crate::vertical::{self, Frame, LineInk, Measures, Problems, Vertical};
 
 /// Appended to each line for the font size search, so that every line gets the same ascenders
 /// and descenders (FR-TXT-04).
@@ -594,6 +594,8 @@ pub struct TextStyle<'a> {
     pub vertical: Vertical,
     /// `--measure-extra`: added to the measuring text with `--vbox measure` (Q-141).
     pub measure_extra: &'a str,
+    /// `-f`: errors of a block that does not fit become warnings (FR-CLI-14).
+    pub force: bool,
 }
 
 /// What happened while rendering text; the CLI turns it into output (FR-TXT-04).
@@ -613,6 +615,9 @@ pub enum TextEvent {
         /// The `--valign` that applies.
         valign: crate::vertical::VAlign,
     },
+    /// `-f`: an error that became a warning (FR-CLI-14, Q-131); with
+    /// [`TextError::TooLarge`] the block is clipped.
+    Forced(TextError),
 }
 
 /// Errors when rendering a text block.
@@ -695,7 +700,7 @@ pub fn render_text(
         if style.font_margin > 0 {
             events.push(TextEvent::IgnoringFontMargin(style.font_margin));
         }
-        return render_lines(engine, face, lines, &texts, style, style.font_size);
+        return render_forced(engine, face, lines, &texts, style, style.font_size, events);
     }
     if lines.is_empty() {
         return Err(not_found());
@@ -713,7 +718,15 @@ pub fn render_text(
         events.push(TextEvent::ChoosingFontSize(size));
     }
     loop {
-        match render_lines(engine, face, lines, &texts, style, size) {
+        match render_lines(
+            engine,
+            face,
+            lines,
+            &texts,
+            style,
+            size,
+            &mut Problems::strict(),
+        ) {
             Ok(bitmap) => {
                 if shrinks {
                     events.push(TextEvent::ChoosingFontSize(size));
@@ -721,12 +734,37 @@ pub fn render_text(
                 return Ok(bitmap);
             }
             // `font`, `cap`: smaller until the ink fits (Q-128, Q-139)
-            Err(error) if shrinks && style.vertical.shrinkable(&error) => {
-                size = smaller(size).ok_or_else(not_found)?;
-            }
+            Err(error) if shrinks && style.vertical.shrinkable(&error) => match smaller(size) {
+                Some(next) => size = next,
+                // `-f`: at 4 pt with warnings (FR-CLI-14)
+                None if style.force => break,
+                None => return Err(not_found()),
+            },
+            Err(error) if style.force && vertical::forceable(&error) => break,
             Err(error) => return Err(error),
         }
     }
+    if shrinks {
+        events.push(TextEvent::ChoosingFontSize(size));
+    }
+    render_forced(engine, face, lines, &texts, style, size, events)
+}
+
+/// [`render_lines`] at `size`, with `-f` turning the errors of FR-CLI-14 into
+/// [`TextEvent::Forced`].
+fn render_forced(
+    engine: &mut TextEngine,
+    face: &Face,
+    lines: &[String],
+    texts: &[String],
+    style: &TextStyle,
+    size: FontSize,
+    events: &mut Vec<TextEvent>,
+) -> Result<Bitmap, TextError> {
+    let mut problems = Problems::new(style.force);
+    let bitmap = render_lines(engine, face, lines, texts, style, size, &mut problems)?;
+    events.extend(problems.into_found().into_iter().map(TextEvent::Forced));
+    Ok(bitmap)
 }
 
 /// The next smaller automatic size, 0.1 pt less; `None` below the smallest size (FR-TXT-04).
@@ -749,6 +787,7 @@ fn render_lines(
     texts: &[String],
     style: &TextStyle,
     size: FontSize,
+    problems: &mut Problems,
 ) -> Result<Bitmap, TextError> {
     let count = lines.len().max(1);
     let print_width = i64::from(style.print_width);
@@ -777,7 +816,7 @@ fn render_lines(
         })
         .collect();
     let too_large = || TextError::TooLarge { size, lines: count };
-    let placement = vertical::place(
+    let placement = vertical::place_with(
         &style.vertical,
         &inks,
         &Frame {
@@ -788,9 +827,10 @@ fn render_lines(
             stack: style.vertical.box_height(&measures).max(measures.normal),
         },
         too_large(),
+        problems,
     )?;
     if edges.is_some() && !vertical::ink_fits(&placement, &inks, print_width) {
-        return Err(too_large());
+        problems.report(too_large())?;
     }
 
     let mut bitmap = Bitmap::new(length as u32, style.print_width);
@@ -818,7 +858,7 @@ fn render_lines(
             style.resolution,
         );
     }
-    vertical::join_lines(&mut bitmap, &separate)?;
+    vertical::join_lines_with(&mut bitmap, &separate, problems)?;
     Ok(bitmap)
 }
 
@@ -844,6 +884,7 @@ mod tests {
             align: Align::Left,
             vertical: Vertical::default(),
             measure_extra: "",
+            force: false,
         }
     }
 

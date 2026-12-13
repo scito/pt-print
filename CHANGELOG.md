@@ -6,6 +6,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Added
 
+- `-f`/`--force` (FR-CLI-14, M11.4, Q-131): an image higher than the tape, a text block higher than the tape with `--font-size`, overlapping lines and a Markdown rule over a line become warnings (`warning: …, clipped`), and the label is produced clipped; text is placed by `--valign` before it is cut. No configuration key; the automatic font size is unchanged.
 - Q-140 (FR-TXT-07, FR-MD-04): where lines may overlap (`--vbox cap`, `--line-spacing`/`--line-gap` below the line height), a Markdown horizontal rule must not overlap a text line either: the automatic size gets smaller, with `--font-size` the message is `horizontal rule overlaps line <i>`.
 - `--measure-extra <characters>` (configuration key `measure-extra`; FR-TXT-07, Q-141): characters added to the measuring text of `--vbox measure`, e.g. `--measure-extra ÄÖÜ`, so texts with these characters keep the baseline and size of texts without (the font gets slightly smaller). Global, at most 100 characters; default none.
 - Q-139 (FR-TXT-07): lines may touch: `lines <i> and <j> overlap` (with `--line-spacing`/`--line-gap` and with `--vbox cap`) now means that a dot is printed by two lines, dots side by side are allowed, so `cap` keeps a larger size.
@@ -17,6 +18,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Changed
 
+- An image (`-i`) higher than the tape is now an error for every output, also with `-w`: `image '<file>' is higher than the tape: <h> px, tape <N> px` (FR-IMG-01, M11.4); before, only printing failed. `--force` is now `-f` and no longer an abbreviation of `--force-tape-width`; write at least `--force-`.
 - Text is rasterized like `ptouch-print` (libgd with FreeType): glyph outlines and hinting with `skrifa` (normal hinting, as FreeType `FT_LOAD_DEFAULT`), glyphs on whole dots, coverage threshold 44 % instead of 50 %. Labels are printed as heavy as with `ptouch-print` (Arial Nova 8: 1699 dots as `ptouch-print` instead of 1462); the automatic font size can differ by one.
 
 - Linux packages (FR-INS-05, M10, Q-125, ADR 0016): the release contains a tarball and a `.deb` for x86_64 and aarch64 and a source RPM from which COPR builds the RPMs for Fedora 45; all install binary, man page and udev rule. `scripts/package-linux.sh` builds them locally, CI on every push. README: new chapter Installation (prebuilt packages), the former one is now Building.

@@ -226,12 +226,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
             line_gap: config.line_gap,
             vbox: config.vbox.unwrap_or_default(),
         },
-        // Q-141: global, the command line before the configuration file.
-        measure_extra: args
-            .measure_extra
-            .clone()
-            .or_else(|| config.measure_extra.clone())
-            .unwrap_or_default(),
+        measure_extra: measure_extra(args, config),
         markdown,
         middlemark: args.middlemark.or(config.middlemark).unwrap_or(false),
         qr_ecc: args.qr_ecc.or(config.qr_ecc).unwrap_or_default(),
@@ -251,6 +246,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         preview: args.preview.or(config.preview).unwrap_or(false),
         debug,
         quiet,
+        force: args.force,
         copies: args.copies.or(config.copies).unwrap_or(DEFAULT_COPIES),
         timeout: args.timeout.or(config.timeout),
         margin,
@@ -298,6 +294,14 @@ fn sections(jobs: &[Job], cuts: &[usize]) -> (Vec<Vec<Job>>, bool, bool) {
     let cut_before = cuts.iter().any(|&cut| cut <= first);
     let cut_after = cuts.iter().any(|&cut| cut > last);
     (sections, cut_before, cut_after)
+}
+
+/// `--measure-extra` (Q-141): global, the command line before the configuration file.
+fn measure_extra(args: &Arguments, config: &ConfigValues) -> String {
+    args.measure_extra
+        .clone()
+        .or_else(|| config.measure_extra.clone())
+        .unwrap_or_default()
 }
 
 /// `--debug` and `--quiet` after merging (FR-CLI-12, Q-85): the command line wins, and switching

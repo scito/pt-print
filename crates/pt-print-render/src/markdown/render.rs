@@ -9,7 +9,7 @@ use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError};
 use crate::font_size::FontSize;
 use crate::text::{Align, Face, MEASURE_SUFFIX, TextError, TextEvent, smaller};
-use crate::vertical::{self, Frame, LineDistribution, LineInk, Measures};
+use crate::vertical::{self, Frame, LineDistribution, LineInk, Measures, Problems};
 use crate::{RenderEvent, image};
 
 /// Errors of a Markdown text block.
@@ -108,7 +108,14 @@ pub(crate) fn render_markdown(
     let automatic = style.font_size.is_automatic();
     let shrinks = automatic && style.vertical.shrinks();
     let mut size = font_size(context, &measuring, &regular, style, !shrinks)?;
+    let mut problems = Problems::new(style.force);
     loop {
+        let mut attempt = if automatic {
+            Problems::strict()
+        } else {
+            // a fixed size is not searched: `-f` applies at once (FR-CLI-14)
+            Problems::new(style.force)
+        };
         match render_at(
             context,
             &lines,
@@ -117,6 +124,7 @@ pub(crate) fn render_markdown(
             &regular,
             size,
             style,
+            &mut attempt,
         ) {
             Ok(bitmap) => {
                 if shrinks {
@@ -124,16 +132,49 @@ pub(crate) fn render_markdown(
                         .events
                         .push(RenderEvent::Text(TextEvent::ChoosingFontSize(size)));
                 }
+                forced(context, attempt);
                 return Ok(bitmap);
             }
             // `font`, `cap`: smaller until the ink fits (Q-128, Q-139)
             Err(RenderError::Text(error)) if shrinks && style.vertical.shrinkable(&error) => {
-                size = smaller(size)
-                    .ok_or_else(|| TextError::not_found(lines.len(), style.print_width))?;
+                match smaller(size) {
+                    Some(next) => size = next,
+                    // `-f`: at 4 pt with warnings (FR-CLI-14)
+                    None if style.force => break,
+                    None => return Err(TextError::not_found(lines.len(), style.print_width).into()),
+                }
             }
+            Err(RenderError::Text(error)) if style.force && vertical::forceable(&error) => break,
             Err(error) => return Err(error),
         }
     }
+    if shrinks {
+        context
+            .events
+            .push(RenderEvent::Text(TextEvent::ChoosingFontSize(size)));
+    }
+    let bitmap = render_at(
+        context,
+        &lines,
+        &rule_after,
+        &measuring,
+        &regular,
+        size,
+        style,
+        &mut problems,
+    )?;
+    forced(context, problems);
+    Ok(bitmap)
+}
+
+/// The problems that `-f` turned into warnings (FR-CLI-14).
+fn forced(context: &mut Context<'_>, problems: Problems) {
+    context.events.extend(
+        problems
+            .into_found()
+            .into_iter()
+            .map(|error| RenderEvent::Text(TextEvent::Forced(error))),
+    );
 }
 
 /// Lays out and draws the lines at `size` (FR-MD-04…07, FR-TXT-07).
@@ -152,6 +193,7 @@ fn render_at(
     regular: &Face,
     size: FontSize,
     style: &LabelStyle,
+    problems: &mut Problems,
 ) -> Result<Bitmap, RenderError> {
     let count = lines.len().max(1);
     let count_i64 = count as i64;
@@ -186,8 +228,15 @@ fn render_at(
         stack: style.vertical.box_height(&measures).max(measures.normal),
     };
     if style.vertical.distribution != LineDistribution::Stack {
-        // the boxes do not depend on the images: fail before loading them
-        vertical::place(&style.vertical, &text_inks, &frame, too_large())?;
+        // the boxes do not depend on the images: fail before loading them; with `-f` the
+        // problems are reported by the placement below
+        vertical::place_with(
+            &style.vertical,
+            &text_inks,
+            &frame,
+            too_large(),
+            &mut Problems::new(problems.force()),
+        )?;
     }
 
     let mut laid = Vec::with_capacity(count);
@@ -217,9 +266,9 @@ fn render_at(
             None => *ink,
         })
         .collect();
-    let placement = vertical::place(&style.vertical, &inks, &frame, too_large())?;
+    let placement = vertical::place_with(&style.vertical, &inks, &frame, too_large(), problems)?;
     if edges.is_some() && !vertical::ink_fits(&placement, &inks, print_width) {
-        return Err(too_large().into());
+        problems.report(too_large())?;
     }
     let length = laid.iter().map(|line| line.width).max().unwrap_or(0).max(0);
 
@@ -285,7 +334,7 @@ fn render_at(
             x += i64::from(*advance);
         }
     }
-    vertical::join_lines(&mut bitmap, &separate)?;
+    vertical::join_lines_with(&mut bitmap, &separate, problems)?;
     let mut rules = Bitmap::new(length as u32, style.print_width);
     for (index, line) in laid.iter().enumerate() {
         if !line.rule_after {
@@ -308,12 +357,10 @@ fn render_at(
         fill(&mut rules, 0, y - 1, i64::from(length), 2);
     }
     // Q-140: where lines may overlap, a rule must not overlap a text line either
-    if overlap
-        && let Some(line) = separate
-            .iter()
-            .position(|text| vertical::overlap(text, &rules))
-    {
-        return Err(TextError::RuleOverlaps { line: line + 1 }.into());
+    for (line, text) in separate.iter().enumerate() {
+        if vertical::overlap(text, &rules) {
+            problems.report(TextError::RuleOverlaps { line: line + 1 })?;
+        }
     }
     vertical::join_lines(&mut bitmap, &[rules])?;
     Ok(bitmap)
@@ -656,6 +703,7 @@ mod tests {
             middlemark: false,
             mirror: false,
             qr_ecc: crate::QrEcc::M,
+            force: false,
         };
         let name = |s: Style| Variant::of(s).font(&style);
         assert_eq!(name(Style::PLAIN), "Roboto");

@@ -207,11 +207,11 @@ fn fr_txt_03_debug_names_the_font_file() {
 #[test]
 fn fr_img_03_image_from_stdin() {
     let dir = tempfile::tempdir().unwrap();
-    let golden =
-        std::fs::read(pt_print_render::testing::golden_path("fr-img-01-unscaled")).unwrap();
+    // an image that fits the tape comes back unchanged
+    let golden = std::fs::read(pt_print_render::testing::golden_path("fr-img-02-scaled")).unwrap();
     let outcome = write(&CliRunner::new().stdin(golden), dir.path(), &["-i", "-"]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
-    assert_golden("fr-img-01-unscaled", &read_label(dir.path()));
+    assert_golden("fr-img-02-scaled", &read_label(dir.path()));
 }
 
 #[test]
@@ -473,6 +473,66 @@ fn q_140_rule_overlaps_line() {
         outcome.stdout.contains("choosing font size=13.6"),
         "{outcome:?}"
     );
+}
+
+#[test]
+fn fr_cli_14_force_text() {
+    // -f: the errors of text that does not fit become warnings on stdout, exit 0
+    let dir = tempfile::tempdir().unwrap();
+    for (args, warning) in [
+        (
+            vec!["--font-size", "30", r"Hg\nHg"],
+            "warning: Font size 30 too large for 2 lines, clipped\n",
+        ),
+        (
+            vec!["--line-spacing", "0.5", r"gjp\nÄÖÜ"],
+            "warning: lines 1 and 2 overlap\n",
+        ),
+        (
+            vec!["--vbox", "cap", "-m", "--font-size", "16", r"Hg\n---\nÄb"],
+            "warning: horizontal rule overlaps line 1\n",
+        ),
+    ] {
+        let outcome = write(&CliRunner::new(), dir.path(), &args);
+        assert_eq!(outcome.code, 1, "{outcome:?}");
+        let forced: Vec<&str> = ["-f"].into_iter().chain(args.iter().copied()).collect();
+        let outcome = write(&CliRunner::new(), dir.path(), &forced);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        assert!(outcome.stdout.contains(warning), "{outcome:?}");
+        // -q suppresses the warning
+        let quiet: Vec<&str> = ["-q"].into_iter().chain(forced.iter().copied()).collect();
+        let outcome = write(&CliRunner::new(), dir.path(), &quiet);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        assert!(!outcome.stdout.contains("warning"), "{outcome:?}");
+    }
+}
+
+#[test]
+fn fr_cli_14_force_image_and_abbreviation() {
+    // FR-IMG-01: an image higher than the tape is an error with -w as well; --force is -f,
+    // --force-tape-width needs at least --force-
+    let dir = tempfile::tempdir().unwrap();
+    let image = dir.path().join("tall.png");
+    let mut tall = Bitmap::new(4, 100);
+    tall.set(1, 50, true);
+    std::fs::write(&image, tall.to_png().unwrap()).unwrap();
+    let image = image.to_str().unwrap();
+    let outcome = write(&CliRunner::new(), dir.path(), &["-i", image]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (
+            1,
+            format!("image '{image}' is higher than the tape: 100 px, tape 76 px\n").as_str()
+        )
+    );
+    let out = dir.path().join("out.png");
+    let out = out.to_str().unwrap();
+    let outcome = CliRunner::new().invoke(["--force-", "76", "-w", out, "--force", "-i", image]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert_eq!(read_label(dir.path()).height(), 76);
+    // `--force 76` is the switch and the text 76, so the tape width is missing
+    let outcome = CliRunner::new().invoke(["--force", "76", "-w", out]);
+    assert_ne!(outcome.code, 0, "{outcome:?}");
 }
 
 #[test]

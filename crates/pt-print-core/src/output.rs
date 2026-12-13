@@ -282,6 +282,7 @@ fn label_style(settings: &Settings, print_width: u32, resolution: Resolution) ->
         middlemark: settings.middlemark,
         mirror: settings.mirror,
         qr_ecc: settings.qr_ecc,
+        force: settings.force,
     }
 }
 

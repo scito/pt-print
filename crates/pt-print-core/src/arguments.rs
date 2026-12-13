@@ -18,6 +18,8 @@ pub enum OptionId {
     /// `-q` (FR-CLI-12).
     Quiet,
     NoQuiet,
+    /// `-f` (FR-CLI-14).
+    Force,
     Font,
     CodeFont,
     FontSize,
@@ -106,6 +108,7 @@ impl OptionId {
             Self::NoDebug => "no-debug",
             Self::Quiet => "quiet",
             Self::NoQuiet => "no-quiet",
+            Self::Force => "force",
             Self::Font => "font",
             Self::CodeFont => "code-font",
             Self::FontSize => "font-size",
@@ -185,6 +188,7 @@ pub enum TransportKind {
 /// `None` means "not given"; the value then comes from the configuration file or the default.
 /// Switches are `Some(true)` for e.g. `-m` and `Some(false)` for `--no-markdown` (last one wins).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct Arguments {
     /// Every option that was given at least once (for V25 and messages).
     pub given: BTreeSet<OptionId>,
@@ -236,6 +240,8 @@ pub struct Arguments {
     pub debug: Option<bool>,
     /// `-q`/`--no-quiet` (FR-CLI-12).
     pub quiet: Option<bool>,
+    /// `-f` (FR-CLI-14, no configuration key).
+    pub force: bool,
     /// `-C`.
     pub cut: bool,
     /// Positions of `-C` between print commands: the number of jobs before each (Q-92).
