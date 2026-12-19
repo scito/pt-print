@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Homebrew formula for macOS (FR-PLT-05, Q-35): builds pt-print from the source archive of a
-# release tag. Before publishing it in a tap, replace OWNER and the sha256 of the archive
+# release tag. Before publishing it in a tap, replace the sha256 of the archive
 # (`shasum -a 256 v<version>.tar.gz`).
 class PtPrint < Formula
   desc "Print labels on Brother P-Touch printers via USB, Bluetooth or lp"
-  homepage "https://github.com/OWNER/pt-print"
-  url "https://github.com/OWNER/pt-print/archive/refs/tags/v0.1.0.tar.gz"
+  homepage "https://github.com/scito/pt-print"
+  url "https://github.com/scito/pt-print/archive/refs/tags/v0.1.0.tar.gz"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   license "GPL-3.0-only"
-  head "https://github.com/OWNER/pt-print.git", branch: "master"
+  head "https://github.com/scito/pt-print.git", branch: "master"
 
   depends_on "rust" => :build
 

@@ -172,7 +172,7 @@ jobs:
             echo
             echo "SBOM: \`*.cdx.json\` (CycloneDX 1.5) lists the crates in the binary of each platform."
             echo
-            echo "Fedora: \`sudo dnf copr enable OWNER/pt-print && sudo dnf install pt-print\`."
+            echo "Fedora: \`sudo dnf copr enable scito/pt-print && sudo dnf install pt-print\`."
             echo
             # the annotation of the tag (scripts/release.sh: changelog entries of the release);
             # checkout turns annotated tags into lightweight ones, so fetch the tag object again

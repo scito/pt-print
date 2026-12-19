@@ -16,7 +16,7 @@ bluetooth = ["pt-print-core/bluetooth"]
 
 # .deb for Debian/Ubuntu with cargo-deb (FR-INS-05): scripts/package-linux.sh deb
 [package.metadata.deb]
-maintainer = "The pt-print contributors"
+maintainer = "scito <info@scito.ch>"
 copyright = "The pt-print contributors"
 license-file = ["../../LICENSE", "0"]
 extended-description = """\
