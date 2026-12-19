@@ -5,7 +5,7 @@
 Sends hand-built raster jobs following the Brother reference
 ("Software Developer's Manual - Raster Command Reference
 PT-E550W/P750W/P710BT", version 1.02) to answer the open questions
-Q-03, Q-36, Q-37, Q-39, Q-40, Q-111, Q-115, Q-117, Q-119 and Q-121 of the specification.
+Q-03, Q-36, Q-37, Q-39, Q-40, Q-111, Q-115, Q-117, Q-118, Q-119 and Q-121 of the specification.
 
 This is a throwaway test helper, not part of pt-print. It needs Python 3
 and Pillow (only for the small text captions).
@@ -303,6 +303,12 @@ CASES = [
     Case("C5", "Q-36", "Single page ending with 0C only (C with --chain); run C2 right after",
          "What happens: is the label printed, fed, cut, or does the printer wait?",
          lambda mm: [Page(caption("C5 M40 K08 0C", REF_AREA[mm]), end=0x0C)]),
+    # Q-118 (2) / E22, Q-55: the bytes of pt-print --chain; which status messages follow 0C?
+    Case("C6", "Q-118", "As pt-print --chain: no ESC i M, no ESC i K, no ESC i d, end 0C; run 'C6 C6 C2'",
+         "Does 'printing completed' arrive, after how long, and does the phase change back to "
+         "'receiving' follow (late status, status before the next case)?",
+         lambda mm: [Page(caption("C6 chain 0C", REF_AREA[mm]), end=0x0C)],
+         mode=None, adv=None, margin=None),
     # Q-37 / E18: print information flags
     Case("Z1", "Q-37", "ESC i z flags 84 (width + recover), correct width",
          "Prints normally.", text_label("Z1 flags 84"), flags=0x84),
@@ -392,7 +398,8 @@ def build_job(case, mm, media_type):
             job += cmd_mode(mode)
         if case.cut_each is not None:
             job += cmd_cut_each(case.cut_each)
-        job += cmd_advanced(case.adv)
+        if case.adv is not None:
+            job += cmd_advanced(case.adv)
         if case.margin is not None:
             job += cmd_margin(case.margin)
         job += cmd_tiff_compression() if case.compress else cmd_no_compression()

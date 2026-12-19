@@ -182,6 +182,25 @@ C3 (`ESC i K 00`, end `1A`) was tested once on 2026-12-04. K1 checks whether sev
 |---|---|---|---|
 | K1 | Two chained jobs (C3), then one job without chain (C2) | Three separately cut labels without blank pieces? Where are the cuts: between the labels, or only at the end? Does every job report "printing completed"? Lengths of the pieces? | 2026-12-13, 12 mm: three separately cut labels (C3, C3, C2), cut between the labels, no blank pieces. Every job reports "printing completed" (C3 after about 4.3 s, C2 after 7.0 s, the extra time is the feed to the cutter) and then the phase changes back to "receiving". Each label about 27 mm long, text about 21 mm, about 3 mm margin before and after the text on every label. So chained labels in a row behave as C3 + C2: no feed of about 25 mm per label, only the last job feeds. |
 
+S1–S4 check `pt-print --chain` itself. They ran with `auto-cut = true` in the configuration file, i.e. as `--chain --auto-cut`: `ESC i M 40`, no `ESC i K` (with `-H`: `ESC i K 40`), end `0C`. C5 differs from it, because it sends `ESC i K 08` (no chain).
+
+| Test | Commands | What to look for | Result |
+|---|---|---|---|
+| S1 | `pt-print --chain -t "S1 a"`, `pt-print --chain -t "S1 b"`, `pt-print -t "S1 c"`, 10 s between them | As K1: separately cut labels, no blank pieces? | 2026-12-19: as clean as K1. About 3 mm margin before the text, pieces of the minimum length of about 24 mm. |
+| S2 | As S1, without pauses (`&&`) | As S1? Is it harmless that `--chain` does not wait (Q-55)? | 2026-12-19: fails. Bluetooth: `no status reply on any bluetooth channel (1-30): the printer may be busy or another program is connected to it`. USB: `timeout (1 sec) while waiting for status response`, `ptouch_getstatus() failed`. |
+| S3 | `pt-print --chain --copies 2 -t "S3"`, 10 s later `pt-print -t "S3 c"` | Three separately cut labels; the second copy comes out with the next job? | 2026-12-19: as expected. |
+| S4 | `pt-print --chain -H -t "S4 a"`, 10 s later `pt-print -H -t "S4 b"` | Two separately cut labels, no blank pieces? | 2026-12-19: as expected. About 2 mm margin before the text, pieces of the minimum length of about 24 mm. |
+
+C6 sends the control codes of `pt-print --chain` without `--auto-cut` (no `ESC i M`) and shows the status messages after `0C`. Tape usage: about 10 cm.
+
+```sh
+./pt_devtest.py run C6 C6 C2
+```
+
+| Test | Content | What to look for | Result |
+|---|---|---|---|
+| C6 | Two jobs as `pt-print --chain`, then C2 | Does "printing completed" arrive after `0C`, and after how long? Does the phase change back to "receiving" follow? | 2026-12-19, 12 mm: "printing completed" arrives after `0C` (0.5 s and 1.5 s after sending), then the phase changes to "receiving" and soon after to "printing" again; the next status request is answered normally. Two pieces: both C6 labels on one strip without a cut between them, then C2, cut before and after. Estimated from a photo: strip about 79 mm, about 20 mm before the first text, about 12 mm between the texts and after the second. So without `--auto-cut` chained labels stay connected; with it (S1) each is cut. |
+
 ### P: PackBits compression (Q-119, E24)
 
 The same label of about 56 mm (caption, 200 white raster lines, black block, thin stripes, caption) once without compression (as today) and once with TIFF PackBits and `Z` for empty lines. The tool prints the bytes sent and the time of every status message. Tape usage: about 15 cm.
