@@ -267,9 +267,9 @@ Tape usage: about 8 labels. Record date, firmware (if known), tape and result.
 | U8 | `pt-print --cut` | blank piece of about 25 mm, cut (E26) | OK (2026-12-04) |
 | U9 | Open the cover over the tape cassette, then run `pt-print -t X; echo $?` | the status before printing reports the open cover: `cover open` on stderr, `1` from `echo`, nothing printed or fed. Close the cover afterwards | 2026-12-04: error `no media`, nothing printed. With the cover open the PT-P710BT reports "no media" (error 1 bit 0), not "cover open" |
 | U10 | `pt-print -w /tmp/label.png -t PNG` | PNG with the tape width of the inserted tape, nothing printed | OK (2026-12-04) |
-| U12 | `pt-print --copies 3 --cut-every 2 -t Strip` (M9.4, FR-OUT-05) | two jobs: one strip of two labels "Strip" without a cut between them, then one label; cut after each strip, no blank pieces | |
-| U13 | `pt-print --precut --copies 2 --cut-every 0 -t Strip` (M9.4, FR-OUT-05, Q-123 (2)) | first a blank piece (about 25 mm) is cut off, then one strip of two labels "Strip" without a cut between them, cut at the end | |
-| U14 | `pt-print --list-connected`; then `pt-print --usb-serial <serial> --info` and `pt-print --usb-serial XYZ --info; echo $?` (M9.7, FR-EXT-02) | one line `PT-P710BT<TAB>serial <serial><TAB>(USB bus …, device …)`; `found on USB bus …, serial <serial>` and the status; `No P-Touch printer with serial XYZ found`, `5`. Note whether the serial matches the one on the printer's label | |
+| U12 | `pt-print --copies 3 --cut-every 2 -t Strip` (M9.4, FR-OUT-05) | two jobs: one strip of two labels "Strip" without a cut between them, then one label; cut after each strip, no blank pieces | 2026-12-19, 12 mm, font size 8: the strips are right (two connected labels, then one), no separate blank pieces, but **both** pieces start with about 23 mm of blank tape (strip about 40 mm, single label about 31 mm long, estimated from a photo). Q-149 |
+| U13 | `pt-print --precut --copies 2 --cut-every 0 -t Strip` (M9.4, FR-OUT-05, Q-123 (2)) | first a blank piece (about 25 mm) is cut off, then one strip of two labels "Strip" without a cut between them, cut at the end | 2026-12-19, 12 mm, font size 8: a blank piece of about 25 mm is cut off, but the strip **again** starts with about 23 mm of blank tape (about 41 mm long). Q-149 |
+| U14 | `pt-print --list-connected`; then `pt-print --usb-serial <serial> --info` and `pt-print --usb-serial XYZ --info; echo $?` (M9.7, FR-EXT-02) | one line `PT-P710BT<TAB>serial <serial><TAB>(USB bus …, device …)`; `found on USB bus …, serial <serial>` and the status; `No P-Touch printer with serial XYZ found`, `5`. Note whether the serial matches the one on the printer's label | OK (2026-12-19) |
 | U11 | Right after any test: `ls -l /dev/usb/lp0` | the file exists: `pt-print` detaches the kernel printer driver `usblp` only while it runs and hands the printer back when it exits (the Python device-test tool and CUPS use `/dev/usb/lp0`). Missing file = driver not reattached | OK (2026-12-04) |
 
 ## M5 checklist: `pt-print` over Bluetooth (FR-BT-01, FR-BT-02, FR-STS-02)
@@ -350,11 +350,11 @@ Run with a PT-P710BT on USB, then T3 also on Bluetooth (`-B <MAC>`). Tape usage:
 
 | Test | Command | Expected | Result |
 |---|---|---|---|
-| T1 | `pt-print Eins -C Zwei` | two labels, cut between them and after the last; one feed at the start only | |
-| T2 | `pt-print --copies 2 A -C B` | four labels A, B, A, B, each cut | |
-| T3 | `pt-print --chain Eins -C Zwei`; then `pt-print -C` | cut between Eins and Zwei, Zwei not cut (chain); then the cut | |
-| T4 | `pt-print --chain -C Eins -C` | cut before Eins (like `--precut`) and after it despite `--chain` | |
-| T5 | `pt-print -M -a c $'Lang\nx' -C -t y` | two labels, each with its own middle mark; the first centred | |
+| T1 | `pt-print Eins -C Zwei` | two labels, cut between them and after the last; one feed at the start only | OK (2026-12-19) |
+| T2 | `pt-print --copies 2 A -C B` | four labels A, B, A, B, each cut | OK (2026-12-19) |
+| T3 | `pt-print --chain Eins -C Zwei`; then `pt-print -C` | cut between Eins and Zwei, Zwei not cut (chain); then the cut | OK (2026-12-19) |
+| T4 | `pt-print --chain -C Eins -C` | cut before Eins (like `--precut`) and after it despite `--chain` | OK (2026-12-19) |
+| T5 | `pt-print -M -a c $'Lang\nx' -C -t y` | two labels, each with its own middle mark; the first centred | OK (2026-12-19) |
 
 ## Q-94 checklist: lengths in mm or px (FR-CLI-13)
 
