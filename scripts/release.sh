@@ -17,13 +17,14 @@ Releases VERSION (default: the version in Cargo.toml):
   1. checks: clean working tree, tag vVERSION does not exist yet, "## [Unreleased]" in
      CHANGELOG.md has entries; scripts/check.sh
   2. commit "chore: release VERSION": Cargo.toml/Cargo.lock (if VERSION differs), CHANGELOG.md
-     "## [Unreleased]" -> "## [VERSION] - <today>", tag in the Homebrew formula, Version in the
-     RPM spec, man pages (if VERSION differs)
+     "## [Unreleased]" -> "## [VERSION] - <today>", Version in the RPM spec and man pages (if
+     VERSION differs)
   3. annotated tag vVERSION; the annotation is "pt-print VERSION" and the changelog entries
      of the release, or the text of --message
   4. commit "chore: bump version to NEXT": Cargo.toml/Cargo.lock, RPM spec, man pages, new
      "## [Unreleased]"
-Pushing, publishing the draft release and the sha256 of the Homebrew formula stay manual.
+Pushing and publishing the draft release stay manual. The release workflow sets the Homebrew
+formula and commits it to the default branch.
 
 Options:
   --next VERSION  version after the release (default: next minor, e.g. 0.2.0 -> 0.3.0)
@@ -104,11 +105,8 @@ step "Release commit"
 [ "$version" = "$current" ] || set_cargo_version "$version"
 today=$(date +%Y-%m-%d)
 sed -i.bak "0,/^## \[Unreleased\]\$/ s//## [$version] - $today/" CHANGELOG.md
-sed -i.bak "s|/archive/refs/tags/v[0-9.]*\.tar\.gz|/archive/refs/tags/$tag.tar.gz|" \
-    packaging/homebrew/pt-print.rb
-rm -f CHANGELOG.md.bak packaging/homebrew/pt-print.rb.bak
-git add Cargo.toml Cargo.lock CHANGELOG.md packaging/homebrew/pt-print.rb \
-    packaging/rpm/pt-print.spec man
+rm -f CHANGELOG.md.bak
+git add Cargo.toml Cargo.lock CHANGELOG.md packaging/rpm/pt-print.spec man
 git commit -q -m "chore: release $version"
 annotation=$(mktemp)
 trap 'rm -f "$annotation"' EXIT
@@ -140,7 +138,7 @@ cat <<EOF
    and creates a draft release $tag; check it and publish it.
    COPR (Fedora): download pt-print-$version-1.*.src.rpm from the release and run
                 copr-cli build scito/pt-print pt-print-$version-1.*.src.rpm
-3. Homebrew:    curl -sL https://github.com/scito/pt-print/archive/refs/tags/$tag.tar.gz | sha256sum
-                and put the sum into packaging/homebrew/pt-print.rb (sha256).
+3. Homebrew:    the workflow commits url and sha256 of the formula to the default branch;
+                fetch that commit with: git pull --rebase
 Undo before pushing: git reset --hard $tag~1 && git tag -d $tag   (drops both commits)
 EOF

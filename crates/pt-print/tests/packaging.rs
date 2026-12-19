@@ -120,3 +120,19 @@ fn fr_ins_05_tarball_ships_the_same_files() {
         assert!(script.contains(file), "the tarball does not ship {file}");
     }
 }
+
+#[test]
+fn fr_plt_06_homebrew_formula_is_set_by_the_release_workflow() {
+    let formula = read("packaging/homebrew/pt-print.rb");
+    let value = |key: &str| {
+        let start = format!("  {key} \"");
+        let line = formula.lines().find_map(|l| l.strip_prefix(&start));
+        line.and_then(|l| l.strip_suffix('"')).unwrap().to_owned()
+    };
+    // the lines scripts/homebrew-formula.sh replaces
+    assert!(value("url").ends_with(".tar.gz"));
+    let sha256 = value("sha256");
+    assert!(sha256.len() == 64 && sha256.chars().all(|c| c.is_ascii_hexdigit()));
+    assert_ne!(sha256, "0".repeat(64), "placeholder");
+    assert!(read(".github/workflows/release.yml").contains("scripts/homebrew-formula.sh"));
+}
