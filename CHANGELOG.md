@@ -2,6 +2,8 @@
 
 All notable changes are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
 ## [0.2.3] - 2026-12-19
 
 No notable changes.
