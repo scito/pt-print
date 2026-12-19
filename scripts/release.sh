@@ -134,8 +134,8 @@ cat <<EOF
 2. GitHub Actions builds the ZIPs, the Linux tarballs, .debs and the SRPM, SBOMs and SHA256SUMS
    and creates a draft release $tag; check it and publish it.
    COPR (Fedora): download pt-print-$version-1.*.src.rpm from the release and run
-                copr-cli build <owner>/pt-print pt-print-$version-1.*.src.rpm
-3. Homebrew:    curl -sL https://github.com/<owner>/pt-print/archive/refs/tags/$tag.tar.gz | sha256sum
+                copr-cli build scito/pt-print pt-print-$version-1.*.src.rpm
+3. Homebrew:    curl -sL https://github.com/scito/pt-print/archive/refs/tags/$tag.tar.gz | sha256sum
                 and put the sum into packaging/homebrew/pt-print.rb (sha256).
 Undo before pushing: git reset --hard $tag~1 && git tag -d $tag   (drops both commits)
 EOF
