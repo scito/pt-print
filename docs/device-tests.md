@@ -445,3 +445,10 @@ Z13 and Z14 check the option `--compensate-cut` (FR-PRN-10, M9.12) itself, 12 mm
 |---|---|---|---|
 | Z13 | `--auto-cut --compensate-cut`, the pattern without a doubled line and a text of `0`, one label each | No step missing, all `0` equally wide? | 2026-12-19: correct (owner) |
 | Z14 | As Z13 with `-H` | No step missing, all `0` equally wide? | 2026-12-19: correct (owner) |
+
+## M12.1 checklist: vertical line (FR-MRK-04, Q-152)
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| V1 | `pt-print --vmargin 0 A -p 1 --vline=0.5mm -p 1 B` | a line over the printable height between A and B | 2026-12-19, 12 mm: the line is printed; it ends before both edges of the tape (about 90 % of the tape width in the photo, 76 of 84 dots), leads to Q-154 |
+| V2 | `pt-print A -p 1 --vline -p 1 B` | a line of 1 px, visible over the whole printable height | |
