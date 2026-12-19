@@ -96,6 +96,7 @@ pt-print --force-tape-width 76 -w label.png --full-width --vmargin 0.5 'Panel 3'
 
 - Lines and the black ground of `--invert` are printed 4 dots beyond the edges, because the tape does not always run exactly centered. The preview and the PNG show the label without them.
 - Text, images and QR codes end at the edge and may be cut off a little there; `--vmargin`, which counts from the edge of the tape, keeps them away from it.
+- On laminated tape a strip of about 0.3 mm can stay white at one edge (seen on 12 mm tape), probably because the printed film and the white tape below it do not lie exactly on top of each other.
 - On 24 mm tape nothing changes: the print head is only 18 mm high.
 - This prints beyond the print area that Brother specifies. Dots beside the tape may soil the print head or the platen roller in the long run. 9 and 18 mm tape are not tested.
 - It needs a printer with a Brother raster reference (e.g. PT-P710BT, PT-P700, PT-P900) and a tape, no heat shrink tube; otherwise a warning. Not with `-L`.
