@@ -17,7 +17,14 @@ use crate::stream::{ByteStream, StreamTransport};
 use crate::{BluetoothConnector, SerialPortInfo, Transport, TransportError};
 
 /// Line speed of the port. A Bluetooth port ignores it, but `serialport` needs one.
-const BAUD_RATE: u32 = 115_200;
+///
+/// The tests on macOS use 0, which leaves the speed alone: `serialport` sets it there with an ioctl
+/// that pseudo terminals reject (`ENOTTY`, "Not a typewriter").
+const BAUD_RATE: u32 = if cfg!(all(test, target_os = "macos")) {
+    0
+} else {
+    115_200
+};
 
 /// How long one write may wait; writes to the printer must not time out like reads do.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
