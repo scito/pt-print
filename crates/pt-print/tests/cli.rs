@@ -683,10 +683,97 @@ fn v18_wrap_with_rotation() {
 }
 
 #[test]
+fn fr_lay_09_vertical_applies_from_its_position() {
+    // M12.4: order-dependent like -r (Q-155)
+    use pt_print_core::{Length, VerticalSetting};
+    let args = arguments(&[
+        "a",
+        "--vertical",
+        "--column-gap=2px",
+        "b",
+        "--column-gap",
+        "normal",
+        "--no-vertical",
+        "c",
+    ]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            text(&["a"]),
+            Job::Vertical(VerticalSetting::Upright(true)),
+            Job::Vertical(VerticalSetting::ColumnGap(Some(Length::Px(2)))),
+            text(&["b"]),
+            Job::Vertical(VerticalSetting::ColumnGap(None)),
+            Job::Vertical(VerticalSetting::Upright(false)),
+            text(&["c"]),
+        ]
+    );
+    for value in ["20.01", "301px", "-1", "x"] {
+        let outcome = run(&["--vertical", &format!("--column-gap={value}"), "x"]);
+        assert_eq!(
+            (outcome.code, outcome.stderr),
+            (
+                1,
+                format!("pt-print: invalid value for --column-gap: '{value}'\n")
+            )
+        );
+    }
+}
+
+#[test]
+fn v36_vertical_with_other_layout_modes() {
+    for (args, option) in [
+        (&["-r"][..], "rotate"),
+        (&["--rotate-repeat", "--max-len", "30"], "rotate-repeat"),
+        (&["-W", "--max-len", "30"], "wrap"),
+        (&["-F", "--max-len", "30"], "flag"),
+        (&["-m"], "markdown"),
+    ] {
+        run(&[args, &["--vertical", "x"]].concat()).assert_einval(&format!(
+            "Option --vertical can't be combined with --{option}"
+        ));
+    }
+    // per text block
+    let output = ["-w", "/dev/null", "--force-tape-width", "76"];
+    let args = ["-r", "a", "--no-rotate", "--vertical", "b"];
+    let outcome = run(&[&args[..], &output].concat());
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+}
+
+#[test]
+fn v37_column_gap_without_vertical() {
+    for args in [
+        &["--column-gap", "1", "x"][..],
+        &["--vertical", "--no-vertical", "--column-gap", "1", "x"],
+    ] {
+        run(args).assert_einval("Option --column-gap can only be used with --vertical");
+    }
+}
+
+#[test]
+fn v38_vertical_upside_down() {
+    run(&["--vertical", "--angle", "180", "x"])
+        .assert_einval("Option --vertical requires --angle 90 or 270");
+    for angle in ["90", "270", "-90"] {
+        let outcome = run(&[
+            "--vertical",
+            "--angle",
+            angle,
+            "x",
+            "-w",
+            "/dev/null",
+            "--force-tape-width",
+            "76",
+        ]);
+        assert_eq!(outcome.code, 0, "{angle}: {outcome:?}");
+    }
+}
+
+#[test]
 fn v33_angle_without_rotation() {
     // Q-147 (1): --angle on the command line needs a rotated text block somewhere
     for args in [&["--angle", "180", "x"][..], &["x", "--angle", "90"]] {
-        run(args).assert_einval("Option --angle requires --rotate or --rotate-repeat");
+        run(args).assert_einval("Option --angle requires --rotate, --rotate-repeat or --vertical");
     }
     let outcome = run(&[
         "-r",
@@ -1013,6 +1100,9 @@ fn v26_vertical_options_inside_a_text_block() {
         (&["-t", "a", "--no-flag", "-n", "b"], "no-flag"),
         (&["-t", "a", "--invert", "-n", "b"], "invert"),
         (&["-t", "a", "--no-invert", "-n", "b"], "no-invert"),
+        (&["-t", "a", "--vertical", "-n", "b"], "vertical"),
+        (&["-t", "a", "--no-vertical", "-n", "b"], "no-vertical"),
+        (&["-t", "a", "--column-gap", "1", "-n", "b"], "column-gap"),
         (&["-t", "a", "--fold-marks", "-n", "b"], "fold-marks"),
         (&["-t", "a", "--no-fold-marks", "-n", "b"], "no-fold-marks"),
         (

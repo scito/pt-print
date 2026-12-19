@@ -659,6 +659,46 @@ fn fr_lay_06_rotate_config_keys_and_messages() {
 }
 
 #[test]
+fn fr_lay_09_vertical_config_keys() {
+    // M12.4: the keys apply until the first option; an -m of the file needs --no-markdown
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    let size = |runner: &CliRunner, args: &[&str]| {
+        let outcome = write(runner, dir.path(), &[&["--font-size", "9"], args].concat());
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        read_label(dir.path()).width()
+    };
+    let text = ["Vertikal", "-n", "0123"];
+    let option = size(&CliRunner::new(), &[&["--vertical"], &text[..]].concat());
+    std::fs::write(&config, "vertical = true\ncolumn-gap = \"4px\"\n").unwrap();
+    let runner = CliRunner::new().config_path(&config);
+    assert_eq!(size(&runner, &text), option);
+    assert_ne!(
+        size(&runner, &[&["--no-vertical"], &text[..]].concat()),
+        option
+    );
+    std::fs::write(&config, "markdown = true\n").unwrap();
+    let outcome = write(&runner, dir.path(), &["--vertical", "x"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (
+            1,
+            "pt-print: Option --vertical can't be combined with --markdown: Invalid argument\n"
+        )
+    );
+    let args = [&["--vertical", "--no-markdown"], &text[..]].concat();
+    assert_eq!(size(&runner, &args), option);
+    // V38 also from the file
+    std::fs::write(&config, "vertical = true\nangle = 180\n").unwrap();
+    let outcome = write(&runner, dir.path(), &["x"]);
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+    assert!(
+        outcome.stderr.contains("requires --angle 90 or 270"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
 fn fr_lay_04_fixed_len_config_key() {
     // M11.8: the key applies before the first --fixed-len; V32 with max-len from the file
     let dir = tempfile::tempdir().unwrap();

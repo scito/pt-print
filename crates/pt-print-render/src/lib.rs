@@ -24,6 +24,7 @@ mod rotate;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod text;
+mod upright;
 mod vertical;
 mod wrap;
 
@@ -43,5 +44,5 @@ pub use text::{
 };
 pub use vertical::{
     Angle, LineDistribution, LineSpacing, VAlign, VBox, Vertical, VerticalSetting,
-    cable_diameter_in_range, line_gap_in_range, measure_extra_valid,
+    cable_diameter_in_range, column_gap_in_range, line_gap_in_range, measure_extra_valid,
 };

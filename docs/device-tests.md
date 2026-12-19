@@ -462,3 +462,11 @@ Z13 and Z14 check the option `--compensate-cut` (FR-PRN-10, M9.12) itself, 12 mm
 | V3 | `pt-print --invert -p 2 A -p 1 --vline=0.5mm -p 1 B -p 2` | white text and a white line in a black field, narrow white edges of the tape | |
 | V4 | `pt-print --full-width --vmargin 0.5 A --vmargin 0 -p 1 --vline=0.5mm -p 1 --vmargin 0.5 B` | the line reaches both edges of the tape, no smearing | |
 | V5 | `pt-print --full-width --invert --vmargin 1 -p 2 AB -p 2` | a black field without a white edge at the top and bottom; are 4 dots of overlap enough? | |
+
+## M12.4 checklist: vertical text (FR-LAY-09, Q-155)
+
+12 mm tape, about 10 cm. The images are covered by tests; this only compares the label with the photo of Q-155.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| V6 | `pt-print --vertical --font-size 9 --line-spacing 1.2 Vertikal -n 01234567890` | two columns of upright letters, `V` next to `0`, `Vertikal` on the left, centered across the tape | |

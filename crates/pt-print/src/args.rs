@@ -10,8 +10,8 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     Align, Angle, Arguments, BtChannel, Ends, FontSize, JobListBuilder, Length, LineDistribution,
     LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TransportKind,
-    VAlign, VBox, ValidationError, VerticalSetting, cable_diameter_in_range, line_gap_in_range,
-    max_len_in_range, measure_extra_valid,
+    VAlign, VBox, ValidationError, VerticalSetting, cable_diameter_in_range, column_gap_in_range,
+    line_gap_in_range, max_len_in_range, measure_extra_valid,
 };
 
 /// Program name used in messages.
@@ -364,6 +364,8 @@ fn definition(platform: Platform) -> Command {
                  codes and cut marks)",
             ),
             order_switch("no-invert", "Switch off --invert for the following texts and images"),
+        ])
+        .args([
             appended(value("max-len", "max-len", "length")).help(
                 "Maximum length of the following texts, the font gets smaller: mm (default) or \
                  px, e.g. 60 or 300px; 1-1000 mm; none: no limit",
@@ -399,9 +401,19 @@ fn definition(platform: Platform) -> Command {
             appended(value("angle", "angle", "90|180|270|-90"))
                 .allow_negative_numbers(true)
                 .help(
-                    "Angle of --rotate and --rotate-repeat for the following texts, \
+                    "Angle of --rotate, --rotate-repeat and --vertical for the following texts, \
                      counterclockwise (default 90)",
                 ),
+            order_switch(
+                "vertical",
+                "Print the following texts with upright letters one below the other along the \
+                 tape, each line a column",
+            ),
+            order_switch("no-vertical", "Switch off --vertical for the following texts"),
+            appended(value("column-gap", "column-gap", "length")).help(
+                "Space between the columns of --vertical for the following texts: mm (default) \
+                 or px, 0-20 mm or 0-300 px; normal: half the font size",
+            ),
             order_switch(
                 "flag",
                 "Print the following texts as flag labels for cables, --max-len or --fixed-len \
@@ -588,6 +600,9 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("vmargin", OptionId::VMargin),
     ("invert", OptionId::Invert),
     ("no-invert", OptionId::NoInvert),
+    ("vertical", OptionId::Vertical),
+    ("no-vertical", OptionId::NoVertical),
+    ("column-gap", OptionId::ColumnGap),
     ("measure-extra", OptionId::MeasureExtra),
     ("info", OptionId::Info),
     ("usb", OptionId::Usb),
@@ -861,6 +876,12 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "no-tight-lines" => Some(VerticalSetting::TightLines(false)),
         "invert" => Some(VerticalSetting::Invert(true)),
         "no-invert" => Some(VerticalSetting::Invert(false)),
+        "vertical" => Some(VerticalSetting::Upright(true)),
+        "no-vertical" => Some(VerticalSetting::Upright(false)),
+        "column-gap" if value == NORMAL => Some(VerticalSetting::ColumnGap(None)),
+        "column-gap" => Length::parse(&value)
+            .filter(|gap| column_gap_in_range(*gap))
+            .map(|gap| VerticalSetting::ColumnGap(Some(gap))),
         "vmargin" => Ends::parse(&value).map(VerticalSetting::VMargin),
         // `normal`: not given (Q-138)
         "line-spacing" if value == NORMAL => Some(VerticalSetting::Spacing(None)),
@@ -958,6 +979,9 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "cable-diameter",
         "invert",
         "no-invert",
+        "vertical",
+        "no-vertical",
+        "column-gap",
     ] {
         values(id, &|value| PrintCommand::Vertical(id, value));
     }

@@ -126,6 +126,12 @@ pub enum OptionId {
     Invert,
     /// `--no-invert` (FR-OUT-07, M12.2).
     NoInvert,
+    /// `--vertical` (FR-LAY-09, M12.4).
+    Vertical,
+    /// `--no-vertical` (FR-LAY-09, M12.4).
+    NoVertical,
+    /// `--column-gap` (FR-LAY-09, M12.4).
+    ColumnGap,
     /// `--vmargin` (FR-OUT-06, M11.5).
     VMargin,
     /// `--measure-extra` (Q-141).
@@ -226,6 +232,9 @@ impl OptionId {
             Self::CableDiameter => "cable-diameter",
             Self::Invert => "invert",
             Self::NoInvert => "no-invert",
+            Self::Vertical => "vertical",
+            Self::NoVertical => "no-vertical",
+            Self::ColumnGap => "column-gap",
             Self::VMargin => "vmargin",
             Self::MeasureExtra => "measure-extra",
             Self::Info => "info",

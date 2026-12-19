@@ -5,7 +5,7 @@
 use std::ops::RangeInclusive;
 
 use pt_print_protocol::device;
-use pt_print_render::{Align, Ends, FontSize, Job, Vertical, VerticalSetting, is_font_file};
+use pt_print_render::{Align, Angle, Ends, FontSize, Job, Vertical, VerticalSetting, is_font_file};
 
 use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
@@ -126,8 +126,17 @@ pub enum ValidationError {
     #[error("Text wrap is not implemented for rotated text")]
     WrapRotated,
     /// V33: `--angle` on the command line without a rotated text block (M11.10, Q-147 (1)).
-    #[error("Option --angle requires --rotate or --rotate-repeat")]
+    #[error("Option --angle requires --rotate, --rotate-repeat or --vertical")]
     AngleWithoutRotation,
+    /// V36: `--vertical` with another layout mode or `-m` for a text block (M12.4, Q-155).
+    #[error("Option --vertical can't be combined with --{0}")]
+    VerticalWith(&'static str),
+    /// V37: `--column-gap` on the command line without a `--vertical` text block (M12.4).
+    #[error("Option --column-gap can only be used with --vertical")]
+    ColumnGapWithoutVertical,
+    /// V38: `--vertical` with the angle 180 (M12.4, Q-155).
+    #[error("Option --vertical requires --angle 90 or 270")]
+    VerticalUpsideDown,
     /// V20: `-m` and `-W` for a text block (M11.9, Q-15).
     #[error("Option --markdown can't be combined with --wrap")]
     MarkdownWithWrap,
@@ -184,6 +193,9 @@ impl ValidationError {
             Self::RotateAndRepeat => "V15",
             Self::WrapRotated => "V18",
             Self::AngleWithoutRotation => "V33",
+            Self::VerticalWith(_) => "V36",
+            Self::ColumnGapWithoutVertical => "V37",
+            Self::VerticalUpsideDown => "V38",
             Self::MarkdownWithWrap => "V20",
             Self::UsbSerialNotUsb => "V28",
             Self::BluetoothWithoutAddress(_) => "FR-CFG-04",
@@ -482,11 +494,13 @@ fn vertical(config: &ConfigValues) -> Vertical {
         no_fold_marks: !config.fold_marks.unwrap_or(true),
         cable_diameter: config.cable_diameter,
         invert: config.invert.unwrap_or(false),
+        upright: config.vertical.unwrap_or(false),
+        column_gap: config.column_gap,
         vmargin: config.vmargin.unwrap_or_default(),
     }
 }
 
-/// V15, V16, V18, V20, V30, V31, V32, V33: the order-dependent settings of every text block,
+/// V15–V20, V30–V34, V36–V38: the order-dependent settings of every text block,
 /// after the configuration keys and the options before it (FR-CLI-03, Q-143, Q-144 (3),
 /// Q-147).
 fn check_blocks(
@@ -496,6 +510,7 @@ fn check_blocks(
 ) -> Result<(), ValidationError> {
     let mut rotated = false;
     let mut flag = false;
+    let mut upright = false;
     // an `--angle` of the command line applies from here (V34)
     let mut angle = false;
     for job in jobs {
@@ -503,6 +518,14 @@ fn check_blocks(
             Job::Vertical(setting) => {
                 angle |= matches!(setting, VerticalSetting::Angle(_));
                 vertical.apply(*setting);
+            }
+            // V36, V38 (M12.4, Q-155)
+            Job::Text(_) if vertical.upright_conflict(markdown).is_some() => {
+                let option = vertical.upright_conflict(markdown).unwrap_or_default();
+                return Err(ValidationError::VerticalWith(option));
+            }
+            Job::Text(_) if vertical.upright && vertical.angle == Angle::Half => {
+                return Err(ValidationError::VerticalUpsideDown);
             }
             // V17, V34, V16 (M11.11, Q-148 (1))
             Job::Text(_) if vertical.flag_repeated() => {
@@ -537,7 +560,8 @@ fn check_blocks(
                 if vertical.length_conflict() {
                     return Err(ValidationError::FixedLenWithMaxLen);
                 }
-                rotated |= vertical.rotated();
+                rotated |= vertical.rotated() || vertical.upright;
+                upright |= vertical.upright;
                 flag |= vertical.flag;
             }
             _ => {}
@@ -549,6 +573,13 @@ fn check_blocks(
         .any(|job| matches!(job, Job::Vertical(VerticalSetting::Angle(_))));
     if angle && !rotated {
         return Err(ValidationError::AngleWithoutRotation);
+    }
+    // V37: the configuration key alone is no error
+    let column_gap = jobs
+        .iter()
+        .any(|job| matches!(job, Job::Vertical(VerticalSetting::ColumnGap(_))));
+    if column_gap && !upright {
+        return Err(ValidationError::ColumnGapWithoutVertical);
     }
     // V19: the configuration keys alone are no error
     let flag_option = jobs.iter().find_map(|job| match job {

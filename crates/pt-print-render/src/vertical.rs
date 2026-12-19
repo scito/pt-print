@@ -229,6 +229,11 @@ pub fn line_gap_in_range(gap: Length) -> bool {
     gap.within(&(0..=MAX_LINE_GAP_CENTI_MM), &(0..=MAX_LINE_GAP_PX))
 }
 
+/// Whether `gap` is a valid `--column-gap`: as `--line-gap` (FR-LAY-09).
+pub fn column_gap_in_range(gap: Length) -> bool {
+    line_gap_in_range(gap)
+}
+
 /// Most characters of `--measure-extra` (Q-141).
 const MAX_MEASURE_EXTRA: usize = 100;
 
@@ -279,6 +284,10 @@ pub enum VerticalSetting {
     /// `--invert` (`true`) or `--no-invert` (`false`, FR-OUT-07, M12.2): for every job but QR
     /// codes and cut marks, not only text.
     Invert(bool),
+    /// `--vertical` (`true`) or `--no-vertical` (`false`, FR-LAY-09, M12.4).
+    Upright(bool),
+    /// `--column-gap` (FR-LAY-09, M12.4); `None` for `normal` (half the font size).
+    ColumnGap(Option<Length>),
 }
 
 impl VerticalSetting {
@@ -311,6 +320,9 @@ impl VerticalSetting {
             Self::CableDiameter(_) => "cable-diameter",
             Self::Invert(true) => "invert",
             Self::Invert(false) => "no-invert",
+            Self::Upright(true) => "vertical",
+            Self::Upright(false) => "no-vertical",
+            Self::ColumnGap(_) => "column-gap",
         }
     }
 }
@@ -358,6 +370,10 @@ pub struct Vertical {
     pub cable_diameter: Option<Length>,
     /// `--invert`: white on black (FR-OUT-07, M12.2).
     pub invert: bool,
+    /// `--vertical`: upright letters one below the other along the tape (FR-LAY-09, M12.4).
+    pub upright: bool,
+    /// `--column-gap` of `--vertical`; `None` is half the font size (FR-LAY-09).
+    pub column_gap: Option<Length>,
 }
 
 impl Vertical {
@@ -383,13 +399,17 @@ impl Vertical {
             VerticalSetting::FoldMarks(marks) => self.no_fold_marks = !marks,
             VerticalSetting::CableDiameter(diameter) => self.cable_diameter = diameter,
             VerticalSetting::Invert(invert) => self.invert = invert,
+            VerticalSetting::Upright(upright) => self.upright = upright,
+            VerticalSetting::ColumnGap(gap) => self.column_gap = gap,
         }
     }
 
     /// The distribution `--valign top`/`bottom` ignores, with the `--valign` value (Q-138):
-    /// `evenly` and `between`; `stack` and `around` only set how close the lines stand.
+    /// `evenly` and `between`; `stack` and `around` only set how close the lines stand. Not with
+    /// `--vertical`, where the two act in different directions (FR-LAY-09).
     pub fn ignored_distribution(&self) -> Option<(LineDistribution, VAlign)> {
-        (self.valign.has_priority()
+        (!self.upright
+            && self.valign.has_priority()
             && matches!(
                 self.distribution,
                 LineDistribution::Evenly | LineDistribution::Between
@@ -445,6 +465,19 @@ impl Vertical {
     /// Whether `-F` applies without `--max-len` or `--fixed-len` (V16, Q-148 (1)).
     pub fn flag_without_length(&self) -> bool {
         self.flag && self.max_len.is_none() && self.fixed_len.is_none()
+    }
+
+    /// The first option that `--vertical` can't be combined with (V36).
+    pub fn upright_conflict(&self, markdown: bool) -> Option<&'static str> {
+        [
+            (self.rotate, "rotate"),
+            (self.rotate_repeat, "rotate-repeat"),
+            (self.wrap, "wrap"),
+            (self.flag, "flag"),
+            (markdown, "markdown"),
+        ]
+        .into_iter()
+        .find_map(|(applies, option)| (self.upright && applies).then_some(option))
     }
 
     /// Whether `-F` meets `--rotate-repeat` (V17).
@@ -537,9 +570,9 @@ impl Vertical {
     pub(crate) fn shrinkable(&self, error: &TextError) -> bool {
         match error {
             TextError::TooLarge { .. } => true,
-            TextError::LinesOverlap { .. } | TextError::RuleOverlaps { .. } => {
-                self.vbox == VBox::Cap || self.tight_lines
-            }
+            TextError::LinesOverlap { .. }
+            | TextError::LettersOverlap { .. }
+            | TextError::RuleOverlaps { .. } => self.vbox == VBox::Cap || self.tight_lines,
             _ => false,
         }
     }
@@ -683,6 +716,7 @@ pub(crate) fn forceable(error: &TextError) -> bool {
         error,
         TextError::TooLarge { .. }
             | TextError::LinesOverlap { .. }
+            | TextError::LettersOverlap { .. }
             | TextError::RuleOverlaps { .. }
     )
 }

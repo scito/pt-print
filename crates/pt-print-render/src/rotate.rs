@@ -428,7 +428,7 @@ fn drop_size_events(context: &mut Context<'_>, start: usize) {
 
 /// `bitmap` with exactly `rows` rows, placed by `valign`: `top` keeps its start, `bottom` its
 /// end, `center` cuts or pads evenly (as [`max_len::fit_to`] across the rows).
-fn fit_rows(bitmap: &Bitmap, rows: u32, valign: VAlign) -> Bitmap {
+pub(crate) fn fit_rows(bitmap: &Bitmap, rows: u32, valign: VAlign) -> Bitmap {
     let align = match valign {
         VAlign::Top => Align::Left,
         VAlign::Center => Align::Center,

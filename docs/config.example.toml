@@ -32,6 +32,10 @@
 # rotate = true
 # rotate-repeat = true
 # angle = 90
+# Upright letters one below the other along the tape (--vertical), each line a column, and the
+# space between the columns (--column-gap, "normal" = half the font size); not with markdown.
+# vertical = true
+# column-gap = 2
 # Flag labels for cables (-F, needs max-len or fixed-len), cable diameter for the wrap area
 # (--cable-diameter, a number in mm or a string with unit) and fold marks (--no-fold-marks).
 # flag = true

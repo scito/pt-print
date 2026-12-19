@@ -59,6 +59,17 @@ is as long as the block, at most \fB\-\-max\-len\fR, or exactly \fB\-\-fixed\-le
 180 turns a normal text block upside down.
 \fB\-\-no\-rotate\fR and \fB\-\-no\-rotate\-repeat\fR switch them off; not with
 \fB\-W\fR.
+.SH "VERTICAL TEXT"
+\fB\-\-vertical\fR sets the following text blocks with upright letters one below the other
+along the tape; every line is a column, the first one on the left of the upright label.
+\fB\-\-line\-spacing\fR, \fB\-\-line\-gap\fR, \fB\-\-tight\-lines\fR, \fB\-\-vbox\fR and
+\fB\-\-line\-distribution\fR act on the distance of the letters; \fBevenly\fR and
+\fBbetween\fR spread them over \fB\-\-fixed\-len\fR.
+\fB\-\-column\-gap\fR sets the space between the columns (default: half the font size).
+\fB\-a\fR places shorter columns along the label, \fB\-\-valign\fR the columns across the tape.
+\fB\-\-angle 270\fR starts the text at the end of the label.
+\fB\-\-no\-vertical\fR switches it off; not with \fB\-r\fR, \fB\-\-rotate\-repeat\fR,
+\fB\-W\fR, \fB\-F\fR, \fB\-m\fR and \fB\-\-angle 180\fR.
 .SH "FLAG LABELS"
 \fB\-F\fR/\fB\-\-flag\fR prints the following text blocks as flag labels for cables,
 \fB\-\-max\-len\fR or \fB\-\-fixed\-len\fR long: the text in each half, the wrap area
@@ -150,8 +161,11 @@ a length as \fBmargin\fR, or "none"
 \fBmax\-font\-size\fR, \fBmin\-font\-size\fR
 number, 0.01 to 144; \fBmax\-font\-size\fR also "none"
 .TP
-\fBinvert\fR
+\fBinvert\fR, \fBvertical\fR
 true or false
+.TP
+\fBcolumn\-gap\fR
+a length as \fBmargin\fR, or "normal"
 .TP
 \fBvmargin\fR
 a length, "\fItop\fR:\fIbottom\fR" or an array of two lengths

@@ -13,7 +13,7 @@ use crate::qr::{self, Neighbours, QrEcc, QrError};
 use crate::resolution::Resolution;
 use crate::text::{Align, Face, TextEngine, TextError, TextEvent, TextStyle, render_text};
 use crate::vertical::{Vertical, VerticalSetting};
-use crate::{flag, image, marks, max_len, rotate, wrap};
+use crate::{flag, image, marks, max_len, rotate, upright, wrap};
 
 /// Global settings for rendering a label.
 #[derive(Debug, Clone)]
@@ -299,6 +299,9 @@ fn between_margins(
         return flag::render_flag(context, lines, &inner, style.print_width, top, text_block);
     }
     let part = match job {
+        Job::Text(lines) if inner.vertical.upright => {
+            upright::render_upright(context, lines, &inner)?
+        }
         Job::Text(lines) if inner.vertical.rotated() => {
             rotate::render_rotated(context, lines, &inner, text_block)?
         }
@@ -1973,6 +1976,204 @@ mod tests {
                 |_| {},
             );
             assert_eq!(error.unwrap_err(), "could not estimate needed font size");
+        }
+
+        /// `--vertical` at `--font-size 9` with `settings`, and `-a`.
+        fn upright(lines: &[&str], align: Align, settings: &[VerticalSetting]) -> Bitmap {
+            let settings = [&[VerticalSetting::Upright(true)], settings].concat();
+            let (label, _) = limited(&[text(lines)], &settings, |style| {
+                style.align = align;
+                style.font_size = FontSize::points(9);
+            });
+            label.unwrap()
+        }
+
+        /// The first and last black column (along the label) and row (across the tape).
+        fn ink(label: &Bitmap) -> (u32, u32, u32, u32) {
+            let (mut left, mut right, mut top, mut bottom) = (u32::MAX, 0, u32::MAX, 0);
+            for y in 0..label.height() {
+                for x in (0..label.width()).filter(|&x| label.get(x, y)) {
+                    (left, right) = (left.min(x), right.max(x));
+                    (top, bottom) = (top.min(y), bottom.max(y));
+                }
+            }
+            (left, right, top, bottom)
+        }
+
+        #[test]
+        fn fr_lay_09_vertical() {
+            use crate::{LineDistribution, LineSpacing};
+            // the label of the photo of Q-155, -a, spread over --fixed-len, 270, combining marks
+            let upright = VerticalSetting::Upright(true);
+            let spacing = VerticalSetting::Spacing(LineSpacing::parse("1.2"));
+            let photo = text(&["Vertikal", "01234567890"]);
+            let jobs = [
+                Job::Vertical(upright),
+                Job::Vertical(VerticalSetting::MaxFontSize(Some(FontSize::points(9)))),
+                Job::Vertical(spacing),
+                photo.clone(),
+                Job::Cutmark,
+                Job::Vertical(VerticalSetting::Spacing(None)),
+                Job::Align(Align::Center),
+                photo,
+                Job::Cutmark,
+                Job::Vertical(VerticalSetting::Distribution(LineDistribution::Between)),
+                Job::Vertical(VerticalSetting::FixedLen(Some(Length::mm(20)))),
+                Job::Vertical(VerticalSetting::Angle(crate::Angle::ThreeQuarters)),
+                text(&["fi p", "A\u{308}g"]),
+            ];
+            assert_golden("fr-lay-09-vertical", &label(&jobs, &tape_12mm()));
+        }
+
+        #[test]
+        fn fr_lay_09_align_and_valign() {
+            use crate::VAlign;
+            // Q-155 (2), (5): -a along the label, --valign across the tape
+            let fixed = VerticalSetting::FixedLen(Some(Length::mm(30)));
+            let block = upright(&["HHHH"], Align::Left, &[]);
+            let length = block.width();
+            assert_eq!(ink(&block).0, 0, "from the first");
+            assert_eq!(ink(&block).1, length - 1, "to the last dot");
+            let start = |align| ink(&upright(&["HHHH"], align, &[fixed])).0;
+            assert_eq!(start(Align::Left), 0);
+            assert_eq!(start(Align::Center), (213 - length) / 2);
+            assert_eq!(start(Align::Right), 213 - length);
+            let rows = |valign| {
+                let (_, _, top, bottom) = ink(&upright(
+                    &["H"],
+                    Align::Left,
+                    &[VerticalSetting::VAlign(valign)],
+                ));
+                (top, bottom)
+            };
+            assert_eq!(rows(VAlign::Top).0, 0);
+            assert_eq!(rows(VAlign::Bottom).1, 75);
+            let (top, bottom) = rows(VAlign::Center);
+            assert!(top.abs_diff(75 - bottom) <= 1, "{top} {bottom}");
+            // the shorter column, at the bottom edge of the tape with 90 degrees: one letter of
+            // H HH half a row off the other column
+            let short = |align| {
+                let label = upright(&["H", "HH"], align, &[]);
+                let (_, _, _, last) = ink(&label);
+                let inked: Vec<u32> = (0..label.width()).filter(|&x| label.get(x, last)).collect();
+                (inked[0], label.width() - 1 - inked[inked.len() - 1])
+            };
+            assert_eq!(short(Align::Left).0, 0);
+            assert_eq!(short(Align::Right).1, 0);
+            let (before, after) = short(Align::Center);
+            assert!(before.abs_diff(after) <= 1, "{before} {after}");
+        }
+
+        #[test]
+        fn fr_lay_09_distances() {
+            use crate::{LineDistribution, LineSpacing, VBox};
+            // Q-155 (2), (3): the options of FR-TXT-07 act on the letters, --column-gap on the
+            // columns
+            let length =
+                |settings: &[VerticalSetting]| upright(&["HHHHH"], Align::Left, settings).width();
+            let spacing = |factor| VerticalSetting::Spacing(LineSpacing::parse(factor));
+            let gap = VerticalSetting::Gap(Some(Length::Px(3)));
+            let one = length(&[spacing("1")]);
+            assert_eq!(length(&[spacing("1"), gap]), one + 4 * 3);
+            assert!(length(&[spacing("1.2")]) > one);
+            assert_eq!(
+                length(&[VerticalSetting::Distribution(LineDistribution::Stack)]),
+                one
+            );
+            assert!(length(&[VerticalSetting::TightLines(true)]) < length(&[]));
+            let measure = VerticalSetting::VBox(VBox::Measure);
+            let (label, _) = limited(
+                &[text(&["HHHHH"])],
+                &[VerticalSetting::Upright(true), measure],
+                |style| {
+                    style.font_size = FontSize::points(9);
+                    style.measure_extra = "ÄÖÜ".into();
+                },
+            );
+            assert!(label.unwrap().width() > length(&[measure]), "Q-141");
+            // the rows over the whole --fixed-len
+            let fixed = VerticalSetting::FixedLen(Some(Length::mm(40)));
+            for vbox in [VBox::Ink, VBox::Cap] {
+                let between = VerticalSetting::Distribution(LineDistribution::Between);
+                let settings = [fixed, between, VerticalSetting::VBox(vbox)];
+                let label = upright(&["ÄHHp"], Align::Left, &settings);
+                let (first, last, ..) = ink(&label);
+                assert!(first <= 8 && last >= 283 - 12, "{vbox:?} {first} {last}");
+            }
+            let height = |gap| {
+                let (_, _, top, bottom) = ink(&upright(
+                    &["H", "H"],
+                    Align::Left,
+                    &[VerticalSetting::ColumnGap(gap)],
+                ));
+                bottom - top
+            };
+            let none = height(Some(Length::Px(0)));
+            assert_eq!(height(Some(Length::Px(20))), none + 20);
+            // the default: half of 9 pt at 180 dpi (22.5 px)
+            assert_eq!(height(None), none + 11);
+        }
+
+        #[test]
+        fn fr_lay_09_font_size_and_messages() {
+            use crate::LineSpacing;
+            let upright = VerticalSetting::Upright(true);
+            let max = |mm| VerticalSetting::MaxLen(Some(Length::mm(mm)));
+            let jobs = [text(&["Rack", "A12"])];
+            let (free, events) = limited(&jobs, &[upright], |_| {});
+            let free_size = size_of(&events).unwrap();
+            let (_, _, top, bottom) = ink(&free.unwrap());
+            assert!(bottom - top >= 70, "as wide as the tape: {top} {bottom}");
+            let (label, events) = limited(&jobs, &[upright, max(20)], |_| {});
+            assert!(label.unwrap().width() <= 142);
+            assert!(size_of(&events).unwrap() < free_size);
+            let vmargin = VerticalSetting::VMargin(crate::Ends::both(Length::Px(10)));
+            let (label, _) = limited(&jobs, &[upright, vmargin], |_| {});
+            let (_, _, top, bottom) = ink(&label.unwrap());
+            assert!(top >= 10 && bottom < 66, "{top} {bottom}");
+            // exactly --fixed-len, also in high resolution
+            for (resolution, width) in
+                [(Resolution::square(180), 142), (Resolution::high(180), 283)]
+            {
+                let fixed = VerticalSetting::FixedLen(Some(Length::mm(20)));
+                let (label, _) = limited(&jobs, &[upright, fixed], |style| {
+                    style.resolution = resolution;
+                });
+                let label = label.unwrap();
+                assert_eq!((label.width(), label.height()), (width, 76));
+            }
+            let (error, _) = limited(&jobs, &[upright, max(2)], |_| {});
+            let error = error.unwrap_err();
+            assert!(
+                error.starts_with("text 'Rack' is longer than --max-len: "),
+                "{error}"
+            );
+            let size =
+                |points| move |style: &mut LabelStyle| style.font_size = FontSize::points(points);
+            let (error, _) = limited(&jobs, &[upright], size(40));
+            assert_eq!(error.unwrap_err(), "Font size 40 too large for 2 lines");
+            let gap = VerticalSetting::ColumnGap(Some(Length::Px(80)));
+            let (error, _) = limited(&jobs, &[upright, gap], |_| {});
+            assert_eq!(error.unwrap_err(), "could not estimate needed font size");
+            let half = VerticalSetting::Spacing(LineSpacing::parse("0.5"));
+            let (error, _) = limited(&jobs, &[upright, half], size(12));
+            assert_eq!(error.unwrap_err(), "letters 3 and 4 of 'Rack' overlap");
+            // -f: warnings, clipped
+            let (label, events) = limited(&jobs, &[upright, half, max(5)], |style| {
+                size(40)(style);
+                style.force = true;
+            });
+            let label = label.unwrap();
+            assert_eq!((label.width(), label.height()), (35, 76));
+            let forced = events
+                .iter()
+                .filter(|event| matches!(event, RenderEvent::Text(TextEvent::Forced(_))))
+                .count();
+            assert!(forced >= 3, "{events:?}");
+            // nothing to see
+            let jobs = [text(&[" "]), Job::Pad(Length::Px(3))];
+            let (label, _) = limited(&jobs, &[upright], |_| {});
+            assert_eq!(label.unwrap().width(), 3);
         }
 
         #[test]

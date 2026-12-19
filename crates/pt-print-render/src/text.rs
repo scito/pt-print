@@ -654,6 +654,17 @@ pub enum TextError {
         /// The later line.
         second: usize,
     },
+    /// FR-LAY-09 (M12.4, Q-155): with `--vertical` a pixel is inked by two letters of a column
+    /// (1-based numbers of the letters).
+    #[error("letters {first} and {second} of '{line}' overlap")]
+    LettersOverlap {
+        /// The line of the column as given.
+        line: String,
+        /// The earlier letter.
+        first: usize,
+        /// The later letter.
+        second: usize,
+    },
     /// FR-TXT-07, Q-140: a pixel of a Markdown horizontal rule is inked by a text line
     /// (1-based number of the text line).
     #[error("horizontal rule overlaps line {line}")]
