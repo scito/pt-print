@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Dependabot (NFR-11): patch and minor updates are merged automatically once all required checks
-# are green; major updates (and 0.x minor updates, which the test nfr_11_dependencies_documented
-# rejects until docs/dependencies.md is updated) wait for a review per NFR-11.
+# Dependabot (NFR-11): patch and minor updates are merged automatically once the CI run of the pull
+# request is green; major updates (and 0.x minor updates, which the test
+# nfr_11_dependencies_documented rejects until docs/dependencies.md is updated) wait for a review
+# per NFR-11.
 #
-# Needs in the repository settings: "Allow auto-merge", and a branch protection (or ruleset) for
-# the main branch with the CI jobs as required status checks. Without required checks GitHub
-# would merge at once.
+# The job waits for the CI itself instead of using `gh pr merge --auto`: without required checks in
+# a branch protection GitHub merges that at once, and a protection would also stop the release
+# workflow from committing the Homebrew formula.
 name: Dependabot auto-merge
 
 on: pull_request
 
+# a new push to the pull request replaces the waiting job
+concurrency:
+  group: automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 permissions:
+  actions: read
   contents: write
   pull-requests: write
 
@@ -18,14 +25,36 @@ jobs:
   automerge:
     if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - id: metadata
         uses: dependabot/fetch-metadata@v2
-      - name: Enable auto-merge for patch and minor updates
+      - name: Wait for CI
+        id: ci
         if: >-
           steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
           steps.metadata.outputs.update-type == 'version-update:semver-minor'
         env:
           GH_TOKEN: ${{ github.token }}
+          RUNS: repos/${{ github.repository }}/actions/workflows/ci.yml/runs
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          while true; do
+            # status and conclusion of the newest CI run of this commit; empty until it exists
+            run=$(gh api "$RUNS?event=pull_request&head_sha=$SHA&per_page=1" \
+              --jq '.workflow_runs[0] | select(. != null) | "\(.status) \(.conclusion)"') || run=
+            echo "CI: ${run:-no run yet}"
+            case "$run" in
+              "completed success") break ;;
+              completed*) echo "::error::CI is not green, not merged"; exit 1 ;;
+            esac
+            sleep 30
+          done
+      - name: Merge
+        # only after "Wait for CI" succeeded, and only the commit that CI has checked
+        if: steps.ci.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge --auto --squash "$PR_URL"
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: gh pr merge --squash --match-head-commit "$SHA" "$PR_URL"
