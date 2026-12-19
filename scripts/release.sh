@@ -18,10 +18,11 @@ Releases VERSION (default: the version in Cargo.toml):
      CHANGELOG.md has entries; scripts/check.sh
   2. commit "chore: release VERSION": Cargo.toml/Cargo.lock (if VERSION differs), CHANGELOG.md
      "## [Unreleased]" -> "## [VERSION] - <today>", tag in the Homebrew formula, Version in the
-     RPM spec
+     RPM spec, man pages (if VERSION differs)
   3. annotated tag vVERSION; the annotation is "pt-print VERSION" and the changelog entries
      of the release, or the text of --message
-  4. commit "chore: bump version to NEXT": Cargo.toml/Cargo.lock, new "## [Unreleased]"
+  4. commit "chore: bump version to NEXT": Cargo.toml/Cargo.lock, RPM spec, man pages, new
+     "## [Unreleased]"
 Pushing, publishing the draft release and the sha256 of the Homebrew formula stay manual.
 
 Options:
@@ -67,6 +68,9 @@ set_cargo_version() {
     # RPM spec (FR-INS-05)
     sed -i.bak "s/^Version:\( *\).*/Version:\1$1/" packaging/rpm/pt-print.spec
     rm -f packaging/rpm/pt-print.spec.bak
+    # the man pages name the version (FR-DOC-01)
+    UPDATE_GOLDEN=1 cargo test --quiet -p pt-print --test man >/dev/null ||
+        die "could not regenerate the man pages"
 }
 
 current=$(cargo_version)
@@ -103,7 +107,8 @@ sed -i.bak "0,/^## \[Unreleased\]\$/ s//## [$version] - $today/" CHANGELOG.md
 sed -i.bak "s|/archive/refs/tags/v[0-9.]*\.tar\.gz|/archive/refs/tags/$tag.tar.gz|" \
     packaging/homebrew/pt-print.rb
 rm -f CHANGELOG.md.bak packaging/homebrew/pt-print.rb.bak
-git add Cargo.toml Cargo.lock CHANGELOG.md packaging/homebrew/pt-print.rb packaging/rpm/pt-print.spec
+git add Cargo.toml Cargo.lock CHANGELOG.md packaging/homebrew/pt-print.rb \
+    packaging/rpm/pt-print.spec man
 git commit -q -m "chore: release $version"
 annotation=$(mktemp)
 trap 'rm -f "$annotation"' EXIT
@@ -123,7 +128,7 @@ if [ -n "$bump" ]; then
     # new empty "## [Unreleased]" before the first version heading
     sed -i.bak "0,/^## \[/ s/^## \[/## [Unreleased]\n\n&/" CHANGELOG.md
     rm -f CHANGELOG.md.bak
-    git add Cargo.toml Cargo.lock CHANGELOG.md packaging/rpm/pt-print.spec
+    git add Cargo.toml Cargo.lock CHANGELOG.md packaging/rpm/pt-print.spec man
     git commit -q -m "chore: bump version to $next"
     git --no-pager log --oneline -1
 fi

@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Fixed
+
+- `pt-print` compiles on macOS; the bus number of a USB printer comes from the IOKit location ID (FR-PLT-01, FR-USB-01).
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

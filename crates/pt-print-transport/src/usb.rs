@@ -37,6 +37,18 @@ impl UsbDiscovery {
     }
 }
 
+/// Bus number of a device (FR-USB-01).
+#[cfg(not(target_os = "macos"))]
+fn bus_number(device: &nusb::DeviceInfo) -> u8 {
+    device.busnum()
+}
+
+/// Bus number of a device: macOS has it in the top byte of the IOKit location ID, as libusb.
+#[cfg(target_os = "macos")]
+fn bus_number(device: &nusb::DeviceInfo) -> u8 {
+    device.location_id().to_be_bytes()[0]
+}
+
 fn open_error(error: &nusb::Error) -> TransportError {
     match error.kind() {
         nusb::ErrorKind::PermissionDenied => TransportError::PermissionDenied(error.to_string()),
@@ -66,7 +78,7 @@ impl DeviceDiscovery for UsbDiscovery {
             .map(|device| UsbDeviceInfo {
                 vendor_id: device.vendor_id(),
                 product_id: device.product_id(),
-                bus: device.busnum(),
+                bus: bus_number(device),
                 address: device.device_address(),
                 // Linux: sysfs, macOS: IOKit; cached by the enumeration (FR-EXT-02).
                 serial: device.serial_number().map(str::to_owned),
@@ -79,7 +91,7 @@ impl DeviceDiscovery for UsbDiscovery {
             .devices
             .iter()
             .find(|device| {
-                device.busnum() == wanted.bus && device.device_address() == wanted.address
+                bus_number(device) == wanted.bus && device.device_address() == wanted.address
             })
             .ok_or(TransportError::NotFound)?;
         let device = info.open().wait().map_err(|e| open_error(&e))?;

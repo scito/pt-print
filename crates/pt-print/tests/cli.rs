@@ -27,6 +27,8 @@ fn text(lines: &[&str]) -> Job {
     Job::Text(lines.iter().map(|&line| line.to_owned()).collect())
 }
 
+/// Target of `-w` for tests that only check the exit code.
+const NULL_DEVICE: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 const NOT_SUPPORTED: &str = "Operation not supported";
 const NOT_FOUND: &str = "No P-Touch printer found on USB (remember to put switch to position E)\n";
 
@@ -542,7 +544,7 @@ fn v16_wrap_per_text_block() {
         &["-W", "--fixed-len", "30", "a"],
         &["-W", "-c"],
     ] {
-        let outcome = run(&[args, &["-w", "/dev/null", "--force-tape-width", "76"]].concat());
+        let outcome = run(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
         assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
     }
 }
@@ -558,7 +560,7 @@ fn v20_markdown_with_wrap() {
         "--no-wrap",
         "x",
         "-w",
-        "/dev/null",
+        NULL_DEVICE,
         "--force-tape-width",
         "76",
     ]);
@@ -623,7 +625,7 @@ fn v15_rotate_with_rotate_repeat() {
         "30",
         "b",
         "-w",
-        "/dev/null",
+        NULL_DEVICE,
         "--force-tape-width",
         "76",
     ]);
@@ -652,7 +654,7 @@ fn v16_rotate_repeat_without_length() {
         &["--rotate-repeat", "--max-len", "30", "x"],
         &["--rotate-repeat", "-c"],
     ] {
-        let outcome = run(&[args, &["-w", "/dev/null", "--force-tape-width", "76"]].concat());
+        let outcome = run(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
         assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
     }
 }
@@ -675,7 +677,7 @@ fn v18_wrap_with_rotation() {
         "-r",
         "b",
         "-w",
-        "/dev/null",
+        NULL_DEVICE,
         "--force-tape-width",
         "76",
     ]);
@@ -734,7 +736,7 @@ fn v36_vertical_with_other_layout_modes() {
         ));
     }
     // per text block
-    let output = ["-w", "/dev/null", "--force-tape-width", "76"];
+    let output = ["-w", NULL_DEVICE, "--force-tape-width", "76"];
     let args = ["-r", "a", "--no-rotate", "--vertical", "b"];
     let outcome = run(&[&args[..], &output].concat());
     assert_eq!(outcome.code, 0, "{outcome:?}");
@@ -761,7 +763,7 @@ fn v38_vertical_upside_down() {
             angle,
             "x",
             "-w",
-            "/dev/null",
+            NULL_DEVICE,
             "--force-tape-width",
             "76",
         ]);
@@ -783,7 +785,7 @@ fn v33_angle_without_rotation() {
         "180",
         "b",
         "-w",
-        "/dev/null",
+        NULL_DEVICE,
         "--force-tape-width",
         "76",
     ]);
@@ -864,7 +866,7 @@ fn v16_v17_v34_flag_per_text_block() {
         ],
         &["-F", "-c"],
     ] {
-        let outcome = run(&[args, &["-w", "/dev/null", "--force-tape-width", "76"]].concat());
+        let outcome = run(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
         assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
     }
 }
@@ -888,7 +890,7 @@ fn v19_flag_options_without_flag() {
         "30",
         "b",
         "-w",
-        "/dev/null",
+        NULL_DEVICE,
         "--force-tape-width",
         "76",
     ]);
@@ -917,7 +919,7 @@ fn v32_fixed_len_with_max_len() {
         ][..],
         &["--fixed-len", "40", "--max-len", "30", "-c"],
     ] {
-        let outcome = run(&[args, &["-w", "/dev/null", "--force-tape-width", "76"]].concat());
+        let outcome = run(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
         assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
     }
 }
@@ -954,7 +956,7 @@ fn v31_min_font_size_above_max_font_size() {
             "b",
         ],
     ] {
-        let outcome = run(&[args, &["-w", "/dev/null", "--force-tape-width", "76"]].concat());
+        let outcome = run(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
         assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
     }
 }
@@ -990,7 +992,7 @@ fn v30_tight_lines_with_line_spacing() {
         ],
         &["--tight-lines", "--line-gap", "1", "-c"],
     ] {
-        let outcome = run(&[args, &["-w", "/dev/null", "--force-tape-width", "76"]].concat());
+        let outcome = run(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
         assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
     }
 }

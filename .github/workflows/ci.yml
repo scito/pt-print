@@ -141,6 +141,7 @@ jobs:
       - run: scripts/package-linux.sh tarball
       - run: scripts/package-linux.sh deb
       - run: |
+          sudo apt-get update
           sudo apt-get install -y ./dist/pt-print_*.deb
           pt-print --version
           dpkg -L pt-print
