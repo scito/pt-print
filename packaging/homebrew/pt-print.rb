@@ -6,7 +6,7 @@ class PtPrint < Formula
   desc "Print labels on Brother P-Touch printers via USB, Bluetooth or lp"
   homepage "https://github.com/scito/pt-print"
   url "https://github.com/scito/pt-print/archive/refs/tags/v0.2.1.tar.gz"
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  sha256 "e95aac5b3ad5d7952178f89315cfeefc26d2a37a48b8527d3088e3af28976260"
   license "GPL-3.0-only"
   head "https://github.com/scito/pt-print.git", branch: "master"
 
