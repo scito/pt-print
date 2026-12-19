@@ -98,6 +98,11 @@ impl JobListBuilder {
         self.jobs.push(Job::Pad(length));
     }
 
+    /// `--vline` (FR-MRK-04); the range is checked later (V35).
+    pub fn vline(&mut self, length: Length) {
+        self.jobs.push(Job::VLine(length));
+    }
+
     /// `-Q` (FR-QR-01); the content is checked when rendering.
     pub fn qrcode(&mut self, content: &str) {
         self.jobs.push(Job::QrCode(content.to_owned()));

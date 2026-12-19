@@ -60,6 +60,7 @@ pt-print --force-tape-width 76 -w label.png -t 'foo\nbar'     # the program spli
 pt-print --force-tape-width 76 -w label.png -t foo -n bar      # single lines
 pt-print --force-tape-width 76 -w label.png -- -5V             # text starting with '-'
 pt-print --force-tape-width 76 -w label.png -i logo.png -p 4 -c -p 4 -i logo.png
+pt-print --force-tape-width 76 -w label.png A -p 1 --vline -p 1 B --vline=2mm   # line of 1 px, bar of 2 mm
 pt-print --force-tape-width 76 -w label.png -m -t '**Kabel** `L1`' -n '---' -n '++230 V++ ~~400 V~~'
 pt-print -L 'Layout test'
 pt-print -L --lp-options '-d Label_Printer -o fit-to-page' --lp-width-px 300 --copies 2 'Layout test'
@@ -68,6 +69,12 @@ pt-print -L --lp-options '-d Label_Printer -o fit-to-page' --lp-width-px 300 --c
 `-L` renders with `--lp-width-px` (default 203) as tape width at `--lp-dpi` (default 203), turns the image by 90° clockwise (label start first) and runs `lp [--lp-options] [-n copies] <file>`. The output of `lp` (e.g. `request id is …`) is shown unchanged.
 
 `-P` shows the label in the desktop's image viewer (`xdg-open`) and asks `Print this image? [Y|n]`; Enter or `y` prints, any other answer stops with "aborted" (exit code 1). It needs an interactive terminal and a graphical session; over SSH use `-w` and look at the PNG instead. `-w` and `-P` show the label as it lies on the tape, unrotated.
+
+### Vertical lines (`--vline`)
+
+`--vline` prints a line from the bottom to the top of the printable area, 1 px thick; `--vline=2mm` or `--vline=5px` a thicker line or a bar (the value only with `=`). Repeated lines join without a gap: `--vline --vline` is 2 px thick, `--vline -p 2px --vline` a double line. There is no space around the line, add it with `-p`. `--vmargin` shortens it. With `--high-resolution` a px is half as thick.
+
+With auto cut the PT-P710BT loses about one raster line at one place of a longer label, so a line of 1 px exactly there can be missing; [`--compensate-cut`](#narrower-stroke-about-23-mm-after-the-cut---compensate-cut) prevents this.
 
 ### Line breaks
 
@@ -295,6 +302,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `-I, --image-scaled <file>` | Print the given png image (converted to black/white), scaled down if higher than the tape width |
 | `-c, --cutmark` | Print a mark where the tape should be cut |
 | `-p, --pad <length>` | Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1-100 mm or 1-1000 px |
+| `--vline[=<length>]` | Print a vertical line over the width of the tape, 1 px thick or \<length\>: mm (default) or px, 0.1-100 mm or 1-1000 px; repeat it for a thicker line |
 | `-Q, --qrcode <text>` | Print \<text\> as a QR code across the tape |
 | `--qr-ecc <L\|M\|Q\|H>` | Error correction of QR codes: L, M (default), Q or H |
 | `-m, --markdown` | Interpret texts as Markdown: \*\*bold\*\*, \*italic\*, ++underline++, \~\~strikethrough\~\~, \`code\`, --- (rule between lines), \!\[alt\](file.png) |
@@ -640,7 +648,7 @@ State of the comparison: 2026-12-19 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-len`, `--fixed-len`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown; higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
-| Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px, the same or different at both ends (`--margin`, `--feed` in dots), margin at the top and bottom edge (`--vmargin`) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
+| Marks, spacing | cut mark, middle mark, vertical line or bar (`--vline`), padding in mm or px, margin in mm or px, the same or different at both ends (`--margin`, `--feed` in dots), margin at the top and bottom edge (`--vmargin`) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
 | Several labels | `--copies`, `--cut-every`, `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT); `--compensate-cut` replaces the raster line that the PT-P710BT loses with automatic cutting | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
 | High resolution | `-H`/`--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
 | Raster compression | opt-in `--compress` (PackBits, `Z` for empty lines; PT-P710BT, PT-P750W), otherwise uncompressed PackBits runs as `ptouch-print` | uncompressed PackBits runs | always (PackBits, `Z` for empty lines) |

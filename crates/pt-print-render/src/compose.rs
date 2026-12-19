@@ -210,7 +210,7 @@ pub fn render_label(
                 vertical.apply(*setting);
                 continue;
             }
-            Job::Text(_) | Job::Image { .. } | Job::QrCode(_) => {
+            Job::Text(_) | Job::Image { .. } | Job::QrCode(_) | Job::VLine(_) => {
                 let inner = LabelStyle {
                     align,
                     vertical,
@@ -248,7 +248,7 @@ pub fn render_label(
     }))
 }
 
-/// Text, an image or a QR code, rendered into the space between the `--vmargin` margins and
+/// Text, an image, a QR code or a vertical line, rendered into the space between the `--vmargin` margins and
 /// placed below the top one (FR-OUT-06). `style` carries the alignment and the vertical
 /// placement in effect.
 fn between_margins(
@@ -292,6 +292,8 @@ fn between_margins(
         }
         Job::QrCode(text) => qr::render_qr(text, style.qr_ecc, space, neighbours)?
             .stretch_along(style.resolution.stretch()),
+        // px count raster lines, as for `--pad` (FR-MRK-04, Q-152 (3)).
+        Job::VLine(length) => marks::vline(space, length.to_px(style.resolution.along).max(1)),
         _ => return Ok(Bitmap::new(0, 0)),
     };
     Ok(below(part, top))
@@ -547,6 +549,55 @@ mod tests {
         // The middle mark without jobs: 1 mm at 360 dpi.
         let mark = render(&[], &high).unwrap().unwrap();
         assert_eq!(mark.width(), 14);
+    }
+
+    /// The columns of `jobs` as text: `#` black, `.` white over the whole height, `?` mixed.
+    fn columns(jobs: &[Job], style: &LabelStyle) -> String {
+        let label = render(jobs, style).unwrap().unwrap();
+        assert_eq!(label.height(), style.print_width);
+        (0..label.width())
+            .map(
+                |x| match (0..label.height()).filter(|&y| label.get(x, y)).count() {
+                    0 => '.',
+                    black if black == label.height() as usize => '#',
+                    _ => '?',
+                },
+            )
+            .collect()
+    }
+
+    #[test]
+    fn fr_mrk_04_repeated_lines_join() {
+        let line = || Job::VLine(Length::Px(1));
+        let pad = |px| Job::Pad(Length::Px(px));
+        assert_eq!(columns(&[pad(2), line(), pad(2)], &style()), "..#..");
+        assert_eq!(columns(&[line(), line()], &style()), "##");
+        assert_eq!(columns(&[Job::VLine(Length::Px(2))], &style()), "##");
+        assert_eq!(columns(&[line(), pad(2), line()], &style()), "#..#");
+        // 1 mm: 7 px at 180 dpi
+        assert_eq!(columns(&[Job::VLine(Length::mm(1))], &style()), "#######");
+    }
+
+    #[test]
+    fn fr_mrk_04_high_resolution() {
+        let high = LabelStyle {
+            resolution: Resolution::high(180),
+            ..style()
+        };
+        // px are raster lines, mm keep their size (Q-152 (3))
+        assert_eq!(columns(&[Job::VLine(Length::Px(1))], &high), "#");
+        assert_eq!(columns(&[Job::VLine(Length::mm(1))], &high), "#".repeat(14));
+    }
+
+    #[test]
+    fn fr_mrk_04_between_the_vmargin_margins() {
+        let margins = Job::Vertical(crate::VerticalSetting::VMargin(
+            crate::Ends::parse("3px:5px").unwrap(),
+        ));
+        let jobs = [margins, Job::VLine(Length::Px(1))];
+        let label = render(&jobs, &style()).unwrap().unwrap();
+        let black: Vec<u32> = (0..label.height()).filter(|&y| label.get(0, y)).collect();
+        assert_eq!(black, (3..15).collect::<Vec<u32>>());
     }
 
     #[test]

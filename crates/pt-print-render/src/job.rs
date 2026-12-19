@@ -23,6 +23,8 @@ pub enum Job {
     Cutmark,
     /// Blank space (FR-MRK-02); at least 1 pixel.
     Pad(Length),
+    /// A black vertical line of this length along the tape (`--vline`, FR-MRK-04).
+    VLine(Length),
     /// A QR code of the given content (FR-QR-01).
     QrCode(String),
     /// Alignment of the following text blocks until the next one (`-a`, FR-TXT-05, Q-91); renders

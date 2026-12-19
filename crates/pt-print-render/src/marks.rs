@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Cut mark, padding and middle mark (FR-MRK-01…03).
+//! Cut mark, padding, middle mark and vertical line (FR-MRK-01…04).
 
 use crate::bitmap::Bitmap;
 
@@ -34,6 +34,17 @@ pub fn cutmark(print_width: u32) -> Bitmap {
 /// White space of `length` pixels (FR-MRK-02; the range is the rule V27 of the core).
 pub fn padding(print_width: u32, length: u32) -> Bitmap {
     Bitmap::new(length, print_width)
+}
+
+/// A black area of `length` pixels over the whole height: a vertical line or bar (FR-MRK-04).
+pub fn vline(height: u32, length: u32) -> Bitmap {
+    let mut bitmap = Bitmap::new(length, height);
+    for y in 0..height {
+        for x in 0..length {
+            bitmap.set(x, y, true);
+        }
+    }
+    bitmap
 }
 
 /// Length of the middle mark in pixels: 1 mm at `dpi` (FR-MRK-03).
@@ -78,6 +89,16 @@ mod tests {
     fn fr_mrk_02_padding_is_white() {
         let pad = padding(76, 10);
         assert_eq!((pad.width(), pad.height(), pad.count_black()), (10, 76, 0));
+    }
+
+    #[test]
+    fn fr_mrk_04_vline_is_black() {
+        let line = vline(76, 1);
+        assert_eq!(
+            (line.width(), line.height(), line.count_black()),
+            (1, 76, 76)
+        );
+        assert_eq!(vline(76, 14).count_black(), 14 * 76);
     }
 
     #[test]

@@ -204,6 +204,56 @@ fn fr_cli_01_positional_arguments_are_text_in_order() {
 }
 
 #[test]
+fn fr_mrk_04_vline_in_order() {
+    let line = |px| Job::VLine(Length::Px(px));
+    // repeated, and the value only with `=`: `5` stays a text
+    let args = arguments(&[
+        "A",
+        "--vline",
+        "--vline",
+        "5",
+        "--vline=2,5",
+        "-p",
+        "1",
+        "--vline=3px",
+        "-n",
+        "B",
+    ]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            text(&["A"]),
+            line(1),
+            line(1),
+            text(&["5"]),
+            Job::VLine(Length::CentiMm(250)),
+            Job::Pad(Length::mm(1)),
+            line(3),
+            text(&["B"]),
+        ]
+    );
+}
+
+#[test]
+fn fr_mrk_04_invalid_values() {
+    for value in ["", "x", "-1", "1cm", "1.5px"] {
+        let outcome = run(&[&format!("--vline={value}")]);
+        assert_eq!(outcome.code, 1, "{value}");
+        let message = format!("invalid value for --vline: '{value}'");
+        assert!(outcome.stderr.contains(&message), "{}", outcome.stderr);
+    }
+    let outcome = run(&["--vline=0px"]);
+    assert_eq!(outcome.code, 1);
+    assert!(
+        outcome
+            .stderr
+            .contains("Option --vline must be between 0.1 and 100 mm or 1 and 1000 px"),
+        "{}",
+        outcome.stderr
+    );
+}
+
+#[test]
 fn fr_cli_01_positional_png_is_an_image_like_capital_i() {
     let image = |path: &str| Job::Image {
         path: path.into(),

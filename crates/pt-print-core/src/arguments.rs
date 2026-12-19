@@ -38,6 +38,7 @@ pub enum OptionId {
     ImageScaled,
     Cutmark,
     Pad,
+    VLine,
     /// `-Q` (FR-QR-01).
     QrCode,
     /// `--qr-ecc` (FR-QR-01).
@@ -165,6 +166,7 @@ impl OptionId {
             Self::ImageScaled => "image-scaled",
             Self::Cutmark => "cutmark",
             Self::Pad => "pad",
+            Self::VLine => "vline",
             Self::QrCode => "qrcode",
             Self::QrEcc => "qr-ecc",
             Self::Markdown => "markdown",

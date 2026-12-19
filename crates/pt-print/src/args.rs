@@ -234,6 +234,15 @@ fn definition(platform: Platform) -> Command {
                 "Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1-100 mm or \
                  1-1000 px",
             ),
+            // The value only with `=`, so that `--vline 5` keeps the text `5` (FR-MRK-04).
+            appended(value("vline", "vline", "length"))
+                .num_args(0..=1)
+                .require_equals(true)
+                .default_missing_value("1px")
+                .help(
+                    "Print a vertical line over the width of the tape, 1 px thick or <length>: \
+                     mm (default) or px, 0.1-100 mm or 1-1000 px; repeat it for a thicker line",
+                ),
             appended(value("qrcode", "qrcode", "text").short('Q'))
                 .help("Print <text> as a QR code across the tape"),
             value("qr-ecc", "qr-ecc", "L|M|Q|H")
@@ -512,6 +521,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("image-scaled", OptionId::ImageScaled),
     ("cutmark", OptionId::Cutmark),
     ("pad", OptionId::Pad),
+    ("vline", OptionId::VLine),
     ("qrcode", OptionId::QrCode),
     ("qr-ecc", OptionId::QrEcc),
     ("markdown", OptionId::Markdown),
@@ -845,7 +855,7 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
     setting.ok_or(ArgsError::InvalidValue { option, value })
 }
 
-/// A length in mm or px (Q-94); the range is a rule of the core (V21, V27).
+/// A length in mm or px (Q-94); the range is a rule of the core (V21, V27, V35).
 fn length(option: &'static str, value: String) -> Result<Length, ArgsError> {
     Length::parse(&value).ok_or(ArgsError::InvalidValue { option, value })
 }
@@ -873,6 +883,7 @@ enum PrintCommand {
     Image(String, bool),
     Cutmark,
     Pad(String),
+    VLine(String),
     QrCode(String),
     Align(String),
     /// An option of FR-TXT-07: its id and value.
@@ -899,6 +910,7 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
     values("image", &|path| PrintCommand::Image(path, false));
     values("image-scaled", &|path| PrintCommand::Image(path, true));
     values("pad", &PrintCommand::Pad);
+    values("vline", &PrintCommand::VLine);
     values("qrcode", &PrintCommand::QrCode);
     values("align", &PrintCommand::Align);
     for id in [
@@ -961,7 +973,8 @@ fn transports(matches: &ArgMatches) -> Vec<TransportKind> {
     found.into_iter().map(|(_, kind)| kind).collect()
 }
 
-fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, ArgsError> {
+/// The print commands in command-line order (FR-CLI-03).
+fn job_list(matches: &ArgMatches) -> Result<JobListBuilder, ArgsError> {
     let mut builder = JobListBuilder::new();
     for (_, command) in print_commands(matches) {
         match command {
@@ -980,6 +993,10 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
             }
             PrintCommand::Pad(value) => {
                 builder.pad(length("pad", value)?);
+                Ok(())
+            }
+            PrintCommand::VLine(value) => {
+                builder.vline(length("vline", value)?);
                 Ok(())
             }
             PrintCommand::QrCode(content) => {
@@ -1005,6 +1022,11 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         }
         .map_err(ArgsError::Validation)?;
     }
+    Ok(builder)
+}
+
+fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, ArgsError> {
+    let builder = job_list(matches)?;
     Ok(Arguments {
         given: OPTION_IDS
             .iter()

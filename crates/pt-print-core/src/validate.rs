@@ -25,7 +25,7 @@ const fn margin_px(high_resolution: bool) -> RangeInclusive<u32> {
     if high_resolution { 28..=1800 } else { 14..=900 }
 }
 
-/// `--pad` in hundredths of a mm and in px: 0.1–100 mm, 1–1000 px (V27, Q-94).
+/// `--pad` and `--vline` in hundredths of a mm and in px: 0.1–100 mm, 1–1000 px (V27, Q-94; V35).
 const PAD: (RangeInclusive<u32>, RangeInclusive<u32>) = (10..=10_000, 1..=1000);
 
 /// Whether both values of a `--margin` lie in their range at the resolution in use (V21, Q-142).
@@ -85,6 +85,9 @@ pub enum ValidationError {
     /// V27 (Q-94).
     #[error("Option --pad must be between 0.1 and 100 mm or 1 and 1000 px")]
     PadOutOfRange,
+    /// V35 (FR-MRK-04, Q-152).
+    #[error("Option --vline must be between 0.1 and 100 mm or 1 and 1000 px")]
+    VLineOutOfRange,
     /// V22.
     #[error("Option --margin can only be used when printing via --usb or {}", .0.bluetooth_option())]
     MarginNotPrinting(Platform),
@@ -167,6 +170,7 @@ impl ValidationError {
             Self::UnknownModel(_) => "V13",
             Self::MarginOutOfRange(_) => "V21",
             Self::PadOutOfRange => "V27",
+            Self::VLineOutOfRange => "V35",
             Self::MarginNotPrinting(_) => "V22",
             Self::QuietAndDebug => "V23",
             Self::FontMarginRemoved => "V29",
@@ -198,9 +202,27 @@ pub fn is_valid_bluetooth_address(address: &str) -> bool {
             .all(|group| group.len() == 2 && group.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
+/// The lengths of `--pad` (V27) and `--vline` (V35).
+fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
+    let outside = |length: &pt_print_render::Length| !length.within(&PAD.0, &PAD.1);
+    if jobs
+        .iter()
+        .any(|job| matches!(job, Job::Pad(pad) if outside(pad)))
+    {
+        return Err(ValidationError::PadOutOfRange);
+    }
+    if jobs
+        .iter()
+        .any(|job| matches!(job, Job::VLine(line) if outside(line)))
+    {
+        return Err(ValidationError::VLineOutOfRange);
+    }
+    Ok(())
+}
+
 /// Applies all rules and merges the command line with the configuration (FR-CLI-06, FR-CFG-03).
 ///
-/// Checks run in this order: `--config`/`--no-config`, V25, V1, V2, V4, V27, V5, V7, V8, V9, V10, V11,
+/// Checks run in this order: `--config`/`--no-config`, V25, V1, V2, V4, V27, V35, V5, V7, V8, V9, V10, V11,
 /// V12, V13, V21, V22, V23; the first violation is returned.
 ///
 /// # Errors
@@ -243,14 +265,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     {
         return Err(ValidationError::MarkdownFontFile);
     }
-    // V27
-    if args
-        .jobs
-        .iter()
-        .any(|job| matches!(job, Job::Pad(pad) if !pad.within(&PAD.0, &PAD.1)))
-    {
-        return Err(ValidationError::PadOutOfRange);
-    }
+    check_job_lengths(&args.jobs)?;
     check_transport_options(args, transport)?;
     let high_resolution = args
         .high_resolution
@@ -1059,6 +1074,30 @@ mod tests {
             assert_eq!(result.is_ok(), ok, "{pad}");
             if !ok {
                 assert_eq!(result.unwrap_err(), ValidationError::PadOutOfRange);
+            }
+        }
+    }
+
+    #[test]
+    fn v35_vline_range() {
+        for (line, ok) in [
+            (Length::CentiMm(10), true),
+            (Length::CentiMm(9), false),
+            (Length::mm(100), true),
+            (Length::CentiMm(10_001), false),
+            (Length::Px(1), true),
+            (Length::Px(0), false),
+            (Length::Px(1000), true),
+            (Length::Px(1001), false),
+        ] {
+            let args = Arguments {
+                jobs: vec![Job::VLine(line)],
+                ..linux()
+            };
+            let result = resolve(&args, &ConfigValues::default());
+            assert_eq!(result.is_ok(), ok, "{line}");
+            if !ok {
+                assert_eq!(result.unwrap_err(), ValidationError::VLineOutOfRange);
             }
         }
     }

@@ -69,6 +69,9 @@ Print a mark where the tape should be cut
 \fB\-p\fR, \fB\-\-pad\fR \fI<length>\fR
 Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1\-100 mm or 1\-1000 px
 .TP
+\fB\-\-vline\fR[=\fI<length>\fR]
+Print a vertical line over the width of the tape, 1 px thick or <length>: mm (default) or px, 0.1\-100 mm or 1\-1000 px; repeat it for a thicker line
+.TP
 \fB\-Q\fR, \fB\-\-qrcode\fR \fI<text>\fR
 Print <text> as a QR code across the tape
 .TP
@@ -515,6 +518,9 @@ Two lines at the line spacing of the font, at the top edge of the tape.
 .TP
 \fBpt\-print Cable \-c \-p 3 Power\fR
 Two texts as arguments with a cut mark and padding between them.
+.TP
+\fBpt\-print A \-p 1 \-\-vline \-p 1 B\fR
+Two texts with a vertical line between them; \fB\-\-vline=2mm\fR prints a bar.
 .TP
 \fBpt\-print \-m '**Bold** and *italic*'\fR
 Print Markdown.

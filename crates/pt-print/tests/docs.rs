@@ -135,7 +135,13 @@ fn option_cell(arg: &clap::Arg) -> String {
         name
     } else {
         let values: Vec<String> = values.iter().map(|value| format!("<{value}>")).collect();
-        format!("{name} {}", values.join(" "))
+        let values = values.join(" ");
+        // an optional value only with `=` (FR-MRK-04)
+        if arg.is_require_equals_set() {
+            format!("{name}[={values}]")
+        } else {
+            format!("{name} {values}")
+        }
     };
     let mut cell = format!("`{}`", name.replace('|', "\\|"));
     if let Some(aliases) = arg.get_all_aliases() {
