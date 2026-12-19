@@ -15,7 +15,7 @@ use pt_print_protocol::{
     BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, RasterImage, Status, StatusKind,
     Transport, TransportError, UsbDeviceInfo, raster, tape,
 };
-use pt_print_render::{Bitmap, Ends, Length, RenderEvent, Resolution};
+use pt_print_render::{Bitmap, Ends, Length, RenderEvent, Resolution, join};
 
 use crate::lp::{self, Spooled};
 use crate::output::{
@@ -483,13 +483,13 @@ fn run_session(
         return Err(PrinterError::TooLong(label).into());
     }
     confirm(settings, &labels, tape_px, lengths, ports)?;
-    let images: Vec<RasterImage> = labels.iter().map(raster_image).collect();
     let margin = margin_dots(settings.margin, &device, profile, resolution, reporter);
+    let job = JobPages::new(&labels, strips, reference, margin, lengths.maximum.dots);
     // FR-OUT-05: models with ESC i A cut between copies with it.
     let cut_each =
         (!reference && device.flags.contains(DeviceFlags::CUT_EACH) && strips.size < copies)
             .then(|| u8::try_from(strips.size).unwrap_or(u8::MAX));
-    let (precut, cut_first) = precut(settings, request, &device, strips, cut_each);
+    let (precut, cut_first) = precut(settings, request, &device, job.strips, cut_each);
     if !settings.preview {
         reporter.report(Event::LabelLengths(lengths.of(&labels)));
     }
@@ -506,9 +506,7 @@ fn run_session(
     }
     let plan = Plan {
         pages: &pages,
-        images: &images,
-        copies,
-        strips,
+        job: &job,
         margin,
         cut_each,
         precut,
@@ -521,13 +519,79 @@ fn run_session(
     print_pages(session, &plan, reporter, debug, settings.debug)
 }
 
+/// The images of a job and how often they are printed (FR-OUT-03, FR-OUT-05).
+struct JobPages {
+    images: Vec<RasterImage>,
+    /// Index into `images` for every page of one copy.
+    order: Vec<usize>,
+    copies: u32,
+    strips: Strips,
+}
+
+impl JobPages {
+    /// One page per section and copy; on reference models a strip of several copies is one page
+    /// like a section of `-C` (Q-149), unless it would be longer than `maximum` (FR-PRN-06).
+    /// `margin` is the one sent with `ESC i d`.
+    fn new(
+        labels: &[Bitmap],
+        strips: Strips,
+        reference: bool,
+        margin: Option<u16>,
+        maximum: u32,
+    ) -> Self {
+        if let [label] = labels
+            && reference
+            && strips.several()
+        {
+            let gap = 2 * margin.map_or(DEFAULT_MARGIN_DOTS, u32::from);
+            if let Some(joined) = Self::joined(label, strips, gap, maximum) {
+                return joined;
+            }
+        }
+        Self {
+            images: labels.iter().map(raster_image).collect(),
+            order: (0..labels.len()).collect(),
+            copies: strips.copies,
+            strips,
+        }
+    }
+
+    /// Every strip as one image, with `gap` white raster lines between its copies.
+    fn joined(label: &Bitmap, strips: Strips, gap: u32, maximum: u32) -> Option<Self> {
+        let length = u64::from(label.width()) * u64::from(strips.size)
+            + u64::from(gap) * u64::from(strips.size - 1);
+        if length > u64::from(maximum) {
+            return None;
+        }
+        let strip = |copies: u32| {
+            let mut parts = vec![label.clone()];
+            for _ in 1..copies {
+                parts.push(Bitmap::new(gap, label.height()));
+                parts.push(label.clone());
+            }
+            join(&parts).as_ref().map(raster_image)
+        };
+        let (full, rest) = strips.counts();
+        let mut images = vec![strip(strips.size)?];
+        let mut order = vec![0; usize::try_from(full).ok()?];
+        if rest > 0 {
+            images.push(strip(rest)?);
+            order.push(1);
+        }
+        Some(Self {
+            images,
+            order,
+            copies: 1,
+            strips: Strips::new(1, 1, 1),
+        })
+    }
+}
+
 /// What the page loop needs (FR-OUT-03, FR-OUT-05).
 #[allow(clippy::struct_excessive_bools)] // independent switches of the request and transport
 struct Plan<'p> {
     pages: &'p PageInput,
-    images: &'p [RasterImage],
-    copies: u32,
-    strips: Strips,
+    job: &'p JobPages,
     margin: Option<u16>,
     cut_each: Option<u8>,
     precut: bool,
@@ -549,9 +613,7 @@ fn print_pages(
 ) -> Result<Outcome, UseCaseError> {
     let Plan {
         pages,
-        images,
-        copies,
-        strips,
+        job,
         margin,
         cut_each,
         precut,
@@ -560,10 +622,12 @@ fn print_pages(
         reference,
         bluetooth,
     } = *plan;
-    let sections = u32::try_from(images.len()).unwrap_or(u32::MAX);
-    let total = copies.saturating_mul(sections);
+    let strips = job.strips;
+    let sections = u32::try_from(job.order.len()).unwrap_or(u32::MAX);
+    let total = job.copies.saturating_mul(sections);
     let mut new_job = new_job;
-    for (index, image) in (0..total).zip(images.iter().cycle()) {
+    for (index, &page) in (0..total).zip(job.order.iter().cycle()) {
+        let image = &job.images[page];
         let last = index + 1 == total;
         let (copy, section) = (index / sections, index % sections);
         // -C cuts between sections, --cut-every between copies (FR-CUT, FR-OUT-05).

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! FR-OUT-05 (M9.4, Q-114, Q-121, Q-123): `--cut-every <n>` cuts after every n copies. Reference
-//! models print one job per strip, models with `ESC i A` (flag `CA`) send it, the others end a
-//! strip with `1A`; `--auto-cut` with strips cuts first with a blank cut of its own.
+//! models print one page per strip (Q-149), models with `ESC i A` (flag `CA`) send it, the others
+//! end a strip with `1A`; `--auto-cut` with strips cuts first with a blank cut of its own there.
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
@@ -11,6 +11,14 @@ mod common;
 use common::{CliRunner, Outcome};
 use pt_print_protocol::testing::{STATUS_REQUEST, annotated, fixtures};
 use pt_print_transport::mock::MockTransport;
+
+/// The raster lines of every page (`ESC i z`).
+fn page_lengths(sent: &str) -> Vec<u32> {
+    sent.lines()
+        .filter_map(|line| line.split(" raster lines").next()?.rsplit(' ').next())
+        .filter_map(|number| number.parse().ok())
+        .collect()
+}
 
 /// Prints `args` on `model` over USB; reference models get "printing completed" for `pages`.
 fn print(model: &str, pages: usize, args: &[&str]) -> (Outcome, String) {
@@ -41,14 +49,16 @@ fn count(sent: &str, what: &str) -> usize {
 }
 
 #[test]
-fn fr_out_05_reference_one_job_per_strip() {
-    // Q-121 (a), device test A3: no ESC i M, 0C within a strip, 1A at its end, a new job.
-    let (outcome, sent) = print("PT-P710BT", 4, &["--copies", "4", "--cut-every", "2"]);
-    assert_eq!(endings(&sent), ["0C", "1A", "0C", "1A"]);
-    assert_eq!(count(&sent, "invalidate"), 2);
-    assert_eq!(count(&sent, "ESC i M"), 0);
-    // ESC i z n9: first page of each job 0
-    assert_eq!(count(&sent, "page 0"), 2);
+fn fr_out_05_reference_one_page_per_strip() {
+    // Q-149 (1), as the sections of -C: auto cut in every page, 0C between the strips, one job.
+    let (outcome, sent) = print("PT-P710BT", 2, &["--copies", "4", "--cut-every", "2"]);
+    assert_eq!(endings(&sent), ["0C", "1A"]);
+    assert_eq!(count(&sent, "invalidate"), 1);
+    assert_eq!(count(&sent, "ESC i M  various mode: auto cut on"), 2);
+    // Two copies of 2 px and twice the default margin of 14 dots between them.
+    assert_eq!(page_lengths(&sent), [32, 32]);
+    // ESC i z n9: only the first page of the job is 0
+    assert_eq!(count(&sent, "page 0"), 1);
     assert!(
         outcome.stdout.contains("note: 2 strips of 2 labels\n"),
         "{outcome:?}"
@@ -57,8 +67,9 @@ fn fr_out_05_reference_one_job_per_strip() {
 
 #[test]
 fn fr_out_05_remainder_and_zero() {
-    let (outcome, sent) = print("PT-P710BT", 3, &["--copies", "3", "--cut-every", "2"]);
-    assert_eq!(endings(&sent), ["0C", "1A", "1A"]);
+    let (outcome, sent) = print("PT-P710BT", 2, &["--copies", "3", "--cut-every", "2"]);
+    assert_eq!(endings(&sent), ["0C", "1A"]);
+    assert_eq!(page_lengths(&sent), [32, 2]);
     assert!(
         outcome
             .stdout
@@ -66,8 +77,10 @@ fn fr_out_05_remainder_and_zero() {
         "{outcome:?}"
     );
     for n in ["0", "3", "99"] {
-        let (outcome, sent) = print("PT-P710BT", 3, &["--copies", "3", "--cut-every", n]);
-        assert_eq!(endings(&sent), ["0C", "0C", "1A"], "{n}");
+        // Q-149 (2): one strip is printed as a single label, without ESC i M.
+        let (outcome, sent) = print("PT-P710BT", 1, &["--copies", "3", "--cut-every", n]);
+        assert_eq!(endings(&sent), ["1A"], "{n}");
+        assert_eq!(page_lengths(&sent), [62], "{n}");
         assert_eq!(
             (count(&sent, "invalidate"), count(&sent, "ESC i M")),
             (1, 0)
@@ -95,10 +108,73 @@ fn fr_out_05_default_cuts_every_copy() {
 fn fr_out_05_chain_leaves_the_last_strip_open() {
     let (_, sent) = print(
         "PT-P710BT",
-        4,
+        2,
         &["--copies", "4", "--cut-every", "2", "--chain"],
     );
-    assert_eq!(endings(&sent), ["0C", "1A", "0C", "0C"]);
+    assert_eq!(endings(&sent), ["0C", "0C"]);
+}
+
+#[test]
+fn q_149_the_margins_lie_between_the_copies() {
+    let lengths = |args: &[&str]| {
+        let all = [&["--copies", "2", "--cut-every", "0"], args].concat();
+        page_lengths(&print("PT-P710BT", 1, &all).1)
+    };
+    // 2 px + twice the margin + 2 px
+    assert_eq!(lengths(&["--margin", "20px"]), [44]);
+    // Two values: ESC i d 14, 6 white lines at the end of every copy (Q-142).
+    assert_eq!(lengths(&["--margin", "14px:20px"]), [8 + 28 + 8]);
+    // High resolution: the printer default stays 14 dots (Q-103).
+    assert_eq!(lengths(&["--high-resolution"]), [2 + 28 + 2]);
+}
+
+#[test]
+fn q_149_the_strip_repeats_the_image() {
+    // The strip is the image of "x", a gap of 4 mm and "x" again: the same bytes as with --pad.
+    let mock = |pages: &[&str]| {
+        let mock = MockTransport::new();
+        mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+        mock.respond(fixtures::phase_printing());
+        mock.respond(fixtures::printing_completed());
+        mock.respond(fixtures::phase_receiving());
+        let outcome = CliRunner::new()
+            .usb("PT-P710BT", &mock)
+            .invoke(pages.iter().copied());
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        annotated(&mock)
+    };
+    assert_eq!(
+        mock(&["--copies", "2", "--cut-every", "0", "-t", "x"]),
+        mock(&["-t", "x", "-p", "28px", "-t", "x"])
+    );
+}
+
+#[test]
+fn q_149_too_long_strips_stay_separate_pages() {
+    // Q-149 (3): 2 · 3530 + 28 = 7088 px is more than 7086 px (FR-PRN-06): one job per strip as
+    // in device test A3 (Q-121 (a)), no ESC i M, 0C within a strip, 1A at its end.
+    let pads = ["-p", "100mm"].repeat(4);
+    let args = |last: &'static str| {
+        let mut args = vec!["--copies", "4", "--cut-every", "2"];
+        args.extend(&pads);
+        args.extend(["-p", last]);
+        args
+    };
+    // 4 · 709 px + 692 px + 2 px = 3530 px
+    let (_, sent) = print("PT-P710BT", 4, &args("692px"));
+    assert_eq!(endings(&sent), ["0C", "1A", "0C", "1A"]);
+    assert_eq!(count(&sent, "invalidate"), 2);
+    assert_eq!(count(&sent, "ESC i M"), 0);
+    assert_eq!(count(&sent, "page 0"), 2);
+    // One px less per copy fits exactly.
+    let (_, sent) = print("PT-P710BT", 2, &args("691px"));
+    assert_eq!(page_lengths(&sent), [7086, 7086]);
+    // --auto-cut with such strips: a cut of its own first (Q-123 (2)).
+    let mut with_cut = args("692px");
+    with_cut.push("--auto-cut");
+    let (_, sent) = print("PT-P710BT", 5, &with_cut);
+    assert_eq!(endings(&sent), ["1A", "0C", "1A", "0C", "1A"]);
+    assert_eq!(count(&sent, "ESC i M"), 0);
 }
 
 #[test]
@@ -141,27 +217,17 @@ fn fr_out_05_esc_i_a_on_models_with_flag_ca() {
 
 #[test]
 fn q_123_precut_with_strips_cuts_first() {
-    // A blank cut job as the standalone -C (one white raster line, 1A, E26), then one job for
-    // the strip of two copies.
-    let (outcome, sent) = print(
-        "PT-P710BT",
-        3,
-        &["--auto-cut", "--copies", "2", "--cut-every", "0"],
-    );
-    assert!(!outcome.stdout.contains("ignored"), "{outcome:?}");
-    assert_eq!(count(&sent, "ESC i M"), 0);
-    assert_eq!(endings(&sent), ["1A", "0C", "1A"]);
-    let jobs: Vec<&str> = sent.split("1B 40 ").collect();
-    assert_eq!(jobs.len(), 3, "{sent}");
-    assert!(jobs[1].contains(" 1 raster lines, page 0 "), "{sent}");
-    assert!(jobs[2].contains(" 2 raster lines, page 0 "), "{sent}");
-    // -C at the start: the same.
-    let (_, sent_c) = print(
-        "PT-P710BT",
-        3,
-        &["-C", "-p", "1px", "--copies", "2", "--cut-every", "0"],
-    );
-    assert_eq!(endings(&sent_c), ["1A", "0C", "1A"]);
+    // Reference models (Q-149): auto cut in the page of the strip, no cut of its own.
+    for args in [
+        ["--auto-cut", "--copies", "2", "--cut-every", "0"].as_slice(),
+        &["-C", "--copies", "2", "--cut-every", "0"],
+    ] {
+        let (outcome, sent) = print("PT-P710BT", 1, args);
+        assert!(!outcome.stdout.contains("ignored"), "{outcome:?}");
+        assert_eq!(count(&sent, "ESC i M  various mode: auto cut on"), 1);
+        assert_eq!(endings(&sent), ["1A"]);
+        assert_eq!(page_lengths(&sent), [32]);
+    }
     // Models without reference: the cut ends with 1A, the strip follows in the same job.
     let (_, sent) = print(
         "PT-P700",
@@ -215,17 +281,15 @@ fn fr_cfg_02_cut_every_key() {
     std::fs::write(&config, "cut-every = 0\n").unwrap();
     let mock = MockTransport::new();
     mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
-    for _ in 0..2 {
-        mock.respond(fixtures::phase_printing());
-        mock.respond(fixtures::printing_completed());
-        mock.respond(fixtures::phase_receiving());
-    }
+    mock.respond(fixtures::phase_printing());
+    mock.respond(fixtures::printing_completed());
+    mock.respond(fixtures::phase_receiving());
     let outcome = CliRunner::new()
         .config_path(&config)
         .usb("PT-P710BT", &mock)
         .invoke(["--copies", "2", "-p", "2px"]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
-    assert_eq!(endings(&annotated(&mock)), ["0C", "1A"]);
+    assert_eq!(endings(&annotated(&mock)), ["1A"]);
     // From the file it has no effect with -L.
     let lp = CliRunner::new()
         .config_path(&config)
