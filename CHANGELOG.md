@@ -7,7 +7,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ### Changed
 
 - `scripts/release.sh` asks at the end whether to push the branch and the tag (`[Yn]`); `--no-push` suppresses the question and pushes nothing.
-- The notes of a GitHub release are generated with an introduction, the changes including the merged pull requests, and the installation for every system (`scripts/release-notes.sh`, FR-PLT-06).
+- The notes of a GitHub release are generated with an introduction, the changes including the merged pull requests and a link to the commit log, and the installation for every system (`scripts/release-notes.sh`, FR-PLT-06).
 
 ## [0.2.3] - 2026-12-19
 

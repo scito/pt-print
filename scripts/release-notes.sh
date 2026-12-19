@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
 # Print the notes of a GitHub release as Markdown (FR-PLT-06): what pt-print is, the changes (text
-# of the tag annotation and the merged pull requests since the previous tag) and the installation.
+# of the tag annotation, the merged pull requests and the commit log since the previous tag) and the
+# installation.
 # The release workflow runs it for the draft release. Reads only, changes nothing on GitHub.
 # Usage: scripts/release-notes.sh vX.Y.Z
 # Needs the full history with the annotated tags, the tag on GitHub, and gh with write access to
@@ -39,6 +40,8 @@ $entries
 ### Merged pull requests
 
 $pulls
+}${previous:+
+**Commit log**: $url/compare/$previous...$tag
 }
 ## Installation
 

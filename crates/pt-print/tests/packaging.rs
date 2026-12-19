@@ -141,7 +141,12 @@ fn fr_plt_06_homebrew_formula_is_set_by_the_release_workflow() {
 fn fr_plt_06_release_notes_are_generated_by_the_release_workflow() {
     assert!(read(".github/workflows/release.yml").contains("scripts/release-notes.sh"));
     let script = read("scripts/release-notes.sh");
-    for part in ["## Changes", "### Merged pull requests", "## Installation"] {
+    for part in [
+        "## Changes",
+        "### Merged pull requests",
+        "**Commit log**",
+        "## Installation",
+    ] {
         assert!(script.contains(part), "the release notes miss {part}");
     }
     // the supported systems are the ones of the README
