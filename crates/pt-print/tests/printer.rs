@@ -276,7 +276,101 @@ fn fr_sts_01_error_before_printing_exit_1() {
     );
     let outcome = p710bt(&mock).invoke(["-t", "Hallo"]);
     assert_eq!(outcome.code, 1);
-    assert!(outcome.stderr.ends_with("\nno media\n"), "{outcome:?}");
+    assert!(
+        outcome
+            .stderr
+            .ends_with("\nno media (no tape or cover open)\n"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn q_151_info_with_an_error_status() {
+    // Device test I2: the PT-P710BT answers with status type 02 if the cover is open.
+    let mock = MockTransport::new();
+    mock.respond_after(
+        STATUS_REQUEST,
+        StatusBuilder::ready()
+            .status_type(0x02)
+            .media_width_mm(0)
+            .errors(error_bit::NO_MEDIA)
+            .build(),
+    );
+    let outcome = p710bt(&mock).invoke(["--info"]);
+    assert_ok(&outcome);
+    assert!(
+        outcome.stdout.contains("media width = 0 mm\n")
+            && outcome.stdout.ends_with("error = 0x0001 (no media)\n"),
+        "{outcome:?}"
+    );
+    // No tape, so no unknown tape width either (device test I3).
+    assert_eq!(
+        outcome.stderr,
+        "PT-P710BT found on USB bus 1, device 7, serial -\n"
+    );
+    // Width 0 without "no media" is still reported.
+    let mock = MockTransport::new();
+    mock.respond_after(
+        STATUS_REQUEST,
+        StatusBuilder::ready().media_width_mm(0).build(),
+    );
+    let outcome = p710bt(&mock).invoke(["--info"]);
+    assert!(
+        outcome
+            .stderr
+            .ends_with("unknown tape width of 0mm, please report this.\n"),
+        "{outcome:?}"
+    );
+    // Without an error bit there is nothing to show.
+    let mock = MockTransport::new();
+    mock.respond_after(STATUS_REQUEST, fixtures::error(0));
+    let outcome = p710bt(&mock).invoke(["--info"]);
+    assert_eq!((outcome.code, outcome.stdout.as_str()), (1, ""));
+    assert!(
+        outcome.stderr.ends_with("\nunknown printer error 0x0000\n"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn q_151_write_png_with_an_error_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("x.png");
+    let file = path.to_str().unwrap();
+    let write = |width: u8| {
+        let mock = MockTransport::new();
+        mock.respond_after(
+            STATUS_REQUEST,
+            StatusBuilder::ready()
+                .status_type(0x02)
+                .media_width_mm(width)
+                .errors(error_bit::NO_MEDIA)
+                .build(),
+        );
+        p710bt(&mock).invoke(["-U", "-w", file, "-t", "x"])
+    };
+    let outcome = write(0);
+    assert_eq!(outcome.code, 1);
+    assert!(
+        outcome
+            .stderr
+            .ends_with("\nno media (no tape or cover open)\n"),
+        "{outcome:?}"
+    );
+    assert!(!path.exists());
+    assert_ok(&write(12));
+    assert!(path.exists());
+}
+
+#[test]
+fn q_151_print_and_cut_stop_on_an_error_status() {
+    for args in [&["-t", "x"][..], &["--cut"]] {
+        let mock = MockTransport::new();
+        mock.respond_after(STATUS_REQUEST, fixtures::error(error_bit::NO_MEDIA));
+        let outcome = p710bt(&mock).invoke(args.iter().copied());
+        assert_eq!(outcome.code, 1, "{outcome:?}");
+        assert!(!annotated(&mock).contains("raster line"));
+    }
 }
 
 #[test]
@@ -455,7 +549,12 @@ fn fr_sts_02_error_while_printing_exit_2() {
     mock.respond(fixtures::error(error_bit::NO_MEDIA));
     let outcome = p710bt(&mock).invoke(["-p", "2px"]);
     assert_eq!(
-        (outcome.code, outcome.stderr.ends_with("\nno media\n")),
+        (
+            outcome.code,
+            outcome
+                .stderr
+                .ends_with("\nno media (no tape or cover open)\n")
+        ),
         (2, true),
         "{outcome:?}"
     );

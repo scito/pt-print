@@ -376,6 +376,7 @@ Run with a PT-P710BT on USB or Bluetooth, no tape used.
 |---|---|---|---|
 | I1 | Battery almost empty, no AC adapter: `pt-print --info` | note whether the printer sets the bit: `error = 0x0008 (weak batteries)`, or `error = 0x0000` | |
 | I2 | Cover open: `pt-print --info` | `error = 0x1000 (cover open)` | 2026-12-19: differs: only `no media`, no information. The printer reports the open cover as "no media", as in U9 and B8, and answers with status type `02` (error), on which `--info` stops (FR-STS-01): Q-151 |
+| I3 | As I2 after Q-151 (2026-12-19): cover open, `pt-print --info; echo $?`; then `pt-print -t X; echo $?` | all information with `error = 0x0001 (no media)`, `0`; then `no media (no tape or cover open)`, `1`, nothing printed | 2026-12-19: both as expected. The printer reports media type `00` and width 0 mm, so `--info` also prints `unknown tape width of 0mm, please report this.` (Q-151 (4)) |
 
 ## Q-97 checklist: label lengths in the preview and `--info` (FR-PRV-01, FR-INF-01)
 

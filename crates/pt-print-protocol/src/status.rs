@@ -247,7 +247,12 @@ pub enum StatusKind {
 /// Error bits with name and message, in the order they are checked (FR-STS-01): first byte 8,
 /// then byte 9.
 const ERROR_TEXTS: &[(u16, &str, &str)] = &[
-    (error_bit::NO_MEDIA, "no media", "no media"),
+    // The PT-P710BT reports an open cover with this bit (Q-151).
+    (
+        error_bit::NO_MEDIA,
+        "no media",
+        "no media (no tape or cover open)",
+    ),
     (error_bit::CUTTER_JAM, "cutter jam", "cutter jam"),
     (
         error_bit::WEAK_BATTERIES,
@@ -514,7 +519,7 @@ mod tests {
         assert_eq!(error_text(0), None);
         assert_eq!(
             error_text(error_bit::NO_MEDIA | error_bit::COVER_OPEN).unwrap(),
-            "no media"
+            "no media (no tape or cover open)"
         );
         assert_eq!(error_text(error_bit::COVER_OPEN).unwrap(), "cover open");
         assert!(

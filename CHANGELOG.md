@@ -26,6 +26,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Changed
 
+- `--info` shows the information and the names of the errors also if the printer answers with an error status, e.g. with the cover open (`error = 0x0001 (no media)`); before, it stopped with `no media`. Without a tape it no longer prints `unknown tape width of 0mm, please report this.` `-w` with the tape width from the printer continues if the status contains a known width. When printing stops, the message is now `no media (no tape or cover open)`, because the PT-P710BT reports an open cover this way (FR-STS-01, FR-INF-01, Q-151).
 - `--chain` waits for "printing completed" on the PT-P710BT and PT-P750W (FR-STS-02, M9.9, Q-118, ADR 0018), so commands can follow each other without a pause; before, the next one failed with `timeout (1 sec) while waiting for status response`. Errors while the chained label is printed now give exit 2. The bytes sent are unchanged.
 - `--font-margin` (alias `--fontmargin`) and the configuration key `font-margin` are removed: using them is an error that names `--vmargin` (V29, M11.5, Q-128).
 - An image (`-i`) higher than the tape is now an error for every output, also with `-w`: `image '<file>' is higher than the tape: <h> px, tape <N> px` (FR-IMG-01, M11.4); before, only printing failed. `--force` is now `-f` and no longer an abbreviation of `--force-tape-width`; write at least `--force-`.

@@ -10,7 +10,7 @@ use std::cell::RefCell;
 
 use pt_print_protocol::device::{DeviceFlags, find_by_usb_id};
 use pt_print_protocol::session::{Observer, Page, PrintError, Profile, Session, StatusReadError};
-use pt_print_protocol::status::MEDIA_TYPE_LAMINATED;
+use pt_print_protocol::status::{MEDIA_TYPE_LAMINATED, error_bit};
 use pt_print_protocol::{
     BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, RasterImage, Status, StatusKind,
     Transport, TransportError, UsbDeviceInfo, raster, tape,
@@ -392,20 +392,28 @@ pub fn execute(
 }
 
 /// The status before the job (FR-USB-03); an error, a turned off printer or an invalid status
-/// type ends the job.
+/// type ends the job. `--info` shows the error bits instead, and `-w` goes on if the tape width is
+/// known (Q-151).
 fn printer_status(
     session: &mut Session<'_>,
-    settings: &Settings,
+    request: &LabelRequest,
     reporter: &mut dyn Reporter,
     debug: &RefCell<Vec<String>>,
 ) -> Result<Status, PrinterError> {
-    let timeout = settings.status_timeout(session.device());
+    let timeout = request.settings.status_timeout(session.device());
     let status = session
         .request_status(timeout)
         .map_err(PrinterError::Status);
     flush(reporter, debug);
     let status = status?;
+    let tolerated = status.errors() != 0
+        && match request.action {
+            Action::Info(_) => true,
+            Action::WritePng { .. } => tape::find_by_mm(status.media_width_mm()).is_some(),
+            _ => false,
+        };
     match status.kind() {
+        StatusKind::Error(_) if tolerated => Ok(status),
         StatusKind::Error(text) => Err(PrinterError::NotReady(text)),
         StatusKind::TurnedOff => Err(PrinterError::TurnedOff),
         StatusKind::Invalid(value) => Err(PrinterError::InvalidStatusType(value)),
@@ -422,7 +430,7 @@ fn run_session(
     bluetooth: bool,
 ) -> Result<Outcome, UseCaseError> {
     let settings = &request.settings;
-    let status = printer_status(session, settings, reporter, debug)?;
+    let status = printer_status(session, request, reporter, debug)?;
     let device = *session.device();
     let tape_px = tape_width_px(&device, &status, reporter);
     let profile = session.profile();
@@ -1054,7 +1062,10 @@ const TESTED_BLUETOOTH_MODEL: &str = "PT-P710BT";
 fn tape_width_px(device: &DeviceInfo, status: &Status, reporter: &mut dyn Reporter) -> u32 {
     let width_mm = status.media_width_mm();
     let Some(info) = tape::find_by_mm(width_mm) else {
-        reporter.report(Event::UnknownTapeWidth(width_mm));
+        // Without a tape there is nothing to report (Q-151).
+        if width_mm != 0 || status.errors() & error_bit::NO_MEDIA == 0 {
+            reporter.report(Event::UnknownTapeWidth(width_mm));
+        }
         return 0;
     };
     let px = match device.dpi {

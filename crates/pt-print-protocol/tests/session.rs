@@ -365,7 +365,10 @@ fn fr_sts_02_error_while_printing() {
             .unwrap()
             .wait_completed()
             .unwrap_err();
-        assert_eq!(error, PrintError::Printer("no media".into()));
+        assert_eq!(
+            error,
+            PrintError::Printer("no media (no tape or cover open)".into())
+        );
     });
 }
 
