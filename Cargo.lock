@@ -25,7 +25,7 @@ checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
 
 [[package]]
 name = "architecture-tests"
-version = "0.3.0"
+version = "0.2.2"
 dependencies = [
  "serde_json",
 ]
@@ -1079,7 +1079,7 @@ dependencies = [
 
 [[package]]
 name = "pt-print"
-version = "0.3.0"
+version = "0.2.2"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -1099,7 +1099,7 @@ dependencies = [
 
 [[package]]
 name = "pt-print-core"
-version = "0.3.0"
+version = "0.2.2"
 dependencies = [
  "pt-print-protocol",
  "pt-print-render",
@@ -1110,7 +1110,7 @@ dependencies = [
 
 [[package]]
 name = "pt-print-protocol"
-version = "0.3.0"
+version = "0.2.2"
 dependencies = [
  "bitflags 2.13.2",
  "insta",
@@ -1121,7 +1121,7 @@ dependencies = [
 
 [[package]]
 name = "pt-print-render"
-version = "0.3.0"
+version = "0.2.2"
 dependencies = [
  "fontique",
  "image",
@@ -1136,7 +1136,7 @@ dependencies = [
 
 [[package]]
 name = "pt-print-transport"
-version = "0.3.0"
+version = "0.2.2"
 dependencies = [
  "bluer",
  "nix 0.29.0",
