@@ -5,7 +5,7 @@
 # changelog, tag vX.Y.Z, then the commit that bumps the version for the next release.
 # Nothing is pushed: the script prints the commands for that at the end.
 #
-# Usage: scripts/release.sh [VERSION] [--next VERSION] [--no-check] [--no-bump]
+# Usage: scripts/release.sh [VERSION] [--next VERSION] [--no-check] [--no-bump] [--force]
 
 set -euo pipefail
 
@@ -30,18 +30,21 @@ Options:
   --next VERSION  version after the release (default: next minor, e.g. 0.2.0 -> 0.3.0)
   --no-check      skip scripts/check.sh
   --no-bump       stop after the tag
+  -f, --force     release also without entries under "## [Unreleased]"; the changelog then says
+                  "No notable changes." (all other checks stay)
   -m, --message TEXT  annotation of the tag instead of the changelog entries
   -e, --edit      edit the annotation in the editor (git tag -e) before tagging
   -h, --help      show this help
 EOF
 }
 
-version= next= run_check=1 bump=1 message= edit=
+version= next= run_check=1 bump=1 message= edit= force=
 while [ $# -gt 0 ]; do
     case "$1" in
         --next) next=${2:?--next needs a version}; shift ;;
         --no-check) run_check= ;;
         --no-bump) bump= ;;
+        -f | --force) force=1 ;;
         -m | --message) message=${2:?--message needs a text}; shift ;;
         -e | --edit) edit=1 ;;
         -h | --help) usage; exit 0 ;;
@@ -90,7 +93,13 @@ step "Release $tag (next: $next) on branch $(git branch --show-current)"
 # entries between "## [Unreleased]" and the next "## [" heading
 entries=$(awk '/^## \[Unreleased\]/ {in_section = 1; next} /^## \[/ {in_section = 0}
     in_section && NF' CHANGELOG.md)
-[ -n "$entries" ] || die "CHANGELOG.md: no entries under '## [Unreleased]'"
+no_entries=
+if [ -z "$entries" ]; then
+    [ -n "$force" ] ||
+        die "CHANGELOG.md: no entries under '## [Unreleased]' (release anyway: --force)"
+    no_entries=1
+    entries="No notable changes."
+fi
 case "$(git branch --show-current)" in
     main | master) ;;
     *) printf '\033[33mwarning:\033[0m releasing from a branch other than main/master\n' >&2 ;;
@@ -104,7 +113,7 @@ fi
 step "Release commit"
 [ "$version" = "$current" ] || set_cargo_version "$version"
 today=$(date +%Y-%m-%d)
-sed -i.bak "0,/^## \[Unreleased\]\$/ s//## [$version] - $today/" CHANGELOG.md
+sed -i.bak "0,/^## \[Unreleased\]\$/ s//## [$version] - $today${no_entries:+\\n\\n$entries}/" CHANGELOG.md
 rm -f CHANGELOG.md.bak
 git add Cargo.toml Cargo.lock CHANGELOG.md packaging/rpm/pt-print.spec man
 git commit -q -m "chore: release $version"
