@@ -1,7 +1,7 @@
 # Specification pt-print
 
 As of: 2026-12-04.
-Status: **Version 1 implemented** (M1–M6, 2026-12-04). Planned are M7 (CLI on Windows and macOS), M8 (extensions in the sub-steps M8.1–M8.5, NFR-09) and M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.8, M9.10 and M9.11, Q-106–Q-122, Q-126, Q-129; M9.1–M9.8 implemented, 2026-12-05; M9.10 and M9.11 implemented, 2026-12-12; M9.9 implemented, 2026-12-19) and M11 (text layout, Q-136; M11.1 implemented, 2026-12-12). The questions on M7, M8 and M9 are answered; only the questions on later versions remain open (chapters 5, 17, 19 and the part of Q-43 concerning chapter 5).
+Status: **M1–M11 implemented**: version 1 (M1–M6, 2026-12-04), M7 (CLI on Windows and macOS, 2026-12-04; not tested on a device, Q-76), M8 (extensions, M8.1–M8.5, 2026-12-05), M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.11, 2026-12-19), M10 (Linux packages, 2026-12-06) and M11 (text layout, M11.1–M11.11, 2026-12-13). Open are only questions on later versions: `--patch-panel` (Q-14) and the graphical user interface (chapter 17, Q-24–Q-28); barcodes (FR-BC-01) and chapter 19 are challenged before they are implemented (NFR-09).
 Language: All documents, including this specification (under `docs/` incl. ADRs, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, man page), as well as code, code comments and commit messages are in English, both content and file and directory names (Q-47).
 
 Sources:
@@ -57,7 +57,7 @@ flowchart TD
     G -->|"no"| I
     D --> I
     D2 --> I
-    I["Render and append jobs in order<br/>Text blocks depending on layout mode (later, chapter 5)"] --> J{"--middlemark?"}
+    I["Render and append jobs in order<br/>Text blocks depending on layout mode (chapter 5)"] --> J{"--middlemark?"}
     J -->|"yes"| K["Draw middle mark"]
     J -->|"no"| P
     K --> P{"--preview?"}
@@ -479,7 +479,7 @@ This is the layout with the defaults `--line-distribution around` and without `-
 - **Ink outside the box** (`measure` cannot have any; `font`, `cap`; Q-128, Q-139): if inked dots of a line would lie above the top or below the bottom edge of the tape, or with `cap` dots of two lines would overlap (an inked pixel of both lines; dots side by side are allowed, Q-139), the automatic font size is reduced in steps of 0.1 pt until they fit; if even 4 pt does not fit → `could not estimate needed font size` or `<L> lines do not fit on a tape of <print_width> px` (FR-TXT-04); with `--font-size` → `Font size N too large for L lines` (FR-TXT-05) or `lines <i> and <j> overlap`. With `-f` a warning and clipping (FR-CLI-14).
 - **Overlap:** if the explicit `L` is smaller than `H`, or with `--tight-lines`, lines may overlap. Dots of two lines may touch (side by side, also diagonally); if a pixel is inked by two lines (as with `--vbox cap`, Q-139) → `lines <i> and <j> overlap` (1-based numbers of the lines), rendering fails; with `-f` a warning, the lines are drawn over each other (FR-CLI-14).
 - **Markdown** (FR-MD-04…06): the same rules; a horizontal rule takes part in the overlap check like a line: if one of its pixels is inked by a text line → automatic size reduced, with `--font-size` `horizontal rule overlaps line <i>` (Q-140), with `-f` a warning; `H` from the measuring texts of FR-MD-06, `N` from the regular face of `--font`. With `stack` the ink of a line includes its images (FR-MD-05). Images reach from the top of the line box to the baseline: with `ink` `max_height − ofs` (FR-MD-05), otherwise `−T`; `measure` uses the measuring texts of FR-MD-06. A horizontal rule lies with `around`, `--vbox ink` and without explicit `L` or `--tight-lines` as FR-MD-04, otherwise (`evenly`, `between`, `stack`, an explicit `L`, `--tight-lines`, or `--vbox measure`, `font`, `cap`) in the middle between the bottom of line i and the top of line i+1 (rows `y−1` and `y`, `y` = half of their sum, rounded up).
-- Not yet: layout modes of chapter 5 (M11.7–M11.11).
+- Layout modes: chapter 5.
 
 ---
 
@@ -552,9 +552,9 @@ Implemented with M8.2 (2026-12-05); FR-MD-01…07 describe the result. Compared 
 
 ---
 
-## 5. Layout modes for text blocks (later version, not version 1; from the label maker)
+## 5. Layout modes for text blocks (M11.7–M11.11; from the label maker)
 
-This chapter including the options from FR-CLI-08 and the validations V14–V20 is not part of version 1. It is implemented in the steps M11.7–M11.11 (Q-136); each step is challenged before it starts (NFR-09).
+This chapter including the options from FR-CLI-08 and the validations V14–V20 is not part of version 1. It was implemented in the steps M11.7–M11.11 (Q-136, 2026-12-13).
 
 General (Q-133):
 - The layout options are order-dependent like `-a` (FR-CLI-08) and apply to every text block (also `-m`) on its own (Q-13). Each text block is rendered into one segment; images, QR codes, cut marks and padding are not affected.
@@ -1345,7 +1345,7 @@ Initial list from the creation of this specification; extended during the challe
 | Q-40 | 9 | Limits of the reference (E26, NFR-13): pad labels below 31 dots or error? Does this also apply to `--cut`? Message texts and exit codes for length and margin violations? | answered: as C (E26); no messages for length violations |
 | Q-41 | 9, 14 | Should the respective official Brother references be obtained for further models (e.g. PT-P700, PT-P900 series, PT-D/PT-E) and integrated as in NFR-13? Which models have priority? | answered for version 1: only PT-P710BT and PT-P750W according to the reference; further models according to device flags (C behavior); obtaining further references later |
 | Q-42 | 14 | Crate cut according to NFR-12: five crates (transport, protocol, render, core, CLI) or transport and protocol as modules of one crate with an enforced module boundary? Does `lp` belong in the core (output adapter, as specified) or as its own "transport"? | answered: five crates, `lp` as output adapter in the core (NFR-12) |
-| Q-43 | 2, 5 | Configuration file: with chapter 5, should layout options (e.g. `max-font-size`, `cable-diameter-mm`) also be allowed as defaults? Are several profiles needed (e.g. `[profile.office]`, selection with `--profile`) for several printers? | partly answered: no profiles in version 1, later FR-EXT-03; layout options in the file are decided with chapter 5 |
+| Q-43 | 2, 5 | Configuration file: with chapter 5, should layout options (e.g. `max-font-size`, `cable-diameter-mm`) also be allowed as defaults? Are several profiles needed (e.g. `[profile.office]`, selection with `--profile`) for several printers? | answered: no profiles in version 1, later FR-EXT-03; the layout options are also configuration keys, added with M11.7–M11.11 (FR-CFG-02) |
 | Q-44 | 2 | Positional arguments: should they later also recognize images (e.g. extension `.png`), as in the label maker, or remain pure text? | answered: yes, in a later version based on the extension `.png` (FR-CLI-01); version 1 text only |
 | Q-45 | 3, 14 | Default font: does `DejaVuSans` remain (as C), or does a narrower font similar to Arial Nova become the default? Measurement 2026-12-04 (label length at the same tape width, Arial Nova = 100 %): DejaVu Sans 109 %, Liberation Sans 105 %, Noto Sans 103 %, Roboto 94 % (Apache-2.0, Fedora `google-roboto-fonts`), Noto Sans SemiCondensed 94 % (OFL-1.1, Fedora `google-noto-sans-fonts`), PT Sans 94 % (OFL-1.1, not in Fedora 45). Which font serves as test font (NFR-02)? | answered: `Roboto` as default and test font, `Roboto Mono` as code font (FR-CLI-02, FR-TXT-03, NFR-02) |
 | Q-46 | 14 | Result of the crate review (`docs/dependencies.md`): replace `rusb` by `nusb`? Replace `ab_glyph`/`fontdue` (depend on `ttf-parser`, reported as unmaintained) by `swash`? Reject `directories` (archived) and `font-kit`, use `etcetera` and `fontconfig`? Allow `bluer` despite rare releases via ADR? | answered: `nusb`, `bluer` (exception via ADR), `etcetera`, `swash`, `fontique` for the font search (own style syntax, FR-TXT-03); duplicate `read-fonts` version via exception in `deny.toml` (NFR-04, `docs/dependencies.md`) |

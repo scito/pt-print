@@ -2,7 +2,7 @@
 
 Compact arc42 description of `pt-print` (NFR-06). Requirements are in [`specification.md`](specification.md) (single source of truth); decisions in [`adr/`](adr/README.md).
 
-Status: milestone **M6** (skeleton, rules, test infrastructure; rendering and PNG output; protocol, USB, printing, `--cut`, `--info`; Markdown; Bluetooth; configuration file, `lp`, preview, man page, udev rule). The layout modes of chapter 5 follow later.
+Status: milestones **M1–M11** implemented (2026-12-19). The graphical user interface (chapter 17 of the specification) and barcodes may follow later.
 
 ## 1. Goals and constraints
 
@@ -38,7 +38,7 @@ flowchart TD
 
 Allowed edges are checked by `crates/architecture-tests` (ADR 0001). Dev-dependencies may use test doubles of lower layers.
 
-| Crate | Responsibility | Public API (M7) |
+| Crate | Responsibility | Public API |
 |---|---|---|
 | `pt-print-transport` | Byte stream to the printer; no Brother knowledge | `Transport`, `DeviceDiscovery`, `UsbDeviceInfo` (with the serial number, FR-EXT-02), `UsbDiscovery` (`nusb`; Windows: `usbprint`), `BluetoothConnector` (`connect`, `open_port`), `bluetooth_connector`, `RfcommConnector` (`bluer`, feature `bluetooth`, Linux), `SerialConnector` (`serialport`, Windows and macOS), `NoBluetooth`, `stream::{ByteStream, StreamTransport}`, `TransportError`, `Clock`, `SystemClock`; feature `testing`: `mock::{MockTransport, MockDiscovery, MockConnector, Exchange}`, `MockClock` |
 | `pt-print-protocol` | Brother raster protocol, device and tape tables, status | `device::{DEVICES, find_by_usb_id, find_by_name, supported_names}`, `tape::{TAPES, find_by_mm}`, `status::{Status, StatusKind, error_text, …}`, `command::{Command, annotate_write, annotate_read}`, `packbits`, `raster::{RasterImage, line, REFERENCE_PRINT_AREAS}`, `session::{Session, Printing, Page, Profile, Observer}`; feature `testing`: `StatusBuilder`, `fixtures`, `scenario`, `annotated`, `parse_hex_capture` |
