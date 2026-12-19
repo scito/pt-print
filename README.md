@@ -94,7 +94,7 @@ Without this option a label ends a little before the edges of the tape, e.g. at 
 pt-print --force-tape-width 76 -w label.png --full-width --vmargin 0.5 'Panel 3' --vmargin 0 -p 1 --vline
 ```
 
-- Lines and the black ground of `--invert` are printed 4 dots beyond the edges, because the tape does not always run exactly centered. The preview and the PNG show the label without them.
+- Lines and the black ground of `--invert` are printed 2 dots beyond the edges, because the tape does not always run exactly centered. The preview and the PNG show the label without them.
 - Text, images and QR codes end at the edge and may be cut off a little there; `--vmargin`, which counts from the edge of the tape, keeps them away from it.
 - On laminated tape a strip of about 0.3 mm can stay white at one edge (seen on 12 mm tape), probably because the printed film and the white tape below it do not lie exactly on top of each other.
 - On 24 mm tape nothing changes: the print head is only 18 mm high.

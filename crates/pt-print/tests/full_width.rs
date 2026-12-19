@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! FR-OUT-08 (M12.3, Q-154): `--full-width` uses the whole width of the tape; lines and black
-//! areas go 4 dots beyond its edges when printing.
+//! areas go 2 dots beyond its edges when printing.
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
@@ -76,24 +76,24 @@ fn fr_out_08_line_beyond_the_edges() {
     let print12 = |args: &[&str]| print("PT-P710BT", fixtures::ready(12), args);
     // 76 pins, centred
     assert_eq!(print12(&["--vline"]).1, [range(26, 102)]);
-    // 84 pins and 4 more at each edge
+    // 84 pins and 2 more at each edge
     let (outcome, pins) = print12(&["--full-width", "--vline"]);
-    assert_eq!(pins, [range(18, 110)]);
+    assert_eq!(pins, [range(20, 108)]);
     assert!(
-        outcome.stdout.contains("image size (1px x 92px)"),
+        outcome.stdout.contains("image size (1px x 88px)"),
         "{outcome:?}"
     );
     // --vmargin counts from the edge of the tape; 10 px at the top only
     let (_, pins) = print12(&["--full-width", "--vmargin", "10px:0", "--vline"]);
-    assert_eq!(pins, [range(18, 96)]);
+    assert_eq!(pins, [range(20, 96)]);
     // black ground with a white line
     let (_, pins) = print12(&["--full-width", "--invert", "-p", "1px", "--vline"]);
-    assert_eq!(pins, [range(18, 110), vec![]]);
+    assert_eq!(pins, [range(20, 108), vec![]]);
 }
 
 #[test]
 fn fr_out_08_other_tapes() {
-    for (mm, from, to) in [(6, 39, 89), (9, 28, 100), (18, 0, 128), (24, 0, 128)] {
+    for (mm, from, to) in [(6, 41, 87), (9, 30, 98), (18, 0, 128), (24, 0, 128)] {
         let (outcome, pins) = print(
             "PT-P710BT",
             fixtures::ready(mm),
@@ -158,7 +158,7 @@ fn fr_out_08_preview_without_overlap() {
     let shown = runner.viewer().opened();
     let label = Bitmap::from_png(&shown[0]).unwrap();
     assert_eq!((label.height(), label.count_black()), (84, 84));
-    assert_eq!(pins(&mock), [range(18, 110)]);
+    assert_eq!(pins(&mock), [range(20, 108)]);
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn fr_cfg_02_full_width_key() {
         assert_eq!(outcome.code, 0, "{outcome:?}");
         pins(&mock)[0].len()
     };
-    assert_eq!(rows(&[]), 92);
+    assert_eq!(rows(&[]), 88);
     assert_eq!(rows(&["--no-full-width"]), 76);
     // No effect with -L (FR-CFG-04).
     let runner = CliRunner::new().config_path(&path);

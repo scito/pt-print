@@ -1192,10 +1192,10 @@ fn compress(
 
 /// Dots printed beyond each edge of the tape with `--full-width` at 180 dpi, as the tape does not
 /// run exactly centred (FR-OUT-08).
-const OVERLAP_180: u16 = 4;
+const OVERLAP_180: u16 = 2;
 
 /// The width of the label and its overlap at each edge (FR-OUT-08): with `--full-width` the whole
-/// tape, at most the print head, and 4 dots of 1/180 inch where the print head has them; otherwise
+/// tape, at most the print head, and 2 dots of 1/180 inch where the print head has them; otherwise
 /// `print_width` without overlap, with a warning if the model or the tape is not known.
 fn full_width(
     settings: &Settings,

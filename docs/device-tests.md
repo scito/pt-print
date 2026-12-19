@@ -451,7 +451,7 @@ Z13 and Z14 check the option `--compensate-cut` (FR-PRN-10, M9.12) itself, 12 mm
 | Test | Command | Expected | Result |
 |---|---|---|---|
 | V1 | `pt-print --vmargin 0 A -p 1 --vline=0.5mm -p 1 B` | a line over the printable height between A and B | 2026-12-19, 12 mm: the line is printed; it ends before both edges of the tape (about 90 % of the tape width in the photo, 76 of 84 dots), leads to Q-154 |
-| V2 | `pt-print A -p 1 --vline -p 1 B` | a line of 1 px, visible over the whole printable height | |
+| V2 | `pt-print A -p 1 --vline -p 1 B` | a line of 1 px, visible over the whole printable height | 2026-12-19: correct (owner) |
 
 ## M12.2 and M12.3 checklist: `--invert`, `--full-width` (FR-OUT-07, FR-OUT-08, Q-153, Q-154)
 
@@ -463,7 +463,7 @@ Z13 and Z14 check the option `--compensate-cut` (FR-PRN-10, M9.12) itself, 12 mm
 | V4 | `pt-print --full-width --vmargin 0.5 A --vmargin 0 -p 1 --vline=0.5mm -p 1 --vmargin 0.5 B` | the line reaches both edges of the tape, no smearing | 2026-12-19: reaches the top edge; at the bottom about 0.3 mm (2 dots) stay white; no smearing visible in the photo |
 | V5 | `pt-print --full-width --invert --vmargin 1 -p 2 AB -p 2` | a black field without a white edge at the top and bottom; are 4 dots of overlap enough? | 2026-12-19: black up to the top edge; at the bottom about 0.3 mm (2 dots) stay white, as with V4 |
 
-V3–V5 were printed with `font-size = 8` from the configuration file. Evaluation of V4 and V5 (photo, about ±0.5 dots): as the tape runs nearly centered (V3), the overlap should reach about 3 dots beyond the bottom edge, but the print ends 2 dots before it. At the same height a faint line runs along the unprinted tape, also in the photo of V1. Probable cause (not confirmed): the clear film, which is printed, and the white base tape are laminated with an offset of about 0.3 mm, and the strip without film cannot be printed. More overlap would not help, so it stays at 4 dots. To confirm: a step at the bottom edge (magnifier, fingernail), and the same strip on the label of W1 with all 128 pins.
+V3–V5 were printed with `font-size = 8` from the configuration file. Evaluation of V4 and V5 (photo, about ±0.5 dots): as the tape runs nearly centered (V3), the overlap should reach about 3 dots beyond the bottom edge, but the print ends 2 dots before it. At the same height a faint line runs along the unprinted tape, also in the photo of V1. Probable cause (not confirmed): the clear film, which is printed, and the white base tape are laminated with an offset of about 0.3 mm, and the strip without film cannot be printed. More overlap would not help, so it was not enlarged; later reduced to 2 dots (owner, 2026-12-19), so that less is printed beside the tape (not tested on the device). To confirm: a step at the bottom edge (magnifier, fingernail), and the same strip on the label of W1 with all 128 pins.
 
 ## M12.4 checklist: vertical text (FR-LAY-09, Q-155)
 
