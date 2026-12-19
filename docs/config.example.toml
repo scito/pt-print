@@ -48,6 +48,8 @@
 # middlemark = false
 # chain = false
 # auto-cut = false
+# With auto cut, send the raster line twice that the PT-P710BT loses when it stops to cut.
+# compensate-cut = false
 # preview = false
 # debug = false
 # Print nothing but errors and requested output (-q); not together with debug.

@@ -180,6 +180,18 @@ pt-print -F --max-len 60 --cable-diameter 5 'Server 3'
 pt-print -F -r --fixed-len 50 'Rack 3\nPort 12'
 ```
 
+### Narrower stroke about 23 mm after the cut (`--compensate-cut`)
+
+With automatic cutting (`--auto-cut`, `--copies`, `-C`) one vertical stroke of a longer label can come out thinner than the others, or a thin line can be missing, always about 22.7 mm after the left edge of the label. The image is correct; the printer causes it: there its cutter reaches the start of the label, so it stops printing, cuts off the blank tape or the previous label, and goes on about one dot short. This was measured on the PT-P710BT and happens there with `ptouch-print` and Brother's Design&Print too.
+
+- `--compensate-cut` (configuration key `compensate-cut`) sends the raster line at this place twice, so the stroke keeps its width. The printer does not always lose the same amount (0.4–1.3 dots), so a small difference can remain. It works on the PT-P710BT, the only model measured; other models get a warning and print as without it. It is off by default and has no effect without automatic cutting or on labels that end before that place.
+- Without automatic cutting (a single label without `--auto-cut`, or `--no-auto-cut` if it is set in the configuration file) nothing is cut while printing and nothing is lost, but the blank tape before the label stays attached.
+- `--margin` moves the place within the label: the distance from the cut stays the same.
+
+```sh
+pt-print --auto-cut --compensate-cut -t 'Patch panel 0000000000'
+```
+
 ### Forcing output (`-f`)
 
 An image (`-i`) higher than the tape, a text block higher than the tape (with `--font-size`), overlapping lines and a Markdown rule over a line are errors. `-f`/`--force` turns them into warnings and prints anyway: images are cut evenly at the top and bottom, text is placed by `--valign` and cut. `-f` does not change the automatic font size and has no configuration key. `--force` is `-f`; `--force-tape-width` needs at least `--force-`.
@@ -238,7 +250,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `vmargin`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-len`, `fixed-len`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `vmargin`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-len`, `fixed-len`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `compensate-cut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`; `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -296,6 +308,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--feed <dots>` | Margin before and after the label in dots, like --margin \<dots\>px |
 | `-H, --high-resolution` (alias `--hires`) | Print with twice the resolution along the tape (printers that support it); the label keeps its length |
 | `--halfcut` | Cut only the tape, not its backing, between labels (printers with a half cutter) |
+| `--compensate-cut` | With automatic cutting, send the raster line twice that the printer loses when it stops to cut (PT-P710BT) |
 | `--compress` | Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for Bluetooth |
 | `-a, --align <l\|c\|r>` | Align the lines of the following texts, until the next --align (default: left) |
 | `--valign <center\|top\|bottom>` | top/bottom: set the lines of the following texts as a compact block at that edge, before --line-distribution; center (default): as --line-distribution says |
@@ -354,6 +367,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--no-high-resolution` | Switch off high-resolution from the configuration |
 | `--no-compress` | Switch off compress from the configuration |
 | `--no-halfcut` | Switch off halfcut from the configuration |
+| `--no-compensate-cut` | Switch off compensate-cut from the configuration |
 | `--no-preview` | Switch off preview from the configuration |
 | `--no-debug` | Switch off debug from the configuration |
 | `--no-quiet` | Switch off quiet from the configuration |
@@ -610,7 +624,7 @@ Documentation: [`docs/specification.md`](docs/specification.md) (requirements), 
 - **`ptouch-print`** (C) by Dominic Radermacher: repository <https://git.familie-radermacher.ch/linux/ptouch-print.git>, project page <https://dominic.familie-radermacher.ch/projekte/ptouch-print/>. Usage notes for it (PT-D450 on Linux, USB, examples): <https://github.com/HenrikBengtsson/brother-ptouch-label-printer-on-linux> by Henrik Bengtsson (documentation, not a program).
 - **`pt-p710bt-label-maker`** (Python) by Jason Antman: <https://github.com/jantman/pt-p710bt-label-maker>.
 
-State of the comparison: 2026-12-13 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
+State of the comparison: 2026-12-19 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
 
 **Main differences.** `pt-print` keeps the command line of `ptouch-print` and adds Bluetooth, `lp`, preview, Markdown, QR codes, a configuration file, Windows and macOS. `ptouch-print` is the small original for Linux and USB. `pt-p710bt-label-maker` is built around the PT-P710BT and has layout modes for cable flags, rotated and repeated text and patch panels, and 1D barcodes; it does not read the tape width from the printer. `pt-print` has these layout modes too, except patch panels.
 
@@ -627,7 +641,7 @@ State of the comparison: 2026-12-13 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown; higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, padding in mm or px, margin in mm or px, the same or different at both ends (`--margin`, `--feed` in dots), margin at the top and bottom edge (`--vmargin`) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
-| Several labels | `--copies`, `--cut-every`, `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT) | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
+| Several labels | `--copies`, `--cut-every`, `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT); `--compensate-cut` replaces the raster line that the PT-P710BT loses with automatic cutting | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
 | High resolution | `-H`/`--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
 | Raster compression | opt-in `--compress` (PackBits, `Z` for empty lines; PT-P710BT, PT-P750W), otherwise uncompressed PackBits runs as `ptouch-print` | uncompressed PackBits runs | always (PackBits, `Z` for empty lines) |
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |

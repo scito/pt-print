@@ -297,6 +297,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         "high-resolution" => assign(&mut values.high_resolution, value.as_bool()),
         "compress" => assign(&mut values.compress, value.as_bool()),
         "halfcut" => assign(&mut values.halfcut, value.as_bool()),
+        "compensate-cut" => assign(&mut values.compensate_cut, value.as_bool()),
         "mirror" => assign(&mut values.mirror, value.as_bool()),
         "cut-every" => assign(
             &mut values.cut_every,
@@ -504,6 +505,8 @@ pub struct ConfigValues {
     pub compress: Option<bool>,
     /// `halfcut` (FR-PRN-09).
     pub halfcut: Option<bool>,
+    /// `compensate-cut` (FR-PRN-10).
+    pub compensate_cut: Option<bool>,
     /// `usb-serial` (FR-EXT-02).
     pub usb_serial: Option<String>,
     pub preview: Option<bool>,
@@ -589,6 +592,7 @@ mod tests {
             high-resolution = true
             compress = true
             halfcut = true
+            compensate-cut = true
             usb-serial = "000F1Z401370"
             mirror = true
             cut-every = 0
@@ -647,6 +651,7 @@ mod tests {
                 high_resolution: Some(true),
                 compress: Some(true),
                 halfcut: Some(true),
+                compensate_cut: Some(true),
                 usb_serial: Some("000F1Z401370".into()),
                 mirror: Some(true),
                 cut_every: Some(0),
@@ -809,6 +814,7 @@ mod tests {
             ("high-resolution = 1", "high-resolution"),
             ("compress = \"on\"", "compress"),
             ("halfcut = 0", "halfcut"),
+            ("compensate-cut = 1", "compensate-cut"),
             ("usb-serial = \"\"", "usb-serial"),
             ("usb-serial = 1234", "usb-serial"),
             ("mirror = \"yes\"", "mirror"),

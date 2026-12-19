@@ -284,6 +284,10 @@ fn definition(platform: Platform) -> Command {
             flag("halfcut", "halfcut").help(
                 "Cut only the tape, not its backing, between labels (printers with a half cutter)",
             ),
+            flag("compensate-cut", "compensate-cut").help(
+                "With automatic cutting, send the raster line twice that the printer loses when \
+                 it stops to cut (PT-P710BT)",
+            ),
             flag("compress", "compress").help(
                 "Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for \
                  Bluetooth",
@@ -460,6 +464,8 @@ fn definition(platform: Platform) -> Command {
                 .help("Switch off high-resolution from the configuration"),
             flag("no-compress", "no-compress").help("Switch off compress from the configuration"),
             flag("no-halfcut", "no-halfcut").help("Switch off halfcut from the configuration"),
+            flag("no-compensate-cut", "no-compensate-cut")
+                .help("Switch off compensate-cut from the configuration"),
             flag("no-preview", "no-preview").help("Switch off preview from the configuration"),
             flag("no-debug", "no-debug").help("Switch off debug from the configuration"),
             flag("no-quiet", "no-quiet").help("Switch off quiet from the configuration"),
@@ -529,6 +535,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("no-compress", OptionId::NoCompress),
     ("halfcut", OptionId::Halfcut),
     ("no-halfcut", OptionId::NoHalfcut),
+    ("compensate-cut", OptionId::CompensateCut),
+    ("no-compensate-cut", OptionId::NoCompensateCut),
     ("align", OptionId::Align),
     ("valign", OptionId::VAlign),
     ("line-distribution", OptionId::LineDistribution),
@@ -1024,6 +1032,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         high_resolution: switch(matches, "high-resolution", "no-high-resolution"),
         compress: switch(matches, "compress", "no-compress"),
         halfcut: switch(matches, "halfcut", "no-halfcut"),
+        compensate_cut: switch(matches, "compensate-cut", "no-compensate-cut"),
         preview: switch(matches, "preview", "no-preview"),
         debug: switch(matches, "debug", "no-debug"),
         quiet: switch(matches, "quiet", "no-quiet"),

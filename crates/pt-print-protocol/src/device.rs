@@ -36,6 +36,9 @@ bitflags! {
         /// `HC`: half cutter, `ESC i K` bit 2 (Ref. 4, Ref-P900, Ref-E5 "ESC i K"; FR-PRN-09; not
         /// in the C version, which sends it to every model).
         const HALF_CUT = 1 << 10;
+        /// `LC`: loses a raster line when it stops to cut with auto cut (measured, spec Q-150;
+        /// not in a Brother reference; FR-PRN-10).
+        const LOSES_LINE_AT_CUT = 1 << 11;
     }
 }
 
@@ -119,6 +122,7 @@ const HR: DeviceFlags = DeviceFlags::HIGH_RESOLUTION;
 const HL: DeviceFlags = DeviceFlags::HIGH_RESOLUTION_LAMINATED;
 const CA: DeviceFlags = DeviceFlags::CUT_EACH;
 const HC: DeviceFlags = DeviceFlags::HALF_CUT;
+const LC: DeviceFlags = DeviceFlags::LOSES_LINE_AT_CUT;
 const NONE: DeviceFlags = DeviceFlags::empty();
 
 /// All known devices; the order is the order of `--list-supported` (spec appendix A).
@@ -207,7 +211,15 @@ pub const DEVICES: &[DeviceInfo] = &[
         -8,
     )
     .min_tape(2700),
-    device(0x20af, "PT-P710BT", 128, 180, PB.union(PC).union(HR), 0).min_tape(2450),
+    device(
+        0x20af,
+        "PT-P710BT",
+        128,
+        180,
+        PB.union(PC).union(HR).union(LC),
+        0,
+    )
+    .min_tape(2450),
     device(
         0x20c7,
         "PT-P910BT",
@@ -307,7 +319,10 @@ mod tests {
         );
         assert_eq!(
             device.flags,
-            DeviceFlags::RASTER_PACKBITS | DeviceFlags::HAS_PRECUT | DeviceFlags::HIGH_RESOLUTION
+            DeviceFlags::RASTER_PACKBITS
+                | DeviceFlags::HAS_PRECUT
+                | DeviceFlags::HIGH_RESOLUTION
+                | DeviceFlags::LOSES_LINE_AT_CUT
         );
     }
 
@@ -426,6 +441,16 @@ mod tests {
                 "PT-E560BT"
             ]
         );
+    }
+
+    #[test]
+    fn fr_prn_10_only_the_measured_model_loses_a_line() {
+        let with_flag: Vec<_> = DEVICES
+            .iter()
+            .filter(|d| d.flags.contains(DeviceFlags::LOSES_LINE_AT_CUT))
+            .map(|d| d.name)
+            .collect();
+        assert_eq!(with_flag, ["PT-P710BT"]);
     }
 
     #[test]

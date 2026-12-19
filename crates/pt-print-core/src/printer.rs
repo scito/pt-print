@@ -75,6 +75,8 @@ pub enum Event {
     CompressIgnored(&'static str),
     /// `--halfcut` given for a model without half cutter (FR-PRN-09).
     HalfCutIgnored(&'static str),
+    /// `--compensate-cut` given for a model not known to lose a raster line (FR-PRN-10).
+    CompensateCutIgnored(&'static str),
     /// `--high-resolution` given for a model without high resolution (FR-PRN-07).
     HighResolutionIgnored(&'static str),
     /// `--high-resolution` on a model that prints it on laminated tape only, with other tape
@@ -134,6 +136,12 @@ pub struct InfoReport {
 /// Margin in dots without a margin command: the printer default, the minimum of the Brother
 /// references (14 dots: 2 mm at 180 dpi, 1 mm at 360 dpi; FR-PRN-05, device test, Q-103).
 const DEFAULT_MARGIN_DOTS: u32 = 14;
+
+/// Where the `LC` models lose a raster line with auto cut, in dots after the cut, and how many
+/// lines to send twice for it: at the printer dpi and with high resolution (measured on the
+/// PT-P710BT, 180 dpi; FR-PRN-10, Q-150, device tests Z1-Z12).
+const LOST_LINE: (u32, u32) = (161, 1);
+const LOST_LINES_HIGH_RESOLUTION: (u32, u32) = (320, 2);
 
 /// Margin in dots sent by the `DM` models (`ESC i d 01 00`, E28).
 const DM_MARGIN_DOTS: u32 = 1;
@@ -456,6 +464,7 @@ fn run_session(
         high_resolution: false,
         compress: false,
         half_cut: false,
+        compensate_cut: false,
     };
     if let Action::Cut(_) = request.action {
         // Bluetooth always waits for the end of printing (FR-STS-02).
@@ -490,6 +499,7 @@ fn run_session(
         (!reference && device.flags.contains(DeviceFlags::CUT_EACH) && strips.size < copies)
             .then(|| u8::try_from(strips.size).unwrap_or(u8::MAX));
     let (precut, cut_first) = precut(settings, request, &device, job.strips, cut_each);
+    let job = pages.compensated(job, precut, margin, lengths.maximum.dots);
     if !settings.preview {
         reporter.report(Event::LabelLengths(lengths.of(&labels)));
     }
@@ -587,6 +597,19 @@ impl JobPages {
     }
 }
 
+impl JobPages {
+    /// Number of pages of the job.
+    fn total(&self) -> u32 {
+        self.copies
+            .saturating_mul(u32::try_from(self.order.len()).unwrap_or(u32::MAX))
+    }
+
+    /// Auto cut in every page (Q-60, Q-92), also without `--auto-cut`.
+    fn auto_cut(&self) -> bool {
+        self.total() > 1 && !self.strips.several()
+    }
+}
+
 /// What the page loop needs (FR-OUT-03, FR-OUT-05).
 #[allow(clippy::struct_excessive_bools)] // independent switches of the request and transport
 struct Plan<'p> {
@@ -624,7 +647,7 @@ fn print_pages(
     } = *plan;
     let strips = job.strips;
     let sections = u32::try_from(job.order.len()).unwrap_or(u32::MAX);
-    let total = job.copies.saturating_mul(sections);
+    let total = job.total();
     let mut new_job = new_job;
     for (index, &page) in (0..total).zip(job.order.iter().cycle()) {
         let image = &job.images[page];
@@ -647,7 +670,7 @@ fn print_pages(
         }
         let page = Page {
             first: index == 0 || new_job,
-            auto_cut: total > 1 && !strips.several(),
+            auto_cut: job.auto_cut(),
             cut_each,
             ..pages.page(image, index, continued, chain, precut, margin)
         };
@@ -703,6 +726,7 @@ fn cut(
     })
 }
 
+#[allow(clippy::struct_excessive_bools)] // independent switches of the request
 struct PageInput {
     tape_px: u32,
     media_type: u8,
@@ -710,11 +734,12 @@ struct PageInput {
     high_resolution: bool,
     compress: bool,
     half_cut: bool,
+    compensate_cut: bool,
 }
 
 impl PageInput {
-    /// `--compress` and `--halfcut` where the device has them, with their warnings (FR-PRN-08,
-    /// FR-PRN-09).
+    /// `--compress`, `--halfcut` and `--compensate-cut` where the device has them, with their
+    /// warnings (FR-PRN-08, FR-PRN-09, FR-PRN-10).
     fn switches(
         &mut self,
         settings: &Settings,
@@ -724,6 +749,38 @@ impl PageInput {
     ) {
         self.compress = compress(settings, device, profile, reporter);
         self.half_cut = half_cut(settings, device, reporter);
+        self.compensate_cut = compensate_cut(settings, device, reporter);
+    }
+
+    /// `--compensate-cut` (FR-PRN-10): if the pages of `job` are sent with auto cut, each gets
+    /// the raster line twice that the printer loses when it stops to cut, unless the page ends
+    /// before that place or would get longer than `maximum` (FR-PRN-06).
+    fn compensated(
+        &self,
+        mut job: JobPages,
+        precut: bool,
+        margin: Option<u16>,
+        maximum: u32,
+    ) -> JobPages {
+        if !self.compensate_cut || !(precut || job.auto_cut()) {
+            return job;
+        }
+        let (place, count) = if self.high_resolution {
+            LOST_LINES_HIGH_RESOLUTION
+        } else {
+            LOST_LINE
+        };
+        // A place in the margin needs no compensation.
+        let Some(line) = place.checked_sub(margin.map_or(DEFAULT_MARGIN_DOTS, u32::from)) else {
+            return job;
+        };
+        for image in &mut job.images {
+            let doubled = image.with_lines_doubled(line, count);
+            if doubled.length() <= maximum {
+                *image = doubled;
+            }
+        }
+        job
     }
 
     fn page<'i>(
@@ -1094,6 +1151,16 @@ fn half_cut(settings: &Settings, device: &DeviceInfo, reporter: &mut dyn Reporte
         return false;
     }
     settings.halfcut
+}
+
+/// `--compensate-cut` for models that lose a raster line at the cut; a warning and `false` for
+/// the others (FR-PRN-10).
+fn compensate_cut(settings: &Settings, device: &DeviceInfo, reporter: &mut dyn Reporter) -> bool {
+    if settings.compensate_cut && !device.flags.contains(DeviceFlags::LOSES_LINE_AT_CUT) {
+        reporter.report(Event::CompensateCutIgnored(device.name));
+        return false;
+    }
+    settings.compensate_cut
 }
 
 /// The resolution of the labels: with `--high-resolution` twice the printer dpi along the tape

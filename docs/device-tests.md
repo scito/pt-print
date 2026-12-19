@@ -437,3 +437,10 @@ Z9 and Z10 check high resolution, Z11 the software of Brother. 12 mm tape, about
 | Z10 | `-H`, the pattern with line 154 doubled (caption `H2`, two lines of 1/360 inch), three copies | No step missing any more? | 2026-12-19: not solved: the total length is right (remaining error −0.5, 0.3 and 0.1 dots), but the step of line 153 is missing or thinner on all three and line 154 is wide: doubled one line too late |
 | Z11 | Optional: `0000000000000000` (longer than 25 mm) with P-touch Editor or Design&Print and automatic cutting | Is the `0` about 22.7 mm after the cut narrower as well? | 2026-12-19, Design&Print 2 2.8.1 (624), 32 zeros: the effect is there too. The gap between the 12th and 13th `0` is about 0.7 dots narrower than all others, the only such place. The distance from the cut was not measured (the edge of the label is not certain in the photo) |
 | Z12 | `-H`, the pattern with line 153 doubled (caption `H3`), three copies | No step missing any more? | 2026-12-19: no step missing on any of the three; on the second label the steps at the place are at most slightly thinner |
+
+Z13 and Z14 check the option `--compensate-cut` (FR-PRN-10, M9.12) itself, 12 mm tape, the normal pattern and real text.
+
+| Test | Content | What to look for | Result |
+|---|---|---|---|
+| Z13 | `--auto-cut --compensate-cut`, the pattern without a doubled line and a text of `0`, one label each | No step missing, all `0` equally wide? | 2026-12-19: correct (owner) |
+| Z14 | As Z13 with `-H` | No step missing, all `0` equally wide? | 2026-12-19: correct (owner) |

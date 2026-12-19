@@ -51,6 +51,21 @@ impl RasterImage {
         self.height
     }
 
+    /// The image with each of the `count` raster lines from `start` sent twice (FR-PRN-10);
+    /// lines beyond the end are left out.
+    #[must_use]
+    pub fn with_lines_doubled(&self, start: u32, count: u32) -> Self {
+        let count = count.min(self.length.saturating_sub(start));
+        Self::from_fn(self.length + count, self.height, |x, y| {
+            let source = match x.checked_sub(start) {
+                None => x,
+                Some(after) if after < 2 * count => start + after / 2,
+                Some(_) => x - count,
+            };
+            self.get(source, y)
+        })
+    }
+
     fn get(&self, x: u32, y: u32) -> bool {
         self.pixels[(y as usize) * (self.length as usize) + x as usize]
     }

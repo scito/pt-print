@@ -68,6 +68,9 @@ pub enum OptionId {
     /// `--halfcut` (FR-PRN-09).
     Halfcut,
     NoHalfcut,
+    /// `--compensate-cut` (FR-PRN-10).
+    CompensateCut,
+    NoCompensateCut,
     Align,
     /// `--valign` (FR-TXT-07).
     VAlign,
@@ -184,6 +187,8 @@ impl OptionId {
             Self::UsbSerial => "usb-serial",
             Self::Halfcut => "halfcut",
             Self::NoHalfcut => "no-halfcut",
+            Self::CompensateCut => "compensate-cut",
+            Self::NoCompensateCut => "no-compensate-cut",
             Self::Align => "align",
             Self::VAlign => "valign",
             Self::LineDistribution => "line-distribution",
@@ -289,6 +294,8 @@ pub struct Arguments {
     pub compress: Option<bool>,
     /// `--halfcut` / `--no-halfcut` (FR-PRN-09).
     pub halfcut: Option<bool>,
+    /// `--compensate-cut` / `--no-compensate-cut` (FR-PRN-10).
+    pub compensate_cut: Option<bool>,
     /// `-P` / `--no-preview`.
     pub preview: Option<bool>,
     /// `--debug` / `--no-debug`.

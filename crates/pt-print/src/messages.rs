@@ -132,6 +132,9 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         Event::HalfCutIgnored(name) => {
             out(format!("--halfcut is not supported for {name}, ignored"))
         }
+        Event::CompensateCutIgnored(name) => out(format!(
+            "--compensate-cut is not supported for {name}, ignored"
+        )),
         Event::CompressIgnored(name) => {
             out(format!("--compress is not supported for {name}, ignored"))
         }

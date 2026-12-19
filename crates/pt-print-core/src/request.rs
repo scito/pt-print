@@ -84,6 +84,8 @@ pub struct Settings {
     pub compress: bool,
     /// `--halfcut` (FR-PRN-09); only models with a half cutter.
     pub halfcut: bool,
+    /// `--compensate-cut` (FR-PRN-10); only models that lose a raster line at the cut.
+    pub compensate_cut: bool,
     /// `--usb-serial`: the USB printer with this serial number (FR-EXT-02); `None` with another
     /// transport.
     pub usb_serial: Option<String>,
@@ -207,6 +209,7 @@ mod tests {
             high_resolution: false,
             compress: false,
             halfcut: false,
+            compensate_cut: false,
             usb_serial: None,
             preview: false,
             debug: false,

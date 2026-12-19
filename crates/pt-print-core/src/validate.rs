@@ -284,6 +284,10 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         high_resolution,
         compress: args.compress.or(config.compress).unwrap_or(false),
         halfcut: args.halfcut.or(config.halfcut).unwrap_or(false),
+        compensate_cut: args
+            .compensate_cut
+            .or(config.compensate_cut)
+            .unwrap_or(false),
         // FR-CFG-04: from the file without effect with another transport.
         usb_serial: args
             .usb_serial
@@ -405,6 +409,7 @@ fn check_transport_options(
             (args.has(OptionId::HighResolution), OptionId::HighResolution),
             (args.has(OptionId::Compress), OptionId::Compress),
             (args.has(OptionId::Halfcut), OptionId::Halfcut),
+            (args.has(OptionId::CompensateCut), OptionId::CompensateCut),
         ];
         if let Some((_, option)) = lp_conflicts.into_iter().find(|(given, _)| *given) {
             return Err(ValidationError::NotWithLp(option));

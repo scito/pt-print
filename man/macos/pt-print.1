@@ -108,6 +108,9 @@ Print with twice the resolution along the tape (printers that support it); the l
 \fB\-\-halfcut\fR
 Cut only the tape, not its backing, between labels (printers with a half cutter)
 .TP
+\fB\-\-compensate\-cut\fR
+With automatic cutting, send the raster line twice that the printer loses when it stops to cut (PT\-P710BT)
+.TP
 \fB\-\-compress\fR
 Send the raster lines compressed (PT\-P710BT, PT\-P750W); fewer bytes, e.g. for Bluetooth
 .TP
@@ -250,6 +253,9 @@ Switch off compress from the configuration
 .TP
 \fB\-\-no\-halfcut\fR
 Switch off halfcut from the configuration
+.TP
+\fB\-\-no\-compensate\-cut\fR
+Switch off compensate\-cut from the configuration
 .TP
 \fB\-\-no\-preview\fR
 Switch off preview from the configuration
@@ -451,7 +457,7 @@ integer 0\(en99
 \fBtimeout\fR
 integer \(>= 0
 .TP
-\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBauto\-cut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
+\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBauto\-cut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBcompensate\-cut\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
 boolean
 .TP
 \fBtransport\fR
