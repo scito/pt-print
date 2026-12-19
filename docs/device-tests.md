@@ -408,3 +408,32 @@ On the labels of T1–T3 one raster line is missing about 21 mm after the start 
 |---|---|---|---|
 | Y1 | `pt-print --no-config --font "Arial Nova" --font-size 8 -t "$T"` (no auto cut) | about 23 mm of blank tape before the text, all `0` equally wide | 2026-12-19: as expected |
 | Y2 | the same with `--auto-cut --margin 5.5` | the last `0` is as wide as the others; the second `0` of the group before it is one dot narrower, as the place moves by 3.5 mm | 2026-12-19: as expected |
+
+Z1–Z5 measure the exact place with `tools/device-test/lost_line_pattern.py CAPTION OUT.png` (Q-150 (2) (b)): stairs of one-dot white gaps in a black band; where a line is lost, two steps are missing. Line = 84 + 12 · number below the stairs + row of the upper missing step (0 = top). 12 mm tape, about 30 cm in all; every command but the last with `--chain`, so the labels follow each other.
+
+| Test | Command (`pt-print --no-config --auto-cut …`) | Question | Result |
+|---|---|---|---|
+| Z1 | `--chain --copies 3 -i z1.png` | Is it the same line on all three labels, also after the blank tape (first label) and after a label (the others)? | 2026-12-19: always line **147**; lost: 0.75, 0.45 and 1.0 dots (measured on a photo) |
+| Z2 | `--chain -i z2.png` | The same line in another job? | 2026-12-19: 147; 0.4 dots |
+| Z3 | `--chain --margin 5.5 -i z3.png` | Does the place move by exactly 25 lines (margin 39 instead of 14 dots)? | 2026-12-19: yes, line 122; 0.75 dots |
+| Z4 | `--chain -H -i z4.png` | Where is it in high resolution, and is one line of 1/360 inch lost or two? | 2026-12-19: line 154 counted at 180 dpi, i.e. 1 mm later, as the default margin is 1 mm shorter; 1.3 dots of 1/180 inch |
+| Z5 | `-i z5.png` (last label, not chained) | The same line as Z2? | 2026-12-19: yes, 147; 1.15 dots |
+
+Result: the place is always the same, 161 dots (1/180 inch, 22.7 mm) after the cut, i.e. line 161 minus the margin. The amount varies between 0.4 and 1.3 dots, on average 0.8. Sending the line twice would leave an error of at most about 0.6 instead of 1.3 dots.
+
+Z6–Z8 try this compensation with line 147 doubled in the image (`--double 147`). 12 mm tape, about 25 cm.
+
+| Test | Content | What to look for | Result |
+|---|---|---|---|
+| Z6 | The pattern with line 147 doubled, three copies | No step missing any more; the step next to the `5` at most slightly narrower or wider? | 2026-12-19: no step missing on any of the three; remaining error 0.4 (blurred part of the photo, inaccurate), 0.0 and 0.2 dots |
+| Z7 | The text of T1 as it is, caption `A` | For comparison: the last `0` is narrower | 2026-12-19: as expected |
+| Z8 | The text of T1 with line 147 doubled, caption `B`, two copies | Is the last `0` as wide as the others? | 2026-12-19: yes, on both |
+
+Z9 and Z10 check high resolution, Z11 the software of Brother. 12 mm tape, about 20 cm for Z9 and Z10.
+
+| Test | Content | What to look for | Result |
+|---|---|---|---|
+| Z9 | `-H`, the pattern as it is (caption `H0`), two copies | Again line 154? How much is lost? | 2026-12-19: lines 153 and 154 (in 1/180 inch), both missing on the first label (1.4 dots lost), both thinner on the second (about 1.0) |
+| Z10 | `-H`, the pattern with line 154 doubled (caption `H2`, two lines of 1/360 inch), three copies | No step missing any more? | 2026-12-19: not solved: the total length is right (remaining error −0.5, 0.3 and 0.1 dots), but the step of line 153 is missing or thinner on all three and line 154 is wide: doubled one line too late |
+| Z11 | Optional: `0000000000000000` (longer than 25 mm) with P-touch Editor or Design&Print and automatic cutting | Is the `0` about 22.7 mm after the cut narrower as well? | 2026-12-19, Design&Print 2 2.8.1 (624), 32 zeros: the effect is there too. The gap between the 12th and 13th `0` is about 0.7 dots narrower than all others, the only such place. The distance from the cut was not measured (the edge of the label is not certain in the photo) |
+| Z12 | `-H`, the pattern with line 153 doubled (caption `H3`), three copies | No step missing any more? | 2026-12-19: no step missing on any of the three; on the second label the steps at the place are at most slightly thinner |
