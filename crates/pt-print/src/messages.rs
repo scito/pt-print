@@ -132,6 +132,12 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         Event::HalfCutIgnored(name) => {
             out(format!("--halfcut is not supported for {name}, ignored"))
         }
+        Event::FullWidthIgnored(name) => {
+            out(format!("--full-width is not supported for {name}, ignored"))
+        }
+        Event::FullWidthUnknownTape => {
+            out("--full-width is not supported for this tape, ignored".to_owned())
+        }
         Event::CompensateCutIgnored(name) => out(format!(
             "--compensate-cut is not supported for {name}, ignored"
         )),

@@ -452,3 +452,13 @@ Z13 and Z14 check the option `--compensate-cut` (FR-PRN-10, M9.12) itself, 12 mm
 |---|---|---|---|
 | V1 | `pt-print --vmargin 0 A -p 1 --vline=0.5mm -p 1 B` | a line over the printable height between A and B | 2026-12-19, 12 mm: the line is printed; it ends before both edges of the tape (about 90 % of the tape width in the photo, 76 of 84 dots), leads to Q-154 |
 | V2 | `pt-print A -p 1 --vline -p 1 B` | a line of 1 px, visible over the whole printable height | |
+
+## M12.2 and M12.3 checklist: `--invert`, `--full-width` (FR-OUT-07, FR-OUT-08, Q-153, Q-154)
+
+12 mm tape, about 15 cm.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| V3 | `pt-print --invert -p 2 A -p 1 --vline=0.5mm -p 1 B -p 2` | white text and a white line in a black field, narrow white edges of the tape | |
+| V4 | `pt-print --full-width --vmargin 0.5 A --vmargin 0 -p 1 --vline=0.5mm -p 1 --vmargin 0.5 B` | the line reaches both edges of the tape, no smearing | |
+| V5 | `pt-print --full-width --invert --vmargin 1 -p 2 AB -p 2` | a black field without a white edge at the top and bottom; are 4 dots of overlap enough? | |

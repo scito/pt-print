@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use pt_print_protocol::MaximumLength;
+use pt_print_protocol::{MaximumLength, tape};
 use pt_print_render::{
     Bitmap, FontProvider, ImageSource, LabelStyle, RenderError, RenderEvent, Resolution, join,
     marks, render_label,
@@ -87,11 +87,21 @@ pub fn write_png(
         return Err(UseCaseError::NotImplemented("this output"));
     };
     let (print_width, resolution) = match width {
-        // Without a printer high resolution needs no model check (FR-PRN-07).
-        WidthSource::Forced(px) if request.settings.high_resolution => {
-            (*px, Resolution::high(FORCED_TAPE_DPI))
+        WidthSource::Forced(px) => {
+            // FR-OUT-08: the width of a tape stands for the whole tape, any other is taken as it
+            // is.
+            let full = request
+                .settings
+                .full_width
+                .then(|| tape::full_width_of_180(*px));
+            // Without a printer high resolution needs no model check (FR-PRN-07).
+            let resolution = if request.settings.high_resolution {
+                Resolution::high(FORCED_TAPE_DPI)
+            } else {
+                Resolution::square(FORCED_TAPE_DPI)
+            };
+            (full.flatten().unwrap_or(*px), resolution)
         }
-        WidthSource::Forced(px) => (*px, Resolution::square(FORCED_TAPE_DPI)),
         WidthSource::Lp(lp) => (lp.width_px, Resolution::square(lp.dpi)),
         WidthSource::Printer(_) => {
             // Needs the printer: handled by `crate::execute`.
@@ -101,7 +111,7 @@ pub fn write_png(
         }
     };
     let mut events = Vec::new();
-    let labels = render(request, print_width, resolution, ports, &mut events);
+    let labels = render(request, print_width, 0, resolution, ports, &mut events);
     forward(reporter, events);
     // Without a printer status: tape (FR-PRN-06).
     let lengths = Lengths::new(resolution, None, None);
@@ -245,18 +255,23 @@ pub(crate) fn section_path(path: &Path, number: usize) -> PathBuf {
 }
 
 /// Renders every section of `request` into one label each (FR-OUT-01, FR-CUT); sections that
-/// render nothing are left out.
+/// render nothing are left out. With `--full-width` every label has `overlap` rows more beyond each
+/// edge of the tape (FR-OUT-08).
 ///
 /// # Errors
 /// [`UseCaseError::Render`].
 pub fn render(
     request: &LabelRequest,
     print_width: u32,
+    overlap: u32,
     resolution: Resolution,
     ports: &mut Ports<'_>,
     events: &mut Vec<RenderEvent>,
 ) -> Result<Vec<Bitmap>, UseCaseError> {
-    let style = label_style(&request.settings, print_width, resolution);
+    let style = LabelStyle {
+        overlap,
+        ..label_style(&request.settings, print_width, resolution)
+    };
     let mut labels = Vec::new();
     for section in &request.sections {
         if let Some(label) = render_label(section, &style, ports.fonts, ports.images, events)? {
@@ -269,6 +284,7 @@ pub fn render(
 fn label_style(settings: &Settings, print_width: u32, resolution: Resolution) -> LabelStyle {
     LabelStyle {
         print_width,
+        overlap: 0,
         resolution,
         font: settings.font.clone(),
         code_font: settings.code_font.clone(),

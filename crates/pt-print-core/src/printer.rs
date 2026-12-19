@@ -75,6 +75,11 @@ pub enum Event {
     CompressIgnored(&'static str),
     /// `--halfcut` given for a model without half cutter (FR-PRN-09).
     HalfCutIgnored(&'static str),
+    /// `--full-width` given for a model without a Brother reference (FR-OUT-08).
+    FullWidthIgnored(&'static str),
+    /// `--full-width` with a tape whose width in dots is not known, or heat shrink tube
+    /// (FR-OUT-08).
+    FullWidthUnknownTape,
     /// `--compensate-cut` given for a model not known to lose a raster line (FR-PRN-10).
     CompensateCutIgnored(&'static str),
     /// `--high-resolution` given for a model without high resolution (FR-PRN-07).
@@ -451,12 +456,9 @@ fn run_session(
         Action::WritePng { path, .. } => {
             let resolution = resolution(settings, &device, &status, reporter);
             let lengths = lengths_at(resolution);
-            let mut events = Vec::new();
-            let labels = render(request, tape_px, resolution, ports, &mut events);
-            forward(reporter, events);
-            return Ok(Outcome::Png(write_sections(
-                &labels?, path, settings, tape_px, lengths, ports, reporter,
-            )?));
+            let (width, _) = full_width(settings, &device, &status, tape_px, reporter);
+            let written = render_png(request, path, width, lengths, ports, reporter)?;
+            return Ok(Outcome::Png(written));
         }
         _ => {}
     }
@@ -484,8 +486,10 @@ fn run_session(
     pages.high_resolution = resolution.stretch() > 1;
     pages.switches(settings, &device, profile, reporter);
     let mut lengths = lengths_at(resolution);
+    let (tape_px, overlap) = full_width(settings, &device, &status, tape_px, reporter);
+    pages.tape_px = tape_px + 2 * overlap;
     let mut events = Vec::new();
-    let labels = render(request, tape_px, resolution, ports, &mut events);
+    let labels = render(request, tape_px, overlap, resolution, ports, &mut events);
     forward(reporter, events);
     let labels = with_margin_lines(labels?, settings.margin, profile, resolution.along);
     if labels.is_empty() {
@@ -499,7 +503,8 @@ fn run_session(
     if let Some(label) = lengths.of(&labels).too_long().next() {
         return Err(PrinterError::TooLong(label).into());
     }
-    confirm(settings, &labels, tape_px, lengths, ports)?;
+    let shown = on_tape(&labels, overlap);
+    confirm(settings, &shown, tape_px, lengths, ports)?;
     let margin = margin_dots(settings.margin, &device, profile, resolution, reporter);
     let job = JobPages::new(&labels, strips, reference, margin, lengths.maximum.dots);
     // FR-OUT-05: models with ESC i A cut between copies with it.
@@ -535,6 +540,36 @@ fn run_session(
         bluetooth,
     };
     print_pages(session, &plan, reporter, debug, settings.debug)
+}
+
+/// `-w` with the tape width of the printer (FR-OUT-02).
+fn render_png(
+    request: &LabelRequest,
+    path: &std::path::Path,
+    print_width: u32,
+    lengths: Lengths,
+    ports: &mut Ports<'_>,
+    reporter: &mut dyn Reporter,
+) -> Result<Vec<PngWritten>, UseCaseError> {
+    let mut events = Vec::new();
+    let labels = render(
+        request,
+        print_width,
+        0,
+        lengths.resolution,
+        ports,
+        &mut events,
+    );
+    forward(reporter, events);
+    write_sections(
+        &labels?,
+        path,
+        &request.settings,
+        print_width,
+        lengths,
+        ports,
+        reporter,
+    )
 }
 
 /// The images of a job and how often they are printed (FR-OUT-03, FR-OUT-05).
@@ -1153,6 +1188,51 @@ fn compress(
         return false;
     }
     settings.compress
+}
+
+/// Dots printed beyond each edge of the tape with `--full-width` at 180 dpi, as the tape does not
+/// run exactly centred (FR-OUT-08).
+const OVERLAP_180: u16 = 4;
+
+/// The width of the label and its overlap at each edge (FR-OUT-08): with `--full-width` the whole
+/// tape, at most the print head, and 4 dots of 1/180 inch where the print head has them; otherwise
+/// `print_width` without overlap, with a warning if the model or the tape is not known.
+fn full_width(
+    settings: &Settings,
+    device: &DeviceInfo,
+    status: &Status,
+    print_width: u32,
+    reporter: &mut dyn Reporter,
+) -> (u32, u32) {
+    // 0: no tape or an unknown one, already reported (FR-USB-03)
+    if !settings.full_width || print_width == 0 {
+        return (print_width, 0);
+    }
+    if !device.has_brother_reference() {
+        reporter.report(Event::FullWidthIgnored(device.name));
+        return (print_width, 0);
+    }
+    let full = tape::find_by_mm(status.media_width_mm())
+        .filter(|_| !tape::is_heat_shrink(status.media_type()))
+        .and_then(|tape| match device.dpi {
+            360 => tape.full_360,
+            _ => tape.full_180,
+        });
+    let Some(full) = full else {
+        reporter.report(Event::FullWidthUnknownTape);
+        return (print_width, 0);
+    };
+    let width = full.min(device.max_px);
+    let overlap = (OVERLAP_180 * (device.dpi / 180)).min((device.max_px - width) / 2);
+    (u32::from(width), u32::from(overlap))
+}
+
+/// The labels as they are on the tape, for the preview (FR-OUT-08).
+fn on_tape(labels: &[Bitmap], overlap: u32) -> Vec<Bitmap> {
+    labels
+        .iter()
+        .map(|label| label.without_overlap(overlap))
+        .collect()
 }
 
 /// `--halfcut` for models with a half cutter; a warning and `false` for the others (FR-PRN-09).

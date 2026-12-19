@@ -83,6 +83,12 @@ impl DeviceInfo {
         }
     }
 
+    /// Whether a Brother raster reference describes the device: those with a minimum tape length
+    /// (2.3.4) also have their tape widths in dots (2.3.2, FR-OUT-08).
+    pub fn has_brother_reference(&self) -> bool {
+        self.min_tape_cmm.is_some()
+    }
+
     /// Whether the device can be used at all (not P-Lite, no unsupported raster transfer).
     pub fn is_supported(&self) -> bool {
         !self

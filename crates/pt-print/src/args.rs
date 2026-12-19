@@ -290,6 +290,10 @@ fn definition(platform: Platform) -> Command {
                 "Print with twice the resolution along the tape (printers that support it); the \
                  label keeps its length",
             ),
+            flag("full-width", "full-width").help(
+                "Use the whole width of the tape up to its edges, beyond the print area of the \
+                 printer manual",
+            ),
             flag("halfcut", "halfcut").help(
                 "Cut only the tape, not its backing, between labels (printers with a half cutter)",
             ),
@@ -479,6 +483,8 @@ fn definition(platform: Platform) -> Command {
                 .help("Switch off high-resolution from the configuration"),
             flag("no-compress", "no-compress").help("Switch off compress from the configuration"),
             flag("no-halfcut", "no-halfcut").help("Switch off halfcut from the configuration"),
+            flag("no-full-width", "no-full-width")
+                .help("Switch off full-width from the configuration"),
             flag("no-compensate-cut", "no-compensate-cut")
                 .help("Switch off compensate-cut from the configuration"),
             flag("no-preview", "no-preview").help("Switch off preview from the configuration"),
@@ -551,6 +557,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("no-compress", OptionId::NoCompress),
     ("halfcut", OptionId::Halfcut),
     ("no-halfcut", OptionId::NoHalfcut),
+    ("full-width", OptionId::FullWidth),
+    ("no-full-width", OptionId::NoFullWidth),
     ("compensate-cut", OptionId::CompensateCut),
     ("no-compensate-cut", OptionId::NoCompensateCut),
     ("align", OptionId::Align),
@@ -1066,6 +1074,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         high_resolution: switch(matches, "high-resolution", "no-high-resolution"),
         compress: switch(matches, "compress", "no-compress"),
         halfcut: switch(matches, "halfcut", "no-halfcut"),
+        full_width: switch(matches, "full-width", "no-full-width"),
         compensate_cut: switch(matches, "compensate-cut", "no-compensate-cut"),
         preview: switch(matches, "preview", "no-preview"),
         debug: switch(matches, "debug", "no-debug"),

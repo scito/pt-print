@@ -12,6 +12,11 @@ pub struct TapeInfo {
     pub px_360: u16,
     /// Margin in tenths of a millimetre.
     pub margin_tenth_mm: u16,
+    /// Width of the tape itself in dots at 180 dpi (Brother references 2.3.2, FR-OUT-08); `None`
+    /// if they do not name it.
+    pub full_180: Option<u16>,
+    /// Width of the tape itself in dots at 360 dpi (Ref-P900 2.3.2).
+    pub full_360: Option<u16>,
 }
 
 const fn tape(status_mm: u8, px_180: u16, px_360: u16, margin_tenth_mm: u16) -> TapeInfo {
@@ -20,24 +25,55 @@ const fn tape(status_mm: u8, px_180: u16, px_360: u16, margin_tenth_mm: u16) -> 
         px_180,
         px_360,
         margin_tenth_mm,
+        full_180: None,
+        full_360: None,
+    }
+}
+
+impl TapeInfo {
+    /// The same tape with its whole width in dots (Brother references 2.3.2).
+    const fn full(self, full_180: Option<u16>, full_360: u16) -> Self {
+        Self {
+            full_180,
+            full_360: Some(full_360),
+            ..self
+        }
     }
 }
 
 /// All known tape widths.
 pub const TAPES: &[TapeInfo] = &[
-    tape(4, 24, 48, 5),
-    tape(6, 32, 64, 10),
-    tape(9, 52, 106, 10),
-    tape(12, 76, 150, 20),
-    tape(18, 120, 234, 30),
+    tape(4, 24, 48, 5).full(Some(24), 48),
+    tape(6, 32, 64, 10).full(Some(42), 84),
+    tape(9, 52, 106, 10).full(Some(64), 128),
+    tape(12, 76, 150, 20).full(Some(84), 170),
+    tape(18, 120, 234, 30).full(Some(128), 256),
     tape(21, 124, 248, 30),
-    tape(24, 128, 320, 30),
-    tape(36, 192, 454, 45),
+    tape(24, 128, 320, 30).full(Some(170), 340),
+    tape(36, 192, 454, 45).full(None, 512),
 ];
 
 /// Finds the tape for a width from status byte 10.
 pub fn find_by_mm(status_mm: u8) -> Option<&'static TapeInfo> {
     TAPES.iter().find(|tape| tape.status_mm == status_mm)
+}
+
+/// Whether the media type of the status is heat shrink tube: `11` or `17` (Ref. 4 "ESC i S").
+pub fn is_heat_shrink(media_type: u8) -> bool {
+    matches!(media_type, 0x11 | 0x17)
+}
+
+/// Dots of the print head of the 180 dpi models with a Brother reference (2.3.5).
+const HEAD_180: u16 = 128;
+
+/// The whole width of the tape whose printable width at 180 dpi is `px_180`, at most the print
+/// head (FR-OUT-08, `--force-tape-width`); `None` if no tape of the table fits.
+pub fn full_width_of_180(px_180: u32) -> Option<u32> {
+    TAPES
+        .iter()
+        .find(|tape| u32::from(tape.px_180) == px_180)
+        .and_then(|tape| tape.full_180)
+        .map(|full| u32::from(full.min(HEAD_180)))
 }
 
 /// The longest label in raster lines (Brother references 2.3.4, spec FR-PRN-06, Q-120).
@@ -59,7 +95,7 @@ impl MaximumLength {
     /// The maximum at `dpi` along the tape for the media type of the status (`None` without a
     /// status: tape). Heat shrink tube is media type `11` or `17` (Ref. 4 "ESC i S").
     pub fn new(dpi: u32, media_type: Option<u8>) -> Self {
-        let heat_shrink = matches!(media_type, Some(0x11 | 0x17));
+        let heat_shrink = media_type.is_some_and(is_heat_shrink);
         let dots_180 = if heat_shrink {
             MAX_HEAT_SHRINK_DOTS_180
         } else {
@@ -89,6 +125,30 @@ mod tests {
         for media in [0x11, 0x17] {
             let tube = MaximumLength::new(180, Some(media));
             assert_eq!((tube.dots, tube.mm(), tube.heat_shrink), (3543, 500, true));
+        }
+    }
+
+    #[test]
+    fn fr_out_08_full_width() {
+        for (px, full) in [
+            (24, 24),
+            (32, 42),
+            (52, 64),
+            (76, 84),
+            (120, 128),
+            (128, 128),
+        ] {
+            assert_eq!(full_width_of_180(px), Some(full), "{px}");
+        }
+        // 21 mm: not in the references; 100: no tape
+        assert_eq!(full_width_of_180(124), None);
+        assert_eq!(full_width_of_180(100), None);
+        let full: Vec<_> = TAPES.iter().filter_map(|tape| tape.full_360).collect();
+        assert_eq!(full, [48, 84, 128, 170, 256, 340, 512]);
+        // never narrower than the print width
+        for tape in TAPES {
+            assert!(tape.full_180.is_none_or(|full| full >= tape.px_180));
+            assert!(tape.full_360.is_none_or(|full| full >= tape.px_360));
         }
     }
 

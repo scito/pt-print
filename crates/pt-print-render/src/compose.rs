@@ -21,6 +21,9 @@ use crate::{flag, image, marks, max_len, rotate, wrap};
 pub struct LabelStyle {
     /// Tape width in pixels.
     pub print_width: u32,
+    /// `--full-width`: rows printed beyond each edge of the tape, where `--vline` and the ground
+    /// of `--invert` go on; the label is `print_width` + 2 · `overlap` high (FR-OUT-08).
+    pub overlap: u32,
     /// Render resolution (E1: printer dpi; 180 with `--force-tape-width`; `--lp-dpi` for `lp`;
     /// along the tape twice with `--high-resolution`, FR-PRN-07).
     pub resolution: Resolution,
@@ -233,11 +236,16 @@ pub fn render_label(
         };
         // Not QR codes, which many scanners do not read white on black, nor cut marks (Q-153).
         let invert = vertical.invert && !matches!(job, Job::QrCode(_) | Job::Cutmark);
-        parts.push(if invert {
+        let part = if invert {
             part.inverted(style.print_width)
         } else {
             part
-        });
+        };
+        // A line goes on beyond the edges of the tape where --vmargin leaves no space; on a black
+        // ground it is white (FR-OUT-08).
+        let (top, bottom) = vertical.vmargin.to_px(style.resolution.across);
+        let line = |margin: u32| matches!(job, Job::VLine(_)) && margin == 0;
+        parts.push(part.with_overlap(style.overlap, line(top) != invert, line(bottom) != invert));
         inverted.push(invert);
     }
     let label = join(&parts);
@@ -246,6 +254,7 @@ pub fn render_label(
             label,
             style.print_width,
             style.resolution.along,
+            style.overlap,
             |x| ground_is_black(&parts, &inverted, x),
         ))
     } else {
@@ -499,6 +508,7 @@ mod tests {
     fn style() -> LabelStyle {
         LabelStyle {
             print_width: 20,
+            overlap: 0,
             resolution: Resolution::square(180),
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),
@@ -723,6 +733,55 @@ mod tests {
             (true, false)
         );
         assert!(qr_neighbours(&[pad(), code()], 1, true).before);
+    }
+
+    #[test]
+    fn fr_out_08_overlap() {
+        let pad = || Job::Pad(Length::Px(2));
+        let line = || Job::VLine(Length::Px(1));
+        let vmargin = |ends| Job::Vertical(VerticalSetting::VMargin(ends));
+        let jobs = [
+            pad(),
+            line(),
+            Job::Cutmark,
+            INVERT,
+            pad(),
+            line(),
+            NO_INVERT,
+            vmargin(crate::Ends::parse("0:3px").unwrap()),
+            line(),
+        ];
+        let normal = LabelStyle {
+            middlemark: true,
+            ..style()
+        };
+        let wide = LabelStyle {
+            overlap: 4,
+            ..normal.clone()
+        };
+        let tape = render(&jobs, &normal).unwrap().unwrap();
+        let label = render(&jobs, &wide).unwrap().unwrap();
+        assert_eq!((tape.height(), label.height()), (20, 28));
+        // on the tape nothing changes
+        assert_eq!(label.without_overlap(4), tape);
+        // beyond it only the lines and the black ground go on: pad 2, line, cut mark 9, black 2,
+        // white line, line with a margin at the bottom
+        let row = |y| -> String {
+            let black = |x| if label.get(x, y) { '#' } else { '.' };
+            (0..label.width()).map(black).collect()
+        };
+        for y in [0, 3] {
+            assert_eq!(row(y), "..#.........##.#");
+        }
+        for y in [24, 27] {
+            assert_eq!(row(y), "..#.........##..");
+        }
+        // the middle mark alone
+        let mark = render(&[], &wide).unwrap().unwrap();
+        assert_eq!(
+            mark.without_overlap(4),
+            render(&[], &normal).unwrap().unwrap()
+        );
     }
 
     #[test]

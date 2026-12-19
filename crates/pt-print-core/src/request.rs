@@ -84,6 +84,8 @@ pub struct Settings {
     pub compress: bool,
     /// `--halfcut` (FR-PRN-09); only models with a half cutter.
     pub halfcut: bool,
+    /// `--full-width`: up to the edges of the tape (FR-OUT-08); not with `lp`.
+    pub full_width: bool,
     /// `--compensate-cut` (FR-PRN-10); only models that lose a raster line at the cut.
     pub compensate_cut: bool,
     /// `--usb-serial`: the USB printer with this serial number (FR-EXT-02); `None` with another
@@ -209,6 +211,7 @@ mod tests {
             high_resolution: false,
             compress: false,
             halfcut: false,
+            full_width: false,
             compensate_cut: false,
             usb_serial: None,
             preview: false,

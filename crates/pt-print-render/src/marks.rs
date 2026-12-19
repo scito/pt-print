@@ -55,21 +55,23 @@ pub fn middlemark_length(dpi: u32) -> u32 {
 
 /// Draws the middle mark at the top and bottom edge in the middle of `image`; without an image a
 /// white image of the mark length is created (FR-MRK-03). `on_black`: whether the ground of a
-/// column is black (`--invert`), where the mark is white (FR-OUT-07).
+/// column is black (`--invert`), where the mark is white (FR-OUT-07). `overlap`: rows of `image`
+/// beyond each edge of the tape, which stay without a mark (FR-OUT-08).
 pub fn middlemark(
     image: Option<Bitmap>,
     print_width: u32,
     dpi: u32,
+    overlap: u32,
     on_black: impl Fn(u32) -> bool,
 ) -> Bitmap {
     let length = middlemark_length(dpi);
-    let mut image = image.unwrap_or_else(|| Bitmap::new(length, print_width));
+    let mut image = image.unwrap_or_else(|| Bitmap::new(length, print_width + 2 * overlap));
     let x = image.width() / 2;
-    let height = image.height();
+    let height = image.height().saturating_sub(2 * overlap);
     let black = !on_black(x);
     for offset in (0..length.min(height)).filter(|&offset| dashed(offset)) {
-        image.set(x, offset, black);
-        image.set(x, height - length.min(height) + offset, black);
+        image.set(x, overlap + offset, black);
+        image.set(x, overlap + height - length.min(height) + offset, black);
     }
     image
 }
@@ -117,11 +119,11 @@ mod tests {
 
     #[test]
     fn fr_mrk_03_on_image_and_alone() {
-        let mark = middlemark(Some(Bitmap::new(20, 30)), 30, 180, |_| false);
+        let mark = middlemark(Some(Bitmap::new(20, 30)), 30, 180, 0, |_| false);
         // top: offsets 3..=5, bottom: 23 + 3..=5
         let column: Vec<u32> = (0..30).filter(|&y| mark.get(10, y)).collect();
         assert_eq!(column, [3, 4, 5, 26, 27, 28]);
-        let alone = middlemark(None, 30, 180, |_| false);
+        let alone = middlemark(None, 30, 180, 0, |_| false);
         assert_eq!((alone.width(), alone.height()), (7, 30));
         assert!(alone.get(3, 3));
     }

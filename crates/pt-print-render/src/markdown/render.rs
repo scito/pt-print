@@ -696,6 +696,7 @@ mod tests {
     fn fr_md_06_variant_font_names() {
         let style = LabelStyle {
             print_width: 76,
+            overlap: 0,
             resolution: crate::Resolution::square(180),
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),

@@ -108,6 +108,9 @@ Margin before and after the label in dots, like \-\-margin <dots>px
 \fB\-H\fR, \fB\-\-high\-resolution\fR
 Print with twice the resolution along the tape (printers that support it); the label keeps its length
 .TP
+\fB\-\-full\-width\fR
+Use the whole width of the tape up to its edges, beyond the print area of the printer manual
+.TP
 \fB\-\-halfcut\fR
 Cut only the tape, not its backing, between labels (printers with a half cutter)
 .TP
@@ -265,6 +268,9 @@ Switch off compress from the configuration
 .TP
 \fB\-\-no\-halfcut\fR
 Switch off halfcut from the configuration
+.TP
+\fB\-\-no\-full\-width\fR
+Switch off full\-width from the configuration
 .TP
 \fB\-\-no\-compensate\-cut\fR
 Switch off compensate\-cut from the configuration
@@ -469,7 +475,7 @@ integer 0\(en99
 \fBtimeout\fR
 integer \(>= 0
 .TP
-\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBauto\-cut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBcompensate\-cut\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
+\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBauto\-cut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBfull\-width\fR, \fBcompensate\-cut\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
 boolean
 .TP
 \fBtransport\fR
@@ -532,7 +538,8 @@ Two texts as arguments with a cut mark and padding between them.
 Two texts with a vertical line between them; \fB\-\-vline=2mm\fR prints a bar.
 .TP
 \fBpt\-print \-\-invert \-p 2 230V \-p 2\fR
-White text in a black field with space around it.
+White text in a black field with space around it; \fB\-\-full\-width\fR extends the field to the edges of
+the tape.
 .TP
 \fBpt\-print \-m '**Bold** and *italic*'\fR
 Print Markdown.

@@ -2,7 +2,7 @@
 
 Compact arc42 description of `pt-print` (NFR-06). Requirements are in [`specification.md`](specification.md) (single source of truth); decisions in [`adr/`](adr/README.md).
 
-Status: milestones **M1–M11**, M12.1 and M12.2 implemented (2026-12-19). The graphical user interface (chapter 17 of the specification) and barcodes may follow later.
+Status: milestones **M1–M12** implemented (2026-12-19). The graphical user interface (chapter 17 of the specification) and barcodes may follow later.
 
 ## 1. Goals and constraints
 

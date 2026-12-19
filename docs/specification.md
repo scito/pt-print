@@ -1,7 +1,7 @@
 # Specification pt-print
 
 As of: 2026-12-04.
-Status: **M1–M11 implemented**: version 1 (M1–M6, 2026-12-04), M7 (CLI on Windows and macOS, 2026-12-04; not tested on a device, Q-76), M8 (extensions, M8.1–M8.5, 2026-12-05), M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.12, 2026-12-19), M10 (Linux packages, 2026-12-06) and M11 (text layout, M11.1–M11.11, 2026-12-13). **M12** (graphic elements): M12.1 `--vline` and M12.2 `--invert` implemented (2026-12-19), M12.3 `--full-width` specified, not implemented. Open are only questions on later versions: `--stacked` (Q-155), `--patch-panel` (Q-14) and the graphical user interface (chapter 17, Q-24–Q-28); barcodes (FR-BC-01) and chapter 19 are challenged before they are implemented (NFR-09).
+Status: **M1–M11 implemented**: version 1 (M1–M6, 2026-12-04), M7 (CLI on Windows and macOS, 2026-12-04; not tested on a device, Q-76), M8 (extensions, M8.1–M8.5, 2026-12-05), M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.12, 2026-12-19), M10 (Linux packages, 2026-12-06) and M11 (text layout, M11.1–M11.11, 2026-12-13). **M12** (graphic elements): M12.1 `--vline`, M12.2 `--invert` and M12.3 `--full-width` implemented (2026-12-19). Open are only questions on later versions: `--stacked` (Q-155), `--patch-panel` (Q-14) and the graphical user interface (chapter 17, Q-24–Q-28); barcodes (FR-BC-01) and chapter 19 are challenged before they are implemented (NFR-09).
 Language: All documents, including this specification (under `docs/` incl. ADRs, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, man page), as well as code, code comments and commit messages are in English, both content and file and directory names (Q-47).
 
 Sources:
@@ -18,7 +18,7 @@ Versions:
 - **M8**: Extensions in individually implemented sub-steps: M8.1 automatic search for the Bluetooth channel (FR-BT-03), M8.2 simplified Markdown (FR-MD-08), M8.3 `--quiet` (FR-CLI-12), M8.4 QR codes (FR-QR-01), M8.5 images as positional arguments (FR-CLI-01).
 - **M9**: New functions of `ptouch-print` (upstream 2026-09/11) and of the Brother references, in individually implemented sub-steps: M9.1 maximum label length (Q-120), M9.2 `--feed` as alias of `--margin` (Q-107), M9.3 `--mirror` (Q-117), M9.4 `--cut-every` (Q-114, Q-115, Q-121), M9.5 `--compress` (Q-119), M9.6 `--halfcut` (Q-113), M9.7 `--usb-serial` and `--list-connected` (Q-112, FR-EXT-02), M9.8 `--high-resolution` (Q-111, Q-122); M9.9 reference models wait for the end of printing with `--chain` too (Q-118, E22, FR-STS-02; implemented, 2026-12-19); M9.10 text rasterization like the C version and `--text-threshold` (Q-126, FR-TXT-06); M9.11 font sizes with decimals (Q-129, FR-TXT-04); M9.12 `--compensate-cut` (Q-150, FR-PRN-10; implemented, 2026-12-19). Every sub-step first moves its answers from chapter 16 into the requirement chapters. New device flags in appendix A with the step that needs them: `CA` (`ESC i A`, M9.4), `HC` (half cutter, M9.6), `HR` and `HL` (high resolution, on laminated tape only, M9.8), `LC` (loses a raster line with auto cut, M9.12).
 - **M11**: Text layout in individually implemented sub-steps (Q-136): M11.1 no limit of 4 lines (Q-135), M11.2 (`--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`, FR-TXT-07), M11.3 (`--vbox`, FR-TXT-07), M11.5, M11.6 vertical placement of text lines (Q-127, Q-128), M11.4 `-f`/`--force` (Q-131), M11.7–M11.11 layout modes for text blocks (chapter 5). Each sub-step starts when its questions are answered (NFR-09).
-- **M12**: Graphic elements in individually implemented sub-steps (Q-152): M12.1 vertical line `--vline` (FR-MRK-04), M12.2 white on black `--invert` (FR-OUT-07, Q-153), M12.3 printing up to the edge of the tape `--full-width` (FR-OUT-08, Q-154; not implemented yet).
+- **M12**: Graphic elements in individually implemented sub-steps (Q-152): M12.1 vertical line `--vline` (FR-MRK-04), M12.2 white on black `--invert` (FR-OUT-07, Q-153), M12.3 printing up to the edge of the tape `--full-width` (FR-OUT-08, Q-154).
 - **Later**: barcodes (FR-BC-01), graphical user interface on all platforms (chapter 17), further extensions (chapter 19).
 
 Printer priority: The **PT-P710BT** takes precedence. It is the only available test device; every function is implemented for it first and verified on it (USB and Bluetooth). Other models are supported according to the device table (appendix A), but not tested on a device.
@@ -148,6 +148,7 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 | `-H` | `--high-resolution` (alias `--hires`, Q-106; `-H` Q-124) | – | Twice the resolution along the tape; the label keeps its length (M9.8, Q-111) | FR-PRN-07 |
 | | `--compress` | – | Send the raster lines compressed (TIFF PackBits, `Z` for empty lines; M9.5, Q-119) | FR-PRN-08 |
 | | `--halfcut` | – | Half cut between labels: the tape is cut, its backing not (printers with a half cutter; M9.6, Q-113) | FR-PRN-09 |
+| | `--full-width` | – | Use the whole width of the tape up to its edges (M12.3, Q-154) | FR-OUT-08 |
 | | `--compensate-cut` | – | With auto cut, send the raster line twice that the printer loses when it stops to cut (PT-P710BT; M9.12, Q-150) | FR-PRN-10 |
 | | `--qr-ecc` | `L`, `M`, `Q`, `H` | Error correction of the QR codes, default `M` (M8.4) | FR-QR-01 |
 
@@ -221,14 +222,14 @@ All options of this table are order-dependent like `-a` (Q-133 (1)): they apply 
 |---|---|---|---|---|
 | | `--config` | `<file>` | Read this configuration file instead of the default file | FR-CFG-01 |
 | | `--no-config` | – | Read no configuration file | FR-CFG-01 |
-| | `--no-markdown`, `--no-middlemark`, `--no-chain`, `--no-auto-cut` (Q-124; no alias `--no-precut`), `--no-preview`, `--no-debug`; with M8.3 `--no-quiet`; with M9.3 `--no-mirror`, with M9.8 `--no-high-resolution`, with M9.5 `--no-compress`, with M9.6 `--no-halfcut`, with M9.12 `--no-compensate-cut` | – | Turn off a switch that is turned on in the configuration file | FR-CFG-03 |
+| | `--no-markdown`, `--no-middlemark`, `--no-chain`, `--no-auto-cut` (Q-124; no alias `--no-precut`), `--no-preview`, `--no-debug`; with M8.3 `--no-quiet`; with M9.3 `--no-mirror`, with M9.8 `--no-high-resolution`, with M9.5 `--no-compress`, with M9.6 `--no-halfcut`, with M9.12 `--no-compensate-cut`, with M12.3 `--no-full-width` | – | Turn off a switch that is turned on in the configuration file | FR-CFG-03 |
 
 `--config` and `--no-config` together → `Options --config and --no-config can't be used together`, exit 1.
 
 ### FR-CLI-12 Quiet mode `-q` / `--quiet` (M8.3)
 - With `--quiet`, the program writes nothing to stdout and stderr on success. All notices are suppressed, among others `<Name> found on USB bus …`, `connecting to …`, `choosing font size=…`, `image size (…)`, `printing '<file>' requires X.X mm of tape` and the output of `lp` (Q-65, Q-71).
 - Output unchanged: error messages (stderr) with exit code according to chapter 10, the requested output of `--info`, `--list-supported`, `--help`, `--usage`, `--version` and the preview question with the lengths before it (FR-PRV-01, Q-97).
-- Warnings without abort (`bluetooth support for <name> is untested`, `--margin`, `--high-resolution`, `--compress`, `--halfcut` and `--compensate-cut` without effect, warnings of the font configuration) are also suppressed (Q-71).
+- Warnings without abort (`bluetooth support for <name> is untested`, `--margin`, `--high-resolution`, `--compress`, `--halfcut`, `--compensate-cut` and `--full-width` without effect, warnings of the font configuration) are also suppressed (Q-71).
 - Likewise suppressed are the remaining messages without abort on stderr (`ptouch_init() failed`, `unknown tape width of <n>mm, please report this.`, `printer with <n> dpi not supported`): `--quiet` suppresses everything that is not an error with exit code ≠ 0 or requested output.
 - `--quiet` with `--debug` on the command line → V23 (`Options --quiet and --debug can't be used together`, Q-71).
 - Configuration key `quiet` (boolean), turned off with `--no-quiet` (FR-CFG-03). The command line wins (Q-85): `-q` turns off a `debug = true` from the file, `--debug` a `quiet = true`. If the file contains `quiet = true` and `debug = true` → `config file '<file>': 'quiet' and 'debug' can't be used together`, exit 1 (FR-CFG-04).
@@ -270,7 +271,7 @@ All checks run after reading all options and merging with the configuration file
 | V7 | More than one of `-U`, `-B`, `-L` | `Options --usb, --bt-address and --lp are mutually exclusive` |
 | V8 | `-N`/`--bt-channel` or `--model` without Bluetooth transport (`-B` or `transport = "bluetooth"` from the configuration file) | `Option --<option> requires --bt-address` |
 | V9 | `--lp-dpi`, `--lp-width-px` or `--lp-options` without `lp` transport (`-L` or `transport = "lp"`) | `Option --<option> requires --lp` |
-| V10 | `-L` with `--info`, `--chain`, `--auto-cut`, `--timeout`, `--cut-every` (M9.4), `--high-resolution` (M9.8), `--compress` (M9.5), `--halfcut` (M9.6) or `--compensate-cut` (M9.12) | `Option --<option> can't be used with --lp` |
+| V10 | `-L` with `--info`, `--chain`, `--auto-cut`, `--timeout`, `--cut-every` (M9.4), `--high-resolution` (M9.8), `--compress` (M9.5), `--halfcut` (M9.6), `--compensate-cut` (M9.12) or `--full-width` (M12.3) | `Option --<option> can't be used with --lp` |
 | V11 | `--force-tape-width` with `-U`, `-B` or `-L` or with `transport` from the configuration file (Q-51) | `Option --force-tape-width can't be used with --usb, --bt-address or --lp` |
 | V12 | Invalid MAC address for `-B` (not `XX:XX:XX:XX:XX:XX`, hex) | `invalid bluetooth address '<value>'` |
 | V13 | `--model` not in the device table or P-Lite/not supported | `unknown printer model '<name>' (see --list-supported)` |
@@ -355,6 +356,7 @@ Default values for global options can be stored in a configuration file. Values 
 | `high-resolution` | boolean | `--high-resolution` (M9.8) |
 | `compress` | boolean | `--compress` (M9.5) |
 | `halfcut` | boolean | `--halfcut` (M9.6) |
+| `full-width` | boolean | `--full-width` (M12.3) |
 | `compensate-cut` | boolean | `--compensate-cut` (M9.12) |
 | `mirror` | boolean | `--mirror` (M9.3) |
 | `cut-every` | integer 0–99 | `--cut-every` (M9.4) |
@@ -739,13 +741,14 @@ Owner request (2026-12-19, Q-152 (5)): print white on black.
 - Never inverted: QR codes (many scanners do not read them white on black; inverted padding next to a QR code counts as a neighbour, so that the code keeps its quiet zone, Q-88) and the cut mark `-c`. The middle mark `-M` is drawn in the opposite color of the ground at its place.
 - The margins of the printer (`--margin`) stay white; the README mentions it.
 
-### FR-OUT-08 Printing up to the edge of the tape `--full-width` (M12.3, not implemented yet, Q-154)
+### FR-OUT-08 Printing up to the edge of the tape `--full-width` (M12.3, Q-154)
 Owner request (2026-12-19): the label uses the whole width of the tape instead of ending at `print_width` of appendix B.
-- `--full-width` (global, configuration key `full-width`, `--no-full-width`; default off, also with `--invert`): `print_width` is the width of the tape in dots (ref. 2.3.2: 3.5 / 6 / 9 / 12 / 18 / 24 mm: 24 / 42 / 64 / 84 / 128 / 170), at most the width of the print head. It applies to everything: text (larger automatic font size), images, QR codes, marks, `--vline` and `--invert`. On 24 mm tape nothing changes (print head 128 dots, about 3 mm stay white at each edge).
-- **Overlap:** `--vline` and the black ground of `--invert` are printed 4 dots beyond each edge (at most the print head), so that no white edge remains if the tape does not run exactly centered; the number is to be confirmed by a device test on 12 mm. Text, images, QR codes and marks have no overlap; if the tape is not centered, its edge can cut them off, which `--vmargin` prevents.
+- `--full-width` (global, configuration key `full-width`, `--no-full-width`; default off, also with `--invert`): `print_width` is the width of the tape in dots (ref. 2.3.2: 3.5 / 6 / 9 / 12 / 18 / 24 mm: 24 / 42 / 64 / 84 / 128 / 170), at most the width of the print head; Ref-P900 2.3.2 at 360 dpi for 3.5 / 6 / 9 / 12 / 18 / 24 / 36 mm: 48 / 84 / 128 / 170 / 256 / 340 / 512. It applies to everything: text (larger automatic font size), images, QR codes, marks, `--vline` and `--invert`. On 24 mm tape nothing changes (print head 128 dots, about 3 mm stay white at each edge).
+- **Overlap:** `--vline` and the black ground of `--invert` are printed 4 dots of 1/180 inch (8 at 360 dpi) beyond each edge (at most the print head), so that no white edge remains if the tape does not run exactly centered; the number is to be confirmed by a device test on 12 mm. Text, images, QR codes and marks have no overlap; if the tape is not centered, its edge can cut them off, which `--vmargin` prevents. `image size` (FR-PRN-02) shows the rows sent, including the overlap.
 - `--vmargin` counts from the edge of the tape; at an edge with a margin other than 0 `--vline` has no overlap. The ground of `--invert` covers the margin (FR-OUT-07) and keeps it.
-- `-P` and `-w` show the label in the width of the tape, without the overlap. With `--force-tape-width` a width of appendix B at 180 dpi stands for its tape (`76` gives 84 rows), any other value is taken as the width of the tape. `-L`: error.
-- Models whose Brother reference does not give the tape width in dots: warning, ignored.
+- `-P` and `-w` show the label in the width of the tape, without the overlap. With `--force-tape-width` a width of appendix B at 180 dpi stands for its tape (`76` gives 84 rows), any other value is taken as the width of the tape. `-L`: error V10; `full-width = true` from the file has no effect with `-L` (FR-CFG-04).
+- **Models:** only models with a Brother reference (appendix A, addendum). Others: warning `--full-width is not supported for <name>, ignored`. Heat shrink tube and tapes whose width in dots the references do not give (21 mm): `--full-width is not supported for this tape, ignored`. `--quiet` suppresses both (FR-CLI-12).
+- Without effect with `--info` and a standalone `-C`.
 - The README mentions that this prints beyond the print area of the Brother reference (2.3.5, E13) and that dots beside the tape may soil the print head or the platen roller. 9 and 18 mm are not tested on the device.
 
 ### FR-OUT-05 Cutting copies `--cut-every <n>` (M9.4, Q-114, Q-115, Q-121, Q-123)

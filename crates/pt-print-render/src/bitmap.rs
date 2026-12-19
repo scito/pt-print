@@ -213,6 +213,41 @@ impl Bitmap {
         inverted
     }
 
+    /// `rows` rows more at the top and bottom edge, black where `top` or `bottom` says so
+    /// (the overlap of `--full-width`, FR-OUT-08).
+    #[must_use]
+    pub fn with_overlap(self, rows: u32, top: bool, bottom: bool) -> Self {
+        if rows == 0 {
+            return self;
+        }
+        let mut extended = Self::new(self.width, self.height + 2 * rows);
+        for y in 0..extended.height {
+            for x in 0..self.width {
+                let black = if y < rows {
+                    top
+                } else if y < rows + self.height {
+                    self.get(x, y - rows)
+                } else {
+                    bottom
+                };
+                extended.set(x, y, black);
+            }
+        }
+        extended
+    }
+
+    /// The image without the rows of [`with_overlap`](Self::with_overlap): what is on the tape.
+    #[must_use]
+    pub fn without_overlap(&self, rows: u32) -> Self {
+        let mut tape = Self::new(self.width, self.height.saturating_sub(2 * rows));
+        for y in 0..tape.height {
+            for x in (0..self.width).filter(|&x| self.get(x, y + rows)) {
+                tape.set(x, y, true);
+            }
+        }
+        tape
+    }
+
     /// Every row `factor` times: the preview of a high resolution label in its real proportions
     /// (FR-PRN-07).
     #[must_use]
