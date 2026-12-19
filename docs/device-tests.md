@@ -360,13 +360,13 @@ Run with a PT-P710BT on USB, then T3 also on Bluetooth (`-B <MAC>`). Tape usage:
 
 ## Q-94 checklist: lengths in mm or px (FR-CLI-13)
 
-Run with a PT-P710BT on USB, 12 mm tape. Tape usage: about 3 labels.
+Run with a PT-P710BT on USB, 12 mm tape. Tape usage: about 12 cm. Corrected 2026-12-19: `M` is shorter than the minimum length, so the printer adds blank tape after it, and without auto cut the leader tape is attached before the text; so a longer text and `--auto-cut`. `--chain` saves the leader tape between the tests; 60 px instead of 20 px can be told apart from L1.
 
 | Test | Command | Expected | Result |
 |---|---|---|---|
-| L1 | `pt-print --margin 2,5 -t M` | about 2.5 mm before and after the text | |
-| L2 | `pt-print --margin 20px -t M` | about 2.8 mm before and after the text (20 dots at 180 dpi) | |
-| L3 | `pt-print A -p 10 B` | about 10 mm blank tape between A and B | |
+| L1 | `pt-print --auto-cut --chain --margin 2,5 -t Hallo` | about 2.5 mm before and after the text | 2026-12-19: correct; before 3.1 mm, after 2.5 mm, label 27.3 mm (calculated 27.4) |
+| L2 | `pt-print --auto-cut --chain --margin 60px -t Hallo` | about 8.5 mm before and after the text (60 dots at 180 dpi) | 2026-12-19: correct; before 8.9 mm, after 8.5 mm, label 39.5 mm (calculated 39.4) |
+| L3 | `pt-print --auto-cut A -p 10 B` | about 10 mm blank tape between A and B | 2026-12-19: correct; 10.4 mm between A and B |
 
 ## Q-95 checklist: error names with `--info` (FR-INF-01)
 
@@ -375,7 +375,7 @@ Run with a PT-P710BT on USB or Bluetooth, no tape used.
 | Test | Command | Expected | Result |
 |---|---|---|---|
 | I1 | Battery almost empty, no AC adapter: `pt-print --info` | note whether the printer sets the bit: `error = 0x0008 (weak batteries)`, or `error = 0x0000` | |
-| I2 | Cover open: `pt-print --info` | `error = 0x1000 (cover open)` | |
+| I2 | Cover open: `pt-print --info` | `error = 0x1000 (cover open)` | 2026-12-19: differs: only `no media`, no information. The printer reports the open cover as "no media", as in U9 and B8, and answers with status type `02` (error), on which `--info` stops (FR-STS-01): Q-151 |
 
 ## Q-97 checklist: label lengths in the preview and `--info` (FR-PRV-01, FR-INF-01)
 
@@ -383,10 +383,10 @@ Run with a PT-P710BT on USB, 12 mm tape. Answer `n` to every preview question, n
 
 | Test | Command | Expected | Result |
 |---|---|---|---|
-| M1 | `pt-print --info` | `minimum label length = 20.6 mm (146 px) (…)` after the tape width | |
-| M2 | `pt-print -P Hi` | `label length: … mm (… px)` and the note `shorter than the minimum of 20.6 mm (146 px)`, then the question | |
-| M3 | `pt-print -P -p 25 Hi -C Hallo` | `label 1 length: …` without a note, `label 2 length: …` with the note | |
-| M4 | `pt-print Hi` (uses about 25 mm of tape) | before `image size …`: `label length: …` and the note, as in M2 | |
+| M1 | `pt-print --info` | `minimum label length = 20.6 mm (146 px) (…)` after the tape width | 2026-12-19: correct (owner) |
+| M2 | `pt-print -P Hi` | `label length: 8.3 mm (59 px)` and the note `shorter than the minimum of 20.6 mm (146 px)`, then the question | 2026-12-19: correct (owner) |
+| M3 | `pt-print -P -p 25 Hi -C Hi` | `label 1 length: 33.3 mm (236 px)` without a note, `label 2 length: 8.3 mm (59 px)` with the note (corrected 2026-12-19: `Hallo` is 22.4 mm long and gets no note) | 2026-12-19: correct (owner) |
+| M4 | `pt-print Hi` (uses about 25 mm of tape) | before `image size …`: `label length: …` and the note, as in M2 | 2026-12-19: correct, run with `--auto-cut`; `label length: 8.3 mm (59 px)` and the note before `image size`, label about 24 mm |
 
 ## M9.10 checklist: text weight (FR-TXT-06, Q-126)
 
