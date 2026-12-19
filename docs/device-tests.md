@@ -469,4 +469,4 @@ Z13 and Z14 check the option `--compensate-cut` (FR-PRN-10, M9.12) itself, 12 mm
 
 | Test | Command | Expected | Result |
 |---|---|---|---|
-| V6 | `pt-print --vertical --font-size 9 --line-spacing 1.2 Vertikal -n 01234567890` | two columns of upright letters, `V` next to `0`, `Vertikal` on the left, centered across the tape | |
+| V6 | `pt-print --vertical --font-size 9 --line-spacing 1.2 Vertikal -n 01234567890` | two columns of upright letters, `V` next to `0`, `Vertikal` on the left, centered across the tape | 2026-12-19: correct (owner) |
