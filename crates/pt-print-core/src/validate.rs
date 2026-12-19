@@ -479,6 +479,7 @@ fn vertical(config: &ConfigValues) -> Vertical {
         flag: config.flag.unwrap_or(false),
         no_fold_marks: !config.fold_marks.unwrap_or(true),
         cable_diameter: config.cable_diameter,
+        invert: config.invert.unwrap_or(false),
         vmargin: config.vmargin.unwrap_or_default(),
     }
 }

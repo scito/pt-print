@@ -215,6 +215,8 @@ fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
                 .as_integer()
                 .and_then(|angle| Angle::parse(&angle.to_string())),
         ),
+        // M12.2, Q-153
+        "invert" => assign(&mut values.invert, value.as_bool()),
         // M11.5, Q-142
         "vmargin" => assign(&mut values.vmargin, ends(value)),
         // Q-141
@@ -286,7 +288,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         "valign" | "vbox" | "tight-lines" | "vmargin" | "measure-extra" | "line-distribution"
         | "line-spacing" | "line-gap" | "max-len" | "max-font-size" | "min-font-size"
         | "fixed-len" | "wrap" | "rotate" | "rotate-repeat" | "angle" | "flag" | "fold-marks"
-        | "cable-diameter" => set_vertical(values, key, value),
+        | "cable-diameter" | "invert" => set_vertical(values, key, value),
         "copies" => assign(&mut values.copies, int(value, 1, i64::MAX)),
         "timeout" => assign(&mut values.timeout, int(value, 0, i64::MAX)),
         "markdown" => assign(&mut values.markdown, value.as_bool()),
@@ -484,6 +486,8 @@ pub struct ConfigValues {
     pub fold_marks: Option<bool>,
     /// `cable-diameter` (FR-LAY-08, M11.11).
     pub cable_diameter: Option<Length>,
+    /// `invert` (FR-OUT-07, M12.2).
+    pub invert: Option<bool>,
     /// `vmargin` (FR-OUT-06, M11.5).
     pub vmargin: Option<Ends>,
     /// `measure-extra` (Q-141).
@@ -580,6 +584,7 @@ mod tests {
             flag = true
             fold-marks = false
             cable-diameter = "5mm"
+            invert = true
             vmargin = "1:2px"
             measure-extra = "ÄÖÜ"
             copies = 2
@@ -636,6 +641,7 @@ mod tests {
                 flag: Some(true),
                 fold_marks: Some(false),
                 cable_diameter: Some(Length::mm(5)),
+                invert: Some(true),
                 vmargin: Some(Ends {
                     first: Length::mm(1),
                     second: Length::Px(2)

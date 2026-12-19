@@ -119,6 +119,10 @@ pub enum OptionId {
     NoFoldMarks,
     /// `--cable-diameter` (FR-LAY-08, M11.11).
     CableDiameter,
+    /// `--invert` (FR-OUT-07, M12.2).
+    Invert,
+    /// `--no-invert` (FR-OUT-07, M12.2).
+    NoInvert,
     /// `--vmargin` (FR-OUT-06, M11.5).
     VMargin,
     /// `--measure-extra` (Q-141).
@@ -215,6 +219,8 @@ impl OptionId {
             Self::FoldMarks => "fold-marks",
             Self::NoFoldMarks => "no-fold-marks",
             Self::CableDiameter => "cable-diameter",
+            Self::Invert => "invert",
+            Self::NoInvert => "no-invert",
             Self::VMargin => "vmargin",
             Self::MeasureExtra => "measure-extra",
             Self::Info => "info",

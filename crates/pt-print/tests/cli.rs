@@ -1011,6 +1011,8 @@ fn v26_vertical_options_inside_a_text_block() {
         (&["-t", "a", "--angle", "180", "-n", "b"], "angle"),
         (&["-t", "a", "-F", "-n", "b"], "flag"),
         (&["-t", "a", "--no-flag", "-n", "b"], "no-flag"),
+        (&["-t", "a", "--invert", "-n", "b"], "invert"),
+        (&["-t", "a", "--no-invert", "-n", "b"], "no-invert"),
         (&["-t", "a", "--fold-marks", "-n", "b"], "fold-marks"),
         (&["-t", "a", "--no-fold-marks", "-n", "b"], "no-fold-marks"),
         (

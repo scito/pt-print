@@ -200,6 +200,19 @@ impl Bitmap {
         mirrored
     }
 
+    /// Black and white exchanged, `height` rows high: rows below the image count as white and
+    /// become black (FR-OUT-07).
+    #[must_use]
+    pub fn inverted(&self, height: u32) -> Self {
+        let mut inverted = Self::new(self.width, height);
+        for y in 0..height {
+            for x in 0..self.width {
+                inverted.set(x, y, !self.get(x, y));
+            }
+        }
+        inverted
+    }
+
     /// Every row `factor` times: the preview of a high resolution label in its real proportions
     /// (FR-PRN-07).
     #[must_use]

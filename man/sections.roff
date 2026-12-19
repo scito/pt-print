@@ -150,6 +150,9 @@ a length as \fBmargin\fR, or "none"
 \fBmax\-font\-size\fR, \fBmin\-font\-size\fR
 number, 0.01 to 144; \fBmax\-font\-size\fR also "none"
 .TP
+\fBinvert\fR
+true or false
+.TP
 \fBvmargin\fR
 a length, "\fItop\fR:\fIbottom\fR" or an array of two lengths
 .TP
@@ -249,6 +252,9 @@ Two texts as arguments with a cut mark and padding between them.
 .TP
 \fBpt\-print A \-p 1 \-\-vline \-p 1 B\fR
 Two texts with a vertical line between them; \fB\-\-vline=2mm\fR prints a bar.
+.TP
+\fBpt\-print \-\-invert \-p 2 230V \-p 2\fR
+White text in a black field with space around it.
 .TP
 \fBpt\-print \-m '**Bold** and *italic*'\fR
 Print Markdown.

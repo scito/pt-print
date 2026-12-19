@@ -144,6 +144,12 @@ Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or
 \fB\-\-vmargin\fR \fI<length>\fR
 Margin at the top and bottom edge for the following texts, images and QR codes: mm (default) or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm
 .TP
+\fB\-\-invert\fR
+Print the following texts, images, padding and lines white on black (not QR codes and cut marks)
+.TP
+\fB\-\-no\-invert\fR
+Switch off \-\-invert for the following texts and images
+.TP
 \fB\-\-max\-len\fR \fI<length>\fR
 Maximum length of the following texts, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1\-1000 mm; none: no limit
 .TP
@@ -433,6 +439,9 @@ a length as \fBmargin\fR, or "none"
 \fBmax\-font\-size\fR, \fBmin\-font\-size\fR
 number, 0.01 to 144; \fBmax\-font\-size\fR also "none"
 .TP
+\fBinvert\fR
+true or false
+.TP
 \fBvmargin\fR
 a length, "\fItop\fR:\fIbottom\fR" or an array of two lengths
 .TP
@@ -521,6 +530,9 @@ Two texts as arguments with a cut mark and padding between them.
 .TP
 \fBpt\-print A \-p 1 \-\-vline \-p 1 B\fR
 Two texts with a vertical line between them; \fB\-\-vline=2mm\fR prints a bar.
+.TP
+\fBpt\-print \-\-invert \-p 2 230V \-p 2\fR
+White text in a black field with space around it.
 .TP
 \fBpt\-print \-m '**Bold** and *italic*'\fR
 Print Markdown.

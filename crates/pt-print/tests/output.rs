@@ -872,6 +872,26 @@ fn q_140_rule_overlaps_line() {
 }
 
 #[test]
+fn fr_out_07_invert_order_and_configuration() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "invert = true\n").unwrap();
+    let image = |runner: &CliRunner, args: &[&str]| {
+        let outcome = write(runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+        read_label(dir.path())
+    };
+    let plain = CliRunner::new();
+    let configured = CliRunner::new().config_path(&config);
+    let inverted = image(&plain, &["--invert", "A", "--no-invert", "B"]);
+    assert_eq!(image(&configured, &["A", "--no-invert", "B"]), inverted);
+    assert_eq!(
+        image(&configured, &["--no-invert", "A"]),
+        image(&plain, &["A"])
+    );
+}
+
+#[test]
 fn fr_out_06_vmargin() {
     // M11.5: from its position on; the configuration key before the first one; px as given
     let dir = tempfile::tempdir().unwrap();

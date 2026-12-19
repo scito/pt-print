@@ -12,9 +12,7 @@ use crate::markdown::{self, MarkdownError};
 use crate::qr::{self, Neighbours, QrEcc, QrError};
 use crate::resolution::Resolution;
 use crate::text::{Align, Face, TextEngine, TextError, TextEvent, TextStyle, render_text};
-use crate::vertical::Vertical;
-#[cfg(test)]
-use crate::vertical::VerticalSetting;
+use crate::vertical::{Vertical, VerticalSetting};
 use crate::{flag, image, marks, max_len, rotate, wrap};
 
 /// Global settings for rendering a label.
@@ -188,6 +186,8 @@ pub fn render_label(
         events,
     };
     let mut parts = Vec::with_capacity(jobs.len());
+    // whether the ground of each part is black (FR-OUT-07)
+    let mut inverted = Vec::with_capacity(jobs.len());
     // `style.align` is the alignment before the first `-a` (Q-91).
     let mut align = style.align;
     let mut vertical = style.vertical;
@@ -216,7 +216,12 @@ pub fn render_label(
                     vertical,
                     ..style.clone()
                 };
-                between_margins(&mut context, job, &inner, qr_neighbours(jobs, index))?
+                between_margins(
+                    &mut context,
+                    job,
+                    &inner,
+                    qr_neighbours(jobs, index, style.vertical.invert),
+                )?
             }
             Job::Cutmark => {
                 marks::cutmark(style.print_width).stretch_along(style.resolution.stretch())
@@ -226,7 +231,14 @@ pub fn render_label(
                 length.to_px(style.resolution.along).max(1),
             ),
         };
-        parts.push(part);
+        // Not QR codes, which many scanners do not read white on black, nor cut marks (Q-153).
+        let invert = vertical.invert && !matches!(job, Job::QrCode(_) | Job::Cutmark);
+        parts.push(if invert {
+            part.inverted(style.print_width)
+        } else {
+            part
+        });
+        inverted.push(invert);
     }
     let label = join(&parts);
     let label = if style.middlemark {
@@ -234,6 +246,7 @@ pub fn render_label(
             label,
             style.print_width,
             style.resolution.along,
+            |x| ground_is_black(&parts, &inverted, x),
         ))
     } else {
         label
@@ -384,14 +397,42 @@ fn fit_image(
 }
 
 /// The neighbours of the QR code at `index` (Q-88): the next job on each side that renders
-/// something (`-a` does not), except padding, whose space the user chose.
-fn qr_neighbours(jobs: &[Job], index: usize) -> Neighbours {
-    let visible = |job: &&Job| job.is_visible();
-    let neighbour = |job: Option<&Job>| job.is_some_and(|job| !matches!(job, Job::Pad(_)));
+/// something (`-a` does not), except padding, whose space the user chose. With `--invert`
+/// padding is black and a neighbour too (FR-OUT-07); `invert` applies before the first job.
+fn qr_neighbours(jobs: &[Job], index: usize, invert: bool) -> Neighbours {
+    let inverted_at = |at: usize| {
+        jobs.iter()
+            .take(at)
+            .rev()
+            .find_map(|job| match job {
+                Job::Vertical(VerticalSetting::Invert(invert)) => Some(*invert),
+                _ => None,
+            })
+            .unwrap_or(invert)
+    };
+    let neighbour = |found: Option<(usize, &Job)>| {
+        found.is_some_and(|(at, job)| !matches!(job, Job::Pad(_)) || inverted_at(at))
+    };
+    let visible = |(_, job): &(usize, &Job)| job.is_visible();
+    let before = jobs.iter().enumerate().take(index).rev().find(visible);
+    let after = jobs.iter().enumerate().skip(index + 1).find(visible);
     Neighbours {
-        before: neighbour(jobs.iter().take(index).rev().find(visible)),
-        after: neighbour(jobs.iter().skip(index + 1).find(visible)),
+        before: neighbour(before),
+        after: neighbour(after),
     }
+}
+
+/// Whether the part at column `x` of the joined label is inverted (FR-OUT-07).
+fn ground_is_black(parts: &[Bitmap], inverted: &[bool], x: u32) -> bool {
+    let mut end = 0;
+    parts
+        .iter()
+        .zip(inverted)
+        .find(|(part, _)| {
+            end += part.width();
+            x < end
+        })
+        .is_some_and(|(_, inverted)| *inverted)
 }
 
 impl LabelStyle {
@@ -598,6 +639,90 @@ mod tests {
         let label = render(&jobs, &style()).unwrap().unwrap();
         let black: Vec<u32> = (0..label.height()).filter(|&y| label.get(0, y)).collect();
         assert_eq!(black, (3..15).collect::<Vec<u32>>());
+    }
+
+    const INVERT: Job = Job::Vertical(VerticalSetting::Invert(true));
+    const NO_INVERT: Job = Job::Vertical(VerticalSetting::Invert(false));
+
+    #[test]
+    fn fr_out_07_black_space_and_white_line() {
+        let line = Job::VLine(Length::Px(1));
+        let pad = Job::Pad(Length::Px(2));
+        let jobs = [
+            pad.clone(),
+            INVERT,
+            pad.clone(),
+            line.clone(),
+            pad.clone(),
+            NO_INVERT,
+            pad,
+            line,
+        ];
+        assert_eq!(columns(&jobs, &style()), "..##.##..#");
+        // the configuration key `invert`
+        let inverted = LabelStyle {
+            vertical: Vertical {
+                invert: true,
+                ..Vertical::default()
+            },
+            ..style()
+        };
+        assert_eq!(columns(&[Job::Pad(Length::Px(3))], &inverted), "###");
+    }
+
+    #[test]
+    fn fr_out_07_vmargin_is_black() {
+        let margins = Job::Vertical(VerticalSetting::VMargin(crate::Ends::both(Length::Px(3))));
+        let jobs = [INVERT, margins, Job::VLine(Length::Px(1))];
+        let label = render(&jobs, &style()).unwrap().unwrap();
+        let black: Vec<u32> = (0..label.height()).filter(|&y| label.get(0, y)).collect();
+        assert_eq!(black, [0, 1, 2, 17, 18, 19]);
+    }
+
+    #[test]
+    fn fr_out_07_cut_mark_not_inverted() {
+        let mark = render(&[Job::Cutmark], &style()).unwrap();
+        assert_eq!(render(&[INVERT, Job::Cutmark], &style()).unwrap(), mark);
+    }
+
+    #[test]
+    fn fr_out_07_middle_mark_in_the_opposite_color() {
+        let style = LabelStyle {
+            middlemark: true,
+            ..style()
+        };
+        let pad = |px| Job::Pad(Length::Px(px));
+        // middle at x = 10, in the inverted part
+        let label = render(&[pad(8), INVERT, pad(12)], &style).unwrap().unwrap();
+        assert!(!label.get(10, 3) && label.get(10, 0) && label.get(9, 3));
+        // in the normal part
+        let label = render(&[pad(12), INVERT, pad(8)], &style).unwrap().unwrap();
+        assert!(label.get(10, 3) && !label.get(10, 0));
+    }
+
+    #[test]
+    fn fr_out_07_qr_code_keeps_its_colors_and_quiet_zone() {
+        let code = || Job::QrCode("x".into());
+        let pad = || Job::Pad(Length::Px(5));
+        let style = LabelStyle {
+            print_width: 76,
+            ..style()
+        };
+        assert_eq!(
+            render(&[INVERT, code()], &style).unwrap(),
+            render(&[code()], &style).unwrap()
+        );
+        // black padding is a neighbour, white padding is not (Q-88)
+        let neighbours = |jobs: &[Job], index| {
+            let found = qr_neighbours(jobs, index, false);
+            (found.before, found.after)
+        };
+        assert_eq!(neighbours(&[INVERT, pad(), code(), pad()], 2), (true, true));
+        assert_eq!(
+            neighbours(&[INVERT, pad(), NO_INVERT, code(), pad()], 3),
+            (true, false)
+        );
+        assert!(qr_neighbours(&[pad(), code()], 1, true).before);
     }
 
     #[test]
@@ -1003,10 +1128,10 @@ mod tests {
                 Job::Cutmark,
             ];
             let n = |before, after| Neighbours { before, after };
-            assert_eq!(qr_neighbours(&jobs, 0), n(false, false));
-            assert_eq!(qr_neighbours(&jobs, 2), n(false, true));
+            assert_eq!(qr_neighbours(&jobs, 0, false), n(false, false));
+            assert_eq!(qr_neighbours(&jobs, 2, false), n(false, true));
             assert_eq!(
-                qr_neighbours(&[Job::Cutmark, Job::QrCode("x".into())], 1),
+                qr_neighbours(&[Job::Cutmark, Job::QrCode("x".into())], 1, false),
                 n(true, false)
             );
             let aligned = [
@@ -1015,9 +1140,13 @@ mod tests {
                 Job::Text(vec!["y".into()]),
                 Job::Align(Align::Right),
             ];
-            assert_eq!(qr_neighbours(&aligned, 0), n(false, true));
+            assert_eq!(qr_neighbours(&aligned, 0, false), n(false, true));
             assert_eq!(
-                qr_neighbours(&[Job::Align(Align::Right), Job::QrCode("x".into())], 1),
+                qr_neighbours(
+                    &[Job::Align(Align::Right), Job::QrCode("x".into())],
+                    1,
+                    false
+                ),
                 n(false, false)
             );
         }
@@ -2106,6 +2235,35 @@ mod tests {
                     .chain(62..76)
                     .all(|y| (0..outer.width()).all(|x| !outer.get(x, y)))
             );
+        }
+
+        #[test]
+        fn fr_out_07_invert() {
+            let invert = |on| Job::Vertical(VerticalSetting::Invert(on));
+            let pad = || Job::Pad(Length::mm(1));
+            let image = || Job::Image {
+                path: "x.png".into(),
+                scaled: true,
+            };
+            let jobs = [
+                text(&["A"]),
+                invert(true),
+                pad(),
+                text(&["Hg", "Hg"]),
+                pad(),
+                Job::VLine(Length::Px(2)),
+                image(),
+                Job::QrCode("x".into()),
+                invert(false),
+                text(&["B"]),
+            ];
+            assert_golden("fr-out-07-invert", &label(&jobs, &tape_12mm()));
+            // exactly the normal image with black and white exchanged
+            for job in [text(&["Hg"]), image()] {
+                let normal = label(std::slice::from_ref(&job), &tape_12mm());
+                let inverted = label(&[invert(true), job], &tape_12mm());
+                assert_eq!(inverted, normal.inverted(76));
+            }
         }
 
         #[test]

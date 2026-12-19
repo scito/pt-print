@@ -276,6 +276,9 @@ pub enum VerticalSetting {
     FoldMarks(bool),
     /// `--cable-diameter` (FR-LAY-08, M11.11); `None` for `none`.
     CableDiameter(Option<Length>),
+    /// `--invert` (`true`) or `--no-invert` (`false`, FR-OUT-07, M12.2): for every job but QR
+    /// codes and cut marks, not only text.
+    Invert(bool),
 }
 
 impl VerticalSetting {
@@ -306,6 +309,8 @@ impl VerticalSetting {
             Self::FoldMarks(true) => "fold-marks",
             Self::FoldMarks(false) => "no-fold-marks",
             Self::CableDiameter(_) => "cable-diameter",
+            Self::Invert(true) => "invert",
+            Self::Invert(false) => "no-invert",
         }
     }
 }
@@ -351,6 +356,8 @@ pub struct Vertical {
     pub no_fold_marks: bool,
     /// `--cable-diameter` of a flag label (FR-LAY-08, M11.11).
     pub cable_diameter: Option<Length>,
+    /// `--invert`: white on black (FR-OUT-07, M12.2).
+    pub invert: bool,
 }
 
 impl Vertical {
@@ -375,6 +382,7 @@ impl Vertical {
             VerticalSetting::Flag(flag) => self.flag = flag,
             VerticalSetting::FoldMarks(marks) => self.no_fold_marks = !marks,
             VerticalSetting::CableDiameter(diameter) => self.cable_diameter = diameter,
+            VerticalSetting::Invert(invert) => self.invert = invert,
         }
     }
 

@@ -354,6 +354,12 @@ fn definition(platform: Platform) -> Command {
                 "Margin at the top and bottom edge for the following texts, images and QR codes: \
                  mm (default) or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm",
             ),
+            order_switch(
+                "invert",
+                "Print the following texts, images, padding and lines white on black (not QR \
+                 codes and cut marks)",
+            ),
+            order_switch("no-invert", "Switch off --invert for the following texts and images"),
             appended(value("max-len", "max-len", "length")).help(
                 "Maximum length of the following texts, the font gets smaller: mm (default) or \
                  px, e.g. 60 or 300px; 1-1000 mm; none: no limit",
@@ -572,6 +578,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("no-fold-marks", OptionId::NoFoldMarks),
     ("cable-diameter", OptionId::CableDiameter),
     ("vmargin", OptionId::VMargin),
+    ("invert", OptionId::Invert),
+    ("no-invert", OptionId::NoInvert),
     ("measure-extra", OptionId::MeasureExtra),
     ("info", OptionId::Info),
     ("usb", OptionId::Usb),
@@ -843,6 +851,8 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "max-font-size" => size_limit(&value).map(|size| VerticalSetting::MaxFontSize(Some(size))),
         "min-font-size" => size_limit(&value).map(VerticalSetting::MinFontSize),
         "no-tight-lines" => Some(VerticalSetting::TightLines(false)),
+        "invert" => Some(VerticalSetting::Invert(true)),
+        "no-invert" => Some(VerticalSetting::Invert(false)),
         "vmargin" => Ends::parse(&value).map(VerticalSetting::VMargin),
         // `normal`: not given (Q-138)
         "line-spacing" if value == NORMAL => Some(VerticalSetting::Spacing(None)),
@@ -938,6 +948,8 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "fold-marks",
         "no-fold-marks",
         "cable-diameter",
+        "invert",
+        "no-invert",
     ] {
         values(id, &|value| PrintCommand::Vertical(id, value));
     }
