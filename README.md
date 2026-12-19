@@ -2,11 +2,15 @@
 
 Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bluetooth or CUPS (`lp`), or write them as PNG.
 
-> **Status: under development.** All planned milestones (M1–M11) are implemented: rendering of text, Markdown, images, QR codes and marks; text layout with length limits, word wrap, rotated and repeated text and cable flags; printing, `--cut` and `--info` over USB and Bluetooth (both tested on a PT-P710BT under Linux); `lp`; PNG output; preview; configuration file; man page and udev rule. Windows and macOS are supported since M7, but **USB and Bluetooth on Windows and macOS have not been tested on a device yet** (see [Windows](#windows) and [macOS](#macos)). Barcodes and a graphical user interface may follow later.
+> **Status: under development.** Windows and macOS are supported, but **USB and Bluetooth on Windows and macOS have not been tested on a device yet** (see [Windows](#windows) and [macOS](#macos)).
 
 ## About
 
-`pt-print` is a Rust reimplementation of [`ptouch-print`](https://dominic.familie-radermacher.ch/projekte/ptouch-print/) (C) with ideas from [`pt-p710bt-label-maker`](https://github.com/jantman/pt-p710bt-label-maker) (Python). It keeps the command line of `ptouch-print` and talks to the printer directly: no CUPS driver is needed.
+`pt-print` is a Rust reimplementation of [`ptouch-print`](https://dominic.familie-radermacher.ch/projekte/ptouch-print/) (C) with ideas from [`pt-p710bt-label-maker`](https://github.com/jantman/pt-p710bt-label-maker) (Python). It keeps mostly the command line of `ptouch-print` and talks to the printer directly: no CUPS driver is needed.
+I've prompted this implementation as a agentic coding learning project.
+This program has a lot of options and they may not be very coherent.
+I hope pt-print is useful.
+Feel free to use it (or in case of doubt/problems use the proven originals).
 
 ## Features
 
