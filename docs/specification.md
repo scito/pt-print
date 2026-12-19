@@ -1644,6 +1644,7 @@ Scope, options, messages and results (images, protocol bytes) are the same on al
   - Windows: ZIP with `pt-print.exe` (release artifact of the CI) or `cargo install`; installation into a folder in the `PATH` according to the README. The SmartScreen warning on first start is explained in the README.
   - macOS: Homebrew formula that builds from source (incl. man page `man/macos/pt-print.1`), or `cargo install`; no notarization needed. The formula is in `packaging/homebrew/pt-print.rb`; the release workflow sets its source URL and the sha256 of the source archive and commits both to the default branch (`scripts/homebrew-formula.sh`), so they always belong together.
   - A release workflow builds the ZIP files for Windows x86_64 and ARM64 on a tag `v*` (Q-77), with one SBOM per ZIP (CycloneDX, `cargo-cyclonedx`) and the SHA-256 checksums of all files (`SHA256SUMS`), and creates a draft release that the owner publishes by hand.
+  - The notes of the draft release are generated (`scripts/release-notes.sh`): one sentence on what `pt-print` is; "Changes" with the changelog entries of the release (annotation of the tag) and the pull requests merged since the previous tag; "Installation" with the way for every system, the file names of the release and how to verify a download.
 - Later with the GUI, after a new decision on signing (Authenticode, Apple notarization): installer (MSI via `cargo-wix`, `winget`), GUI in the start menu, `.app` bundle.
 
 ### NFR-PLT-01 Implementation and tests

@@ -154,6 +154,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          # previous tag for the release notes
+          fetch-depth: 0
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -167,19 +170,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          {
-            echo "Verify a download: \`sha256sum -c SHA256SUMS --ignore-missing\`"
-            echo "(PowerShell: \`Get-FileHash -Algorithm SHA256 <file>\`)."
-            echo
-            echo "SBOM: \`*.cdx.json\` (CycloneDX 1.5) lists the crates in the binary of each platform."
-            echo
-            echo "Fedora: \`sudo dnf copr enable scito/pt-print && sudo dnf install pt-print\`."
-            echo
-            # the annotation of the tag (scripts/release.sh: changelog entries of the release);
-            # checkout turns annotated tags into lightweight ones, so fetch the tag object again
-            git fetch --quiet --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-            git tag -l --format='%(contents)' "$GITHUB_REF_NAME"
-          } > notes.md
+          # checkout turns the annotated tag into a lightweight one, so fetch the tag object again
+          git fetch --quiet --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          scripts/release-notes.sh "$GITHUB_REF_NAME" > notes.md
           gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.tar.gz dist/*.deb dist/*.src.rpm \
             dist/*.cdx.json dist/SHA256SUMS \
             --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md

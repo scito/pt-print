@@ -136,3 +136,18 @@ fn fr_plt_06_homebrew_formula_is_set_by_the_release_workflow() {
     assert_ne!(sha256, "0".repeat(64), "placeholder");
     assert!(read(".github/workflows/release.yml").contains("scripts/homebrew-formula.sh"));
 }
+
+#[test]
+fn fr_plt_06_release_notes_are_generated_by_the_release_workflow() {
+    assert!(read(".github/workflows/release.yml").contains("scripts/release-notes.sh"));
+    let script = read("scripts/release-notes.sh");
+    for part in ["## Changes", "### Merged pull requests", "## Installation"] {
+        assert!(script.contains(part), "the release notes miss {part}");
+    }
+    // the supported systems are the ones of the README
+    let readme = read("README.md");
+    for system in ["Fedora 45", "glibc 2.39 or newer", "macOS 27.2 or newer"] {
+        assert!(script.contains(system), "the release notes miss {system}");
+        assert!(readme.contains(system), "README.md misses {system}");
+    }
+}
