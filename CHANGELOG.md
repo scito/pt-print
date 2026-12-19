@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Changed
+
+- `scripts/release.sh` asks at the end whether to push the branch and the tag (`[Yn]`); `--no-push` suppresses the question and pushes nothing.
+
 ## [0.2.3] - 2026-12-19
 
 No notable changes.

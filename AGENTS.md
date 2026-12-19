@@ -74,7 +74,7 @@ UPDATE_GOLDEN=1 cargo test                   # regenerate golden images and gene
 scripts/fr-coverage.sh                       # requirement -> test overview; required IDs in scripts/fr-required.txt
 scripts/check-runtime-deps.sh                # NFR-15 allowlist of the release binary
 scripts/check.sh [--quick]                   # all CI checks locally, with summary (run before a push)
-scripts/release.sh [X.Y.Z]                   # release commit, tag vX.Y.Z, bump to the next version (no push)
+scripts/release.sh [X.Y.Z]                   # release commit, tag vX.Y.Z, bump to the next version, asks whether to push (--no-push: no question, no push)
 scripts/homebrew-formula.sh vX.Y.Z           # url and sha256 of the Homebrew formula (run by the release workflow)
 scripts/package-linux.sh tarball|deb|srpm|rpm   # Linux packages into dist/ (FR-INS-05; deb: cargo-deb, rpm: rpm-build)
 scripts/build.sh [--install|--install-user]  # cargo update, checks, release build Linux + Windows (MinGW)

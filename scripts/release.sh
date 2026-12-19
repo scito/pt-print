@@ -3,9 +3,10 @@
 #
 # Prepare a release (docs/code-style.md "Versions and releases"): checks, release commit with the
 # changelog, tag vX.Y.Z, then the commit that bumps the version for the next release.
-# Nothing is pushed: the script prints the commands for that at the end.
+# At the end the script asks whether to push the branch and the tag (--no-push: do not ask).
 #
-# Usage: scripts/release.sh [VERSION] [--next VERSION] [--no-check] [--no-bump] [--force]
+# Usage: scripts/release.sh [VERSION] [--next VERSION] [--no-check] [--no-bump] [--no-push]
+#        [--force]
 
 set -euo pipefail
 
@@ -23,13 +24,16 @@ Releases VERSION (default: the version in Cargo.toml):
      of the release, or the text of --message
   4. commit "chore: bump version to NEXT": Cargo.toml/Cargo.lock, RPM spec, man pages, new
      "## [Unreleased]"
-Pushing and publishing the draft release stay manual. The release workflow sets the Homebrew
-formula and commits it to the default branch.
+  5. question whether to push the branch and the tag [Yn]; without a terminal it is not asked
+     and nothing is pushed
+Publishing the draft release stays manual. The release workflow sets the Homebrew formula and
+commits it to the default branch.
 
 Options:
   --next VERSION  version after the release (default: next minor, e.g. 0.2.0 -> 0.3.0)
   --no-check      skip scripts/check.sh
-  --no-bump       stop after the tag
+  --no-bump       no version bump after the tag
+  --no-push       do not ask whether to push, and do not push
   -f, --force     release also without entries under "## [Unreleased]"; the changelog then says
                   "No notable changes." (all other checks stay)
   -m, --message TEXT  annotation of the tag instead of the changelog entries
@@ -38,12 +42,13 @@ Options:
 EOF
 }
 
-version= next= run_check=1 bump=1 message= edit= force=
+version= next= run_check=1 bump=1 push=1 message= edit= force=
 while [ $# -gt 0 ]; do
     case "$1" in
         --next) next=${2:?--next needs a version}; shift ;;
         --no-check) run_check= ;;
         --no-bump) bump= ;;
+        --no-push) push= ;;
         -f | --force) force=1 ;;
         -m | --message) message=${2:?--message needs a text}; shift ;;
         -e | --edit) edit=1 ;;
@@ -140,9 +145,10 @@ if [ -n "$bump" ]; then
     git --no-pager log --oneline -1
 fi
 
+branch=$(git branch --show-current)
 step "Next steps"
 cat <<EOF
-1. Push:        git push origin $(git branch --show-current) $tag
+1. Push:        git push origin $branch $tag
 2. GitHub Actions builds the ZIPs, the Linux tarballs, .debs and the SRPM, SBOMs and SHA256SUMS
    and creates a draft release $tag; check it and publish it.
    COPR (Fedora): download pt-print-$version-1.*.src.rpm from the release and run
@@ -151,3 +157,22 @@ cat <<EOF
                 fetch that commit with: git pull --rebase
 Undo before pushing: git reset --hard $tag~1 && git tag -d $tag   (drops both commits)
 EOF
+
+# only with a terminal: a script or CI run must neither hang nor push by accident
+if [ -n "$push" ] && [ -t 0 ]; then
+    while true; do
+        printf '\n'
+        # end of input (Ctrl-D) is no answer: do not push
+        read -r -p "Push $branch and $tag to origin now? [Yn] " answer || answer=n
+        case "$answer" in
+            "" | [Yy] | [Yy][Ee][Ss])
+                step "Push"
+                git push origin "$branch" "$tag" ||
+                    die "push failed; the release commits and the tag $tag are kept locally"
+                break
+                ;;
+            [Nn] | [Nn][Oo]) printf 'Not pushed.\n'; break ;;
+            *) echo "Please answer y or n." >&2 ;;
+        esac
+    done
+fi
