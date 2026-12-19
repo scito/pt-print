@@ -13,6 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(sed -n '/^\[workspace\.package\]/,/^\[/ s/^version = "\(.*\)"/\1/p' Cargo.toml)
 name=${GITHUB_REF_NAME:-v$version}
+name=${name//\//-} # branch names may contain "/"
 arch=$(uname -m)
 dist=$PWD/dist
 binary=target/release/pt-print

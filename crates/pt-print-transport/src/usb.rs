@@ -43,7 +43,7 @@ fn bus_number(device: &nusb::DeviceInfo) -> u8 {
     device.busnum()
 }
 
-/// Bus number of a device: macOS has it in the top byte of the IOKit location ID, as libusb.
+/// Bus number of a device: macOS has it in the top byte of `location_id`, as `libusb`.
 #[cfg(target_os = "macos")]
 fn bus_number(device: &nusb::DeviceInfo) -> u8 {
     device.location_id().to_be_bytes()[0]
