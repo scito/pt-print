@@ -57,9 +57,6 @@ skip = [
     # png 0.18 depends on miniz_oxide 0.8 directly and on 0.9 via flate2; upstream, not fixable
     # here (docs/dependencies.md, ADR 0011).
     { crate = "miniz_oxide@0.8", reason = "duplicate inside png 0.18 (image)" },
-    # swash 0.2.10 (via skrifa 0.44) and fontique 0.14 use different read-fonts versions;
-    # anticipated in ADR 0005, goes away when swash follows.
-    { crate = "read-fonts@0.41", reason = "swash and fontique pin different read-fonts" },
     # bytemuck_derive uses syn 3, most other proc macros still syn 2 (build time only).
     { crate = "syn@2", reason = "ecosystem migration syn 2 -> 3, build time only" },
     # serialport 4.10 (Windows and macOS only, ADR 0014) still uses older versions; they go away

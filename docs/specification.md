@@ -1023,7 +1023,7 @@ Proposal; every dependency must meet the criteria from NFR-11, alternatives are 
 | Preview in the default viewer | `opener` |
 | Temporary files | `tempfile` |
 | Read/write PNG, resampling | `image` |
-| Find font (family and style according to FR-TXT-03) | `fontique` (cross-platform: fontconfig, DirectWrite, Core Text); style syntax parsed by ourselves (Q-46). Duplicate `read-fonts` version because of `swash` via exception in `deny.toml`, until `swash` catches up |
+| Find font (family and style according to FR-TXT-03) | `fontique` (cross-platform: fontconfig, DirectWrite, Core Text); style syntax parsed by ourselves (Q-46). |
 | Render/measure glyphs | `swash` for shaping (`ab_glyph`, `fontdue` rejected: `ttf-parser` unmaintained, Q-46); from M9.10 outlines and hinting with `skrifa` (already used by `swash`, direct dependency with ADR) and rasterization with `zeno` (re-exported by `swash`) (FR-TXT-06, Q-126) |
 | Markdown (FR-MD) | no library: own inline parser (FR-MD-01, Q-48). `comrak` and `pulldown-cmark` rejected (dependency for a small, well-defined scope; `pulldown-cmark` without `++`). |
 | Read configuration file (FR-CFG) | `toml` + `serde` (with `deny_unknown_fields`) |

@@ -38,8 +38,8 @@ Legend: ✓ met, ✗ not met, ⚠ met, but narrowly or with a caveat.
 | `fontdb` | Find fonts | 0.24.0 | MIT | 182 | 53.2 M | 2026-07-29 | 1 | 2026-07-29 | 1.71 | ✗ releases; no fontconfig patterns |
 | `ab_glyph` | Render glyphs | 0.2.32 | Apache-2.0 | 455 | 59.3 M | 2025-09-28 | 3 | 2026-11-23 | – | ✗ release; depends on `ttf-parser` |
 | `fontdue` | Render glyphs | 0.9.5 | MIT OR Apache-2.0 OR Zlib | 1,723 | 16.5 M | 2026-10-19 | 3 | 2026-10-19 | – | ✗ depends on `ttf-parser` |
-| `swash` | Render glyphs (alternative) | 0.2.10 | Apache-2.0 OR MIT | 887 | 22.3 M | 2026-07-17 | 10 | 2026-11-13 | – | ✓ (uses `skrifa`, see below) |
-| `skrifa` | Outlines and hinting of glyphs (M9.10, FR-TXT-06; review 2026-12-12) | 0.44.0 (latest 0.50.0) | MIT OR Apache-2.0 | 863 (`googlefonts/fontations`) | 71.7 M | 2026-11-10 | 45 | 2026-12-12 | 1.85 | ✓; pinned to 0.44, the version `swash` 0.2.10 allows (no second `skrifa` in the build), ADR 0017 |
+| `swash` | Render glyphs (alternative) | 0.2.11 | Apache-2.0 OR MIT | 887 | 25.6 M | 2026-12-14 | 12 | 2026-11-13 | – | ✓ (uses `skrifa`, see below) |
+| `skrifa` | Outlines and hinting of glyphs (M9.10, FR-TXT-06; review 2026-12-12, version 0.50 2026-12-19) | 0.50.0 | MIT OR Apache-2.0 | 863 (`googlefonts/fontations`) | 78.6 M | 2026-11-10 | 43 | 2026-12-12 | 1.85 | ✓; kept at the version `swash` uses (0.50 with `swash` 0.2.11; no second `skrifa` in the build), ADR 0017 |
 | `cosmic-text` | Text layout and shaping | 0.19.0 | MIT OR Apache-2.0 | 2,200 | 14.3 M | 2026-04-22 | 15 | 2026-10-27 | 1.89 | ⚠ met, but many transitive dependencies |
 | `comrak` | Markdown | 1.3.0 | BSD-2-Clause | 1,761 | 11.4 M | 2026-12-03 | 37 | 2026-12-04 | 1.89 | ✓ criteria met, but not used: own parser (Q-48) |
 | `toml` | Configuration file | 1.2.3 | MIT OR Apache-2.0 | 1,094 | 1.24 bn | 2026-11-25 | 38 | 2026-12-01 | 1.85 | ✓ |
@@ -103,7 +103,7 @@ Goal: the same syntax for `--font` on Linux, Windows and macOS (chapter 18). The
 
 For the ADR:
 - Implement family matching ignoring spaces and case (FR-TXT-03) on top of `fontique`'s own list of family names.
-- Duplicate version of `read-fonts`: `swash` 0.2.10 requires `skrifa` ≤ 0.44, `fontique` 0.14 requires `read-fonts` ^0.47. This puts two versions of `read-fonts` into the build (more build time and binary size, otherwise no problem). **Decided**: exception in `deny.toml` (`bans.skip` for the older `read-fonts` version) with justification until `swash` catches up. At every review according to NFR-11, check whether the exception is still needed.
+- Duplicate version of `read-fonts`: resolved on 2026-12-19. `swash` 0.2.10 required `skrifa` ≤ 0.44 and thus an older `read-fonts` than `fontique` 0.14 (^0.47), allowed by an exception in `deny.toml`. `swash` 0.2.11 uses `skrifa` 0.50 with `read-fonts` 0.47, so the exception is removed.
 - MSRV 1.96 is below the Rust version of Fedora 45 (1.100).
 
 ## Runtime dependencies (NFR-15)
@@ -152,8 +152,8 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `clap` | 4.6.10 | `pt-print` | normal (`std`, `help`, `usage`, `error-context`; no derive, no colour) |
 | `image` | 0.25.10 | `pt-print-render` | normal (PNG only) |
 | `png` | 0.18.1 | `pt-print-render` | normal (1-bit palette PNG with `pHYs`; already in the build via `image`, ADR 0011) |
-| `swash` | 0.2.10 | `pt-print-render` | normal (`std`, `scale`, `render`); shaping; its `zeno` rasterizes text (FR-TXT-06) |
-| `skrifa` | 0.44.0 | `pt-print-render` | normal (`std`; outlines and hinting of text, M9.10, FR-TXT-06, ADR 0017); already in the build through `swash`, kept at its version |
+| `swash` | 0.2.11 | `pt-print-render` | normal (`std`, `scale`, `render`); shaping; its `zeno` rasterizes text (FR-TXT-06) |
+| `skrifa` | 0.50.0 | `pt-print-render` | normal (`std`; outlines and hinting of text, M9.10, FR-TXT-06, ADR 0017); already in the build through `swash`, kept at its version |
 | `fontique` | 0.14.0 | `pt-print-render` | normal (`system`, `fontconfig-dlopen`) |
 | `qrcode` | 0.15.0 | `pt-print-render` | normal (QR codes, FR-QR-01; no default features). MIT OR Apache-2.0, 565 stars, 29.4 M downloads, last release 2026-11-19, but only 1 release in 24 months: exception, ADR 0013 |
 | `bitflags` | 2.13.2 | `pt-print-protocol` | normal |
@@ -178,7 +178,7 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `rqrr` | 0.11.0 | `pt-print-render` | dev (decodes the QR codes in tests, NFR-BC-01). (MIT OR Apache-2.0) AND ISC, 6.1 M downloads, 6 releases in 24 months, last 2026-09-02 |
 | `proptest` | 1.12.0 | `pt-print-protocol`, `pt-print-render` | dev (PackBits and Markdown property tests) |
 
-`cargo deny check` passes (advisories, bans, licenses, sources). Exception in `deny.toml`: `png` 0.18.1 (via `image`) depends on `miniz_oxide` 0.8 directly and on 0.9 via `flate2`; the duplicate is upstream and allowed with `skip` (ADR 0011). Also skipped: the duplicates of `serialport` 4.10 on Windows and macOS (`windows-sys` 0.52, `nix` 0.26, `bitflags` 1, `io-kit-sys` 0.4, `mach2` 0.4; ADR 0014), `read-fonts` 0.41 (via `swash`/`skrifa`, while `fontique` uses 0.47, see above) and `syn` 2 (build time only; `bytemuck_derive` already uses `syn` 3).
+`cargo deny check` passes (advisories, bans, licenses, sources). Exception in `deny.toml`: `png` 0.18.1 (via `image`) depends on `miniz_oxide` 0.8 directly and on 0.9 via `flate2`; the duplicate is upstream and allowed with `skip` (ADR 0011). Also skipped: the duplicates of `serialport` 4.10 on Windows and macOS (`windows-sys` 0.52, `nix` 0.26, `bitflags` 1, `io-kit-sys` 0.4, `mach2` 0.4; ADR 0014), and `syn` 2 (build time only; `bytemuck_derive` already uses `syn` 3).
 
 ## Rejected candidates
 

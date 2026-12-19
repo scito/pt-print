@@ -19,5 +19,5 @@ Text is rendered without antialiasing at the render dpi. Fonts are given as a fi
 
 ## Consequences
 
-- `swash` and `fontique` currently pull in two versions of `read-fonts`; allowed in `deny.toml` until `swash` catches up.
+- `swash` and `fontique` currently pull in two versions of `read-fonts`; allowed in `deny.toml` until `swash` catches up. Resolved with `swash` 0.2.11 (2026-12-19), exception removed.
 - `libfontconfig` is loaded with dlopen (NFR-15); without it only font files work, with a warning.

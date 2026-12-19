@@ -31,4 +31,4 @@ Option 1 plus the option `--text-threshold` (default 44, owner 2026-12-12).
 - Prototype and tests against `ptouch-print` (2026-12-12, `-w`, 70 px): equal numbers of dots for Arial Nova, Arial Nova bold, Roboto, Roboto Mono, DejaVu Sans, Liberation Serif and Noto Sans at 7, 8, 9, 11 and 14 pt, except four cases with 1–4 dots difference; line widths within a few dots (kerning, unrounded advances).
 - Measuring uses the drawn dots (inked bounding box), so the automatic font size depends on the threshold.
 - All golden images with text changed.
-- When `swash` follows newer `skrifa` versions, both are upgraded together.
+- When `swash` follows newer `skrifa` versions, both are upgraded together. Done on 2026-12-19: `swash` 0.2.11 with `skrifa` 0.50, golden images unchanged.

@@ -180,7 +180,7 @@ See [`adr/README.md`](adr/README.md).
 | Risk / debt | Mitigation |
 |---|---|
 | `bluer` fails the release criteria of NFR-11 | ADR 0006, reviewed at every milestone |
-| `png` pulls two `miniz_oxide` versions; `swash`/`fontique` two `read-fonts` versions | `deny.toml` exceptions, ADR 0005/0011 |
+| `png` pulls two `miniz_oxide` versions | `deny.toml` exception, ADR 0011 |
 | PT-P750W and other models are not tested on hardware | documented as untested; reference profile only verified on PT-P710BT |
 | The USB transport (`UsbDiscovery`) has no automatic tests | hardware checklist in `docs/device-tests.md` |
 | Windows and macOS transports are not tested on a device (Q-76); `usbprint` status replies unconfirmed (Q-75) | M7 checklist in `docs/device-tests.md`; CI runs all tests without hardware on Windows and macOS; README marks them untested |
