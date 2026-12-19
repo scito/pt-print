@@ -82,15 +82,11 @@ fn fr_prn_07_hires_is_an_alias() {
 
 #[test]
 fn fr_prn_07_chain_bit_as_c() {
-    let mock = printer(0x01);
-    let outcome = CliRunner::new()
-        .usb("PT-P710BT", &mock)
-        .invoke(["--hires", "--chain", "-p", "2px"]);
-    assert_eq!(outcome.code, 0, "{outcome:?}");
-    let sent = annotated(&mock);
+    let (_, sent) = print("PT-P710BT", &["--hires", "--chain", "-p", "2px"]);
     assert!(sent.contains("1B 69 4B 40 "), "{sent}");
-    // E20 unchanged until M9.9 (Q-118): the page ends with 0C.
-    assert!(sent.trim_end().ends_with("(Ref. 4 \"FF\")"), "{sent}");
+    // E20, Q-118 (5): the page ends with 0C.
+    assert_eq!(lines(&sent, "(Ref. 4 \"FF\")").len(), 1, "{sent}");
+    assert!(lines(&sent, "Control-Z").is_empty(), "{sent}");
 }
 
 #[test]

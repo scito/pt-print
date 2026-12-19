@@ -55,7 +55,7 @@ fn fr_prn_09_reference_model_every_page() {
 
 #[test]
 fn fr_prn_09_chain_and_high_resolution() {
-    let (_, sent) = print("PT-P750W", 0, &["--halfcut", "--chain"]);
+    let (_, sent) = print("PT-P750W", 1, &["--halfcut", "--chain"]);
     assert_eq!(advanced(&sent), ["04"]);
     let (_, sent) = print("PT-P750W", 1, &["--halfcut", "--hires"]);
     assert_eq!(advanced(&sent), ["4C"]);

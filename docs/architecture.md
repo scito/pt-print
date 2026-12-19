@@ -112,7 +112,7 @@ sequenceDiagram
     core->>s: close
 ```
 
-Over Bluetooth, `transport::stream::StreamTransport` turns the RFCOMM byte stream into whole 32-byte status replies, and every model waits for "printing completed" after the last page (FR-STS-02); reference models wait after every page as over USB.
+Over Bluetooth, `transport::stream::StreamTransport` turns the RFCOMM byte stream into whole 32-byte status replies, and every model waits for "printing completed" after the last page (FR-STS-02); reference models wait after every page as over USB, also with `--chain` (ADR 0018).
 
 ### `lp` and preview (M6)
 
@@ -138,7 +138,7 @@ sequenceDiagram
 
 The preview shares stdout and stdin with the rest of the CLI (`RefCell` in `run_request`), because `main` locks both streams once.
 
-Two protocol profiles (`session::Profile`): the **reference profile** for PT-P710BT and PT-P750W sends the control codes in the order of Ref. 2.1 (`ESC i a`, `ESC i !` on the PT-P710BT, `ESC i z` with flags `84`, optional `ESC i M`, `ESC i d`, `M 02`) and waits for "printing completed" after every page; the **flags profile** sends what the C version sends for the device flags of appendix A and does not wait over USB. Raster lines are the C version's PackBits literal runs (E24) for both; with `--compress` the reference profile sends compressed lines (`packbits::compress_line`) and `5A` for empty ones (FR-PRN-08). `--cut` prints one white raster line and ends with `1A` (E26).
+Two protocol profiles (`session::Profile`): the **reference profile** for PT-P710BT and PT-P750W sends the control codes in the order of Ref. 2.1 (`ESC i a`, `ESC i !` on the PT-P710BT, `ESC i z` with flags `84`, optional `ESC i M`, `ESC i d`, `M 02`) and waits for "printing completed" after every page, with `--chain` after the last one too; the **flags profile** sends what the C version sends for the device flags of appendix A and does not wait over USB. Raster lines are the C version's PackBits literal runs (E24) for both; with `--compress` the reference profile sends compressed lines (`packbits::compress_line`) and `5A` for empty ones (FR-PRN-08). `--cut` prints one white raster line and ends with `1A` (E26).
 
 ## 5. Cross-cutting concepts
 

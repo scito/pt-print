@@ -6,7 +6,7 @@
 //! session mutably: while a page is printing, no other command (not even a status request) can be
 //! sent, as the reference requires (Ref. 1 note); the borrow checker enforces it. The page ends
 //! with [`Printing::wait_completed`] (reference models, E22) or [`Printing::without_waiting`]
-//! (models without reference over USB, E12).
+//! (models without reference over USB, E12, or with `--chain`, Q-118).
 //!
 //! Two protocol profiles exist: the reference profile for PT-P710BT and PT-P750W (control codes in
 //! the order of Ref. 2.1) and the profile by device flags for all other models (C version,
@@ -477,7 +477,8 @@ impl std::fmt::Debug for Printing<'_, '_> {
 }
 
 impl Printing<'_, '_> {
-    /// Ends the page without waiting (models without reference over USB, E12; `--chain`).
+    /// Ends the page without waiting (models without reference over USB, E12, or with `--chain`,
+    /// Q-118).
     pub fn without_waiting(self) {}
 
     /// Reads status messages until "printing completed" and the following phase change back to

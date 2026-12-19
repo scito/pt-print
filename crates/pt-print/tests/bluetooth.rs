@@ -187,7 +187,17 @@ fn fr_sts_02_error_while_printing_exit_2() {
 }
 
 #[test]
-fn fr_sts_02_chain_does_not_wait() {
+fn fr_sts_02_chain_waits_on_reference_models() {
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    page_completes(&mock);
+    let (_, outcome) = run(&mock, &["--chain", "-p", "2px"]);
+    assert_ok(&outcome);
+    mock.finish().unwrap();
+}
+
+#[test]
+fn fr_sts_02_chain_does_not_wait_without_reference() {
     let mock = MockTransport::new();
     ready(&mock, 12);
     let (_, outcome) = run(&mock, &["--model", "PT-P700", "--chain", "-p", "2px"]);

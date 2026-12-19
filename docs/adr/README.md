@@ -21,3 +21,4 @@ Format: [MADR](https://adr.github.io/madr/) (context, options, decision, consequ
 | [0015](0015-windows-versioninfo-winresource.md) | Windows VERSIONINFO, icon and manifest with `winresource` |
 | [0016](0016-linux-packages.md) | Linux packages: tarball, `.deb` with `cargo-deb`, RPM in COPR from a source RPM |
 | [0017](0017-text-rasterization-skrifa.md) | Text rasterization like libgd with `skrifa`, `--text-threshold` |
+| [0018](0018-chain-bytes-as-c.md) | `--chain` keeps the bytes of the C version and waits for the end of printing |

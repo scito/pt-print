@@ -15,3 +15,6 @@ expression: annotated(&mock)
 47 11 00 0F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00   G  raster line, 17 bytes   (Ref. 4 "G")
 47 11 00 0F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00   G  raster line, 17 bytes   (Ref. 4 "G")
 0C   FF  print, end of page   (Ref. 4 "FF")
+<< 80 20 42 30 76 30 00 00 00 00 0C 01 00 00 00 00 00 00 06 01 00 00 00 00 01 08 00 00 00 00 00 00   status: phase change: printing, 12 mm, media 0x01, errors 0x0000
+<< 80 20 42 30 76 30 00 00 00 00 0C 01 00 00 00 00 00 00 01 01 00 00 00 00 01 08 00 00 00 00 00 00   status: printing completed, 12 mm, media 0x01, errors 0x0000
+<< 80 20 42 30 76 30 00 00 00 00 0C 01 00 00 00 00 00 00 06 00 00 00 00 00 01 08 00 00 00 00 00 00   status: phase change: receiving, 12 mm, media 0x01, errors 0x0000

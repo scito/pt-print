@@ -324,9 +324,10 @@ fn fr_out_03_three_copies() {
 fn fr_out_03_chain_precut_margin() {
     let mock = MockTransport::new();
     ready(&mock, 12);
+    page_completes(&mock);
     let outcome = p710bt(&mock).invoke(["--chain", "--auto-cut", "--margin", "3", "-p", "2px"]);
     assert_ok(&outcome);
-    // last page ends with 0C: no wait (E20, Q-55)
+    // The last page ends with 0C (E20); reference models wait for it too (FR-STS-02, Q-118).
     mock.finish().unwrap();
     insta::assert_snapshot!(annotated(&mock));
 }
@@ -474,6 +475,44 @@ fn fr_sts_02_timeout_exit_2() {
             .ends_with("timeout while waiting for printing to complete\n")
     );
     assert!(runner.clock().now().as_secs() >= 30);
+}
+
+#[test]
+fn fr_sts_02_chain_waits_on_reference_models() {
+    // Q-118 (2), device test S2: the next command can only follow "printing completed".
+    for copies in [1, 2] {
+        let mock = MockTransport::new();
+        ready(&mock, 12);
+        for _ in 0..copies {
+            page_completes(&mock);
+        }
+        let copies = copies.to_string();
+        assert_ok(&p710bt(&mock).invoke(["--chain", "--copies", &copies, "-p", "2px"]));
+        mock.finish().unwrap();
+    }
+    // Error and timeout after the last page as without --chain.
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    mock.respond(fixtures::phase_printing());
+    let outcome = p710bt(&mock).invoke(["--chain", "-p", "2px"]);
+    assert_eq!(outcome.code, 2, "{outcome:?}");
+    assert!(
+        outcome
+            .stderr
+            .ends_with("timeout while waiting for printing to complete\n"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn q_118_chain_does_not_wait_without_reference() {
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    let outcome = CliRunner::new()
+        .usb("PT-P700", &mock)
+        .invoke(["--chain", "-p", "2px"]);
+    assert_ok(&outcome);
+    mock.finish().unwrap();
 }
 
 #[test]

@@ -8,7 +8,7 @@
 mod common;
 
 use common::CliRunner;
-use pt_print_protocol::testing::{STATUS_REQUEST, StatusBuilder};
+use pt_print_protocol::testing::{STATUS_REQUEST, StatusBuilder, fixtures};
 use pt_print_transport::mock::MockTransport;
 
 /// `-p 100mm` n times: n · 709 px at 180 dpi (the maximum of `--pad` is 100 mm).
@@ -62,9 +62,13 @@ fn fr_prn_06_printer_error_before_anything_is_sent() {
 fn fr_prn_06_exactly_the_maximum_is_printed() {
     // 7086 px = 9 × 709 px + 705 px
     let mock = printer(0x01);
+    mock.respond(fixtures::phase_printing());
+    mock.respond(fixtures::printing_completed());
+    mock.respond(fixtures::phase_receiving());
     let outcome = CliRunner::new()
         .usb("PT-P710BT", &mock)
         .invoke(args(&pads(9), &["-p", "705px", "--chain"]));
+    assert_eq!(outcome.code, 0, "{outcome:?}");
     assert!(!outcome.stderr.contains("too long"), "{outcome:?}");
     assert!(
         outcome

@@ -587,10 +587,10 @@ fn print_pages(
             cut_each,
             ..pages.page(image, index, continued, chain, precut, margin)
         };
-        // Reference models wait after every page; over Bluetooth every model waits after the
-        // last one (FR-STS-02). A last page ending with 0C (--chain) stays open in the printer
-        // (E20): no wait (Q-55).
-        let wait = (reference || (bluetooth && last)) && !(continued && last);
+        // Reference models wait after every page, with --chain after the last one too (E22,
+        // Q-118); over Bluetooth the others wait after the last one, except with --chain
+        // (FR-STS-02).
+        let wait = reference || (bluetooth && last && !chain);
         print_page(session, &page, reporter, debug, wait, debug_on)?;
         new_job = reference && strips.several() && cut_after;
     }

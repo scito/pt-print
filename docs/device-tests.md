@@ -191,6 +191,13 @@ S1–S4 check `pt-print --chain` itself. They ran with `auto-cut = true` in the 
 | S3 | `pt-print --chain --copies 2 -t "S3"`, 10 s later `pt-print -t "S3 c"` | Three separately cut labels; the second copy comes out with the next job? | 2026-12-19: as expected. |
 | S4 | `pt-print --chain -H -t "S4 a"`, 10 s later `pt-print -H -t "S4 b"` | Two separately cut labels, no blank pieces? | 2026-12-19: as expected. About 2 mm margin before the text, pieces of the minimum length of about 24 mm. |
 
+Since M9.9 `--chain` waits for the end of printing on reference models. S5 and S6 repeat S2 with the new version (tape usage: about 30 cm):
+
+| Test | Commands | What to look for | Result |
+|---|---|---|---|
+| S5 | `pt-print --chain --auto-cut -t "S5 a" && pt-print --chain --auto-cut -t "S5 b" && pt-print -t "S5 c"` over USB, then over Bluetooth | No error, three separately cut labels each time? | 2026-12-19: as expected. |
+| S6 | `pt-print --chain --no-auto-cut Eins && pt-print --chain --no-auto-cut Zwei && pt-print -C` (example of the README) | No error, one strip with both texts, cut at the end? | 2026-12-19: as expected. |
+
 C6 sends the control codes of `pt-print --chain` without `--auto-cut` (no `ESC i M`) and shows the status messages after `0C`. Tape usage: about 10 cm.
 
 ```sh
@@ -256,7 +263,7 @@ Tape usage: about 8 labels. Record date, firmware (if known), tape and result.
 | U4 | `pt-print --copies 2 -t "Copy"` | two labels, cut apart (Q-60 (c): `ESC i M 40` per page with copies); the second page sent only after the first completed | 2026-12-04: before Q-60 (c) no cut between the labels; with Q-60 (c) OK, cut apart |
 | U5 | `pt-print --margin 8 -t M` | about 8 mm before and after the text | OK (2026-12-04) |
 | U6 | `pt-print --precut -t P` | prints like U3 (auto cut is the default, E19) | OK (2026-12-04) |
-| U7 | `pt-print --chain -t C1`, then `pt-print -t C2` | C1 stays in the printer, comes out with C2; the first command returns without waiting (Q-55) | OK (2026-12-04) |
+| U7 | `pt-print --chain -t C1`, then `pt-print -t C2` | C1 stays in the printer, comes out with C2; the first command returns without waiting (Q-55; since M9.9 it waits, S5) | OK (2026-12-04) |
 | U8 | `pt-print --cut` | blank piece of about 25 mm, cut (E26) | OK (2026-12-04) |
 | U9 | Open the cover over the tape cassette, then run `pt-print -t X; echo $?` | the status before printing reports the open cover: `cover open` on stderr, `1` from `echo`, nothing printed or fed. Close the cover afterwards | 2026-12-04: error `no media`, nothing printed. With the cover open the PT-P710BT reports "no media" (error 1 bit 0), not "cover open" |
 | U10 | `pt-print -w /tmp/label.png -t PNG` | PNG with the tape width of the inserted tape, nothing printed | OK (2026-12-04) |

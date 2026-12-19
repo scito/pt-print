@@ -467,7 +467,7 @@ pt-print -B EC:79:49:00:11:22 --model PT-P750W -t Hallo   # other model: device 
 
 `-N auto` tries channels 1 to 30 and reports `found printer on channel <n>`; a channel that connects but does not answer costs `--timeout` seconds (at least 1 s). Put the channel it finds into `-N` or the configuration file to skip the search next time.
 
-Store address and channel in the [configuration file](#configuration) (`transport = "bluetooth"`) to print without `-B`. Over Bluetooth `pt-print` always waits until the printer reports "printing completed" (at most 30 s per message).
+Store address and channel in the [configuration file](#configuration) (`transport = "bluetooth"`) to print without `-B`. Over Bluetooth `pt-print` always waits until the printer reports "printing completed" (at most 30 s per message), except with `--chain` on models without a Brother reference. The PT-P710BT and PT-P750W wait over USB too, also with `--chain`, so commands can follow each other without a pause.
 
 If the connection fails with `Permission denied` although the printer is paired, the printer has lost the pairing while the computer still keeps the old key, e.g. after the printer was paired with another device (a phone with the Brother app) or was reset; Linux reports the rejected authentication as "permission denied". It is not a problem with file permissions. `bluetoothctl info EC:79:49:00:11:22` still shows `Paired: yes` then. Remove the pairing and pair again (printer switched on):
 

@@ -25,6 +25,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Changed
 
+- `--chain` waits for "printing completed" on the PT-P710BT and PT-P750W (FR-STS-02, M9.9, Q-118, ADR 0018), so commands can follow each other without a pause; before, the next one failed with `timeout (1 sec) while waiting for status response`. Errors while the chained label is printed now give exit 2. The bytes sent are unchanged.
 - `--font-margin` (alias `--fontmargin`) and the configuration key `font-margin` are removed: using them is an error that names `--vmargin` (V29, M11.5, Q-128).
 - An image (`-i`) higher than the tape is now an error for every output, also with `-w`: `image '<file>' is higher than the tape: <h> px, tape <N> px` (FR-IMG-01, M11.4); before, only printing failed. `--force` is now `-f` and no longer an abbreviation of `--force-tape-width`; write at least `--force-`.
 - Text is rasterized like `ptouch-print` (libgd with FreeType): glyph outlines and hinting with `skrifa` (normal hinting, as FreeType `FT_LOAD_DEFAULT`), glyphs on whole dots, coverage threshold 44 % instead of 50 %. Labels are printed as heavy as with `ptouch-print` (Arial Nova 8: 1699 dots as `ptouch-print` instead of 1462); the automatic font size can differ by one.

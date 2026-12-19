@@ -95,7 +95,7 @@ fn fr_out_05_default_cuts_every_copy() {
 fn fr_out_05_chain_leaves_the_last_strip_open() {
     let (_, sent) = print(
         "PT-P710BT",
-        3,
+        4,
         &["--copies", "4", "--cut-every", "2", "--chain"],
     );
     assert_eq!(endings(&sent), ["0C", "1A", "0C", "0C"]);
