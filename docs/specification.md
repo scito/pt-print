@@ -1647,7 +1647,7 @@ Scope, options, messages and results (images, protocol bytes) are the same on al
 - Later with the GUI, after a new decision on signing (Authenticode, Apple notarization): installer (MSI via `cargo-wix`, `winget`), GUI in the start menu, `.app` bundle.
 
 ### NFR-PLT-01 Implementation and tests
-- CI builds and tests the CLI (from M7) and later the GUI on Linux, Windows and macOS (GitHub Actions matrix) for all architectures of the table above (where no native runner is available, at least a cross build); all tests without hardware run on every platform. The repository has no remote yet: the workflows are written in M7 and run from the first push to GitHub (Q-77).
+- CI builds and tests the CLI (from M7) and later the GUI on Linux, Windows and macOS (GitHub Actions matrix) for all architectures of the table above (where no native runner is available, at least a cross build); all tests without hardware run on every platform. The workflows were written in M7 and run on GitHub since 2026-12-19 (Q-77); they pass on Linux, Windows and macOS.
 - Locally, every Windows change is checked with `cargo clippy --target x86_64-pc-windows-gnu` (Fedora packages `rust-std-static-x86_64-pc-windows-gnu`, `mingw64-gcc`; Q-79). macOS cannot be built on Fedora; for it there is only the CI.
 - Snapshot tests use the font shipped in the repo, so that images are the same independent of the platform.
 - Dependencies are additionally checked for support of the target platforms (addition to NFR-11); platform-specific crates only via `cfg`.
