@@ -396,6 +396,15 @@ Tape usage: about 7 labels. Record date, tape and result.
 
 | Test | Command | Expected | Result |
 |---|---|---|---|
-| T1 | `ptouch-print --font "Arial Nova" --fontsize 8 --text 'label.maker@example.com' --newline '+41 00 000 00 00'`, then `pt-print --font "Arial Nova" --font-size 8 -t 'label.maker@example.com\n+41 00 000 00 00'` | both labels equally heavy: stems 2 dots wide, no thin 1-dot stems on the `pt-print` label; the `pt-print` label at most about 3 % longer (kerning and unrounded advances, FR-TXT-06) | |
-| T2 | the `pt-print` command of T1 with `-H` (default 40 in high resolution); if its weight differs from T1, repeat it with `--text-threshold 36` and `--text-threshold 44` (a given value applies unchanged) | as heavy as T1, with finer curves and diagonals (`@`, `8`, `7`); the same length as T1. Record the value that matches T1 best: it sets the high-resolution default of FR-TXT-06 (provisional 40) | |
-| T3 | the `pt-print` command of T1 with `--text-threshold 30`, then with `--text-threshold 60` | 30 clearly heavier than T1, counters of `e`, `a`, `@` still open; 60 clearly thinner, still readable | |
+| T1 | `ptouch-print --font "Arial Nova" --fontsize 8 --text 'label.maker@example.com' --newline '+41 00 000 00 00'`, then `pt-print --font "Arial Nova" --font-size 8 -t 'label.maker@example.com\n+41 00 000 00 00'` | both labels equally heavy: stems 2 dots wide, no thin 1-dot stems on the `pt-print` label; the `pt-print` label at most about 3 % longer (kerning and unrounded advances, FR-TXT-06) | OK (2026-12-19, 12 mm): equally heavy; the same number of black dots (1923) in the images |
+| T2 | the `pt-print` command of T1 with `-H` (default 40 in high resolution at the time of the test); if its weight differs from T1, repeat it with `--text-threshold 36` and `--text-threshold 44` (a given value applies unchanged) | as heavy as T1, with finer curves and diagonals (`@`, `8`, `7`); the same length as T1. Record the value that matches T1 best: it sets the high-resolution default of FR-TXT-06 (provisional 40 until then) | 2026-12-19, 12 mm: **36** matches T1 best (compared with 40 and 44); it is the default now (FR-TXT-06) |
+| T3 | the `pt-print` command of T1 with `--text-threshold 30`, then with `--text-threshold 60` | 30 clearly heavier than T1, counters of `e`, `a`, `@` still open; 60 clearly thinner, still readable | OK (2026-12-19, 12 mm) |
+
+## Q-150 checklist: lost raster line with auto cut
+
+On the labels of T1–T3 one raster line is missing about 21 mm after the start of the text. Y1 and Y2 check whether the cut during printing is the cause. 12 mm tape, about 13 cm; `T='label.maker@example.com\n+41 00 000 00 00'`.
+
+| Test | Command | Expected if the cut is the cause | Result |
+|---|---|---|---|
+| Y1 | `pt-print --no-config --font "Arial Nova" --font-size 8 -t "$T"` (no auto cut) | about 23 mm of blank tape before the text, all `0` equally wide | 2026-12-19: as expected |
+| Y2 | the same with `--auto-cut --margin 5.5` | the last `0` is as wide as the others; the second `0` of the group before it is one dot narrower, as the place moves by 3.5 mm | 2026-12-19: as expected |

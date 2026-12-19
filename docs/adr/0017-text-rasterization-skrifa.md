@@ -24,7 +24,7 @@ Option 1 plus the option `--text-threshold` (default 44, owner 2026-12-12).
 - Outlines are drawn with y up as in the font, so `zeno`, a port of the FreeType gray rasterizer, gives the coverage of FreeType (with y flipped the winding inverts and the coverage is one lower: 111 instead of 112 for 7/16).
 - TrueType fonts with hinting instructions and `head` flags bit 3 are scaled at the rounded pixel size, as FreeType does; fonts for the automatic hinter keep the exact size.
 - Lines are shaped by `swash` with kerning and unrounded advances; only the origin of every glyph is rounded to a whole dot (line lengths stay, Q-126 (5)).
-- In high resolution the default is 40 instead of 44 (provisional, device test T2); a value given by the user applies unchanged (owner, 2026-12-12).
+- In high resolution the default is 36 instead of 44 (device test T2, 2026-12-19; before provisionally 40); a value given by the user applies unchanged (owner, 2026-12-12).
 
 ## Consequences
 

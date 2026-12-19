@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! FR-TXT-06 (M9.10, Q-126): `--text-threshold <1-100>` and the configuration key
 //! `text-threshold` set the coverage from which a dot of text is black; only the default depends
-//! on the resolution (44, with `--high-resolution` 40).
+//! on the resolution (44, with `--high-resolution` 36).
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
@@ -103,9 +103,9 @@ fn fr_txt_06_high_resolution_changes_only_the_default() {
     let runner = CliRunner::new();
     let (outcome, default) = png(&runner, dir.path(), &["-H"]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
-    // The default is 40 with --high-resolution ...
-    let (_, forty) = png(&runner, dir.path(), &["-H", "--text-threshold", "40"]);
-    assert_eq!(default, forty);
+    // The default is 36 with --high-resolution ...
+    let (_, thirty_six) = png(&runner, dir.path(), &["-H", "--text-threshold", "36"]);
+    assert_eq!(default, thirty_six);
     // ... a given value applies unchanged, also from the configuration file.
     let (_, given) = png(&runner, dir.path(), &["-H", "--text-threshold", "44"]);
     assert_ne!(default, given);

@@ -182,7 +182,7 @@ fn definition(platform: Platform) -> Command {
                 .alias("fontmargin")
                 .hide(true),
             value("text-threshold", "text-threshold", "percent").help(
-                "Coverage in percent from which a dot of text is black, 1-100 (default 44, 40 \
+                "Coverage in percent from which a dot of text is black, 1-100 (default 44, 36 \
                  with --high-resolution); smaller is heavier",
             ),
             value("write-png", "write-png", "file")

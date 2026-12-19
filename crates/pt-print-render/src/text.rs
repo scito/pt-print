@@ -45,7 +45,7 @@ pub const DEFAULT_TEXT_THRESHOLD: u8 = 44;
 
 /// Default of `--text-threshold` in high resolution: lower, so that text keeps about the weight of
 /// the normal resolution (FR-TXT-06, provisional until device test T2).
-pub const DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION: u8 = 40;
+pub const DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION: u8 = 36;
 
 /// Largest `--text-threshold` (FR-TXT-06).
 pub const MAX_TEXT_THRESHOLD: u8 = 100;
@@ -198,7 +198,7 @@ impl OutlinePen for PathPen {
 }
 
 /// The threshold in percent: the given one unchanged, otherwise the default of `resolution`
-/// (44, in high resolution 40; FR-TXT-06).
+/// (44, in high resolution 36; FR-TXT-06).
 pub fn text_threshold(threshold: Option<u8>, resolution: Resolution) -> u8 {
     threshold.unwrap_or(if resolution.stretch() > 1 {
         DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION
@@ -1150,7 +1150,7 @@ mod tests {
         let high = Resolution::high(180);
         // Only the default depends on the resolution; a given value applies unchanged.
         assert_eq!(coverage_threshold(None, DPI_180), 112);
-        assert_eq!(coverage_threshold(None, high), 102);
+        assert_eq!(coverage_threshold(None, high), 92);
         for resolution in [DPI_180, high] {
             assert_eq!(coverage_threshold(Some(44), resolution), 112);
             assert_eq!(coverage_threshold(Some(100), resolution), 255);

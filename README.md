@@ -195,7 +195,7 @@ Text is rasterized like `ptouch-print` (libgd with FreeType), so labels have the
 | Resolution | Default | Coverage (0–255) |
 |---|---|---|
 | normal | 44 % (as `ptouch-print`) | 112 |
-| `-H`/`--high-resolution` | 40 % (provisional: keeps about the weight of the normal resolution) | 102 |
+| `-H`/`--high-resolution` | 36 % (keeps the weight of the normal resolution) | 92 |
 
 Only the default depends on the resolution: a value given with `--text-threshold` or in the configuration file applies unchanged in both resolutions.
 
@@ -266,7 +266,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--font <file>\|<name>` | Use font \<file\> or \<name\>\[:\<style\>...\] (default Roboto) |
 | `--code-font <name>` | Font for inline code with --markdown (default Roboto Mono) |
 | `--font-size <size>` (alias `--fontsize`) | Manually set font size in pt, e.g. 8.5; 0 = automatic |
-| `--text-threshold <percent>` | Coverage in percent from which a dot of text is black, 1-100 (default 44, 40 with --high-resolution); smaller is heavier |
+| `--text-threshold <percent>` | Coverage in percent from which a dot of text is black, 1-100 (default 44, 36 with --high-resolution); smaller is heavier |
 | `-w, --write-png <file>` (alias `--writepng`) | Instead of printing, write output to png \<file\> |
 | `--force-tape-width <px>` | Set tape width in pixels, use together with --writepng without a printer connected |
 | `--copies <number>` | Sets the number of identical prints |
