@@ -32,7 +32,7 @@ Tools: cargo-edit (cargo install --locked cargo-edit) for "upgrade" and the majo
 EOF
 }
 
-FEDORA_RELEASE=45 # FR-INS-04, NFR-03
+FEDORA_RELEASE=45 # FR-INS-04, NFR-03; also read by scripts/copr-chroots.sh
 
 cd "$(dirname "$0")/.."
 

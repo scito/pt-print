@@ -51,7 +51,7 @@ New dependencies only after the review of NFR-11, recorded in [`dependencies.md`
 
 ## Versions and releases
 
-SemVer; `CHANGELOG.md` per "Keep a Changelog"; the version shown by `--version` comes from `git describe` (build script). Release with `scripts/release.sh`: update the changelog, tag `vX.Y.Z`, bump to the next version, CI green (`scripts/check.sh` locally). The release workflow creates a draft release with the Windows ZIPs, the Linux tarballs, `.deb` packages and the source RPM (FR-INS-05), one CycloneDX SBOM per platform and architecture and `SHA256SUMS`, with generated notes (`scripts/release-notes.sh`); the owner checks the draft, publishes it and starts the COPR build from the source RPM.
+SemVer; `CHANGELOG.md` per "Keep a Changelog"; the version shown by `--version` comes from `git describe` (build script). Release with `scripts/release.sh`: update the changelog, tag `vX.Y.Z`, bump to the next version, CI green (`scripts/check.sh` locally). The release workflow creates a draft release with the Windows ZIPs, the Linux tarballs, `.deb` packages and the source RPM (FR-INS-05), one CycloneDX SBOM per platform and architecture and `SHA256SUMS`, with generated notes (`scripts/release-notes.sh`); the owner checks the draft and publishes it, which starts the COPR build from the source RPM (`copr.yml`) and the update of the Homebrew formulas (`homebrew.yml`).
 
 ## Security
 

@@ -3,7 +3,7 @@
 # (x86_64 and ARM64), the Linux tarballs and .debs (x86_64 and aarch64), the macOS tarball (arm64,
 # Q-161), the SRPM for COPR, an SBOM
 # (CycloneDX) per architecture and SHA256SUMS, and attach them to a *draft* GitHub release.
-# The owner reviews the draft, publishes it by hand and starts the COPR build from the SRPM.
+# The owner reviews the draft and publishes it by hand; copr.yml then builds the SRPM in COPR.
 # Not signed (Q-35): SmartScreen warns on first start (README).
 # Homebrew: homebrew.yml updates the formulas once the release is published.
 name: Release

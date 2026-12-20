@@ -777,13 +777,51 @@ scripts/deps.sh msrv --set       # raise rust-version to the Rust of Fedora 45
 
 ### Releases
 
-`scripts/release.sh [X.Y.Z]` prepares a release: it checks the working tree and the changelog, runs `scripts/check.sh`, commits "chore: release X.Y.Z" (changelog heading with date, version in the RPM spec and the man pages), tags `vX.Y.Z` and commits the version bump to the next minor version (`--next` for another one, `--no-bump` for no version bump after the tag, `--force` to release without changelog entries or to replace the existing tag of the latest version). At the end it asks whether to push the branch and the tag (`[Yn]`, Enter pushes); `--no-push` suppresses the question and pushes nothing, as does a run without a terminal. The push (by hand: `git push origin <branch> vX.Y.Z`) starts the release workflow. Publishing the draft starts [`homebrew.yml`](.github/workflows/homebrew.yml), which sets URLs and sha256 in both Homebrew formulas (`scripts/homebrew-formula.sh`) and commits them to the default branch.
+`scripts/release.sh [X.Y.Z]` prepares a release: it checks the working tree and the changelog, runs `scripts/check.sh`, commits "chore: release X.Y.Z" (changelog heading with date, version in the RPM spec and the man pages), tags `vX.Y.Z` and commits the version bump to the next minor version (`--next` for another one, `--no-bump` for no version bump after the tag, `--force` to release without changelog entries or to replace the existing tag of the latest version). At the end it shows until when the COPR token is valid (see [COPR](#copr)) and asks whether to push the branch and the tag (`[Yn]`, Enter pushes); `--no-push` suppresses the question and pushes nothing, as does a run without a terminal. The push (by hand: `git push origin <branch> vX.Y.Z`) starts the release workflow. Publishing the draft starts [`homebrew.yml`](.github/workflows/homebrew.yml), which sets URLs and sha256 in both Homebrew formulas (`scripts/homebrew-formula.sh`) and commits them to the default branch, and [`copr.yml`](.github/workflows/copr.yml), which builds the RPMs for Fedora (see [COPR](#copr)).
 
-On a tag `v*` the workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the Windows ZIPs (x86_64, ARM64), the Linux tarballs and `.deb` packages (x86_64, aarch64, natively on Ubuntu 24.04), the macOS tarball (arm64, `scripts/package-macos.sh`), the source RPM for COPR, one SBOM per platform and architecture (`*.cdx.json`, CycloneDX 1.5 with `cargo-cyclonedx`: crates, versions, licenses, checksums) and `SHA256SUMS`, and creates a **draft** release with these files. `scripts/release-notes.sh` writes its notes: introduction, changes (changelog entries, the pull requests merged since the previous tag and a link to the commit log) and installation. Check the draft on GitHub and publish it by hand. Then build the RPMs for Fedora in COPR from the source RPM of the release: `copr-cli build scit0/pt-print pt-print-<version>-1.fc45.src.rpm` (the COPR project has the chroots `fedora-45-x86_64` and `fedora-45-aarch64`).
+On a tag `v*` the workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the Windows ZIPs (x86_64, ARM64), the Linux tarballs and `.deb` packages (x86_64, aarch64, natively on Ubuntu 24.04), the macOS tarball (arm64, `scripts/package-macos.sh`), the source RPM for COPR, one SBOM per platform and architecture (`*.cdx.json`, CycloneDX 1.5 with `cargo-cyclonedx`: crates, versions, licenses, checksums) and `SHA256SUMS`, and creates a **draft** release with these files. `scripts/release-notes.sh` writes its notes: introduction, changes (changelog entries, the pull requests merged since the previous tag and a link to the commit log) and installation. Check the draft on GitHub and publish it by hand.
 
 `scripts/package-linux.sh tarball|deb|srpm|rpm` builds the Linux packages locally into `dist/` (tarball and `.deb` from `target/release/pt-print`; `.deb` needs `cargo install --locked cargo-deb`, the RPM `sudo dnf install rpm-build systemd-rpm-macros`). The RPM spec is [`packaging/rpm/pt-print.spec`](packaging/rpm/pt-print.spec), the `.deb` is described in `[package.metadata.deb]` of [`crates/pt-print/Cargo.toml`](crates/pt-print/Cargo.toml); CI builds and installs both on every push. Verify a download with `sha256sum -c SHA256SUMS --ignore-missing`.
 
 Documentation: [`docs/specification.md`](docs/specification.md) (requirements), [`docs/architecture.md`](docs/architecture.md), [`docs/code-style.md`](docs/code-style.md), [`docs/dependencies.md`](docs/dependencies.md), [`docs/adr/`](docs/adr/README.md).
+
+### COPR
+
+The RPMs for Fedora are in the COPR project [`scit0/pt-print`](https://copr.fedorainfracloud.org/coprs/scit0/pt-print/) with the chroots `fedora-45-x86_64` and `fedora-45-aarch64`. When a release is published, the workflow [`copr.yml`](.github/workflows/copr.yml) sends the source RPM of the release to COPR and waits for the result. Start it again by hand, e.g. after a failure:
+
+```sh
+gh workflow run copr.yml -f tag=vX.Y.Z
+```
+
+Or build without GitHub: `copr-cli build scit0/pt-print pt-print-<version>-1.*.src.rpm` (`sudo dnf install copr-cli`).
+
+**Renew the API token.** The token expires after 180 days; `scripts/release.sh` shows the date from `~/.config/copr` and warns from 30 days before. The workflow uses a copy of this file, the repository secret `COPR_CONFIG`, so always update both:
+
+1. Log in at <https://copr.fedorainfracloud.org/api/>, generate a new token and copy the whole block from `[copr-cli]` to the line `# expiration date: …` into `~/.config/copr`.
+2. Protect the file and check the token (prints the account name):
+
+   ```sh
+   chmod 600 ~/.config/copr
+   copr-cli whoami
+   ```
+
+3. Update the secret and check its date:
+
+   ```sh
+   gh secret set COPR_CONFIG --repo scito/pt-print < ~/.config/copr
+   gh secret list --repo scito/pt-print
+   ```
+
+The token gives access to the whole COPR account: never commit it or paste it into an issue or a log.
+
+**New Fedora version.** COPR builds only for the chroots enabled in the project. The workflow adds those of a new Fedora version itself once it is released (not for betas) and COPR offers them; it never removes one:
+
+- every Monday: new chroots are enabled and the latest release is built for them;
+- with every release, before the build. GitHub stops the weekly run after 60 days without activity in the repository; enable it again with `gh workflow enable copr.yml`.
+
+`scripts/copr-chroots.sh` shows the missing chroots without changing anything, `--add` enables them. If the build for a new version fails, fix the cause and start the workflow by hand (above); the weekly run does not repeat it.
+
+Fedora 45 stays the reference version of the project (MSRV, CI) until its end of life (FR-INS-04).
 
 ## Comparison with related projects
 

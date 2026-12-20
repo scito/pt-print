@@ -122,6 +122,26 @@ fn fr_ins_05_tarball_ships_the_same_files() {
     }
 }
 
+/// Publishing a release starts the COPR build from its source RPM (FR-INS-05, Q-165).
+#[test]
+fn fr_ins_05_copr_build_when_a_release_is_published() {
+    let workflow = read(".github/workflows/copr.yml");
+    for part in [
+        "types: [published]",
+        "workflow_dispatch:",
+        "secrets.COPR_CONFIG",
+        "scit0/pt-print srpm/*.src.rpm",
+        // new Fedora versions (Q-166)
+        "schedule:",
+        "scripts/copr-chroots.sh --add",
+    ] {
+        assert!(workflow.contains(part), "copr.yml misses {part}");
+    }
+    assert!(read("README.md").contains("gh secret set COPR_CONFIG"));
+    // the oldest version copr-chroots.sh adds
+    assert!(read("scripts/deps.sh").contains("\nFEDORA_RELEASE="));
+}
+
 /// Both Homebrew formulas (FR-PLT-06, Q-162) point to the same release and have the lines that
 /// scripts/homebrew-formula.sh replaces; publishing a release runs the script.
 #[test]

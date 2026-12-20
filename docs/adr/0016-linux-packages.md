@@ -26,5 +26,6 @@ Q-125: `pt-print` is distributed on Linux as a tarball, an RPM in a COPR reposit
 
 - The version in `packaging/rpm/pt-print.spec` follows `Cargo.toml`; `scripts/release.sh` sets both, a test checks it (FR-INS-05).
 - The source RPM is large (about 45 MB) because `cargo vendor` takes the crates of all platforms.
-- The COPR build is started by the owner after publishing the release (`copr-cli build scit0/pt-print`; the Fedora account is `scit0`, as `scito` was taken), so the GitHub repository needs no COPR token.
+- The COPR build (`copr-cli build scit0/pt-print`; the Fedora account is `scit0`, as `scito` was taken) is started by the workflow `copr.yml` when the owner publishes the release (changed 2026-12-20, Q-165; before, the owner started it by hand). The GitHub repository therefore holds a COPR API token as secret `COPR_CONFIG`: it is valid for the whole COPR account and expires after 180 days, so it must be renewed (README "COPR").
+- `copr.yml` also adds the chroots of new Fedora versions, every week and with every release (Q-166). Not chosen: Rawhide chroots with "follow Fedora branching" (failures on Rawhide would make releases fail) and Packit (one more service with access).
 - The RPM binary differs from the binary of tarball and `.deb` (other Rust and glibc); both are built from the same tag.

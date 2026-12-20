@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# COPR (FR-INS-05, Q-165, Q-166): build the RPMs for Fedora in COPR from the source RPM of a release.
+# - Release published: first enable the chroots of new Fedora versions, then build for all chroots.
+#   Not on the tag: the owner checks the draft first.
+# - Every week: if there are new Fedora versions, enable their chroots and build the latest release,
+#   only for them. (GitHub stops schedules of public repositories after 60 days without activity.)
+# Needs the secret COPR_CONFIG, the content of ~/.config/copr (README "COPR").
+name: COPR
+
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: "23 5 * * 1"
+  # by hand, as for a published release: after a failure or a renewed token
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of a published release (vX.Y.Z)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: copr
+
+jobs:
+  build:
+    name: COPR build
+    runs-on: ubuntu-latest
+    # only runs copr-cli; COPR builds in the chroots of the project
+    container: registry.fedoraproject.org/fedora:latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - run: dnf -y install copr-cli gh jq
+      - uses: actions/checkout@v7
+      - name: API token
+        env:
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+        run: |
+          [ -n "$COPR_CONFIG" ] || { echo "::error::secret COPR_CONFIG is missing"; exit 1; }
+          umask 077
+          printf '%s\n' "$COPR_CONFIG" > "$RUNNER_TEMP/copr"
+      - name: Enable the chroots of new Fedora versions
+        id: chroots
+        # a failure here must not stop the build of a release for the chroots there are
+        continue-on-error: ${{ github.event_name != 'schedule' }}
+        run: |
+          new=$(scripts/copr-chroots.sh --add --config "$RUNNER_TEMP/copr")
+          echo "new=${new//$'\n'/ }" >> "$GITHUB_OUTPUT"
+      - name: Download the source RPM
+        if: github.event_name != 'schedule' || steps.chroots.outputs.new != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # on a schedule: the latest published release
+          [ -n "$TAG" ] || TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          echo "release $TAG"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir srpm \
+            --pattern '*.src.rpm' --pattern SHA256SUMS
+          cd srpm
+          sha256sum -c SHA256SUMS --ignore-missing
+      - name: Build in COPR
+        if: github.event_name != 'schedule' || steps.chroots.outputs.new != ''
+        env:
+          NEW: ${{ steps.chroots.outputs.new }}
+        run: |
+          only=()
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            for chroot in $NEW; do only+=(--chroot "$chroot"); done
+          fi
+          # waits for the result and fails if a chroot fails
+          copr-cli --config "$RUNNER_TEMP/copr" build "${only[@]}" scit0/pt-print srpm/*.src.rpm
+      - name: Remove the API token
+        if: always()
+        run: rm -f "$RUNNER_TEMP/copr"

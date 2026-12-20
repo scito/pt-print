@@ -4,6 +4,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+
+- Publishing a release starts the COPR build of the RPMs for Fedora (workflow `copr.yml`, FR-INS-05, Q-165); `scripts/release.sh` shows until when the COPR API token is valid. README: new chapter COPR.
+- New Fedora versions get their RPMs automatically: `copr.yml` checks every week and with every release for new versions and adds their chroots in COPR (`scripts/copr-chroots.sh`, FR-INS-05, Q-166).
+
 ## [0.2.6] - 2026-12-20
 
 ### Changed

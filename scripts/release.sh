@@ -26,8 +26,9 @@ Releases VERSION (default: the version in Cargo.toml):
      "## [Unreleased]"
   5. question whether to push the branch and the tag [Yn]; without a terminal it is not asked
      and nothing is pushed
-Publishing the draft release stays manual. It starts the workflow that sets the Homebrew
-formulas and commits them to the default branch.
+Publishing the draft release stays manual. It starts the workflows that build the RPMs in COPR
+and that set the Homebrew formulas and commit them to the default branch.
+Before the question the script shows until when the COPR API token in ~/.config/copr is valid.
 
 Options:
   --next VERSION  version after the release (default: next minor, e.g. 0.2.0 -> 0.3.0)
@@ -218,12 +219,35 @@ cat <<EOF
 1. Push:        git push origin $branch $tag_ref
 2. GitHub Actions builds the ZIPs, the Linux and macOS tarballs, .debs, the SRPM, SBOMs and
    SHA256SUMS and creates a draft release $tag; check it and publish it.
-   COPR (Fedora): download pt-print-$version-1.*.src.rpm from the release and run
-                copr-cli build scit0/pt-print pt-print-$version-1.*.src.rpm
-3. Homebrew:    after publishing, a workflow commits the new formulas to the default branch;
+3. COPR:        after publishing, a workflow builds the RPMs for Fedora
+4. Homebrew:    after publishing, a workflow commits the new formulas to the default branch;
                 fetch that commit with: git pull --rebase
 Undo before pushing: git reset --hard $tag~1 && $undo   (drops both commits)
 EOF
+
+# The workflow copr.yml uses a copy of this file, the secret COPR_CONFIG (README "COPR"). COPR writes
+# the date as a comment "# expiration date: YYYY-MM-DD"; nothing else of the file is shown.
+copr_token_expiry() {
+    local config=$HOME/.config/copr expires today soon
+    local renew='renew it and the secret COPR_CONFIG, see "COPR" in README.md'
+    expires=$(sed -n 's/^# *expiration date: *\([0-9-]\{10\}\).*/\1/p' "$config" 2>/dev/null |
+        sed -n 1p) || true
+    today=$(date +%Y-%m-%d)
+    # GNU date, else BSD date (macOS)
+    soon=$(date -d '+30 days' +%Y-%m-%d 2>/dev/null || date -v+30d +%Y-%m-%d)
+    # ISO dates sort as text
+    if [ -z "$expires" ]; then
+        printf '\033[33mwarning:\033[0m COPR API token: no expiration date in %s\n' "$config" >&2
+    elif [[ $expires < $today ]]; then
+        printf '\033[33mwarning:\033[0m COPR API token expired on %s: %s\n' "$expires" "$renew" >&2
+    elif [[ $expires < $soon ]]; then
+        printf '\033[33mwarning:\033[0m COPR API token expires on %s: %s\n' "$expires" "$renew" >&2
+    else
+        printf 'COPR API token valid until %s\n' "$expires"
+    fi
+}
+printf '\n'
+copr_token_expiry
 
 # only with a terminal: a script or CI run must neither hang nor push by accident
 if [ -n "$push" ] && [ -t 0 ]; then
