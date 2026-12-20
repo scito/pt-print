@@ -7,9 +7,9 @@ Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bl
 ## About
 
 `pt-print` is a Rust reimplementation of [`ptouch-print`](https://dominic.familie-radermacher.ch/projekte/ptouch-print/) (C) with ideas from [`pt-p710bt-label-maker`](https://github.com/jantman/pt-p710bt-label-maker) (Python). It keeps mostly the command line of `ptouch-print` and talks to the printer directly: no CUPS driver is needed.
-I've prompted this implementation as a agentic coding learning project.
-This program has a lot of options and they may not be very coherent.
-I hope pt-print is useful.
+I've a Brother PT-P710B9520 label printer and I want to use it on Linux.
+I've developed pt-print in a spec driven approach to fulfill my needs, but was well as lerning project for agentic software developmen with Claude.
+If pt-print is useful to others, it is great.
 Feel free to use it (or in case of doubt/problems use the proven originals).
 
 ## Features
