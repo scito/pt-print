@@ -2,7 +2,7 @@
 
 Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bluetooth or CUPS (`lp`), or write them as PNG.
 
-> **Status: under development.** Windows and macOS are supported, but **USB and Bluetooth on Windows and macOS have not been tested on a device yet** (see [Windows](#windows) and [macOS](#macos)).
+> **Status: under development.** Windows and macOS are supported, but **Bluetooth on Windows and USB and Bluetooth on macOS have not been tested on a device yet** (see [Windows](#windows) and [macOS](#macos)).
 
 ## About
 
@@ -564,7 +564,7 @@ The RPM and the `.deb` install the udev rule (see [USB access](#usb-access)) and
 
 ### Windows
 
-Windows 11 on x86_64 or ARM64. **Not tested on a device yet**: please report whether USB and Bluetooth work.
+Windows 11 on x86_64 or ARM64. USB is tested with a PT-P710BT on x86_64. **Bluetooth and ARM64 are not tested on a device yet**: please report whether they work.
 
 - Install: unpack `pt-print-<version>-windows-<arch>.zip` from the GitHub release (check it first: `Get-FileHash -Algorithm SHA256 <zip>` must match the line in `SHA256SUMS` of the release) and put `pt-print.exe` into a folder in `PATH`. No further installation is needed. Up to v0.2.3 the program ends without any output (exit code `-1073741515`) if the Visual C++ runtime is missing: use a newer release or install it with `winget install --id Microsoft.VCRedist.2015+.x64 -e` (ARM64: `.arm64`). Building see [Building on Windows](#building-on-windows). The program is not signed: on first start SmartScreen may warn "Windows protected your PC"; choose "More info" and "Run anyway".
 - USB: no driver change is needed. `pt-print` uses the printer driver Windows installs (`usbprint`); a printer appears as `PT-P710BT found on USB, serial …`. If it cannot be opened (`cannot open PT-…`), another program (e.g. P-touch Editor or a running print job in the Windows print queue) may be using it: close it and try again.
@@ -762,7 +762,7 @@ State of the comparison: 2026-12-19 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | | `pt-print` | `ptouch-print` | `pt-p710bt-label-maker` |
 |---|---|---|---|
 | Language | Rust | C | Python 3 |
-| Platforms | Linux, Windows 11, macOS (Windows and macOS not yet tested on a device) | Linux | Linux |
+| Platforms | Linux, Windows 11, macOS (Windows: USB tested, Bluetooth not yet; macOS not yet tested on a device) | Linux | Linux |
 | Printers | 33 entries: those of `ptouch-print` plus PT-P900, PT-P950NW, PT-P910BT; tested: PT-P710BT | 30 entries | PT-P710BT (PT-E550W, PT-P750W untested) |
 | USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected-usb`, alias `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |

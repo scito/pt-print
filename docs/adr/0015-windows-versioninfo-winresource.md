@@ -50,5 +50,5 @@ Icon and application manifest (decided by the owner on 2026-12-05):
 - A Windows build needs a resource compiler: the Windows SDK with MSVC (GitHub runners have it), `windres` from `mingw64-binutils` for the MinGW cross build (comes with `mingw64-gcc`). Without one the build stops with an error instead of producing an executable without metadata.
 - Linux and macOS builds compile `winresource` (small, one dependency) but do not use it.
 - The release workflow and the Windows CI check the fields with PowerShell (`(Get-Item pt-print.exe).VersionInfo`).
-- The manifest is untested on a device (like USB and Bluetooth on Windows, Q-76); `docs/device-tests.md` lists a check with a path containing non-ASCII characters.
+- Icon, metadata and a path containing non-ASCII characters are confirmed by the device test P10b on 2026-12-20 (Windows 11 x86_64, `docs/device-tests.md`).
 - `version_check` 0.9.5 (transitive, last release 2024-07-25) is a build-time-only dependency; it is watched at the dependency reviews.

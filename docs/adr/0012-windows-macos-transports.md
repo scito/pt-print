@@ -32,5 +32,5 @@ Serial ports:
 
 - `windows-sys` 0.61 (the version `nusb`, `etcetera` and `tempfile` already use; newest is 0.101) and `nix` 0.29 (newest 0.32; 0.29 shares the version with `bluer`) are new direct dependencies of `pt-print-transport`, both only per `cfg`. Both crates are maintained (releases 2026-11); the older versions are chosen to avoid duplicates (`docs/dependencies.md`).
 - The Windows and macOS code cannot be tested on Linux against hardware. Tested without hardware: VID/PID parsing of the interface path and COM port names (`device_path.rs`, on every platform), `serial.rs` against a pseudo terminal (every Unix), the stream handling (`stream.rs`). The Windows module is checked locally with `cargo clippy --target x86_64-pc-windows-gnu` and in CI on Windows runners. The device tests are a checklist in `docs/device-tests.md` (Q-76).
-- Q-75 is open until the device test: if `usbprint` delivers no status replies, the spooler (option 2) is challenged again.
+- Q-75 is confirmed by the device test on 2026-12-20 (PT-P710BT, Windows 11 x86_64): `usbprint` delivers the status replies. Before the test: if `usbprint` delivers no status replies, the spooler (option 2) is challenged again.
 - Windows has no bus and device numbers: `UsbDeviceInfo::bus` is 0 and `address` numbers the printers from 1; the CLI prints `<Name> found on USB`.
