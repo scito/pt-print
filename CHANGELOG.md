@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+
+- `--latex` and `--no-latex` (configuration key `latex`; FR-TEX, M12.5, Q-156, Q-157): LaTeX formulas between `$` in texts, also together with `-m` (`-m` alone does not switch them on), e.g. `'$R_1 = 10\,\mathrm{k}\Omega$'`. They stand on the baseline of the line in the size of the text; strokes are at least 1 dot thick. `\n` does not split a line inside a formula, `\$` is the character `$`. Not with `-W` (V39) and `--vertical` (V36). Set with RaTeX and the built-in KaTeX fonts (ADR 0019); without `\ce` and colors.
+
 ### Changed
 
 - `scripts/release.sh` asks at the end whether to push the branch and the tag (`[Yn]`); `--no-push` suppresses the question and pushes nothing.

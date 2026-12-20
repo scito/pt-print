@@ -200,7 +200,7 @@ fn fr_prv_01_checks_before_the_printer_is_opened() {
         (1, "--preview requires an interactive terminal\n")
     );
     // the printer is not even opened
-    assert_eq!(mock.written(), []);
+    assert_eq!(mock.written(), b"");
     assert!(!outcome.stderr.contains("found on USB"));
 }
 

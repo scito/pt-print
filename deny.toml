@@ -57,6 +57,9 @@ skip = [
     # png 0.18 depends on miniz_oxide 0.8 directly and on 0.9 via flate2; upstream, not fixable
     # here (docs/dependencies.md, ADR 0011).
     { crate = "miniz_oxide@0.8", reason = "duplicate inside png 0.18 (image)" },
+    # ratex 0.1 (LaTeX formulas, ADR 0019) still uses thiserror 1.
+    { crate = "thiserror@1", reason = "ratex 0.1" },
+    { crate = "thiserror-impl@1", reason = "ratex 0.1, build time only" },
     # bytemuck_derive uses syn 3, most other proc macros still syn 2 (build time only).
     { crate = "syn@2", reason = "ecosystem migration syn 2 -> 3, build time only" },
     # serialport 4.10 (Windows and macOS only, ADR 0014) still uses older versions; they go away

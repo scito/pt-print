@@ -9,6 +9,7 @@ use pt_print_render::{Align, Angle, Ends, FontSize, Job, Vertical, VerticalSetti
 
 use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
+use crate::jobs::split_escaped;
 use crate::platform::Platform;
 use crate::request::{
     Action, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_FONT, DEFAULT_LP_DPI,
@@ -140,6 +141,9 @@ pub enum ValidationError {
     /// V20: `-m` and `-W` for a text block (M11.9, Q-15).
     #[error("Option --markdown can't be combined with --wrap")]
     MarkdownWithWrap,
+    /// V39: `--latex` with `-W` (FR-TEX-03).
+    #[error("Option --latex can't be combined with --wrap")]
+    LatexWithWrap,
     /// V32: `--fixed-len` with `--max-len` for a text block (M11.8, Q-145 (3)).
     #[error("--fixed-len cannot be combined with --max-len")]
     FixedLenWithMaxLen,
@@ -197,6 +201,7 @@ impl ValidationError {
             Self::ColumnGapWithoutVertical => "V37",
             Self::VerticalUpsideDown => "V38",
             Self::MarkdownWithWrap => "V20",
+            Self::LatexWithWrap => "V39",
             Self::UsbSerialNotUsb => "V28",
             Self::BluetoothWithoutAddress(_) => "FR-CFG-04",
             Self::NotSupported(_) => "V25",
@@ -241,6 +246,7 @@ fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
 /// The first violated rule as [`ValidationError`].
 pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, ValidationError> {
     let markdown = args.markdown.or(config.markdown).unwrap_or(false);
+    let latex = args.latex.or(config.latex).unwrap_or(false);
     let font = args.font.clone().or_else(|| config.font.clone());
     let code_font = args.code_font.clone().or_else(|| config.code_font.clone());
     // A transport from the configuration counts for the checks unless the command line names one
@@ -304,6 +310,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         vertical: vertical(config),
         measure_extra: measure_extra(args, config),
         markdown,
+        latex,
         middlemark: args.middlemark.or(config.middlemark).unwrap_or(false),
         qr_ecc: args.qr_ecc.or(config.qr_ecc).unwrap_or_default(),
         chain: args.chain.or(config.chain).unwrap_or(false),
@@ -332,9 +339,10 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         timeout: args.timeout.or(config.timeout),
         margin,
     };
-    check_blocks(&args.jobs, settings.vertical, settings.markdown)?;
+    check_blocks(&args.jobs, settings.vertical, markdown, latex)?;
     let action = action(args, config, transport)?;
-    let (sections, cut_before, cut_after) = sections(&args.jobs, &args.cuts);
+    let (sections, cut_before, cut_after) =
+        sections(&split_escaped(&args.jobs, latex, markdown), &args.cuts);
     Ok(LabelRequest {
         sections,
         cut_before,
@@ -500,13 +508,14 @@ fn vertical(config: &ConfigValues) -> Vertical {
     }
 }
 
-/// V15–V20, V30–V34, V36–V38: the order-dependent settings of every text block,
+/// V15–V20, V30–V34, V36–V39: the order-dependent settings of every text block,
 /// after the configuration keys and the options before it (FR-CLI-03, Q-143, Q-144 (3),
 /// Q-147).
 fn check_blocks(
     jobs: &[Job],
     mut vertical: Vertical,
     markdown: bool,
+    latex: bool,
 ) -> Result<(), ValidationError> {
     let mut rotated = false;
     let mut flag = false;
@@ -520,8 +529,10 @@ fn check_blocks(
                 vertical.apply(*setting);
             }
             // V36, V38 (M12.4, Q-155)
-            Job::Text(_) if vertical.upright_conflict(markdown).is_some() => {
-                let option = vertical.upright_conflict(markdown).unwrap_or_default();
+            Job::Text(_) if vertical.upright_conflict(markdown, latex).is_some() => {
+                let option = vertical
+                    .upright_conflict(markdown, latex)
+                    .unwrap_or_default();
                 return Err(ValidationError::VerticalWith(option));
             }
             Job::Text(_) if vertical.upright && vertical.angle == Angle::Half => {
@@ -549,6 +560,10 @@ fn check_blocks(
             // V20, V16 (M11.9, Q-146 (1))
             Job::Text(_) if vertical.wrap && markdown => {
                 return Err(ValidationError::MarkdownWithWrap);
+            }
+            // V39 (M12.5)
+            Job::Text(_) if vertical.wrap && latex => {
+                return Err(ValidationError::LatexWithWrap);
             }
             Job::Text(_) if vertical.wrap_without_length() => {
                 return Err(ValidationError::WrapWithoutLength);

@@ -3,12 +3,15 @@
 //! code font, underline, strikethrough, rules and images.
 
 use std::path::Path;
+use std::rc::Rc;
 
-use super::{Section, Style, is_rule, parse_line};
+use super::{Section, Style, is_rule, parse_line, parse_line_with_formulas};
 use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError};
 use crate::font_size::FontSize;
-use crate::text::{Align, Face, MEASURE_SUFFIX, TextError, TextEvent, smaller};
+use crate::math::{Drawn, Formula, parse_plain};
+use crate::resolution::Resolution;
+use crate::text::{Align, Face, MEASURE_SUFFIX, TextEngine, TextError, TextEvent, smaller};
 use crate::vertical::{self, Frame, LineDistribution, LineInk, Measures, Problems};
 use crate::{RenderEvent, image};
 
@@ -73,6 +76,28 @@ enum Part {
         face: Face,
     },
     Image(Bitmap),
+    Formula {
+        drawn: Drawn,
+        style: Style,
+    },
+}
+
+/// What a line is measured with: its text as runs of one face each and its formulas, which all
+/// stand on the baseline.
+struct Measuring {
+    runs: Vec<(Face, String)>,
+    formulas: Vec<Rc<Formula>>,
+}
+
+impl Measuring {
+    /// Top and bottom of the ink relative to the baseline.
+    fn edges(&self, engine: &mut TextEngine, size: FontSize, resolution: Resolution) -> (i64, i64) {
+        let text = engine.measure_runs(&self.runs, size, resolution);
+        let bounds = self.formulas.iter().fold(text, |bounds, formula| {
+            bounds.union(formula.draw(engine, size, resolution).bounds())
+        });
+        (i64::from(bounds.top), i64::from(bounds.bottom))
+    }
 }
 
 /// A laid out line: parts with their advance and the right edge of their ink.
@@ -87,24 +112,24 @@ impl Line {
     fn image_height(&self) -> Option<i64> {
         self.parts.iter().find_map(|(part, _, _)| match part {
             Part::Image(image) => Some(i64::from(image.height())),
-            Part::Text { .. } => None,
+            Part::Text { .. } | Part::Formula { .. } => None,
         })
     }
 }
 
-/// Renders a Markdown text block to an image of height `print_width` (FR-MD-01…07, FR-TXT-07);
-/// with `compact` as high as the block (as [`crate::text::TextStyle::compact`], FR-LAY-06).
+/// Renders a text block made of sections, i.e. Markdown (FR-MD-01…07) or text with formulas
+/// (FR-TEX-03), to an image of height `print_width` (FR-TXT-07); with `compact` as high as the block (as [`crate::text::TextStyle::compact`], FR-LAY-06).
 ///
 /// # Errors
 /// [`RenderError`] for rules in the wrong place, remote or unreadable images, fonts, font
 /// sizes and overlapping lines.
-pub(crate) fn render_markdown(
+pub(crate) fn render_sections(
     context: &mut Context<'_>,
     entries: &[String],
     style: &LabelStyle,
     compact: bool,
 ) -> Result<Bitmap, RenderError> {
-    let (lines, rule_after) = parse_entries(entries)?;
+    let (lines, rule_after) = parse_entries(entries, style.markdown, style.latex)?;
     let regular = context.face(&style.font)?;
     let measuring = measuring_runs(context, &lines, style)?;
     let automatic = style.font_size.is_automatic();
@@ -191,7 +216,7 @@ fn render_at(
     context: &mut Context<'_>,
     lines: &[Vec<Section>],
     rule_after: &[bool],
-    measuring: &[Vec<(Face, String)>],
+    measuring: &[Measuring],
     regular: &Face,
     size: FontSize,
     (style, compact): (&LabelStyle, bool),
@@ -317,11 +342,7 @@ fn render_at(
                 Part::Image(image) => {
                     copy(target, image, x, baseline - i64::from(image.height()));
                 }
-                Part::Text {
-                    text,
-                    style: s,
-                    face,
-                } => {
+                Part::Text { text, face, .. } => {
                     context.engine.draw(
                         face,
                         target,
@@ -331,12 +352,19 @@ fn render_at(
                         size,
                         style.resolution,
                     );
-                    if s.contains(Style::UNDERLINE) {
-                        fill(target, x, baseline + thick, width, thick);
+                }
+                Part::Formula { drawn, .. } => {
+                    for &(dx, dy) in &drawn.dots {
+                        dot(target, x + i64::from(dx), baseline + i64::from(dy));
                     }
-                    if s.contains(Style::STRIKE) {
-                        fill(target, x, baseline - x_height / 2 - thick / 2, width, thick);
-                    }
+                }
+            }
+            if let Part::Text { style: s, .. } | Part::Formula { style: s, .. } = part {
+                if s.contains(Style::UNDERLINE) {
+                    fill(target, x, baseline + thick, width, thick);
+                }
+                if s.contains(Style::STRIKE) {
+                    fill(target, x, baseline - x_height / 2 - thick / 2, width, thick);
                 }
             }
             x += i64::from(*advance);
@@ -385,32 +413,43 @@ fn line_heights(
     let mut max_height = 0i64;
     let mut boxes = Vec::with_capacity(lines.len());
     for sections in lines {
-        let runs = runs(context, sections, style, |s| Variant {
-            code: s.contains(Style::CODE),
-            bold: false,
-            italic: false,
-        })?;
-        let bounds = context.engine.measure_runs(&runs, size, style.resolution);
-        max_height = max_height.max(i64::from(bounds.height()));
-        boxes.push((i64::from(bounds.top), i64::from(bounds.bottom)));
+        let measuring = Measuring {
+            runs: runs(context, sections, style, |s| Variant {
+                code: s.contains(Style::CODE),
+                bold: false,
+                italic: false,
+            })?,
+            formulas: formulas(context, sections, style)?,
+        };
+        let (top, bottom) = measuring.edges(context.engine, size, style.resolution);
+        max_height = max_height.max(bottom - top);
+        boxes.push((top, bottom));
     }
     Ok((max_height, boxes))
 }
 
-/// Splits the entries into text lines and rules (FR-MD-04) and parses the lines; checks image
-/// paths (FR-MD-05).
-fn parse_entries(entries: &[String]) -> Result<(Vec<Vec<Section>>, Vec<bool>), MarkdownError> {
+/// Splits the entries into text lines and rules (FR-MD-04) and parses the lines, without
+/// `markdown` only formulas (FR-TEX-01); checks image paths (FR-MD-05).
+fn parse_entries(
+    entries: &[String],
+    markdown: bool,
+    latex: bool,
+) -> Result<(Vec<Vec<Section>>, Vec<bool>), MarkdownError> {
     let mut lines: Vec<Vec<Section>> = Vec::new();
     let mut rule_after: Vec<bool> = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
-        if is_rule(entry) {
+        if markdown && is_rule(entry) {
             match rule_after.last_mut() {
                 Some(after) if !*after && index + 1 < entries.len() => *after = true,
                 _ => return Err(MarkdownError::RulePlacement),
             }
             continue;
         }
-        let sections = parse_line(entry);
+        let sections = match (markdown, latex) {
+            (false, _) => parse_plain(entry),
+            (true, false) => parse_line(entry),
+            (true, true) => parse_line_with_formulas(entry),
+        };
         for section in &sections {
             if let Section::Image { path } = section {
                 local_path(path)?;
@@ -438,7 +477,7 @@ fn measuring_runs(
     context: &mut Context<'_>,
     lines: &[Vec<Section>],
     style: &LabelStyle,
-) -> Result<Vec<Vec<(Face, String)>>, RenderError> {
+) -> Result<Vec<Measuring>, RenderError> {
     lines
         .iter()
         .map(|sections| {
@@ -465,7 +504,10 @@ fn measuring_runs(
                     style.vertical.measuring_extra(&style.measure_extra)
                 ),
             ));
-            Ok(runs)
+            Ok(Measuring {
+                runs,
+                formulas: formulas(context, sections, style)?,
+            })
         })
         .collect()
 }
@@ -474,7 +516,7 @@ fn measuring_runs(
 /// (FR-TXT-07).
 fn measures(
     context: &mut Context<'_>,
-    measuring: &[Vec<(Face, String)>],
+    measuring: &[Measuring],
     regular: &Face,
     size: FontSize,
     style: &LabelStyle,
@@ -482,10 +524,7 @@ fn measures(
     let engine = &mut *context.engine;
     let boxes: Vec<(i64, i64)> = measuring
         .iter()
-        .map(|runs| {
-            let bounds = engine.measure_runs(runs, size, style.resolution);
-            (i64::from(bounds.top), i64::from(bounds.bottom))
-        })
+        .map(|line| line.edges(engine, size, style.resolution))
         .collect();
     engine
         .font_measures(regular, size, style.resolution)
@@ -496,7 +535,7 @@ fn measures(
 /// `announce`: report the automatic size now (not with `font`/`cap`, which may reduce it).
 fn font_size(
     context: &mut Context<'_>,
-    measuring: &[Vec<(Face, String)>],
+    measuring: &[Measuring],
     regular: &Face,
     style: &LabelStyle,
     announce: bool,
@@ -524,10 +563,7 @@ fn font_size(
             |engine, size| {
                 let boxes: Vec<(i64, i64)> = measuring
                     .iter()
-                    .map(|runs| {
-                        let bounds = engine.measure_runs(runs, size, style.resolution);
-                        (i64::from(bounds.top), i64::from(bounds.bottom))
-                    })
+                    .map(|line| line.edges(engine, size, style.resolution))
                     .collect();
                 let measures = engine
                     .font_measures(regular, size, style.resolution)
@@ -546,7 +582,22 @@ fn font_size(
     Ok(size)
 }
 
-/// The text of a line as runs of one face each; images are left out.
+/// The formulas of a line (FR-TEX-03).
+fn formulas(
+    context: &mut Context<'_>,
+    sections: &[Section],
+    style: &LabelStyle,
+) -> Result<Vec<Rc<Formula>>, RenderError> {
+    sections
+        .iter()
+        .filter_map(|section| match section {
+            Section::Formula { tex, .. } => Some(context.formula(tex, &style.font)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The text of a line as runs of one face each; images and formulas are left out.
 fn runs(
     context: &mut Context<'_>,
     sections: &[Section],
@@ -593,6 +644,15 @@ fn lay_out(
                 let advance = i32::try_from(image.width()).unwrap_or(i32::MAX);
                 (Part::Image(image), advance, advance)
             }
+            Section::Formula { tex, style: s } => {
+                let drawn = context.formula(&tex, &style.font)?.draw(
+                    context.engine,
+                    size,
+                    style.resolution,
+                );
+                let (advance, ink) = (drawn.advance, drawn.bounds().right);
+                (Part::Formula { drawn, style: s }, advance, ink)
+            }
             Section::Text { text, style: s } => {
                 let face = context.face(&Variant::of(s).font(style))?;
                 let advance = context.engine.advance(&face, &text, size, style.resolution);
@@ -631,6 +691,13 @@ fn fill(bitmap: &mut Bitmap, x: i64, y: i64, width: i64, height: i64) {
     }
 }
 
+/// Sets the dot (`x`, `y`) black; a dot outside is ignored.
+fn dot(bitmap: &mut Bitmap, x: i64, y: i64) {
+    if let (Ok(x), Ok(y)) = (u32::try_from(x), u32::try_from(y)) {
+        bitmap.set(x, y, true);
+    }
+}
+
 /// Copies the black pixels of `image` with its top left corner at (`x`, `y`).
 #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
 fn copy(bitmap: &mut Bitmap, image: &Bitmap, x: i64, y: i64) {
@@ -654,7 +721,8 @@ mod tests {
 
     #[test]
     fn fr_md_04_rule_placement() {
-        let (lines, rules) = parse_entries(&entries(&["a", "---", "b", "***", "c"])).unwrap();
+        let (lines, rules) =
+            parse_entries(&entries(&["a", "---", "b", "***", "c"]), true, false).unwrap();
         assert_eq!(lines.len(), 3);
         assert_eq!(rules, [true, true, false]);
         for wrong in [
@@ -664,7 +732,7 @@ mod tests {
             &["---"],
         ] {
             assert_eq!(
-                parse_entries(&entries(wrong)).unwrap_err(),
+                parse_entries(&entries(wrong), true, false).unwrap_err(),
                 MarkdownError::RulePlacement,
                 "{wrong:?}"
             );
@@ -687,7 +755,7 @@ mod tests {
         );
         // checked while parsing, before any font is loaded
         assert_eq!(
-            parse_entries(&entries(&["![a](ftp://x/y.png)"])).unwrap_err(),
+            parse_entries(&entries(&["![a](ftp://x/y.png)"]), true, false).unwrap_err(),
             MarkdownError::RemoteImage("ftp://x/y.png".into())
         );
     }
@@ -701,6 +769,7 @@ mod tests {
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),
             markdown: true,
+            latex: false,
             font_size: FontSize::AUTOMATIC,
             text_threshold: None,
             align: Align::Left,

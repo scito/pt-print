@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Builds the job list from the print commands in command-line order (FR-CLI-03, FR-TXT-01/02).
 
-use pt_print_render::{Align, Job, Length, VerticalSetting};
+use pt_print_render::{Align, Job, Length, VerticalSetting, math};
 
 use crate::ValidationError;
 
-/// Collects jobs in order; text is split into lines while adding.
+/// Collects jobs in order; text is split at real line breaks while adding. The `\n` of the
+/// command line is split by [`crate::resolve`], because with `--latex` it may belong to a formula
+/// (FR-TEX-01) and the configuration file can switch that on.
 ///
 /// ```
 /// use pt_print_core::{Job, JobListBuilder};
 ///
 /// let mut builder = JobListBuilder::new();
-/// builder.text(r"foo\nbar");
+/// builder.text("foo\nbar");
 /// builder.cutmark();
 /// builder.newline("baz").unwrap();
 /// assert_eq!(
@@ -122,7 +124,7 @@ impl JobListBuilder {
     }
 
     fn add_text(&mut self, text: &str, new_block: bool) {
-        for (index, line) in split_lines(text).into_iter().enumerate() {
+        for (index, line) in text.split('\n').enumerate() {
             let starts_block = new_block && index == 0;
             let open = self.open_block() == Some(self.jobs.len().wrapping_sub(1));
             match self.jobs.last_mut() {
@@ -133,24 +135,25 @@ impl JobListBuilder {
     }
 }
 
-/// Splits at `\n` (backslash + n) and at real line breaks, whichever comes first (FR-TXT-01).
-fn split_lines(text: &str) -> Vec<&str> {
-    let mut lines = Vec::new();
-    let mut rest = text;
-    loop {
-        let escaped = rest.find("\\n").map(|at| (at, 2));
-        let real = rest.find('\n').map(|at| (at, 1));
-        let next = match (escaped, real) {
-            (Some(a), Some(b)) => Some(if a.0 < b.0 { a } else { b }),
-            (a, b) => a.or(b),
-        };
-        let Some((at, skip)) = next else {
-            lines.push(rest);
-            return lines;
-        };
-        lines.push(&rest[..at]);
-        rest = &rest[at + skip..];
-    }
+/// Splits the lines of the text blocks at `\n` (backslash + n, FR-TXT-01); with `latex` not
+/// inside a formula, whose escapes depend on `markdown` (FR-TEX-01). The number of jobs stays.
+pub(crate) fn split_escaped(jobs: &[Job], latex: bool, markdown: bool) -> Vec<Job> {
+    let split = |line: &String| -> Vec<String> {
+        if latex {
+            math::split_lines(line, markdown)
+                .into_iter()
+                .map(str::to_owned)
+                .collect()
+        } else {
+            line.split("\\n").map(str::to_owned).collect()
+        }
+    };
+    jobs.iter()
+        .map(|job| match job {
+            Job::Text(lines) => Job::Text(lines.iter().flat_map(split).collect()),
+            job => job.clone(),
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -161,14 +164,35 @@ mod tests {
         Job::Text(lines.iter().map(|&line| line.to_owned()).collect())
     }
 
+    /// The lines of the first block after both splits.
+    fn lines(input: &str, latex: bool) -> Vec<String> {
+        let mut builder = JobListBuilder::new();
+        builder.text(input);
+        match split_escaped(&builder.build(), latex, false).swap_remove(0) {
+            Job::Text(lines) => lines,
+            other => panic!("{other:?}"),
+        }
+    }
+
     #[test]
     fn fr_txt_01_split_at_escaped_and_real_newline() {
-        assert_eq!(split_lines(r"a\nb"), vec!["a", "b"]);
-        assert_eq!(split_lines("a\nb"), vec!["a", "b"]);
-        assert_eq!(split_lines("a\nb\\nc"), vec!["a", "b", "c"]);
-        assert_eq!(split_lines(r"a\n"), vec!["a", ""]);
-        assert_eq!(split_lines(""), vec![""]);
-        assert_eq!(split_lines(r"a\\nb"), vec![r"a\", "b"]);
+        for latex in [false, true] {
+            assert_eq!(lines(r"a\nb", latex), ["a", "b"]);
+            assert_eq!(lines("a\nb", latex), ["a", "b"]);
+            assert_eq!(lines("a\nb\\nc", latex), ["a", "b", "c"]);
+            assert_eq!(lines(r"a\n", latex), ["a", ""]);
+            assert_eq!(lines("", latex), [""]);
+            assert_eq!(lines(r"a\\nb", latex), [r"a\", "b"]);
+        }
+    }
+
+    #[test]
+    fn fr_tex_01_no_split_inside_a_formula() {
+        let text = r"a\n$\nu \neq 1$";
+        assert_eq!(lines(text, true), ["a", r"$\nu \neq 1$"]);
+        assert_eq!(lines(text, false), ["a", "$", "u ", "eq 1$"]);
+        // a real line break always splits
+        assert_eq!(lines("$a\nb$", true), ["$a", "b$"]);
     }
 
     #[test]
@@ -183,7 +207,7 @@ mod tests {
     fn fr_txt_02_newline_appends_or_starts_block() {
         let mut builder = JobListBuilder::new();
         builder.newline("a").unwrap();
-        builder.newline(r"b\nc").unwrap();
+        builder.newline("b\nc").unwrap();
         builder.pad(Length::Px(5));
         builder.newline("d").unwrap();
         builder.image("x.png", true);
@@ -205,9 +229,9 @@ mod tests {
     fn v6_dropped_any_number_of_entries() {
         // M11.1, Q-135: no limit of 7 entries any more
         let mut builder = JobListBuilder::new();
-        builder.text(r"1\n2\n3\n4\n5\n6\n7");
+        builder.text("1\n2\n3\n4\n5\n6\n7");
         builder.newline("8").unwrap();
-        builder.text(r"1\n2\n3\n4\n5\n6\n7\n8\n9");
+        builder.text("1\n2\n3\n4\n5\n6\n7\n8\n9");
         let lines: Vec<usize> = builder
             .build()
             .iter()

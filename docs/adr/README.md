@@ -22,3 +22,4 @@ Format: [MADR](https://adr.github.io/madr/) (context, options, decision, consequ
 | [0016](0016-linux-packages.md) | Linux packages: tarball, `.deb` with `cargo-deb`, RPM in COPR from a source RPM |
 | [0017](0017-text-rasterization-skrifa.md) | Text rasterization like libgd with `skrifa`, `--text-threshold` |
 | [0018](0018-chain-bytes-as-c.md) | `--chain` keeps the bytes of the C version and waits for the end of printing |
+| [0019](0019-latex-formulas-ratex.md) | LaTeX formulas with RaTeX, drawn by `pt-print` |

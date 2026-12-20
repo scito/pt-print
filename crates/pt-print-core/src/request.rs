@@ -69,6 +69,8 @@ pub struct Settings {
     /// `--measure-extra`: added to the measuring text with `--vbox measure` (Q-141).
     pub measure_extra: String,
     pub markdown: bool,
+    /// `--latex`: formulas `$…$` in texts (FR-TEX).
+    pub latex: bool,
     pub middlemark: bool,
     /// `--qr-ecc` (FR-QR-01).
     pub qr_ecc: QrEcc,
@@ -202,6 +204,7 @@ mod tests {
             vertical: Vertical::default(),
             measure_extra: String::new(),
             markdown: false,
+            latex: false,
             middlemark: false,
             qr_ecc: QrEcc::default(),
             chain: false,

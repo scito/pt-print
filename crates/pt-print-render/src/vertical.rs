@@ -468,13 +468,14 @@ impl Vertical {
     }
 
     /// The first option that `--vertical` can't be combined with (V36).
-    pub fn upright_conflict(&self, markdown: bool) -> Option<&'static str> {
+    pub fn upright_conflict(&self, markdown: bool, latex: bool) -> Option<&'static str> {
         [
             (self.rotate, "rotate"),
             (self.rotate_repeat, "rotate-repeat"),
             (self.wrap, "wrap"),
             (self.flag, "flag"),
             (markdown, "markdown"),
+            (latex, "latex"),
         ]
         .into_iter()
         .find_map(|(applies, option)| (self.upright && applies).then_some(option))

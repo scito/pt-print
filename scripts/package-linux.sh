@@ -32,8 +32,9 @@ tarball() {
     install -m644 man/pt-print.1 udev/20-usb-pt-print-permissions.rules docs/config.example.toml \
         README.md CHANGELOG.md "$work/$dir/"
     install -m644 LICENSE "$work/$dir/licenses/LICENSE-pt-print.txt"
-    # the embedded fonts (FR-PLT-03)
-    install -m644 tests/fonts/LICENSE-Roboto.txt tests/fonts/LICENSE-RobotoMono.txt "$work/$dir/licenses/"
+    # the embedded fonts (FR-PLT-03, FR-TEX-03)
+    install -m644 tests/fonts/LICENSE-Roboto.txt tests/fonts/LICENSE-RobotoMono.txt \
+        tests/fonts/LICENSE-KaTeX.txt "$work/$dir/licenses/"
     tar -C "$work" --owner=0 --group=0 --sort=name -czf "$dist/$dir.tar.gz" "$dir"
     echo "$dist/$dir.tar.gz"
 }

@@ -155,6 +155,10 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `swash` | 0.2.11 | `pt-print-render` | normal (`std`, `scale`, `render`); shaping; its `zeno` rasterizes text (FR-TXT-06) |
 | `skrifa` | 0.50.0 | `pt-print-render` | normal (`std`; outlines and hinting of text, M9.10, FR-TXT-06, ADR 0017); already in the build through `swash`, kept at its version |
 | `fontique` | 0.14.0 | `pt-print-render` | normal (`system`, `fontconfig-dlopen`) |
+| `ratex-parser` | 0.1.16 | `pt-print-render` | normal (parses LaTeX formulas, FR-TEX; no default features, so without `mhchem`). MIT, RaTeX: 1,629 stars, 24 releases since 2026-03-12, last 2026-11-16; review 2026-12-20 ✓, ADR 0019 |
+| `ratex-layout` | 0.1.16 | `pt-print-render` | normal (layout of formulas; no default features). As `ratex-parser`; 745,129 downloads |
+| `ratex-types` | 0.1.16 | `pt-print-render` | normal (display list of `ratex-layout`). As `ratex-parser` |
+| `ratex-katex-fonts` | 0.1.16 | `pt-print-render` | normal (the KaTeX fonts, embedded, FR-TEX-03). As `ratex-parser`; the fonts are OFL-1.1, license shipped as `tests/fonts/LICENSE-KaTeX.txt` |
 | `qrcode` | 0.15.0 | `pt-print-render` | normal (QR codes, FR-QR-01; no default features). MIT OR Apache-2.0, 565 stars, 29.4 M downloads, last release 2026-11-19, but only 1 release in 24 months: exception, ADR 0013 |
 | `bitflags` | 2.13.2 | `pt-print-protocol` | normal |
 | `nusb` | 0.2.9 | `pt-print-transport` | normal (ADR 0007) |
@@ -178,7 +182,7 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `rqrr` | 0.11.0 | `pt-print-render` | dev (decodes the QR codes in tests, NFR-BC-01). (MIT OR Apache-2.0) AND ISC, 6.1 M downloads, 6 releases in 24 months, last 2026-09-02 |
 | `proptest` | 1.12.0 | `pt-print-protocol`, `pt-print-render` | dev (PackBits and Markdown property tests) |
 
-`cargo deny check` passes (advisories, bans, licenses, sources). Exception in `deny.toml`: `png` 0.18.1 (via `image`) depends on `miniz_oxide` 0.8 directly and on 0.9 via `flate2`; the duplicate is upstream and allowed with `skip` (ADR 0011). Also skipped: the duplicates of `serialport` 4.10 on Windows and macOS (`windows-sys` 0.52, `nix` 0.26, `bitflags` 1, `io-kit-sys` 0.4, `mach2` 0.4; ADR 0014), and `syn` 2 (build time only; `bytemuck_derive` already uses `syn` 3).
+`cargo deny check` passes (advisories, bans, licenses, sources). Exception in `deny.toml`: `png` 0.18.1 (via `image`) depends on `miniz_oxide` 0.8 directly and on 0.9 via `flate2`; the duplicate is upstream and allowed with `skip` (ADR 0011). Also skipped: the duplicates of `serialport` 4.10 on Windows and macOS (`windows-sys` 0.52, `nix` 0.26, `bitflags` 1, `io-kit-sys` 0.4, `mach2` 0.4; ADR 0014), `syn` 2 (build time only; `bytemuck_derive` already uses `syn` 3), and `thiserror` 1 (`ratex` 0.1; ADR 0019).
 
 ## Rejected candidates
 
@@ -188,6 +192,10 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `pulldown-cmark` | No `++` (insert); Markdown is own code anyway (Q-48) |
 | `embed-resource` | Windows resources; meets NFR-11 (64 M downloads), but six dependencies and a hand-written `.rc` file; `winresource` is enough (ADR 0015) |
 | `winres` | Windows resources; unmaintained since 2021, `winresource` is its fork (ADR 0015) |
+| `latex-rust` | LaTeX formulas; 8 stars, 67,000 downloads, first release 2026-09: does not meet NFR-11; pins a second `skrifa` (ADR 0019) |
+| `pulldown-latex` | LaTeX formulas; archived, output is MathML (ADR 0019) |
+| `unicodeit` | LaTeX formulas; replaces commands by Unicode characters only, license LPPL (ADR 0019) |
+| `ratex-render` | Depends on `ttf-parser` (RUSTSEC-2026-0192) and returns an antialiased PNG; `pt-print` draws itself (ADR 0019) |
 | `directories` | Archived |
 | `font-kit` | Releases; C dependencies |
 | `fontdb` | Releases; only with an ADR exception, `fontique` preferred |

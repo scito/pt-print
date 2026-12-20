@@ -25,6 +25,7 @@ fn show(sections: &[Section]) -> String {
                 format!("{flags}{text:?}")
             }
             Section::Image { path } => format!("img({path})"),
+            Section::Formula { tex, style } => format!("tex{:?}({tex})", style.0),
         })
         .collect::<Vec<_>>()
         .join(" ")
@@ -287,7 +288,7 @@ proptest! {
                     assert_eq!(*style, Style::PLAIN);
                     text.clone()
                 }
-                Section::Image { .. } => panic!("image"),
+                other => panic!("{other:?}"),
             })
             .collect();
         prop_assert_eq!(joined, text.trim_matches(' '));
@@ -308,4 +309,29 @@ proptest! {
             prop_assert_eq!(sections, vec![Section::Text { text: text.clone(), style }]);
         }
     }
+}
+
+/// FR-TEX-01: formulas only with `--latex`; escapes and code spans take precedence, markers
+/// inside a formula are part of it, styles around it apply to it.
+#[test]
+fn fr_tex_01_formulas_in_markdown() {
+    let failures: Vec<String> = [
+        ("a $x_1$ b", r#""a " tex0(x_1) " b""#.to_owned()),
+        ("$a_1 * b_1$ * c", r#"tex0(a_1 * b_1) " * c""#.to_owned()),
+        ("`$x$`", r#"c"$x$""#.to_owned()),
+        (r"\$x$", r#""$x$""#.to_owned()),
+        ("5 $ and 6 $", r#""5 $ and 6 $""#.to_owned()),
+        ("$`$ `", r#"tex0(`) " `""#.to_owned()),
+        ("++$x$++", format!("tex{}(x)", Style::UNDERLINE.0)),
+        ("~~a $x$~~", format!(r#"s"a " tex{}(x)"#, Style::STRIKE.0)),
+        ("**a $x$**", format!(r#"b"a " tex{}(x)"#, Style::BOLD.0)),
+    ]
+    .iter()
+    .filter_map(|(input, expected)| {
+        let actual = show(&parse_line_with_formulas(input));
+        (actual != *expected).then(|| format!("{input:?}: {actual} (expected {expected})"))
+    })
+    .collect();
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+    check(&[("a $x_1$ b", r#""a $x_1$ b""#)]);
 }

@@ -78,7 +78,7 @@ if ($Zip) {
     Copy-Item $exe $dir
     Copy-Item README.md, CHANGELOG.md, docs\config.example.toml $dir
     Copy-Item LICENSE "$dir\licenses\LICENSE-pt-print.txt"
-    Copy-Item tests\fonts\LICENSE-Roboto.txt, tests\fonts\LICENSE-RobotoMono.txt "$dir\licenses"
+    Copy-Item tests\fonts\LICENSE-Roboto.txt, tests\fonts\LICENSE-RobotoMono.txt, tests\fonts\LICENSE-KaTeX.txt "$dir\licenses"
     Compress-Archive -Path $dir -DestinationPath "$dir.zip"
     Get-FileHash -Algorithm SHA256 "$dir.zip" | Format-List Hash, Path
 }

@@ -730,6 +730,8 @@ fn v36_vertical_with_other_layout_modes() {
         (&["-W", "--max-len", "30"], "wrap"),
         (&["-F", "--max-len", "30"], "flag"),
         (&["-m"], "markdown"),
+        (&["--latex"], "latex"),
+        (&["-m", "--latex"], "markdown"),
     ] {
         run(&[args, &["--vertical", "x"]].concat()).assert_einval(&format!(
             "Option --vertical can't be combined with --{option}"

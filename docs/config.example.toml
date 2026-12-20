@@ -49,6 +49,8 @@
 
 # Switches (true/false).
 # markdown = true
+# LaTeX formulas $...$ in texts (--latex).
+# latex = true
 # middlemark = false
 # chain = false
 # auto-cut = false

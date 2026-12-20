@@ -54,6 +54,11 @@ const RESTRICTED: &[(&str, &[&str])] = &[
     // QR codes (FR-QR-01, ADR 0013); the decoder only in tests.
     ("qrcode", &["pt-print-render"]),
     ("rqrr", &["pt-print-render"]),
+    // LaTeX formulas (FR-TEX-04, ADR 0019).
+    ("ratex-katex-fonts", &["pt-print-render"]),
+    ("ratex-layout", &["pt-print-render"]),
+    ("ratex-parser", &["pt-print-render"]),
+    ("ratex-types", &["pt-print-render"]),
     ("image", &["pt-print-render", "pt-print-core"]),
 ];
 
@@ -239,4 +244,27 @@ fn nfr_05_unsafe_only_in_the_windows_module() {
             );
         }
     }
+}
+
+/// The only file that knows the library for formulas (FR-TEX-04).
+const FORMULA_ADAPTER: &str = "crates/pt-print-render/src/math/ratex.rs";
+
+/// FR-TEX-04: so that the library can be changed, no other file uses its crates.
+#[test]
+fn fr_tex_04_one_file_uses_the_formula_library() {
+    let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let mut files = Vec::new();
+    rust_files(&root.join("crates"), &mut files);
+    let found: Vec<String> = files
+        .iter()
+        .filter(|file| std::fs::read_to_string(file).unwrap().contains("ratex_"))
+        .map(|file| {
+            file.strip_prefix(root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .filter(|file| !file.starts_with("crates/architecture-tests/"))
+        .collect();
+    assert_eq!(found, [FORMULA_ADAPTER]);
 }

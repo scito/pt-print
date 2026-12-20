@@ -14,7 +14,7 @@ Feel free to use it (or in case of doubt/problems use the proven originals).
 
 ## Features
 
-- Text with any number of lines (as many as fit on the tape), as option (`-t`, `-n`) or positional argument; inline Markdown (`-m`); line placement across the tape (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`)
+- Text with any number of lines (as many as fit on the tape), as option (`-t`, `-n`) or positional argument; inline Markdown (`-m`); LaTeX formulas (`--latex`); line placement across the tape (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`)
 - PNG images (`-i`, `-I`, or a positional argument ending in `.png`), QR codes (`-Q`), cut marks (`-c`), padding (`-p`), middle mark (`-M`)
 - Printing via USB (`-U`), Bluetooth (Linux: RFCOMM with `-B`; Windows and macOS: serial port with `-B`/`--bt-port`) or a CUPS printer with `lp` (`-L`, not on Windows)
 - PNG output without a printer (`-w`), preview in the image viewer before printing (`-P`)
@@ -114,7 +114,7 @@ pt-print -t $'foo\nbar\nbaz'     # bash/zsh ANSI-C quoting: real line breaks
 pt-print -t foo -n bar -n baz    # single lines
 ```
 
-In `$'...'` the shell evaluates backslashes itself: double Markdown escapes (`$'a\\*b'` gives `a\*b`). Inside double quotes, `!` (Markdown images) is subject to bash history expansion; use single quotes.
+In `$'...'` the shell evaluates backslashes itself: double Markdown escapes (`$'a\\*b'` gives `a\*b`). Inside double quotes, `!` (Markdown images) is subject to bash history expansion and `$x` (LaTeX formulas) is replaced by a shell variable; use single quotes.
 
 ### Font size (`--font-size`)
 
@@ -291,6 +291,23 @@ pt-print -m -t '**Kabel** `L1`' -n '---' -n '++230 V++ ~~400 V~~'
 pt-print -m -t '![logo](logo.png) Firma'   # single quotes: no history expansion of '!'
 ```
 
+### LaTeX formulas (`--latex`)
+
+With `--latex` a formula stands between two `$` in a text, also together with `-m`. Use single quotes, otherwise the shell replaces `$x`.
+
+```sh
+pt-print --latex -t 'Wert $R_{ges} = 10\,\mathrm{k}\Omega \pm 5\,\%$'
+pt-print --latex -t '$\sqrt{x^2 + y^2}$' -p 2 -t '$\frac{1}{2}$'   # blocks of their own size
+pt-print -m --latex -t '**Summe** $\sum_{i=1}^{n} x_i$\n$\nu \neq 0$'
+```
+
+- Supported: superscript and subscript, Greek letters, `\frac`, `\sqrt`, `\sum`, `\prod`, `\int`, `\left`/`\right`, relations and arrows (`\pm`, `\cdot`, `\times`, `\leq`, `\geq`, `\neq`, `\approx`, `\infty`, `\to`), `\mathrm`, `\mathbf`, `\text`, `\vec`, spaces (`\,`, `\quad`) and `pmatrix`. Other commands may work. There are no colors and no `\ce`; write `$\mathrm{H_2SO_4}$`.
+- `5 $ and 6 $` stays text: the opening `$` is followed by a non-space, the closing one follows a non-space and has no digit after it. `\$` is always the character `$`.
+- `\n` inside a formula does not start a new line, so `\nu` and `\neq` work.
+- Text and formulas of a block have the same size. A high formula such as a fraction makes the whole block smaller; put it into a block of its own (`-t`) to keep the text large.
+- Formulas are set in the built-in KaTeX fonts; characters missing there come from `--font`. An invalid formula is an error and nothing is printed.
+- `--no-latex` switches it off; configuration key `latex`. Not with `-W` and `--vertical`.
+
 ## Configuration
 
 Defaults for the global options can be stored in a configuration file:
@@ -303,7 +320,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `vmargin`, `invert`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-len`, `fixed-len`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `full-width`, `compensate-cut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `vmargin`, `invert`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-len`, `fixed-len`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `full-width`, `compensate-cut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`; `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -352,6 +369,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `-Q, --qrcode <text>` | Print \<text\> as a QR code across the tape |
 | `--qr-ecc <L\|M\|Q\|H>` | Error correction of QR codes: L, M (default), Q or H |
 | `-m, --markdown` | Interpret texts as Markdown: \*\*bold\*\*, \*italic\*, ++underline++, \~\~strikethrough\~\~, \`code\`, --- (rule between lines), \!\[alt\](file.png) |
+| `--latex` | Set LaTeX formulas between $ in texts, also with --markdown, e.g. '$R\_1 = 10\\,\\mathrm{k}\\Omega$' (single quotes); \\$ is the character $ |
 | `-M, --middlemark` | Print a 1mm mark at the top and bottom edge, in the middle of the finished label |
 | `-C, --cut` | Cut the tape here; without print commands: cut immediately |
 | `-8, --chain` | Skip final feed of label and any automatic cut |
@@ -420,6 +438,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--config <file>` | Read this configuration file |
 | `--no-config` | Do not read a configuration file |
 | `--no-markdown` | Switch off markdown from the configuration |
+| `--no-latex` | Switch off latex from the configuration |
 | `--no-middlemark` | Switch off middlemark from the configuration |
 | `--no-chain` | Switch off chain from the configuration |
 | `--no-auto-cut` | Switch off auto-cut from the configuration |
@@ -687,7 +706,7 @@ Documentation: [`docs/specification.md`](docs/specification.md) (requirements), 
 
 State of the comparison: 2026-12-19 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
 
-**Main differences.** `pt-print` keeps the command line of `ptouch-print` and adds Bluetooth, `lp`, preview, Markdown, QR codes, a configuration file, Windows and macOS. `ptouch-print` is the small original for Linux and USB. `pt-p710bt-label-maker` is built around the PT-P710BT and has layout modes for cable flags, rotated and repeated text and patch panels, and 1D barcodes; it does not read the tape width from the printer. `pt-print` has these layout modes too, except patch panels.
+**Main differences.** `pt-print` keeps the command line of `ptouch-print` and adds Bluetooth, `lp`, preview, Markdown, LaTeX formulas, QR codes, a configuration file, Windows and macOS. `ptouch-print` is the small original for Linux and USB. `pt-p710bt-label-maker` is built around the PT-P710BT and has layout modes for cable flags, rotated and repeated text and patch panels, and 1D barcodes; it does not read the tape width from the printer. `pt-print` has these layout modes too, except patch panels.
 
 | | `pt-print` | `ptouch-print` | `pt-p710bt-label-maker` |
 |---|---|---|---|
@@ -698,7 +717,7 @@ State of the comparison: 2026-12-19 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Tape width | read from the printer | read from the printer | given with `-T` |
-| Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-len`, `--fixed-len`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
+| Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-len`, `--fixed-len`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown; higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, vertical line or bar (`--vline`), white on black (`--invert`), up to the edges of the tape (`--full-width`), padding in mm or px, margin in mm or px, the same or different at both ends (`--margin`, `--feed` in dots), margin at the top and bottom edge (`--vmargin`) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
@@ -708,7 +727,7 @@ State of the comparison: 2026-12-19 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
 | Without printer | PNG (`-w`), preview (`-P`), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
 | Configuration | file (`config.toml`), `--no-<switch>` | no | environment variable `PT_FONT_FILE` |
-| Fonts | system fonts; Roboto and Roboto Mono built in | system fonts (gd) | font file (Pillow) |
+| Fonts | system fonts; Roboto, Roboto Mono and the KaTeX fonts (formulas) built in | system fonts (gd) | font file (Pillow) |
 | Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
 | Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
 | Installation | RPM (COPR), `.deb`, tarball (x86_64, aarch64), Windows ZIP, Homebrew formula; `scripts/build.sh --install`, `cargo install` | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |
@@ -721,4 +740,5 @@ GPL-3.0-only, see [`LICENSE`](LICENSE). The repository follows [REUSE](https://r
 - `ptouch-print` by Dominic Radermacher, GPL-3.0.
 - `pt-p710bt-label-maker` by Jason Antman and contributors, CC BY 4.0 (attribution required).
 - Built-in fonts Roboto (Apache-2.0) and Roboto Mono (OFL-1.1) by Google, see [`tests/fonts/`](tests/fonts/README.md).
+- LaTeX formulas with [RaTeX](https://crates.io/crates/ratex-layout) (MIT) and the KaTeX fonts (OFL-1.1, [license](tests/fonts/LICENSE-KaTeX.txt)).
 - Brother "Software Developer's Manual – Raster Command Reference PT-E550W/P750W/P710BT" 1.02 as protocol reference (not redistributed).

@@ -72,6 +72,10 @@ pub enum OptionId {
     /// `--full-width` (FR-OUT-08).
     FullWidth,
     NoFullWidth,
+    /// `--latex` (FR-TEX, M12.5).
+    Latex,
+    /// `--no-latex` (FR-TEX, M12.5).
+    NoLatex,
     /// `--compensate-cut` (FR-PRN-10).
     CompensateCut,
     NoCompensateCut,
@@ -184,6 +188,8 @@ impl OptionId {
             Self::QrEcc => "qr-ecc",
             Self::Markdown => "markdown",
             Self::NoMarkdown => "no-markdown",
+            Self::Latex => "latex",
+            Self::NoLatex => "no-latex",
             Self::Middlemark => "middlemark",
             Self::NoMiddlemark => "no-middlemark",
             Self::Cut => "cut",
@@ -298,6 +304,8 @@ pub struct Arguments {
     pub timeout: Option<i64>,
     /// `-m` / `--no-markdown`.
     pub markdown: Option<bool>,
+    /// `--latex` / `--no-latex` (FR-TEX).
+    pub latex: Option<bool>,
     /// `-M` / `--no-middlemark`.
     pub middlemark: Option<bool>,
     /// `--qr-ecc` (FR-QR-01).

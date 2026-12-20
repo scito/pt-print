@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use skrifa::instance::{Location, Size};
 use skrifa::outline::{
-    DrawSettings, Engine, HintingInstance, HintingOptions, OutlineGlyphCollection,
+    DrawSettings, Engine, HintingInstance, HintingOptions, OutlineGlyph, OutlineGlyphCollection,
     OutlineGlyphFormat, OutlinePen, SmoothMode,
 };
 use skrifa::raw::TableProvider;
@@ -17,7 +17,7 @@ use skrifa::raw::tables::head;
 use skrifa::{GlyphId, MetadataProvider};
 use swash::FontRef;
 use swash::shape::ShapeContext;
-use swash::zeno::{Command, Format, Mask, Vector};
+use swash::zeno::{Command, Fill, Format, Mask, Placement, Stroke, Transform, Vector};
 
 use crate::bitmap::Bitmap;
 use crate::font::FontData;
@@ -80,7 +80,7 @@ impl TextBox {
         self.bottom - self.top
     }
 
-    fn union(self, other: Self) -> Self {
+    pub(crate) fn union(self, other: Self) -> Self {
         if self == Self::default() {
             return other;
         }
@@ -115,6 +115,27 @@ impl Face {
 
     fn outline_font(&self) -> Option<skrifa::FontRef<'_>> {
         skrifa::FontRef::from_index(&self.data.bytes, self.data.index).ok()
+    }
+
+    /// The glyph of `character`; `None` if the font lacks it.
+    pub(crate) fn glyph_id(&self, character: char) -> Option<u32> {
+        let id = self.outline_font()?.charmap().map(character)?.to_u32();
+        (id != 0).then_some(id)
+    }
+
+    /// Width, height above and depth below the baseline of `character` in em (FR-TEX-03);
+    /// `None` if the font lacks it.
+    pub(crate) fn char_measures(&self, character: char) -> Option<(f32, f32, f32)> {
+        let id = GlyphId::new(self.glyph_id(character)?);
+        let font = self.outline_font()?;
+        let location = font.axes().location([("wght", self.weight())]);
+        let metrics = font.glyph_metrics(Size::new(1.0), &location);
+        let bounds = metrics.bounds(id).unwrap_or_default();
+        Some((
+            metrics.advance_width(id)?,
+            bounds.y_max.max(0.0),
+            (-bounds.y_min).max(0.0),
+        ))
     }
 
     /// Identifies the face and its weight in the hinting cache.
@@ -156,6 +177,119 @@ struct GlyphMask {
     bottom: i32,
     width: usize,
     coverage: Vec<u8>,
+}
+
+impl GlyphMask {
+    /// `None` for an empty mask.
+    fn new((coverage, placement): (Vec<u8>, Placement)) -> Option<Self> {
+        (placement.width > 0 && placement.height > 0).then_some(Self {
+            left: placement.left,
+            bottom: placement.top,
+            width: placement.width as usize,
+            coverage,
+        })
+    }
+
+    /// Calls `f` with every dot of at least `threshold`, the origin of the glyph at (`x`, `y`).
+    fn for_each_dot(&self, threshold: u8, x: i32, y: i32, f: &mut impl FnMut(i32, i32)) {
+        for (index, &coverage) in self.coverage.iter().enumerate() {
+            if coverage < threshold {
+                continue;
+            }
+            let (Ok(column), Ok(row)) = (
+                i32::try_from(index % self.width),
+                i32::try_from(index / self.width),
+            ) else {
+                continue;
+            };
+            f(x + self.left + column, y - (self.bottom + row + 1));
+        }
+    }
+}
+
+/// The outline of a glyph at `px`, hinted if `hinting` is given; `None` if it is empty.
+fn outline_commands(
+    outline: &OutlineGlyph<'_>,
+    hinting: Option<&HintingInstance>,
+    px: f32,
+    location: &Location,
+    along: f32,
+) -> Option<Vec<Command>> {
+    let settings = match hinting {
+        Some(instance) => DrawSettings::hinted(instance, false),
+        None => DrawSettings::unhinted(Size::new(px), location),
+    };
+    let mut path = PathPen {
+        commands: Vec::new(),
+        along,
+    };
+    (outline.draw(settings, &mut path).is_ok() && !path.commands.is_empty())
+        .then_some(path.commands)
+}
+
+/// Samples per dot and direction in [`widened`].
+const SAMPLES: i32 = 8;
+
+/// The coverage of an outline widened by `by` dots, half of it on each side (FR-TEX-03). The
+/// union of the area and of a stroke along its edge has no outline of its own, so it is counted
+/// with [`SAMPLES`]² samples per dot.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
+fn widened(commands: &[Command], by: f32, along: f32) -> Option<GlyphMask> {
+    let scale = Transform::scale(SAMPLES as f32 * along, SAMPLES as f32);
+    let masks = [
+        Mask::new(commands)
+            .style(Fill::NonZero)
+            .transform(Some(scale))
+            .format(Format::Alpha)
+            .render(),
+        Mask::new(commands)
+            .style(Stroke::new(by))
+            .transform(Some(scale))
+            .format(Format::Alpha)
+            .render(),
+    ];
+    let bounds = masks
+        .iter()
+        .filter(|(_, p)| p.width > 0 && p.height > 0)
+        .map(|(_, p)| {
+            (
+                p.left.div_euclid(SAMPLES),
+                p.top.div_euclid(SAMPLES),
+                (p.left + p.width as i32 - 1).div_euclid(SAMPLES) + 1,
+                (p.top + p.height as i32 - 1).div_euclid(SAMPLES) + 1,
+            )
+        })
+        .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))?;
+    let (left, bottom, right, top) = bounds;
+    let width = (right - left) as usize;
+    let samples = SAMPLES as usize;
+    let mut black = vec![false; width * (top - bottom) as usize * samples * samples];
+    for (coverage, p) in &masks {
+        for (index, _) in coverage.iter().enumerate().filter(|(_, c)| **c >= 128) {
+            let x = (p.left - left * SAMPLES) as usize + index % p.width as usize;
+            let y = (p.top - bottom * SAMPLES) as usize + index / p.width as usize;
+            black[y * width * samples + x] = true;
+        }
+    }
+    let mut counts = vec![0usize; width * (top - bottom) as usize];
+    for (index, _) in black.iter().enumerate().filter(|(_, b)| **b) {
+        let (x, y) = (index % (width * samples), index / (width * samples));
+        counts[y / samples * width + x / samples] += 1;
+    }
+    Some(GlyphMask {
+        left,
+        bottom,
+        width,
+        coverage: counts
+            .into_iter()
+            .map(|count| (count * 255 / (samples * samples)) as u8)
+            .collect(),
+    })
 }
 
 /// Collects an outline as a `zeno` path, x stretched along the tape (FR-PRN-07). y stays up: with
@@ -289,29 +423,67 @@ impl TextEngine {
             let Some(outline) = outlines.get(GlyphId::new(u32::from(id))) else {
                 continue;
             };
-            let settings = match hinting {
-                Some(instance) => DrawSettings::hinted(instance, false),
-                None => DrawSettings::unhinted(Size::new(px), &location),
-            };
-            let mut path = PathPen {
-                commands: Vec::new(),
-                along,
-            };
-            if outline.draw(settings, &mut path).is_err() || path.commands.is_empty() {
+            let Some(commands) = outline_commands(&outline, hinting, px, &location, along) else {
                 continue;
-            }
-            let (coverage, placement) =
-                Mask::new(&path.commands[..]).format(Format::Alpha).render();
-            if placement.width == 0 || placement.height == 0 {
-                continue;
-            }
-            let mask = GlyphMask {
-                left: placement.left,
-                bottom: placement.top,
-                width: placement.width as usize,
-                coverage,
             };
-            f(&mask, x.round() as i32, -(y.round() as i32));
+            if let Some(mask) = GlyphMask::new(Mask::new(&commands[..]).render()) {
+                f(&mask, x.round() as i32, -(y.round() as i32));
+            }
+        }
+    }
+
+    /// The black dots of one glyph at `px` pixels relative to its origin, for formulas
+    /// (FR-TEX-03): rasterized as text; strokes of `hairline` em become at least 1 dot thick.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub(crate) fn for_each_dot_of_glyph(
+        &mut self,
+        face: &Face,
+        id: u32,
+        px: f32,
+        resolution: Resolution,
+        hairline: f32,
+        f: impl FnMut(i32, i32),
+    ) {
+        let Some(font) = face.outline_font() else {
+            return;
+        };
+        let outlines = font.outline_glyphs();
+        let Some(outline) = outlines.get(GlyphId::new(id)) else {
+            return;
+        };
+        let px = pixel_size(&font, &outlines, px);
+        let location = font.axes().location([("wght", face.weight())]);
+        let key = (face.key(), (px * 64.0).round() as u32);
+        let hinting = self
+            .hinting
+            .entry(key)
+            .or_insert_with(|| hinting_instance(&outlines, px, &location))
+            .as_ref();
+        if let Some(commands) = outline_commands(&outline, hinting, px, &location, 1.0) {
+            let hairline = if hairline > 0.0 { hairline * px } else { 1.0 };
+            self.for_each_dot_of_outline(&commands, resolution, hairline, f);
+        }
+    }
+
+    /// The black dots of a filled outline in dots, y up, not stretched yet; strokes of `hairline`
+    /// dots become at least 1 dot thick (FR-TEX-03).
+    pub(crate) fn for_each_dot_of_outline(
+        &self,
+        commands: &[Command],
+        resolution: Resolution,
+        hairline: f32,
+        mut f: impl FnMut(i32, i32),
+    ) {
+        let along = stretch(resolution);
+        let mask = if hairline < 1.0 {
+            widened(commands, 1.0 - hairline, along)
+        } else {
+            let transform = Some(Transform::scale(along, 1.0));
+            GlyphMask::new(Mask::new(commands).transform(transform).render())
+        };
+        let threshold = coverage_threshold(self.threshold, resolution);
+        if let Some(mask) = mask {
+            mask.for_each_dot(threshold, 0, 0, &mut f);
         }
     }
 
@@ -327,18 +499,7 @@ impl TextEngine {
     ) {
         let threshold = coverage_threshold(self.threshold, resolution);
         self.for_each_glyph(face, text, size, resolution, |mask, gx, gy| {
-            for (index, &coverage) in mask.coverage.iter().enumerate() {
-                if coverage < threshold {
-                    continue;
-                }
-                let (Ok(column), Ok(row)) = (
-                    i32::try_from(index % mask.width),
-                    i32::try_from(index / mask.width),
-                ) else {
-                    continue;
-                };
-                f(gx + mask.left + column, gy - (mask.bottom + row + 1));
-            }
+            mask.for_each_dot(threshold, gx, gy, &mut f);
         });
     }
 

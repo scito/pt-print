@@ -2,6 +2,7 @@
 //! Rendering a whole label: jobs in order, joined horizontally (FR-OUT-01), middle mark.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use crate::bitmap::Bitmap;
 use crate::font::{FontError, FontProvider, FontSpec};
@@ -9,6 +10,7 @@ use crate::font_size::FontSize;
 use crate::image::{ImageError, ImageSource};
 use crate::job::Job;
 use crate::markdown::{self, MarkdownError};
+use crate::math::{self, Formula, FormulaFonts, MathError};
 use crate::qr::{self, Neighbours, QrEcc, QrError};
 use crate::resolution::Resolution;
 use crate::text::{Align, Face, TextEngine, TextError, TextEvent, TextStyle, render_text};
@@ -33,6 +35,8 @@ pub struct LabelStyle {
     pub code_font: String,
     /// `-m`: text blocks are Markdown (FR-MD).
     pub markdown: bool,
+    /// `--latex`: `$…$` in text blocks is a formula (FR-TEX).
+    pub latex: bool,
     /// `--font-size`.
     pub font_size: FontSize,
     /// `--text-threshold` in percent; `None`: the default of the resolution (FR-TXT-06).
@@ -114,6 +118,9 @@ pub enum RenderError {
     /// A Markdown text block could not be rendered (FR-MD-04, FR-MD-05).
     #[error(transparent)]
     Markdown(#[from] MarkdownError),
+    /// A formula could not be set (FR-TEX-02, FR-TEX-03).
+    #[error(transparent)]
+    Math(#[from] MathError),
     /// A QR code could not be rendered (FR-QR-01).
     #[error(transparent)]
     Qr(#[from] QrError),
@@ -146,11 +153,29 @@ impl Context<'_> {
     pub fn face(&mut self, font: &str) -> Result<Face, RenderError> {
         self.faces.get(font, self.fonts, self.events)
     }
+
+    /// The formula `tex`, laid out on first use; characters missing in the fonts for formulas
+    /// come from `font` (`--font`, FR-TEX-03).
+    pub fn formula(&mut self, tex: &str, font: &str) -> Result<Rc<Formula>, RenderError> {
+        if let Some(formula) = self.faces.formulas.get(tex) {
+            return Ok(Rc::clone(formula));
+        }
+        let face = self.face(font)?;
+        let formula = Rc::new(Formula::new(tex, &face, &mut self.faces.formula_fonts)?);
+        self.faces
+            .formulas
+            .insert(tex.to_owned(), Rc::clone(&formula));
+        Ok(formula)
+    }
 }
 
-/// Faces by font value; each value is looked up once per label.
+/// Faces by font value and formulas; each value is looked up once per label.
 #[derive(Default)]
-pub(crate) struct FaceCache(HashMap<String, Face>);
+pub(crate) struct FaceCache {
+    faces: HashMap<String, Face>,
+    formulas: HashMap<String, Rc<Formula>>,
+    formula_fonts: FormulaFonts,
+}
 
 impl FaceCache {
     fn get(
@@ -159,11 +184,11 @@ impl FaceCache {
         fonts: &mut dyn FontProvider,
         events: &mut Vec<RenderEvent>,
     ) -> Result<Face, RenderError> {
-        if let Some(face) = self.0.get(font) {
+        if let Some(face) = self.faces.get(font) {
             return Ok(face.clone());
         }
         let face = load_face(font, fonts, events)?;
-        self.0.insert(font.to_owned(), face.clone());
+        self.faces.insert(font.to_owned(), face.clone());
         Ok(face)
     }
 }
@@ -324,17 +349,25 @@ fn between_margins(
     Ok(below(part, top))
 }
 
-/// A text block, with `-m` as Markdown (FR-TXT, FR-MD); `compact`: as high as the block
-/// ([`TextStyle::compact`], FR-LAY-06).
+/// A text block, with `-m` as Markdown, with `--latex` with formulas (FR-TXT, FR-MD, FR-TEX);
+/// `compact`: as high as the block ([`TextStyle::compact`], FR-LAY-06).
 fn text_block(
     context: &mut Context<'_>,
     lines: &[String],
     style: &LabelStyle,
     compact: bool,
 ) -> Result<Bitmap, RenderError> {
-    if style.markdown {
-        return markdown::render_markdown(context, lines, style, compact);
+    if style.markdown || (style.latex && lines.iter().any(|line| math::has_formula(line))) {
+        return markdown::render_sections(context, lines, style, compact);
     }
+    // a block without formulas is the same with and without `--latex` (FR-TEX-01)
+    let unescaped: Vec<String>;
+    let lines = if style.latex {
+        unescaped = lines.iter().map(|line| line.replace("\\$", "$")).collect();
+        &unescaped
+    } else {
+        lines
+    };
     let face = context.face(&style.font)?;
     if style.vertical.wrap {
         return wrap::render_wrapped(context, lines, style, &face);
@@ -516,6 +549,7 @@ mod tests {
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),
             markdown: false,
+            latex: false,
             font_size: FontSize::AUTOMATIC,
             text_threshold: None,
             align: Align::Left,
@@ -1167,6 +1201,96 @@ mod tests {
                 text(&["example.ch"]),
             ];
             assert_golden("fr-qr-01-with-text", &label(&jobs, &tape_12mm()));
+        }
+
+        fn latex() -> LabelStyle {
+            LabelStyle {
+                latex: true,
+                ..tape_12mm()
+            }
+        }
+
+        #[test]
+        fn fr_tex_03_golden() {
+            let markdown = LabelStyle {
+                markdown: true,
+                ..latex()
+            };
+            for (name, line, style) in [
+                (
+                    "fr-tex-03-line",
+                    &[r"Wert $R_{ges} = 10\,\mathrm{k}\Omega \pm 5\,\%$"][..],
+                    latex(),
+                ),
+                (
+                    "fr-tex-03-two-lines",
+                    &["Summe", r"$\sum_{i=1}^{n} x_i \neq \nu$ \$"],
+                    latex(),
+                ),
+                (
+                    "fr-tex-03-markdown",
+                    &[r"**a** ++$\frac{1}{2}$++ ~~$\sqrt{x^2}$~~ `$x$`"],
+                    markdown,
+                ),
+                (
+                    "fr-tex-02-scope",
+                    &[
+                        r"$\left(\int_0^1 \prod_i x\right) \to \infty \approx \vec{B}$",
+                        r"$\begin{pmatrix}a&b\\c&d\end{pmatrix} \mathrm{H_2SO_4}\ \mathbf{F} \leq 5\,\mathrm{µm}$",
+                    ],
+                    latex(),
+                ),
+            ] {
+                assert_golden(name, &label(&[text(line)], &style));
+            }
+        }
+
+        /// FR-TEX-01: a block without formulas does not change with `--latex`.
+        #[test]
+        fn fr_tex_01_without_formula_as_before() {
+            for lines in [&["5 $ and 6 $"][..], &["a", "b"], &[" x "]] {
+                let jobs = [text(lines)];
+                assert_eq!(label(&jobs, &latex()), label(&jobs, &tape_12mm()));
+            }
+            // `\$` is the character `$`
+            assert_eq!(
+                label(&[text(&[r"5 \$"])], &latex()),
+                label(&[text(&["5 $"])], &tape_12mm())
+            );
+        }
+
+        /// FR-TEX-03: a high formula reduces the size of the whole block; a given size stays and
+        /// is an error if the formula does not fit.
+        #[test]
+        fn fr_tex_03_font_size() {
+            let size = |lines: &[&str]| {
+                let mut events = Vec::new();
+                render_label(
+                    &[text(lines)],
+                    &latex(),
+                    &mut SystemFonts::from_paths([concat!(
+                        env!("CARGO_MANIFEST_DIR"),
+                        "/../../tests/fonts"
+                    )]),
+                    &mut FileImageSource::new(std::io::empty()),
+                    &mut events,
+                )
+                .unwrap();
+                format!("{events:?}")
+            };
+            assert_ne!(size(&["a"]), size(&[r"a $\frac{\frac{a}{b}}{c}$"]));
+            let fixed = LabelStyle {
+                font_size: FontSize::points(25),
+                ..latex()
+            };
+            let jobs = [text(&[r"$\frac{\frac{a}{b}}{\frac{c}{d}}$"])];
+            let mut fonts = SystemFonts::from_paths([concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/fonts"
+            )]);
+            let mut images = FileImageSource::new(std::io::empty());
+            let result = render_label(&jobs, &fixed, &mut fonts, &mut images, &mut Vec::new());
+            assert!(matches!(result, Err(RenderError::Text(_))), "{result:?}");
         }
 
         #[test]

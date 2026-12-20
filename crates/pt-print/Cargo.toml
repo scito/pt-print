@@ -38,6 +38,7 @@ assets = [
     ["../../docs/config.example.toml", "usr/share/doc/pt-print/", "644"],
     ["../../tests/fonts/LICENSE-Roboto.txt", "usr/share/doc/pt-print/", "644"],
     ["../../tests/fonts/LICENSE-RobotoMono.txt", "usr/share/doc/pt-print/", "644"],
+    ["../../tests/fonts/LICENSE-KaTeX.txt", "usr/share/doc/pt-print/", "644"],
 ]
 
 [[bin]]

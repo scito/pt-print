@@ -79,6 +79,19 @@ fold marks at the inner ends of the halves (\fB\-\-no\-fold\-marks\fR switches t
 the middle and placed by \fB\-\-valign\fR.
 A copy longer than its half is an error (\fB\-f\fR cuts it).
 \fB\-\-no\-flag\fR switches it off; not with \fB\-\-rotate\-repeat\fR or \fB\-\-angle\fR.
+.SH "LATEX FORMULAS"
+With \fB\-\-latex\fR a formula stands between two $ in a text, also together with \fB\-m\fR.
+Use single quotes, otherwise the shell replaces $x.
+The opening $ is followed by a non\-space; the closing $ follows a non\-space and has no digit after it.
+Any other $ is text, \e$ always.
+The characters \en do not split a line inside a formula.
+.PP
+Supported are superscript and subscript, Greek letters, \efrac, \esqrt, \esum, \eprod, \eint, \eleft and \eright, relations and arrows (\epm, \ecdot, \etimes, \eleq, \egeq, \eneq, \eapprox, \einfty, \eto), \emathrm, \emathbf, \etext, \evec, spaces (\e, and \equad) and pmatrix.
+Other commands may work.
+Colors and an invalid formula are errors, also with \fB\-f\fR.
+.PP
+Text and formulas of a text block have the same size, so a high formula makes the whole block smaller.
+Not with \fB\-W\fR and \fB\-\-vertical\fR.
 .SH "FORCING OUTPUT"
 An image (\fB\-i\fR) higher than the tape, a text block higher than the tape (with
 \fB\-\-font\-size\fR), overlapping lines and a Markdown rule over a line are errors.
@@ -194,7 +207,7 @@ integer 0\(en99
 \fBtimeout\fR
 integer \(>= 0
 .TP
-\fBmarkdown\fR, \fBmiddlemark\fR, \fBchain\fR, \fBauto\-cut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBfull\-width\fR, \fBcompensate\-cut\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
+\fBmarkdown\fR, \fBlatex\fR, \fBmiddlemark\fR, \fBchain\fR, \fBauto\-cut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBfull\-width\fR, \fBcompensate\-cut\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
 boolean
 .TP
 \fBtransport\fR

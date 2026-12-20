@@ -251,6 +251,10 @@ fn definition(platform: Platform) -> Command {
                 "Interpret texts as Markdown: **bold**, *italic*, ++underline++, \
                  ~~strikethrough~~, `code`, --- (rule between lines), ![alt](file.png)",
             ),
+            flag("latex", "latex").help(
+                "Set LaTeX formulas between $ in texts, also with --markdown, e.g. \
+                 '$R_1 = 10\\,\\mathrm{k}\\Omega$' (single quotes); \\$ is the character $",
+            ),
             flag("middlemark", "middlemark").short('M').help(
                 "Print a 1mm mark at the top and bottom edge, in the middle of the finished label",
             ),
@@ -485,6 +489,7 @@ fn definition(platform: Platform) -> Command {
             value("config", "config", "file").help("Read this configuration file"),
             flag("no-config", "no-config").help("Do not read a configuration file"),
             flag("no-markdown", "no-markdown").help("Switch off markdown from the configuration"),
+            flag("no-latex", "no-latex").help("Switch off latex from the configuration"),
             flag("no-middlemark", "no-middlemark")
                 .help("Switch off middlemark from the configuration"),
             flag("no-chain", "no-chain").help("Switch off chain from the configuration"),
@@ -550,6 +555,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("qr-ecc", OptionId::QrEcc),
     ("markdown", OptionId::Markdown),
     ("no-markdown", OptionId::NoMarkdown),
+    ("latex", OptionId::Latex),
+    ("no-latex", OptionId::NoLatex),
     ("middlemark", OptionId::Middlemark),
     ("no-middlemark", OptionId::NoMiddlemark),
     ("cut", OptionId::Cut),
@@ -1089,6 +1096,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         copies: strict_at_least(matches, "copies", 1)?,
         timeout: strict_at_least(matches, "timeout", 0)?,
         markdown: switch(matches, "markdown", "no-markdown"),
+        latex: switch(matches, "latex", "no-latex"),
         middlemark: switch(matches, "middlemark", "no-middlemark"),
         qr_ecc: qr_ecc(matches)?,
         chain: switch(matches, "chain", "no-chain"),

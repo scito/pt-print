@@ -1,7 +1,7 @@
 # Specification pt-print
 
 As of: 2026-12-04.
-Status: **M1–M11 implemented**: version 1 (M1–M6, 2026-12-04), M7 (CLI on Windows and macOS, 2026-12-04; not tested on a device, Q-76), M8 (extensions, M8.1–M8.5, 2026-12-05), M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.12, 2026-12-19), M10 (Linux packages, 2026-12-06) and M11 (text layout, M11.1–M11.11, 2026-12-13). **M12** (graphic elements): M12.1 `--vline`, M12.2 `--invert`, M12.3 `--full-width` and M12.4 `--vertical` implemented (2026-12-19); M12.5 LaTeX formulas (FR-TEX) is planned, its questions are answered (Q-156, Q-157). Open are only questions on later versions: `--patch-panel` (Q-14) and the graphical user interface (chapter 17, Q-24–Q-28); barcodes (FR-BC-01) and chapter 19 are challenged before they are implemented (NFR-09).
+Status: **M1–M12 implemented**: version 1 (M1–M6, 2026-12-04), M7 (CLI on Windows and macOS, 2026-12-04; not tested on a device, Q-76), M8 (extensions, M8.1–M8.5, 2026-12-05), M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.12, 2026-12-19), M10 (Linux packages, 2026-12-06) and M11 (text layout, M11.1–M11.11, 2026-12-13). **M12** (graphic elements): M12.1 `--vline`, M12.2 `--invert`, M12.3 `--full-width` and M12.4 `--vertical` implemented (2026-12-19), M12.5 LaTeX formulas `--latex` implemented (2026-12-20; FR-TEX, Q-156, Q-157). Open are only questions on later versions: `--patch-panel` (Q-14) and the graphical user interface (chapter 17, Q-24–Q-28); barcodes (FR-BC-01) and chapter 19 are challenged before they are implemented (NFR-09).
 Language: All documents, including this specification (under `docs/` incl. ADRs, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, man page), as well as code, code comments and commit messages are in English, both content and file and directory names (Q-47).
 
 Sources:
@@ -18,7 +18,7 @@ Versions:
 - **M8**: Extensions in individually implemented sub-steps: M8.1 automatic search for the Bluetooth channel (FR-BT-03), M8.2 simplified Markdown (FR-MD-08), M8.3 `--quiet` (FR-CLI-12), M8.4 QR codes (FR-QR-01), M8.5 images as positional arguments (FR-CLI-01).
 - **M9**: New functions of `ptouch-print` (upstream 2026-09/11) and of the Brother references, in individually implemented sub-steps: M9.1 maximum label length (Q-120), M9.2 `--feed` as alias of `--margin` (Q-107), M9.3 `--mirror` (Q-117), M9.4 `--cut-every` (Q-114, Q-115, Q-121), M9.5 `--compress` (Q-119), M9.6 `--halfcut` (Q-113), M9.7 `--usb-serial` and `--list-connected` (Q-112, FR-EXT-02), M9.8 `--high-resolution` (Q-111, Q-122); M9.9 reference models wait for the end of printing with `--chain` too (Q-118, E22, FR-STS-02; implemented, 2026-12-19); M9.10 text rasterization like the C version and `--text-threshold` (Q-126, FR-TXT-06); M9.11 font sizes with decimals (Q-129, FR-TXT-04); M9.12 `--compensate-cut` (Q-150, FR-PRN-10; implemented, 2026-12-19). Every sub-step first moves its answers from chapter 16 into the requirement chapters. New device flags in appendix A with the step that needs them: `CA` (`ESC i A`, M9.4), `HC` (half cutter, M9.6), `HR` and `HL` (high resolution, on laminated tape only, M9.8), `LC` (loses a raster line with auto cut, M9.12).
 - **M11**: Text layout in individually implemented sub-steps (Q-136): M11.1 no limit of 4 lines (Q-135), M11.2 (`--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`, FR-TXT-07), M11.3 (`--vbox`, FR-TXT-07), M11.5, M11.6 vertical placement of text lines (Q-127, Q-128), M11.4 `-f`/`--force` (Q-131), M11.7–M11.11 layout modes for text blocks (chapter 5). Each sub-step starts when its questions are answered (NFR-09).
-- **M12**: Graphic elements in individually implemented sub-steps (Q-152): M12.1 vertical line `--vline` (FR-MRK-04), M12.2 white on black `--invert` (FR-OUT-07, Q-153), M12.3 printing up to the edge of the tape `--full-width` (FR-OUT-08, Q-154), M12.4 vertical print of text `--vertical` (FR-LAY-09, Q-155), M12.5 LaTeX formulas in texts with `--latex` (FR-TEX, Q-156, Q-157; planned).
+- **M12**: Graphic elements in individually implemented sub-steps (Q-152): M12.1 vertical line `--vline` (FR-MRK-04), M12.2 white on black `--invert` (FR-OUT-07, Q-153), M12.3 printing up to the edge of the tape `--full-width` (FR-OUT-08, Q-154), M12.4 vertical print of text `--vertical` (FR-LAY-09, Q-155), M12.5 LaTeX formulas in texts with `--latex` (FR-TEX, Q-156, Q-157).
 - **Later**: barcodes (FR-BC-01), graphical user interface on all platforms (chapter 17), further extensions (chapter 19).
 
 Printer priority: The **PT-P710BT** takes precedence. It is the only available test device; every function is implemented for it first and verified on it (USB and Bluetooth). Other models are supported according to the device table (appendix A), but not tested on a device.
@@ -138,7 +138,7 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 | Short | Long | Argument | Meaning | Specification |
 |---|---|---|---|---|
 | `-m` | `--markdown` | – | Interpret texts as Markdown | FR-MD |
-| | `--latex` | – | LaTeX formulas `$…$` in texts, also together with `-m` (M12.5, planned, Q-157) | FR-TEX |
+| | `--latex` | – | LaTeX formulas `$…$` in texts, also together with `-m` (M12.5, Q-157) | FR-TEX |
 | `-M` | `--middlemark` | – | Middle mark top/bottom | FR-MRK-03 |
 | `-8` | `--chain` | – | No feed/cut at the end (Q-124) | FR-PRN-04 |
 | `-A` | `--auto-cut` (alias `--precut`, the C name, Q-124) | – | Cut before the label | FR-PRN-03 |
@@ -302,7 +302,7 @@ All checks run after reading all options and merging with the configuration file
 | V34 | A text block for which `-F` and an `--angle` of the command line apply (M11.11, Q-134, Q-148 (1)); the configuration key `angle` is ignored for `-F` | `Option --angle can't be used with --flag` |
 | V19 | `--cable-diameter`, `--fold-marks` or `--no-fold-marks` on the command line, but no text block for which `-F` applies (M11.11, Q-148 (1)); the configuration keys alone are no error; the first such option is named | `Option --<option> can only be used with --flag` |
 | V20 | A text block for which `-m` and `-W` apply (checked as V16, Q-146 (1); Q-15: Markdown works with the other layout modes; `-W` with Markdown is a possible extension, FR-EXT-04) | `Option --markdown can't be combined with --wrap` |
-| V39 | A text block for which `--latex` and `-W` apply (checked as V16; with `-m` too, V20 is reported; M12.5, planned, FR-TEX-03) | `Option --latex can't be combined with --wrap` |
+| V39 | A text block for which `--latex` and `-W` apply (checked as V16; with `-m` too, V20 is reported; M12.5, FR-TEX-03) | `Option --latex can't be combined with --wrap` |
 
 V14–V20 concern the layout options (FR-CLI-08, chapter 5) and come with them, not in version 1. V21 and V22 belong to version 1, V25 to M7, V23 to M8.3, V28 to M9.7.
 
@@ -362,7 +362,7 @@ Default values for global options can be stored in a configuration file. Values 
 | `copies` | integer ≥ 1 | `--copies` |
 | `timeout` | integer ≥ 0 | `--timeout` |
 | `markdown`, `middlemark`, `chain`, `auto-cut`, `preview`, `debug` | boolean | `-m`, `-M`, `--chain`, `--auto-cut`, `-P`, `--debug` |
-| `latex` | boolean | `--latex` (M12.5, planned) |
+| `latex` | boolean | `--latex` (M12.5) |
 | `high-resolution` | boolean | `--high-resolution` (M9.8) |
 | `compress` | boolean | `--compress` (M9.5) |
 | `halfcut` | boolean | `--halfcut` (M9.6) |
@@ -571,7 +571,7 @@ This is the layout with the defaults `--line-distribution around` and without `-
 ### FR-MD-08 Simplification (M8.2)
 Implemented with M8.2 (2026-12-05); FR-MD-01…07 describe the result. Compared to M4: no block syntax and no neutralizing, links, autolinks, entities and inline HTML are text (Q-69), word-boundary rule instead of the CommonMark flanking rules (Q-70, Q-83, Q-84, Q-105), no HTML5 entity table.
 
-### FR-TEX-01 LaTeX formulas `$…$` (M12.5, planned; Q-156, Q-157)
+### FR-TEX-01 LaTeX formulas `$…$` (M12.5; Q-156, Q-157)
 Owner request (2026-12-20): LaTeX notation in texts, in Markdown too.
 - A formula stands between two `$` in a line of a text block and is set as LaTeX math in text style (`$R_{ges} = 10\,\mathrm{k}\Omega$`). There is no document syntax: no packages, no `\includegraphics`.
 - **`--latex`/`--no-latex`** (global, configuration key `latex`, default off, no short option): formulas in all text blocks; everything outside `$…$` is treated as without the option. Without `--latex` a `$` is always text, with `-m` too, so existing labels do not change.
@@ -595,9 +595,9 @@ Owner request (2026-12-20): LaTeX notation in texts, in Markdown too.
 - `--mirror`, `--invert`, `-r`, `--rotate-repeat`, `-F`, `--max-len` and `--fixed-len` work as for other text. Not combinable for the same text block: `-W` (V39, with `-m` V20) and `--vertical` (V36).
 
 ### FR-TEX-04 Library
-- Parsing and layout with RaTeX (`ratex-parser`, `ratex-layout`, both with `default-features = false`, so without `mhchem`), fonts from `ratex-katex-fonts` (OFL-1.1). Not `ratex-render`: it depends on `ttf-parser` (unmaintained, RUSTSEC-2026-0192) and returns an antialiased PNG. Review according to NFR-11 and ADR before use.
+- Parsing and layout with RaTeX (`ratex-parser`, `ratex-layout`, both with `default-features = false`, so without `mhchem`), fonts from `ratex-katex-fonts` (OFL-1.1). Not `ratex-render`: it depends on `ttf-parser` (unmaintained, RUSTSEC-2026-0192) and returns an antialiased PNG. Review according to NFR-11 in `docs/dependencies.md`, decision in ADR 0019.
 - `ratex-*` 0.1.16 uses `thiserror` 1 next to version 2 of the workspace: exception in `deny.toml` with reference to the ADR.
-- **Encapsulation:** only one module of `pt-print-render` uses the library. It returns a type of its own: width, height, depth and a list of glyphs, rectangles and paths; all other code depends only on this type and on messages of `pt-print`. A test checks that no other file names `ratex`. Changing the library (candidate `latex-rust`, Q-156) then means a new adapter and new golden images; labels change their look and length.
+- **Encapsulation:** only one module of `pt-print-render` uses the library. It returns a type of its own: width, height, depth and a list of glyphs, rectangles and paths; all other code depends only on this type and on messages of `pt-print`. A test checks that no other file uses the crates `ratex-*`. Changing the library (candidate `latex-rust`, Q-156) then means a new adapter and new golden images; labels change their look and length.
 
 ---
 

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Markdown (chapter 4): own inline parser ([`parse_line`], FR-MD-01…03, Q-48, ADR 0004) and
-//! rendering of a text block (`render_markdown`, FR-MD-04…07).
+//! rendering of a text block (`render_sections`, FR-MD-04…07), also of one with formulas
+//! without `-m` (FR-TEX-03).
 
 mod inline;
 mod render;
 
-pub use inline::{Section, Style, parse_line};
+pub(crate) use inline::code_span_length;
+pub use inline::{Section, Style, parse_line, parse_line_with_formulas};
 pub use render::MarkdownError;
-pub(crate) use render::render_markdown;
+pub(crate) use render::render_sections;
 
 /// Whether a line is a horizontal rule: at least 3 equal characters `-`, `*` or `_`, spaces
 /// ignored (FR-MD-04).

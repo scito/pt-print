@@ -58,7 +58,7 @@ jobs:
           Copy-Item README.md, CHANGELOG.md, docs/config.example.toml $name/
           Copy-Item LICENSE $name/licenses/LICENSE-pt-print.txt
           # the embedded fonts (FR-PLT-03)
-          Copy-Item tests/fonts/LICENSE-Roboto.txt, tests/fonts/LICENSE-RobotoMono.txt $name/licenses/
+          Copy-Item tests/fonts/LICENSE-Roboto.txt, tests/fonts/LICENSE-RobotoMono.txt, tests/fonts/LICENSE-KaTeX.txt $name/licenses/
           Compress-Archive -Path $name -DestinationPath "$name.zip"
       - uses: actions/upload-artifact@v7
         with:

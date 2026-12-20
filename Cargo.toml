@@ -33,6 +33,11 @@ swash = { version = "0.2", default-features = false, features = ["std", "scale",
 # Outlines and hinting of text (FR-TXT-06, ADR 0017); the version swash uses, upgrade both together.
 skrifa = { version = "0.50", default-features = false, features = ["std"] }
 tempfile = "3.27"
+# LaTeX formulas (FR-TEX, ADR 0019): parsing and layout, without `mhchem` (`\ce`, Q-157 (9)).
+ratex-katex-fonts = "0.1.16"
+ratex-layout = { version = "0.1.16", default-features = false }
+ratex-parser = { version = "0.1.16", default-features = false }
+ratex-types = "0.1.16"
 thiserror = "2.0"
 toml = { version = "1.2", default-features = false, features = ["std", "parse", "serde"] }
 etcetera = "0.11"

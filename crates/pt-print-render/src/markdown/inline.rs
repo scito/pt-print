@@ -10,6 +10,8 @@
 
 use std::ops::{BitOr, BitOrAssign};
 
+use crate::math::formula_length;
+
 /// Style bits of a text section (FR-MD-02); freely combinable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub struct Style(u8);
@@ -63,6 +65,13 @@ pub enum Section {
         /// Destination; `file://` is removed when rendering (FR-MD-05).
         path: String,
     },
+    /// `$…$` with `--latex` (FR-TEX-01).
+    Formula {
+        /// The formula without the `$`.
+        tex: String,
+        /// Style bits; only underline and strikethrough show.
+        style: Style,
+    },
 }
 
 /// Parses one line that is not a rule: trims spaces and tabs and parses the inline elements
@@ -81,11 +90,21 @@ pub enum Section {
 /// );
 /// ```
 pub fn parse_line(line: &str) -> Vec<Section> {
+    parse(line, false)
+}
+
+/// [`parse_line`] with formulas `$…$` (`-m --latex`, FR-TEX-01).
+pub fn parse_line_with_formulas(line: &str) -> Vec<Section> {
+    parse(line, true)
+}
+
+fn parse(line: &str, formulas: bool) -> Vec<Section> {
     let mut parser = Parser {
         src: line.trim_matches([' ', '\t']),
         pos: 0,
         nodes: Vec::new(),
         delims: Vec::new(),
+        formulas,
     };
     parser.run();
     parser.pair_delimiters();
@@ -93,12 +112,13 @@ pub fn parse_line(line: &str) -> Vec<Section> {
 }
 
 /// Bytes that may start something other than plain text.
-const SPECIAL: &[u8] = b"\\`*_~+!";
+const SPECIAL: &[u8] = b"\\`*_~+!$";
 
 #[derive(Debug)]
 enum Node {
     Text { text: String, style: Style },
     Image(String),
+    Formula { tex: String, style: Style },
 }
 
 /// An entry of the delimiter stack: a run of `*`, `_`, `~~` or `++` in the text node `node`.
@@ -119,6 +139,8 @@ struct Parser<'a> {
     pos: usize,
     nodes: Vec<Node>,
     delims: Vec<Delim>,
+    /// Whether `$…$` is a formula (`--latex`).
+    formulas: bool,
 }
 
 impl Parser<'_> {
@@ -130,6 +152,7 @@ impl Parser<'_> {
                 b'`' => self.code_span(),
                 b'*' | b'_' | b'~' | b'+' => self.delimiter_run(),
                 b'!' if rest.starts_with("![") => self.image(),
+                b'$' if self.formulas => self.formula(),
                 _ => {
                     // at least one character, then up to the next special byte
                     let first = rest.chars().next().map_or(1, char::len_utf8);
@@ -166,28 +189,38 @@ impl Parser<'_> {
         }
     }
 
+    /// `$…$` (FR-TEX-01); a `$` without a partner is text.
+    fn formula(&mut self) {
+        let rest = &self.src[self.pos..];
+        if let Some(length) = formula_length(rest) {
+            self.nodes.push(Node::Formula {
+                tex: rest[1..length - 1].to_owned(),
+                style: Style::PLAIN,
+            });
+            self.pos += length;
+        } else {
+            self.push_text("$", Style::PLAIN);
+            self.pos += 1;
+        }
+    }
+
     /// Code span (FR-MD-07): a run of n backticks up to the next run of exactly n; the content
     /// is literal, one space on both sides is removed if the content is not only spaces.
     fn code_span(&mut self) {
         let rest = &self.src[self.pos..];
         let n = run_length(rest.as_bytes(), b'`');
-        let mut search = n;
-        while let Some(start) = rest[search..].find('`').map(|p| p + search) {
-            let len = run_length(&rest.as_bytes()[start..], b'`');
-            if len == n {
-                let mut content = &rest[n..start];
-                if content.len() >= 2
-                    && content.starts_with(' ')
-                    && content.ends_with(' ')
-                    && !content.bytes().all(|b| b == b' ')
-                {
-                    content = &content[1..content.len() - 1];
-                }
-                self.push_text(content, Style::CODE);
-                self.pos += start + n;
-                return;
+        if let Some(length) = code_span_length(rest) {
+            let mut content = &rest[n..length - n];
+            if content.len() >= 2
+                && content.starts_with(' ')
+                && content.ends_with(' ')
+                && !content.bytes().all(|b| b == b' ')
+            {
+                content = &content[1..content.len() - 1];
             }
-            search = start + len;
+            self.push_text(content, Style::CODE);
+            self.pos += length;
+            return;
         }
         self.push_text(&rest[..n], Style::PLAIN);
         self.pos += n;
@@ -256,7 +289,7 @@ impl Parser<'_> {
             };
             let (open_node, close_node) = (self.delims[opener].node, closer.node);
             for node in &mut self.nodes[open_node + 1..close_node] {
-                if let Node::Text { style: s, .. } = node {
+                if let Node::Text { style: s, .. } | Node::Formula { style: s, .. } = node {
                     *s |= style;
                 }
             }
@@ -287,6 +320,21 @@ fn rule_of_3(opener: &Delim, closer: &Delim) -> bool {
     (opener.can_close || closer.can_open)
         && (opener.orig + closer.orig).is_multiple_of(3)
         && !(opener.orig.is_multiple_of(3) && closer.orig.is_multiple_of(3))
+}
+
+/// Length of the code span at the start of `text` including its backticks (FR-MD-07); `None` if
+/// the run of backticks has no partner.
+pub(crate) fn code_span_length(text: &str) -> Option<usize> {
+    let n = run_length(text.as_bytes(), b'`');
+    let mut search = n;
+    while let Some(start) = text[search..].find('`').map(|p| p + search) {
+        let len = run_length(&text.as_bytes()[start..], b'`');
+        if len == n {
+            return Some(start + n);
+        }
+        search = start + len;
+    }
+    None
 }
 
 fn run_length(bytes: &[u8], ch: u8) -> usize {
@@ -396,6 +444,7 @@ fn flatten(nodes: Vec<Node>) -> Vec<Section> {
                 _ => sections.push(Section::Text { text, style }),
             },
             Node::Image(path) => sections.push(Section::Image { path }),
+            Node::Formula { tex, style } => sections.push(Section::Formula { tex, style }),
         }
     }
     sections
