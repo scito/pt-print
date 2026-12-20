@@ -1,7 +1,7 @@
 # Specification pt-print
 
 As of: 2026-12-04.
-Status: **M1–M11 implemented**: version 1 (M1–M6, 2026-12-04), M7 (CLI on Windows and macOS, 2026-12-04; not tested on a device, Q-76), M8 (extensions, M8.1–M8.5, 2026-12-05), M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.12, 2026-12-19), M10 (Linux packages, 2026-12-06) and M11 (text layout, M11.1–M11.11, 2026-12-13). **M12** (graphic elements): M12.1 `--vline`, M12.2 `--invert`, M12.3 `--full-width` and M12.4 `--vertical` implemented (2026-12-19). Open are only questions on later versions: `--patch-panel` (Q-14) and the graphical user interface (chapter 17, Q-24–Q-28); barcodes (FR-BC-01) and chapter 19 are challenged before they are implemented (NFR-09).
+Status: **M1–M11 implemented**: version 1 (M1–M6, 2026-12-04), M7 (CLI on Windows and macOS, 2026-12-04; not tested on a device, Q-76), M8 (extensions, M8.1–M8.5, 2026-12-05), M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.12, 2026-12-19), M10 (Linux packages, 2026-12-06) and M11 (text layout, M11.1–M11.11, 2026-12-13). **M12** (graphic elements): M12.1 `--vline`, M12.2 `--invert`, M12.3 `--full-width` and M12.4 `--vertical` implemented (2026-12-19); M12.5 LaTeX formulas (FR-TEX) is planned, its questions are answered (Q-156, Q-157). Open are only questions on later versions: `--patch-panel` (Q-14) and the graphical user interface (chapter 17, Q-24–Q-28); barcodes (FR-BC-01) and chapter 19 are challenged before they are implemented (NFR-09).
 Language: All documents, including this specification (under `docs/` incl. ADRs, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, man page), as well as code, code comments and commit messages are in English, both content and file and directory names (Q-47).
 
 Sources:
@@ -18,7 +18,7 @@ Versions:
 - **M8**: Extensions in individually implemented sub-steps: M8.1 automatic search for the Bluetooth channel (FR-BT-03), M8.2 simplified Markdown (FR-MD-08), M8.3 `--quiet` (FR-CLI-12), M8.4 QR codes (FR-QR-01), M8.5 images as positional arguments (FR-CLI-01).
 - **M9**: New functions of `ptouch-print` (upstream 2026-09/11) and of the Brother references, in individually implemented sub-steps: M9.1 maximum label length (Q-120), M9.2 `--feed` as alias of `--margin` (Q-107), M9.3 `--mirror` (Q-117), M9.4 `--cut-every` (Q-114, Q-115, Q-121), M9.5 `--compress` (Q-119), M9.6 `--halfcut` (Q-113), M9.7 `--usb-serial` and `--list-connected` (Q-112, FR-EXT-02), M9.8 `--high-resolution` (Q-111, Q-122); M9.9 reference models wait for the end of printing with `--chain` too (Q-118, E22, FR-STS-02; implemented, 2026-12-19); M9.10 text rasterization like the C version and `--text-threshold` (Q-126, FR-TXT-06); M9.11 font sizes with decimals (Q-129, FR-TXT-04); M9.12 `--compensate-cut` (Q-150, FR-PRN-10; implemented, 2026-12-19). Every sub-step first moves its answers from chapter 16 into the requirement chapters. New device flags in appendix A with the step that needs them: `CA` (`ESC i A`, M9.4), `HC` (half cutter, M9.6), `HR` and `HL` (high resolution, on laminated tape only, M9.8), `LC` (loses a raster line with auto cut, M9.12).
 - **M11**: Text layout in individually implemented sub-steps (Q-136): M11.1 no limit of 4 lines (Q-135), M11.2 (`--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`, FR-TXT-07), M11.3 (`--vbox`, FR-TXT-07), M11.5, M11.6 vertical placement of text lines (Q-127, Q-128), M11.4 `-f`/`--force` (Q-131), M11.7–M11.11 layout modes for text blocks (chapter 5). Each sub-step starts when its questions are answered (NFR-09).
-- **M12**: Graphic elements in individually implemented sub-steps (Q-152): M12.1 vertical line `--vline` (FR-MRK-04), M12.2 white on black `--invert` (FR-OUT-07, Q-153), M12.3 printing up to the edge of the tape `--full-width` (FR-OUT-08, Q-154), M12.4 vertical print of text `--vertical` (FR-LAY-09, Q-155).
+- **M12**: Graphic elements in individually implemented sub-steps (Q-152): M12.1 vertical line `--vline` (FR-MRK-04), M12.2 white on black `--invert` (FR-OUT-07, Q-153), M12.3 printing up to the edge of the tape `--full-width` (FR-OUT-08, Q-154), M12.4 vertical print of text `--vertical` (FR-LAY-09, Q-155), M12.5 LaTeX formulas in texts with `--latex` (FR-TEX, Q-156, Q-157; planned).
 - **Later**: barcodes (FR-BC-01), graphical user interface on all platforms (chapter 17), further extensions (chapter 19).
 
 Printer priority: The **PT-P710BT** takes precedence. It is the only available test device; every function is implemented for it first and verified on it (USB and Bluetooth). Other models are supported according to the device table (appendix A), but not tested on a device.
@@ -138,6 +138,7 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 | Short | Long | Argument | Meaning | Specification |
 |---|---|---|---|---|
 | `-m` | `--markdown` | – | Interpret texts as Markdown | FR-MD |
+| | `--latex` | – | LaTeX formulas `$…$` in texts, also together with `-m` (M12.5, planned, Q-157) | FR-TEX |
 | `-M` | `--middlemark` | – | Middle mark top/bottom | FR-MRK-03 |
 | `-8` | `--chain` | – | No feed/cut at the end (Q-124) | FR-PRN-04 |
 | `-A` | `--auto-cut` (alias `--precut`, the C name, Q-124) | – | Cut before the label | FR-PRN-03 |
@@ -224,7 +225,7 @@ All options of this table are order-dependent like `-a` (Q-133 (1)): they apply 
 |---|---|---|---|---|
 | | `--config` | `<file>` | Read this configuration file instead of the default file | FR-CFG-01 |
 | | `--no-config` | – | Read no configuration file | FR-CFG-01 |
-| | `--no-markdown`, `--no-middlemark`, `--no-chain`, `--no-auto-cut` (Q-124; no alias `--no-precut`), `--no-preview`, `--no-debug`; with M8.3 `--no-quiet`; with M9.3 `--no-mirror`, with M9.8 `--no-high-resolution`, with M9.5 `--no-compress`, with M9.6 `--no-halfcut`, with M9.12 `--no-compensate-cut`, with M12.3 `--no-full-width` | – | Turn off a switch that is turned on in the configuration file | FR-CFG-03 |
+| | `--no-markdown`, `--no-middlemark`, `--no-chain`, `--no-auto-cut` (Q-124; no alias `--no-precut`), `--no-preview`, `--no-debug`; with M8.3 `--no-quiet`; with M9.3 `--no-mirror`, with M9.8 `--no-high-resolution`, with M9.5 `--no-compress`, with M9.6 `--no-halfcut`, with M9.12 `--no-compensate-cut`, with M12.3 `--no-full-width`, with M12.5 `--no-latex` | – | Turn off a switch that is turned on in the configuration file | FR-CFG-03 |
 
 `--config` and `--no-config` together → `Options --config and --no-config can't be used together`, exit 1.
 
@@ -289,7 +290,7 @@ All checks run after reading all options and merging with the configuration file
 | V26 | `-a`, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap` (M11.2) or `--vbox` (M11.3) or `--vmargin` (M11.5) or `--invert`/`--no-invert` (M12.2) or `--tight-lines`/`--no-tight-lines` (M11.6) or `--max-len`, `--max-font-size`, `--min-font-size` (M11.7) or `--fixed-len` (M11.8) or `--wrap`/`--no-wrap` (M11.9) or `-r`/`--no-rotate`, `--rotate-repeat`/`--no-rotate-repeat`, `--angle` (M11.10) or `-F`/`--no-flag`, `--cable-diameter`, `--fold-marks`/`--no-fold-marks` (M11.11) or `--vertical`/`--no-vertical`, `--column-gap` (M12.4) between a text block and an `-n` that continues it (`-t a -a c -n b`; Q-91, already during parsing); the first such option after the block is named | `Option --<option> can't be used between --text and --newline` |
 | V27 | `-p` less than 0.1 mm or greater than 100 mm, or less than 1 px or greater than 1000 px (Q-94) | `Option --pad must be between 0.1 and 100 mm or 1 and 1000 px` |
 | V35 | `--vline` less than 0.1 mm or greater than 100 mm, or less than 1 px or greater than 1000 px (M12.1, Q-152) | `Option --vline must be between 0.1 and 100 mm or 1 and 1000 px` |
-| V36 | A text block for which `--vertical` and `-r`, `--rotate-repeat`, `-W`, `-F` or `-m` apply, after the order-dependent options and the configuration keys (M12.4, Q-155); the first of them in this order is named | `Option --vertical can't be combined with --<option>` |
+| V36 | A text block for which `--vertical` and `-r`, `--rotate-repeat`, `-W`, `-F` or `-m` (with M12.5 also `--latex`) apply, after the order-dependent options and the configuration keys (M12.4, Q-155); the first of them in this order is named | `Option --vertical can't be combined with --<option>` |
 | V37 | `--column-gap` on the command line, but no text block for which `--vertical` applies (M12.4, Q-155); the configuration key alone is no error | `Option --column-gap can only be used with --vertical` |
 | V38 | A text block for which `--vertical` and the angle `180` apply, from the command line or the configuration file (M12.4, Q-155) | `Option --vertical requires --angle 90 or 270` |
 | V14 | dropped (Q-130 (2): no `--maxlen-*` and `--cable-diameter-*` variants) | – |
@@ -301,6 +302,7 @@ All checks run after reading all options and merging with the configuration file
 | V34 | A text block for which `-F` and an `--angle` of the command line apply (M11.11, Q-134, Q-148 (1)); the configuration key `angle` is ignored for `-F` | `Option --angle can't be used with --flag` |
 | V19 | `--cable-diameter`, `--fold-marks` or `--no-fold-marks` on the command line, but no text block for which `-F` applies (M11.11, Q-148 (1)); the configuration keys alone are no error; the first such option is named | `Option --<option> can only be used with --flag` |
 | V20 | A text block for which `-m` and `-W` apply (checked as V16, Q-146 (1); Q-15: Markdown works with the other layout modes; `-W` with Markdown is a possible extension, FR-EXT-04) | `Option --markdown can't be combined with --wrap` |
+| V39 | A text block for which `--latex` and `-W` apply (checked as V16; with `-m` too, V20 is reported; M12.5, planned, FR-TEX-03) | `Option --latex can't be combined with --wrap` |
 
 V14–V20 concern the layout options (FR-CLI-08, chapter 5) and come with them, not in version 1. V21 and V22 belong to version 1, V25 to M7, V23 to M8.3, V28 to M9.7.
 
@@ -360,6 +362,7 @@ Default values for global options can be stored in a configuration file. Values 
 | `copies` | integer ≥ 1 | `--copies` |
 | `timeout` | integer ≥ 0 | `--timeout` |
 | `markdown`, `middlemark`, `chain`, `auto-cut`, `preview`, `debug` | boolean | `-m`, `-M`, `--chain`, `--auto-cut`, `-P`, `--debug` |
+| `latex` | boolean | `--latex` (M12.5, planned) |
 | `high-resolution` | boolean | `--high-resolution` (M9.8) |
 | `compress` | boolean | `--compress` (M9.5) |
 | `halfcut` | boolean | `--halfcut` (M9.6) |
@@ -399,7 +402,7 @@ Default values for global options can be stored in a configuration file. Values 
 
 ### FR-TXT-01 Text block
 - `-t` and every positional argument always create a new text block (FR-CLI-01).
-- The text is split into lines at `\n` (two characters backslash + n) and at real line breaks; the separator that occurs first applies.
+- The text is split into lines at `\n` (two characters backslash + n) and at real line breaks; the separator that occurs first applies. With `--latex` (M12.5) `\n` does not split inside a formula (FR-TEX-01).
 - A text block may have any number of lines (M11.1, Q-135); the C version allows at most 4 (V5, dropped). The tape width limits the number through the font size (FR-TXT-04, FR-TXT-05).
 
 ### FR-TXT-01a Line breaks in the shell (documentation)
@@ -416,6 +419,7 @@ pt-print foo -n bar -n baz            # ditto with positional argument
 Notes that are documented as well:
 - In `$'…'` the shell evaluates backslashes itself. Markdown escapes must be doubled there (`$'a\\*b'` yields `a\*b`).
 - In double quotes, `!` (images in Markdown) is subject to bash history expansion; use single quotes or `$'…'`.
+- In double quotes the shell replaces `$x` in formulas (FR-TEX-01, M12.5); use single quotes.
 - Real line breaks also work with multi-line strings in single quotes.
 
 ### FR-TXT-02 Appending with `-n`
@@ -499,7 +503,7 @@ This is the layout with the defaults `--line-distribution around` and without `-
 
 ---
 
-## 4. Markdown (`-m`)
+## 4. Markdown (`-m`) and LaTeX formulas (`--latex`)
 
 ### FR-MD-01 Scope and parser
 - Applies to all text blocks (`-t`/`-n`), regardless of the position of `-m`.
@@ -511,6 +515,7 @@ This is the layout with the defaults `--line-distribution around` and without `-
   3. Parse the line as inline Markdown and convert it into sections (text with style bit flags, image, code).
 - There is no block syntax (M8.2, Q-62 moot): `# x`, `1. Storage`, `> x`, `- x`, `| a |`, ` ``` ` are text without special treatment.
 - Links (`[a](b)`), autolinks (`<https://…>`), inline HTML (`<b>`) and entities (`&amp;`) are literal text (Q-69).
+- With `--latex` (M12.5) `$…$` is a LaTeX formula (FR-TEX-01); with `-m` alone it is text.
 
 ### FR-MD-02 Inline formatting
 
@@ -565,6 +570,33 @@ This is the layout with the defaults `--line-distribution around` and without `-
 
 ### FR-MD-08 Simplification (M8.2)
 Implemented with M8.2 (2026-12-05); FR-MD-01…07 describe the result. Compared to M4: no block syntax and no neutralizing, links, autolinks, entities and inline HTML are text (Q-69), word-boundary rule instead of the CommonMark flanking rules (Q-70, Q-83, Q-84, Q-105), no HTML5 entity table.
+
+### FR-TEX-01 LaTeX formulas `$…$` (M12.5, planned; Q-156, Q-157)
+Owner request (2026-12-20): LaTeX notation in texts, in Markdown too.
+- A formula stands between two `$` in a line of a text block and is set as LaTeX math in text style (`$R_{ges} = 10\,\mathrm{k}\Omega$`). There is no document syntax: no packages, no `\includegraphics`.
+- **`--latex`/`--no-latex`** (global, configuration key `latex`, default off, no short option): formulas in all text blocks; everything outside `$…$` is treated as without the option. Without `--latex` a `$` is always text, with `-m` too, so existing labels do not change.
+- **With `-m` and `--latex`** formulas can be used in Markdown. Escapes (FR-MD-03) and code spans (FR-MD-07) take precedence, so `` `$x$` `` and `\$` are text; inside a formula there are no Markdown markers (`$a_1 * b_1$`).
+- **Delimiters:** an opening `$` is followed by a non-space; the closing `$` is the next one that follows a non-space and is not followed by a digit. A `$` without a partner is text: `5 $ and 6 $` stays text. `\$` is the character `$`, outside and inside a formula. `$$` and `\(…\)` have no meaning.
+- **Line breaks** (FR-TXT-01): with `--latex` the two characters `\n` do not split inside a formula, so `\nu`, `\neq` and `\nabla` work. The text is therefore split only when options and configuration file are merged. A formula never spans a real line break or an `-n`. Consequence: with `--latex` `US$\nCA$` is a formula and an error; `\$` avoids it.
+
+### FR-TEX-02 Scope of commands
+- The following are supported and tested: superscript and subscript, Greek letters, `\frac`, `\sqrt`, `\sum`, `\prod`, `\int` with limits, `\left`/`\right`, relations, operators and arrows (`\pm`, `\cdot`, `\times`, `\leq`, `\geq`, `\neq`, `\approx`, `\infty`, `\to`), `\mathrm`, `\mathbf`, `\text`, `\vec`, spaces (`\,`, `\ `, `\quad`) and `pmatrix`. Chemical formulas are written with `\mathrm` (`$\mathrm{H_2SO_4}$`).
+- `\ce{…}` (mhchem) is left out for now because of the size of the program (Q-157 (9)) and is an unknown command.
+- Whatever else the library understands works without guarantee: it may change with an update or a change of the library (FR-TEX-04).
+- **Errors:** a formula the library rejects (unknown command, missing brace) → `invalid formula '<formula>': <reason>`, rendering fails, exit 1, also with `-f`, so that a typing error uses up no tape. Colors (`\color`, `\colorbox` …) → `colors are not supported in formulas`, exit 1.
+
+### FR-TEX-03 Rendering of formulas
+- A formula is placed in its line like an image of FR-MD-05, but with a depth: its baseline lies on the baseline of the line. 1 em of the formula is the font size of the block, so text and formulas always have the same size (Q-157 (4)); formulas are not scaled on their own.
+- The height and depth of the formulas count for the automatic font size (FR-TXT-04, FR-MD-06), for `max_height` and for the boxes and overlap checks of FR-TXT-07. A high formula such as a fraction therefore reduces the font size of the whole block, all lines included; a separate text block (`-t`) keeps its own size. With `--font-size` nothing is reduced: if the formula does not fit, the error of FR-TXT-05 applies, with `-f` a warning and clipping (FR-CLI-14).
+- Formulas are set in the KaTeX fonts (embedded, serif); `--font` and `--code-font` do not apply to them, and there is no option for the font of formulas. Characters missing in these fonts (e.g. `µ`, `²`), which the library does not report, are taken from `--font` (its measures are passed to the layout); if it lacks them too: `no glyph for '<character>' in formula '<formula>'`, exit 1.
+- `pt-print` draws the formula itself: glyphs as FR-TXT-06 (outlines, hinting, `--text-threshold`, `--high-resolution`), lines as rectangles on whole dots, at least 1 dot thick, paths (large brackets, root signs) filled with the same coverage threshold. First step of M12.5 is a prototype that checks hinting and the weight of small indices on the PT-P710BT; then it is decided whether formulas keep the threshold of text (Q-157 (6)).
+- With `-m` `++` and `~~` around a formula apply to it as to text; bold and italic do not change it.
+- `--mirror`, `--invert`, `-r`, `--rotate-repeat`, `-F`, `--max-len` and `--fixed-len` work as for other text. Not combinable for the same text block: `-W` (V39, with `-m` V20) and `--vertical` (V36).
+
+### FR-TEX-04 Library
+- Parsing and layout with RaTeX (`ratex-parser`, `ratex-layout`, both with `default-features = false`, so without `mhchem`), fonts from `ratex-katex-fonts` (OFL-1.1). Not `ratex-render`: it depends on `ttf-parser` (unmaintained, RUSTSEC-2026-0192) and returns an antialiased PNG. Review according to NFR-11 and ADR before use.
+- `ratex-*` 0.1.16 uses `thiserror` 1 next to version 2 of the workspace: exception in `deny.toml` with reference to the ADR.
+- **Encapsulation:** only one module of `pt-print-render` uses the library. It returns a type of its own: width, height, depth and a list of glyphs, rectangles and paths; all other code depends only on this type and on messages of `pt-print`. A test checks that no other file names `ratex`. Changing the library (candidate `latex-rust`, Q-156) then means a new adapter and new golden images; labels change their look and length.
 
 ---
 
@@ -1086,6 +1118,7 @@ Proposal; every dependency must meet the criteria from NFR-11, alternatives are 
 | Find font (family and style according to FR-TXT-03) | `fontique` (cross-platform: fontconfig, DirectWrite, Core Text); style syntax parsed by ourselves (Q-46). |
 | Render/measure glyphs | `swash` for shaping (`ab_glyph`, `fontdue` rejected: `ttf-parser` unmaintained, Q-46); from M9.10 outlines and hinting with `skrifa` (already used by `swash`, direct dependency with ADR) and rasterization with `zeno` (re-exported by `swash`) (FR-TXT-06, Q-126) |
 | Markdown (FR-MD) | no library: own inline parser (FR-MD-01, Q-48). `comrak` and `pulldown-cmark` rejected (dependency for a small, well-defined scope; `pulldown-cmark` without `++`). |
+| LaTeX formulas (FR-TEX, M12.5) | `ratex-parser`, `ratex-layout`, `ratex-katex-fonts`; drawn by ourselves, without `ratex-render` (FR-TEX-04, Q-156) |
 | Read configuration file (FR-CFG) | `toml` + `serde` (with `deny_unknown_fields`) |
 | Configuration directory per platform | `etcetera` (XDG on Linux, FR-PLT-05; `directories` archived) |
 | Windows VERSIONINFO resource (build time) | `winresource` (NFR-PLT-02, ADR 0015) |
@@ -1171,7 +1204,7 @@ Proposal; every dependency must meet the criteria from NFR-11, alternatives are 
     - **M8.5** images as positional arguments (FR-CLI-01, Q-44)
   - **M10** Linux packages: tarball, RPM in COPR, `.deb`, each for x86_64 and aarch64 (FR-INS-05, Q-125)
   - **M11** text layout (Q-136): M11.1 no limit of 4 lines; M11.2 `--valign`, `--line-distribution`, `--line-spacing`; M11.3 `--vbox`, common baseline; M11.4 `-f`/`--force`; M11.5 `--vmargin`; M11.6 `--tight-lines`; M11.7 scope of the layout options, `--max-len`, `--max-font-size`, `--min-font-size` (Q-137); M11.8 `--fixed-len`; M11.9 `-W`; M11.10 `-r`, `--rotate-repeat`, `--angle`; M11.11 `-F`, `--cable-diameter`, `--no-fold-marks`
-  - **M12** graphic elements (Q-152): M12.1 `--vline` (FR-MRK-04); M12.2 `--invert` (FR-OUT-07, Q-153); M12.3 `--full-width` (FR-OUT-08, Q-154); M12.4 `--vertical` (FR-LAY-09, Q-155)
+  - **M12** graphic elements (Q-152): M12.1 `--vline` (FR-MRK-04); M12.2 `--invert` (FR-OUT-07, Q-153); M12.3 `--full-width` (FR-OUT-08, Q-154); M12.4 `--vertical` (FR-LAY-09, Q-155); M12.5 LaTeX formulas (FR-TEX, Q-156, Q-157)
   - **later** barcodes (FR-BC-01), graphical user interface on all platforms (chapters 17, 18), further extensions (chapter 19)
 
 ### NFR-10 Code style and project rules
@@ -1535,6 +1568,8 @@ Initial list from the creation of this specification; extended during the challe
 | Q-153 | 2, 6, 7, 8, 15 | FR-OUT-07, FR-CFG-02, V26 (`--invert`, M12.2): owner (2026-12-19, Q-152 (5)): white on black. Challenge before M12.2 (NFR-09), open: (1) Scope: (a) order-dependent `--invert`/`--no-invert` for the following jobs, so that a label can have black and normal parts; (b) global for the whole label; proposal: (a), with the configuration key `invert`. (2) Area: the whole `print_width` over the length of the job, so that the space of `--vmargin` is black too, or only the space between the margins? Proposal: the whole `print_width`; otherwise the text would touch the edge of the black area. (3) `-p` and `--vline`: proposal: inverted too (black space, white line), so that `--invert -p 2 A -p 2` gives a black field with space around the text. (4) QR codes: many scanners do not read white on black; proposal: never inverted. (5) Images (`-i`, `-I`): proposal: inverted. (6) Cut mark `-c`: proposal: not inverted. Middle mark `-M`: it is drawn after the composition and would be invisible on black; proposal: drawn in the opposite color of the ground. (7) The margins of the printer (`--margin`) stay white; proposal: documented only. (1)–(7) answered (owner, 2026-12-19): as proposed (FR-OUT-07). | answered |
 | Q-154 | 2, 7, 8, 9 | FR-OUT-08, FR-PRN-01, FR-MRK-04, FR-OUT-07, E13 (`--full-width`, M12.3): owner (2026-12-19, device test V1): `--vline` does not reach the edges of the tape, also with `--vmargin 0`. Cause: `print_width` is the width of appendix B, 76 dots on 12 mm, while the tape is 84 dots wide (11.9 mm, ref. 2.3.2); 0.6 mm stay white at each edge. Device test W1: on 12 mm all 128 pins print without a margin and without smearing (one test); on 24 mm the print head is narrower than the tape (128 of 170 dots), about 3 mm always stay white. Open: (1) What is printed up to the edge: (a) only `--vline` and the ground of `--invert`, text, images and QR codes stay in `print_width`; (b) everything, i.e. a larger `print_width`, so larger text that the edge may cut off; proposal: (a). (2) Scope: global or order-dependent like `--vmargin`? Proposal: global, with the configuration key `full-width` and `--no-full-width`. (3) Width: the tape width in dots of ref. 2.3.2 (3.5 / 6 / 9 / 12 / 18 / 24 mm: 24 / 42 / 64 / 84 / 128 / 170) plus an overlap for a tape that does not run exactly centered, at most the print head; proposal: 4 dots per edge, to be confirmed by a device test on 12 mm. (4) Wear: dots beside the tape heat the print head without tape and may soil head or platen roller; W1 does not answer this. Proposal: off by default, with a note in the README. (5) Default: should `--invert` switch it on? Proposal: no. (6) `--vmargin` other than 0: proposal: its margins count from `print_width` as today and win, so a line shortened by `--vmargin` is not extended at that edge. (7) `-w`, `-P`: proposal: the image shows the width of the tape (84 rows on 12 mm) without the overlap; `-L` and `--force-tape-width`, where the tape is not known: error. (8) Models: only those whose reference gives the tape width in dots, others a warning and ignored? Proposal: yes; 9 and 18 mm are not tested on the device. Answered (owner, 2026-12-19): (1) (b), everything: text, images and QR codes too; (7) the preview works with `--full-width`, without a printer as well (`-w` with `--force-tape-width`); the rest as proposed. Consequences of (1): `--vmargin` counts from the edge of the tape, not from the former `print_width` (6), and the overlap (3) applies only to `--vline` and the ground of `--invert` (FR-OUT-08). | answered |
 | Q-155 | 2, 3, 5 | FR-LAY-09, FR-LAY-06, FR-TXT-07, FR-CLI-08, FR-CLI-06, FR-CFG-02 (`--vertical`, M12.4): owner request (2026-12-19, with a photo of a label): text in vertical direction, letters upright one below the other along the tape, two lines as two columns. Today only by hand: `-r` with a monospaced font and the text transposed into rows (`V 0\ne 1\n…`); leading spaces do not count (FR-TXT-05), so a longer second column only fits with `-a right`, and two `-t` follow each other along the label instead of forming columns. Estimated from the photo: letter distance about 1.4 × font size (about 1.2 × the normal line spacing), column distance about the normal line spacing (`--line-distribution stack`). Open: (1) name: proposal `--stacked`/`--no-stacked` without short option; not `--vertical`, too close to `--valign` and `--vmargin`. (2) Axes of the placement options: (a) they follow the reading direction: `-a` along the label, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap` across the tape between the columns; (b) they follow the upright block as with a transposed `-r`: `-a` across, the others along. Proposal: (a), as a line of the text stays a line for all options. (3) Letter distance: proposal: normal line spacing and a new option `--letter-spacing <factor>` (0.5–5); alternatively 1.2 as default, as on the photo. (4) Spaces: (a) an empty place of full height; (b) half height. Proposal: (a), the columns keep the same grid. (5) `-a center` with columns whose lengths differ by an odd number of characters: (a) exactly centered, the column is half a letter distance off the grid of the others; (b) rounded to the grid. Proposal: (a). (6) Combinations: proposal: first version without `-r`, `--rotate-repeat`, `-W`, `-F` and `-m` (error); `-m` with bold and italic and `-F` are possible extensions. With `markdown = true` in the configuration file `--no-markdown` is then needed, as with `-W` (V20). (7) `--vbox`, `--tight-lines`, `--measure-extra`: proposal: error on the command line, ignored from the configuration file. (8) `--angle`: proposal: `90` (default) and `270`, `180` is an error. (9) Milestone: own milestone or a sub-step of an existing one? | answered (owner, 2026-12-19): (1) `--vertical`/`--no-vertical`; (2) in the end both keep their direction on the tape: `-a` along the label, `--valign` across the tape; `--line-distribution`, `--line-spacing`, `--line-gap`, `--tight-lines`, `--vbox` and `--measure-extra` act on the distance of the letters; with `--fixed-len` only `evenly` and `between` spread the letters, otherwise `-a` places the block; (3) no option of its own, `--line-spacing`; new is `--column-gap <length>` for the distance of the columns, default half the font size (as on the photo); (4) (a); (5) (a), exactly centered; (6) error with `-r`, `--rotate-repeat`, `-W`, `-F` and `-m`, `--no-markdown` has to be added with `markdown = true`; (7) superseded by (2), these options work; (8) as proposed; (9) M12.4; implemented as FR-LAY-09 |
+| Q-156 | 2, 3, 4, 14 | FR-TEX, FR-MD-01, FR-TXT-01, NFR-11 (M12.5): owner request (2026-12-20): LaTeX notation. Library or own parser, which library, relation to `-m`? Compared on 2026-12-20: RaTeX 0.1.16 (1,629 stars, 745,000 downloads of `ratex-layout`, since 2026-03, MIT; KaTeX fonts only, `\ce`, clean layout in the test; `thiserror` 1 as duplicate) and `latex-rust` 3.0.3 (8 stars, 67,000 downloads, since 2026-09, does not meet NFR-11; any font with a MATH table, e.g. Noto Sans Math, that suits Roboto better; no `\ce`, `\vec` and fractions set less well; pins `skrifa` 0.39 next to 0.50). Rejected before: `pulldown-latex` (archived), `unicodeit` (Unicode only, license LPPL). Answered (owner, 2026-12-20): a library, RaTeX; formulas in Markdown too; sub-step M12.5; `\ce` was first to be switched on, then left out (Q-157 (9)). It is encapsulated so that a later change stays possible (FR-TEX-04). | answered |
+| Q-157 | 2, 3, 4, 5 | FR-TEX-01…03 (M12.5), open: (1) Name: proposal `--latex`/`--no-latex` without short option, global like `-m`, configuration key `latex`; formulas apply with `-m` without `--latex`. (2) Delimiters: proposal: the rule of FR-TEX-01, so that prices such as `5 $` stay text. Existing labels with `-m` that contain `$x$` change. (3) `\n` inside a formula does not split the line; proposal: yes. Consequence: `US$\nCA$` with `-m` becomes the formula `\nCA` and an error; `\$` avoids it. (4) Size: 1 em = font size of the line, a fraction reduces the whole block; proposal: yes, no option to scale formulas; `\displaystyle` works in the formula. (5) Missing characters: (a) error `no glyph for '<character>' in formula '<formula>'`; (b) taken from `--font`, the library accepts measures of a fallback font, and the error only if it is missing there too; proposal: (b). Text outside formulas prints an empty box for characters missing in the font (e.g. `→` in Roboto) without a notice today; proposal: a question of its own, not part of M12.5. (6) Weight: the strokes of the KaTeX fonts are thin; proposal: the same `--text-threshold` as text, decided after the prototype and a device test. (7) `\color`, `\colorbox`: (a) error `colors are not supported in formulas`; (b) ignored, everything black; proposal: (a). (8) Styles around a formula with `-m`: proposal: `++` and `~~` apply to the formula, bold and italic do not change it. (9) Size of the program: `\ce` enlarged a test program by 2.5 MB (1.9 to 4.4 MB), the fonts add 0.5 MB; the release binary has 7.2 MB today. Accepted? Answered (owner, 2026-12-20): (1) as proposed, but `-m` does not switch formulas on: they apply only with `--latex`, then in Markdown too; (2), (3), (5)–(8) as proposed; (9) `\ce` is left out for now; (4) as proposed: text and formulas have the same size, not a formula reduced on its own next to larger text. | answered |
 
 ---
 
