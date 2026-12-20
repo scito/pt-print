@@ -14,6 +14,8 @@ tag=${1:?usage: scripts/release-notes.sh vX.Y.Z}
 [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "error: tag '$tag' is not vX.Y.Z" >&2; exit 1; }
 version=${tag#v}
 repo=scito/pt-print
+# the COPR owner differs from the GitHub owner: "scito" was taken in the Fedora accounts
+copr=scit0/pt-print
 url="https://github.com/$repo"
 
 # the changelog entries of the release (scripts/release.sh), without the title "pt-print X.Y.Z"
@@ -47,7 +49,7 @@ $pulls
 
 | System | How |
 |---|---|
-| Fedora 45 | \`sudo dnf copr enable $repo && sudo dnf install pt-print\` |
+| Fedora 45 | \`sudo dnf copr enable $copr && sudo dnf install pt-print\` |
 | Debian, Ubuntu (untested) | \`pt-print_${version}_amd64.deb\` or \`pt-print_${version}_arm64.deb\`, then \`sudo apt install ./<file>\` |
 | Other Linux (glibc 2.39 or newer) | \`pt-print-$tag-linux-<arch>.tar.gz\` |
 | Windows 11 | \`pt-print-$tag-windows-<arch>.zip\`; not signed, so SmartScreen may warn |

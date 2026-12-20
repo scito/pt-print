@@ -152,7 +152,7 @@ cat <<EOF
 2. GitHub Actions builds the ZIPs, the Linux tarballs, .debs and the SRPM, SBOMs and SHA256SUMS
    and creates a draft release $tag; check it and publish it.
    COPR (Fedora): download pt-print-$version-1.*.src.rpm from the release and run
-                copr-cli build scito/pt-print pt-print-$version-1.*.src.rpm
+                copr-cli build scit0/pt-print pt-print-$version-1.*.src.rpm
 3. Homebrew:    the workflow commits url and sha256 of the formula to the default branch;
                 fetch that commit with: git pull --rebase
 Undo before pushing: git reset --hard $tag~1 && git tag -d $tag   (drops both commits)
