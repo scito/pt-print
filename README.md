@@ -830,3 +830,9 @@ GPL-3.0-only, see [`LICENSE`](LICENSE). The repository follows [REUSE](https://r
 - Built-in fonts Roboto (Apache-2.0) and Roboto Mono (OFL-1.1) by Google, see [`tests/fonts/`](tests/fonts/README.md).
 - LaTeX formulas with [RaTeX](https://crates.io/crates/ratex-layout) (MIT) and the KaTeX fonts (OFL-1.1, [license](tests/fonts/LICENSE-KaTeX.txt)).
 - Brother "Software Developer's Manual – Raster Command Reference PT-E550W/P750W/P710BT" 1.02 as protocol reference (not redistributed).
+
+***
+
+# #StandWithUkraine 🇺🇦
+
+#RussiaInvadedUkraine on 24 of February 2022, at 05:00 the armed forces of the Russian Federation attacked Ukraine. Please, stand with Ukraine, stay tuned for updates on Ukraine's official sources and channels in English and support Ukraine in its fight for freedom and democracy in Europe.
