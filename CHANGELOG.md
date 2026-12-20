@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Changed
+
+- `scripts/release.sh --force` also replaces an existing tag of the latest version; new changelog entries move into its section.
+
 ## [0.2.6] - 2026-12-20
 
 ### Changed
