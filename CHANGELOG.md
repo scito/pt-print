@@ -11,6 +11,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ### Fixed
 
 - Windows: `--list-ports` and the port list after errors mark Bluetooth ports and show the direction: `COM3 (bluetooth, outgoing)` is the port to print with (FR-PLT-02, Q-163).
+- Windows: the incoming port of a paired printer is refused at once with the port list; before, `pt-print` hung for two minutes (FR-PLT-02, Q-164).
 
 ## [0.2.5] - 2026-12-20
 

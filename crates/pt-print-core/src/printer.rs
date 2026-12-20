@@ -12,8 +12,8 @@ use pt_print_protocol::device::{DeviceFlags, find_by_usb_id};
 use pt_print_protocol::session::{Observer, Page, PrintError, Profile, Session, StatusReadError};
 use pt_print_protocol::status::{MEDIA_TYPE_LAMINATED, error_bit};
 use pt_print_protocol::{
-    BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, RasterImage, Status, StatusKind,
-    Transport, TransportError, UsbDeviceInfo, raster, tape,
+    BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, RasterImage, SerialPortKind, Status,
+    StatusKind, Transport, TransportError, UsbDeviceInfo, raster, tape,
 };
 use pt_print_render::{Bitmap, Ends, Length, RenderEvent, Resolution, join};
 
@@ -372,8 +372,11 @@ pub fn execute(
         reporter.report(Event::InitFailed(error));
     }
     let mut result = run_session(request, &mut session, ports, reporter, &debug, bluetooth);
-    if let Err(UseCaseError::Printer(PrinterError::Status(error @ StatusReadError::Timeout(_)))) =
-        &result
+    // A serial port that accepts no data fails when the request is sent (Q-164).
+    let serial_port = matches!(target, PrinterTarget::BluetoothPort { .. });
+    if let Err(UseCaseError::Printer(PrinterError::Status(error))) = &result
+        && (matches!(error, StatusReadError::Timeout(_))
+            || (serial_port && *error == StatusReadError::Transport(TransportError::Timeout)))
     {
         // A wrong channel or a second connection both end here (device tests B1, B7, B10).
         let error = error.clone();
@@ -1081,13 +1084,29 @@ fn open_bluetooth_port(
 ) -> Result<(DeviceInfo, Box<dyn Transport>), PrinterError> {
     report_untested(model, reporter);
     reporter.report(Event::ConnectingPort(port.to_owned()));
-    let transport = connector
-        .open_port(port)
-        .map_err(|error| PrinterError::OpenPort {
-            port: port.to_owned(),
-            error,
-        })?;
+    let failed = |error| PrinterError::OpenPort {
+        port: port.to_owned(),
+        error,
+    };
+    if is_incoming_port(connector, port) {
+        return Err(failed(TransportError::Io(
+            "incoming port, use the outgoing port".to_owned(),
+        )));
+    }
+    let transport = connector.open_port(port).map_err(failed)?;
     Ok((*model, transport))
+}
+
+/// Windows accepts no data on the incoming port of a paired printer, so every write would wait
+/// for its timeout (Q-164). `COM4` and `\\.\COM4` are the same port. If the ports cannot be
+/// listed, opening the port decides.
+fn is_incoming_port(connector: &mut dyn BluetoothConnector, port: &str) -> bool {
+    let name = port.strip_prefix(r"\\.\").unwrap_or(port);
+    connector.ports().is_ok_and(|ports| {
+        ports.iter().any(|known| {
+            known.kind == SerialPortKind::BluetoothIncoming && known.name.eq_ignore_ascii_case(name)
+        })
+    })
 }
 
 /// The only model tested over Bluetooth (FR-BT-02).

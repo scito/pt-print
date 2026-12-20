@@ -74,6 +74,8 @@ struct State {
 enum WriteFault {
     /// The next `write` fails without writing anything.
     Fail(TransportError),
+    /// Every `write` fails without writing anything.
+    FailAll(TransportError),
     /// Writing stops after this many further bytes; the write that crosses it fails.
     ShortAfter(usize),
 }
@@ -143,6 +145,11 @@ impl MockTransport {
     /// Lets the next `write` fail with `error`; nothing of it is recorded.
     pub fn fail_next_write(&self, error: TransportError) {
         self.state.borrow_mut().write_fault = Some(WriteFault::Fail(error));
+    }
+
+    /// Lets every further `write` fail with `error`, like a port that accepts no data (Q-164).
+    pub fn fail_writes(&self, error: TransportError) {
+        self.state.borrow_mut().write_fault = Some(WriteFault::FailAll(error));
     }
 
     /// Accepts `bytes` more bytes; the write that exceeds them records only the accepted part
@@ -241,6 +248,10 @@ impl Transport for MockTransport {
         }
         match state.write_fault.take() {
             Some(WriteFault::Fail(error)) => return Err(error),
+            Some(WriteFault::FailAll(error)) => {
+                state.write_fault = Some(WriteFault::FailAll(error.clone()));
+                return Err(error);
+            }
             Some(WriteFault::ShortAfter(remaining)) if data.len() > remaining => {
                 let accepted = data[..remaining].to_vec();
                 state.written.extend_from_slice(&accepted);

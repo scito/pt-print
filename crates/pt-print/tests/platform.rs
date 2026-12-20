@@ -157,6 +157,60 @@ fn q_163_list_ports_shows_the_direction() {
     );
 }
 
+/// The incoming port of a paired printer is refused before it is opened (Q-164).
+#[test]
+fn q_164_incoming_port_is_refused() {
+    let mock = MockTransport::new();
+    for port in ["COM4", "com4", r"\\.\COM4"] {
+        let runner = windows().bluetooth(&mock).serial_ports(Ok(vec![
+            SerialPortInfo {
+                name: "COM3".into(),
+                kind: SerialPortKind::BluetoothOutgoing,
+            },
+            SerialPortInfo {
+                name: "COM4".into(),
+                kind: SerialPortKind::BluetoothIncoming,
+            },
+        ]));
+        let outcome = runner.invoke(["--bt-port", port, "--info"]);
+        assert_eq!(
+            (outcome.code, outcome.stderr.as_str()),
+            (
+                5,
+                format!(
+                    "connecting to {port}\n\
+                     could not open bluetooth port {port}: incoming port, use the outgoing port\n\
+                     available serial ports: COM3 (bluetooth, outgoing), \
+                     COM4 (bluetooth, incoming)\n"
+                )
+                .as_str()
+            )
+        );
+        assert_eq!(runner.bluetooth_attempts(), Vec::new());
+    }
+    assert_eq!(mock.written(), Vec::<u8>::new());
+}
+
+/// A port that does not accept the status request gives the hint and the port list (Q-164).
+#[test]
+fn q_164_write_timeout_gives_the_no_status_hint() {
+    let mock = MockTransport::new();
+    mock.fail_writes(TransportError::Timeout);
+    let outcome = windows()
+        .bluetooth(&mock)
+        .serial_ports(Ok(ports()))
+        .invoke(["--bt-port", "COM3", "--info"]);
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+    assert!(
+        outcome.stderr.ends_with(
+            "read error: timeout\nptouch_getstatus() failed\nno status reply on bluetooth port \
+             COM3: the port may belong to another device or another program is connected to the \
+             printer\navailable serial ports: COM3, COM5 (bluetooth)\n"
+        ),
+        "{outcome:?}"
+    );
+}
+
 #[test]
 fn fr_plt_02_bt_port_without_status_hint() {
     let mock = MockTransport::new();

@@ -168,7 +168,8 @@ fn port_error(error: serialport::Error) -> TransportError {
 
 fn io_error(error: &io::Error) -> TransportError {
     match error.kind() {
-        io::ErrorKind::TimedOut => TransportError::Timeout,
+        // `serialport` on Windows: a write that timed out wrote 0 bytes (Q-164)
+        io::ErrorKind::TimedOut | io::ErrorKind::WriteZero => TransportError::Timeout,
         io::ErrorKind::PermissionDenied => TransportError::PermissionDenied(error.to_string()),
         io::ErrorKind::NotFound => TransportError::NotFound,
         io::ErrorKind::BrokenPipe
@@ -227,6 +228,14 @@ mod tests {
         assert_eq!(
             port.read_some(&mut buf, Duration::from_millis(50)),
             Err(TransportError::Timeout)
+        );
+    }
+
+    #[test]
+    fn q_164_write_without_progress_is_a_timeout() {
+        assert_eq!(
+            io_error(&io::ErrorKind::WriteZero.into()),
+            TransportError::Timeout
         );
     }
 
