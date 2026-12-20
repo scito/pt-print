@@ -5,9 +5,9 @@ use std::fmt::Write as _;
 
 use pt_print_core::{
     ConnectedPrinter, Event, InfoReport, LabelLengths, LongLabel, Platform, PngWritten,
-    PrinterError, RenderError, RenderEvent, SerialPortInfo, Strips, TextError, TextEvent,
-    UseCaseError, ValidationError, error_names, media_type_name, raw_dump, tape_color_name,
-    text_color_name,
+    PrinterError, RenderError, RenderEvent, SerialPortInfo, SerialPortKind, Strips, TextError,
+    TextEvent, UseCaseError, ValidationError, error_names, media_type_name, raw_dump,
+    tape_color_name, text_color_name,
 };
 
 use crate::args::PROGRAM;
@@ -367,11 +367,13 @@ pub fn wants_port_hint(error: &UseCaseError) -> bool {
 }
 
 fn port_name(port: &SerialPortInfo) -> String {
-    if port.bluetooth {
-        format!("{} (bluetooth)", port.name)
-    } else {
-        port.name.clone()
-    }
+    let mark = match port.kind {
+        SerialPortKind::Other => "",
+        SerialPortKind::Bluetooth => " (bluetooth)",
+        SerialPortKind::BluetoothOutgoing => " (bluetooth, outgoing)",
+        SerialPortKind::BluetoothIncoming => " (bluetooth, incoming)",
+    };
+    format!("{}{mark}", port.name)
 }
 
 /// The hint line after a serial port error (FR-PLT-02, Q-90).

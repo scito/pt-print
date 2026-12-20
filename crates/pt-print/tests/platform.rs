@@ -12,7 +12,7 @@ use common::CliRunner;
 use pt_print_core::Platform;
 use pt_print_protocol::testing::{STATUS_REQUEST, fixtures};
 use pt_print_transport::mock::MockTransport;
-use pt_print_transport::{SerialPortInfo, TransportError};
+use pt_print_transport::{SerialPortInfo, SerialPortKind, TransportError};
 
 fn windows() -> CliRunner {
     CliRunner::new().platform(Platform::Windows)
@@ -58,11 +58,11 @@ fn ports() -> Vec<SerialPortInfo> {
     vec![
         SerialPortInfo {
             name: "COM3".into(),
-            bluetooth: false,
+            kind: SerialPortKind::Other,
         },
         SerialPortInfo {
             name: "COM5".into(),
-            bluetooth: true,
+            kind: SerialPortKind::Bluetooth,
         },
     ]
 }
@@ -125,6 +125,38 @@ fn q_90_list_ports() {
     assert_eq!(outcome.code, 0, "{outcome:?}");
 }
 
+/// Windows: the direction shows which port to print with (Q-163).
+#[test]
+fn q_163_list_ports_shows_the_direction() {
+    let ports = || {
+        let port = |name: &str, kind| SerialPortInfo {
+            name: name.into(),
+            kind,
+        };
+        Ok(vec![
+            port("COM3", SerialPortKind::BluetoothOutgoing),
+            port("COM4", SerialPortKind::BluetoothIncoming),
+        ])
+    };
+    let outcome = windows().serial_ports(ports()).invoke(["--list-ports"]);
+    assert_eq!(
+        (outcome.code, outcome.stdout.as_str()),
+        (
+            0,
+            "COM3 (bluetooth, outgoing)\nCOM4 (bluetooth, incoming)\n"
+        )
+    );
+    let outcome = windows()
+        .serial_ports(ports())
+        .invoke(["--bt-port", "COM9", "-t", "x"]);
+    assert!(
+        outcome.stderr.ends_with(
+            "available serial ports: COM3 (bluetooth, outgoing), COM4 (bluetooth, incoming)\n"
+        ),
+        "{outcome:?}"
+    );
+}
+
 #[test]
 fn fr_plt_02_bt_port_without_status_hint() {
     let mock = MockTransport::new();
@@ -149,7 +181,7 @@ fn q_90_no_status_lists_the_ports() {
         .bluetooth(&mock)
         .serial_ports(Ok(vec![SerialPortInfo {
             name: "/dev/cu.PT-P710BT".into(),
-            bluetooth: true,
+            kind: SerialPortKind::Bluetooth,
         }]))
         .invoke(["--bt-port", "/dev/cu.X", "--info"]);
     assert_eq!(outcome.code, 1, "{outcome:?}");

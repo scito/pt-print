@@ -163,8 +163,21 @@ pub trait BluetoothConnector {
 pub struct SerialPortInfo {
     /// Name to use with `--bt-port` (`COM5`, `/dev/cu.…`).
     pub name: String,
-    /// The system reports the port as Bluetooth.
-    pub bluetooth: bool,
+    /// What the system knows about the port.
+    pub kind: SerialPortKind,
+}
+
+/// Kind of a serial port (FR-PLT-02, Q-90, Q-163).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SerialPortKind {
+    /// Not a Bluetooth port, or the system does not say.
+    Other,
+    /// A Bluetooth port of unknown direction (macOS).
+    Bluetooth,
+    /// Windows: connects to the paired device; the port to print with.
+    BluetoothOutgoing,
+    /// Windows: waits for a connection from the device.
+    BluetoothIncoming,
 }
 
 /// The Bluetooth connector of builds without Bluetooth support (feature `bluetooth` off, or not

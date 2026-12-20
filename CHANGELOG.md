@@ -8,6 +8,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 - Homebrew: the formula `pt-print` installs the finished program instead of building it; the new formula `pt-print-source` builds from source. Both are updated when a release is published (FR-PLT-06, Q-162).
 
+### Fixed
+
+- Windows: `--list-ports` and the port list after errors mark Bluetooth ports and show the direction: `COM3 (bluetooth, outgoing)` is the port to print with (FR-PLT-02, Q-163).
+
 ## [0.2.5] - 2026-12-20
 
 ### Added

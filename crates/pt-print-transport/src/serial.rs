@@ -14,7 +14,7 @@ use std::time::Duration;
 use serialport::ErrorKind;
 
 use crate::stream::{ByteStream, StreamTransport};
-use crate::{BluetoothConnector, SerialPortInfo, Transport, TransportError};
+use crate::{BluetoothConnector, SerialPortInfo, SerialPortKind, Transport, TransportError};
 
 /// Line speed of the port. A Bluetooth port ignores it, but `serialport` needs one.
 ///
@@ -54,21 +54,48 @@ impl BluetoothConnector for SerialConnector {
     fn ports(&mut self) -> Result<Vec<SerialPortInfo>, TransportError> {
         Ok(port_list(
             serialport::available_ports().map_err(port_error)?,
+            &system_kinds(),
         ))
     }
 }
 
+/// Port names with the kind that Windows knows; `serialport` only recognizes USB ports there
+/// (Q-163). Empty on macOS, or if the query fails: then the ports are listed without a mark.
+fn system_kinds() -> Vec<(String, SerialPortKind)> {
+    #[cfg(windows)]
+    return crate::windows::bluetooth_ports().unwrap_or_default();
+    #[cfg(not(windows))]
+    Vec::new()
+}
+
 /// The ports to show (Q-90): macOS lists every port twice, as `/dev/cu.…` (to use) and as
 /// `/dev/tty.…` (waits for carrier); only the first is shown.
-fn port_list(ports: Vec<serialport::SerialPortInfo>) -> Vec<SerialPortInfo> {
+fn port_list(
+    ports: Vec<serialport::SerialPortInfo>,
+    kinds: &[(String, SerialPortKind)],
+) -> Vec<SerialPortInfo> {
     ports
         .into_iter()
         .filter(|port| !port.port_name.starts_with("/dev/tty."))
         .map(|port| SerialPortInfo {
-            bluetooth: port.port_type == serialport::SerialPortType::BluetoothPort,
+            kind: port_kind(&port, kinds),
             name: port.port_name,
         })
         .collect()
+}
+
+fn port_kind(
+    port: &serialport::SerialPortInfo,
+    kinds: &[(String, SerialPortKind)],
+) -> SerialPortKind {
+    let known = kinds
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(&port.port_name));
+    match (known, &port.port_type) {
+        (Some((_, kind)), _) => *kind,
+        (None, serialport::SerialPortType::BluetoothPort) => SerialPortKind::Bluetooth,
+        (None, _) => SerialPortKind::Other,
+    }
 }
 
 /// A serial port; the timeout is set before each read and write.
@@ -216,7 +243,7 @@ mod tests {
             port_name: name.to_owned(),
             port_type,
         };
-        let ports = port_list(vec![
+        let ports = vec![
             info(
                 "/dev/cu.PT-P710BT",
                 serialport::SerialPortType::BluetoothPort,
@@ -226,18 +253,44 @@ mod tests {
                 serialport::SerialPortType::BluetoothPort,
             ),
             info("COM3", serialport::SerialPortType::PciPort),
-        ]);
+        ];
+        let ports = port_list(ports, &[]);
         assert_eq!(
             ports,
             [
                 SerialPortInfo {
                     name: "/dev/cu.PT-P710BT".into(),
-                    bluetooth: true
+                    kind: SerialPortKind::Bluetooth
                 },
                 SerialPortInfo {
                     name: "COM3".into(),
-                    bluetooth: false
+                    kind: SerialPortKind::Other
                 },
+            ]
+        );
+    }
+
+    /// Windows: `serialport` reports Bluetooth ports as unknown, the system knows their kind.
+    #[test]
+    fn q_163_port_list_with_the_kinds_of_the_system() {
+        let ports = ["COM1", "COM3", "COM4"].map(|name| serialport::SerialPortInfo {
+            port_name: name.to_owned(),
+            port_type: serialport::SerialPortType::Unknown,
+        });
+        let kinds = [
+            ("COM3".to_owned(), SerialPortKind::BluetoothOutgoing),
+            ("com4".to_owned(), SerialPortKind::BluetoothIncoming),
+        ];
+        let kinds: Vec<_> = port_list(ports.to_vec(), &kinds)
+            .into_iter()
+            .map(|port| (port.name, port.kind))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                ("COM1".to_owned(), SerialPortKind::Other),
+                ("COM3".to_owned(), SerialPortKind::BluetoothOutgoing),
+                ("COM4".to_owned(), SerialPortKind::BluetoothIncoming),
             ]
         );
     }

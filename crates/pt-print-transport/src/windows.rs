@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Windows: USB printers through the system driver `usbprint` (FR-PLT-01, Q-31, Q-75, ADR 0012).
-//! Bluetooth serial ports (`COM5`) are opened with `serialport` in [`crate::serial`] (ADR 0014).
+//! Bluetooth serial ports (`COM5`) are opened with `serialport` in [`crate::serial`] (ADR 0014);
+//! [`bluetooth_ports`] only finds out which ports belong to Bluetooth (Q-163).
 //!
 //! Windows binds Brother printers to `usbprint`, so `nusb` (`WinUSB`) cannot open them without a
 //! driver change. Instead the printer is found as a device interface
@@ -21,9 +22,11 @@ use std::ptr;
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
-    DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, HDEVINFO, SP_DEVICE_INTERFACE_DATA,
-    SP_DEVICE_INTERFACE_DETAIL_DATA_W, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces,
-    SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
+    DICS_FLAG_GLOBAL, DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, DIREG_DEV, GUID_DEVCLASS_PORTS,
+    HDEVINFO, SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W, SP_DEVINFO_DATA,
+    SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo, SetupDiEnumDeviceInterfaces,
+    SetupDiGetClassDevsW, SetupDiGetDeviceInstanceIdW, SetupDiGetDeviceInterfaceDetailW,
+    SetupDiOpenDevRegKey,
 };
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_ACCESS_DENIED, ERROR_DEVICE_NOT_CONNECTED, ERROR_FILE_NOT_FOUND,
@@ -36,12 +39,15 @@ use windows_sys::Win32::Storage::FileSystem::{
     OPEN_EXISTING, ReadFile, WriteFile,
 };
 use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
+use windows_sys::Win32::System::Registry::{
+    HKEY, KEY_QUERY_VALUE, RRF_RT_REG_SZ, RegCloseKey, RegGetValueW,
+};
 use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObject};
 use windows_sys::core::GUID;
 
-use crate::device_path::{usb_ids, usb_serial};
+use crate::device_path::{serial_port_kind, usb_ids, usb_serial};
 use crate::stream::ByteStream;
-use crate::{DeviceDiscovery, Transport, TransportError, UsbDeviceInfo};
+use crate::{DeviceDiscovery, SerialPortKind, Transport, TransportError, UsbDeviceInfo};
 
 /// Device interface class of `usbprint` (`usbprint.h`).
 static GUID_DEVINTERFACE_USBPRINT: GUID =
@@ -342,9 +348,121 @@ fn interface_path(set: &DeviceInfoSet, data: &SP_DEVICE_INTERFACE_DATA) -> Optio
     // SAFETY: the buffer of `u32` is reinterpreted as twice as many initialized `u16` values.
     let units =
         unsafe { std::slice::from_raw_parts(buffer.as_ptr().cast::<u16>(), buffer.len() * 2) };
-    let path = units.get(start..)?;
-    let end = path.iter().position(|&unit| unit == 0)?;
-    Some(String::from_utf16_lossy(path.get(..end)?))
+    utf16_text(units.get(start..)?)
+}
+
+/// The text of a NUL-terminated UTF-16 buffer.
+fn utf16_text(units: &[u16]) -> Option<String> {
+    let end = units.iter().position(|&unit| unit == 0)?;
+    Some(String::from_utf16_lossy(units.get(..end)?))
+}
+
+/// The present Bluetooth serial ports with their direction (FR-PLT-02, Q-163).
+#[cfg_attr(not(feature = "bluetooth"), allow(dead_code))]
+pub(crate) fn bluetooth_ports() -> Result<Vec<(String, SerialPortKind)>, TransportError> {
+    // SAFETY: the GUID is a constant that outlives the call; no enumerator and no window.
+    let set = unsafe {
+        SetupDiGetClassDevsW(
+            &GUID_DEVCLASS_PORTS,
+            ptr::null(),
+            ptr::null_mut(),
+            DIGCF_PRESENT,
+        )
+    };
+    if set == -1 {
+        return Err(os_error(last_error()));
+    }
+    let set = DeviceInfoSet(set);
+    let mut ports = Vec::new();
+    for index in 0.. {
+        let mut device = SP_DEVINFO_DATA {
+            cbSize: u32::try_from(size_of::<SP_DEVINFO_DATA>()).unwrap_or(u32::MAX),
+            ..SP_DEVINFO_DATA::default()
+        };
+        // SAFETY: `set` is valid; `device` is initialized with its size as the API requires.
+        let found = unsafe { SetupDiEnumDeviceInfo(set.0, index, &raw mut device) };
+        if found == 0 {
+            let code = last_error();
+            if code == ERROR_NO_MORE_ITEMS {
+                break;
+            }
+            return Err(os_error(code));
+        }
+        let kind =
+            instance_id(&set, &device).map_or(SerialPortKind::Other, |id| serial_port_kind(&id));
+        if kind != SerialPortKind::Other
+            && let Some(name) = port_name(&set, &device)
+        {
+            ports.push((name, kind));
+        }
+    }
+    Ok(ports)
+}
+
+/// The device instance ID (`BTHENUM\…`); `None` if it cannot be read.
+#[cfg_attr(not(feature = "bluetooth"), allow(dead_code))]
+fn instance_id(set: &DeviceInfoSet, device: &SP_DEVINFO_DATA) -> Option<String> {
+    // MAX_DEVICE_ID_LEN is 200 characters with the NUL.
+    let mut buffer = [0u16; 256];
+    let len = u32::try_from(buffer.len()).ok()?;
+    // SAFETY: `set` and `device` are valid; `buffer` holds `len` writable UTF-16 units.
+    let read = unsafe {
+        SetupDiGetDeviceInstanceIdW(set.0, device, buffer.as_mut_ptr(), len, ptr::null_mut())
+    };
+    if read == 0 {
+        return None;
+    }
+    utf16_text(&buffer)
+}
+
+/// A registry key, closed when dropped.
+struct RegistryKey(HKEY);
+
+impl Drop for RegistryKey {
+    fn drop(&mut self) {
+        // SAFETY: the key was returned valid by `SetupDiOpenDevRegKey` and is closed only here.
+        unsafe { RegCloseKey(self.0) };
+    }
+}
+
+/// The name of a serial port (`COM3`), the value `PortName` in the hardware key of the device.
+#[cfg_attr(not(feature = "bluetooth"), allow(dead_code))]
+fn port_name(set: &DeviceInfoSet, device: &SP_DEVINFO_DATA) -> Option<String> {
+    // SAFETY: `set` and `device` are valid; the key is opened for reading only.
+    let key = unsafe {
+        SetupDiOpenDevRegKey(
+            set.0,
+            device,
+            DICS_FLAG_GLOBAL,
+            0,
+            DIREG_DEV,
+            KEY_QUERY_VALUE,
+        )
+    };
+    if key == INVALID_HANDLE_VALUE {
+        return None;
+    }
+    let key = RegistryKey(key);
+    let value: Vec<u16> = "PortName".encode_utf16().chain(Some(0)).collect();
+    let mut buffer = [0u16; 64];
+    let mut size = u32::try_from(size_of_val(&buffer)).ok()?;
+    // SAFETY: `key` is open; `value` is NUL-terminated; `buffer` has `size` writable bytes. The
+    // function only accepts a string and terminates it with NUL.
+    let code = unsafe {
+        RegGetValueW(
+            key.0,
+            ptr::null(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ,
+            ptr::null_mut(),
+            buffer.as_mut_ptr().cast(),
+            &raw mut size,
+        )
+    };
+    if code != 0 {
+        return None;
+    }
+    utf16_text(&buffer)
 }
 
 /// USB printers of the system through `usbprint` (FR-USB-01, FR-PLT-01). Windows has no bus and
