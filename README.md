@@ -584,7 +584,7 @@ macOS 27.2 or newer on Apple Silicon. USB and Bluetooth are tested with a PT-P71
   brew install scito/pt-print/pt-print
   ```
 
-- To build the same release from source instead, install the formula [`pt-print-source`](HomebrewFormula/pt-print-source.rb) (Homebrew installs Rust for the build). Only one of the two can be installed; to change, run `brew uninstall pt-print` first:
+- To build the same release from source instead, install the formula [`pt-print-source`](HomebrewFormula/pt-print-source.rb) (Homebrew installs Rust for the build). Only one of the two can be installed. To change, run `brew uninstall pt-print` first: Homebrew reports the conflict (`conflicting formulae are installed`) only after it has downloaded Rust.
 
   ```sh
   brew install scito/pt-print/pt-print-source
