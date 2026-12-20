@@ -8,9 +8,9 @@
 class PtPrint < Formula
   desc "Print labels on Brother P-Touch printers via USB, Bluetooth or lp"
   homepage "https://github.com/scito/pt-print"
-  url "https://github.com/scito/pt-print/releases/download/v0.2.5/pt-print-v0.2.5-macos-arm64.tar.gz"
-  version "0.2.5"
-  sha256 "253976e077735f33b1995b171e40e29d2cfccdc8b327bcb13e96d22a7ba4e2de"
+  url "https://github.com/scito/pt-print/releases/download/v0.2.6/pt-print-v0.2.6-macos-arm64.tar.gz"
+  version "0.2.6"
+  sha256 "51189cd10e83c17017922dd012ea88bb110768eb0e2ff71a559860151c6fecf9"
   license "GPL-3.0-only"
 
   depends_on arch: :arm64
