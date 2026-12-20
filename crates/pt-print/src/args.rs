@@ -53,11 +53,16 @@ fn epilog(platform: Platform) -> String {
     )
 }
 
-const OPTIONS: &str = "options";
-const PRINT: &str = "print commands";
-const OTHER: &str = "other commands";
-const TRANSPORT: &str = "transport";
+// The groups of `--help`, in this order (FR-CLI-05, Q-159).
+const CONTENT: &str = "content (printed in the order given)";
+const TEXT_FORMAT: &str = "text format";
+const TEXT_LAYOUT: &str = "text layout (for the following texts)";
+const LABEL: &str = "label";
+const PRINTING: &str = "printing and cutting";
+const OUTPUT: &str = "output and preview";
+const CONNECTION: &str = "printer connection";
 const CONFIG: &str = "configuration";
+const INFORMATION: &str = "information and messages";
 
 /// What the command line asks for before any rule is applied.
 #[derive(Debug)]
@@ -161,44 +166,7 @@ fn definition(platform: Platform) -> Command {
         .disable_version_flag(true)
         .disable_help_flag(true)
         .override_usage("pt-print [OPTION...] [TEXT...]")
-        .next_help_heading(OPTIONS)
-        .args([
-            flag("debug", "debug").help("Enable debug output"),
-            flag("quiet", "quiet")
-                .short('q')
-                .help("Print nothing but errors and the requested output"),
-            flag("force", "force").short('f').help(
-                "Clip an image or text that does not fit, with a warning, instead of failing",
-            ),
-            value("font", "font", "file>|<name")
-                .help("Use font <file> or <name>[:<style>...] (default Roboto)"),
-            value("code-font", "code-font", "name")
-                .help("Font for inline code with --markdown (default Roboto Mono)"),
-            value("font-size", "font-size", "size")
-                .alias("fontsize")
-                .help("Manually set font size in pt, e.g. 8.5; 0 = automatic"),
-            // removed in M11.5 (V29): accepted only to name --vmargin
-            value("font-margin", "font-margin", "size")
-                .alias("fontmargin")
-                .hide(true),
-            value("text-threshold", "text-threshold", "percent").help(
-                "Coverage in percent from which a dot of text is black, 1-100 (default 44, 36 \
-                 with --high-resolution); smaller is heavier",
-            ),
-            value("write-png", "write-png", "file")
-                .short('w')
-                .alias("writepng")
-                .help("Instead of printing, write output to png <file>"),
-            value("force-tape-width", "force-tape-width", "px").help(
-                "Set tape width in pixels, use together with --writepng without a printer connected",
-            ),
-            value("copies", "copies", "number").help("Sets the number of identical prints"),
-            value("timeout", "timeout", "seconds")
-                .help(
-                "Timeout waiting for the printer status. Default: 1, or a minimum known for the printer; 0 means infinity",
-            ),
-        ])
-        .next_help_heading(PRINT)
+        .next_help_heading(CONTENT)
         .args([
             appended(value("text", "text", "text").short('t')).help(
                 "Print line of <text>. If the text contains spaces, use quotation marks around \
@@ -208,6 +176,8 @@ fn definition(platform: Platform) -> Command {
                 .value_name("TEXT")
                 .action(ArgAction::Append)
                 .num_args(1..)
+                // next to --text; `clap` puts positional arguments last by default
+                .display_order(0)
                 .help(
                     "Text, like --text at the same position; a file ending in .png is an image, \
                      like --image-scaled",
@@ -221,15 +191,8 @@ fn definition(platform: Platform) -> Command {
                 "Print the given png image (converted to black/white), scaled down if higher \
                  than the tape width",
             ),
-            // Append without value: one index per occurrence keeps the order (Count keeps only
-            // the last index).
-            Arg::new("cutmark")
-                .short('c')
-                .long("cutmark")
-                .action(ArgAction::Append)
-                .num_args(0)
-                .default_missing_value("")
-                .help("Print a mark where the tape should be cut"),
+            appended(value("qrcode", "qrcode", "text").short('Q'))
+                .help("Print <text> as a QR code across the tape"),
             appended(value("pad", "pad", "length").short('p')).help(
                 "Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1-100 mm or \
                  1-1000 px",
@@ -243,21 +206,15 @@ fn definition(platform: Platform) -> Command {
                     "Print a vertical line over the width of the tape, 1 px thick or <length>: \
                      mm (default) or px, 0.1-100 mm or 1-1000 px; repeat it for a thicker line",
                 ),
-            appended(value("qrcode", "qrcode", "text").short('Q'))
-                .help("Print <text> as a QR code across the tape"),
-            value("qr-ecc", "qr-ecc", "L|M|Q|H")
-                .help("Error correction of QR codes: L, M (default), Q or H"),
-            flag("markdown", "markdown").short('m').help(
-                "Interpret texts as Markdown: **bold**, *italic*, ++underline++, \
-                 ~~strikethrough~~, `code`, --- (rule between lines), ![alt](file.png)",
-            ),
-            flag("latex", "latex").help(
-                "Set LaTeX formulas between $ in texts, also with --markdown, e.g. \
-                 '$R_1 = 10\\,\\mathrm{k}\\Omega$' (single quotes); \\$ is the character $",
-            ),
-            flag("middlemark", "middlemark").short('M').help(
-                "Print a 1mm mark at the top and bottom edge, in the middle of the finished label",
-            ),
+            // Append without value: one index per occurrence keeps the order (Count keeps only
+            // the last index).
+            Arg::new("cutmark")
+                .short('c')
+                .long("cutmark")
+                .action(ArgAction::Append)
+                .num_args(0)
+                .default_missing_value("")
+                .help("Print a mark where the tape should be cut"),
             // Append without value, like --cutmark: one index per occurrence (Q-92).
             Arg::new("cut")
                 .short('C')
@@ -266,55 +223,45 @@ fn definition(platform: Platform) -> Command {
                 .num_args(0)
                 .default_missing_value("")
                 .help(
-                    "Cut the tape here; without print commands: cut immediately",
+                    "Cut the tape here; without anything to print: cut immediately",
                 ),
-            flag("chain", "chain")
-                .short('8')
-                .help("Skip final feed of label and any automatic cut"),
-            flag("auto-cut", "auto-cut").short('A').alias("precut").help(
-                "Add a cut before the label (useful in chain mode for cuts with minimal waste)",
+        ])
+        .next_help_heading(TEXT_FORMAT)
+        .args([
+            flag("markdown", "markdown").short('m').help(
+                "Interpret texts as Markdown: **bold**, *italic*, ++underline++, \
+                 ~~strikethrough~~, `code`, --- (rule between lines), ![alt](file.png)",
             ),
-            value("margin", "margin", "length").help(
-                "Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px), one \
-                 value or <before>:<after>; 2-127 mm or 14-900 px (28-1800 px with \
-                 --high-resolution); default: printer default",
+            flag("latex", "latex").help(
+                "Set LaTeX formulas between $ in texts, also with --markdown, e.g. \
+                 '$R_1 = 10\\,\\mathrm{k}\\Omega$' (single quotes); \\$ is the character $",
             ),
-            value("cut-every", "cut-every", "n").help(
-                "With --copies, cut after every <n> labels (0-99, default 1; 0: only at the end)",
+            value("font", "font", "file>|<name")
+                .help("Use font <file> or <name>[:<style>...] (default Roboto)"),
+            value("code-font", "code-font", "name")
+                .help("Font for inline code with --markdown (default Roboto Mono)"),
+            value("font-size", "font-size", "size")
+                .alias("fontsize")
+                .help("Manually set font size in pt, e.g. 8.5; 0 = automatic"),
+            appended(value("min-font-size", "min-font-size", "pt"))
+                .help("Smallest automatic font size of the following texts (default 4)"),
+            appended(value("max-font-size", "max-font-size", "pt")).help(
+                "Largest automatic font size of the following texts (0.01-144); none: no limit",
             ),
-            flag("mirror", "mirror").help(
-                "Mirror the label along the tape, e.g. for clear tape read through a window",
+            // removed in M11.5 (V29): accepted only to name --vmargin
+            value("font-margin", "font-margin", "size")
+                .alias("fontmargin")
+                .hide(true),
+            value("text-threshold", "text-threshold", "percent").help(
+                "Coverage in percent from which a dot of text is black, 1-100 (default 44, 36 \
+                 with --high-resolution); smaller is heavier",
             ),
-            value("feed", "feed", "dots")
-                .help("Margin before and after the label in dots, like --margin <dots>px"),
-            flag("high-resolution", "high-resolution")
-                .short('H')
-                .alias("hires")
-                .help(
-                "Print with twice the resolution along the tape (printers that support it); the \
-                 label keeps its length",
-            ),
-            flag("full-width", "full-width").help(
-                "Use the whole width of the tape up to its edges, beyond the print area of the \
-                 printer manual",
-            ),
-            flag("halfcut", "halfcut").help(
-                "Cut only the tape, not its backing, between labels (printers with a half cutter)",
-            ),
-            flag("compensate-cut", "compensate-cut").help(
-                "With automatic cutting, send the raster line twice that the printer loses when \
-                 it stops to cut (PT-P710BT)",
-            ),
-            flag("compress", "compress").help(
-                "Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for \
-                 Bluetooth",
-            ),
+        ])
+        .next_help_heading(TEXT_LAYOUT)
+        .args([
             appended(value("align", "align", "l|c|r").short('a')).help(
                 "Align the lines of the following texts, until the next --align (default: left)",
             ),
-        ])
-        // Vertical placement (FR-TXT-07); a separate array keeps the stack small.
-        .args([
             appended(value("valign", "valign", "center|top|bottom")).help(
                 "top/bottom: set the lines of the following texts as a compact block at that edge, \
                  before --line-distribution; center (default): as --line-distribution says",
@@ -329,10 +276,13 @@ fn definition(platform: Platform) -> Command {
                  (margins half a gap, default), evenly (margins as gaps), between (no margins), \
                  stack (lines at the font's line spacing)",
             ),
-            appended(value("vbox", "vbox", "ink|measure|font|cap")).help(
-                "Line box of the following texts for font size and position: ink (default), \
-                 measure (measuring text), font (ascender to descender), cap (capitals, \
-                 descenders outside)",
+            appended(value("line-spacing", "line-spacing", "factor")).help(
+                "Baseline distance of the following texts as a factor of the font's line spacing \
+                 (0.5-5, e.g. 1.2); normal: not set",
+            ),
+            appended(value("line-gap", "line-gap", "length")).help(
+                "Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or \
+                 px (e.g. 4px); 0-20 mm or 0-300 px; normal: not set",
             ),
             // Append without value, like --cutmark: one index per occurrence (FR-CLI-03).
             Arg::new("tight-lines")
@@ -350,29 +300,21 @@ fn definition(platform: Platform) -> Command {
                 .num_args(0)
                 .default_missing_value("")
                 .help("Switch off --tight-lines for the following texts"),
-            appended(value("line-spacing", "line-spacing", "factor")).help(
-                "Baseline distance of the following texts as a factor of the font's line spacing \
-                 (0.5-5, e.g. 1.2); normal: not set",
+            appended(value("vbox", "vbox", "ink|measure|font|cap")).help(
+                "Line box of the following texts for font size and position: ink (default), \
+                 measure (measuring text), font (ascender to descender), cap (capitals, \
+                 descenders outside)",
             ),
-            appended(value("line-gap", "line-gap", "length")).help(
-                "Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or \
-                 px (e.g. 4px); 0-20 mm or 0-300 px; normal: not set",
+            appended(value("measure-extra", "measure-extra", "characters")).help(
+                "Characters added to the measuring text of --vbox measure for all texts, e.g. ÄÖÜ (at most 100)",
             ),
-            appended(value("vmargin", "vmargin", "length")).help(
-                "Margin at the top and bottom edge for the following texts, images and QR codes: \
-                 mm (default) or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm",
-            ),
-            order_switch(
-                "invert",
-                "Print the following texts, images, padding and lines white on black (not QR \
-                 codes and cut marks)",
-            ),
-            order_switch("no-invert", "Switch off --invert for the following texts and images"),
-        ])
-        .args([
             appended(value("max-len", "max-len", "length")).help(
                 "Maximum length of the following texts, the font gets smaller: mm (default) or \
                  px, e.g. 60 or 300px; 1-1000 mm; none: no limit",
+            ),
+            appended(value("fixed-len", "fixed-len", "length")).help(
+                "Fixed length of the following texts, padded by -a, the font gets smaller: mm \
+                 (default) or px, e.g. 60 or 300px; 1-1000 mm; none: off",
             ),
             // Append without value, like --cutmark: one index per occurrence (FR-CLI-03).
             Arg::new("wrap")
@@ -434,20 +376,83 @@ fn definition(platform: Platform) -> Command {
                 "no-fold-marks",
                 "No fold marks on the following flag labels",
             ),
-            appended(value("fixed-len", "fixed-len", "length")).help(
-                "Fixed length of the following texts, padded by -a, the font gets smaller: mm \
-                 (default) or px, e.g. 60 or 300px; 1-1000 mm; none: off",
+        ])
+        .next_help_heading(LABEL)
+        .args([
+            value("margin", "margin", "length").help(
+                "Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px), one \
+                 value or <before>:<after>; 2-127 mm or 14-900 px (28-1800 px with \
+                 --high-resolution); default: printer default",
             ),
-            appended(value("max-font-size", "max-font-size", "pt")).help(
-                "Largest automatic font size of the following texts (0.01-144); none: no limit",
+            value("feed", "feed", "dots")
+                .help("Margin before and after the label in dots, like --margin <dots>px"),
+            appended(value("vmargin", "vmargin", "length")).help(
+                "Margin at the top and bottom edge for the following texts, images and QR codes: \
+                 mm (default) or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm",
             ),
-            appended(value("min-font-size", "min-font-size", "pt"))
-                .help("Smallest automatic font size of the following texts (default 4)"),
-            appended(value("measure-extra", "measure-extra", "characters")).help(
-                "Characters added to the measuring text of --vbox measure, e.g. ÄÖÜ (at most 100)",
+            order_switch(
+                "invert",
+                "Print the following texts, images, padding and lines white on black (not QR \
+                 codes and cut marks)",
+            ),
+            order_switch("no-invert", "Switch off --invert for the following texts and images"),
+            flag("mirror", "mirror").help(
+                "Mirror the label along the tape, e.g. for clear tape read through a window",
+            ),
+            flag("full-width", "full-width").help(
+                "Use the whole width of the tape up to its edges, beyond the print area of the \
+                 printer manual",
+            ),
+            flag("middlemark", "middlemark").short('M').help(
+                "Print a 1mm mark at the top and bottom edge, in the middle of the finished label",
+            ),
+            value("qr-ecc", "qr-ecc", "L|M|Q|H")
+                .help("Error correction of QR codes: L, M (default), Q or H"),
+            flag("force", "force").short('f').help(
+                "Clip an image or text that does not fit, with a warning, instead of failing",
             ),
         ])
-        .next_help_heading(TRANSPORT)
+        .next_help_heading(PRINTING)
+        .args([
+            value("copies", "copies", "number").help("Sets the number of identical prints"),
+            flag("auto-cut", "auto-cut").short('A').alias("precut").help(
+                "Add a cut before the label (useful in chain mode for cuts with minimal waste)",
+            ),
+            flag("chain", "chain")
+                .short('8')
+                .help("Skip final feed of label and any automatic cut"),
+            value("cut-every", "cut-every", "n").help(
+                "With --copies, cut after every <n> labels (0-99, default 1; 0: only at the end)",
+            ),
+            flag("halfcut", "halfcut").help(
+                "Cut only the tape, not its backing, between labels (printers with a half cutter)",
+            ),
+            flag("compensate-cut", "compensate-cut").help(
+                "With automatic cutting, send the raster line twice that the printer loses when \
+                 it stops to cut (PT-P710BT)",
+            ),
+            flag("high-resolution", "high-resolution")
+                .short('H')
+                .alias("hires")
+                .help(
+                "Print with twice the resolution along the tape (printers that support it); the \
+                 label keeps its length",
+            ),
+        ])
+        .next_help_heading(OUTPUT)
+        .args([
+            value("write-png", "write-png", "file")
+                .short('w')
+                .alias("writepng")
+                .help("Instead of printing, write output to png <file>"),
+            value("force-tape-width", "force-tape-width", "px").help(
+                "Set tape width in pixels, use together with --writepng without a printer connected",
+            ),
+            flag("preview", "preview")
+                .short('P')
+                .help("Show the image and ask before printing or writing"),
+        ])
+        .next_help_heading(CONNECTION)
         .args([
             flag("usb", "usb").short('U').help("Print via USB (default)"),
             value("usb-serial", "usb-serial", "serial")
@@ -474,15 +479,20 @@ fn definition(platform: Platform) -> Command {
             }),
             value("model", "model", "name")
                 .help("Printer model for Bluetooth (default PT-P710BT, see --list-supported)"),
+            value("timeout", "timeout", "seconds")
+                .help(
+                "Timeout waiting for the printer status. Default: 1, or a minimum known for the printer; 0 means infinity",
+            ),
+            flag("compress", "compress").help(
+                "Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for \
+                 Bluetooth",
+            ),
             flag("lp", "lp").short('L').help("Print via lp to a CUPS printer"),
             value("lp-dpi", "lp-dpi", "dpi").help("Render resolution for --lp (default 203)"),
             value("lp-width-px", "lp-width-px", "px")
                 .help("Tape width in pixels for --lp (default 203)"),
             value("lp-options", "lp-options", "options")
                 .help("Additional arguments for lp (split like a shell)"),
-            flag("preview", "preview")
-                .short('P')
-                .help("Show the image and ask before printing or writing"),
         ])
         .next_help_heading(CONFIG)
         .args([
@@ -490,25 +500,25 @@ fn definition(platform: Platform) -> Command {
             flag("no-config", "no-config").help("Do not read a configuration file"),
             flag("no-markdown", "no-markdown").help("Switch off markdown from the configuration"),
             flag("no-latex", "no-latex").help("Switch off latex from the configuration"),
-            flag("no-middlemark", "no-middlemark")
-                .help("Switch off middlemark from the configuration"),
-            flag("no-chain", "no-chain").help("Switch off chain from the configuration"),
-            flag("no-auto-cut", "no-auto-cut")
-                .help("Switch off auto-cut from the configuration"),
             flag("no-mirror", "no-mirror").help("Switch off mirror from the configuration"),
-            flag("no-high-resolution", "no-high-resolution")
-                .help("Switch off high-resolution from the configuration"),
-            flag("no-compress", "no-compress").help("Switch off compress from the configuration"),
-            flag("no-halfcut", "no-halfcut").help("Switch off halfcut from the configuration"),
             flag("no-full-width", "no-full-width")
                 .help("Switch off full-width from the configuration"),
+            flag("no-middlemark", "no-middlemark")
+                .help("Switch off middlemark from the configuration"),
+            flag("no-auto-cut", "no-auto-cut")
+                .help("Switch off auto-cut from the configuration"),
+            flag("no-chain", "no-chain").help("Switch off chain from the configuration"),
+            flag("no-halfcut", "no-halfcut").help("Switch off halfcut from the configuration"),
             flag("no-compensate-cut", "no-compensate-cut")
                 .help("Switch off compensate-cut from the configuration"),
+            flag("no-high-resolution", "no-high-resolution")
+                .help("Switch off high-resolution from the configuration"),
             flag("no-preview", "no-preview").help("Switch off preview from the configuration"),
-            flag("no-debug", "no-debug").help("Switch off debug from the configuration"),
+            flag("no-compress", "no-compress").help("Switch off compress from the configuration"),
             flag("no-quiet", "no-quiet").help("Switch off quiet from the configuration"),
+            flag("no-debug", "no-debug").help("Switch off debug from the configuration"),
         ])
-        .next_help_heading(OTHER)
+        .next_help_heading(INFORMATION)
         .args([
             flag("info", "info").help("Show info about detected tape"),
             flag("list-supported", "list-supported").help("Show printers supported by this version"),
@@ -517,6 +527,10 @@ fn definition(platform: Platform) -> Command {
                 .help("Show the connected USB printers and their serial numbers"),
             flag("list-ports", "list-ports")
                 .help("Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port)"),
+            flag("quiet", "quiet")
+                .short('q')
+                .help("Print nothing but errors and the requested output"),
+            flag("debug", "debug").help("Enable debug output"),
             Arg::new("help").short('h').long("help").action(ArgAction::Help).help("Give this help list"),
             flag("usage", "usage").help("Give a short usage message"),
             Arg::new("version")

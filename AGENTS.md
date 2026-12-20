@@ -90,6 +90,7 @@ reuse lint                                   # SPDX license information (REUSE)
 - No `unsafe`, except in `crates/pt-print-transport/src/windows.rs` (ADR 0012, every block with `// SAFETY:`); no `unwrap`/`expect`/`panic!` outside tests.
 - Every new source file starts with an SPDX license identifier line for `GPL-3.0-only` in a comment (after a shebang); files without comments are covered by `REUSE.toml`. `reuse lint` runs in CI.
 - Errors as types with `thiserror` in libraries, `anyhow` only in the binary.
+- A new option goes into the group of `--help` it belongs to, next to related options (FR-CLI-05), and its README section into the matching part of "Usage", not to the end.
 - User-facing messages exactly as specified (text, stderr/stdout, exit code).
 - Test names or comments reference the FR ID; every FR ID needs at least one test.
 - Prefer a library over writing it yourself. New dependencies only after review per NFR-11, with an entry in `docs/dependencies.md` and an ADR.

@@ -13,43 +13,10 @@ pt\-print \- pt\-print is a command line tool to print labels on Brother P\-Touc
 .el .ds Aq '
 .SH DESCRIPTION
 pt\-print is a command line tool to print labels on Brother P\-Touch printers.
+.SH OPTIONS
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.SH OPTIONS
-.TP
-\fB\-\-debug\fR
-Enable debug output
-.TP
-\fB\-q\fR, \fB\-\-quiet\fR
-Print nothing but errors and the requested output
-.TP
-\fB\-f\fR, \fB\-\-force\fR
-Clip an image or text that does not fit, with a warning, instead of failing
-.TP
-\fB\-\-font\fR \fI<file>|<name>\fR
-Use font <file> or <name>[:<style>...] (default Roboto)
-.TP
-\fB\-\-code\-font\fR \fI<name>\fR
-Font for inline code with \-\-markdown (default Roboto Mono)
-.TP
-\fB\-\-font\-size\fR \fI<size>\fR
-Manually set font size in pt, e.g. 8.5; 0 = automatic
-.TP
-\fB\-\-text\-threshold\fR \fI<percent>\fR
-Coverage in percent from which a dot of text is black, 1\-100 (default 44, 36 with \-\-high\-resolution); smaller is heavier
-.TP
-\fB\-w\fR, \fB\-\-write\-png\fR \fI<file>\fR
-Instead of printing, write output to png <file>
-.TP
-\fB\-\-force\-tape\-width\fR \fI<px>\fR
-Set tape width in pixels, use together with \-\-writepng without a printer connected
-.TP
-\fB\-\-copies\fR \fI<number>\fR
-Sets the number of identical prints
-.TP
-\fB\-\-timeout\fR \fI<seconds>\fR
-Timeout waiting for the printer status. Default: 1, or a minimum known for the printer; 0 means infinity
-.SH "PRINT COMMANDS"
+.SS "CONTENT (PRINTED IN THE ORDER GIVEN)"
 .TP
 \fB\-t\fR, \fB\-\-text\fR \fI<text>\fR
 Print line of <text>. If the text contains spaces, use quotation marks around it. \\n will be replaced by a newline
@@ -63,8 +30,8 @@ Print the given png image (converted to black/white)
 \fB\-I\fR, \fB\-\-image\-scaled\fR \fI<file>\fR
 Print the given png image (converted to black/white), scaled down if higher than the tape width
 .TP
-\fB\-c\fR, \fB\-\-cutmark\fR
-Print a mark where the tape should be cut
+\fB\-Q\fR, \fB\-\-qrcode\fR \fI<text>\fR
+Print <text> as a QR code across the tape
 .TP
 \fB\-p\fR, \fB\-\-pad\fR \fI<length>\fR
 Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1\-100 mm or 1\-1000 px
@@ -72,11 +39,15 @@ Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1\-100 mm or 1\
 \fB\-\-vline\fR[=\fI<length>\fR]
 Print a vertical line over the width of the tape, 1 px thick or <length>: mm (default) or px, 0.1\-100 mm or 1\-1000 px; repeat it for a thicker line
 .TP
-\fB\-Q\fR, \fB\-\-qrcode\fR \fI<text>\fR
-Print <text> as a QR code across the tape
+\fB\-c\fR, \fB\-\-cutmark\fR
+Print a mark where the tape should be cut
 .TP
-\fB\-\-qr\-ecc\fR \fI<L|M|Q|H>\fR
-Error correction of QR codes: L, M (default), Q or H
+\fB\-C\fR, \fB\-\-cut\fR
+Cut the tape here; without anything to print: cut immediately
+.TP
+[\fITEXT\fR]
+Text, like \-\-text at the same position; a file ending in .png is an image, like \-\-image\-scaled
+.SS "TEXT FORMAT"
 .TP
 \fB\-m\fR, \fB\-\-markdown\fR
 Interpret texts as Markdown: **bold**, *italic*, ++underline++, ~~strikethrough~~, `code`, \-\-\- (rule between lines), ![alt](file.png)
@@ -84,44 +55,24 @@ Interpret texts as Markdown: **bold**, *italic*, ++underline++, ~~strikethrough~
 \fB\-\-latex\fR
 Set LaTeX formulas between $ in texts, also with \-\-markdown, e.g. \*(Aq$R_1 = 10\\,\\mathrm{k}\\Omega$\*(Aq (single quotes); \\$ is the character $
 .TP
-\fB\-M\fR, \fB\-\-middlemark\fR
-Print a 1mm mark at the top and bottom edge, in the middle of the finished label
+\fB\-\-font\fR \fI<file>|<name>\fR
+Use font <file> or <name>[:<style>...] (default Roboto)
 .TP
-\fB\-C\fR, \fB\-\-cut\fR
-Cut the tape here; without print commands: cut immediately
+\fB\-\-code\-font\fR \fI<name>\fR
+Font for inline code with \-\-markdown (default Roboto Mono)
 .TP
-\fB\-8\fR, \fB\-\-chain\fR
-Skip final feed of label and any automatic cut
+\fB\-\-font\-size\fR \fI<size>\fR
+Manually set font size in pt, e.g. 8.5; 0 = automatic
 .TP
-\fB\-A\fR, \fB\-\-auto\-cut\fR
-Add a cut before the label (useful in chain mode for cuts with minimal waste)
+\fB\-\-min\-font\-size\fR \fI<pt>\fR
+Smallest automatic font size of the following texts (default 4)
 .TP
-\fB\-\-margin\fR \fI<length>\fR
-Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px), one value or <before>:<after>; 2\-127 mm or 14\-900 px (28\-1800 px with \-\-high\-resolution); default: printer default
+\fB\-\-max\-font\-size\fR \fI<pt>\fR
+Largest automatic font size of the following texts (0.01\-144); none: no limit
 .TP
-\fB\-\-cut\-every\fR \fI<n>\fR
-With \-\-copies, cut after every <n> labels (0\-99, default 1; 0: only at the end)
-.TP
-\fB\-\-mirror\fR
-Mirror the label along the tape, e.g. for clear tape read through a window
-.TP
-\fB\-\-feed\fR \fI<dots>\fR
-Margin before and after the label in dots, like \-\-margin <dots>px
-.TP
-\fB\-H\fR, \fB\-\-high\-resolution\fR
-Print with twice the resolution along the tape (printers that support it); the label keeps its length
-.TP
-\fB\-\-full\-width\fR
-Use the whole width of the tape up to its edges, beyond the print area of the printer manual
-.TP
-\fB\-\-halfcut\fR
-Cut only the tape, not its backing, between labels (printers with a half cutter)
-.TP
-\fB\-\-compensate\-cut\fR
-With automatic cutting, send the raster line twice that the printer loses when it stops to cut (PT\-P710BT)
-.TP
-\fB\-\-compress\fR
-Send the raster lines compressed (PT\-P710BT, PT\-P750W); fewer bytes, e.g. for Bluetooth
+\fB\-\-text\-threshold\fR \fI<percent>\fR
+Coverage in percent from which a dot of text is black, 1\-100 (default 44, 36 with \-\-high\-resolution); smaller is heavier
+.SS "TEXT LAYOUT (FOR THE FOLLOWING TEXTS)"
 .TP
 \fB\-a\fR, \fB\-\-align\fR \fI<l|c|r>\fR
 Align the lines of the following texts, until the next \-\-align (default: left)
@@ -132,8 +83,11 @@ top/bottom: set the lines of the following texts as a compact block at that edge
 \fB\-\-line\-distribution\fR \fI<around|evenly|between|stack>\fR
 Distribute the free space across the tape for the following texts: around (margins half a gap, default), evenly (margins as gaps), between (no margins), stack (lines at the font\*(Aqs line spacing)
 .TP
-\fB\-\-vbox\fR \fI<ink|measure|font|cap>\fR
-Line box of the following texts for font size and position: ink (default), measure (measuring text), font (ascender to descender), cap (capitals, descenders outside)
+\fB\-\-line\-spacing\fR \fI<factor>\fR
+Baseline distance of the following texts as a factor of the font\*(Aqs line spacing (0.5\-5, e.g. 1.2); normal: not set
+.TP
+\fB\-\-line\-gap\fR \fI<length>\fR
+Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or px (e.g. 4px); 0\-20 mm or 0\-300 px; normal: not set
 .TP
 \fB\-\-tight\-lines\fR
 Set the lines of the following texts closer: descenders may reach down to the capitals of the next line, larger automatic font size
@@ -141,23 +95,17 @@ Set the lines of the following texts closer: descenders may reach down to the ca
 \fB\-\-no\-tight\-lines\fR
 Switch off \-\-tight\-lines for the following texts
 .TP
-\fB\-\-line\-spacing\fR \fI<factor>\fR
-Baseline distance of the following texts as a factor of the font\*(Aqs line spacing (0.5\-5, e.g. 1.2); normal: not set
+\fB\-\-vbox\fR \fI<ink|measure|font|cap>\fR
+Line box of the following texts for font size and position: ink (default), measure (measuring text), font (ascender to descender), cap (capitals, descenders outside)
 .TP
-\fB\-\-line\-gap\fR \fI<length>\fR
-Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or px (e.g. 4px); 0\-20 mm or 0\-300 px; normal: not set
-.TP
-\fB\-\-vmargin\fR \fI<length>\fR
-Margin at the top and bottom edge for the following texts, images and QR codes: mm (default) or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm
-.TP
-\fB\-\-invert\fR
-Print the following texts, images, padding and lines white on black (not QR codes and cut marks)
-.TP
-\fB\-\-no\-invert\fR
-Switch off \-\-invert for the following texts and images
+\fB\-\-measure\-extra\fR \fI<characters>\fR
+Characters added to the measuring text of \-\-vbox measure for all texts, e.g. ÄÖÜ (at most 100)
 .TP
 \fB\-\-max\-len\fR \fI<length>\fR
 Maximum length of the following texts, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1\-1000 mm; none: no limit
+.TP
+\fB\-\-fixed\-len\fR \fI<length>\fR
+Fixed length of the following texts, padded by \-a, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1\-1000 mm; none: off
 .TP
 \fB\-W\fR, \fB\-\-wrap\fR
 Wrap the lines of the following texts into \-\-max\-len or \-\-fixed\-len, as large as possible
@@ -203,22 +151,70 @@ Fold marks on the following flag labels (default)
 .TP
 \fB\-\-no\-fold\-marks\fR
 No fold marks on the following flag labels
+.SS LABEL
 .TP
-\fB\-\-fixed\-len\fR \fI<length>\fR
-Fixed length of the following texts, padded by \-a, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1\-1000 mm; none: off
+\fB\-\-margin\fR \fI<length>\fR
+Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px), one value or <before>:<after>; 2\-127 mm or 14\-900 px (28\-1800 px with \-\-high\-resolution); default: printer default
 .TP
-\fB\-\-max\-font\-size\fR \fI<pt>\fR
-Largest automatic font size of the following texts (0.01\-144); none: no limit
+\fB\-\-feed\fR \fI<dots>\fR
+Margin before and after the label in dots, like \-\-margin <dots>px
 .TP
-\fB\-\-min\-font\-size\fR \fI<pt>\fR
-Smallest automatic font size of the following texts (default 4)
+\fB\-\-vmargin\fR \fI<length>\fR
+Margin at the top and bottom edge for the following texts, images and QR codes: mm (default) or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm
 .TP
-\fB\-\-measure\-extra\fR \fI<characters>\fR
-Characters added to the measuring text of \-\-vbox measure, e.g. ÄÖÜ (at most 100)
+\fB\-\-invert\fR
+Print the following texts, images, padding and lines white on black (not QR codes and cut marks)
 .TP
-[\fITEXT\fR]
-Text, like \-\-text at the same position; a file ending in .png is an image, like \-\-image\-scaled
-.SH TRANSPORT
+\fB\-\-no\-invert\fR
+Switch off \-\-invert for the following texts and images
+.TP
+\fB\-\-mirror\fR
+Mirror the label along the tape, e.g. for clear tape read through a window
+.TP
+\fB\-\-full\-width\fR
+Use the whole width of the tape up to its edges, beyond the print area of the printer manual
+.TP
+\fB\-M\fR, \fB\-\-middlemark\fR
+Print a 1mm mark at the top and bottom edge, in the middle of the finished label
+.TP
+\fB\-\-qr\-ecc\fR \fI<L|M|Q|H>\fR
+Error correction of QR codes: L, M (default), Q or H
+.TP
+\fB\-f\fR, \fB\-\-force\fR
+Clip an image or text that does not fit, with a warning, instead of failing
+.SS "PRINTING AND CUTTING"
+.TP
+\fB\-\-copies\fR \fI<number>\fR
+Sets the number of identical prints
+.TP
+\fB\-A\fR, \fB\-\-auto\-cut\fR
+Add a cut before the label (useful in chain mode for cuts with minimal waste)
+.TP
+\fB\-8\fR, \fB\-\-chain\fR
+Skip final feed of label and any automatic cut
+.TP
+\fB\-\-cut\-every\fR \fI<n>\fR
+With \-\-copies, cut after every <n> labels (0\-99, default 1; 0: only at the end)
+.TP
+\fB\-\-halfcut\fR
+Cut only the tape, not its backing, between labels (printers with a half cutter)
+.TP
+\fB\-\-compensate\-cut\fR
+With automatic cutting, send the raster line twice that the printer loses when it stops to cut (PT\-P710BT)
+.TP
+\fB\-H\fR, \fB\-\-high\-resolution\fR
+Print with twice the resolution along the tape (printers that support it); the label keeps its length
+.SS "OUTPUT AND PREVIEW"
+.TP
+\fB\-w\fR, \fB\-\-write\-png\fR \fI<file>\fR
+Instead of printing, write output to png <file>
+.TP
+\fB\-\-force\-tape\-width\fR \fI<px>\fR
+Set tape width in pixels, use together with \-\-writepng without a printer connected
+.TP
+\fB\-P\fR, \fB\-\-preview\fR
+Show the image and ask before printing or writing
+.SS "PRINTER CONNECTION"
 .TP
 \fB\-U\fR, \fB\-\-usb\fR
 Print via USB (default)
@@ -235,6 +231,12 @@ RFCOMM channel, or auto (default) to search channels 1\-30
 \fB\-\-model\fR \fI<name>\fR
 Printer model for Bluetooth (default PT\-P710BT, see \-\-list\-supported)
 .TP
+\fB\-\-timeout\fR \fI<seconds>\fR
+Timeout waiting for the printer status. Default: 1, or a minimum known for the printer; 0 means infinity
+.TP
+\fB\-\-compress\fR
+Send the raster lines compressed (PT\-P710BT, PT\-P750W); fewer bytes, e.g. for Bluetooth
+.TP
 \fB\-L\fR, \fB\-\-lp\fR
 Print via lp to a CUPS printer
 .TP
@@ -246,10 +248,7 @@ Tape width in pixels for \-\-lp (default 203)
 .TP
 \fB\-\-lp\-options\fR \fI<options>\fR
 Additional arguments for lp (split like a shell)
-.TP
-\fB\-P\fR, \fB\-\-preview\fR
-Show the image and ask before printing or writing
-.SH CONFIGURATION
+.SS CONFIGURATION
 .TP
 \fB\-\-config\fR \fI<file>\fR
 Read this configuration file
@@ -263,42 +262,42 @@ Switch off markdown from the configuration
 \fB\-\-no\-latex\fR
 Switch off latex from the configuration
 .TP
-\fB\-\-no\-middlemark\fR
-Switch off middlemark from the configuration
-.TP
-\fB\-\-no\-chain\fR
-Switch off chain from the configuration
-.TP
-\fB\-\-no\-auto\-cut\fR
-Switch off auto\-cut from the configuration
-.TP
 \fB\-\-no\-mirror\fR
 Switch off mirror from the configuration
-.TP
-\fB\-\-no\-high\-resolution\fR
-Switch off high\-resolution from the configuration
-.TP
-\fB\-\-no\-compress\fR
-Switch off compress from the configuration
-.TP
-\fB\-\-no\-halfcut\fR
-Switch off halfcut from the configuration
 .TP
 \fB\-\-no\-full\-width\fR
 Switch off full\-width from the configuration
 .TP
+\fB\-\-no\-middlemark\fR
+Switch off middlemark from the configuration
+.TP
+\fB\-\-no\-auto\-cut\fR
+Switch off auto\-cut from the configuration
+.TP
+\fB\-\-no\-chain\fR
+Switch off chain from the configuration
+.TP
+\fB\-\-no\-halfcut\fR
+Switch off halfcut from the configuration
+.TP
 \fB\-\-no\-compensate\-cut\fR
 Switch off compensate\-cut from the configuration
+.TP
+\fB\-\-no\-high\-resolution\fR
+Switch off high\-resolution from the configuration
 .TP
 \fB\-\-no\-preview\fR
 Switch off preview from the configuration
 .TP
-\fB\-\-no\-debug\fR
-Switch off debug from the configuration
+\fB\-\-no\-compress\fR
+Switch off compress from the configuration
 .TP
 \fB\-\-no\-quiet\fR
 Switch off quiet from the configuration
-.SH "OTHER COMMANDS"
+.TP
+\fB\-\-no\-debug\fR
+Switch off debug from the configuration
+.SS "INFORMATION AND MESSAGES"
 .TP
 \fB\-\-info\fR
 Show info about detected tape
@@ -308,6 +307,12 @@ Show printers supported by this version
 .TP
 \fB\-\-list\-connected\-usb\fR
 Show the connected USB printers and their serial numbers
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Print nothing but errors and the requested output
+.TP
+\fB\-\-debug\fR
+Enable debug output
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Give this help list

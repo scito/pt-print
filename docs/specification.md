@@ -86,7 +86,7 @@ flowchart TD
   - Deviation from the C version, which rejects positional arguments with `No arguments supported` (exit 1) (see NFR-01).
   - **Images as positional arguments (M8.5, Q-44, Q-73)**: Positional arguments with the extension `.png` (case-insensitive) are images and act like `-I <argument>` at the same position (FR-IMG-02, Q-73): images taller than the tape are scaled down. Only the extension matters: if the file is missing, the load error from FR-IMG-03 applies (no silent fallback to text). A text ending in `.png` is given with `-t`. A following `-n` after an image positional argument behaves as after `-I` (FR-TXT-02). Until M8.5, positional arguments are always text.
 - Unknown options → error message + hint to `--help`/`--usage`, exit 64.
-- The **order** of the print commands (group "print commands", see FR-CLI-03) MUST be preserved; it determines the order on the label.
+- The **order** of the print commands (see FR-CLI-03) MUST be preserved; it determines the order on the label.
 - Global options (all except print commands) apply to the whole printout, regardless of where they appear. If given multiple times, the **last** one wins.
 
 ### FR-CLI-02 General options
@@ -133,7 +133,7 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 | | `--invert` / `--no-invert` | – | White on black for the following jobs, not for QR codes and `-c`; configuration key `invert` (M12.2, Q-153) | FR-OUT-07 |
 | | `--measure-extra` | `<characters>` | Global, not order-dependent: characters added to the measuring text of `--vbox measure`, e.g. `ÄÖÜ`; at most 100 characters, no line break, taken as given (no Markdown, no escapes); empty = none (default, Q-141) | FR-TXT-07 |
 
-### FR-CLI-04 Global print switches (not order-dependent, although in group "print commands")
+### FR-CLI-04 Global print switches (not order-dependent)
 
 | Short | Long | Argument | Meaning | Specification |
 |---|---|---|---|---|
@@ -174,6 +174,23 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 Help, usage, version, `--list-supported`, `--list-ports` and `--list-connected-usb` are executed immediately during parsing and thus take precedence over all validations.
 
 Help text header: `pt-print is a command line tool to print labels on Brother P-Touch printers on Linux.`; from M7 on all platforms without platform name: `pt-print is a command line tool to print labels on Brother P-Touch printers.` (Q-74).
+
+**Groups of the help** (Q-159): `--help`, the man pages (subsections of OPTIONS) and the option tables of the README show the options in these groups, which follow the way to the label, and in this order. The groups differ from those of the C version and have no effect on parsing.
+
+| Group | Options |
+|---|---|
+| content (printed in the order given) | `-t`, positional argument, `-n`, `-i`, `-I`, `-Q`, `-p`, `--vline`, `-c`, `-C` |
+| text format | `-m`, `--latex`, `--font`, `--code-font`, `--font-size`, `--min-font-size`, `--max-font-size`, `--text-threshold` |
+| text layout (for the following texts) | `-a`, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`, `--tight-lines`, `--vbox`, `--measure-extra` (global, its help text says so), `--max-len`, `--fixed-len`, `-W`, `-r`, `--rotate-repeat`, `--angle`, `--vertical`, `--column-gap`, `-F`, `--cable-diameter`, `--fold-marks` |
+| label | `--margin`, `--feed`, `--vmargin`, `--invert`, `--mirror`, `--full-width`, `-M`, `--qr-ecc`, `-f` |
+| printing and cutting | `--copies`, `-A`, `-8`, `--cut-every`, `--halfcut`, `--compensate-cut`, `-H` |
+| output and preview | `-w`, `--force-tape-width`, `-P` |
+| printer connection | `-U`, `--usb-serial`, `-B`/`--bt-address`, `-N`, `--bt-port`, `--model`, `--timeout`, `--compress`, `-L`, `--lp-dpi`, `--lp-width-px`, `--lp-options` |
+| configuration | `--config`, `--no-config`, the `--no-…` switches of FR-CFG-03 in the order of the groups above |
+| information and messages | `--info`, `--list-supported`, `--list-connected-usb`, `--list-ports`, `-q`, `--debug`, `-h`, `--usage`, `-V` |
+
+An order-dependent `--no-…` switch (e.g. `--no-wrap`) stands after its positive form. A new option is added to the group it belongs to, next to related options.
+
 Help epilog: names the path of the configuration file (FR-CFG-01) and the notations for line breaks (FR-TXT-01a).
 
 ### FR-CLI-07 Transport (new)
@@ -1160,7 +1177,7 @@ Proposal; every dependency must meet the criteria from NFR-11, alternatives are 
 - **Building**: build dependencies for Fedora 45, the build scripts first (`scripts/build.sh`, `scripts/build-macos.sh`, `scripts/build-windows.ps1`), then by hand: `cargo install`, building from source, installation of binary, man page and udev rules (system-wide and user-local with `PATH`/`MANPATH`), cross build for Windows, build on macOS.
 - **USB access**: udev rule; problem with the kernel driver `usblp` and solutions (automatic detaching by the program, `rmmod usblp`, udev rule for unbind).
 - **Bluetooth**: pairing with `bluetoothctl` (scan, pair) or with the Bluetooth settings of the desktop (e.g. KDE: the printer only needs to be paired, not connected), re-pairing when the printer has lost the pairing (`Permission denied`), channel (`-N`), storing the address in the configuration file.
-- **Usage**: examples as in the originals, among others `--info`, generating and checking a PNG, printing an image, several images with `--pad` in one print (tape loss of approx. 20–30 mm at the start of each print because of the distance cutter–print head), text as positional argument, multi-line text incl. `$'foo\nbar'` (FR-TXT-01a), Markdown, `lp` for layout tests, `--chain` + `--cut`; with chapter 5 flag label with cable diameter, rotate/repeat, wrap.
+- **Usage**: in the order of the groups of `--help` (FR-CLI-05, Q-159): quick start, content, font and markup, lines and length, rotated/vertical/flag labels, margins and appearance, several labels and cutting, PNG/preview/`lp`; a new function gets its section there, not at the end. Examples as in the originals, among others `--info`, generating and checking a PNG, printing an image, several images with `--pad` in one print (tape loss of approx. 20–30 mm at the start of each print because of the distance cutter–print head), text as positional argument, multi-line text incl. `$'foo\nbar'` (FR-TXT-01a), Markdown, `lp` for layout tests, `--chain` + `--cut`; with chapter 5 flag label with cable diameter, rotate/repeat, wrap.
 - **Options**: overview of the options of all platforms together (Q-124), generated from the option definition (the same as `--help`), not maintained by hand: one table per group of `--help`, with short option, long option, aliases and argument; an option that exists only on some platforms names them (e.g. `Linux only`, chapter 18). New options and platforms are thus covered without extra work.
 - **Exit codes**, **Troubleshooting** (e.g. no access to the USB device, printer not found, Bluetooth connection fails, font not found).
 - **Development**: build, tests, lint, coverage, hardware tests (`--ignored`), reference to `docs/`.
@@ -1573,6 +1590,7 @@ Initial list from the creation of this specification; extended during the challe
 | Q-156 | 2, 3, 4, 14 | FR-TEX, FR-MD-01, FR-TXT-01, NFR-11 (M12.5): owner request (2026-12-20): LaTeX notation. Library or own parser, which library, relation to `-m`? Compared on 2026-12-20: RaTeX 0.1.16 (1,629 stars, 745,000 downloads of `ratex-layout`, since 2026-03, MIT; KaTeX fonts only, `\ce`, clean layout in the test; `thiserror` 1 as duplicate) and `latex-rust` 3.0.3 (8 stars, 67,000 downloads, since 2026-09, does not meet NFR-11; any font with a MATH table, e.g. Noto Sans Math, that suits Roboto better; no `\ce`, `\vec` and fractions set less well; pins `skrifa` 0.39 next to 0.50). Rejected before: `pulldown-latex` (archived), `unicodeit` (Unicode only, license LPPL). Answered (owner, 2026-12-20): a library, RaTeX; formulas in Markdown too; sub-step M12.5; `\ce` was first to be switched on, then left out (Q-157 (9)). It is encapsulated so that a later change stays possible (FR-TEX-04). | answered |
 | Q-157 | 2, 3, 4, 5 | FR-TEX-01…03 (M12.5), open: (1) Name: proposal `--latex`/`--no-latex` without short option, global like `-m`, configuration key `latex`; formulas apply with `-m` without `--latex`. (2) Delimiters: proposal: the rule of FR-TEX-01, so that prices such as `5 $` stay text. Existing labels with `-m` that contain `$x$` change. (3) `\n` inside a formula does not split the line; proposal: yes. Consequence: `US$\nCA$` with `-m` becomes the formula `\nCA` and an error; `\$` avoids it. (4) Size: 1 em = font size of the line, a fraction reduces the whole block; proposal: yes, no option to scale formulas; `\displaystyle` works in the formula. (5) Missing characters: (a) error `no glyph for '<character>' in formula '<formula>'`; (b) taken from `--font`, the library accepts measures of a fallback font, and the error only if it is missing there too; proposal: (b). Text outside formulas prints an empty box for characters missing in the font (e.g. `→` in Roboto) without a notice today; proposal: a question of its own, not part of M12.5. (6) Weight: the strokes of the KaTeX fonts are thin; proposal: the same `--text-threshold` as text, decided after the prototype and a device test. (7) `\color`, `\colorbox`: (a) error `colors are not supported in formulas`; (b) ignored, everything black; proposal: (a). (8) Styles around a formula with `-m`: proposal: `++` and `~~` apply to the formula, bold and italic do not change it. (9) Size of the program: `\ce` enlarged a test program by 2.5 MB (1.9 to 4.4 MB), the fonts add 0.5 MB; the release binary has 7.2 MB today. Accepted? Answered (owner, 2026-12-20): (1) as proposed, but `-m` does not switch formulas on: they apply only with `--latex`, then in Markdown too; (2), (3), (5)–(8) as proposed; (9) `\ce` is left out for now; (4) as proposed: text and formulas have the same size, not a formula reduced on its own next to larger text. (6) decided by the owner (2026-12-20) after the prototype and a device test on 12 mm tape with 24 px lines: threshold of text (44 %) and strokes of at least 1 dot (FR-TEX-03). Of 10 symbols in 261 sizes (4–30 pt) a stroke was missing in 234 cases with 44 % (up to 11.7 pt), 107 with 36 % (up to 9.4 pt) and 9 with the minimum stroke (up to 4.8 pt, only in an index). | answered |
 | Q-158 | 14, 18 | NFR-15, FR-PLT-06: `pt-print.exe` of the release v0.2.3 does not start on the owner's Windows PC (`0xC0000135`): it needs `VCRUNTIME140.dll` of the Visual C++ Redistributable, which does not come with Windows. Options: (a) link the C runtime statically; (b) document the Redistributable as a requirement; (c) ship the DLL in the ZIP; (d) build the release with MinGW. | answered: (a), with a check of the DLL imports in CI and in the release workflow (ADR 0020, 2026-12-20) |
+| Q-159 | 2, 14 | FR-CLI-05, NFR-07: the options in `--help` and the functions under "Usage" in the README stand in the order in which they were added; "print commands" has grown to about 55 options, among them global ones, and related options stand apart (`--font-size` and `--max-font-size`). Regroup them along the way to the label, although the groups then differ from the C version? | answered (owner, 2026-12-20): yes, with the groups of FR-CLI-05; `--compress` belongs to "printer connection" |
 
 ---
 

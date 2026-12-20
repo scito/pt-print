@@ -182,10 +182,8 @@ fn options_tables() -> String {
         };
         if heading != first.get_help_heading() {
             heading = first.get_help_heading();
-            let title = match heading {
-                Some("options") | None => "General options".to_owned(),
-                Some(name) => name[..1].to_uppercase() + &name[1..],
-            };
+            let name = heading.expect("every option has a group");
+            let title = name[..1].to_uppercase() + &name[1..];
             let _ = write!(
                 out,
                 "\n**{title}**\n\n| Option | Description |\n|---|---|\n"

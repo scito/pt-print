@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Changed
+
+- `--help`, the man pages and the option tables of the README show the options in new groups that follow the way to the label: content, text format, text layout, label, printing and cutting, output and preview, printer connection, configuration, information and messages (FR-CLI-05, Q-159). The command line itself is unchanged. "Usage" in the README has the same order.
+
 ## [0.2.4] - 2026-12-20
 
 ### Added

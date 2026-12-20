@@ -37,6 +37,8 @@ PT-D610BT	PT-E310BT	PT-E560BT
 
 ## Usage
 
+### Quick start
+
 With a printer on USB:
 
 ```sh
@@ -53,59 +55,13 @@ pt-print -q 'Port 1' || echo failed          # no output except errors, for scri
 pt-print -Q https://example.ch -t example.ch  # QR code followed by text
 ```
 
-Every print starts with about 20–30 mm of blank tape (the distance between cutter and print head). Put several labels into one print instead of printing them one by one: `-C` between them cuts the tape there (each part is a label of its own), `--pad` and cut marks (`-c`) leave them on one strip to cut by hand.
+Options such as `-a` or `--invert` apply to the texts after them, up to their next occurrence; their descriptions say "following texts". All other settings apply to the whole print, wherever they stand. All options: [Options](#options).
 
-Without a printer: write a PNG for a 12 mm tape (76 px at 180 dpi) and look at it, or send the label to a CUPS printer with `lp`, e.g. to check a layout on paper. These examples are run by the tests:
+### Content: text, images, QR codes, lines
 
-```sh test
-pt-print --list-supported
-pt-print --force-tape-width 76 -w label.png Hallo -c Welt
-pt-print --force-tape-width 76 -w label.png -t 'foo\nbar'     # the program splits at the literal \n
-pt-print --force-tape-width 76 -w label.png -t foo -n bar      # single lines
-pt-print --force-tape-width 76 -w label.png -- -5V             # text starting with '-'
-pt-print --force-tape-width 76 -w label.png -i logo.png -p 4 -c -p 4 -i logo.png
-pt-print --force-tape-width 76 -w label.png A -p 1 --vline -p 1 B --vline=2mm   # line of 1 px, bar of 2 mm
-pt-print --force-tape-width 76 -w label.png -m -t '**Kabel** `L1`' -n '---' -n '++230 V++ ~~400 V~~'
-pt-print -L 'Layout test'
-pt-print -L --lp-options '-d Label_Printer -o fit-to-page' --lp-width-px 300 --copies 2 'Layout test'
-```
+Texts, images, QR codes, padding, lines and cuts are printed in the order of the command line.
 
-`-L` renders with `--lp-width-px` (default 203) as tape width at `--lp-dpi` (default 203), turns the image by 90° clockwise (label start first) and runs `lp [--lp-options] [-n copies] <file>`. The output of `lp` (e.g. `request id is …`) is shown unchanged.
-
-`-P` shows the label in the desktop's image viewer (`xdg-open`) and asks `Print this image? [Y|n]`; Enter or `y` prints, any other answer stops with "aborted" (exit code 1). It needs an interactive terminal and a graphical session; over SSH use `-w` and look at the PNG instead. `-w` and `-P` show the label as it lies on the tape, unrotated.
-
-### Vertical lines (`--vline`)
-
-`--vline` prints a line from the bottom to the top of the printable area, 1 px thick; `--vline=2mm` or `--vline=5px` a thicker line or a bar (the value only with `=`). Repeated lines join without a gap: `--vline --vline` is 2 px thick, `--vline -p 2px --vline` a double line. There is no space around the line, add it with `-p`. `--vmargin` shortens it. With `--high-resolution` a px is half as thick.
-
-With auto cut the PT-P710BT loses about one raster line at one place of a longer label, so a line of 1 px exactly there can be missing; [`--compensate-cut`](#narrower-stroke-about-23-mm-after-the-cut---compensate-cut) prevents this.
-
-### White on black (`--invert`)
-
-`--invert` (configuration key `invert`) prints the following texts, images, padding and lines white on black, up to `--no-invert`. Add space around the text with `-p`, it is black too; `--vline` is a white line there. QR codes and cut marks stay black on white.
-
-```sh test
-pt-print --force-tape-width 76 -w label.png --invert -p 2 230V -p 2 --no-invert -p 2 'Panel 3'
-```
-
-The edges of the tape (on 12 mm tape 0.6 mm each) and the margins before and after the label stay white; `--full-width` prints up to the edges.
-
-### Up to the edges of the tape (`--full-width`)
-
-Without this option a label ends a little before the edges of the tape, e.g. at 76 of 84 dots on 12 mm tape. `--full-width` (configuration key `full-width`) uses the whole width for text, images, QR codes, lines and black areas; the automatic font size gets larger.
-
-```sh test
-pt-print --force-tape-width 76 -w label.png --full-width --vmargin 0.5 'Panel 3' --vmargin 0 -p 1 --vline
-```
-
-- Lines and the black ground of `--invert` are printed 2 dots beyond the edges, because the tape does not always run exactly centered. The preview and the PNG show the label without them.
-- Text, images and QR codes end at the edge and may be cut off a little there; `--vmargin`, which counts from the edge of the tape, keeps them away from it.
-- On laminated tape a strip of about 0.3 mm can stay white at one edge (seen on 12 mm tape), probably because the printed film and the white tape below it do not lie exactly on top of each other.
-- On 24 mm tape nothing changes: the print head is only 18 mm high.
-- This prints beyond the print area that Brother specifies. Dots beside the tape may soil the print head or the platen roller in the long run. 9 and 18 mm tape are not tested.
-- It needs a printer with a Brother raster reference (e.g. PT-P710BT, PT-P700, PT-P900) and a tape, no heat shrink tube; otherwise a warning. Not with `-L`.
-
-### Line breaks
+#### Line breaks
 
 ```sh
 pt-print -t 'foo\nbar\nbaz'      # the program splits at the literal \n
@@ -116,7 +72,26 @@ pt-print -t foo -n bar -n baz    # single lines
 
 In `$'...'` the shell evaluates backslashes itself: double Markdown escapes (`$'a\\*b'` gives `a\*b`). Inside double quotes, `!` (Markdown images) is subject to bash history expansion and `$x` (LaTeX formulas) is replaced by a shell variable; use single quotes.
 
-### Font size (`--font-size`)
+#### Images and QR codes (`-i`, `-I`, `-Q`)
+
+`-i <file>` prints a PNG image in its own size, one pixel per dot; `-I <file>`, like a positional argument ending in `.png`, scales it down if it is higher than the tape. Images are converted to black and white: pixels darker than medium gray become black.
+
+`-Q <text>` prints a QR code as large as the tape allows; put a readable text next to it with `-t`. `--qr-ecc` (`L`, `M`, `Q` or `H`, default `M`) sets the error correction of all QR codes: more correction needs more modules, so they get smaller.
+
+```sh
+pt-print -I logo.png -p 2 'Panel 3'
+pt-print --qr-ecc Q -Q https://example.ch -t example.ch
+```
+
+#### Vertical lines (`--vline`)
+
+`--vline` prints a line from the bottom to the top of the printable area, 1 px thick; `--vline=2mm` or `--vline=5px` a thicker line or a bar (the value only with `=`). Repeated lines join without a gap: `--vline --vline` is 2 px thick, `--vline -p 2px --vline` a double line. There is no space around the line, add it with `-p`. `--vmargin` shortens it. With `--high-resolution` a px is half as thick.
+
+With auto cut the PT-P710BT loses about one raster line at one place of a longer label, so a line of 1 px exactly there can be missing; [`--compensate-cut`](#narrower-stroke-about-23-mm-after-the-cut---compensate-cut) prevents this.
+
+### Font, Markdown and LaTeX
+
+#### Font size (`--font-size`)
 
 `--font-size` (configuration key `font-size`) takes points with up to two decimal places, with `.` or `,`, from 0.01 to 144; `0` (the default) chooses the size automatically. The automatic size is searched in whole points as in `ptouch-print`, then to a tenth of a point, so it is never smaller than there and less than 1 pt larger.
 
@@ -126,7 +101,64 @@ At 180 dpi one point is 2.5 dots. Many TrueType fonts are scaled to whole dots, 
 pt-print --font-size 8.5 -t 'between 8 and 9 pt'
 ```
 
-### Line placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`)
+#### Text weight (`--text-threshold`)
+
+Text is rasterized like `ptouch-print` (libgd with FreeType), so labels have the same weight. `--text-threshold <percent>` (configuration key `text-threshold`) sets the coverage from which a dot of text is black, 1–100; smaller values print heavier, larger ones thinner. It applies to all text, including Markdown and `--code-font`, not to images and QR codes.
+
+| Resolution | Default | Coverage (0–255) |
+|---|---|---|
+| normal | 44 % (as `ptouch-print`) | 112 |
+| `-H`/`--high-resolution` | 36 % (keeps the weight of the normal resolution) | 92 |
+
+Only the default depends on the resolution: a value given with `--text-threshold` or in the configuration file applies unchanged in both resolutions.
+
+```sh
+pt-print --text-threshold 30 -t 'heavier'
+pt-print -H --text-threshold 44 -t 'high resolution, threshold as in normal resolution'
+```
+
+#### Markdown (`-m`)
+
+With `-m` every line of a text block is inline Markdown; formatting never spans lines.
+
+| Syntax | Result |
+|---|---|
+| `**bold**`, `__bold__` | bold (`<font>:bold`) |
+| `*italic*`, `_italic_` | italic (`<font>:italic`) |
+| `++underline++` | underlined |
+| `~~strike~~` | struck through |
+| `` `code` `` | set in `--code-font` (default `Roboto Mono`) |
+| `![alt](logo.png)` | PNG image, scaled to the line height; local paths only |
+| `---` (own line, between two text lines) | horizontal rule |
+| `\*` | a literal `*` (any ASCII punctuation) |
+
+Everything else is text: block syntax (`# x`, `1. x`, `- x`, `> x`), links, HTML and entities (`&amp;`). Styles combine: `***x***`, `~~**x**~~`. Markers work only at word boundaries: `snake_case`, `C++` and `5*3*2` stay text, `**bold**.` and `«**x**»` are formatted.
+
+```sh
+pt-print -m -t '**Kabel** `L1`' -n '---' -n '++230 V++ ~~400 V~~'
+pt-print -m -t '![logo](logo.png) Firma'   # single quotes: no history expansion of '!'
+```
+
+#### LaTeX formulas (`--latex`)
+
+With `--latex` a formula stands between two `$` in a text, also together with `-m`. Use single quotes, otherwise the shell replaces `$x`.
+
+```sh
+pt-print --latex -t 'Wert $R_{ges} = 10\,\mathrm{k}\Omega \pm 5\,\%$'
+pt-print --latex -t '$\sqrt{x^2 + y^2}$' -p 2 -t '$\frac{1}{2}$'   # blocks of their own size
+pt-print -m --latex -t '**Summe** $\sum_{i=1}^{n} x_i$\n$\nu \neq 0$'
+```
+
+- Supported: superscript and subscript, Greek letters, `\frac`, `\sqrt`, `\sum`, `\prod`, `\int`, `\left`/`\right`, relations and arrows (`\pm`, `\cdot`, `\times`, `\leq`, `\geq`, `\neq`, `\approx`, `\infty`, `\to`), `\mathrm`, `\mathbf`, `\text`, `\vec`, spaces (`\,`, `\quad`) and `pmatrix`. Other commands may work. There are no colors and no `\ce`; write `$\mathrm{H_2SO_4}$`.
+- `5 $ and 6 $` stays text: the opening `$` is followed by a non-space, the closing one follows a non-space and has no digit after it. `\$` is always the character `$`.
+- `\n` inside a formula does not start a new line, so `\nu` and `\neq` work.
+- Text and formulas of a block have the same size. A high formula such as a fraction makes the whole block smaller; put it into a block of its own (`-t`) to keep the text large.
+- Formulas are set in the built-in KaTeX fonts; characters missing there come from `--font`. An invalid formula is an error and nothing is printed.
+- `--no-latex` switches it off; configuration key `latex`. Not with `-W` and `--vertical`.
+
+### Lines and length
+
+#### Line placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`)
 
 These options set where the lines of a text block go across the tape. Like `-a`, each applies to the texts after it, up to its next occurrence; the configuration keys of the same names apply before that.
 
@@ -161,19 +193,7 @@ pt-print --line-gap 1mm 'Port 1\nPort 2'
 pt-print --tight-lines 'Rack 3\nHE 12\nPatch'
 ```
 
-### Margins (`--vmargin`, `--margin`)
-
-`--vmargin <length>` (configuration key `vmargin`) keeps the following texts, images (`-I` is scaled to the space left) and QR codes away from the top and bottom edge of the tape; the cut mark and the middle mark keep the whole width. Like `-a` it applies from its position on. It replaces `--font-margin`, which only made the automatic font size smaller and is removed.
-
-`--margin <length>` sets the margin before and after the label when printing. Both options take one value for both ends or two values `<first>:<second>` (top and bottom, before and after), each in mm or px.
-
-```sh
-pt-print --vmargin 1 'Rack 3'
-pt-print --vmargin 0:2mm HHH -t ggg
-pt-print --margin 3mm:10mm 'Port 1'
-```
-
-### Length and font size limits (`--max-len`, `--fixed-len`, `--max-font-size`, `--min-font-size`)
+#### Length and font size limits (`--max-len`, `--fixed-len`, `--max-font-size`, `--min-font-size`)
 
 `--max-len <length>` (mm or px, 1–1000 mm) limits the length of each following text block: the automatic font size gets smaller until the block fits. If it does not fit even at the smallest size, or with `--font-size`, `pt-print` stops with `text '…' is longer than --max-len: …`; with `-f` the text is cut (at its end, with `-a right` at its start, with `-a center` on both sides). Images, QR codes and marks are not limited.
 
@@ -188,7 +208,7 @@ pt-print --min-font-size 6 --max-len 20mm 'Port 1\nPort 2'
 pt-print -a center --fixed-len 25 'Port 1' -c 'Port 2' -c 'Port 10'
 ```
 
-### Word wrap (`-W`)
+#### Word wrap (`-W`)
 
 `-W`/`--wrap` wraps the lines of the following text blocks at spaces so that each fits `--max-len` or `--fixed-len` (one of them is needed) as large as possible. `pt-print` tries every number of lines and takes the one with the largest font size; the lines are balanced (`Server Rack` / `Room 3` rather than `Server Rack Room` / `3`). Lines given with `-n` or `\n` stay apart. A word that is longer than the length even at the smallest size is an error (`-f` cuts it). `--no-wrap` switches it off; configuration key `wrap`. Not with `-m`.
 
@@ -197,7 +217,9 @@ pt-print -W --max-len 30 'Server Rack Room 3'
 pt-print -W -a center --fixed-len 25 'Patch Panel Port 12 Floor 2'
 ```
 
-### Rotated text (`-r`, `--rotate-repeat`)
+### Rotated, vertical and flag labels
+
+#### Rotated text (`-r`, `--rotate-repeat`)
 
 `-r`/`--rotate` turns the following text blocks by `--angle` (90, the default, 180, 270 or -90, counterclockwise). With 90 and 270 the block is laid out unrotated as large as the tape width allows (the lines run across the tape, `-a` and the vertical options act before turning); the label is as long as the block, with `--max-len` at most that long, with `--fixed-len` exactly that long (`--valign` places the lines along it). `--rotate-repeat` repeats the turned block along `--max-len` or `--fixed-len` (one of them is needed): the copies continue the line spacing, the last one is cut. 180 turns a normal text block upside down. `--no-rotate`, `--no-rotate-repeat` switch them off; configuration keys `rotate`, `rotate-repeat`, `angle`. Works with `-m`, not with `-W`.
 
@@ -207,7 +229,7 @@ pt-print --rotate-repeat --max-len 60 'CAT6'
 pt-print -r --angle 270 --fixed-len 20 --valign top 'A1\nB2'
 ```
 
-### Vertical text (`--vertical`)
+#### Vertical text (`--vertical`)
 
 `--vertical` sets the following text blocks with upright letters one below the other along the tape; every line (`-n`, `\n`) is a column, the first one on the left when you hold the label upright.
 
@@ -224,7 +246,7 @@ pt-print --vertical --max-len 40 --column-gap 2 'Rack\nA12'
 pt-print --vertical --fixed-len 60 --line-distribution between -a center 'SERVER\nEG'
 ```
 
-### Flag labels for cables (`-F`)
+#### Flag labels for cables (`-F`)
 
 `-F`/`--flag` prints the following text blocks as flag labels: the label is `--max-len` or `--fixed-len` long (one of them is needed), the text stands in each half, the middle wraps around the cable. The wrap area is π · `--cable-diameter` (without it a tenth of the length); fold marks (0.3 mm, `--no-fold-marks` switches them off) mark the inner ends of the halves. `-a left` (the default) puts both copies at the outer ends, `right` next to the wrap area. With `-r` the copies are turned towards the middle and placed by `--valign` (`bottom` = outer ends). A copy longer than its half is an error (`-f` cuts it). `--no-flag` switches it off; configuration keys `flag`, `cable-diameter`, `fold-marks`. Not with `--rotate-repeat` or `--angle`.
 
@@ -233,7 +255,58 @@ pt-print -F --max-len 60 --cable-diameter 5 'Server 3'
 pt-print -F -r --fixed-len 50 'Rack 3\nPort 12'
 ```
 
-### Narrower stroke about 23 mm after the cut (`--compensate-cut`)
+### Margins and appearance
+
+#### Margins (`--vmargin`, `--margin`)
+
+`--vmargin <length>` (configuration key `vmargin`) keeps the following texts, images (`-I` is scaled to the space left) and QR codes away from the top and bottom edge of the tape; the cut mark and the middle mark keep the whole width. Like `-a` it applies from its position on. It replaces `--font-margin`, which only made the automatic font size smaller and is removed.
+
+`--margin <length>` sets the margin before and after the label when printing. Both options take one value for both ends or two values `<first>:<second>` (top and bottom, before and after), each in mm or px.
+
+```sh
+pt-print --vmargin 1 'Rack 3'
+pt-print --vmargin 0:2mm HHH -t ggg
+pt-print --margin 3mm:10mm 'Port 1'
+```
+
+#### White on black (`--invert`)
+
+`--invert` (configuration key `invert`) prints the following texts, images, padding and lines white on black, up to `--no-invert`. Add space around the text with `-p`, it is black too; `--vline` is a white line there. QR codes and cut marks stay black on white.
+
+```sh test
+pt-print --force-tape-width 76 -w label.png --invert -p 2 230V -p 2 --no-invert -p 2 'Panel 3'
+```
+
+The edges of the tape (on 12 mm tape 0.6 mm each) and the margins before and after the label stay white; `--full-width` prints up to the edges.
+
+#### Up to the edges of the tape (`--full-width`)
+
+Without this option a label ends a little before the edges of the tape, e.g. at 76 of 84 dots on 12 mm tape. `--full-width` (configuration key `full-width`) uses the whole width for text, images, QR codes, lines and black areas; the automatic font size gets larger.
+
+```sh test
+pt-print --force-tape-width 76 -w label.png --full-width --vmargin 0.5 'Panel 3' --vmargin 0 -p 1 --vline
+```
+
+- Lines and the black ground of `--invert` are printed 2 dots beyond the edges, because the tape does not always run exactly centered. The preview and the PNG show the label without them.
+- Text, images and QR codes end at the edge and may be cut off a little there; `--vmargin`, which counts from the edge of the tape, keeps them away from it.
+- On laminated tape a strip of about 0.3 mm can stay white at one edge (seen on 12 mm tape), probably because the printed film and the white tape below it do not lie exactly on top of each other.
+- On 24 mm tape nothing changes: the print head is only 18 mm high.
+- This prints beyond the print area that Brother specifies. Dots beside the tape may soil the print head or the platen roller in the long run. 9 and 18 mm tape are not tested.
+- It needs a printer with a Brother raster reference (e.g. PT-P710BT, PT-P700, PT-P900) and a tape, no heat shrink tube; otherwise a warning. Not with `-L`.
+
+#### Forcing output (`-f`)
+
+An image (`-i`) higher than the tape, a text block higher than the tape (with `--font-size`), overlapping lines and a Markdown rule over a line are errors. `-f`/`--force` turns them into warnings and prints anyway: images are cut evenly at the top and bottom, text is placed by `--valign` and cut. `-f` does not change the automatic font size and has no configuration key. `--force` is `-f`; `--force-tape-width` needs at least `--force-`.
+
+```sh
+pt-print -f --font-size 30 'Hg\nHg'
+```
+
+### Several labels and cutting (`-C`, `--copies`, `--chain`)
+
+Every print starts with about 20–30 mm of blank tape (the distance between cutter and print head). Put several labels into one print instead of printing them one by one: `-C` between them cuts the tape there (each part is a label of its own), `--pad` and cut marks (`-c`) leave them on one strip to cut by hand.
+
+#### Narrower stroke about 23 mm after the cut (`--compensate-cut`)
 
 With automatic cutting (`--auto-cut`, `--copies`, `-C`) one vertical stroke of a longer label can come out thinner than the others, or a thin line can be missing, always about 22.7 mm after the left edge of the label. The image is correct; the printer causes it: there its cutter reaches the start of the label, so it stops printing, cuts off the blank tape or the previous label, and goes on about one dot short. This was measured on the PT-P710BT and happens there with `ptouch-print` and Brother's Design&Print too.
 
@@ -245,68 +318,26 @@ With automatic cutting (`--auto-cut`, `--copies`, `-C`) one vertical stroke of a
 pt-print --auto-cut --compensate-cut -t 'Patch panel 0000000000'
 ```
 
-### Forcing output (`-f`)
+### PNG, preview and `lp` (`-w`, `-P`, `-L`)
 
-An image (`-i`) higher than the tape, a text block higher than the tape (with `--font-size`), overlapping lines and a Markdown rule over a line are errors. `-f`/`--force` turns them into warnings and prints anyway: images are cut evenly at the top and bottom, text is placed by `--valign` and cut. `-f` does not change the automatic font size and has no configuration key. `--force` is `-f`; `--force-tape-width` needs at least `--force-`.
+Without a printer: write a PNG for a 12 mm tape (76 px at 180 dpi) and look at it, or send the label to a CUPS printer with `lp`, e.g. to check a layout on paper. These examples are run by the tests:
 
-```sh
-pt-print -f --font-size 30 'Hg\nHg'
+```sh test
+pt-print --list-supported
+pt-print --force-tape-width 76 -w label.png Hallo -c Welt
+pt-print --force-tape-width 76 -w label.png -t 'foo\nbar'     # the program splits at the literal \n
+pt-print --force-tape-width 76 -w label.png -t foo -n bar      # single lines
+pt-print --force-tape-width 76 -w label.png -- -5V             # text starting with '-'
+pt-print --force-tape-width 76 -w label.png -i logo.png -p 4 -c -p 4 -i logo.png
+pt-print --force-tape-width 76 -w label.png A -p 1 --vline -p 1 B --vline=2mm   # line of 1 px, bar of 2 mm
+pt-print --force-tape-width 76 -w label.png -m -t '**Kabel** `L1`' -n '---' -n '++230 V++ ~~400 V~~'
+pt-print -L 'Layout test'
+pt-print -L --lp-options '-d Label_Printer -o fit-to-page' --lp-width-px 300 --copies 2 'Layout test'
 ```
 
-### Text weight (`--text-threshold`)
+`-L` renders with `--lp-width-px` (default 203) as tape width at `--lp-dpi` (default 203), turns the image by 90° clockwise (label start first) and runs `lp [--lp-options] [-n copies] <file>`. The output of `lp` (e.g. `request id is …`) is shown unchanged.
 
-Text is rasterized like `ptouch-print` (libgd with FreeType), so labels have the same weight. `--text-threshold <percent>` (configuration key `text-threshold`) sets the coverage from which a dot of text is black, 1–100; smaller values print heavier, larger ones thinner. It applies to all text, including Markdown and `--code-font`, not to images and QR codes.
-
-| Resolution | Default | Coverage (0–255) |
-|---|---|---|
-| normal | 44 % (as `ptouch-print`) | 112 |
-| `-H`/`--high-resolution` | 36 % (keeps the weight of the normal resolution) | 92 |
-
-Only the default depends on the resolution: a value given with `--text-threshold` or in the configuration file applies unchanged in both resolutions.
-
-```sh
-pt-print --text-threshold 30 -t 'heavier'
-pt-print -H --text-threshold 44 -t 'high resolution, threshold as in normal resolution'
-```
-
-### Markdown (`-m`)
-
-With `-m` every line of a text block is inline Markdown; formatting never spans lines.
-
-| Syntax | Result |
-|---|---|
-| `**bold**`, `__bold__` | bold (`<font>:bold`) |
-| `*italic*`, `_italic_` | italic (`<font>:italic`) |
-| `++underline++` | underlined |
-| `~~strike~~` | struck through |
-| `` `code` `` | set in `--code-font` (default `Roboto Mono`) |
-| `![alt](logo.png)` | PNG image, scaled to the line height; local paths only |
-| `---` (own line, between two text lines) | horizontal rule |
-| `\*` | a literal `*` (any ASCII punctuation) |
-
-Everything else is text: block syntax (`# x`, `1. x`, `- x`, `> x`), links, HTML and entities (`&amp;`). Styles combine: `***x***`, `~~**x**~~`. Markers work only at word boundaries: `snake_case`, `C++` and `5*3*2` stay text, `**bold**.` and `«**x**»` are formatted.
-
-```sh
-pt-print -m -t '**Kabel** `L1`' -n '---' -n '++230 V++ ~~400 V~~'
-pt-print -m -t '![logo](logo.png) Firma'   # single quotes: no history expansion of '!'
-```
-
-### LaTeX formulas (`--latex`)
-
-With `--latex` a formula stands between two `$` in a text, also together with `-m`. Use single quotes, otherwise the shell replaces `$x`.
-
-```sh
-pt-print --latex -t 'Wert $R_{ges} = 10\,\mathrm{k}\Omega \pm 5\,\%$'
-pt-print --latex -t '$\sqrt{x^2 + y^2}$' -p 2 -t '$\frac{1}{2}$'   # blocks of their own size
-pt-print -m --latex -t '**Summe** $\sum_{i=1}^{n} x_i$\n$\nu \neq 0$'
-```
-
-- Supported: superscript and subscript, Greek letters, `\frac`, `\sqrt`, `\sum`, `\prod`, `\int`, `\left`/`\right`, relations and arrows (`\pm`, `\cdot`, `\times`, `\leq`, `\geq`, `\neq`, `\approx`, `\infty`, `\to`), `\mathrm`, `\mathbf`, `\text`, `\vec`, spaces (`\,`, `\quad`) and `pmatrix`. Other commands may work. There are no colors and no `\ce`; write `$\mathrm{H_2SO_4}$`.
-- `5 $ and 6 $` stays text: the opening `$` is followed by a non-space, the closing one follows a non-space and has no digit after it. `\$` is always the character `$`.
-- `\n` inside a formula does not start a new line, so `\nu` and `\neq` work.
-- Text and formulas of a block have the same size. A high formula such as a fraction makes the whole block smaller; put it into a block of its own (`-t`) to keep the text large.
-- Formulas are set in the built-in KaTeX fonts; characters missing there come from `--font`. An invalid formula is an error and nothing is printed.
-- `--no-latex` switches it off; configuration key `latex`. Not with `-W` and `--vertical`.
+`-P` shows the label in the desktop's image viewer (`xdg-open`) and asks `Print this image? [Y|n]`; Enter or `y` prints, any other answer stops with "aborted" (exit code 1). It needs an interactive terminal and a graphical session; over SSH use `-w` and look at the PNG instead. `-w` and `-P` show the label as it lies on the tape, unrotated.
 
 ## Configuration
 
@@ -338,23 +369,7 @@ The options of all platforms; an option that exists only on some platforms names
 
 <!-- generated from the options of all platforms -->
 
-**General options**
-
-| Option | Description |
-|---|---|
-| `--debug` | Enable debug output |
-| `-q, --quiet` | Print nothing but errors and the requested output |
-| `-f, --force` | Clip an image or text that does not fit, with a warning, instead of failing |
-| `--font <file>\|<name>` | Use font \<file\> or \<name\>\[:\<style\>...\] (default Roboto) |
-| `--code-font <name>` | Font for inline code with --markdown (default Roboto Mono) |
-| `--font-size <size>` (alias `--fontsize`) | Manually set font size in pt, e.g. 8.5; 0 = automatic |
-| `--text-threshold <percent>` | Coverage in percent from which a dot of text is black, 1-100 (default 44, 36 with --high-resolution); smaller is heavier |
-| `-w, --write-png <file>` (alias `--writepng`) | Instead of printing, write output to png \<file\> |
-| `--force-tape-width <px>` | Set tape width in pixels, use together with --writepng without a printer connected |
-| `--copies <number>` | Sets the number of identical prints |
-| `--timeout <seconds>` | Timeout waiting for the printer status. Default: 1, or a minimum known for the printer; 0 means infinity |
-
-**Print commands**
+**Content (printed in the order given)**
 
 | Option | Description |
 |---|---|
@@ -363,38 +378,40 @@ The options of all platforms; an option that exists only on some platforms names
 | `-n, --newline <text>` | Add text in a new line. \\n will be replaced by a newline |
 | `-i, --image <file>` | Print the given png image (converted to black/white) |
 | `-I, --image-scaled <file>` | Print the given png image (converted to black/white), scaled down if higher than the tape width |
-| `-c, --cutmark` | Print a mark where the tape should be cut |
+| `-Q, --qrcode <text>` | Print \<text\> as a QR code across the tape |
 | `-p, --pad <length>` | Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1-100 mm or 1-1000 px |
 | `--vline[=<length>]` | Print a vertical line over the width of the tape, 1 px thick or \<length\>: mm (default) or px, 0.1-100 mm or 1-1000 px; repeat it for a thicker line |
-| `-Q, --qrcode <text>` | Print \<text\> as a QR code across the tape |
-| `--qr-ecc <L\|M\|Q\|H>` | Error correction of QR codes: L, M (default), Q or H |
+| `-c, --cutmark` | Print a mark where the tape should be cut |
+| `-C, --cut` | Cut the tape here; without anything to print: cut immediately |
+
+**Text format**
+
+| Option | Description |
+|---|---|
 | `-m, --markdown` | Interpret texts as Markdown: \*\*bold\*\*, \*italic\*, ++underline++, \~\~strikethrough\~\~, \`code\`, --- (rule between lines), \!\[alt\](file.png) |
 | `--latex` | Set LaTeX formulas between $ in texts, also with --markdown, e.g. '$R\_1 = 10\\,\\mathrm{k}\\Omega$' (single quotes); \\$ is the character $ |
-| `-M, --middlemark` | Print a 1mm mark at the top and bottom edge, in the middle of the finished label |
-| `-C, --cut` | Cut the tape here; without print commands: cut immediately |
-| `-8, --chain` | Skip final feed of label and any automatic cut |
-| `-A, --auto-cut` (alias `--precut`) | Add a cut before the label (useful in chain mode for cuts with minimal waste) |
-| `--margin <length>` | Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px), one value or \<before\>:\<after\>; 2-127 mm or 14-900 px (28-1800 px with --high-resolution); default: printer default |
-| `--cut-every <n>` | With --copies, cut after every \<n\> labels (0-99, default 1; 0: only at the end) |
-| `--mirror` | Mirror the label along the tape, e.g. for clear tape read through a window |
-| `--feed <dots>` | Margin before and after the label in dots, like --margin \<dots\>px |
-| `-H, --high-resolution` (alias `--hires`) | Print with twice the resolution along the tape (printers that support it); the label keeps its length |
-| `--full-width` | Use the whole width of the tape up to its edges, beyond the print area of the printer manual |
-| `--halfcut` | Cut only the tape, not its backing, between labels (printers with a half cutter) |
-| `--compensate-cut` | With automatic cutting, send the raster line twice that the printer loses when it stops to cut (PT-P710BT) |
-| `--compress` | Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for Bluetooth |
+| `--font <file>\|<name>` | Use font \<file\> or \<name\>\[:\<style\>...\] (default Roboto) |
+| `--code-font <name>` | Font for inline code with --markdown (default Roboto Mono) |
+| `--font-size <size>` (alias `--fontsize`) | Manually set font size in pt, e.g. 8.5; 0 = automatic |
+| `--min-font-size <pt>` | Smallest automatic font size of the following texts (default 4) |
+| `--max-font-size <pt>` | Largest automatic font size of the following texts (0.01-144); none: no limit |
+| `--text-threshold <percent>` | Coverage in percent from which a dot of text is black, 1-100 (default 44, 36 with --high-resolution); smaller is heavier |
+
+**Text layout (for the following texts)**
+
+| Option | Description |
+|---|---|
 | `-a, --align <l\|c\|r>` | Align the lines of the following texts, until the next --align (default: left) |
 | `--valign <center\|top\|bottom>` | top/bottom: set the lines of the following texts as a compact block at that edge, before --line-distribution; center (default): as --line-distribution says |
 | `--line-distribution <around\|evenly\|between\|stack>` | Distribute the free space across the tape for the following texts: around (margins half a gap, default), evenly (margins as gaps), between (no margins), stack (lines at the font's line spacing) |
-| `--vbox <ink\|measure\|font\|cap>` | Line box of the following texts for font size and position: ink (default), measure (measuring text), font (ascender to descender), cap (capitals, descenders outside) |
-| `--tight-lines` | Set the lines of the following texts closer: descenders may reach down to the capitals of the next line, larger automatic font size |
-| `--no-tight-lines` | Switch off --tight-lines for the following texts |
 | `--line-spacing <factor>` | Baseline distance of the following texts as a factor of the font's line spacing (0.5-5, e.g. 1.2); normal: not set |
 | `--line-gap <length>` | Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or px (e.g. 4px); 0-20 mm or 0-300 px; normal: not set |
-| `--vmargin <length>` | Margin at the top and bottom edge for the following texts, images and QR codes: mm (default) or px, one value or \<top\>:\<bottom\>, e.g. 1 or 1mm:2mm |
-| `--invert` | Print the following texts, images, padding and lines white on black (not QR codes and cut marks) |
-| `--no-invert` | Switch off --invert for the following texts and images |
+| `--tight-lines` | Set the lines of the following texts closer: descenders may reach down to the capitals of the next line, larger automatic font size |
+| `--no-tight-lines` | Switch off --tight-lines for the following texts |
+| `--vbox <ink\|measure\|font\|cap>` | Line box of the following texts for font size and position: ink (default), measure (measuring text), font (ascender to descender), cap (capitals, descenders outside) |
+| `--measure-extra <characters>` | Characters added to the measuring text of --vbox measure for all texts, e.g. ÄÖÜ (at most 100) |
 | `--max-len <length>` | Maximum length of the following texts, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1-1000 mm; none: no limit |
+| `--fixed-len <length>` | Fixed length of the following texts, padded by -a, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1-1000 mm; none: off |
 | `-W, --wrap` | Wrap the lines of the following texts into --max-len or --fixed-len, as large as possible |
 | `--no-wrap` | Switch off --wrap for the following texts |
 | `-r, --rotate` | Rotate the following texts by --angle |
@@ -410,12 +427,43 @@ The options of all platforms; an option that exists only on some platforms names
 | `--cable-diameter <length>` | Cable diameter of the following flag labels for the wrap area: mm (default) or px, 1-50 mm; none: a tenth of the length |
 | `--fold-marks` | Fold marks on the following flag labels (default) |
 | `--no-fold-marks` | No fold marks on the following flag labels |
-| `--fixed-len <length>` | Fixed length of the following texts, padded by -a, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1-1000 mm; none: off |
-| `--max-font-size <pt>` | Largest automatic font size of the following texts (0.01-144); none: no limit |
-| `--min-font-size <pt>` | Smallest automatic font size of the following texts (default 4) |
-| `--measure-extra <characters>` | Characters added to the measuring text of --vbox measure, e.g. ÄÖÜ (at most 100) |
 
-**Transport**
+**Label**
+
+| Option | Description |
+|---|---|
+| `--margin <length>` | Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px), one value or \<before\>:\<after\>; 2-127 mm or 14-900 px (28-1800 px with --high-resolution); default: printer default |
+| `--feed <dots>` | Margin before and after the label in dots, like --margin \<dots\>px |
+| `--vmargin <length>` | Margin at the top and bottom edge for the following texts, images and QR codes: mm (default) or px, one value or \<top\>:\<bottom\>, e.g. 1 or 1mm:2mm |
+| `--invert` | Print the following texts, images, padding and lines white on black (not QR codes and cut marks) |
+| `--no-invert` | Switch off --invert for the following texts and images |
+| `--mirror` | Mirror the label along the tape, e.g. for clear tape read through a window |
+| `--full-width` | Use the whole width of the tape up to its edges, beyond the print area of the printer manual |
+| `-M, --middlemark` | Print a 1mm mark at the top and bottom edge, in the middle of the finished label |
+| `--qr-ecc <L\|M\|Q\|H>` | Error correction of QR codes: L, M (default), Q or H |
+| `-f, --force` | Clip an image or text that does not fit, with a warning, instead of failing |
+
+**Printing and cutting**
+
+| Option | Description |
+|---|---|
+| `--copies <number>` | Sets the number of identical prints |
+| `-A, --auto-cut` (alias `--precut`) | Add a cut before the label (useful in chain mode for cuts with minimal waste) |
+| `-8, --chain` | Skip final feed of label and any automatic cut |
+| `--cut-every <n>` | With --copies, cut after every \<n\> labels (0-99, default 1; 0: only at the end) |
+| `--halfcut` | Cut only the tape, not its backing, between labels (printers with a half cutter) |
+| `--compensate-cut` | With automatic cutting, send the raster line twice that the printer loses when it stops to cut (PT-P710BT) |
+| `-H, --high-resolution` (alias `--hires`) | Print with twice the resolution along the tape (printers that support it); the label keeps its length |
+
+**Output and preview**
+
+| Option | Description |
+|---|---|
+| `-w, --write-png <file>` (alias `--writepng`) | Instead of printing, write output to png \<file\> |
+| `--force-tape-width <px>` | Set tape width in pixels, use together with --writepng without a printer connected |
+| `-P, --preview` | Show the image and ask before printing or writing |
+
+**Printer connection**
 
 | Option | Description |
 |---|---|
@@ -425,11 +473,12 @@ The options of all platforms; an option that exists only on some platforms names
 | `-N, --bt-channel <n\|auto>` | RFCOMM channel, or auto (default) to search channels 1-30 *(Linux only)* |
 | `-B, --bt-port <port>` | Windows: Print via Bluetooth to the paired printer on serial port \<port\> (e.g. COM5)<br>macOS: Print via Bluetooth to the paired printer on serial port \<port\> (e.g. /dev/cu.PT-P710BT) *(Windows and macOS only)* |
 | `--model <name>` | Printer model for Bluetooth (default PT-P710BT, see --list-supported) |
+| `--timeout <seconds>` | Timeout waiting for the printer status. Default: 1, or a minimum known for the printer; 0 means infinity |
+| `--compress` | Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for Bluetooth |
 | `-L, --lp` | Print via lp to a CUPS printer *(Linux and macOS only)* |
 | `--lp-dpi <dpi>` | Render resolution for --lp (default 203) *(Linux and macOS only)* |
 | `--lp-width-px <px>` | Tape width in pixels for --lp (default 203) *(Linux and macOS only)* |
 | `--lp-options <options>` | Additional arguments for lp (split like a shell) *(Linux and macOS only)* |
-| `-P, --preview` | Show the image and ask before printing or writing |
 
 **Configuration**
 
@@ -439,20 +488,20 @@ The options of all platforms; an option that exists only on some platforms names
 | `--no-config` | Do not read a configuration file |
 | `--no-markdown` | Switch off markdown from the configuration |
 | `--no-latex` | Switch off latex from the configuration |
-| `--no-middlemark` | Switch off middlemark from the configuration |
-| `--no-chain` | Switch off chain from the configuration |
-| `--no-auto-cut` | Switch off auto-cut from the configuration |
 | `--no-mirror` | Switch off mirror from the configuration |
-| `--no-high-resolution` | Switch off high-resolution from the configuration |
-| `--no-compress` | Switch off compress from the configuration |
-| `--no-halfcut` | Switch off halfcut from the configuration |
 | `--no-full-width` | Switch off full-width from the configuration |
+| `--no-middlemark` | Switch off middlemark from the configuration |
+| `--no-auto-cut` | Switch off auto-cut from the configuration |
+| `--no-chain` | Switch off chain from the configuration |
+| `--no-halfcut` | Switch off halfcut from the configuration |
 | `--no-compensate-cut` | Switch off compensate-cut from the configuration |
+| `--no-high-resolution` | Switch off high-resolution from the configuration |
 | `--no-preview` | Switch off preview from the configuration |
-| `--no-debug` | Switch off debug from the configuration |
+| `--no-compress` | Switch off compress from the configuration |
 | `--no-quiet` | Switch off quiet from the configuration |
+| `--no-debug` | Switch off debug from the configuration |
 
-**Other commands**
+**Information and messages**
 
 | Option | Description |
 |---|---|
@@ -460,6 +509,8 @@ The options of all platforms; an option that exists only on some platforms names
 | `--list-supported` | Show printers supported by this version |
 | `--list-connected-usb` (alias `--list-connected`) | Show the connected USB printers and their serial numbers |
 | `--list-ports` | Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port) *(Windows and macOS only)* |
+| `-q, --quiet` | Print nothing but errors and the requested output |
+| `--debug` | Enable debug output |
 | `-h, --help` | Give this help list |
 | `--usage` | Give a short usage message |
 | `-V, --version` | Print program version |

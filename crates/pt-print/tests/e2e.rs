@@ -17,7 +17,7 @@ fn fr_cli_05_help() {
         .arg("--help")
         .assert()
         .success()
-        .stdout(predicate::str::contains("print commands"));
+        .stdout(predicate::str::contains("printing and cutting:"));
 }
 
 #[test]

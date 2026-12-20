@@ -1303,6 +1303,36 @@ fn fr_cli_05_help_usage_version() {
     );
 }
 
+/// The groups of `--help` follow the way to the label, on every platform (Q-159).
+#[test]
+fn fr_cli_05_help_groups() {
+    for platform in pt_print_core::Platform::ALL {
+        let outcome = CliRunner::new().platform(platform).invoke(["--help"]);
+        let groups: Vec<&str> = outcome
+            .stdout
+            .lines()
+            .take_while(|line| !line.starts_with("Configuration file:"))
+            .filter(|line| !line.starts_with(' '))
+            .filter_map(|line| line.strip_suffix(':'))
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                "content (printed in the order given)",
+                "text format",
+                "text layout (for the following texts)",
+                "label",
+                "printing and cutting",
+                "output and preview",
+                "printer connection",
+                "configuration",
+                "information and messages",
+            ],
+            "{platform:?}"
+        );
+    }
+}
+
 #[test]
 fn fr_cli_05_help_wins_over_validation() {
     assert_eq!(run(&["-U", "-L", "-h"]).code, 0);

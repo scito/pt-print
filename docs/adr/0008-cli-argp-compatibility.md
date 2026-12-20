@@ -33,3 +33,4 @@ The CLI only maps syntax to `pt_print_core::Arguments`; all rules are in `pt_pri
 - Help text layout differs from argp (allowed, NFR-01: texts may improve).
 - `clap` error texts differ from argp (`unexpected argument` instead of `unrecognized option`); scripts must rely on exit codes.
 - Update (Q-96): numbers are no longer read like `strtol` and an unknown `-a` value is an error; both are parsed strictly like the new options (FR-CLI-10).
+- Update (Q-159): the groups of `--help` follow the way to the label (FR-CLI-05) and no longer those of argp; the definition in `args.rs` has one `next_help_heading` per group.

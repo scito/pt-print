@@ -59,8 +59,13 @@ fn man_page(platform: Platform, name: &str) -> String {
     man.render_name_section(&mut page).unwrap();
     man.render_synopsis_section(&mut page).unwrap();
     man.render_description_section(&mut page).unwrap();
-    man.render_options_section(&mut page).unwrap();
     let mut page = String::from_utf8(page).unwrap();
+    // The groups of `--help` as subsections of OPTIONS (FR-CLI-05), not as sections of their own.
+    let mut options = Vec::new();
+    man.render_options_section(&mut options).unwrap();
+    let options = String::from_utf8(options).unwrap();
+    page.push_str(".SH OPTIONS\n");
+    page.push_str(&options.replace("\n.SH ", "\n.SS "));
     page.push_str(&sections(name));
     page
 }
