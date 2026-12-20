@@ -40,7 +40,7 @@ Option 1. `winresource` 0.1 without default features (no `toml`: the values are 
 
 Icon and application manifest (decided by the owner on 2026-12-05):
 
-- Icon `packaging/windows/pt-print.ico` (16–256 px): a printer with a label tape showing "pt" in Roboto Bold and a cut mark; drawn by `packaging/windows/make_icon.py` (Pillow), so it can be changed and regenerated. Shown by Explorer, the taskbar and the Windows Terminal tab.
+- Icon `packaging/windows/pt-print.ico` (16–256 px): a long, curved label tape showing "pt-print" in Roboto Bold and a cut mark (up to 32 px only "pt", without cut mark); drawn by `packaging/windows/make_icon.py` (Pillow), so it can be changed and regenerated. Shown by Explorer, the taskbar and the Windows Terminal tab.
 - Manifest `packaging/windows/pt-print.manifest`: `asInvoker` (never elevated; also prevents the UAC installer heuristics), `supportedOS` Windows 10/11, `activeCodePage` UTF-8 and `longPathAware`. `pt-print` itself only calls the `W` functions (`CreateFileW`, `SetupDi…W`; Rust's standard library is UTF-16 throughout), so UTF-8 as ANSI code page only affects `A` calls of libraries, where it avoids lossy conversion of non-ASCII paths. Long paths additionally need `LongPathsEnabled` in Windows. The console code page is not changed.
 
 `winresource` writes all three into one `.rc` file.
