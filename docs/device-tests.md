@@ -296,7 +296,7 @@ Tape usage: about 5 labels. Record date, firmware (if known), tape and result.
 
 ## M7 checklist: Windows and macOS (FR-PLT-01, FR-PLT-02, Q-75, Q-76)
 
-Windows: USB, preview, fonts and metadata tested by the owner on 2026-12-20 with v0.2.4 (Windows 11 Pro, 10.0.26300, x86_64); P4, P6 and Bluetooth (P7–P9b) are open. macOS: not run yet, no device available (Q-76). Run with the release binary of the platform (Windows: ZIP from the release or `cargo build --release`; macOS: Homebrew formula or `cargo build --release`). Printer PT-P710BT; Bluetooth paired as described in the README sections "Windows" and "macOS". Tape usage: about 6 labels per platform. Record date, OS version, architecture and result.
+Windows: USB, preview, fonts and metadata tested by the owner on 2026-12-20 with v0.2.4 (Windows 11 Pro, 10.0.26300, x86_64); P4, P6 and Bluetooth (P7–P9b) are open. macOS: USB and Bluetooth tested by the owner on 2026-12-20 with v0.2.4 from the Homebrew tap (macOS 27.3, build 26C62, arm64, Homebrew 7.0.21); P13 and P16 are open. Run with the release binary of the platform (Windows: ZIP from the release or `cargo build --release`; macOS: Homebrew formula or `cargo build --release`). Printer PT-P710BT; Bluetooth paired as described in the README sections "Windows" and "macOS". Tape usage: about 6 labels per platform. Record date, OS version, architecture and result.
 
 | Test | Platform | Command | Expected | Result |
 |---|---|---|---|---|
@@ -313,13 +313,13 @@ Windows: USB, preview, fonts and metadata tested by the owner on 2026-12-20 with
 | P9b | Windows | `pt-print --list-ports`; then `pt-print --bt-port COM99 --info` | the printer's ports with `(bluetooth)`; `could not open bluetooth port COM99: …` followed by `available serial ports: …`, `5` (Q-90) | |
 | P10 | Windows | `pt-print -P Hallo`; `pt-print --font "C:\Windows\Fonts\arial.ttf" -w x.png --force-tape-width 76 x` | the image viewer opens, question as on Linux; PNG with Arial | OK (2026-12-20) |
 | P10b | Windows | Explorer: Properties → Details of `pt-print.exe`; `mkdir C:\Temp\Bücher; pt-print -w C:\Temp\Bücher\ä.png --force-tape-width 76 Grüße` (NFR-PLT-02) | icon shown; product name, version and description filled in; PNG written under the non-ASCII path, text correct | OK (2026-12-20) |
-| P11 | macOS | `pt-print --info` (USB) | `PT-P710BT found on USB bus …`; status as U1; exit 0 | |
-| P12 | macOS | `pt-print -t Hallo`; `pt-print --cut` | as U3 and U8 | |
-| P13 | macOS | Printer with a CUPS queue for it in Printers & Scanners: `pt-print --info` | works, or `cannot open …` plus the README hint; note which | |
-| P14 | macOS | `ls /dev/cu.*` after pairing | a port of the printer exists (chapter 18: newer macOS versions may not create it) | |
-| P15 | macOS | `pt-print --bt-port /dev/cu.<printer> --info`; then `-t Hallo` | `connecting to /dev/cu.…`; status; one label | |
-| P15b | macOS | `pt-print --list-ports` | `/dev/cu.<printer> (bluetooth)` (or without the mark), no `/dev/tty.*` entries (Q-90) | |
-| P16 | macOS | `pt-print -P Hallo`; `pt-print -L 'Layout test'` | Preview opens; `lp` prints on a CUPS printer | |
+| P11 | macOS | `pt-print --info` (USB) | `PT-P710BT found on USB bus …`; status as U1; exit 0 | OK (2026-12-20) |
+| P12 | macOS | `pt-print -t Hallo`; `pt-print --cut` | as U3 and U8 | OK (2026-12-20) |
+| P13 | macOS | Printer with a CUPS queue for it in Printers & Scanners: `pt-print --info` | works, or `cannot open …` plus the README hint; note which | skipped (2026-12-20) |
+| P14 | macOS | `ls /dev/cu.*` after pairing | a port of the printer exists (chapter 18: newer macOS versions may not create it) | OK (2026-12-20): macOS 27.3 creates the port |
+| P15 | macOS | `pt-print --bt-port /dev/cu.<printer> --info`; then `-t Hallo` | `connecting to /dev/cu.…`; status; one label | OK (2026-12-20). In between the printer could not be paired again in System Settings; `blueutil` helped (README, "macOS") |
+| P15b | macOS | `pt-print --list-ports` | `/dev/cu.<printer> (bluetooth)` (or without the mark), no `/dev/tty.*` entries (Q-90) | OK (2026-12-20) |
+| P16 | macOS | `pt-print -P Hallo`; `pt-print -L 'Layout test'` | Preview opens; `lp` prints on a CUPS printer | skipped (2026-12-20) |
 
 ## M8.1 checklist: `-N auto` (FR-BT-03, Q-80, Q-81)
 

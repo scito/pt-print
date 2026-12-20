@@ -2,7 +2,7 @@
 
 Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bluetooth or CUPS (`lp`), or write them as PNG.
 
-> **Status: under development.** Windows and macOS are supported, but **Bluetooth on Windows and USB and Bluetooth on macOS have not been tested on a device yet** (see [Windows](#windows) and [macOS](#macos)).
+> **Status: under development.** Windows and macOS are supported, but **Bluetooth on Windows has not been tested on a device yet** (see [Windows](#windows)).
 
 ## About
 
@@ -575,7 +575,7 @@ Windows 11 on x86_64 or ARM64. USB is tested with a PT-P710BT on x86_64. **Bluet
 
 ### macOS
 
-macOS 27.2 or newer on Apple Silicon. **Not tested on a device yet**: please report whether USB and Bluetooth work.
+macOS 27.2 or newer on Apple Silicon. USB and Bluetooth are tested with a PT-P710BT on macOS 27.3.
 
 - Install with Homebrew; the repository is the tap, its formula [`HomebrewFormula/pt-print.rb`](HomebrewFormula/pt-print.rb) builds the latest release from source and installs the man page (`brew upgrade` updates it). Building without Homebrew see [Building on macOS](#building-on-macos).
 
@@ -585,7 +585,17 @@ macOS 27.2 or newer on Apple Silicon. **Not tested on a device yet**: please rep
   ```
 
 - USB: no driver is needed. If the printer cannot be opened (`cannot open PT-…`), another program or driver may be using it: quit P-touch Editor and remove a Brother printer queue for this printer in System Settings → Printers & Scanners.
-- Bluetooth: pair the printer in System Settings → Bluetooth. macOS creates a serial port `/dev/cu.<name>` (`pt-print --list-ports`); print with `pt-print --bt-port /dev/cu.PT-P710BT… 'Hello'`.
+- Bluetooth: pair the printer in System Settings → Bluetooth. macOS creates a serial port `/dev/cu.<name>` (`pt-print --list-ports`); print with `pt-print --bt-port /dev/cu.PT-P710BT… 'Hello'`. The printer does not need to be shown as *connected* there: `pt-print` opens the port itself.
+- If the printer cannot be paired (again): unplug the USB cable, switch Bluetooth off on other devices that are paired with the printer, and switch the printer off and on. Remove the printer in System Settings → Bluetooth ("Forget This Device") and pair it again; the PIN, if asked for, is `0000`. If that does not help, pair it in the terminal with [`blueutil`](https://github.com/toy/blueutil). The second command restarts the Bluetooth service of macOS, which briefly disconnects all Bluetooth devices; `--inquiry` shows the address of the printer:
+
+  ```sh
+  brew install blueutil
+  sudo pkill bluetoothd
+  blueutil --inquiry
+  blueutil --unpair <address>
+  blueutil --pair <address> 0000
+  ```
+
 - `-L` works as on Linux (CUPS `lp` is part of macOS); `-P` opens the label in Preview.
 
 ### USB access
@@ -700,6 +710,7 @@ The result is `target/x86_64-pc-windows-gnu/release/pt-print.exe`; it needs only
 - **`cannot open PT-…: permission denied: /dev/bus/usb/…`** (exit code 5): the udev rule is missing or not yet applied; see [USB access](#usb-access). Unplug and plug in the printer after installing the rule.
 - **`could not connect to bluetooth device … : Host is down`**: the printer is off, out of range, or Bluetooth is disabled on the printer; check the pairing with `bluetoothctl info <MAC>`.
 - **`could not connect to bluetooth device … : permission denied: Permission denied (os error 13)`**: the printer rejects the stored pairing key (it was paired with another device or reset); remove the pairing and pair again, see [Bluetooth](#bluetooth).
+- **The printer cannot be paired on macOS**: see [macOS](#macos).
 - **`no status reply on bluetooth channel N`**: the printer uses another RFCOMM channel than the one given with `-N` (leave `-N` out to search it), or another program or device is connected to it.
 - **`no status reply on any bluetooth channel (1-30)`** (`-N auto`): the printer is busy printing, or another program or device is connected to it.
 - **`no media (no tape or cover open)`** or another printer error: insert a tape cassette and close the cover. The PT-P710BT reports an open cover as "no media" too. `pt-print --info` shows all errors that the printer reports.
@@ -769,7 +780,7 @@ State of the comparison: 2026-12-19 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | | `pt-print` | `ptouch-print` | `pt-p710bt-label-maker` |
 |---|---|---|---|
 | Language | Rust | C | Python 3 |
-| Platforms | Linux, Windows 11, macOS (Windows: USB tested, Bluetooth not yet; macOS not yet tested on a device) | Linux | Linux |
+| Platforms | Linux, Windows 11, macOS (Bluetooth on Windows not yet tested on a device) | Linux | Linux |
 | Printers | 33 entries: those of `ptouch-print` plus PT-P900, PT-P950NW, PT-P910BT; tested: PT-P710BT | 30 entries | PT-P710BT (PT-E550W, PT-P750W untested) |
 | USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected-usb`, alias `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
