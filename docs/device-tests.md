@@ -472,3 +472,14 @@ V3–V5 were printed with `font-size = 8` from the configuration file. Evaluatio
 | Test | Command | Expected | Result |
 |---|---|---|---|
 | V6 | `pt-print --vertical --font-size 9 --line-spacing 1.2 Vertikal -n 01234567890` | two columns of upright letters, `V` next to `0`, `Vertikal` on the left, centered across the tape | 2026-12-19: correct (owner) |
+
+## M12.5 checklist: LaTeX formulas (FR-TEX-03, Q-157)
+
+12 mm tape, Bluetooth, about 10 cm in total.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| V7 | a PNG of the prototype (`-i`) with three rows of formulas of 24 px, one per way of drawing, the bottom row with the threshold of text (44 %) and strokes of at least 1 dot | which row loses no stroke and fits the text? | 2026-12-20: the top row prints `±` without its bar; the bottom row is correct and was chosen (owner, photo), Q-157 (6) |
+| V8 | `pt-print --latex -t 'Wert $R_{ges} = 10\,\mathrm{k}\Omega \pm 5\,\%$'` | `±` and `=` with both bars, index `ges` readable, text and formula on the same baseline | 2026-12-20: correct (owner) |
+
+V8 was printed with `font-size = 8` from the configuration file (label 29.9 mm).
