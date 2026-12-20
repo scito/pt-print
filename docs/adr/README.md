@@ -23,3 +23,4 @@ Format: [MADR](https://adr.github.io/madr/) (context, options, decision, consequ
 | [0017](0017-text-rasterization-skrifa.md) | Text rasterization like libgd with `skrifa`, `--text-threshold` |
 | [0018](0018-chain-bytes-as-c.md) | `--chain` keeps the bytes of the C version and waits for the end of printing |
 | [0019](0019-latex-formulas-ratex.md) | LaTeX formulas with RaTeX, drawn by `pt-print` |
+| [0020](0020-windows-static-crt.md) | Windows: C runtime linked statically |

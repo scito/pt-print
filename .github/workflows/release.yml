@@ -39,8 +39,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+          components: llvm-tools-preview
       - run: cargo test --workspace --all-features
       - run: cargo build --release --locked --target ${{ matrix.target }} -p pt-print
+      # VCRUNTIME140.dll does not come with Windows, but the runner has it (ADR 0020)
+      - name: DLL imports (NFR-15)
+        shell: bash
+        run: scripts/check-runtime-deps.sh target/${{ matrix.target }}/release/pt-print.exe
       - name: VERSIONINFO matches the tag (NFR-PLT-02)
         shell: pwsh
         run: |

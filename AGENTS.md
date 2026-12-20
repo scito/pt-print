@@ -53,7 +53,7 @@ Test locations:
 
 - Never put logic in the CLI. Library crates do not write to stdout/stderr, do not call `exit` and read neither arguments nor environment variables.
 - Render and protocol do not know each other. `clap` only in the CLI, `ratex-*` only in `crates/pt-print-render/src/math/ratex.rs` (FR-TEX-04), `nusb`/`bluer`/`nix`/`windows-sys` only in transport.
-- Platforms: options and messages depend on `core::Platform` (a parameter, tested on Linux for all platforms via `CliRunner::platform`); only transports use `cfg`. Check Windows code with `cargo clippy --workspace --all-targets --all-features --target x86_64-pc-windows-gnu`; macOS only builds in CI.
+- Platforms: options and messages depend on `core::Platform` (a parameter, tested on Linux for all platforms via `CliRunner::platform`); only transports use `cfg`. Windows MSVC builds link the C runtime statically (`.cargo/config.toml`, ADR 0020); `RUSTFLAGS` replaces these flags. Check Windows code with `cargo clippy --workspace --all-targets --all-features --target x86_64-pc-windows-gnu`; macOS only builds in CI.
 - Hardware is accessed only through the `Transport` and `DeviceDiscovery` traits (NFR-14).
 
 ## Commands
@@ -72,7 +72,7 @@ cargo insta review                           # review and accept snapshots
 cargo deny check                             # licenses, advisories, sources
 UPDATE_GOLDEN=1 cargo test                   # regenerate golden images and generated docs, then review them
 scripts/fr-coverage.sh                       # requirement -> test overview; required IDs in scripts/fr-required.txt
-scripts/check-runtime-deps.sh                # NFR-15 allowlist of the release binary
+scripts/check-runtime-deps.sh [binary]       # NFR-15 allowlist of the release binary (Linux, or DLL imports of a Windows .exe)
 scripts/check.sh [--quick]                   # all CI checks locally, with summary (run before a push)
 scripts/release.sh [X.Y.Z]                   # release commit, tag vX.Y.Z, bump to the next version, asks whether to push (--no-push: no question, no push)
 scripts/homebrew-formula.sh vX.Y.Z           # url and sha256 of the Homebrew formula (run by the release workflow)

@@ -157,3 +157,26 @@ fn fr_plt_06_release_notes_are_generated_by_the_release_workflow() {
         assert!(readme.contains(system), "README.md misses {system}");
     }
 }
+
+/// `pt-print.exe` starts without the Visual C++ Redistributable (NFR-15, FR-PLT-06, ADR 0020): the
+/// C runtime is linked statically and both workflows check the DLL imports.
+#[test]
+fn nfr_15_windows_c_runtime_is_linked_statically() {
+    let config = read(".cargo/config.toml");
+    assert!(config.contains(r#"[target.'cfg(all(windows, target_env = "msvc"))']"#));
+    assert!(config.contains("target-feature=+crt-static"));
+    for (workflow, exe) in [
+        ("ci.yml", "target/release/pt-print.exe"),
+        (
+            "release.yml",
+            "target/${{ matrix.target }}/release/pt-print.exe",
+        ),
+    ] {
+        let text = read(&format!(".github/workflows/{workflow}"));
+        let check = format!("scripts/check-runtime-deps.sh {exe}");
+        assert!(text.contains(&check), "{workflow}: {check}");
+    }
+    // RUSTFLAGS would replace the flags of .cargo/config.toml
+    assert!(!read(".github/workflows/release.yml").contains("RUSTFLAGS"));
+    assert!(read(".github/workflows/ci.yml").contains("unset RUSTFLAGS"));
+}

@@ -62,7 +62,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
       # the platform's own code (usbprint, serial ports) with and without Bluetooth
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
@@ -80,6 +80,14 @@ jobs:
           if ($v.ProductName -ne 'pt-print' -or $v.OriginalFilename -ne 'pt-print.exe' -or -not $v.ProductVersion) {
             throw 'VERSIONINFO missing or incomplete (NFR-PLT-02)'
           }
+      # RUSTFLAGS would replace the static C runtime of .cargo/config.toml (ADR 0020)
+      - name: DLL imports of pt-print.exe (NFR-15)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          unset RUSTFLAGS
+          cargo build --release --locked -p pt-print
+          scripts/check-runtime-deps.sh target/release/pt-print.exe
       - name: Requirement coverage (NFR-02)
         if: runner.os == 'Linux'
         run: scripts/fr-coverage.sh

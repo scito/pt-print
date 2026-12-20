@@ -13,6 +13,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `scripts/release.sh` asks at the end whether to push the branch and the tag (`[Yn]`); `--no-push` suppresses the question and pushes nothing.
 - The notes of a GitHub release are generated with an introduction, the changes including the merged pull requests and a link to the commit log, and the installation for every system (`scripts/release-notes.sh`, FR-PLT-06).
 
+### Fixed
+
+- Windows: `pt-print.exe` starts without the Visual C++ Redistributable. The C runtime is linked statically; before, the program ended without any output (`0xC0000135`) if `VCRUNTIME140.dll` was missing (NFR-15, Q-158, ADR 0020).
+
 ## [0.2.3] - 2026-12-19
 
 No notable changes.

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# NFR-15, ADR 0020: link the Visual C++ runtime statically, so that pt-print.exe starts on Windows
+# without the Visual C++ Redistributable (VCRUNTIME140.dll does not come with Windows).
+# The environment variable RUSTFLAGS replaces these flags: do not set it for a release build.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
