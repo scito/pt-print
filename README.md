@@ -2,8 +2,6 @@
 
 Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bluetooth or CUPS (`lp`), or write them as PNG.
 
-> **Status: under development.** USB and Bluetooth are tested with a PT-P710BT on Linux, Windows 11 (x86_64) and macOS.
-
 ## About
 
 `pt-print` is a Rust reimplementation of [`ptouch-print`](https://dominic.familie-radermacher.ch/projekte/ptouch-print/) (C) with ideas from [`pt-p710bt-label-maker`](https://github.com/jantman/pt-p710bt-label-maker) (Python). It keeps mostly the command line of `ptouch-print` and talks to the printer directly: no CUPS driver is needed.
