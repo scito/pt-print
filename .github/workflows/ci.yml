@@ -88,6 +88,15 @@ jobs:
           unset RUSTFLAGS
           cargo build --release --locked -p pt-print
           scripts/check-runtime-deps.sh target/release/pt-print.exe
+      # the tarball of the release, so that a broken package shows up before a release
+      - name: macOS tarball (NFR-15, FR-PLT-06)
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --release --locked -p pt-print
+          scripts/check-runtime-deps.sh target/release/pt-print
+          scripts/package-macos.sh
+          tar -xzf dist/pt-print-*-macos-arm64.tar.gz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP"/pt-print-*-macos-arm64/pt-print --version
       - name: Requirement coverage (NFR-02)
         if: runner.os == 'Linux'
         run: scripts/fr-coverage.sh

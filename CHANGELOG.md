@@ -6,6 +6,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Added
 
+- Releases contain a tarball with the finished program for macOS on Apple Silicon (`pt-print-<version>-macos-arm64.tar.gz`, not notarized) with SBOM and checksum (FR-PLT-06, Q-161).
 - `scripts/build.sh --clean` deletes all build output (`cargo clean`), `--clean-dev` only the debug build (`cargo clean --profile dev`).
 
 ### Changed

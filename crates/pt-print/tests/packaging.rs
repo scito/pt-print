@@ -198,3 +198,30 @@ fn fr_plt_06_repository_is_a_homebrew_tap() {
         }
     }
 }
+
+/// The macOS tarball (FR-PLT-06, Q-161) is built, checked (NFR-15) and attached to the release.
+#[test]
+fn fr_plt_06_macos_tarball_is_part_of_the_release() {
+    let script = read("scripts/package-macos.sh");
+    for file in SHIPPED
+        .iter()
+        .chain(&["LICENSE", "tests/fonts/LICENSE-KaTeX.txt"])
+    {
+        // the man page of the platform, no udev on macOS
+        let file = file.replace("man/pt-print.1", "man/macos/pt-print.1");
+        if !file.starts_with("udev/") {
+            assert!(script.contains(&file), "the macOS tarball misses {file}");
+            assert!(root().join(&file).exists(), "{file}");
+        }
+    }
+    for workflow in ["ci.yml", "release.yml"] {
+        let text = read(&format!(".github/workflows/{workflow}"));
+        assert!(text.contains("scripts/package-macos.sh"), "{workflow}");
+    }
+    let release = read(".github/workflows/release.yml");
+    assert!(release.contains("needs: [windows, linux, macos, srpm, sbom]"));
+    assert!(release.contains("macos:arm64:aarch64-apple-darwin"));
+    for file in ["README.md", "scripts/release-notes.sh"] {
+        assert!(read(file).contains("-macos-arm64.tar.gz"), "{file}");
+    }
+}

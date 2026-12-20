@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Release (FR-PLT-05, FR-PLT-06, FR-INS-05, Q-35, Q-125): on a tag v*, build the Windows ZIPs
-# (x86_64 and ARM64), the Linux tarballs and .debs (x86_64 and aarch64), the SRPM for COPR, an SBOM
+# (x86_64 and ARM64), the Linux tarballs and .debs (x86_64 and aarch64), the macOS tarball (arm64,
+# Q-161), the SRPM for COPR, an SBOM
 # (CycloneDX) per architecture and SHA256SUMS, and attach them to a *draft* GitHub release.
 # The owner reviews the draft, publishes it by hand and starts the COPR build from the SRPM.
 # Not signed (Q-35): SmartScreen warns on first start (README).
-# macOS through the Homebrew formula (HomebrewFormula/pt-print.rb): the last job sets its url and
+# Homebrew builds from source (HomebrewFormula/pt-print.rb): the last job sets its url and
 # sha256 for the tag and commits that to the default branch.
 name: Release
 
@@ -106,6 +107,30 @@ jobs:
             dist/*.tar.gz
             dist/*.deb
 
+  macos:
+    name: macOS arm64
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # git describe for --version (NFR-03)
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --workspace --all-features
+      - run: cargo build --release --locked -p pt-print
+      - run: scripts/check-runtime-deps.sh target/release/pt-print
+      - run: scripts/package-macos.sh
+      - name: The packed program starts and has the version of the tag
+        run: |
+          tar -xzf "dist/pt-print-$GITHUB_REF_NAME-macos-arm64.tar.gz" -C "$RUNNER_TEMP"
+          version=$("$RUNNER_TEMP/pt-print-$GITHUB_REF_NAME-macos-arm64/pt-print" --version)
+          echo "$version"
+          [ "${version##* }" = "$GITHUB_REF_NAME" ]
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-arm64
+          path: dist/*.tar.gz
+
   srpm:
     name: SRPM (COPR)
     runs-on: ubuntu-latest
@@ -139,7 +164,8 @@ jobs:
         run: |
           mkdir -p dist
           for triple in windows:x86_64:x86_64-pc-windows-msvc windows:arm64:aarch64-pc-windows-msvc \
-              linux:x86_64:x86_64-unknown-linux-gnu linux:aarch64:aarch64-unknown-linux-gnu; do
+              linux:x86_64:x86_64-unknown-linux-gnu linux:aarch64:aarch64-unknown-linux-gnu \
+              macos:arm64:aarch64-apple-darwin; do
             IFS=: read -r os arch target <<<"$triple"
             name="pt-print-$GITHUB_REF_NAME-$os-$arch"
             cargo cyclonedx --manifest-path crates/pt-print/Cargo.toml --format json \
@@ -153,7 +179,7 @@ jobs:
 
   release:
     name: GitHub release (draft)
-    needs: [windows, linux, srpm, sbom]
+    needs: [windows, linux, macos, srpm, sbom]
     runs-on: ubuntu-latest
     permissions:
       contents: write

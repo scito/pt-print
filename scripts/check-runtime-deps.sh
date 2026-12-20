@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
 # NFR-15: the binary may only link libraries from the allowlist (Linux: readelf NEEDED entries;
-# Windows: DLL imports of an .exe, read with llvm-readobj on any platform).
+# Windows: DLL imports of an .exe, read with llvm-readobj on any platform; macOS: otool -L).
 # Usage: scripts/check-runtime-deps.sh [binary]   (default: target/release/pt-print)
 set -eu
 
@@ -19,6 +19,9 @@ find_readobj() {
     return 1
 }
 
+# Mach-O, 64 bit, little endian
+is_macho() { [ "$(od -An -tx1 -N4 "$1" | tr -d ' \n')" = cffaedfe ]; }
+
 case "$binary" in
 *.exe)
     # Only DLLs that come with Windows. Not among them: VCRUNTIME140.dll of the Visual C++
@@ -30,12 +33,21 @@ case "$binary" in
     needed=$(echo "$imports" | tr -d '\r' | sed -n 's/^ *Name: //p' | tr '[:upper:]' '[:lower:]' | sort -u)
     ;;
 *)
-    # glibc and libgcc_s (Rust std). libdbus-1 is on the NFR-15 allowlist, but bluer's RFCOMM part
-    # does not link it (checked at M5).
-    # libfontconfig is loaded with dlopen and must not appear here.
-    allowed='^(libc\.so\.6|libm\.so\.6|libgcc_s\.so\.1|ld-linux-[a-z0-9_-]+\.so\.[0-9]+|libdbus-1\.so\.3)$'
-    dynamic=$(readelf -d "$binary")
-    needed=$(echo "$dynamic" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+    if is_macho "$binary"; then
+        # Only what comes with macOS; nothing from Homebrew (/opt/homebrew, /usr/local) or @rpath.
+        allowed='^/(usr/lib|System/Library/Frameworks)/'
+        otool=$(command -v otool || command -v llvm-otool) || { echo "otool not found" >&2; exit 1; }
+        libraries=$("$otool" -L "$binary")
+        # the first line is the name of the binary
+        needed=$(echo "$libraries" | sed -n '2,$ s/^[[:space:]]*\(.*\) (compatibility.*/\1/p')
+    else
+        # glibc and libgcc_s (Rust std). libdbus-1 is on the NFR-15 allowlist, but bluer's RFCOMM part
+        # does not link it (checked at M5).
+        # libfontconfig is loaded with dlopen and must not appear here.
+        allowed='^(libc\.so\.6|libm\.so\.6|libgcc_s\.so\.1|ld-linux-[a-z0-9_-]+\.so\.[0-9]+|libdbus-1\.so\.3)$'
+        dynamic=$(readelf -d "$binary")
+        needed=$(echo "$dynamic" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+    fi
     ;;
 esac
 

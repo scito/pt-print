@@ -72,12 +72,13 @@ cargo insta review                           # review and accept snapshots
 cargo deny check                             # licenses, advisories, sources
 UPDATE_GOLDEN=1 cargo test                   # regenerate golden images and generated docs, then review them
 scripts/fr-coverage.sh                       # requirement -> test overview; required IDs in scripts/fr-required.txt
-scripts/check-runtime-deps.sh [binary]       # NFR-15 allowlist of the release binary (Linux, or DLL imports of a Windows .exe)
+scripts/check-runtime-deps.sh [binary]       # NFR-15 allowlist of the release binary (Linux, macOS, or DLL imports of a Windows .exe)
 scripts/check.sh [--quick]                   # all CI checks locally, with summary (run before a push)
 scripts/release.sh [X.Y.Z]                   # release commit, tag vX.Y.Z, bump to the next version, asks whether to push (--no-push: no question, no push)
 scripts/homebrew-formula.sh vX.Y.Z           # url and sha256 of HomebrewFormula/pt-print.rb; the repository is its own tap (run by the release workflow)
 scripts/release-notes.sh vX.Y.Z              # notes of the draft release on stdout (run by the release workflow; needs gh)
 scripts/package-linux.sh tarball|deb|srpm|rpm   # Linux packages into dist/ (FR-INS-05; deb: cargo-deb, rpm: rpm-build)
+scripts/package-macos.sh                     # macOS tarball into dist/ (FR-PLT-06; only on macOS)
 scripts/build.sh [--install|--install-user]  # cargo update, checks, release build Linux + Windows (MinGW)
 scripts/build.sh --clean|--clean-dev         # only cargo clean, or cargo clean --profile dev (target/debug)
 scripts/build-macos.sh [--install]           # the same on macOS; Windows natively: scripts/build-windows.ps1

@@ -53,7 +53,7 @@ $pulls
 | Debian, Ubuntu (untested) | \`pt-print_${version}_amd64.deb\` or \`pt-print_${version}_arm64.deb\`, then \`sudo apt install ./<file>\` |
 | Other Linux (glibc 2.39 or newer) | \`pt-print-$tag-linux-<arch>.tar.gz\` |
 | Windows 11 | \`pt-print-$tag-windows-<arch>.zip\`; not signed, so SmartScreen may warn |
-| macOS 27.2 or newer, Apple Silicon | \`brew tap scito/pt-print https://github.com/scito/pt-print\`, then \`brew install scito/pt-print/pt-print\` (builds from source) |
+| macOS 27.2 or newer, Apple Silicon | \`brew tap scito/pt-print https://github.com/scito/pt-print\`, then \`brew install scito/pt-print/pt-print\` (builds from source), or \`pt-print-$tag-macos-arm64.tar.gz\`; not notarized, see the [README]($url#macos) |
 
 Details for every system are in the [README]($url#installation), all changes in the [changelog]($url/blob/$tag/CHANGELOG.md).
 

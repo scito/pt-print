@@ -577,13 +577,28 @@ Windows 11 on x86_64 or ARM64. USB is tested with a PT-P710BT on x86_64. **Bluet
 
 macOS 27.2 or newer on Apple Silicon. USB and Bluetooth are tested with a PT-P710BT on macOS 27.3.
 
-- Install with Homebrew; the repository is the tap, its formula [`HomebrewFormula/pt-print.rb`](HomebrewFormula/pt-print.rb) builds the latest release from source and installs the man page (`brew upgrade` updates it). Building without Homebrew see [Building on macOS](#building-on-macos).
+- Install with Homebrew; the repository is the tap, its formula [`HomebrewFormula/pt-print.rb`](HomebrewFormula/pt-print.rb) builds the latest release from source and installs the man page (`brew upgrade` updates it).
 
   ```sh
   brew tap scito/pt-print https://github.com/scito/pt-print
   brew install scito/pt-print/pt-print
   ```
 
+- Or install the finished program from the tarball of the GitHub release (`<version>` e.g. `v0.3.0`, available after v0.2.4). It is not notarized by Apple; downloaded with `curl` it normally starts without further steps:
+
+  ```sh
+  curl -LO https://github.com/scito/pt-print/releases/download/<version>/pt-print-<version>-macos-arm64.tar.gz
+  curl -LO https://github.com/scito/pt-print/releases/download/<version>/SHA256SUMS
+  shasum -a 256 -c SHA256SUMS --ignore-missing
+  tar xzf pt-print-<version>-macos-arm64.tar.gz
+  cd pt-print-<version>-macos-arm64
+  sudo mkdir -p /usr/local/bin /usr/local/share/man/man1
+  sudo install -m 755 pt-print /usr/local/bin/
+  sudo install -m 644 pt-print.1 /usr/local/share/man/man1/
+  ```
+
+  macOS marks files downloaded with a browser and blocks the program. After checking the checksum, remove the mark before the installation with `xattr -d com.apple.quarantine pt-print`, or allow the program in System Settings → Privacy & Security.
+- Building without Homebrew see [Building on macOS](#building-on-macos).
 - USB: no driver is needed. If the printer cannot be opened (`cannot open PT-…`), another program or driver may be using it: quit P-touch Editor and remove a Brother printer queue for this printer in System Settings → Printers & Scanners.
 - Bluetooth: pair the printer in System Settings → Bluetooth. macOS creates a serial port `/dev/cu.<name>` (`pt-print --list-ports`); print with `pt-print --bt-port /dev/cu.PT-P710BT… 'Hello'`. The printer does not need to be shown as *connected* there: `pt-print` opens the port itself.
 - If the printer cannot be paired (again): unplug the USB cable, switch Bluetooth off on other devices that are paired with the printer, and switch the printer off and on. Remove the printer in System Settings → Bluetooth ("Forget This Device") and pair it again; the PIN, if asked for, is `0000`. If that does not help, pair it in the terminal with [`blueutil`](https://github.com/toy/blueutil). The second command restarts the Bluetooth service of macOS, which briefly disconnects all Bluetooth devices; `--inquiry` shows the address of the printer:
@@ -760,7 +775,7 @@ scripts/deps.sh msrv --set       # raise rust-version to the Rust of Fedora 45
 
 `scripts/release.sh [X.Y.Z]` prepares a release: it checks the working tree and the changelog, runs `scripts/check.sh`, commits "chore: release X.Y.Z" (changelog heading with date, version in the RPM spec and the man pages), tags `vX.Y.Z` and commits the version bump to the next minor version (`--next` for another one, `--no-bump` for no version bump after the tag, `--force` to release without changelog entries). At the end it asks whether to push the branch and the tag (`[Yn]`, Enter pushes); `--no-push` suppresses the question and pushes nothing, as does a run without a terminal. The push (by hand: `git push origin <branch> vX.Y.Z`) starts the release workflow. Its last job sets URL and sha256 in the Homebrew formula (`scripts/homebrew-formula.sh`) and commits them to `master`; get the commit with `git pull --rebase`.
 
-On a tag `v*` the workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the Windows ZIPs (x86_64, ARM64), the Linux tarballs and `.deb` packages (x86_64, aarch64, natively on Ubuntu 24.04), the source RPM for COPR, one SBOM per platform and architecture (`*.cdx.json`, CycloneDX 1.5 with `cargo-cyclonedx`: crates, versions, licenses, checksums) and `SHA256SUMS`, and creates a **draft** release with these files. `scripts/release-notes.sh` writes its notes: introduction, changes (changelog entries, the pull requests merged since the previous tag and a link to the commit log) and installation. Check the draft on GitHub and publish it by hand. Then build the RPMs for Fedora in COPR from the source RPM of the release: `copr-cli build scit0/pt-print pt-print-<version>-1.fc45.src.rpm` (the COPR project has the chroots `fedora-45-x86_64` and `fedora-45-aarch64`).
+On a tag `v*` the workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the Windows ZIPs (x86_64, ARM64), the Linux tarballs and `.deb` packages (x86_64, aarch64, natively on Ubuntu 24.04), the macOS tarball (arm64, `scripts/package-macos.sh`), the source RPM for COPR, one SBOM per platform and architecture (`*.cdx.json`, CycloneDX 1.5 with `cargo-cyclonedx`: crates, versions, licenses, checksums) and `SHA256SUMS`, and creates a **draft** release with these files. `scripts/release-notes.sh` writes its notes: introduction, changes (changelog entries, the pull requests merged since the previous tag and a link to the commit log) and installation. Check the draft on GitHub and publish it by hand. Then build the RPMs for Fedora in COPR from the source RPM of the release: `copr-cli build scit0/pt-print pt-print-<version>-1.fc45.src.rpm` (the COPR project has the chroots `fedora-45-x86_64` and `fedora-45-aarch64`).
 
 `scripts/package-linux.sh tarball|deb|srpm|rpm` builds the Linux packages locally into `dist/` (tarball and `.deb` from `target/release/pt-print`; `.deb` needs `cargo install --locked cargo-deb`, the RPM `sudo dnf install rpm-build systemd-rpm-macros`). The RPM spec is [`packaging/rpm/pt-print.spec`](packaging/rpm/pt-print.spec), the `.deb` is described in `[package.metadata.deb]` of [`crates/pt-print/Cargo.toml`](crates/pt-print/Cargo.toml); CI builds and installs both on every push. Verify a download with `sha256sum -c SHA256SUMS --ignore-missing`.
 
@@ -799,7 +814,7 @@ State of the comparison: 2026-12-19 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Fonts | system fonts; Roboto, Roboto Mono and the KaTeX fonts (formulas) built in | system fonts (gd) | font file (Pillow) |
 | Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
 | Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
-| Installation | RPM (COPR), `.deb`, tarball (x86_64, aarch64), Windows ZIP, Homebrew formula; `scripts/build.sh --install`, `cargo install` | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |
+| Installation | RPM (COPR), `.deb`, tarball (x86_64, aarch64), Windows ZIP, macOS tarball (arm64), Homebrew formula; `scripts/build.sh --install`, `cargo install` | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |
 | License | GPL-3.0-only | GPL-3.0 | CC BY 4.0 |
 
 ## License and credits
