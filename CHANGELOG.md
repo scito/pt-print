@@ -2,16 +2,11 @@
 
 All notable changes are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
-
-### Changed
-
-- `scripts/release.sh --force` also replaces an existing tag of the latest version; new changelog entries move into its section.
-
 ## [0.2.6] - 2026-12-20
 
 ### Changed
 
+- `scripts/release.sh --force` also replaces an existing tag of the latest version; new changelog entries move into its section.
 - Homebrew: the formula `pt-print` installs the finished program instead of building it; the new formula `pt-print-source` builds from source. Both are updated when a release is published (FR-PLT-06, Q-162).
 
 ### Fixed

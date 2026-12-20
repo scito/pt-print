@@ -7,7 +7,7 @@
 %global debug_package %{nil}
 
 Name:           pt-print
-Version:        0.3.0
+Version:        0.2.6
 Release:        1%{?dist}
 Summary:        Print labels on Brother P-Touch printers via USB, Bluetooth or lp
 
