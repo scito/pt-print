@@ -79,6 +79,7 @@ scripts/homebrew-formula.sh vX.Y.Z           # url and sha256 of the Homebrew fo
 scripts/release-notes.sh vX.Y.Z              # notes of the draft release on stdout (run by the release workflow; needs gh)
 scripts/package-linux.sh tarball|deb|srpm|rpm   # Linux packages into dist/ (FR-INS-05; deb: cargo-deb, rpm: rpm-build)
 scripts/build.sh [--install|--install-user]  # cargo update, checks, release build Linux + Windows (MinGW)
+scripts/build.sh --clean|--clean-dev         # only cargo clean, or cargo clean --profile dev (target/debug)
 scripts/build-macos.sh [--install]           # the same on macOS; Windows natively: scripts/build-windows.ps1
 scripts/deps.sh status|update|upgrade|msrv   # outdated deps and MSRV, cargo update, major upgrades, MSRV = Rust of Fedora 45
 UPDATE_GOLDEN=1 cargo test -p architecture-tests --test dependencies   # versions in docs/dependencies.md from Cargo.lock

@@ -643,6 +643,7 @@ scripts/build.sh                     # Linux, plus Windows if the MinGW target i
 scripts/build.sh --install           # and install system-wide: /usr/bin/pt-print, man page, udev rule (sudo)
 scripts/build.sh --install-user      # or for your user: ~/.local/bin/pt-print and the man page
 scripts/build.sh --no-update --no-test   # keep Cargo.lock, skip the checks
+scripts/build.sh --clean-dev         # only delete the debug build (target/debug); --clean: all of target/
 scripts/build-macos.sh --install     # macOS: install to the Homebrew prefix or /usr/local
 ```
 

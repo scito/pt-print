@@ -6,7 +6,7 @@
 # Windows natively: scripts/build-windows.ps1; macOS: scripts/build-macos.sh.
 #
 # Usage: scripts/build.sh [--no-update] [--no-test] [--no-windows] [--install | --install-user]
-#        scripts/build.sh --outdated | --upgrade [CRATE...]
+#        scripts/build.sh --outdated | --upgrade [CRATE...] | --clean | --clean-dev
 
 set -euo pipefail
 
@@ -28,9 +28,13 @@ Options:
   --outdated      only show outdated dependencies and the MSRV (scripts/deps.sh status)
   --upgrade [CRATE...]
                   only upgrade to new major versions on a new branch (scripts/deps.sh upgrade)
+  --clean         only delete all build output in target/ (cargo clean)
+  --clean-dev     only delete the debug build in target/debug (cargo clean --profile dev)
   -h, --help      show this help
 EOF
 }
+
+cd "$(dirname "$0")/.."
 
 update=1 test=1 windows=1 install=
 while [ $# -gt 0 ]; do
@@ -42,13 +46,13 @@ while [ $# -gt 0 ]; do
         --install-user) install=user ;;
         --outdated) exec scripts/deps.sh status ;;
         --upgrade) shift; exec scripts/deps.sh upgrade "$@" ;;
+        --clean) exec cargo clean ;;
+        --clean-dev) exec cargo clean --profile dev ;;
         -h | --help) usage; exit 0 ;;
         *) echo "unknown option: $1" >&2; usage >&2; exit 64 ;;
     esac
     shift
 done
-
-cd "$(dirname "$0")/.."
 
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[33mwarning:\033[0m %s\n' "$*" >&2; }
