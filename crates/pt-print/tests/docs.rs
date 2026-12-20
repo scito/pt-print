@@ -306,13 +306,14 @@ fn fr_plt_06_packaging_files_exist() {
     for target in ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"] {
         assert!(release.contains(target), "release.yml: {target}");
     }
-    let formula = std::fs::read_to_string(root().join("HomebrewFormula/pt-print.rb")).unwrap();
+    let formula =
+        std::fs::read_to_string(root().join("HomebrewFormula/pt-print-source.rb")).unwrap();
     for file in [
         "man/macos/pt-print.1",
         "docs/config.example.toml",
         "crates/pt-print",
     ] {
-        assert!(formula.contains(file), "pt-print.rb: {file}");
+        assert!(formula.contains(file), "pt-print-source.rb: {file}");
         assert!(root().join(file).exists(), "{file}");
     }
 }

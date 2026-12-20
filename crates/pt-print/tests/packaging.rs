@@ -122,20 +122,41 @@ fn fr_ins_05_tarball_ships_the_same_files() {
     }
 }
 
+/// Both Homebrew formulas (FR-PLT-06, Q-162) point to the same release and have the lines that
+/// scripts/homebrew-formula.sh replaces; publishing a release runs the script.
 #[test]
-fn fr_plt_06_homebrew_formula_is_set_by_the_release_workflow() {
-    let formula = read("HomebrewFormula/pt-print.rb");
-    let value = |key: &str| {
+fn fr_plt_06_homebrew_formulas_are_set_when_a_release_is_published() {
+    let value = |formula: &str, key: &str| {
         let start = format!("  {key} \"");
-        let line = formula.lines().find_map(|l| l.strip_prefix(&start));
+        let text = read(&format!("HomebrewFormula/{formula}.rb"));
+        let line = text.lines().find_map(|l| l.strip_prefix(&start));
         line.and_then(|l| l.strip_suffix('"')).unwrap().to_owned()
     };
-    // the lines scripts/homebrew-formula.sh replaces
-    assert!(value("url").ends_with(".tar.gz"));
-    let sha256 = value("sha256");
-    assert!(sha256.len() == 64 && sha256.chars().all(|c| c.is_ascii_hexdigit()));
-    assert_ne!(sha256, "0".repeat(64), "placeholder");
-    assert!(read(".github/workflows/release.yml").contains("scripts/homebrew-formula.sh"));
+    let version = value("pt-print", "version");
+    let repository = "https://github.com/scito/pt-print";
+    assert_eq!(
+        value("pt-print", "url"),
+        format!("{repository}/releases/download/v{version}/pt-print-v{version}-macos-arm64.tar.gz")
+    );
+    assert_eq!(
+        value("pt-print-source", "url"),
+        format!("{repository}/archive/refs/tags/v{version}.tar.gz")
+    );
+    for (formula, other) in [
+        ("pt-print", "pt-print-source"),
+        ("pt-print-source", "pt-print"),
+    ] {
+        let sha256 = value(formula, "sha256");
+        assert!(sha256.len() == 64 && sha256.chars().all(|c| c.is_ascii_hexdigit()));
+        let text = read(&format!("HomebrewFormula/{formula}.rb"));
+        let conflict = format!("conflicts_with \"scito/pt-print/{other}\"");
+        assert!(text.contains(&conflict), "{formula}: {conflict}");
+    }
+    let workflow = read(".github/workflows/homebrew.yml");
+    assert!(workflow.contains("types: [published]"));
+    assert!(workflow.contains("scripts/homebrew-formula.sh"));
+    // the files of a draft release are not public
+    assert!(!read(".github/workflows/release.yml").contains("homebrew-formula.sh"));
 }
 
 #[test]
@@ -181,22 +202,20 @@ fn nfr_15_windows_c_runtime_is_linked_statically() {
     assert!(read(".github/workflows/ci.yml").contains("unset RUSTFLAGS"));
 }
 
-/// The repository is its own Homebrew tap (FR-PLT-06, Q-160): Homebrew finds the formula in
-/// `HomebrewFormula/`; the release workflow updates and commits the same file.
+/// The repository is its own Homebrew tap (FR-PLT-06, Q-160): the documented commands.
 #[test]
 fn fr_plt_06_repository_is_a_homebrew_tap() {
-    let formula = "HomebrewFormula/pt-print.rb";
-    assert!(read("scripts/homebrew-formula.sh").contains(&format!("formula={formula}\n")));
-    let commit = format!("for $GITHUB_REF_NAME\" {formula}\n");
-    assert!(read(".github/workflows/release.yml").contains(&commit));
     for command in [
         "brew tap scito/pt-print https://github.com/scito/pt-print",
-        "brew install scito/pt-print/pt-print",
+        "brew install scito/pt-print/pt-print\n",
+        "brew install scito/pt-print/pt-print-source\n",
     ] {
-        for file in ["README.md", "scripts/release-notes.sh", formula] {
-            assert!(read(file).contains(command), "{file}: {command}");
-        }
+        assert!(read("README.md").contains(command), "{command}");
     }
+    let notes = read("scripts/release-notes.sh");
+    assert!(notes.contains("brew install scito/pt-print/pt-print\\`"));
+    assert!(notes.contains("pt-print-source"));
+    assert!(read(".github/workflows/ci.yml").contains("brew tap scito/pt-print"));
 }
 
 /// The macOS tarball (FR-PLT-06, Q-161) is built, checked (NFR-15) and attached to the release.

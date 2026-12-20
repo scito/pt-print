@@ -101,6 +101,29 @@ jobs:
         if: runner.os == 'Linux'
         run: scripts/fr-coverage.sh
 
+  # FR-PLT-06, Q-162: install both formulas from this commit as a tap. They point to the last
+  # published release, so this checks the formulas, not the code of the commit.
+  homebrew:
+    name: Homebrew tap (FR-PLT-06)
+    if: github.event_name != 'schedule'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: brew tap scito/pt-print "file://$GITHUB_WORKSPACE"
+      - name: pt-print (finished program)
+        run: |
+          brew install scito/pt-print/pt-print
+          brew test scito/pt-print/pt-print
+          pt-print --version
+          brew uninstall scito/pt-print/pt-print
+      - name: pt-print-source (build from source)
+        run: |
+          brew install scito/pt-print/pt-print-source
+          brew test scito/pt-print/pt-print-source
+          pt-print --version
+
   msrv:
     name: MSRV
     if: github.event_name != 'schedule'

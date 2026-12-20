@@ -5,8 +5,8 @@
 # per NFR-11.
 #
 # The job waits for the CI itself instead of using `gh pr merge --auto`: without required checks in
-# a branch protection GitHub merges that at once, and a protection would also stop the release
-# workflow from committing the Homebrew formula.
+# a branch protection GitHub merges that at once, and a protection would also stop the
+# workflow homebrew.yml from committing the Homebrew formulas.
 name: Dependabot auto-merge
 
 on: pull_request

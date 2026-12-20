@@ -26,8 +26,8 @@ Releases VERSION (default: the version in Cargo.toml):
      "## [Unreleased]"
   5. question whether to push the branch and the tag [Yn]; without a terminal it is not asked
      and nothing is pushed
-Publishing the draft release stays manual. The release workflow sets the Homebrew formula and
-commits it to the default branch.
+Publishing the draft release stays manual. It starts the workflow that sets the Homebrew
+formulas and commits them to the default branch.
 
 Options:
   --next VERSION  version after the release (default: next minor, e.g. 0.2.0 -> 0.3.0)
@@ -153,7 +153,7 @@ cat <<EOF
    SHA256SUMS and creates a draft release $tag; check it and publish it.
    COPR (Fedora): download pt-print-$version-1.*.src.rpm from the release and run
                 copr-cli build scit0/pt-print pt-print-$version-1.*.src.rpm
-3. Homebrew:    the workflow commits url and sha256 of the formula to the default branch;
+3. Homebrew:    after publishing, a workflow commits the new formulas to the default branch;
                 fetch that commit with: git pull --rebase
 Undo before pushing: git reset --hard $tag~1 && git tag -d $tag   (drops both commits)
 EOF

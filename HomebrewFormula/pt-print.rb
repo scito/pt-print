@@ -1,23 +1,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Homebrew formula for macOS (FR-PLT-05, Q-35): builds pt-print from the source archive of a
-# release tag. The release workflow sets url and sha256 (scripts/homebrew-formula.sh).
+# Homebrew formula for macOS (FR-PLT-06, Q-162): installs the finished program from the tarball of
+# the GitHub release; pt-print-source.rb builds the same release from source.
+# Publishing a release sets url, version and sha256 (scripts/homebrew-formula.sh).
 # The repository is its own tap (Q-160); Homebrew looks for formulas in this directory:
 #   brew tap scito/pt-print https://github.com/scito/pt-print
 #   brew install scito/pt-print/pt-print
 class PtPrint < Formula
   desc "Print labels on Brother P-Touch printers via USB, Bluetooth or lp"
   homepage "https://github.com/scito/pt-print"
-  url "https://github.com/scito/pt-print/archive/refs/tags/v0.2.5.tar.gz"
-  sha256 "0c89dc6fee6718d5971fe9f21faeb97c1a2721eb28d13509514f0dc0209945cf"
+  url "https://github.com/scito/pt-print/releases/download/v0.2.5/pt-print-v0.2.5-macos-arm64.tar.gz"
+  version "0.2.5"
+  sha256 "253976e077735f33b1995b171e40e29d2cfccdc8b327bcb13e96d22a7ba4e2de"
   license "GPL-3.0-only"
-  head "https://github.com/scito/pt-print.git", branch: "master"
 
-  depends_on "rust" => :build
+  depends_on arch: :arm64
+  depends_on :macos
+
+  conflicts_with "scito/pt-print/pt-print-source", because: "both install the same files"
 
   def install
-    system "cargo", "install", *std_cargo_args(path: "crates/pt-print")
-    man1.install "man/macos/pt-print.1"
-    pkgshare.install "docs/config.example.toml"
+    bin.install "pt-print"
+    man1.install "pt-print.1"
+    pkgshare.install "config.example.toml", "licenses"
   end
 
   test do

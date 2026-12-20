@@ -296,7 +296,7 @@ Tape usage: about 5 labels. Record date, firmware (if known), tape and result.
 
 ## M7 checklist: Windows and macOS (FR-PLT-01, FR-PLT-02, Q-75, Q-76)
 
-Windows: USB, preview, fonts and metadata tested by the owner on 2026-12-20 with v0.2.4 (Windows 11 Pro, 10.0.26300, x86_64); P4, P6 and Bluetooth (P7–P9b) are open. macOS: USB and Bluetooth tested by the owner on 2026-12-20 with v0.2.4 from the Homebrew tap (macOS 27.3, build 26C62, arm64, Homebrew 7.0.21); P13, P16 and P17 are open. Run with the release binary of the platform (Windows: ZIP from the release or `cargo build --release`; macOS: Homebrew formula or `cargo build --release`). Printer PT-P710BT; Bluetooth paired as described in the README sections "Windows" and "macOS". Tape usage: about 6 labels per platform. Record date, OS version, architecture and result.
+Windows: USB, preview, fonts and metadata tested by the owner on 2026-12-20 with v0.2.4 (Windows 11 Pro, 10.0.26300, x86_64); P4, P6 and Bluetooth (P7–P9b) are open. macOS: USB and Bluetooth tested by the owner on 2026-12-20 with v0.2.4 from the Homebrew tap (macOS 27.3, build 26C62, arm64, Homebrew 7.0.21); P13 and P16 are open. Run with the release binary of the platform (Windows: ZIP from the release or `cargo build --release`; macOS: Homebrew formula or `cargo build --release`). Printer PT-P710BT; Bluetooth paired as described in the README sections "Windows" and "macOS". Tape usage: about 6 labels per platform. Record date, OS version, architecture and result.
 
 | Test | Platform | Command | Expected | Result |
 |---|---|---|---|---|
@@ -320,7 +320,7 @@ Windows: USB, preview, fonts and metadata tested by the owner on 2026-12-20 with
 | P15 | macOS | `pt-print --bt-port /dev/cu.<printer> --info`; then `-t Hallo` | `connecting to /dev/cu.…`; status; one label | OK (2026-12-20). In between the printer could not be paired again in System Settings; `blueutil` helped (README, "macOS") |
 | P15b | macOS | `pt-print --list-ports` | `/dev/cu.<printer> (bluetooth)` (or without the mark), no `/dev/tty.*` entries (Q-90) | OK (2026-12-20) |
 | P16 | macOS | `pt-print -P Hallo`; `pt-print -L 'Layout test'` | Preview opens; `lp` prints on a CUPS printer | skipped (2026-12-20) |
-| P17 | macOS | Tarball of the release (FR-PLT-06, Q-161): download with `curl`, unpack, `./pt-print --version`; then the same with a browser download | `curl`: starts; browser: blocked until `xattr -d com.apple.quarantine pt-print`; note the message | |
+| P17 | macOS | Tarball of the release (FR-PLT-06, Q-161): download with `curl`, unpack, `./pt-print --version`; then the same with a browser download | `curl`: starts; browser: blocked until `xattr -d com.apple.quarantine pt-print`; note the message | OK (2026-12-20, v0.2.5): `curl` starts; browser: blocked with "pt-print" Not Opened, Apple could not verify that it is free of malware (shown in German; buttons: move to trash, done), starts after `xattr` |
 
 ## M8.1 checklist: `-N auto` (FR-BT-03, Q-80, Q-81)
 

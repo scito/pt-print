@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Homebrew (FR-PLT-06, Q-162): when the owner publishes a release, set its URLs and checksums in
+# both formulas of the tap and commit them to the default branch. Not on the tag: the files of a
+# draft release are not public.
+name: Homebrew
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  formulas:
+    name: Homebrew formulas
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - run: scripts/homebrew-formula.sh "$TAG"
+      - name: Commit to the default branch
+        run: |
+          if git diff --quiet; then echo "already up to date"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build: Homebrew formulas for $TAG" HomebrewFormula
+          # somebody may have pushed in the meantime
+          git pull --rebase --quiet
+          git push
