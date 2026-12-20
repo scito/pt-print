@@ -296,7 +296,7 @@ Tape usage: about 5 labels. Record date, firmware (if known), tape and result.
 
 ## M7 checklist: Windows and macOS (FR-PLT-01, FR-PLT-02, Q-75, Q-76)
 
-Windows: USB, preview, fonts and metadata tested by the owner on 2026-12-20 with v0.2.4 (Windows 11 Pro, 10.0.26300, x86_64); P4, P6 and Bluetooth (P7–P9b) are open. macOS: USB and Bluetooth tested by the owner on 2026-12-20 with v0.2.4 from the Homebrew tap (macOS 27.3, build 26C62, arm64, Homebrew 7.0.21); P13 and P16 are open. Run with the release binary of the platform (Windows: ZIP from the release or `cargo build --release`; macOS: Homebrew formula or `cargo build --release`). Printer PT-P710BT; Bluetooth paired as described in the README sections "Windows" and "macOS". Tape usage: about 6 labels per platform. Record date, OS version, architecture and result.
+Windows: USB, preview, fonts and metadata tested by the owner on 2026-12-20 with v0.2.4 (Windows 11 Pro, 10.0.26300, x86_64); P4, P6 and the incoming port of P9 are open; Bluetooth tested by the owner on 2026-12-20, the mark `(bluetooth)` of P9b is missing (Q-163). macOS: USB and Bluetooth tested by the owner on 2026-12-20 with v0.2.4 from the Homebrew tap (macOS 27.3, build 26C62, arm64, Homebrew 7.0.21); P13 and P16 are open. Run with the release binary of the platform (Windows: ZIP from the release or `cargo build --release`; macOS: Homebrew formula or `cargo build --release`). Printer PT-P710BT; Bluetooth paired as described in the README sections "Windows" and "macOS". Tape usage: about 6 labels per platform. Record date, OS version, architecture and result.
 
 | Test | Platform | Command | Expected | Result |
 |---|---|---|---|---|
@@ -307,10 +307,10 @@ Windows: USB, preview, fonts and metadata tested by the owner on 2026-12-20 with
 | P4 | Windows | `pt-print --copies 2 -t Copy`; then `pt-print --cut` | as U4 and U8 | skipped (2026-12-20) |
 | P5 | Windows | Printer off: `pt-print --info; echo $LASTEXITCODE` | `No P-Touch printer found on USB …`, `5` | OK (2026-12-20) |
 | P6 | Windows | P-touch Editor (or a print job of the Windows queue) uses the printer: `pt-print --info` | `cannot open PT-P710BT: …` plus the README hint, `5`; note the reason | skipped (2026-12-20) |
-| P7 | Windows | `pt-print --bt-port COM5 --info` (USB unplugged; port from "More Bluetooth settings → COM Ports", outgoing) | `connecting to COM5`; status as P1; exit 0 | |
-| P8 | Windows | `pt-print --bt-port COM5 -t Hallo` | one label; returns after "printing completed" (FR-STS-02) | |
-| P9 | Windows | `pt-print --bt-port COM5 --info` with the printer off; then with the incoming port | `could not open bluetooth port …` (5) or the no-status hint (1); note which and how long it takes | |
-| P9b | Windows | `pt-print --list-ports`; then `pt-print --bt-port COM99 --info` | the printer's ports with `(bluetooth)`; `could not open bluetooth port COM99: …` followed by `available serial ports: …`, `5` (Q-90) | |
+| P7 | Windows | `pt-print --bt-port COM5 --info` (USB unplugged; port from "More Bluetooth settings → COM Ports", outgoing) | `connecting to COM5`; status as P1; exit 0 | OK (2026-12-20, outgoing port COM3) |
+| P8 | Windows | `pt-print --bt-port COM5 -t Hallo` | one label; returns after "printing completed" (FR-STS-02) | OK (2026-12-20) |
+| P9 | Windows | `pt-print --bt-port COM5 --info` with the printer off; then with the incoming port | `could not open bluetooth port …` (5) or the no-status hint (1); note which and how long it takes | Printer off: OK (2026-12-20), `could not open bluetooth port COM3: Das Zeitlimit für die Semaphore wurde erreicht.` (semaphore timeout, text of Windows) and the port list after 12.9 s, `5`. Incoming port: open |
+| P9b | Windows | `pt-print --list-ports`; then `pt-print --bt-port COM99 --info` | the printer's ports with `(bluetooth)`; `could not open bluetooth port COM99: …` followed by `available serial ports: …`, `5` (Q-90) | Port that does not exist: OK (2026-12-20, COM5), `device not found` at once, port list, `5`. `--list-ports`: COM3 and COM4 **without** `(bluetooth)` (Q-163) |
 | P10 | Windows | `pt-print -P Hallo`; `pt-print --font "C:\Windows\Fonts\arial.ttf" -w x.png --force-tape-width 76 x` | the image viewer opens, question as on Linux; PNG with Arial | OK (2026-12-20) |
 | P10b | Windows | Explorer: Properties → Details of `pt-print.exe`; `mkdir C:\Temp\Bücher; pt-print -w C:\Temp\Bücher\ä.png --force-tape-width 76 Grüße` (NFR-PLT-02) | icon shown; product name, version and description filled in; PNG written under the non-ASCII path, text correct | OK (2026-12-20) |
 | P11 | macOS | `pt-print --info` (USB) | `PT-P710BT found on USB bus …`; status as U1; exit 0 | OK (2026-12-20) |

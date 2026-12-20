@@ -27,4 +27,4 @@ Review of `serialport` on 2026-12-04: 4.10.1 (2026-09-08), MPL-2.0, 765 stars, 2
 - Port enumeration (`serialport::available_ports`) gives `--list-ports` and the port list after `--bt-port` errors (Q-90); on macOS only the `/dev/cu.*` names are listed.
 - Windows and macOS builds compile two versions of `windows-sys` or `nix`. The skips are removed when `serialport` follows; checked at every dependency review.
 - `nix` is no longer a normal dependency of `pt-print-transport` (only through `bluer` on Linux and as a dev dependency).
-- The device tests P7–P9 (Windows) and P14–P15 (macOS) in `docs/device-tests.md` now test `serialport`: macOS passed on 2026-12-20 (macOS 27.3), Windows is open.
+- The device tests P7–P9 (Windows) and P14–P15 (macOS) in `docs/device-tests.md` now test `serialport`: macOS (27.3) and Windows 11 (x86_64) passed on 2026-12-20. On Windows `serialport` does not recognize Bluetooth ports, so the mark in the port list is missing (Q-163).
