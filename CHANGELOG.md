@@ -14,6 +14,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Fixed
 
+- Installation with Homebrew: the command in the README failed. The repository is now its own tap: `brew tap scito/pt-print https://github.com/scito/pt-print`, then `brew install scito/pt-print/pt-print`; the formula moved to `HomebrewFormula/` (FR-PLT-06, Q-160).
 - README and release notes name the right COPR repository for Fedora: `scit0/pt-print` (FR-INS-05).
 
 ## [0.2.4] - 2026-12-20

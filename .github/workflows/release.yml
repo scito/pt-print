@@ -4,7 +4,7 @@
 # (CycloneDX) per architecture and SHA256SUMS, and attach them to a *draft* GitHub release.
 # The owner reviews the draft, publishes it by hand and starts the COPR build from the SRPM.
 # Not signed (Q-35): SmartScreen warns on first start (README).
-# macOS through the Homebrew formula (packaging/homebrew/pt-print.rb): the last job sets its url and
+# macOS through the Homebrew formula (HomebrewFormula/pt-print.rb): the last job sets its url and
 # sha256 for the tag and commits that to the default branch.
 name: Release
 
@@ -198,7 +198,7 @@ jobs:
           if git diff --quiet; then echo "already up to date"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "build: Homebrew formula for $GITHUB_REF_NAME" packaging/homebrew/pt-print.rb
+          git commit -m "build: Homebrew formula for $GITHUB_REF_NAME" HomebrewFormula/pt-print.rb
           # somebody may have pushed in the meantime
           git pull --rebase --quiet
           git push

@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tag=${1:?usage: scripts/homebrew-formula.sh vX.Y.Z}
 [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "error: tag '$tag' is not vX.Y.Z" >&2; exit 1; }
-formula=packaging/homebrew/pt-print.rb
+formula=HomebrewFormula/pt-print.rb
 url="https://github.com/scito/pt-print/archive/refs/tags/$tag.tar.gz"
 
 archive=$(mktemp)

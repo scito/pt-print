@@ -577,7 +577,13 @@ Windows 11 on x86_64 or ARM64. USB is tested with a PT-P710BT on x86_64. **Bluet
 
 macOS 27.2 or newer on Apple Silicon. **Not tested on a device yet**: please report whether USB and Bluetooth work.
 
-- Install with the Homebrew formula [`packaging/homebrew/pt-print.rb`](packaging/homebrew/pt-print.rb) (builds from source, installs the man page): `brew install --formula packaging/homebrew/pt-print.rb`; building without Homebrew see [Building on macOS](#building-on-macos).
+- Install with Homebrew; the repository is the tap, its formula [`HomebrewFormula/pt-print.rb`](HomebrewFormula/pt-print.rb) builds the latest release from source and installs the man page (`brew upgrade` updates it). Building without Homebrew see [Building on macOS](#building-on-macos).
+
+  ```sh
+  brew tap scito/pt-print https://github.com/scito/pt-print
+  brew install scito/pt-print/pt-print
+  ```
+
 - USB: no driver is needed. If the printer cannot be opened (`cannot open PT-…`), another program or driver may be using it: quit P-touch Editor and remove a Brother printer queue for this printer in System Settings → Printers & Scanners.
 - Bluetooth: pair the printer in System Settings → Bluetooth. macOS creates a serial port `/dev/cu.<name>` (`pt-print --list-ports`); print with `pt-print --bt-port /dev/cu.PT-P710BT… 'Hello'`.
 - `-L` works as on Linux (CUPS `lp` is part of macOS); `-P` opens the label in Preview.

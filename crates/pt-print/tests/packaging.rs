@@ -124,7 +124,7 @@ fn fr_ins_05_tarball_ships_the_same_files() {
 
 #[test]
 fn fr_plt_06_homebrew_formula_is_set_by_the_release_workflow() {
-    let formula = read("packaging/homebrew/pt-print.rb");
+    let formula = read("HomebrewFormula/pt-print.rb");
     let value = |key: &str| {
         let start = format!("  {key} \"");
         let line = formula.lines().find_map(|l| l.strip_prefix(&start));
@@ -179,4 +179,22 @@ fn nfr_15_windows_c_runtime_is_linked_statically() {
     // RUSTFLAGS would replace the flags of .cargo/config.toml
     assert!(!read(".github/workflows/release.yml").contains("RUSTFLAGS"));
     assert!(read(".github/workflows/ci.yml").contains("unset RUSTFLAGS"));
+}
+
+/// The repository is its own Homebrew tap (FR-PLT-06, Q-160): Homebrew finds the formula in
+/// `HomebrewFormula/`; the release workflow updates and commits the same file.
+#[test]
+fn fr_plt_06_repository_is_a_homebrew_tap() {
+    let formula = "HomebrewFormula/pt-print.rb";
+    assert!(read("scripts/homebrew-formula.sh").contains(&format!("formula={formula}\n")));
+    let commit = format!("for $GITHUB_REF_NAME\" {formula}\n");
+    assert!(read(".github/workflows/release.yml").contains(&commit));
+    for command in [
+        "brew tap scito/pt-print https://github.com/scito/pt-print",
+        "brew install scito/pt-print/pt-print",
+    ] {
+        for file in ["README.md", "scripts/release-notes.sh", formula] {
+            assert!(read(file).contains(command), "{file}: {command}");
+        }
+    }
 }

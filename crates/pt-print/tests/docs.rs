@@ -306,7 +306,7 @@ fn fr_plt_06_packaging_files_exist() {
     for target in ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"] {
         assert!(release.contains(target), "release.yml: {target}");
     }
-    let formula = std::fs::read_to_string(root().join("packaging/homebrew/pt-print.rb")).unwrap();
+    let formula = std::fs::read_to_string(root().join("HomebrewFormula/pt-print.rb")).unwrap();
     for file in [
         "man/macos/pt-print.1",
         "docs/config.example.toml",

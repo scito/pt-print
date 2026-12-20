@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Homebrew formula for macOS (FR-PLT-05, Q-35): builds pt-print from the source archive of a
 # release tag. The release workflow sets url and sha256 (scripts/homebrew-formula.sh).
+# The repository is its own tap (Q-160); Homebrew looks for formulas in this directory:
+#   brew tap scito/pt-print https://github.com/scito/pt-print
+#   brew install scito/pt-print/pt-print
 class PtPrint < Formula
   desc "Print labels on Brother P-Touch printers via USB, Bluetooth or lp"
   homepage "https://github.com/scito/pt-print"

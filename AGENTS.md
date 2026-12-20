@@ -75,7 +75,7 @@ scripts/fr-coverage.sh                       # requirement -> test overview; req
 scripts/check-runtime-deps.sh [binary]       # NFR-15 allowlist of the release binary (Linux, or DLL imports of a Windows .exe)
 scripts/check.sh [--quick]                   # all CI checks locally, with summary (run before a push)
 scripts/release.sh [X.Y.Z]                   # release commit, tag vX.Y.Z, bump to the next version, asks whether to push (--no-push: no question, no push)
-scripts/homebrew-formula.sh vX.Y.Z           # url and sha256 of the Homebrew formula (run by the release workflow)
+scripts/homebrew-formula.sh vX.Y.Z           # url and sha256 of HomebrewFormula/pt-print.rb; the repository is its own tap (run by the release workflow)
 scripts/release-notes.sh vX.Y.Z              # notes of the draft release on stdout (run by the release workflow; needs gh)
 scripts/package-linux.sh tarball|deb|srpm|rpm   # Linux packages into dist/ (FR-INS-05; deb: cargo-deb, rpm: rpm-build)
 scripts/build.sh [--install|--install-user]  # cargo update, checks, release build Linux + Windows (MinGW)
