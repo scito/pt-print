@@ -23,7 +23,7 @@ Option 1, set in `.cargo/config.toml` for all MSVC targets, so that the release 
 
 ## Consequences
 
-- `pt-print.exe` runs on Windows 11 without further installation and is slightly larger.
+- `pt-print.exe` runs on Windows 11 without further installation and is slightly larger. Confirmed by the owner with v0.2.4 on 2026-12-20.
 - Security fixes of the C runtime reach users with a new release of `pt-print`, not through Windows Update.
 - The environment variable `RUSTFLAGS` replaces the flags of `.cargo/config.toml`. CI sets it (`-D warnings`), so the step that builds the checked program unsets it; the release workflow must not set it.
 - `cargo install` from outside the repository (`--git`) does not read the file and links dynamically; machines with the MSVC toolchain usually have the DLL.
