@@ -3,7 +3,7 @@
 
 use pt_print_render::Resolution;
 
-use crate::output::{Lengths, Ports, UseCaseError, confirm, note_too_long, render};
+use crate::output::{Across, Lengths, Ports, UseCaseError, confirm, note_too_long, render};
 use crate::printer::{Reporter, forward};
 use crate::request::{LabelRequest, LpTarget};
 
@@ -56,7 +56,13 @@ pub(crate) fn print(
     let mut events = Vec::new();
     // --high-resolution is V10 with -L; from the configuration it has no effect (FR-PRN-07).
     let resolution = Resolution::square(lp.dpi);
-    let labels = render(request, lp.width_px, 0, resolution, ports, &mut events);
+    let labels = render(
+        request,
+        Across::new(lp.width_px),
+        resolution,
+        ports,
+        &mut events,
+    );
     forward(reporter, events);
     let labels = labels?;
     if labels.is_empty() {

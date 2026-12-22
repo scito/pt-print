@@ -954,12 +954,12 @@ fn fr_out_06_vmargin() {
         expected
     );
     assert_ne!(render(&CliRunner::new(), &["HHH", "HHH"]), expected);
-    let outcome = write(&CliRunner::new(), dir.path(), &["--vmargin", "38px", "x"]);
+    let outcome = write(&CliRunner::new(), dir.path(), &["--vmargin", "42px", "x"]);
     assert_eq!(
         (outcome.code, outcome.stderr.as_str()),
         (
             1,
-            "--vmargin of 38 px and 38 px leaves no dot on a tape of 76 px\n"
+            "--vmargin of 42 px and 42 px leaves no dot on a tape of 84 px\n"
         )
     );
 }

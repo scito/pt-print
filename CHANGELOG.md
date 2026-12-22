@@ -9,6 +9,14 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Publishing a release starts the COPR build of the RPMs for Fedora (workflow `copr.yml`, FR-INS-05, Q-165); `scripts/release.sh` shows until when the COPR API token is valid. README: new chapter COPR.
 - New Fedora versions get their RPMs automatically: `copr.yml` checks every week and with every release for new versions and adds their chroots in COPR (`scripts/copr-chroots.sh`, FR-INS-05, Q-166).
 
+### Changed
+
+- **Breaking:** `--vmargin` always counts from the edge of the tape, also without `--full-width`; before, it was added there to the strip that is not printed. A margin gets smaller by this strip: on 12 mm tape `--vmargin 1` leaves 1 mm white instead of 1.6 mm, on 24 mm tape a value below 3 mm has no effect. For labels as before, add 0.6 mm on 12 mm tape and 3 mm on 24 mm tape. Labels without `--vmargin` do not change (FR-OUT-06, Q-167).
+
+### Fixed
+
+- With a bottom margin of `--vmargin` the label was printed too low by half of this margin, and its PNG was lower than the tape (FR-OUT-06).
+
 ## [0.2.6] - 2026-12-20
 
 ### Changed

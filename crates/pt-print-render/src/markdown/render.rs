@@ -765,6 +765,7 @@ mod tests {
         let style = LabelStyle {
             print_width: 76,
             overlap: 0,
+            edge: 0,
             resolution: crate::Resolution::square(180),
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),

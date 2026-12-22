@@ -38,6 +38,30 @@ impl std::fmt::Debug for Ports<'_> {
     }
 }
 
+/// The label across the tape in dots.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Across {
+    /// Width of the label; with `--full-width` the whole tape, at most the print head (FR-OUT-08).
+    pub print_width: u32,
+    /// Rows printed beyond each edge of the tape (FR-OUT-08).
+    pub overlap: u32,
+    /// The strip at each edge of the tape outside `print_width` (FR-OUT-06, Q-167); 0 if the
+    /// width of the tape is not known.
+    pub edge: u32,
+}
+
+impl Across {
+    /// A label of `print_width` dots on a tape whose width is not known.
+    #[must_use]
+    pub const fn new(print_width: u32) -> Self {
+        Self {
+            print_width,
+            overlap: 0,
+            edge: 0,
+        }
+    }
+}
+
 /// Errors of the use cases.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum UseCaseError {
@@ -86,7 +110,7 @@ pub fn write_png(
     let Action::WritePng { path, width } = &request.action else {
         return Err(UseCaseError::NotImplemented("this output"));
     };
-    let (print_width, resolution) = match width {
+    let (across, resolution) = match width {
         WidthSource::Forced(px) => {
             // FR-OUT-08: the width of a tape stands for the whole tape, any other is taken as it
             // is.
@@ -100,9 +124,17 @@ pub fn write_png(
             } else {
                 Resolution::square(FORCED_TAPE_DPI)
             };
-            (full.flatten().unwrap_or(*px), resolution)
+            let print_width = full.flatten().unwrap_or(*px);
+            // FR-OUT-06: `--vmargin` counts from the edge of this tape.
+            let edge =
+                tape::find_by_px_180(*px).map_or(0, |tape| tape.edge(FORCED_TAPE_DPI, print_width));
+            let across = Across {
+                edge,
+                ..Across::new(print_width)
+            };
+            (across, resolution)
         }
-        WidthSource::Lp(lp) => (lp.width_px, Resolution::square(lp.dpi)),
+        WidthSource::Lp(lp) => (Across::new(lp.width_px), Resolution::square(lp.dpi)),
         WidthSource::Printer(_) => {
             // Needs the printer: handled by `crate::execute`.
             return Err(UseCaseError::NotImplemented(
@@ -111,7 +143,7 @@ pub fn write_png(
         }
     };
     let mut events = Vec::new();
-    let labels = render(request, print_width, 0, resolution, ports, &mut events);
+    let labels = render(request, across, resolution, ports, &mut events);
     forward(reporter, events);
     // Without a printer status: tape (FR-PRN-06).
     let lengths = Lengths::new(resolution, None, None);
@@ -119,7 +151,7 @@ pub fn write_png(
         &labels?,
         path,
         &request.settings,
-        print_width,
+        across.print_width,
         lengths,
         ports,
         reporter,
@@ -255,23 +287,19 @@ pub(crate) fn section_path(path: &Path, number: usize) -> PathBuf {
 }
 
 /// Renders every section of `request` into one label each (FR-OUT-01, FR-CUT); sections that
-/// render nothing are left out. With `--full-width` every label has `overlap` rows more beyond each
-/// edge of the tape (FR-OUT-08).
+/// render nothing are left out. With `--full-width` every label has `across.overlap` rows more
+/// beyond each edge of the tape (FR-OUT-08).
 ///
 /// # Errors
 /// [`UseCaseError::Render`].
 pub fn render(
     request: &LabelRequest,
-    print_width: u32,
-    overlap: u32,
+    across: Across,
     resolution: Resolution,
     ports: &mut Ports<'_>,
     events: &mut Vec<RenderEvent>,
 ) -> Result<Vec<Bitmap>, UseCaseError> {
-    let style = LabelStyle {
-        overlap,
-        ..label_style(&request.settings, print_width, resolution)
-    };
+    let style = label_style(&request.settings, across, resolution);
     let mut labels = Vec::new();
     for section in &request.sections {
         if let Some(label) = render_label(section, &style, ports.fonts, ports.images, events)? {
@@ -281,10 +309,11 @@ pub fn render(
     Ok(labels)
 }
 
-fn label_style(settings: &Settings, print_width: u32, resolution: Resolution) -> LabelStyle {
+fn label_style(settings: &Settings, across: Across, resolution: Resolution) -> LabelStyle {
     LabelStyle {
-        print_width,
-        overlap: 0,
+        print_width: across.print_width,
+        overlap: across.overlap,
+        edge: across.edge,
         resolution,
         font: settings.font.clone(),
         code_font: settings.code_font.clone(),

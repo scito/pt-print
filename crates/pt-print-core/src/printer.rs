@@ -19,7 +19,7 @@ use pt_print_render::{Bitmap, Ends, Length, RenderEvent, Resolution, join};
 
 use crate::lp::{self, Spooled};
 use crate::output::{
-    Lengths, PngWritten, Ports, UseCaseError, confirm, render, write_png, write_sections,
+    Across, Lengths, PngWritten, Ports, UseCaseError, confirm, render, write_png, write_sections,
 };
 use crate::preview::{self, LabelLengths, LongLabel, MinimumLength, Strips};
 use crate::request::{
@@ -459,8 +459,8 @@ fn run_session(
         Action::WritePng { path, .. } => {
             let resolution = resolution(settings, &device, &status, reporter);
             let lengths = lengths_at(resolution);
-            let (width, _) = full_width(settings, &device, &status, tape_px, reporter);
-            let written = render_png(request, path, width, lengths, ports, reporter)?;
+            let across = across(settings, &device, &status, tape_px, reporter);
+            let written = render_png(request, path, across, lengths, ports, reporter)?;
             return Ok(Outcome::Png(written));
         }
         _ => {}
@@ -489,10 +489,10 @@ fn run_session(
     pages.high_resolution = resolution.stretch() > 1;
     pages.switches(settings, &device, profile, reporter);
     let mut lengths = lengths_at(resolution);
-    let (tape_px, overlap) = full_width(settings, &device, &status, tape_px, reporter);
-    pages.tape_px = tape_px + 2 * overlap;
+    let across = across(settings, &device, &status, tape_px, reporter);
+    pages.tape_px = across.print_width + 2 * across.overlap;
     let mut events = Vec::new();
-    let labels = render(request, tape_px, overlap, resolution, ports, &mut events);
+    let labels = render(request, across, resolution, ports, &mut events);
     forward(reporter, events);
     let labels = with_margin_lines(labels?, settings.margin, profile, resolution.along);
     if labels.is_empty() {
@@ -506,8 +506,8 @@ fn run_session(
     if let Some(label) = lengths.of(&labels).too_long().next() {
         return Err(PrinterError::TooLong(label).into());
     }
-    let shown = on_tape(&labels, overlap);
-    confirm(settings, &shown, tape_px, lengths, ports)?;
+    let shown = on_tape(&labels, across.overlap);
+    confirm(settings, &shown, across.print_width, lengths, ports)?;
     let margin = margin_dots(settings.margin, &device, profile, resolution, reporter);
     let job = JobPages::new(&labels, strips, reference, margin, lengths.maximum.dots);
     // FR-OUT-05: models with ESC i A cut between copies with it.
@@ -549,26 +549,24 @@ fn run_session(
 fn render_png(
     request: &LabelRequest,
     path: &std::path::Path,
-    print_width: u32,
+    across: Across,
     lengths: Lengths,
     ports: &mut Ports<'_>,
     reporter: &mut dyn Reporter,
 ) -> Result<Vec<PngWritten>, UseCaseError> {
+    // The file shows the tape, without the overlap (FR-OUT-08).
+    let across = Across {
+        overlap: 0,
+        ..across
+    };
     let mut events = Vec::new();
-    let labels = render(
-        request,
-        print_width,
-        0,
-        lengths.resolution,
-        ports,
-        &mut events,
-    );
+    let labels = render(request, across, lengths.resolution, ports, &mut events);
     forward(reporter, events);
     write_sections(
         &labels?,
         path,
         &request.settings,
-        print_width,
+        across.print_width,
         lengths,
         ports,
         reporter,
@@ -1212,6 +1210,26 @@ fn compress(
 /// Dots printed beyond each edge of the tape with `--full-width` at 180 dpi, as the tape does not
 /// run exactly centred (FR-OUT-08).
 const OVERLAP_180: u16 = 2;
+
+/// The label across the tape: its width and overlap (FR-OUT-08) and the strip outside it at each
+/// edge of the tape, from where `--vmargin` counts (FR-OUT-06, Q-167).
+fn across(
+    settings: &Settings,
+    device: &DeviceInfo,
+    status: &Status,
+    print_width: u32,
+    reporter: &mut dyn Reporter,
+) -> Across {
+    let (print_width, overlap) = full_width(settings, device, status, print_width, reporter);
+    let edge = tape::find_by_mm(status.media_width_mm())
+        .filter(|_| !tape::is_heat_shrink(status.media_type()))
+        .map_or(0, |tape| tape.edge(u32::from(device.dpi), print_width));
+    Across {
+        print_width,
+        overlap,
+        edge,
+    }
+}
 
 /// The width of the label and its overlap at each edge (FR-OUT-08): with `--full-width` the whole
 /// tape, at most the print head, and 2 dots of 1/180 inch where the print head has them; otherwise

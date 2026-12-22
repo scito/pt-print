@@ -92,6 +92,42 @@ fn fr_out_08_line_beyond_the_edges() {
 }
 
 #[test]
+fn fr_out_06_from_the_edge_of_the_tape() {
+    // Q-167: the same margins with and without --full-width; the tape covers the pins 22 to 105
+    let line = |model: &str, status: Vec<u8>, args: &[&str]| {
+        let args: Vec<&str> = args.iter().copied().chain(["--vline"]).collect();
+        print(model, status, &args).1
+    };
+    for full in ["--full-width", "--no-full-width"] {
+        let args = [full, "--vmargin", "10px:1mm"];
+        let pins = line("PT-P710BT", fixtures::ready(12), &args);
+        assert_eq!(pins, [range(29, 96)], "{full}");
+        // the print head is narrower than the tape by 21 pins at each edge
+        let args = [full, "--vmargin", "3mm:25px"];
+        let pins = line("PT-P710BT", fixtures::ready(24), &args);
+        assert_eq!(pins, [range(4, 128)], "{full}");
+    }
+    // up to the edge of the print area without effect
+    for margin in ["0", "4px", "0.5"] {
+        let pins = line("PT-P710BT", fixtures::ready(12), &["--vmargin", margin]);
+        assert_eq!(pins, [range(26, 102)], "{margin}");
+    }
+    // the width of the tape in dots is not known: from the print area
+    let heat_shrink = StatusBuilder::ready()
+        .media_width_mm(12)
+        .media_type(HEAT_SHRINK)
+        .build();
+    let pins = line("PT-P710BT", heat_shrink, &["--vmargin", "10px"]);
+    assert_eq!(pins, [range(36, 92)]);
+    // the same image without a printer
+    let dir = tempfile::tempdir().unwrap();
+    for (px, rows) in [("76", 64), ("128", 128), ("100", 80)] {
+        let label = png(dir.path(), px, &["--vmargin", "10px", "--vline"]);
+        assert_eq!(label.count_black(), rows, "{px}");
+    }
+}
+
+#[test]
 fn fr_out_08_other_tapes() {
     for (mm, from, to) in [(6, 41, 87), (9, 30, 98), (18, 0, 128), (24, 0, 128)] {
         let (outcome, pins) = print(

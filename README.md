@@ -257,7 +257,7 @@ pt-print -F -r --fixed-len 50 'Rack 3\nPort 12'
 
 #### Margins (`--vmargin`, `--margin`)
 
-`--vmargin <length>` (configuration key `vmargin`) keeps the following texts, images (`-I` is scaled to the space left) and QR codes away from the top and bottom edge of the tape; the cut mark and the middle mark keep the whole width. Like `-a` it applies from its position on. It replaces `--font-margin`, which only made the automatic font size smaller and is removed.
+`--vmargin <length>` (configuration key `vmargin`) keeps the following texts, images (`-I` is scaled to the space left) and QR codes away from the top and bottom edge of the tape; the cut mark and the middle mark keep the whole width. The margin counts from the edge of the tape, with and without `--full-width`. Without `--full-width` a strip at each edge stays white anyway (0.6 mm on 12 mm tape, 3 mm on 24 mm tape); it is part of the margin, so a smaller value, also the default 0, changes nothing. With heat shrink tube, 21 mm tape and `-L` the margin counts from the print area. Like `-a` it applies from its position on. It replaces `--font-margin`, which only made the automatic font size smaller and is removed.
 
 `--margin <length>` sets the margin before and after the label when printing. Both options take one value for both ends or two values `<first>:<second>` (top and bottom, before and after), each in mm or px.
 
@@ -286,7 +286,7 @@ pt-print --force-tape-width 76 -w label.png --full-width --vmargin 0.5 'Panel 3'
 ```
 
 - Lines and the black ground of `--invert` are printed 2 dots beyond the edges, because the tape does not always run exactly centered. The preview and the PNG show the label without them.
-- Text, images and QR codes end at the edge and may be cut off a little there; `--vmargin`, which counts from the edge of the tape, keeps them away from it.
+- Text, images and QR codes end at the edge and may be cut off a little there; `--vmargin` keeps them away from it.
 - On laminated tape a strip of about 0.3 mm can stay white at one edge (seen on 12 mm tape), probably because the printed film and the white tape below it do not lie exactly on top of each other.
 - On 24 mm tape nothing changes: the print head is only 18 mm high.
 - This prints beyond the print area that Brother specifies. Dots beside the tape may soil the print head or the platen roller in the long run. 9 and 18 mm tape are not tested.
@@ -432,7 +432,7 @@ The options of all platforms; an option that exists only on some platforms names
 |---|---|
 | `--margin <length>` | Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px), one value or \<before\>:\<after\>; 2-127 mm or 14-900 px (28-1800 px with --high-resolution); default: printer default |
 | `--feed <dots>` | Margin before and after the label in dots, like --margin \<dots\>px |
-| `--vmargin <length>` | Margin at the top and bottom edge for the following texts, images and QR codes: mm (default) or px, one value or \<top\>:\<bottom\>, e.g. 1 or 1mm:2mm |
+| `--vmargin <length>` | Margin at the top and bottom for the following texts, images and QR codes, counted from the edge of the tape: mm (default) or px, one value or \<top\>:\<bottom\>, e.g. 1 or 1mm:2mm |
 | `--invert` | Print the following texts, images, padding and lines white on black (not QR codes and cut marks) |
 | `--no-invert` | Switch off --invert for the following texts and images |
 | `--mirror` | Mirror the label along the tape, e.g. for clear tape read through a window |
@@ -837,7 +837,7 @@ State of the comparison: 2026-12-19 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | | `pt-print` | `ptouch-print` | `pt-p710bt-label-maker` |
 |---|---|---|---|
 | Language | Rust | C | Python 3 |
-| Platforms | Linux, Windows 11, macOS (Windows on ARM64 not yet tested on a device) | Linux | Linux |
+| Platforms | Linux, Windows 11, macOS | Linux | Linux |
 | Printers | 33 entries: those of `ptouch-print` plus PT-P900, PT-P950NW, PT-P910BT; tested: PT-P710BT | 30 entries | PT-P710BT (PT-E550W, PT-P750W untested) |
 | USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected-usb`, alias `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |

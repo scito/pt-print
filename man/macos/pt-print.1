@@ -160,7 +160,7 @@ Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px), one
 Margin before and after the label in dots, like \-\-margin <dots>px
 .TP
 \fB\-\-vmargin\fR \fI<length>\fR
-Margin at the top and bottom edge for the following texts, images and QR codes: mm (default) or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm
+Margin at the top and bottom for the following texts, images and QR codes, counted from the edge of the tape: mm (default) or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm
 .TP
 \fB\-\-invert\fR
 Print the following texts, images, padding and lines white on black (not QR codes and cut marks)
@@ -349,6 +349,9 @@ Many TrueType fonts are scaled to whole dots, so their text only changes in step
 \fB\-\-vmargin\fR keeps the following texts, images (\fB\-I\fR is scaled to the space left)
 and QR codes away from the top and bottom edge of the tape; the cut mark and the middle mark
 keep the whole width.
+The margin counts from the edge of the tape, with and without \fB\-\-full\-width\fR; the strip
+that stays white there anyway (0.6 mm on 12 mm tape, 3 mm on 24 mm tape) is part of it, so a
+smaller value changes nothing.
 Like \fB\-a\fR it applies from its position on.
 It replaces the font margin option of \fBptouch\-print\fR, which is removed.
 \fB\-\-margin\fR sets the margin before and after the label when printing.

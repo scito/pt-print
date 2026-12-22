@@ -39,6 +39,18 @@ impl TapeInfo {
             ..self
         }
     }
+
+    /// The strip at each edge of the tape outside a label of `print_width` dots at `dpi`, from
+    /// where `--vmargin` counts (FR-OUT-06, Q-167); 0 if the width of the tape is not known.
+    #[must_use]
+    pub fn edge(&self, dpi: u32, print_width: u32) -> u32 {
+        let full = match dpi {
+            180 => self.full_180,
+            360 => self.full_360,
+            _ => None,
+        };
+        full.map_or(0, |full| u32::from(full).saturating_sub(print_width) / 2)
+    }
 }
 
 /// All known tape widths.
@@ -58,6 +70,11 @@ pub fn find_by_mm(status_mm: u8) -> Option<&'static TapeInfo> {
     TAPES.iter().find(|tape| tape.status_mm == status_mm)
 }
 
+/// Finds the tape whose printable width at 180 dpi is `px_180` (`--force-tape-width`).
+pub fn find_by_px_180(px_180: u32) -> Option<&'static TapeInfo> {
+    TAPES.iter().find(|tape| u32::from(tape.px_180) == px_180)
+}
+
 /// Whether the media type of the status is heat shrink tube: `11` or `17` (Ref. 4 "ESC i S").
 pub fn is_heat_shrink(media_type: u8) -> bool {
     matches!(media_type, 0x11 | 0x17)
@@ -69,9 +86,7 @@ const HEAD_180: u16 = 128;
 /// The whole width of the tape whose printable width at 180 dpi is `px_180`, at most the print
 /// head (FR-OUT-08, `--force-tape-width`); `None` if no tape of the table fits.
 pub fn full_width_of_180(px_180: u32) -> Option<u32> {
-    TAPES
-        .iter()
-        .find(|tape| u32::from(tape.px_180) == px_180)
+    find_by_px_180(px_180)
         .and_then(|tape| tape.full_180)
         .map(|full| u32::from(full.min(HEAD_180)))
 }
@@ -126,6 +141,26 @@ mod tests {
             let tube = MaximumLength::new(180, Some(media));
             assert_eq!((tube.dots, tube.mm(), tube.heat_shrink), (3543, 500, true));
         }
+    }
+
+    #[test]
+    fn fr_out_06_edge() {
+        let edges = |dpi, width: fn(&TapeInfo) -> u16| -> Vec<u32> {
+            TAPES
+                .iter()
+                .map(|tape| tape.edge(dpi, u32::from(width(tape))))
+                .collect()
+        };
+        // 3.5, 6, 9, 12, 18, 21 (not in the references), 24, 36 mm (only at 360 dpi)
+        assert_eq!(edges(180, |tape| tape.px_180), [0, 5, 6, 4, 4, 0, 21, 0]);
+        assert_eq!(
+            edges(360, |tape| tape.px_360),
+            [0, 10, 11, 10, 11, 0, 10, 29]
+        );
+        // --full-width: nothing is left
+        let tape = find_by_px_180(76).unwrap();
+        assert_eq!((tape.status_mm, tape.edge(180, 84)), (12, 0));
+        assert_eq!(find_by_px_180(100), None);
     }
 
     #[test]

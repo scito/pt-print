@@ -12,8 +12,9 @@
 # code-font = "Roboto Mono"
 # Font size in pixels; 0 = automatic (default).
 # font-size = 0
-# Margin at the top and bottom edge for texts, images and QR codes (--vmargin): a number in
-# mm, a string with unit, "<top>:<bottom>" or [top, bottom]; applies until the first --vmargin.
+# Margin at the top and bottom, counted from the edge of the tape, for texts, images and QR
+# codes (--vmargin): a number in mm, a string with unit, "<top>:<bottom>" or [top,
+# bottom]; applies until the first --vmargin.
 # vmargin = "1:2px"
 # Alignment of multiple lines: "left", "center" or "right"; applies until the first -a
 # on the command line.

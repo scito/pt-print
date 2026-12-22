@@ -26,6 +26,9 @@ pub struct LabelStyle {
     /// `--full-width`: rows printed beyond each edge of the tape, where `--vline` and the ground
     /// of `--invert` go on; the label is `print_width` + 2 · `overlap` high (FR-OUT-08).
     pub overlap: u32,
+    /// The strip at each edge of the tape outside `print_width`, which stays white; `--vmargin`
+    /// counts from the edge of the tape, so it includes this strip (FR-OUT-06, Q-167).
+    pub edge: u32,
     /// Render resolution (E1: printer dpi; 180 with `--force-tape-width`; `--lp-dpi` for `lp`;
     /// along the tape twice with `--high-resolution`, FR-PRN-07).
     pub resolution: Resolution,
@@ -128,14 +131,14 @@ pub enum RenderError {
     #[error("{0}")]
     ImageTooHigh(ImageTooHigh),
     /// `--vmargin` leaves no dot between the margins (FR-OUT-06).
-    #[error("--vmargin of {top} px and {bottom} px leaves no dot on a tape of {print_width} px")]
+    #[error("--vmargin of {top} px and {bottom} px leaves no dot on a tape of {tape} px")]
     NoRoom {
-        /// The top margin in px.
+        /// The white space at the top of the tape in px.
         top: u32,
-        /// The bottom margin in px.
+        /// The white space at the bottom of the tape in px.
         bottom: u32,
-        /// The tape width in px.
-        print_width: u32,
+        /// The width of the tape in px.
+        tape: u32,
     },
 }
 
@@ -268,7 +271,7 @@ pub fn render_label(
         };
         // A line goes on beyond the edges of the tape where --vmargin leaves no space; on a black
         // ground it is white (FR-OUT-08).
-        let (top, bottom) = vertical.vmargin.to_px(style.resolution.across);
+        let (top, bottom) = style.margins(&vertical);
         let line = |margin: u32| matches!(job, Job::VLine(_)) && margin == 0;
         parts.push(part.with_overlap(style.overlap, line(top) != invert, line(bottom) != invert));
         inverted.push(invert);
@@ -304,15 +307,15 @@ fn between_margins(
     style: &LabelStyle,
     neighbours: Neighbours,
 ) -> Result<Bitmap, RenderError> {
-    let (top, bottom) = style.vertical.vmargin.to_px(style.resolution.across);
+    let (top, bottom) = style.margins(&style.vertical);
     let space = style
         .print_width
         .checked_sub(top.saturating_add(bottom))
         .filter(|space| *space > 0)
         .ok_or(RenderError::NoRoom {
-            top,
-            bottom,
-            print_width: style.print_width,
+            top: top + style.edge,
+            bottom: bottom + style.edge,
+            tape: style.print_width + 2 * style.edge,
         })?;
     let inner = LabelStyle {
         print_width: space,
@@ -346,7 +349,7 @@ fn between_margins(
         Job::VLine(length) => marks::vline(space, length.to_px(style.resolution.along).max(1)),
         _ => return Ok(Bitmap::new(0, 0)),
     };
-    Ok(below(part, top))
+    Ok(with_margins(part, top, bottom))
 }
 
 /// A text block, with `-m` as Markdown, with `--latex` with formulas (FR-TXT, FR-MD, FR-TEX);
@@ -389,12 +392,13 @@ fn text_block(
     Ok(result?)
 }
 
-/// `part` moved down by `top` rows (the top `--vmargin`, FR-OUT-06).
-fn below(part: Bitmap, top: u32) -> Bitmap {
-    if top == 0 {
+/// `part` with `top` white rows above and `bottom` below it (`--vmargin`, FR-OUT-06). The rows
+/// below count too: the label is centred on the print head by its height (FR-PRN-01).
+fn with_margins(part: Bitmap, top: u32, bottom: u32) -> Bitmap {
+    if top == 0 && bottom == 0 {
         return part;
     }
-    let mut moved = Bitmap::new(part.width(), part.height() + top);
+    let mut moved = Bitmap::new(part.width(), part.height() + top + bottom);
     for y in 0..part.height() {
         for x in 0..part.width() {
             if part.get(x, y) {
@@ -481,6 +485,16 @@ fn ground_is_black(parts: &[Bitmap], inverted: &[bool], x: u32) -> bool {
 }
 
 impl LabelStyle {
+    /// The part of the `--vmargin` margins inside `print_width` in px, top and bottom: they count
+    /// from the edge of the tape (FR-OUT-06, Q-167).
+    fn margins(&self, vertical: &Vertical) -> (u32, u32) {
+        let (top, bottom) = vertical.vmargin.to_px(self.resolution.across);
+        (
+            top.saturating_sub(self.edge),
+            bottom.saturating_sub(self.edge),
+        )
+    }
+
     /// The parameters of a text block (FR-TXT-04, FR-TXT-05).
     pub(crate) fn text_style(&self) -> TextStyle<'_> {
         TextStyle {
@@ -545,6 +559,7 @@ mod tests {
         LabelStyle {
             print_width: 20,
             overlap: 0,
+            edge: 0,
             resolution: Resolution::square(180),
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),
@@ -686,6 +701,38 @@ mod tests {
         let label = render(&jobs, &style()).unwrap().unwrap();
         let black: Vec<u32> = (0..label.height()).filter(|&y| label.get(0, y)).collect();
         assert_eq!(black, (3..15).collect::<Vec<u32>>());
+    }
+
+    #[test]
+    fn fr_out_06_from_the_edge_of_the_tape() {
+        // Q-167: 4 px outside the print width belong to the margin
+        let style = LabelStyle { edge: 4, ..style() };
+        let line = |margins: &str| {
+            let margins = VerticalSetting::VMargin(crate::Ends::parse(margins).unwrap());
+            let jobs = [Job::Vertical(margins), Job::VLine(Length::Px(1))];
+            render(&jobs, &style).unwrap().map(|label| {
+                let black = (0..label.height()).filter(|&y| label.get(0, y));
+                black.collect::<Vec<u32>>()
+            })
+        };
+        for (margins, from, to) in [
+            ("0", 0, 20),
+            ("4px", 0, 20),
+            ("5px:4px", 1, 20),
+            ("3px:9px", 0, 15),
+        ] {
+            assert_eq!(line(margins), Some((from..to).collect()), "{margins}");
+        }
+        let jobs = [
+            Job::Vertical(VerticalSetting::VMargin(
+                crate::Ends::parse("24px:0").unwrap(),
+            )),
+            Job::VLine(Length::Px(1)),
+        ];
+        assert_eq!(
+            render(&jobs, &style).unwrap_err().to_string(),
+            "--vmargin of 24 px and 4 px leaves no dot on a tape of 28 px"
+        );
     }
 
     const INVERT: Job = Job::Vertical(VerticalSetting::Invert(true));
@@ -2023,10 +2070,10 @@ mod tests {
                 |_| {},
             );
             let margins = margins.unwrap();
-            // below the top margin, as high as the space between the margins (FR-OUT-06)
-            assert_eq!(margins.height(), 66);
+            // between the margins, which belong to the label (FR-OUT-06)
+            assert_eq!(margins.height(), 76);
             for x in 0..margins.width() {
-                for y in 0..10 {
+                for y in (0..10).chain(66..76) {
                     assert!(!margins.get(x, y), "{x} {y}");
                 }
             }
@@ -2702,7 +2749,7 @@ mod tests {
             let clipped = render(&[vmargin("1px"), image], &forced, &mut events)
                 .unwrap()
                 .unwrap();
-            assert_eq!(clipped.height(), 75);
+            assert_eq!(clipped.height(), 76);
             assert!(matches!(
                 events.as_slice(),
                 [RenderEvent::ImageClipped(ImageTooHigh {
@@ -2715,7 +2762,7 @@ mod tests {
             let scaled = render(&[vmargin("10px"), small], &tape_12mm(), &mut Vec::new())
                 .unwrap()
                 .unwrap();
-            assert_eq!(scaled.height(), 66);
+            assert_eq!(scaled.height(), 76);
         }
 
         /// Renders `jobs` with `-f`: the image and the events.

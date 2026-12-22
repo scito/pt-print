@@ -387,8 +387,9 @@ fn definition(platform: Platform) -> Command {
             value("feed", "feed", "dots")
                 .help("Margin before and after the label in dots, like --margin <dots>px"),
             appended(value("vmargin", "vmargin", "length")).help(
-                "Margin at the top and bottom edge for the following texts, images and QR codes: \
-                 mm (default) or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm",
+                "Margin at the top and bottom for the following texts, images and QR codes, \
+                 counted from the edge of the tape: mm (default) or px, one value or \
+                 <top>:<bottom>, e.g. 1 or 1mm:2mm",
             ),
             order_switch(
                 "invert",
