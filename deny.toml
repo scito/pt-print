@@ -62,6 +62,11 @@ skip = [
     { crate = "thiserror-impl@1", reason = "ratex 0.1, build time only" },
     # bytemuck_derive uses syn 3, most other proc macros still syn 2 (build time only).
     { crate = "syn@2", reason = "ecosystem migration syn 2 -> 3, build time only" },
+    # Migration windows-sys 0.61 -> 0.101 (ADR 0012): rustix 1.1.7 and tokio 1.55 already use the
+    # new versions, mio, socket2, tempfile and others do not yet. Only in Cargo.lock: Windows
+    # builds contain neither rustix nor tokio. Remove when the other crates have followed.
+    { crate = "windows-link@0.2", reason = "ecosystem migration windows-link 0.2 -> 0.101" },
+    { crate = "windows-sys@0.61", reason = "ecosystem migration windows-sys 0.61 -> 0.101" },
     # serialport 4.10 (Windows and macOS only, ADR 0014) still uses older versions; they go away
     # when serialport follows. Linux builds do not contain them (only the tests of serial.rs).
     { crate = "windows-sys@0.52", reason = "serialport 4.10 on Windows" },

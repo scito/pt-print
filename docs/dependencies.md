@@ -163,7 +163,7 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `bitflags` | 2.13.2 | `pt-print-protocol` | normal |
 | `nusb` | 0.2.9 | `pt-print-transport` | normal (ADR 0007) |
 | `bluer` | 0.17.4 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (only `rfcomm`, ADR 0006) |
-| `tokio` | 1.54.2 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (`rt`, `time`, `io-util`; runtime for `bluer`) |
+| `tokio` | 1.55.0 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (`rt`, `time`, `io-util`; runtime for `bluer`) |
 | `windows-sys` | 0.61.2 | `pt-print-transport` | normal, Windows only (`usbprint`, the only `unsafe` module; ADR 0012). Microsoft, last release 0.101.0 on 2026-11-30, > 2 billion downloads; 0.61 because `nusb`, `etcetera` and `tempfile` already use it (no duplicate) |
 | `serialport` | 4.10.1 | `pt-print-transport` | normal, Windows and macOS only, feature `bluetooth`, no default features (serial ports of paired printers, FR-PLT-02, ADR 0014); dev on Unix (tests with a pseudo terminal). MPL-2.0, 765 stars, 22.6 M downloads, 6 releases in 24 months |
 | `nix` | 0.29.0 | `pt-print-transport` | dev, Unix (`term`: `openpty` for the tests of `serial.rs`). 0.29 because `bluer` uses it (no duplicate) |
@@ -182,7 +182,7 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `rqrr` | 0.11.0 | `pt-print-render` | dev (decodes the QR codes in tests, NFR-BC-01). (MIT OR Apache-2.0) AND ISC, 6.1 M downloads, 6 releases in 24 months, last 2026-09-02 |
 | `proptest` | 1.12.0 | `pt-print-protocol`, `pt-print-render` | dev (PackBits and Markdown property tests) |
 
-`cargo deny check` passes (advisories, bans, licenses, sources). Exception in `deny.toml`: `png` 0.18.1 (via `image`) depends on `miniz_oxide` 0.8 directly and on 0.9 via `flate2`; the duplicate is upstream and allowed with `skip` (ADR 0011). Also skipped: the duplicates of `serialport` 4.10 on Windows and macOS (`windows-sys` 0.52, `nix` 0.26, `bitflags` 1, `io-kit-sys` 0.4, `mach2` 0.4; ADR 0014), `syn` 2 (build time only; `bytemuck_derive` already uses `syn` 3), and `thiserror` 1 (`ratex` 0.1; ADR 0019).
+`cargo deny check` passes (advisories, bans, licenses, sources). Exception in `deny.toml`: `png` 0.18.1 (via `image`) depends on `miniz_oxide` 0.8 directly and on 0.9 via `flate2`; the duplicate is upstream and allowed with `skip` (ADR 0011). Also skipped: the duplicates of `serialport` 4.10 on Windows and macOS (`windows-sys` 0.52, `nix` 0.26, `bitflags` 1, `io-kit-sys` 0.4, `mach2` 0.4; ADR 0014), `syn` 2 (build time only; `bytemuck_derive` already uses `syn` 3), `thiserror` 1 (`ratex` 0.1; ADR 0019), and `windows-sys` 0.61 and `windows-link` 0.2 (since 2026-12-22: `rustix` 1.1.7 and `tokio` 1.55 already use 0.101, `mio`, `socket2`, `tempfile` and others not yet; only in `Cargo.lock`, Windows builds contain neither `rustix` nor `tokio`; ADR 0012).
 
 ## Rejected candidates
 
