@@ -121,10 +121,85 @@ fn fr_out_06_from_the_edge_of_the_tape() {
     assert_eq!(pins, [range(36, 92)]);
     // the same image without a printer
     let dir = tempfile::tempdir().unwrap();
-    for (px, rows) in [("76", 64), ("128", 128), ("100", 80)] {
-        let label = png(dir.path(), px, &["--vmargin", "10px", "--vline"]);
+    for (px, rows) in [("76", 34), ("128", 120), ("100", 50)] {
+        let label = png(dir.path(), px, &["--vmargin", "25px", "--vline"]);
         assert_eq!(label.count_black(), rows, "{px}");
     }
+}
+
+#[test]
+fn fr_out_06_margin_without_effect() {
+    // Q-168: an error, with -f a warning (FR-CLI-14)
+    let run = |model: &str, status: Vec<u8>, args: &[&str]| {
+        let mock = printer(status);
+        let outcome = CliRunner::new()
+            .usb(model, &mock)
+            .invoke(args.iter().copied());
+        (outcome, pins(&mock))
+    };
+    let narrow = "--vmargin of 2 px has no effect: 4 px (0.6 mm) at the edge of the tape are not \
+                  printed";
+    let wide = "--vmargin of 14 px has no effect: 21 px (3.0 mm) at the edge of the tape are not \
+                printed";
+    let hint = ", use --full-width";
+    for (model, mm, margin, message, hint) in [
+        ("PT-P710BT", 12, "0.3", narrow, hint),
+        ("PT-P710BT", 12, "0:2px", narrow, hint),
+        // no hint: not supported there, or the print head is too narrow
+        ("PT-D600", 12, "2px", narrow, ""),
+        ("PT-P710BT", 24, "2", wide, ""),
+    ] {
+        let args = ["--vmargin", margin, "--vline"];
+        let (outcome, lines) = run(model, fixtures::ready(mm), &args);
+        assert_eq!(outcome.code, 1, "{outcome:?}");
+        assert!(
+            outcome.stderr.ends_with(&format!("{message}{hint}\n")),
+            "{outcome:?}"
+        );
+        assert!(lines.is_empty(), "nothing is printed");
+        // once, also with a second section
+        let args = ["-f", "--vmargin", margin, "--vline", "-C", "--vline"];
+        let (outcome, _) = run(model, fixtures::ready(mm), &args);
+        let warning = format!("warning: {message}{hint}\n");
+        assert_eq!(outcome.stdout.matches(&warning).count(), 1, "{outcome:?}");
+    }
+    let args = ["-f", "--vmargin", "0.3", "--vline"];
+    let (outcome, lines) = run("PT-P710BT", fixtures::ready(12), &args);
+    assert_eq!((outcome.code, lines), (0, vec![range(26, 102)]));
+    let args = ["-q", "-f", "--vmargin", "0.3", "--vline"];
+    let (outcome, _) = run("PT-P710BT", fixtures::ready(12), &args);
+    assert_eq!((outcome.code, outcome.stdout.as_str()), (0, ""));
+    // --full-width: effective on 12 mm, not on 24 mm
+    let args = ["--full-width", "--vmargin", "0.3", "--vline"];
+    let (outcome, lines) = run("PT-P710BT", fixtures::ready(12), &args);
+    assert_eq!((outcome.code, lines), (0, vec![range(24, 104)]));
+    let args = ["--full-width", "--vmargin", "2", "--vline"];
+    let (outcome, _) = run("PT-P710BT", fixtures::ready(24), &args);
+    assert!(
+        outcome.stderr.ends_with(&format!("{wide}\n")),
+        "{outcome:?}"
+    );
+    // not used by any job, replaced before the first one
+    let args = ["--vmargin", "0.3", "--vmargin", "0", "--vline"];
+    assert_eq!(run("PT-P710BT", fixtures::ready(12), &args).0.code, 0);
+
+    // without a printer; the configuration key applies to all tapes and gives no message
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("out.png");
+    let fixed = ["-w", file.to_str().unwrap(), "--force-tape-width", "76"];
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "vmargin = 0.3\n").unwrap();
+    let png = |runner: CliRunner, args: &[&str]| {
+        runner.invoke(fixed.iter().chain(args).copied().chain(["--vline"]))
+    };
+    let outcome = png(CliRunner::new(), &["--vmargin", "0.3"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr),
+        (1, format!("{narrow}{hint}\n"))
+    );
+    let outcome = png(CliRunner::new().config_path(&config), &[]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert!(!outcome.stdout.contains("--vmargin"), "{outcome:?}");
 }
 
 #[test]

@@ -28,8 +28,10 @@ Many TrueType fonts are scaled to whole dots, so their text only changes in step
 and QR codes away from the top and bottom edge of the tape; the cut mark and the middle mark
 keep the whole width.
 The margin counts from the edge of the tape, with and without \fB\-\-full\-width\fR; the strip
-that stays white there anyway (0.6 mm on 12 mm tape, 3 mm on 24 mm tape) is part of it, so a
-smaller value changes nothing.
+that stays white there anyway (0.6 mm on 12 mm tape, 3 mm on 24 mm tape) is part of it.
+A smaller value other than 0 is an error, with \fB\-f\fR a warning; \fB\-\-full\-width\fR
+allows it where the print head is as wide as the tape.
+The configuration key gives no message.
 Like \fB\-a\fR it applies from its position on.
 It replaces the font margin option of \fBptouch\-print\fR, which is removed.
 \fB\-\-margin\fR sets the margin before and after the label when printing.
@@ -97,7 +99,8 @@ Text and formulas of a text block have the same size, so a high formula makes th
 Not with \fB\-W\fR and \fB\-\-vertical\fR.
 .SH "FORCING OUTPUT"
 An image (\fB\-i\fR) higher than the tape, a text block higher than the tape (with
-\fB\-\-font\-size\fR), overlapping lines and a Markdown rule over a line are errors.
+\fB\-\-font\-size\fR), overlapping lines, a Markdown rule over a line and a
+\fB\-\-vmargin\fR smaller than the strip that is not printed are errors.
 \fB\-f\fR/\fB\-\-force\fR turns them into warnings and prints anyway: images are cut evenly
 at the top and bottom, text is placed by \fB\-\-valign\fR and cut.
 \fB\-f\fR does not change the automatic font size.

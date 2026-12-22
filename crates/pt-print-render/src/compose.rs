@@ -29,6 +29,8 @@ pub struct LabelStyle {
     /// The strip at each edge of the tape outside `print_width`, which stays white; `--vmargin`
     /// counts from the edge of the tape, so it includes this strip (FR-OUT-06, Q-167).
     pub edge: u32,
+    /// Whether `--full-width` would make this strip smaller (Q-168).
+    pub full_width_helps: bool,
     /// Render resolution (E1: printer dpi; 180 with `--force-tape-width`; `--lp-dpi` for `lp`;
     /// along the tape twice with `--high-resolution`, FR-PRN-07).
     pub resolution: Resolution,
@@ -71,6 +73,8 @@ pub enum RenderEvent {
     Text(TextEvent),
     /// `-f`: an image higher than the tape was clipped (FR-IMG-01, FR-CLI-14).
     ImageClipped(ImageTooHigh),
+    /// `-f`: a margin of `--vmargin` without effect (FR-OUT-06, FR-CLI-14).
+    MarginIgnored(MarginTooSmall),
 }
 
 /// An image `-i` higher than the tape or than the space between the `--vmargin` margins
@@ -106,6 +110,42 @@ impl std::fmt::Display for ImageTooHigh {
     }
 }
 
+/// A margin of `--vmargin` smaller than the strip at the edge of the tape that is not printed
+/// (FR-OUT-06, Q-168).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MarginTooSmall {
+    /// The margin in px.
+    pub margin: u32,
+    /// The strip in px.
+    pub edge: u32,
+    /// Resolution across the tape.
+    pub dpi: u32,
+    /// Whether `--full-width` helps.
+    pub full_width_helps: bool,
+}
+
+impl std::fmt::Display for MarginTooSmall {
+    /// `--vmargin of <m> px has no effect: <edge> px (<mm> mm) at the edge of the tape are not
+    /// printed[, use --full-width]`; the mm are rounded up, so that they are enough as a margin.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let tenth_mm = (u64::from(self.edge) * 254).div_ceil(u64::from(self.dpi.max(1)));
+        write!(
+            f,
+            "--vmargin of {} px has no effect: {} px ({}.{} mm) at the edge of the tape are not \
+             printed{}",
+            self.margin,
+            self.edge,
+            tenth_mm / 10,
+            tenth_mm % 10,
+            if self.full_width_helps {
+                ", use --full-width"
+            } else {
+                ""
+            }
+        )
+    }
+}
+
 /// Errors when rendering a label.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RenderError {
@@ -130,6 +170,9 @@ pub enum RenderError {
     /// An image `-i` higher than the tape, without `-f` (FR-IMG-01, FR-CLI-14).
     #[error("{0}")]
     ImageTooHigh(ImageTooHigh),
+    /// A margin of `--vmargin` without effect, without `-f` (FR-OUT-06, FR-CLI-14).
+    #[error("{0}")]
+    MarginTooSmall(MarginTooSmall),
     /// `--vmargin` leaves no dot between the margins (FR-OUT-06).
     #[error("--vmargin of {top} px and {bottom} px leaves no dot on a tape of {tape} px")]
     NoRoom {
@@ -222,6 +265,8 @@ pub fn render_label(
     // `style.align` is the alignment before the first `-a` (Q-91).
     let mut align = style.align;
     let mut vertical = style.vertical;
+    // `--vmargin` was given, not only the configuration key (Q-168)
+    let mut vmargin_given = false;
     for (index, job) in jobs.iter().enumerate() {
         if let (Job::Text(_), Some((distribution, valign))) = (job, vertical.ignored_distribution())
         {
@@ -239,6 +284,7 @@ pub fn render_label(
             }
             Job::Vertical(setting) => {
                 vertical.apply(*setting);
+                vmargin_given |= matches!(setting, VerticalSetting::VMargin(_));
                 continue;
             }
             Job::Text(_) | Job::Image { .. } | Job::QrCode(_) | Job::VLine(_) => {
@@ -247,6 +293,9 @@ pub fn render_label(
                     vertical,
                     ..style.clone()
                 };
+                if vmargin_given {
+                    inner.check_margins(context.events)?;
+                }
                 between_margins(
                     &mut context,
                     job,
@@ -485,6 +534,31 @@ fn ground_is_black(parts: &[Bitmap], inverted: &[bool], x: u32) -> bool {
 }
 
 impl LabelStyle {
+    /// A margin other than 0 inside the strip that is not printed is an error, with `-f` a
+    /// warning, the same one only once (FR-OUT-06, Q-168).
+    fn check_margins(&self, events: &mut Vec<RenderEvent>) -> Result<(), RenderError> {
+        let (top, bottom) = self.vertical.vmargin.to_px(self.resolution.across);
+        for margin in [top, bottom] {
+            if margin == 0 || margin >= self.edge {
+                continue;
+            }
+            let too_small = MarginTooSmall {
+                margin,
+                edge: self.edge,
+                dpi: self.resolution.across,
+                full_width_helps: self.full_width_helps,
+            };
+            if !self.force {
+                return Err(RenderError::MarginTooSmall(too_small));
+            }
+            let event = RenderEvent::MarginIgnored(too_small);
+            if !events.contains(&event) {
+                events.push(event);
+            }
+        }
+        Ok(())
+    }
+
     /// The part of the `--vmargin` margins inside `print_width` in px, top and bottom: they count
     /// from the edge of the tape (FR-OUT-06, Q-167).
     fn margins(&self, vertical: &Vertical) -> (u32, u32) {
@@ -560,6 +634,7 @@ mod tests {
             print_width: 20,
             overlap: 0,
             edge: 0,
+            full_width_helps: false,
             resolution: Resolution::square(180),
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),
@@ -719,7 +794,7 @@ mod tests {
             ("0", 0, 20),
             ("4px", 0, 20),
             ("5px:4px", 1, 20),
-            ("3px:9px", 0, 15),
+            ("0:9px", 0, 15),
         ] {
             assert_eq!(line(margins), Some((from..to).collect()), "{margins}");
         }

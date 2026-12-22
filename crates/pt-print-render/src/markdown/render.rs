@@ -766,6 +766,7 @@ mod tests {
             print_width: 76,
             overlap: 0,
             edge: 0,
+            full_width_helps: false,
             resolution: crate::Resolution::square(180),
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),

@@ -257,7 +257,7 @@ pt-print -F -r --fixed-len 50 'Rack 3\nPort 12'
 
 #### Margins (`--vmargin`, `--margin`)
 
-`--vmargin <length>` (configuration key `vmargin`) keeps the following texts, images (`-I` is scaled to the space left) and QR codes away from the top and bottom edge of the tape; the cut mark and the middle mark keep the whole width. The margin counts from the edge of the tape, with and without `--full-width`. Without `--full-width` a strip at each edge stays white anyway (0.6 mm on 12 mm tape, 3 mm on 24 mm tape); it is part of the margin, so a smaller value, also the default 0, changes nothing. With heat shrink tube, 21 mm tape and `-L` the margin counts from the print area. Like `-a` it applies from its position on. It replaces `--font-margin`, which only made the automatic font size smaller and is removed.
+`--vmargin <length>` (configuration key `vmargin`) keeps the following texts, images (`-I` is scaled to the space left) and QR codes away from the top and bottom edge of the tape; the cut mark and the middle mark keep the whole width. The margin counts from the edge of the tape, with and without `--full-width`. Without `--full-width` a strip at each edge stays white anyway (0.6 mm on 12 mm tape, 3 mm on 24 mm tape); it is part of the margin. A smaller value other than 0 (the default) is an error, with `-f` a warning; use `--full-width` for it, except on 24 mm tape, where the print head of 180 dpi printers is narrower than the tape. The configuration key gives no message, as it applies to all tapes. With heat shrink tube, 21 mm tape and `-L` the margin counts from the print area. Like `-a` it applies from its position on. It replaces `--font-margin`, which only made the automatic font size smaller and is removed.
 
 `--margin <length>` sets the margin before and after the label when printing. Both options take one value for both ends or two values `<first>:<second>` (top and bottom, before and after), each in mm or px.
 
@@ -294,7 +294,7 @@ pt-print --force-tape-width 76 -w label.png --full-width --vmargin 0.5 'Panel 3'
 
 #### Forcing output (`-f`)
 
-An image (`-i`) higher than the tape, a text block higher than the tape (with `--font-size`), overlapping lines and a Markdown rule over a line are errors. `-f`/`--force` turns them into warnings and prints anyway: images are cut evenly at the top and bottom, text is placed by `--valign` and cut. `-f` does not change the automatic font size and has no configuration key. `--force` is `-f`; `--force-tape-width` needs at least `--force-`.
+An image (`-i`) higher than the tape, a text block higher than the tape (with `--font-size`), overlapping lines, a Markdown rule over a line and a `--vmargin` smaller than the strip that is not printed are errors. `-f`/`--force` turns them into warnings and prints anyway: images are cut evenly at the top and bottom, text is placed by `--valign` and cut. `-f` does not change the automatic font size and has no configuration key. `--force` is `-f`; `--force-tape-width` needs at least `--force-`.
 
 ```sh
 pt-print -f --font-size 30 'Hg\nHg'
@@ -439,7 +439,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--full-width` | Use the whole width of the tape up to its edges, beyond the print area of the printer manual |
 | `-M, --middlemark` | Print a 1mm mark at the top and bottom edge, in the middle of the finished label |
 | `--qr-ecc <L\|M\|Q\|H>` | Error correction of QR codes: L, M (default), Q or H |
-| `-f, --force` | Clip an image or text that does not fit, with a warning, instead of failing |
+| `-f, --force` | Print with a warning instead of failing if an image or text does not fit (it is clipped) or --vmargin has no effect |
 
 **Printing and cutting**
 

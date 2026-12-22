@@ -410,7 +410,8 @@ fn definition(platform: Platform) -> Command {
             value("qr-ecc", "qr-ecc", "L|M|Q|H")
                 .help("Error correction of QR codes: L, M (default), Q or H"),
             flag("force", "force").short('f').help(
-                "Clip an image or text that does not fit, with a warning, instead of failing",
+                "Print with a warning instead of failing if an image or text does not fit (it is \
+                 clipped) or --vmargin has no effect",
             ),
         ])
         .next_help_heading(PRINTING)

@@ -11,7 +11,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Changed
 
-- **Breaking:** `--vmargin` always counts from the edge of the tape, also without `--full-width`; before, it was added there to the strip that is not printed. A margin gets smaller by this strip: on 12 mm tape `--vmargin 1` leaves 1 mm white instead of 1.6 mm, on 24 mm tape a value below 3 mm has no effect. For labels as before, add 0.6 mm on 12 mm tape and 3 mm on 24 mm tape. Labels without `--vmargin` do not change (FR-OUT-06, Q-167).
+- **Breaking:** `--vmargin` always counts from the edge of the tape, also without `--full-width`; before, it was added there to the strip that is not printed. A margin gets smaller by this strip: on 12 mm tape `--vmargin 1` leaves 1 mm white instead of 1.6 mm, on 24 mm tape the least margin is 3 mm. A smaller `--vmargin` other than 0 is an error with a hint to `--full-width` where it helps, with `-f` a warning (FR-CLI-14, Q-168). For labels as before, add 0.6 mm on 12 mm tape and 3 mm on 24 mm tape. Labels without `--vmargin` do not change (FR-OUT-06, Q-167).
 
 ### Fixed
 

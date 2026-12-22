@@ -1228,6 +1228,10 @@ fn across(
         print_width,
         overlap,
         edge,
+        full_width_helps: !settings.full_width
+            && device.has_brother_reference()
+            && edge > 0
+            && print_width < u32::from(device.max_px),
     }
 }
 

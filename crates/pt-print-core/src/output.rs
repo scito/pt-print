@@ -48,6 +48,8 @@ pub struct Across {
     /// The strip at each edge of the tape outside `print_width` (FR-OUT-06, Q-167); 0 if the
     /// width of the tape is not known.
     pub edge: u32,
+    /// Whether `--full-width` would make this strip smaller (Q-168).
+    pub full_width_helps: bool,
 }
 
 impl Across {
@@ -58,6 +60,7 @@ impl Across {
             print_width,
             overlap: 0,
             edge: 0,
+            full_width_helps: false,
         }
     }
 }
@@ -114,22 +117,21 @@ pub fn write_png(
         WidthSource::Forced(px) => {
             // FR-OUT-08: the width of a tape stands for the whole tape, any other is taken as it
             // is.
-            let full = request
-                .settings
-                .full_width
-                .then(|| tape::full_width_of_180(*px));
+            let full = tape::full_width_of_180(*px);
+            let full_width = request.settings.full_width;
             // Without a printer high resolution needs no model check (FR-PRN-07).
             let resolution = if request.settings.high_resolution {
                 Resolution::high(FORCED_TAPE_DPI)
             } else {
                 Resolution::square(FORCED_TAPE_DPI)
             };
-            let print_width = full.flatten().unwrap_or(*px);
+            let print_width = full.filter(|_| full_width).unwrap_or(*px);
             // FR-OUT-06: `--vmargin` counts from the edge of this tape.
             let edge =
                 tape::find_by_px_180(*px).map_or(0, |tape| tape.edge(FORCED_TAPE_DPI, print_width));
             let across = Across {
                 edge,
+                full_width_helps: full.is_some_and(|full| full > print_width),
                 ..Across::new(print_width)
             };
             (across, resolution)
@@ -314,6 +316,7 @@ fn label_style(settings: &Settings, across: Across, resolution: Resolution) -> L
         print_width: across.print_width,
         overlap: across.overlap,
         edge: across.edge,
+        full_width_helps: across.full_width_helps,
         resolution,
         font: settings.font.clone(),
         code_font: settings.code_font.clone(),

@@ -100,6 +100,7 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         Event::Render(RenderEvent::ImageClipped(image)) => {
             out(format!("warning: {image}, clipped"))
         }
+        Event::Render(RenderEvent::MarginIgnored(margin)) => out(format!("warning: {margin}")),
         Event::Found(printer) => Some((
             Stream::Err,
             format!(

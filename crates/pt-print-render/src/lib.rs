@@ -30,7 +30,9 @@ mod vertical;
 mod wrap;
 
 pub use bitmap::{Bitmap, PngError};
-pub use compose::{ImageTooHigh, LabelStyle, RenderError, RenderEvent, join, render_label};
+pub use compose::{
+    ImageTooHigh, LabelStyle, MarginTooSmall, RenderError, RenderEvent, join, render_label,
+};
 pub use font::{FontProvider, SystemFonts, is_font_file};
 pub use font_size::FontSize;
 pub use image::{FileImageSource, ImageSource};
