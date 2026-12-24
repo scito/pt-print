@@ -505,6 +505,10 @@ fn vertical(config: &ConfigValues) -> Vertical {
         upright: config.vertical.unwrap_or(false),
         column_gap: config.column_gap,
         vmargin: config.vmargin.unwrap_or_default(),
+        // no configuration keys (FR-EXT-06, Q-176 (4))
+        draw_viewbox: None,
+        draw_stroke: None,
+        draw_fill: false,
     }
 }
 

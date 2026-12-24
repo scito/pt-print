@@ -41,6 +41,16 @@ pub enum OptionId {
     VLine,
     /// `-Q` (FR-QR-01).
     QrCode,
+    /// `--draw-svg-path` (FR-EXT-06, M12.6).
+    DrawSvgPath,
+    /// `--draw-viewbox` (FR-EXT-06, M12.6).
+    DrawViewBox,
+    /// `--draw-stroke` (FR-EXT-06, M12.6).
+    DrawStroke,
+    /// `--draw-fill` (FR-EXT-06, M12.6).
+    DrawFill,
+    /// `--no-draw-fill` (FR-EXT-06, M12.6).
+    NoDrawFill,
     /// `--qr-ecc` (FR-QR-01).
     QrEcc,
     Markdown,
@@ -161,6 +171,7 @@ pub enum OptionId {
 
 impl OptionId {
     /// The long option name without `--` as used in messages (positional: `text`).
+    #[allow(clippy::too_many_lines)]
     pub fn long(self) -> &'static str {
         match self {
             Self::Debug => "debug",
@@ -185,6 +196,11 @@ impl OptionId {
             Self::Pad => "pad",
             Self::VLine => "vline",
             Self::QrCode => "qrcode",
+            Self::DrawSvgPath => "draw-svg-path",
+            Self::DrawViewBox => "draw-viewbox",
+            Self::DrawStroke => "draw-stroke",
+            Self::DrawFill => "draw-fill",
+            Self::NoDrawFill => "no-draw-fill",
             Self::QrEcc => "qr-ecc",
             Self::Markdown => "markdown",
             Self::NoMarkdown => "no-markdown",

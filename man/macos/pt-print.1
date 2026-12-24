@@ -39,6 +39,21 @@ Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1\-100 mm or 1\
 \fB\-\-vline\fR[=\fI<length>\fR]
 Print a vertical line over the width of the tape, 1 px thick or <length>: mm (default) or px, 0.1\-100 mm or 1\-1000 px; repeat it for a thicker line
 .TP
+\fB\-\-draw\-svg\-path\fR \fI<data>\fR
+Draw SVG path data, the attribute d of an SVG path, e.g. \*(AqM0 0L9 9H30\*(Aq, as high as the tape or as \-\-draw\-viewbox says
+.TP
+\fB\-\-draw\-viewbox\fR \fI<min\-x min\-y width height>\fR
+Area of the following drawings in the coordinates of their path, scaled to the height of the tape, as viewBox in SVG, e.g. \*(Aq0 0 32 24\*(Aq; none: the bounding box of the path (default)
+.TP
+\fB\-\-draw\-stroke\fR \fI<length>\fR
+Thickness of the lines of the following drawings on the tape: mm (default) or px, 0.1\-10 mm or 1\-100 px (default 2px)
+.TP
+\fB\-\-draw\-fill\fR
+Fill the following drawings instead of drawing their lines, e.g. for icons
+.TP
+\fB\-\-no\-draw\-fill\fR
+Switch off \-\-draw\-fill for the following drawings
+.TP
 \fB\-c\fR, \fB\-\-cutmark\fR
 Print a mark where the tape should be cut
 .TP
@@ -346,8 +361,8 @@ At 180 dpi one point is 2.5 dots.
 Many TrueType fonts are scaled to whole dots, so their text only changes in steps of about
 0.4 pt: 8.25 and 8.5 look the same.
 .SH MARGINS
-\fB\-\-vmargin\fR keeps the following texts, images (\fB\-I\fR is scaled to the space left)
-and QR codes away from the top and bottom edge of the tape; the cut mark and the middle mark
+\fB\-\-vmargin\fR keeps the following texts, images (\fB\-I\fR is scaled to the space left),
+drawings and QR codes away from the top and bottom edge of the tape; the cut mark and the middle mark
 keep the whole width.
 The margin counts from the edge of the tape, with and without \fB\-\-full\-width\fR; the strip
 that stays white there anyway (0.6 mm on 12 mm tape, 3 mm on 24 mm tape) is part of it.
@@ -585,6 +600,9 @@ Two texts as arguments with a cut mark and padding between them.
 .TP
 \fBpt\-print A \-p 1 \-\-vline \-p 1 B\fR
 Two texts with a vertical line between them; \fB\-\-vline=2mm\fR prints a bar.
+.TP
+\fBpt\-print \-\-draw\-viewbox '0 0 32 24' \-\-draw\-svg\-path 'M2 12H8L10 6L14 18L18 6L22 18L24 12H30' \-p 2 R1\fR
+The symbol of a resistor from SVG path data with its name.
 .TP
 \fBpt\-print \-\-invert \-p 2 230V \-p 2\fR
 White text in a black field with space around it; \fB\-\-full\-width\fR extends the field to the edges of

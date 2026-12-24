@@ -494,3 +494,13 @@ V3–V5 were printed with `font-size = 8` from the configuration file. Evaluatio
 | V8 | `pt-print --latex -t 'Wert $R_{ges} = 10\,\mathrm{k}\Omega \pm 5\,\%$'` | `±` and `=` with both bars, index `ges` readable, text and formula on the same baseline | 2026-12-20: correct (owner) |
 
 V8 was printed with `font-size = 8` from the configuration file (label 29.9 mm).
+
+## M12.6 checklist: drawings from SVG path data (FR-EXT-06, Q-173 (1))
+
+12 and 24 mm tape, about 8 cm each. The images are covered by tests; this checks the default thickness of the lines (2 px, 0.28 mm).
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| D1 | 12 mm: `pt-print --draw-viewbox '0 0 32 24' --draw-svg-path 'M2 12H8L10 6L14 18L18 6L22 18L24 12H30' --draw-stroke 1px --draw-svg-path 'M2 12H8L10 6L14 18L18 6L22 18L24 12H30' --draw-stroke 3px --draw-svg-path 'M2 12H8L10 6L14 18L18 6L22 18L24 12H30' -p 2 R1` | three resistors with lines of 2, 1 and 3 px without gaps; the first one fits the text best | |
+| D2 | 24 mm: as D1 | is 2 px still thick enough for the larger drawing? | |
+| D3 | 12 mm: `pt-print --draw-viewbox '0 0 24 24' --draw-svg-path 'M0 0H24V24H0ZM4 12A8 8 0 0 1 20 12A8 8 0 0 1 4 12Z'` | the frame is complete and equally thick at all four edges, the circle is round | |

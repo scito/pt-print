@@ -10,8 +10,9 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     Align, Angle, Arguments, BtChannel, Ends, FontSize, JobListBuilder, Length, LineDistribution,
     LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TransportKind,
-    VAlign, VBox, ValidationError, VerticalSetting, cable_diameter_in_range, column_gap_in_range,
-    line_gap_in_range, max_len_in_range, measure_extra_valid,
+    VAlign, VBox, ValidationError, VerticalSetting, ViewBox, cable_diameter_in_range,
+    column_gap_in_range, draw_stroke_in_range, line_gap_in_range, max_len_in_range,
+    measure_extra_valid,
 };
 
 /// Program name used in messages.
@@ -206,6 +207,24 @@ fn definition(platform: Platform) -> Command {
                     "Print a vertical line over the width of the tape, 1 px thick or <length>: \
                      mm (default) or px, 0.1-100 mm or 1-1000 px; repeat it for a thicker line",
                 ),
+            appended(value("draw-svg-path", "draw-svg-path", "data")).help(
+                "Draw SVG path data, the attribute d of an SVG path, e.g. 'M0 0L9 9H30', as high as \
+                 the tape or as --draw-viewbox says",
+            ),
+            appended(value("draw-viewbox", "draw-viewbox", "min-x min-y width height")).help(
+                "Area of the following drawings in the coordinates of their path, scaled to the \
+                 height of the tape, as viewBox in SVG, e.g. '0 0 32 24'; none: the bounding box \
+                 of the path (default)",
+            ),
+            appended(value("draw-stroke", "draw-stroke", "length")).help(
+                "Thickness of the lines of the following drawings on the tape: mm (default) or \
+                 px, 0.1-10 mm or 1-100 px (default 2px)",
+            ),
+            order_switch(
+                "draw-fill",
+                "Fill the following drawings instead of drawing their lines, e.g. for icons",
+            ),
+            order_switch("no-draw-fill", "Switch off --draw-fill for the following drawings"),
             // Append without value: one index per occurrence keeps the order (Count keeps only
             // the last index).
             Arg::new("cutmark")
@@ -568,6 +587,11 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("pad", OptionId::Pad),
     ("vline", OptionId::VLine),
     ("qrcode", OptionId::QrCode),
+    ("draw-svg-path", OptionId::DrawSvgPath),
+    ("draw-viewbox", OptionId::DrawViewBox),
+    ("draw-stroke", OptionId::DrawStroke),
+    ("draw-fill", OptionId::DrawFill),
+    ("no-draw-fill", OptionId::NoDrawFill),
     ("qr-ecc", OptionId::QrEcc),
     ("markdown", OptionId::Markdown),
     ("no-markdown", OptionId::NoMarkdown),
@@ -854,7 +878,8 @@ fn margin(matches: &ArgMatches) -> Result<Option<Ends>, ArgsError> {
 /// Value of `--line-spacing` and `--line-gap` that returns to "not given" (Q-138).
 const NORMAL: &str = "normal";
 
-/// Value of `--max-len` and `--max-font-size` for no limit (Q-144 (1)).
+/// Value of `--max-len` and `--max-font-size` for no limit (Q-144 (1)), of `--draw-viewbox` for
+/// the bounding box (Q-176 (2)).
 const NONE: &str = "none";
 
 /// A limit of the automatic font size (FR-LAY-03): as `--font-size`, but not 0.
@@ -906,6 +931,15 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
             .filter(|gap| column_gap_in_range(*gap))
             .map(|gap| VerticalSetting::ColumnGap(Some(gap))),
         "vmargin" => Ends::parse(&value).map(VerticalSetting::VMargin),
+        "draw-viewbox" if value == NONE => Some(VerticalSetting::DrawViewBox(None)),
+        "draw-viewbox" => {
+            ViewBox::parse(&value).map(|area| VerticalSetting::DrawViewBox(Some(area)))
+        }
+        "draw-stroke" => Length::parse(&value)
+            .filter(|stroke| draw_stroke_in_range(*stroke))
+            .map(VerticalSetting::DrawStroke),
+        "draw-fill" => Some(VerticalSetting::DrawFill(true)),
+        "no-draw-fill" => Some(VerticalSetting::DrawFill(false)),
         // `normal`: not given (Q-138)
         "line-spacing" if value == NORMAL => Some(VerticalSetting::Spacing(None)),
         "line-gap" if value == NORMAL => Some(VerticalSetting::Gap(None)),
@@ -947,6 +981,7 @@ enum PrintCommand {
     Pad(String),
     VLine(String),
     QrCode(String),
+    SvgPath(String),
     Align(String),
     /// An option of FR-TXT-07: its id and value.
     Vertical(&'static str, String),
@@ -974,6 +1009,7 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
     values("pad", &PrintCommand::Pad);
     values("vline", &PrintCommand::VLine);
     values("qrcode", &PrintCommand::QrCode);
+    values("draw-svg-path", &PrintCommand::SvgPath);
     values("align", &PrintCommand::Align);
     for id in [
         "valign",
@@ -1005,6 +1041,10 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "vertical",
         "no-vertical",
         "column-gap",
+        "draw-viewbox",
+        "draw-stroke",
+        "draw-fill",
+        "no-draw-fill",
     ] {
         values(id, &|value| PrintCommand::Vertical(id, value));
     }
@@ -1068,6 +1108,10 @@ fn job_list(matches: &ArgMatches) -> Result<JobListBuilder, ArgsError> {
             }
             PrintCommand::QrCode(content) => {
                 builder.qrcode(&content);
+                Ok(())
+            }
+            PrintCommand::SvgPath(data) => {
+                builder.svg_path(&data);
                 Ok(())
             }
             PrintCommand::Cut => {

@@ -27,6 +27,8 @@ pub enum Job {
     VLine(Length),
     /// A QR code of the given content (FR-QR-01).
     QrCode(String),
+    /// A drawing from SVG path data (`--draw-svg-path`, FR-EXT-06).
+    SvgPath(String),
     /// Alignment of the following text blocks until the next one (`-a`, FR-TXT-05, Q-91); renders
     /// nothing.
     Align(Align),

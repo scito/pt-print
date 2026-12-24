@@ -110,6 +110,11 @@ impl JobListBuilder {
         self.jobs.push(Job::QrCode(content.to_owned()));
     }
 
+    /// `--draw-svg-path` (FR-EXT-06); the path data is checked when rendering.
+    pub fn svg_path(&mut self, data: &str) {
+        self.jobs.push(Job::SvgPath(data.to_owned()));
+    }
+
     /// The finished list.
     pub fn build(self) -> Vec<Job> {
         self.jobs

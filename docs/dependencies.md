@@ -152,7 +152,7 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `clap` | 4.6.10 | `pt-print` | normal (`std`, `help`, `usage`, `error-context`; no derive, no colour) |
 | `image` | 0.25.10 | `pt-print-render` | normal (PNG only) |
 | `png` | 0.18.1 | `pt-print-render` | normal (1-bit palette PNG with `pHYs`; already in the build via `image`, ADR 0011) |
-| `swash` | 0.2.11 | `pt-print-render` | normal (`std`, `scale`, `render`); shaping; its `zeno` rasterizes text (FR-TXT-06) |
+| `swash` | 0.2.11 | `pt-print-render` | normal (`std`, `scale`, `render`); shaping; its `zeno` rasterizes text (FR-TXT-06) and reads SVG path data (FR-EXT-06) |
 | `skrifa` | 0.50.0 | `pt-print-render` | normal (`std`; outlines and hinting of text, M9.10, FR-TXT-06, ADR 0017); already in the build through `swash`, kept at its version |
 | `fontique` | 0.14.0 | `pt-print-render` | normal (`system`, `fontconfig-dlopen`) |
 | `ratex-parser` | 0.1.16 | `pt-print-render` | normal (parses LaTeX formulas, FR-TEX; no default features, so without `mhchem`). MIT, RaTeX: 1,629 stars, 24 releases since 2026-03-12, last 2026-11-16; review 2026-12-20 ✓, ADR 0019 |

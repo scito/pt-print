@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::bitmap::Bitmap;
+use crate::drawing::{self, DrawError, DrawStyle};
 use crate::font::{FontError, FontProvider, FontSpec};
 use crate::font_size::FontSize;
 use crate::image::{ImageError, ImageSource};
@@ -75,6 +76,9 @@ pub enum RenderEvent {
     ImageClipped(ImageTooHigh),
     /// `-f`: a margin of `--vmargin` without effect (FR-OUT-06, FR-CLI-14).
     MarginIgnored(MarginTooSmall),
+    /// `-f`: a drawing was clipped at its area; always [`DrawError::Outside`] (FR-EXT-06,
+    /// FR-CLI-14).
+    DrawingClipped(DrawError),
 }
 
 /// An image `-i` higher than the tape or than the space between the `--vmargin` margins
@@ -167,6 +171,9 @@ pub enum RenderError {
     /// A QR code could not be rendered (FR-QR-01).
     #[error(transparent)]
     Qr(#[from] QrError),
+    /// A drawing from SVG path data could not be rendered (FR-EXT-06).
+    #[error(transparent)]
+    Draw(#[from] DrawError),
     /// An image `-i` higher than the tape, without `-f` (FR-IMG-01, FR-CLI-14).
     #[error("{0}")]
     ImageTooHigh(ImageTooHigh),
@@ -287,7 +294,7 @@ pub fn render_label(
                 vmargin_given |= matches!(setting, VerticalSetting::VMargin(_));
                 continue;
             }
-            Job::Text(_) | Job::Image { .. } | Job::QrCode(_) | Job::VLine(_) => {
+            Job::Text(_) | Job::Image { .. } | Job::QrCode(_) | Job::VLine(_) | Job::SvgPath(_) => {
                 let inner = LabelStyle {
                     align,
                     vertical,
@@ -347,7 +354,7 @@ pub fn render_label(
     }))
 }
 
-/// Text, an image, a QR code or a vertical line, rendered into the space between the `--vmargin` margins and
+/// Text, an image, a QR code, a vertical line or a drawing, rendered into the space between the `--vmargin` margins and
 /// placed below the top one (FR-OUT-06). `style` carries the alignment and the vertical
 /// placement in effect.
 fn between_margins(
@@ -396,6 +403,22 @@ fn between_margins(
             .stretch_along(style.resolution.stretch()),
         // px count raster lines, as for `--pad` (FR-MRK-04, Q-152 (3)).
         Job::VLine(length) => marks::vline(space, length.to_px(style.resolution.along).max(1)),
+        Job::SvgPath(data) => {
+            let settings = &inner.vertical;
+            let draw = DrawStyle {
+                viewbox: settings.draw_viewbox,
+                stroke: settings.draw_stroke,
+                fill: settings.draw_fill,
+                resolution: style.resolution,
+                force: style.force,
+            };
+            let (drawing, clipped) = drawing::render_path(data, space, &draw)?;
+            if clipped {
+                let outside = DrawError::Outside(data.clone());
+                context.events.push(RenderEvent::DrawingClipped(outside));
+            }
+            drawing
+        }
         _ => return Ok(Bitmap::new(0, 0)),
     };
     Ok(with_margins(part, top, bottom))

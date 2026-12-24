@@ -2,13 +2,15 @@
 //! Rendering of labels (NFR-12, layer "Render").
 //!
 //! Turns a list of [`Job`]s into one 1-bit [`Bitmap`] ([`render_label`]): text (FR-TXT),
-//! Markdown (FR-MD), LaTeX formulas (FR-TEX), images (FR-IMG), marks (FR-MRK), QR codes (FR-QR-01), composing (FR-OUT-01) and PNG output
+//! Markdown (FR-MD), LaTeX formulas (FR-TEX), images (FR-IMG), marks (FR-MRK), QR codes (FR-QR-01),
+//! drawings from SVG path data (FR-EXT-06), composing (FR-OUT-01) and PNG output
 //! (FR-OUT-02).
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::exit)]
 #![warn(missing_docs)]
 
 mod bitmap;
 mod compose;
+mod drawing;
 mod flag;
 pub mod font;
 mod font_size;
@@ -33,6 +35,7 @@ pub use bitmap::{Bitmap, PngError};
 pub use compose::{
     ImageTooHigh, LabelStyle, MarginTooSmall, RenderError, RenderEvent, join, render_label,
 };
+pub use drawing::{DrawError, ViewBox, draw_stroke_in_range};
 pub use font::{FontProvider, SystemFonts, is_font_file};
 pub use font_size::FontSize;
 pub use image::{FileImageSource, ImageSource};

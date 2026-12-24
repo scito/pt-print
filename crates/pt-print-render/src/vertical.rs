@@ -7,6 +7,7 @@
 use std::fmt;
 
 use crate::bitmap::Bitmap;
+use crate::drawing::ViewBox;
 use crate::font_size::{FontSize, hundredths, hundredths_of_number};
 use crate::length::{Ends, Length};
 use crate::text::{MIN_FONT_SIZE, TextError};
@@ -288,6 +289,12 @@ pub enum VerticalSetting {
     Upright(bool),
     /// `--column-gap` (FR-LAY-09, M12.4); `None` for `normal` (half the font size).
     ColumnGap(Option<Length>),
+    /// `--draw-viewbox` (FR-EXT-06, M12.6); `None` for `none` (the bounding box of the path).
+    DrawViewBox(Option<ViewBox>),
+    /// `--draw-stroke` (FR-EXT-06, M12.6).
+    DrawStroke(Length),
+    /// `--draw-fill` (`true`) or `--no-draw-fill` (`false`, FR-EXT-06, M12.6).
+    DrawFill(bool),
 }
 
 impl VerticalSetting {
@@ -323,6 +330,10 @@ impl VerticalSetting {
             Self::Upright(true) => "vertical",
             Self::Upright(false) => "no-vertical",
             Self::ColumnGap(_) => "column-gap",
+            Self::DrawViewBox(_) => "draw-viewbox",
+            Self::DrawStroke(_) => "draw-stroke",
+            Self::DrawFill(true) => "draw-fill",
+            Self::DrawFill(false) => "no-draw-fill",
         }
     }
 }
@@ -374,6 +385,12 @@ pub struct Vertical {
     pub upright: bool,
     /// `--column-gap` of `--vertical`; `None` is half the font size (FR-LAY-09).
     pub column_gap: Option<Length>,
+    /// `--draw-viewbox`; `None` is the bounding box of the path (FR-EXT-06, M12.6).
+    pub draw_viewbox: Option<ViewBox>,
+    /// `--draw-stroke`; `None` is the default of 2 px (FR-EXT-06, M12.6).
+    pub draw_stroke: Option<Length>,
+    /// `--draw-fill`: the area without a stroke (FR-EXT-06, M12.6).
+    pub draw_fill: bool,
 }
 
 impl Vertical {
@@ -401,6 +418,9 @@ impl Vertical {
             VerticalSetting::Invert(invert) => self.invert = invert,
             VerticalSetting::Upright(upright) => self.upright = upright,
             VerticalSetting::ColumnGap(gap) => self.column_gap = gap,
+            VerticalSetting::DrawViewBox(area) => self.draw_viewbox = area,
+            VerticalSetting::DrawStroke(stroke) => self.draw_stroke = Some(stroke),
+            VerticalSetting::DrawFill(fill) => self.draw_fill = fill,
         }
     }
 
