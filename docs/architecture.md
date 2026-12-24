@@ -186,6 +186,6 @@ See [`adr/README.md`](adr/README.md).
 | `png` pulls two `miniz_oxide` versions | `deny.toml` exception, ADR 0011 |
 | PT-P750W and other models are not tested on hardware | documented as untested; reference profile only verified on PT-P710BT |
 | The USB transport (`UsbDiscovery`) has no automatic tests | hardware checklist in `docs/device-tests.md` |
-| Windows on ARM64 is not tested on a device; on Windows x86_64 and macOS USB and Bluetooth are confirmed (Q-75, Q-76, 2026-12-20) | M7 checklist in `docs/device-tests.md`; CI runs all tests without hardware on Windows (x86_64, ARM64) and macOS; README marks ARM64 untested |
+| Windows on ARM64 is not tested on a device; on Windows x86_64 and macOS USB and Bluetooth are confirmed (Q-75, Q-76, 2026-12-20) | M7 checklist in `docs/device-tests.md`; CI runs all tests without hardware on Windows (x86_64, ARM64) and macOS (`macos.yml`); README marks ARM64 untested |
 | `unsafe` in the Windows module (exception from NFR-05) | ADR 0012; one file, `// SAFETY:` on every block (clippy), architecture test |
 | `clap` error texts differ from argp | exit codes are the contract (NFR-01) |

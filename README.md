@@ -1,5 +1,17 @@
 # pt-print
 
+[![CI](https://github.com/scito/pt-print/actions/workflows/ci.yml/badge.svg?branch=master&event=push)](https://github.com/scito/pt-print/actions/workflows/ci.yml)
+[![macOS](https://github.com/scito/pt-print/actions/workflows/macos.yml/badge.svg?branch=master&event=push)](https://github.com/scito/pt-print/actions/workflows/macos.yml)
+[![COPR](https://github.com/scito/pt-print/actions/workflows/copr.yml/badge.svg)](https://copr.fedorainfracloud.org/coprs/scit0/pt-print/)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fscito%2Fpt-print%2Fbadges%2Fcoverage.json)](https://github.com/scito/pt-print/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/scito/pt-print)](https://github.com/scito/pt-print/blob/master/LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/scito/pt-print?sort=semver)](https://github.com/scito/pt-print/releases/latest)<br>
+[![Minimum Rust version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fscito%2Fpt-print%2Fmaster%2FCargo.toml&query=%24.workspace.package.rust-version&label=rust&suffix=%2B&color=blue)](#building)
+[![Linux](https://img.shields.io/badge/os-linux-yellow)](#linux)
+[![Windows](https://img.shields.io/badge/os-windows-yellow)](#windows)
+[![macOS](https://img.shields.io/badge/os-macos-yellow)](#macos)
+[![Stand With Ukraine](https://raw.githubusercontent.com/vshymanskyy/StandWithUkraine/main/badges/StandWithUkraine.svg)](https://stand-with-ukraine.pp.ua)
+
 Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bluetooth or CUPS (`lp`), or write them as PNG.
 
 ## About
@@ -890,6 +902,8 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --target x86_64-pc-windows-gnu -- -D warnings   # Windows code
 cargo deny check
 scripts/fr-coverage.sh                     # requirement -> test overview
+cargo llvm-cov --workspace --all-features --ignore-filename-regex 'transport/src/usb\.rs$'
+                                           # line coverage as in the badge (needs cargo-llvm-cov)
 UPDATE_GOLDEN=1 cargo test                 # regenerate golden images, man pages, udev rule and the
                                            # options in this README (review them!)
 scripts/check.sh                           # all CI checks at once, with a summary (--quick: fmt,
@@ -898,7 +912,7 @@ scripts/check.sh                           # all CI checks at once, with a summa
 
 ### Updating dependencies
 
-Dependabot opens a pull request every day for new versions of the Cargo dependencies and the GitHub Actions ([`.github/dependabot.yml`](.github/dependabot.yml)): minor and patch updates grouped in one PR, which is merged automatically when CI is green ([`dependabot-automerge.yml`](.github/workflows/dependabot-automerge.yml)); major updates one by one, merged after a review.
+Dependabot opens a pull request every day for new versions of the Cargo dependencies and the GitHub Actions ([`.github/dependabot.yml`](.github/dependabot.yml)): minor and patch updates grouped in one PR, which is merged automatically when CI is green, also on macOS ([`dependabot-automerge.yml`](.github/workflows/dependabot-automerge.yml)); major updates one by one, merged after a review.
 
 `scripts/deps.sh` does the rest (`cargo-edit` is needed for major versions: `cargo install --locked cargo-edit`):
 

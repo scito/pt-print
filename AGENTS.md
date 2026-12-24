@@ -53,7 +53,7 @@ Test locations:
 
 - Never put logic in the CLI. Library crates do not write to stdout/stderr, do not call `exit` and read neither arguments nor environment variables.
 - Render and protocol do not know each other. `clap` only in the CLI, `ratex-*` only in `crates/pt-print-render/src/math/ratex.rs` (FR-TEX-04), `nusb`/`bluer`/`nix`/`windows-sys` only in transport.
-- Platforms: options and messages depend on `core::Platform` (a parameter, tested on Linux for all platforms via `CliRunner::platform`); only transports use `cfg`. Windows MSVC builds link the C runtime statically (`.cargo/config.toml`, ADR 0020); `RUSTFLAGS` replaces these flags. Check Windows code with `cargo clippy --workspace --all-targets --all-features --target x86_64-pc-windows-gnu`; macOS only builds in CI.
+- Platforms: options and messages depend on `core::Platform` (a parameter, tested on Linux for all platforms via `CliRunner::platform`); only transports use `cfg`. Windows MSVC builds link the C runtime statically (`.cargo/config.toml`, ADR 0020); `RUSTFLAGS` replaces these flags. Check Windows code with `cargo clippy --workspace --all-targets --all-features --target x86_64-pc-windows-gnu`; macOS only builds in CI (`macos.yml`; cancelled jobs there mean that GitHub had no free runner).
 - Hardware is accessed only through the `Transport` and `DeviceDiscovery` traits (NFR-14).
 
 ## Commands
@@ -67,7 +67,7 @@ cargo test -- --ignored                      # hardware tests (only after asking
 cargo fmt --all --check                      # formatting
 cargo clippy --workspace --all-targets --all-features -- -D warnings   # lints
 cargo clippy --workspace --all-targets --all-features --target x86_64-pc-windows-gnu -- -D warnings   # Windows code
-cargo llvm-cov                               # coverage
+cargo llvm-cov --workspace --all-features --ignore-filename-regex 'transport/src/usb\.rs$'   # coverage as in CI (at least 80 % of the lines, NFR-02)
 cargo insta review                           # review and accept snapshots
 cargo deny check                             # licenses, advisories, sources
 UPDATE_GOLDEN=1 cargo test                   # regenerate golden images and generated docs, then review them

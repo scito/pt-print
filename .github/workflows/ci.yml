@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # CI (NFR-02, NFR-03, NFR-10, NFR-11, NFR-12, NFR-15, NFR-PLT-01). Runs on every push and pull request;
 # cargo deny additionally runs daily because new advisories appear without code changes.
+# macOS has its own workflow (macos.yml, Q-180). README badges: NFR-07.
 name: CI
 
 on:
@@ -52,11 +53,11 @@ jobs:
   test:
     name: test (${{ matrix.os }})
     if: github.event_name != 'schedule'
-    # Linux, Windows and macOS on x86_64 and ARM64 (NFR-PLT-01, FR-PLT-06).
+    # Linux and Windows on x86_64 and ARM64 (NFR-PLT-01, FR-PLT-06); macOS: macos.yml.
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -88,41 +89,9 @@ jobs:
           unset RUSTFLAGS
           cargo build --release --locked -p pt-print
           scripts/check-runtime-deps.sh target/release/pt-print.exe
-      # the tarball of the release, so that a broken package shows up before a release
-      - name: macOS tarball (NFR-15, FR-PLT-06)
-        if: runner.os == 'macOS'
-        run: |
-          cargo build --release --locked -p pt-print
-          scripts/check-runtime-deps.sh target/release/pt-print
-          scripts/package-macos.sh
-          tar -xzf dist/pt-print-*-macos-arm64.tar.gz -C "$RUNNER_TEMP"
-          "$RUNNER_TEMP"/pt-print-*-macos-arm64/pt-print --version
       - name: Requirement coverage (NFR-02)
         if: runner.os == 'Linux'
         run: scripts/fr-coverage.sh
-
-  # FR-PLT-06, Q-162: install both formulas from this commit as a tap. They point to the last
-  # published release, so this checks the formulas, not the code of the commit.
-  homebrew:
-    name: Homebrew tap (FR-PLT-06)
-    if: github.event_name != 'schedule'
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - run: brew tap scito/pt-print "file://$GITHUB_WORKSPACE"
-      - name: pt-print (finished program)
-        run: |
-          brew install scito/pt-print/pt-print
-          brew test scito/pt-print/pt-print
-          pt-print --version
-          brew uninstall scito/pt-print/pt-print
-      - name: pt-print-source (build from source)
-        run: |
-          brew install scito/pt-print/pt-print-source
-          brew test scito/pt-print/pt-print-source
-          pt-print --version
 
   msrv:
     name: MSRV
@@ -143,6 +112,10 @@ jobs:
     name: coverage
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    outputs:
+      lines: ${{ steps.percent.outputs.lines }}
+    env:
+      IGNORE: pt-print-transport/src/usb\.rs$
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -150,8 +123,49 @@ jobs:
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@cargo-llvm-cov
-      # Goal: >= 80 % lines without the USB backend (NFR-02); enforced once M3 adds it.
-      - run: cargo llvm-cov --workspace --all-features --summary-only
+      # NFR-02: >= 80 % of the lines without the USB backend, which needs a printer
+      - run: >-
+          cargo llvm-cov --workspace --all-features --summary-only --fail-under-lines 80
+          --ignore-filename-regex "$IGNORE"
+      # rounded down, so that the badge never promises more than measured
+      - id: percent
+        run: |
+          percent=$(cargo llvm-cov report --json --summary-only --ignore-filename-regex "$IGNORE" |
+            jq '.data[0].totals.lines.percent | floor')
+          echo "lines=$percent" >> "$GITHUB_OUTPUT"
+
+  # NFR-07, Q-180: the number of the coverage badge as the only file of the branch "badges", which
+  # shields.io reads. The branch has one commit without history, so it is replaced every time. A
+  # job of its own, because only it may write, and only after a push to master.
+  coverage-badge:
+    name: coverage badge
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: coverage
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: coverage-badge
+    steps:
+      - name: Write coverage.json to the branch badges
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PERCENT: ${{ needs.coverage.outputs.lines }}
+        run: |
+          jq -n --argjson lines "$PERCENT" '{
+            schemaVersion: 1,
+            label: "coverage",
+            message: "\($lines)%",
+            color: (if $lines >= 90 then "brightgreen" else "green" end)
+          }' > coverage.json
+          cat coverage.json
+          git init --quiet --initial-branch=badges
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add coverage.json
+          git commit --quiet -m "coverage of $GITHUB_SHA"
+          gh auth setup-git
+          git push --force "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" badges
 
   runtime-deps:
     name: runtime dependencies (NFR-15)

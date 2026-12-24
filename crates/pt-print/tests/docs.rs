@@ -318,20 +318,54 @@ fn fr_plt_06_packaging_files_exist() {
     }
 }
 
+/// The badges read their values from the source (Q-180): workflows that exist, the file that CI
+/// writes and the `rust-version` of the workspace.
+#[test]
+fn nfr_07_badges_and_their_sources() {
+    let readme = std::fs::read_to_string(root().join("README.md")).unwrap();
+    for name in ["ci.yml", "macos.yml", "copr.yml"] {
+        assert!(
+            readme.contains(&format!("/actions/workflows/{name}/badge.svg")),
+            "{name}"
+        );
+        assert!(root().join(".github/workflows").join(name).exists());
+    }
+    assert!(readme.contains("%2Fscito%2Fpt-print%2Fbadges%2Fcoverage.json"));
+    let ci = std::fs::read_to_string(root().join(".github/workflows/ci.yml")).unwrap();
+    assert!(ci.contains("> coverage.json") && ci.contains(".git\" badges"));
+    assert!(ci.contains("--fail-under-lines 80"));
+    assert!(readme.contains("query=%24.workspace.package.rust-version"));
+    let cargo = std::fs::read_to_string(root().join("Cargo.toml")).unwrap();
+    let package = cargo.split("[workspace.package]").nth(1).unwrap();
+    assert!(
+        package
+            .split("\n[")
+            .next()
+            .unwrap()
+            .contains("rust-version")
+    );
+}
+
 /// CI tests on every platform and architecture of chapter 18; text files are checked out with
 /// LF everywhere (NFR-PLT-01).
 #[test]
 fn nfr_plt_01_ci_matrix_and_line_endings() {
-    let ci = std::fs::read_to_string(root().join(".github/workflows/ci.yml")).unwrap();
+    let workflow =
+        |name: &str| std::fs::read_to_string(root().join(".github/workflows").join(name)).unwrap();
+    let ci = workflow("ci.yml");
     for runner in [
         "ubuntu-latest",
         "ubuntu-24.04-arm",
         "windows-latest",
         "windows-11-arm",
-        "macos-latest",
     ] {
         assert!(ci.contains(runner), "ci.yml: {runner}");
     }
+    let macos = workflow("macos.yml");
+    assert!(macos.contains("runs-on: macos-latest"));
+    assert!(macos.contains("cargo test --workspace --all-features"));
+    // updates of dependencies are merged only if both are green (Q-180)
+    assert!(workflow("dependabot-automerge.yml").contains("in ci.yml macos.yml;"));
     let attributes = std::fs::read_to_string(root().join(".gitattributes")).unwrap();
     assert!(attributes.contains("* text=auto eol=lf"));
     assert!(attributes.contains("*.png binary"));

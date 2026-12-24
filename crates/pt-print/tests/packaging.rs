@@ -235,7 +235,7 @@ fn fr_plt_06_repository_is_a_homebrew_tap() {
     let notes = read("scripts/release-notes.sh");
     assert!(notes.contains("brew install scito/pt-print/pt-print\\`"));
     assert!(notes.contains("pt-print-source"));
-    assert!(read(".github/workflows/ci.yml").contains("brew tap scito/pt-print"));
+    assert!(read(".github/workflows/macos.yml").contains("brew tap scito/pt-print"));
 }
 
 /// The macOS tarball (FR-PLT-06, Q-161) is built, checked (NFR-15) and attached to the release.
@@ -253,7 +253,7 @@ fn fr_plt_06_macos_tarball_is_part_of_the_release() {
             assert!(root().join(&file).exists(), "{file}");
         }
     }
-    for workflow in ["ci.yml", "release.yml"] {
+    for workflow in ["macos.yml", "release.yml"] {
         let text = read(&format!(".github/workflows/{workflow}"));
         assert!(text.contains("scripts/package-macos.sh"), "{workflow}");
     }

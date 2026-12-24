@@ -13,6 +13,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `--text-file <file>` prints the text of a file, `-` reads it from stdin: `hostname | pt-print --text-file -` (FR-TXT-08, Q-177). `-` given twice for stdin is an error (V40).
 - Text files as positional arguments: `pt-print address.txt`; a Markdown file (`.md`, `.markdown` and similar) switches on `-m`. `-` reads text or a PNG image from stdin: `hostname | pt-print -` (FR-CLI-01, Q-178).
 - README: how to print SVG, PDF, JPEG and other formats through a pipe (`-I -`, in Markdown `![](-)`); the help of `-i` and `-I` mentions `-` for stdin (FR-IMG-03).
+- README: badges for CI, macOS, COPR, coverage, license, release, Rust version and operating systems (NFR-07, Q-180). CI measures the coverage of the badge and fails below 80 % of the lines (NFR-02); the macOS jobs have their own workflow `macos.yml`.
 
 ### Changed
 

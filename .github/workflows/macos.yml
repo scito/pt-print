@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# CI on macOS (NFR-PLT-01, FR-PLT-06, Q-180). Runs on every push and pull request like ci.yml. A
+# workflow of its own with its own badge, because GitHub often has no free macOS runner and cancels
+# the jobs after 15 minutes; then only this workflow is red: "Re-run failed jobs".
+name: macOS
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  # New or changed snapshots fail the build (NFR-14).
+  INSTA_UPDATE: "no"
+
+jobs:
+  test:
+    name: test (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      # the platform's own code (serial ports) with and without Bluetooth
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+      - run: cargo test --workspace
+      # feature "testing" also enables the doc tests of the mocks and fixtures
+      - run: cargo test --workspace --all-features
+      # the tarball of the release, so that a broken package shows up before a release
+      - name: macOS tarball (NFR-15, FR-PLT-06)
+        run: |
+          cargo build --release --locked -p pt-print
+          scripts/check-runtime-deps.sh target/release/pt-print
+          scripts/package-macos.sh
+          tar -xzf dist/pt-print-*-macos-arm64.tar.gz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP"/pt-print-*-macos-arm64/pt-print --version
+
+  # FR-PLT-06, Q-162: install both formulas from this commit as a tap. They point to the last
+  # published release, so this checks the formulas, not the code of the commit.
+  homebrew:
+    name: Homebrew tap (FR-PLT-06)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: brew tap scito/pt-print "file://$GITHUB_WORKSPACE"
+      - name: pt-print (finished program)
+        run: |
+          brew install scito/pt-print/pt-print
+          brew test scito/pt-print/pt-print
+          pt-print --version
+          brew uninstall scito/pt-print/pt-print
+      - name: pt-print-source (build from source)
+        run: |
+          brew install scito/pt-print/pt-print-source
+          brew test scito/pt-print/pt-print-source
+          pt-print --version
