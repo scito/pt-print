@@ -146,7 +146,7 @@ xclip -selection clipboard -t image/png -o | pt-print -I -   # X11
 
 - Convert to more pixels than the tape is high: `-I` only scales down, a small image stays small.
 - White symbols on a transparent background print as nothing; invert them with `-channel RGB -negate +channel` in `magick`.
-- `-` works once per call and only as the file of `-i` or `-I`; on its own it is the text "-".
+- `-` works once per call, as the file of `-i` or `-I` or as an image in Markdown (`-m -t '![](-) Panel 3'`, scaled to the line height); on its own it is the text "-".
 - `-P` needs a terminal and does not work with a pipe. Check the label with `--force-tape-width 76 -w label.png` instead.
 - Windows: PowerShell before version 7.4 damages binary data in pipes. Run the pipe in `cmd` there: `cmd /c "magick photo.jpg png:- | pt-print -I -"`.
 - A single path of an SVG file can be drawn without another program: [`--draw-svg-path`](#drawings---draw-svg-path).

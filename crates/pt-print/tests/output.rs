@@ -1230,6 +1230,29 @@ fn fr_md_04_rule_not_between_lines() {
     }
 }
 
+/// `![](-)` reads the image from stdin and gives the same label as the file.
+#[test]
+fn fr_md_05_image_from_stdin() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut image = Bitmap::new(20, 20);
+    for i in 0..20 {
+        image.set(i, i, true);
+    }
+    let bytes = image.to_png().unwrap();
+    std::fs::write(dir.path().join("logo.png"), &bytes).unwrap();
+    let label = |runner: CliRunner, text: &str| {
+        let outcome = write(&runner, dir.path(), &["-m", "-t", text]);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        read_label(dir.path())
+    };
+    // forward slashes: backslashes are escapes in Markdown
+    let path = dir.path().join("logo.png");
+    let path = path.to_str().unwrap().replace('\\', "/");
+    let from_file = label(CliRunner::new(), &format!("![](<{path}>) A"));
+    let from_stdin = label(CliRunner::new().stdin(bytes), "![](-) A");
+    assert_eq!(from_stdin, from_file);
+}
+
 #[test]
 fn fr_md_05_image_errors() {
     let dir = tempfile::tempdir().unwrap();

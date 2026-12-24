@@ -568,7 +568,7 @@ This is the layout with the defaults `--line-distribution around` and without `-
 ### FR-MD-05 Images
 - Syntax `![alt](path)`: the alt text ends at the first `]` (`\]` inside it is allowed). The path has no spaces (parentheses inside must be balanced); if it contains spaces, it is put in angle brackets: `![alt](<my logo.png>)`. An optional title in `"…"` or `'…'`, separated by a space (`![a](x.png "Title")`), and the alt text are ignored. Spaces after `(` and before `)` are allowed; escapes (FR-MD-03) in the path are resolved.
 - Prefix `file://` is removed. If the rest contains `://` → `only local image paths are supported: <path>`, rendering fails.
-- Loading as FR-IMG-03; error → `could not load image '<path>'`.
+- Loading as FR-IMG-03, also `![](-)` from stdin; error → `could not load image '<path>'`.
 - The image is scaled to the height from the top edge of the line to the baseline, `max_height − ofs` (FR-TXT-05; at least 1 pixel; also enlarged, aspect ratio is kept), and converted to black and white (FR-IMG-04). For lines without descenders and for lines with images only, this is `max_height` (Q-61).
 - The image stands with its bottom edge on the baseline of the line.
 - Incomplete or invalid syntax (`![a](x` without `)`, `![a](my logo.png)`) is normal text.
