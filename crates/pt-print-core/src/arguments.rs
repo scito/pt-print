@@ -143,6 +143,12 @@ pub enum OptionId {
     Invert,
     /// `--no-invert` (FR-OUT-07, M12.2).
     NoInvert,
+    /// `--frame` (FR-OUT-09, M12.7).
+    Frame,
+    /// `--no-frame` (FR-OUT-09, M12.7).
+    NoFrame,
+    /// `--frame-stroke` (FR-OUT-09, M12.7).
+    FrameStroke,
     /// `--vertical` (FR-LAY-09, M12.4).
     Vertical,
     /// `--no-vertical` (FR-LAY-09, M12.4).
@@ -258,6 +264,9 @@ impl OptionId {
             Self::CableDiameter => "cable-diameter",
             Self::Invert => "invert",
             Self::NoInvert => "no-invert",
+            Self::Frame => "frame",
+            Self::NoFrame => "no-frame",
+            Self::FrameStroke => "frame-stroke",
             Self::Vertical => "vertical",
             Self::NoVertical => "no-vertical",
             Self::ColumnGap => "column-gap",

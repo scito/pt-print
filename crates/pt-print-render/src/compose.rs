@@ -8,6 +8,7 @@ use crate::bitmap::Bitmap;
 use crate::drawing::{self, DrawError, DrawStyle};
 use crate::font::{FontError, FontProvider, FontSpec};
 use crate::font_size::FontSize;
+use crate::frame::{Frame, FrameTooSmall};
 use crate::image::{ImageError, ImageSource};
 use crate::job::Job;
 use crate::markdown::{self, MarkdownError};
@@ -180,6 +181,9 @@ pub enum RenderError {
     /// A margin of `--vmargin` without effect, without `-f` (FR-OUT-06, FR-CLI-14).
     #[error("{0}")]
     MarginTooSmall(MarginTooSmall),
+    /// `--frame` leaves no space for its content (FR-OUT-09).
+    #[error(transparent)]
+    Frame(#[from] FrameTooSmall),
     /// `--vmargin` leaves no dot between the margins (FR-OUT-06).
     #[error("--vmargin of {top} px and {bottom} px leaves no dot on a tape of {tape} px")]
     NoRoom {
@@ -266,9 +270,11 @@ pub fn render_label(
         images,
         events,
     };
-    let mut parts = Vec::with_capacity(jobs.len());
-    // whether the ground of each part is black (FR-OUT-07)
-    let mut inverted = Vec::with_capacity(jobs.len());
+    let mut parts = Parts {
+        print_width: style.print_width,
+        overlap: style.overlap,
+        ..Parts::default()
+    };
     // `style.align` is the alignment before the first `-a` (Q-91).
     let mut align = style.align;
     let mut vertical = style.vertical;
@@ -284,12 +290,19 @@ pub fn render_label(
                     valign,
                 }));
         }
+        // Not QR codes, which many scanners do not read white on black, nor cut marks (Q-153).
+        let invert = vertical.invert && !matches!(job, Job::QrCode(_) | Job::Cutmark);
+        let frame = parts.frame_for(job, &vertical, style, invert)?;
+        let margins = style.margins_inside(&vertical, frame.as_ref());
         let part = match job {
             Job::Align(next) => {
                 align = *next;
                 continue;
             }
             Job::Vertical(setting) => {
+                if matches!(setting, VerticalSetting::Frame(_)) {
+                    parts.close_frame();
+                }
                 vertical.apply(*setting);
                 vmargin_given |= matches!(setting, VerticalSetting::VMargin(_));
                 continue;
@@ -307,7 +320,9 @@ pub fn render_label(
                     &mut context,
                     job,
                     &inner,
-                    qr_neighbours(jobs, index, style.vertical.invert),
+                    margins,
+                    frame.as_ref(),
+                    qr_neighbours(jobs, index, style.vertical.invert, frame.as_ref()),
                 )?
             }
             Job::Cutmark => {
@@ -318,8 +333,6 @@ pub fn render_label(
                 length.to_px(style.resolution.along).max(1),
             ),
         };
-        // Not QR codes, which many scanners do not read white on black, nor cut marks (Q-153).
-        let invert = vertical.invert && !matches!(job, Job::QrCode(_) | Job::Cutmark);
         let part = if invert {
             part.inverted(style.print_width)
         } else {
@@ -327,19 +340,21 @@ pub fn render_label(
         };
         // A line goes on beyond the edges of the tape where --vmargin leaves no space; on a black
         // ground it is white (FR-OUT-08).
-        let (top, bottom) = style.margins(&vertical);
+        let (top, bottom) = margins;
         let line = |margin: u32| matches!(job, Job::VLine(_)) && margin == 0;
-        parts.push(part.with_overlap(style.overlap, line(top) != invert, line(bottom) != invert));
-        inverted.push(invert);
+        parts.push(
+            part.with_overlap(style.overlap, line(top) != invert, line(bottom) != invert),
+            invert,
+        );
     }
-    let label = join(&parts);
+    let label = parts.label();
     let label = if style.middlemark {
         Some(marks::middlemark(
             label,
             style.print_width,
             style.resolution.along,
             style.overlap,
-            |x| ground_is_black(&parts, &inverted, x),
+            |x| parts.ground_is_black(x),
         ))
     } else {
         label
@@ -356,23 +371,17 @@ pub fn render_label(
 
 /// Text, an image, a QR code, a vertical line or a drawing, rendered into the space between the `--vmargin` margins and
 /// placed below the top one (FR-OUT-06). `style` carries the alignment and the vertical
-/// placement in effect.
+/// placement in effect, `margins` the space at the top and bottom, with `--frame` up to the
+/// content of the frame (FR-OUT-09).
 fn between_margins(
     context: &mut Context<'_>,
     job: &Job,
     style: &LabelStyle,
+    (top, bottom): (u32, u32),
+    frame: Option<&Frame>,
     neighbours: Neighbours,
 ) -> Result<Bitmap, RenderError> {
-    let (top, bottom) = style.margins(&style.vertical);
-    let space = style
-        .print_width
-        .checked_sub(top.saturating_add(bottom))
-        .filter(|space| *space > 0)
-        .ok_or(RenderError::NoRoom {
-            top: top + style.edge,
-            bottom: bottom + style.edge,
-            tape: style.print_width + 2 * style.edge,
-        })?;
+    let space = style.space(top, bottom)?;
     let inner = LabelStyle {
         print_width: space,
         ..style.clone()
@@ -380,7 +389,15 @@ fn between_margins(
     if let Job::Text(lines) = job
         && inner.vertical.flag
     {
-        return flag::render_flag(context, lines, &inner, style.print_width, top, text_block);
+        return flag::render_flag(
+            context,
+            lines,
+            &inner,
+            style.print_width,
+            top,
+            frame,
+            text_block,
+        );
     }
     let part = match job {
         Job::Text(lines) if inner.vertical.upright => {
@@ -519,8 +536,9 @@ fn fit_image(
 
 /// The neighbours of the QR code at `index` (Q-88): the next job on each side that renders
 /// something (`-a` does not), except padding, whose space the user chose. With `--invert`
-/// padding is black and a neighbour too (FR-OUT-07); `invert` applies before the first job.
-fn qr_neighbours(jobs: &[Job], index: usize, invert: bool) -> Neighbours {
+/// padding is black and a neighbour too (FR-OUT-07); `invert` applies before the first job. So is
+/// the line of the `frame` around the code if it comes first (FR-OUT-09).
+fn qr_neighbours(jobs: &[Job], index: usize, invert: bool, frame: Option<&Frame>) -> Neighbours {
     let inverted_at = |at: usize| {
         jobs.iter()
             .take(at)
@@ -534,26 +552,128 @@ fn qr_neighbours(jobs: &[Job], index: usize, invert: bool) -> Neighbours {
     let neighbour = |found: Option<(usize, &Job)>| {
         found.is_some_and(|(at, job)| !matches!(job, Job::Pad(_)) || inverted_at(at))
     };
-    let visible = |(_, job): &(usize, &Job)| job.is_visible();
-    let before = jobs.iter().enumerate().take(index).rev().find(visible);
-    let after = jobs.iter().enumerate().skip(index + 1).find(visible);
+    let sides = frame.is_some_and(Frame::has_sides);
+    let is_frame = |job: &Job| matches!(job, Job::Vertical(VerticalSetting::Frame(_)));
+    // the next job, or with a frame its line, which starts at the option or the end of the label
+    let next = |found: Option<(usize, &Job)>| match found {
+        Some((_, job)) if is_frame(job) => true,
+        None => sides,
+        job => neighbour(job),
+    };
+    let relevant = |(_, job): &(usize, &Job)| job.is_visible() || (sides && is_frame(job));
     Neighbours {
-        before: neighbour(before),
-        after: neighbour(after),
+        before: next(jobs.iter().enumerate().take(index).rev().find(relevant)),
+        after: next(jobs.iter().enumerate().skip(index + 1).find(relevant)),
     }
 }
 
-/// Whether the part at column `x` of the joined label is inverted (FR-OUT-07).
-fn ground_is_black(parts: &[Bitmap], inverted: &[bool], x: u32) -> bool {
-    let mut end = 0;
-    parts
-        .iter()
-        .zip(inverted)
-        .find(|(part, _)| {
-            end += part.width();
-            x < end
-        })
-        .is_some_and(|(_, inverted)| *inverted)
+/// The parts of a label in order, with the frames around them (FR-OUT-01, FR-OUT-09).
+#[derive(Default)]
+struct Parts {
+    print_width: u32,
+    overlap: u32,
+    images: Vec<Bitmap>,
+    /// Whether the ground of each part is black (FR-OUT-07).
+    inverted: Vec<bool>,
+    /// Finished frames with their first column and their width.
+    frames: Vec<(Frame, u32, u32)>,
+    /// The frame around the following parts with its first column.
+    open: Option<(Frame, u32)>,
+}
+
+impl Parts {
+    fn push(&mut self, part: Bitmap, inverted: bool) {
+        self.images.push(part);
+        self.inverted.push(inverted);
+    }
+
+    fn width(&self) -> u32 {
+        self.images.iter().map(Bitmap::width).sum()
+    }
+
+    /// The frame around `job`, opened before it if none is open: one around all jobs up to
+    /// `--no-frame`; a flag ends it and has frames of its own (FR-OUT-09). `inverted`: the ground
+    /// of the job, which goes on up to the edge of the frame.
+    fn frame_for(
+        &mut self,
+        job: &Job,
+        vertical: &Vertical,
+        style: &LabelStyle,
+        inverted: bool,
+    ) -> Result<Option<Frame>, RenderError> {
+        let Some(frame_style) = vertical.frame.filter(|_| job.is_visible()) else {
+            return Ok(None);
+        };
+        let flag = vertical.flag && matches!(job, Job::Text(_));
+        if flag {
+            self.close_frame();
+        }
+        if let Some((frame, _)) = self.open {
+            return Ok(Some(frame));
+        }
+        let (top, bottom) = style.margins(vertical);
+        let space = style.space(top, bottom)?;
+        let stroke = vertical.frame_stroke;
+        let frame = Frame::new(frame_style, stroke, style.resolution, top, space)?;
+        if !flag {
+            self.open = Some((frame, self.width()));
+            self.push_side(&frame, inverted);
+        }
+        Ok(Some(frame))
+    }
+
+    fn close_frame(&mut self) {
+        if let Some((frame, start)) = self.open.take() {
+            self.push_side(&frame, self.inverted.last().copied().unwrap_or(false));
+            self.frames.push((frame, start, self.width() - start));
+        }
+    }
+
+    /// The space for the line before or after the content of a frame.
+    fn push_side(&mut self, frame: &Frame, inverted: bool) {
+        if frame.side() == 0 {
+            return;
+        }
+        let side = Bitmap::new(frame.side(), self.print_width);
+        let side = if inverted {
+            side.inverted(self.print_width)
+        } else {
+            side
+        };
+        self.push(
+            side.with_overlap(self.overlap, inverted, inverted),
+            inverted,
+        );
+    }
+
+    /// The joined label; the lines of the frames have the opposite color of the ground.
+    fn label(&mut self) -> Option<Bitmap> {
+        self.close_frame();
+        let mut label = join(&self.images)?;
+        for &(frame, start, width) in &self.frames {
+            let ground: Vec<bool> = (start..start + width)
+                .map(|x| self.ground_is_black(x))
+                .collect();
+            frame.draw(width, |x, y| {
+                let black = ground.get(x as usize).is_none_or(|ground| !ground);
+                label.set(start + x, y + self.overlap, black);
+            });
+        }
+        Some(label)
+    }
+
+    /// Whether the part at column `x` of the joined label is inverted (FR-OUT-07).
+    fn ground_is_black(&self, x: u32) -> bool {
+        let mut end = 0;
+        self.images
+            .iter()
+            .zip(&self.inverted)
+            .find(|(part, _)| {
+                end += part.width();
+                x < end
+            })
+            .is_some_and(|(_, inverted)| *inverted)
+    }
 }
 
 impl LabelStyle {
@@ -590,6 +710,32 @@ impl LabelStyle {
             top.saturating_sub(self.edge),
             bottom.saturating_sub(self.edge),
         )
+    }
+
+    /// The margins of a job: `--vmargin`, or up to the content of its `frame` if that is more
+    /// (FR-OUT-09).
+    fn margins_inside(&self, vertical: &Vertical, frame: Option<&Frame>) -> (u32, u32) {
+        let (top, bottom) = self.margins(vertical);
+        let Some(frame) = frame else {
+            return (top, bottom);
+        };
+        let below = self.print_width.saturating_sub(frame.top + frame.height);
+        (
+            top.max(frame.top + frame.inset()),
+            bottom.max(below + frame.inset()),
+        )
+    }
+
+    /// The rows between the margins `top` and `bottom` (FR-OUT-06).
+    fn space(&self, top: u32, bottom: u32) -> Result<u32, RenderError> {
+        self.print_width
+            .checked_sub(top.saturating_add(bottom))
+            .filter(|space| *space > 0)
+            .ok_or(RenderError::NoRoom {
+                top: top + self.edge,
+                bottom: bottom + self.edge,
+                tape: self.print_width + 2 * self.edge,
+            })
     }
 
     /// The parameters of a text block (FR-TXT-04, FR-TXT-05).
@@ -906,7 +1052,7 @@ mod tests {
         );
         // black padding is a neighbour, white padding is not (Q-88)
         let neighbours = |jobs: &[Job], index| {
-            let found = qr_neighbours(jobs, index, false);
+            let found = qr_neighbours(jobs, index, false, None);
             (found.before, found.after)
         };
         assert_eq!(neighbours(&[INVERT, pad(), code(), pad()], 2), (true, true));
@@ -914,7 +1060,7 @@ mod tests {
             neighbours(&[INVERT, pad(), NO_INVERT, code(), pad()], 3),
             (true, false)
         );
-        assert!(qr_neighbours(&[pad(), code()], 1, true).before);
+        assert!(qr_neighbours(&[pad(), code()], 1, true, None).before);
     }
 
     #[test]
@@ -1459,10 +1605,10 @@ mod tests {
                 Job::Cutmark,
             ];
             let n = |before, after| Neighbours { before, after };
-            assert_eq!(qr_neighbours(&jobs, 0, false), n(false, false));
-            assert_eq!(qr_neighbours(&jobs, 2, false), n(false, true));
+            assert_eq!(qr_neighbours(&jobs, 0, false, None), n(false, false));
+            assert_eq!(qr_neighbours(&jobs, 2, false, None), n(false, true));
             assert_eq!(
-                qr_neighbours(&[Job::Cutmark, Job::QrCode("x".into())], 1, false),
+                qr_neighbours(&[Job::Cutmark, Job::QrCode("x".into())], 1, false, None),
                 n(true, false)
             );
             let aligned = [
@@ -1471,12 +1617,13 @@ mod tests {
                 Job::Text(vec!["y".into()]),
                 Job::Align(Align::Right),
             ];
-            assert_eq!(qr_neighbours(&aligned, 0, false), n(false, true));
+            assert_eq!(qr_neighbours(&aligned, 0, false, None), n(false, true));
             assert_eq!(
                 qr_neighbours(
                     &[Job::Align(Align::Right), Job::QrCode("x".into())],
                     1,
-                    false
+                    false,
+                    None
                 ),
                 n(false, false)
             );

@@ -14,6 +14,7 @@ mod drawing;
 mod flag;
 pub mod font;
 mod font_size;
+mod frame;
 pub mod image;
 mod job;
 mod length;
@@ -38,6 +39,7 @@ pub use compose::{
 pub use drawing::{DrawError, ViewBox, draw_stroke_in_range};
 pub use font::{FontProvider, SystemFonts, is_font_file};
 pub use font_size::FontSize;
+pub use frame::{FrameStyle, FrameTooSmall};
 pub use image::{FileImageSource, ImageSource};
 pub use job::Job;
 pub use length::{Ends, Length};

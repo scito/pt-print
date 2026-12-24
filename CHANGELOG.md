@@ -6,6 +6,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Added
 
+- `--frame[=<style>]` and `--no-frame` (configuration key `frame`; FR-OUT-09, M12.7, Q-179): one frame around the following content, `square` (default), `round`, `double`, `dashed` or `lines` (only at the top and bottom, e.g. between two symbols); `--frame-stroke` sets the thickness of the lines (default 2 px).
 - `--draw-svg-path <data>` draws symbols and small schematics from SVG path data (FR-EXT-06, M12.6, Q-172, Q-173, Q-176). For the following drawings, `--draw-viewbox` sets the area that is scaled to the height of the tape (default: the bounding box of the path), `--draw-stroke` the thickness of the lines (default 2 px) and `--draw-fill` fills them, e.g. for icons. A path outside the area is an error, with `-f` it is clipped with a warning.
 - Publishing a release starts the COPR build of the RPMs for Fedora (workflow `copr.yml`, FR-INS-05, Q-165); `scripts/release.sh` shows until when the COPR API token is valid. README: new chapter COPR.
 - New Fedora versions get their RPMs automatically: `copr.yml` checks every week and with every release for new versions and adds their chroots in COPR (`scripts/copr-chroots.sh`, FR-INS-05, Q-166).

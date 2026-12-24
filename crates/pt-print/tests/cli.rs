@@ -1104,6 +1104,12 @@ fn v26_vertical_options_inside_a_text_block() {
         (&["-t", "a", "--no-flag", "-n", "b"], "no-flag"),
         (&["-t", "a", "--invert", "-n", "b"], "invert"),
         (&["-t", "a", "--no-invert", "-n", "b"], "no-invert"),
+        (&["-t", "a", "--frame", "-n", "b"], "frame"),
+        (&["-t", "a", "--no-frame", "-n", "b"], "no-frame"),
+        (
+            &["-t", "a", "--frame-stroke", "1", "-n", "b"],
+            "frame-stroke",
+        ),
         (&["-t", "a", "--vertical", "-n", "b"], "vertical"),
         (&["-t", "a", "--no-vertical", "-n", "b"], "no-vertical"),
         (&["-t", "a", "--column-gap", "1", "-n", "b"], "column-gap"),

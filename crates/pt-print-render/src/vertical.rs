@@ -9,6 +9,7 @@ use std::fmt;
 use crate::bitmap::Bitmap;
 use crate::drawing::ViewBox;
 use crate::font_size::{FontSize, hundredths, hundredths_of_number};
+use crate::frame::FrameStyle;
 use crate::length::{Ends, Length};
 use crate::text::{MIN_FONT_SIZE, TextError};
 
@@ -295,6 +296,10 @@ pub enum VerticalSetting {
     DrawStroke(Length),
     /// `--draw-fill` (`true`) or `--no-draw-fill` (`false`, FR-EXT-06, M12.6).
     DrawFill(bool),
+    /// `--frame` or `--no-frame` (`None`, FR-OUT-09, M12.7): for every job, not only text.
+    Frame(Option<FrameStyle>),
+    /// `--frame-stroke` (FR-OUT-09, M12.7).
+    FrameStroke(Length),
 }
 
 impl VerticalSetting {
@@ -334,6 +339,9 @@ impl VerticalSetting {
             Self::DrawStroke(_) => "draw-stroke",
             Self::DrawFill(true) => "draw-fill",
             Self::DrawFill(false) => "no-draw-fill",
+            Self::Frame(Some(_)) => "frame",
+            Self::Frame(None) => "no-frame",
+            Self::FrameStroke(_) => "frame-stroke",
         }
     }
 }
@@ -391,6 +399,10 @@ pub struct Vertical {
     pub draw_stroke: Option<Length>,
     /// `--draw-fill`: the area without a stroke (FR-EXT-06, M12.6).
     pub draw_fill: bool,
+    /// `--frame` (FR-OUT-09, M12.7).
+    pub frame: Option<FrameStyle>,
+    /// `--frame-stroke`; `None` is the default of 2 px (FR-OUT-09, M12.7).
+    pub frame_stroke: Option<Length>,
 }
 
 impl Vertical {
@@ -421,6 +433,8 @@ impl Vertical {
             VerticalSetting::DrawViewBox(area) => self.draw_viewbox = area,
             VerticalSetting::DrawStroke(stroke) => self.draw_stroke = Some(stroke),
             VerticalSetting::DrawFill(fill) => self.draw_fill = fill,
+            VerticalSetting::Frame(style) => self.frame = style,
+            VerticalSetting::FrameStroke(stroke) => self.frame_stroke = Some(stroke),
         }
     }
 

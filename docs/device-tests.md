@@ -504,3 +504,13 @@ V8 was printed with `font-size = 8` from the configuration file (label 29.9 mm).
 | D1 | 12 mm: `pt-print --draw-viewbox '0 0 32 24' --draw-svg-path 'M2 12H8L10 6L14 18L18 6L22 18L24 12H30' --draw-stroke 1px --draw-svg-path 'M2 12H8L10 6L14 18L18 6L22 18L24 12H30' --draw-stroke 3px --draw-svg-path 'M2 12H8L10 6L14 18L18 6L22 18L24 12H30' -p 2 R1` | three resistors with lines of 2, 1 and 3 px without gaps; the first one fits the text best | 2026-12-24: correct (owner) |
 | D2 | 24 mm: as D1 | is 2 px still thick enough for the larger drawing? | 2026-12-24: correct (owner) |
 | D3 | 12 mm: `pt-print --draw-viewbox '0 0 24 24' --draw-svg-path 'M0 0H24V24H0ZM4 12A8 8 0 0 1 20 12A8 8 0 0 1 4 12Z'` | the frame is complete and equally thick at all four edges, the circle is round | 2026-12-24: correct (owner) |
+
+## M12.7 checklist: frames (FR-OUT-09, Q-179)
+
+12 mm tape, about 15 cm in total. The images are covered by tests; this checks the thickness of the lines and the edges of the tape.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| F1 | `pt-print --frame Cellar --no-frame -p 2 --frame=round Cellar --no-frame -p 2 --frame=double Cellar --no-frame -p 2 --frame=dashed Cellar` | all lines are complete and equally thick on all four sides, narrow white edges of the tape outside | open |
+| F2 | `pt-print --full-width --frame Cellar` | are the lines at the top and bottom complete, or is a part missing at one edge (see V4)? | open |
+| F3 | `pt-print -A --frame Cellar` | with auto cut the lines before and after the text are both there | open |

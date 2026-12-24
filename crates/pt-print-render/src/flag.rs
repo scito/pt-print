@@ -6,6 +6,7 @@ use std::f64::consts::PI;
 
 use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError, RenderEvent};
+use crate::frame::Frame;
 use crate::length::Length;
 use crate::max_len;
 use crate::rotate;
@@ -76,7 +77,8 @@ fn wrap_area(diameter: Option<Length>, length: u32, dpi: u32) -> u32 {
 
 /// Renders a text block as a flag label with `render` (its lines, the style, whether compact).
 /// `style` is the space between the `--vmargin` margins, `top` the top margin; the fold marks
-/// use the whole `print_width`.
+/// use the whole `print_width`. With `frame` the text space of each half is framed and the copies
+/// go inside (FR-OUT-09).
 ///
 /// # Errors
 /// [`TextError::FlagTooShort`], [`TextError::LongerThanHalf`] (with `-f` a warning) and the
@@ -87,6 +89,7 @@ pub(crate) fn render_flag<R>(
     style: &LabelStyle,
     print_width: u32,
     top: u32,
+    frame: Option<&Frame>,
     mut render: R,
 ) -> Result<Bitmap, RenderError>
 where
@@ -101,14 +104,30 @@ where
         .map_or(0, |length| length.to_px(dpi));
     let wrap = wrap_area(vertical.cable_diameter, length, dpi);
     let geometry = Geometry::new(length, wrap, !vertical.no_fold_marks, dpi)?;
+    let side = frame.map_or(0, Frame::side);
+    let inside = Geometry {
+        text: geometry
+            .text
+            .checked_sub(side.saturating_mul(2))
+            .filter(|text| *text > 0)
+            .ok_or(TextError::FlagTooShort { length, wrap, dpi })?,
+        ..geometry
+    };
     let (left, right) = if vertical.rotate {
-        rotated_copies(context, lines, style, geometry, &mut render)?
+        rotated_copies(context, lines, style, inside, &mut render)?
     } else {
-        copies(context, lines, style, geometry, &mut render)?
+        copies(context, lines, style, inside, &mut render)?
     };
     let mut flag = Bitmap::new(geometry.length, print_width);
-    copy_into(&mut flag, &left, 0, top);
-    copy_into(&mut flag, &right, geometry.length - geometry.text, top);
+    let second = geometry.length - geometry.text;
+    copy_into(&mut flag, &left, side, top);
+    copy_into(&mut flag, &right, second + side, top);
+    if let Some(frame) = frame {
+        frame.draw(geometry.text, |x, y| {
+            flag.set(x, y, true);
+            flag.set(second + x, y, true);
+        });
+    }
     fold_marks(&mut flag, geometry);
     Ok(flag)
 }

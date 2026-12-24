@@ -186,6 +186,15 @@ Print the following texts, images, padding and lines white on black (not QR code
 \fB\-\-no\-invert\fR
 Switch off \-\-invert for the following texts and images
 .TP
+\fB\-\-frame\fR[=\fI<style>\fR]
+Print one frame around all following texts, images and other content up to \-\-no\-frame: square (default), round, double, dashed or lines (only at the top and bottom)
+.TP
+\fB\-\-no\-frame\fR
+End the frame of \-\-frame
+.TP
+\fB\-\-frame\-stroke\fR \fI<length>\fR
+Thickness of the lines of the following frames: mm (default) or px, 0.1\-10 mm or 1\-100 px (default 2px)
+.TP
 \fB\-\-mirror\fR
 Mirror the label along the tape, e.g. for clear tape read through a window
 .TP
@@ -524,6 +533,9 @@ number, 0.01 to 144; \fBmax\-font\-size\fR also "none"
 \fBinvert\fR, \fBvertical\fR
 true or false
 .TP
+\fBframe\fR
+"square", "round", "double", "dashed" or "lines"
+.TP
 \fBcolumn\-gap\fR
 a length as \fBmargin\fR, or "normal"
 .TP
@@ -623,6 +635,10 @@ The symbol of a resistor from SVG path data with its name. The commands of the p
 \fBpt\-print \-\-invert \-p 2 230V \-p 2\fR
 White text in a black field with space around it; \fB\-\-full\-width\fR extends the field to the edges of
 the tape.
+.TP
+\fBpt\-print \-\-frame=round Cellar \-\-no\-frame \-p 2 'Shelf 3'\fR
+A text in a frame with rounded corners and one after it. The value of \fB\-\-frame\fR is only
+accepted with \fB=\fR.
 .TP
 \fBpt\-print \-m '**Bold** and *italic*'\fR
 Print Markdown.

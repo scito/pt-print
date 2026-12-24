@@ -8,9 +8,9 @@ use std::ffi::OsString;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
-    Align, Angle, Arguments, BtChannel, Ends, FontSize, JobListBuilder, Length, LineDistribution,
-    LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TextFileKind,
-    TransportKind, VAlign, VBox, ValidationError, VerticalSetting, ViewBox,
+    Align, Angle, Arguments, BtChannel, Ends, FontSize, FrameStyle, JobListBuilder, Length,
+    LineDistribution, LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc,
+    TextFileKind, TransportKind, VAlign, VBox, ValidationError, VerticalSetting, ViewBox,
     cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range, line_gap_in_range,
     max_len_in_range, measure_extra_valid,
 };
@@ -421,6 +421,21 @@ fn definition(platform: Platform) -> Command {
                  codes and cut marks)",
             ),
             order_switch("no-invert", "Switch off --invert for the following texts and images"),
+            // The value only with `=`, so that `--frame Cellar` keeps the text (FR-OUT-09).
+            appended(value("frame", "frame", "style"))
+                .num_args(0..=1)
+                .require_equals(true)
+                .default_missing_value("square")
+                .help(
+                    "Print one frame around all following texts, images and other content up to \
+                     --no-frame: square (default), round, double, dashed or lines (only at the \
+                     top and bottom)",
+                ),
+            order_switch("no-frame", "End the frame of --frame"),
+            appended(value("frame-stroke", "frame-stroke", "length")).help(
+                "Thickness of the lines of the following frames: mm (default) or px, 0.1-10 mm or \
+                 1-100 px (default 2px)",
+            ),
             flag("mirror", "mirror").help(
                 "Mirror the label along the tape, e.g. for clear tape read through a window",
             ),
@@ -653,6 +668,9 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("vmargin", OptionId::VMargin),
     ("invert", OptionId::Invert),
     ("no-invert", OptionId::NoInvert),
+    ("frame", OptionId::Frame),
+    ("no-frame", OptionId::NoFrame),
+    ("frame-stroke", OptionId::FrameStroke),
     ("vertical", OptionId::Vertical),
     ("no-vertical", OptionId::NoVertical),
     ("column-gap", OptionId::ColumnGap),
@@ -930,6 +948,12 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "no-tight-lines" => Some(VerticalSetting::TightLines(false)),
         "invert" => Some(VerticalSetting::Invert(true)),
         "no-invert" => Some(VerticalSetting::Invert(false)),
+        "frame" => FrameStyle::parse(&value).map(|style| VerticalSetting::Frame(Some(style))),
+        "no-frame" => Some(VerticalSetting::Frame(None)),
+        // the range of --draw-stroke (Q-179 (4))
+        "frame-stroke" => Length::parse(&value)
+            .filter(|stroke| draw_stroke_in_range(*stroke))
+            .map(VerticalSetting::FrameStroke),
         "vertical" => Some(VerticalSetting::Upright(true)),
         "no-vertical" => Some(VerticalSetting::Upright(false)),
         "column-gap" if value == NORMAL => Some(VerticalSetting::ColumnGap(None)),
@@ -1056,6 +1080,9 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "cable-diameter",
         "invert",
         "no-invert",
+        "frame",
+        "no-frame",
+        "frame-stroke",
         "vertical",
         "no-vertical",
         "column-gap",

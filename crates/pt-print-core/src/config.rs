@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 
 use pt_print_protocol::device;
 use pt_print_render::{
-    Align, Angle, Ends, FontSize, Length, LineDistribution, LineSpacing, MAX_TEXT_THRESHOLD, QrEcc,
-    VAlign, VBox, cable_diameter_in_range, column_gap_in_range, line_gap_in_range,
-    max_len_in_range, measure_extra_valid,
+    Align, Angle, Ends, FontSize, FrameStyle, Length, LineDistribution, LineSpacing,
+    MAX_TEXT_THRESHOLD, QrEcc, VAlign, VBox, cable_diameter_in_range, column_gap_in_range,
+    line_gap_in_range, max_len_in_range, measure_extra_valid,
 };
 use toml::{Table, Value};
 
@@ -217,6 +217,11 @@ fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
         ),
         // M12.2, Q-153
         "invert" => assign(&mut values.invert, value.as_bool()),
+        // M12.7, Q-179
+        "frame" => assign(
+            &mut values.frame,
+            value.as_str().and_then(FrameStyle::parse),
+        ),
         // M12.4, Q-155: `"normal"` is half the font size
         "vertical" => assign(&mut values.vertical, value.as_bool()),
         "column-gap" if value.as_str() == Some("normal") => {
@@ -298,7 +303,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         "valign" | "vbox" | "tight-lines" | "vmargin" | "measure-extra" | "line-distribution"
         | "line-spacing" | "line-gap" | "max-len" | "max-font-size" | "min-font-size"
         | "fixed-len" | "wrap" | "rotate" | "rotate-repeat" | "angle" | "flag" | "fold-marks"
-        | "cable-diameter" | "invert" | "vertical" | "column-gap" => {
+        | "cable-diameter" | "invert" | "frame" | "vertical" | "column-gap" => {
             set_vertical(values, key, value)
         }
         "copies" => assign(&mut values.copies, int(value, 1, i64::MAX)),
@@ -502,6 +507,8 @@ pub struct ConfigValues {
     pub cable_diameter: Option<Length>,
     /// `invert` (FR-OUT-07, M12.2).
     pub invert: Option<bool>,
+    /// `frame` (FR-OUT-09, M12.7).
+    pub frame: Option<FrameStyle>,
     /// `vertical` (FR-LAY-09, M12.4).
     pub vertical: Option<bool>,
     /// `column-gap` (FR-LAY-09, M12.4).
@@ -607,6 +614,7 @@ mod tests {
             fold-marks = false
             cable-diameter = "5mm"
             invert = true
+            frame = "round"
             vertical = true
             column-gap = 1.5
             vmargin = "1:2px"
@@ -668,6 +676,7 @@ mod tests {
                 fold_marks: Some(false),
                 cable_diameter: Some(Length::mm(5)),
                 invert: Some(true),
+                frame: Some(FrameStyle::Round),
                 vertical: Some(true),
                 column_gap: Some(Length::CentiMm(150)),
                 vmargin: Some(Ends {
