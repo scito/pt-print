@@ -45,6 +45,7 @@ pt-print Hallo -c Welt                       # positional arguments are text, li
 pt-print -a center -t $'foo\nbar'           # bash/zsh ANSI-C quoting: real line breaks
 pt-print -i logo.png                         # print an image
 pt-print logo.png Office                     # positional .png files are images, like -I
+rsvg-convert -h 300 icon.svg | pt-print -I - # SVG and other formats via pipe
 pt-print --copies 3 'Port 1'                 # three labels, each cut
 pt-print 'Port 1' -C 'Port 2' -C 'Port 3'    # three labels in one print, cut between them
 pt-print --chain 'Part 1' && pt-print --chain 'Part 2' && pt-print -C   # no feed between, then cut
@@ -80,6 +81,75 @@ In `$'...'` the shell evaluates backslashes itself: double Markdown escapes (`$'
 pt-print -I logo.png -p 2 'Panel 3'
 pt-print --qr-ecc Q -Q https://example.ch -t example.ch
 ```
+
+#### SVG, PDF, JPEG and other formats via pipe (`-I -`)
+
+`pt-print` reads PNG only. Other formats are converted by another program and piped in: the file name `-` reads a PNG from standard input.
+
+| Format | Command |
+|---|---|
+| SVG | `rsvg-convert`, `resvg`, `inkscape`, `magick` |
+| PDF | `pdftocairo`, `magick` |
+| JPEG, WebP, HEIC, AVIF | `magick`; `ffmpeg` for JPEG and WebP |
+| Diagrams, plots | `dot` (Graphviz), Matplotlib |
+| Clipboard | `wl-paste` (Wayland), `xclip` (X11) |
+
+**ImageMagick** (`magick`; version 6: `convert`):
+
+```sh
+magick -background none -density 1200 icon.svg png:- | pt-print -I - -p 2 'Panel 3'
+magick photo.jpg png:- | pt-print -I -                   # also .webp, .heic, .avif
+magick logo.png -trim +repage png:- | pt-print -I -      # without the white border
+magick photo.jpg -threshold 70% png:- | pt-print -I -    # more black (less: 30%)
+# gray as a pattern of dots; 76 = height of the 12 mm tape in px
+magick photo.jpg -resize x76 -colorspace Gray -dither FloydSteinberg -remap pattern:gray50 png:- | pt-print -i -
+```
+
+**librsvg, resvg, Inkscape** (SVG):
+
+```sh
+rsvg-convert -h 300 icon.svg | pt-print -I -
+resvg -h 300 icon.svg -c | pt-print -I -
+inkscape icon.svg -h 300 --export-type=png --export-filename=- | pt-print -I -
+```
+
+**Poppler** (PDF, first page; another one with e.g. `-f 2`):
+
+```sh
+pdftocairo -png -singlefile -r 600 label.pdf - | pt-print -I -
+```
+
+**FFmpeg**:
+
+```sh
+ffmpeg -loglevel error -i photo.webp -f image2pipe -c:v png - | pt-print -I -
+```
+
+**Graphviz**:
+
+```sh
+echo 'digraph { rankdir=LR; A -> B -> C }' | dot -Tpng -Gdpi=300 | pt-print -I -
+```
+
+**Matplotlib** (`plot.py` ends with `fig.savefig(sys.stdout.buffer, format="png", dpi=300)`):
+
+```sh
+python3 plot.py | pt-print -I -
+```
+
+**Clipboard**:
+
+```sh
+wl-paste --type image/png | pt-print -I -                    # Wayland
+xclip -selection clipboard -t image/png -o | pt-print -I -   # X11
+```
+
+- Convert to more pixels than the tape is high: `-I` only scales down, a small image stays small.
+- White symbols on a transparent background print as nothing; invert them with `-channel RGB -negate +channel` in `magick`.
+- `-` works once per call and only as the file of `-i` or `-I`; on its own it is the text "-".
+- `-P` needs a terminal and does not work with a pipe. Check the label with `--force-tape-width 76 -w label.png` instead.
+- Windows: PowerShell before version 7.4 damages binary data in pipes. Run the pipe in `cmd` there: `cmd /c "magick photo.jpg png:- | pt-print -I -"`.
+- A single path of an SVG file can be drawn without another program: [`--draw-svg-path`](#drawings---draw-svg-path).
 
 #### Vertical lines (`--vline`)
 
@@ -391,8 +461,8 @@ The options of all platforms; an option that exists only on some platforms names
 | `-t, --text <text>` | Print line of \<text\>. If the text contains spaces, use quotation marks around it. \\n will be replaced by a newline |
 | `[TEXT]...` | Text, like --text at the same position; a file ending in .png is an image, like --image-scaled |
 | `-n, --newline <text>` | Add text in a new line. \\n will be replaced by a newline |
-| `-i, --image <file>` | Print the given png image (converted to black/white) |
-| `-I, --image-scaled <file>` | Print the given png image (converted to black/white), scaled down if higher than the tape width |
+| `-i, --image <file>` | Print the given png image (converted to black/white); - reads it from stdin |
+| `-I, --image-scaled <file>` | Print the given png image (converted to black/white), scaled down if higher than the tape width; - reads it from stdin |
 | `-Q, --qrcode <text>` | Print \<text\> as a QR code across the tape |
 | `-p, --pad <length>` | Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1-100 mm or 1-1000 px |
 | `--vline[=<length>]` | Print a vertical line over the width of the tape, 1 px thick or \<length\>: mm (default) or px, 0.1-100 mm or 1-1000 px; repeat it for a thicker line |

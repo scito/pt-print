@@ -187,10 +187,10 @@ fn definition(platform: Platform) -> Command {
                 "Add text in a new line. \\n will be replaced by a newline",
             ),
             appended(value("image", "image", "file").short('i'))
-                .help("Print the given png image (converted to black/white)"),
+                .help("Print the given png image (converted to black/white); - reads it from stdin"),
             appended(value("image-scaled", "image-scaled", "file").short('I')).help(
                 "Print the given png image (converted to black/white), scaled down if higher \
-                 than the tape width",
+                 than the tape width; - reads it from stdin",
             ),
             appended(value("qrcode", "qrcode", "text").short('Q'))
                 .help("Print <text> as a QR code across the tape"),

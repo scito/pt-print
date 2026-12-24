@@ -1303,6 +1303,18 @@ fn fr_cli_05_help_usage_version() {
     );
 }
 
+/// The help of `-i` and `-I` mentions `-` for stdin (FR-IMG-03).
+#[test]
+fn fr_img_03_help_mentions_stdin() {
+    let help = run(&["-h"]).stdout;
+    let words = help.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert_eq!(
+        words.matches("; - reads it from stdin").count(),
+        2,
+        "{help}"
+    );
+}
+
 /// The groups of `--help` follow the way to the label, on every platform (Q-159).
 #[test]
 fn fr_cli_05_help_groups() {

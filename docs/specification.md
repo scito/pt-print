@@ -115,8 +115,8 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 | `-t` | `--text` | `<text>` | New text block | FR-TXT |
 | | (positional argument) | `<text>` | New text block, like `-t` | FR-CLI-01, FR-TXT |
 | `-n` | `--newline` | `<text>` | Append line(s) to the previous text block | FR-TXT-02 |
-| `-i` | `--image` | `<file>` | PNG image, not scaled | FR-IMG-01 |
-| `-I` | `--image-scaled` | `<file>` | PNG image, scaled down if taller than the tape | FR-IMG-02 |
+| `-i` | `--image` | `<file>` | PNG image, not scaled; `-` reads it from stdin | FR-IMG-01 |
+| `-I` | `--image-scaled` | `<file>` | PNG image, scaled down if taller than the tape; `-` reads it from stdin | FR-IMG-02 |
 | `-c` | `--cutmark` | – | Dashed cut mark | FR-MRK-01 |
 | `-p` | `--pad` | `<length>` | Blank space in mm (default) or px, e.g. `5`, `2,5`, `30px` (Q-94) | FR-MRK-02 |
 | | `--vline` | `[=<length>]` | Vertical line or bar, 1 px without a value (M12.1, Q-152) | FR-MRK-04 |
@@ -720,7 +720,7 @@ Load image (FR-IMG-03), convert to black and white (FR-IMG-04), append **without
 Like `-i`, but if the image is taller than `print_width` (the space between the `--vmargin` margins, FR-OUT-06), it is scaled down to it (aspect ratio is kept, width at least 1 px). Smaller images are not enlarged.
 
 ### FR-IMG-03 Loading
-- Path `-` reads from stdin (without format check).
+- Path `-` reads from stdin (without format check). The help texts of `-i` and `-I` say so; the README shows how to print other formats through a pipe (NFR-07).
 - Otherwise PNG only (signature `89 50 4E 47 0D 0A 1A 0A` in the first 8 bytes; file must have at least 10 bytes).
 - Error → `failed to load image file`, exit 1.
 
