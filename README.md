@@ -176,7 +176,7 @@ With auto cut the PT-P710BT loses about one raster line at one place of a longer
 
 #### Drawings (`--draw-svg-path`)
 
-`--draw-svg-path <data>` draws a symbol or a small schematic from SVG path data, the attribute `d` of a `<path>` in an SVG file. Without further options the path fills the height of the tape.
+`--draw-svg-path <data>` draws a symbol or a small schematic from SVG path data, the attribute `d` of a `<path>` in an SVG file. The commands (`M` move, `L` line, `C` curve, `A` arc, `Z` close, …) are explained with examples in the [MDN tutorial on paths](https://developer.mozilla.org/en-US/docs/Web/SVG/Tutorials/SVG_from_scratch/Paths) and listed in the [MDN reference of `d`](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/d). Numbers with exponents (`1e3`) are not supported. Without further options the path fills the height of the tape.
 
 ```sh test
 pt-print --force-tape-width 76 -w label.png --draw-viewbox '0 0 32 24' --draw-svg-path 'M2 12H8L10 6L14 18L18 6L22 18L24 12H30' -p 2 R1   # resistor
