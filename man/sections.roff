@@ -15,6 +15,14 @@ pt\-print \-t foo \-n bar \-n baz
 .PP
 In \fB$'...'\fR the shell evaluates backslashes itself: double Markdown escapes.
 Texts starting with \fB\-\fR go after \fB\-\-\fR: \fBpt\-print \-\- \-5V\fR.
+.SH "FILES AS ARGUMENTS"
+The ending of an argument without an option decides, in upper or lower case:
+\fB.png\fR is an image like \fB\-I\fR, \fB.txt\fR a text file like \fB\-\-text\-file\fR.
+\fB.md\fR, \fB.markdown\fR, \fB.mdown\fR, \fB.mdwn\fR, \fB.mkd\fR, \fB.mkdn\fR and
+\fB.mkdown\fR are text files that switch on \fB\-\-markdown\fR for the whole print, unless
+\fB\-\-no\-markdown\fR is given.
+\fB\-\fR reads a text or a PNG image from standard input.
+Everything else is text; \fB\-t\fR prints any of these as text: \fBpt\-print \-t \-\fR.
 .SH "FONT SIZE"
 \fB\-\-font\-size\fR takes points with up to two decimal places, with \fB.\fR or \fB,\fR
 (e.g. \fB8.5\fR), 0.01 to 144; 0 chooses the size automatically.

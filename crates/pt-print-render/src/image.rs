@@ -12,6 +12,11 @@ use crate::bitmap::Bitmap;
 /// PNG signature (FR-IMG-03).
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
+/// Whether `bytes` start with the PNG signature (FR-IMG-03, FR-CLI-01).
+pub fn is_png(bytes: &[u8]) -> bool {
+    bytes.starts_with(PNG_SIGNATURE)
+}
+
 /// Smallest accepted file size in bytes (FR-IMG-03).
 const MIN_FILE_LEN: usize = 10;
 
@@ -100,7 +105,7 @@ pub fn load_with_height(
 fn decode(source: &mut dyn ImageSource, path: &Path) -> Result<RgbaImage, ImageError> {
     let bytes = source.read(path).map_err(|_| ImageError)?;
     // stdin is read without format check (FR-IMG-03)
-    if path != Path::new("-") && (bytes.len() < MIN_FILE_LEN || !bytes.starts_with(PNG_SIGNATURE)) {
+    if path != Path::new("-") && (bytes.len() < MIN_FILE_LEN || !is_png(&bytes)) {
         return Err(ImageError);
     }
     Ok(

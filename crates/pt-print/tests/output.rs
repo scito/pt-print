@@ -1301,6 +1301,96 @@ fn fr_txt_08_errors() {
     }
 }
 
+/// Positional text files; a Markdown file switches on `-m` for all texts (Q-178).
+#[test]
+fn fr_cli_01_positional_text_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let path = |name: &str| dir.join(name).to_str().unwrap().to_owned();
+    let (txt, md) = (path("a.txt"), path("a.md"));
+    for file in [&txt, &md] {
+        std::fs::write(file, "**x**\ny\n").unwrap();
+    }
+    let none = CliRunner::new();
+    let plain = label_of(&none, dir, &["-t", "**x**\ny", "*z*"]);
+    let markdown = label_of(&none, dir, &["-m", "-t", "**x**\ny", "*z*"]);
+    assert_ne!(plain, markdown);
+    assert_eq!(label_of(&none, dir, &[&txt, "*z*"]), plain);
+    assert_eq!(label_of(&none, dir, &[&md, "*z*"]), markdown);
+    assert_eq!(label_of(&none, dir, &["--no-markdown", &md, "*z*"]), plain);
+    assert_eq!(label_of(&none, dir, &["--text-file", &md, "*z*"]), plain);
+    // the file wins over the configuration
+    let config = dir.join("config.toml");
+    std::fs::write(&config, "markdown = false\n").unwrap();
+    let configured = CliRunner::new().config_path(config);
+    assert_eq!(label_of(&configured, dir, &[&md, "*z*"]), markdown);
+    // no silent fallback to text
+    let missing = write(&none, dir, &["/no/such.md"]);
+    assert_eq!(missing.code, 1);
+    assert_eq!(missing.stderr, "could not read text file '/no/such.md'\n");
+}
+
+/// The positional `-` is text or a PNG image by its content (Q-178).
+#[test]
+fn fr_cli_01_positional_stdin() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let none = CliRunner::new();
+    let text = CliRunner::new().stdin("foo\nbar\n");
+    assert_eq!(
+        label_of(&text, dir, &["A", "-", "-n", "x"]),
+        label_of(&none, dir, &["A", "foo\nbar\nx"])
+    );
+
+    // higher than the tape: scaled down like -I
+    let mut image = Bitmap::new(100, 100);
+    for i in 0..100 {
+        image.set(i, i, true);
+        image.set(i, 0, true);
+    }
+    let bytes = image.to_png().unwrap();
+    let file = dir.join("logo.png");
+    std::fs::write(&file, &bytes).unwrap();
+    let file = file.to_str().unwrap();
+    let other = dir.join("a.txt");
+    std::fs::write(&other, "foo").unwrap();
+    let other = other.to_str().unwrap();
+    let png = CliRunner::new().stdin(bytes);
+    for rest in [
+        &[][..],
+        &["B"],
+        &["-n", "x", "-n", "y", other],
+        &["-c", "-n", "x"],
+    ] {
+        let args = |first| [&["A", first][..], rest].concat();
+        assert_eq!(
+            label_of(&png, dir, &args("-")),
+            label_of(&none, dir, &args(file)),
+            "{rest:?}"
+        );
+    }
+    // cuts after the image keep their place
+    let sections = |runner: &CliRunner, first: &str| {
+        let outcome = write(runner, dir, &[first, "-n", "x", "-C", "B"]);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        ["out-1.png", "out-2.png"].map(|name| std::fs::read(dir.join(name)).unwrap())
+    };
+    assert_eq!(sections(&png, "-"), sections(&none, file));
+
+    for (stdin, message) in [
+        (
+            &b"\xff\xd8\xff"[..],
+            "standard input is neither UTF-8 text nor a PNG image\n",
+        ),
+        (b"", "text file '-' is empty\n"),
+        (b"\x89PNG\r\n\x1a\nbroken", "failed to load image file\n"),
+    ] {
+        let outcome = write(&CliRunner::new().stdin(stdin), dir, &["-"]);
+        assert_eq!(outcome.code, 1, "{outcome:?}");
+        assert!(outcome.stderr.ends_with(message), "{outcome:?}");
+    }
+}
+
 /// `![](-)` reads the image from stdin and gives the same label as the file.
 #[test]
 fn fr_md_05_image_from_stdin() {

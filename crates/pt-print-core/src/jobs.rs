@@ -3,7 +3,7 @@
 
 use pt_print_render::{Align, Job, Length, VerticalSetting, math};
 
-use crate::{TextFile, ValidationError};
+use crate::{TextFile, TextFileKind, ValidationError};
 
 /// Collects jobs in order; text is split at real line breaks while adding. The `\n` of the
 /// command line is split by [`crate::resolve`], because with `--latex` it may belong to a formula
@@ -30,7 +30,7 @@ pub struct JobListBuilder {
     jobs: Vec<Job>,
     /// `-C` between print commands: number of jobs before each cut (Q-92).
     cuts: Vec<usize>,
-    /// The blocks of `--text-file` (FR-TXT-08).
+    /// The blocks from files and stdin (FR-TXT-08, FR-CLI-01).
     text_files: Vec<TextFile>,
 }
 
@@ -46,18 +46,19 @@ impl JobListBuilder {
         self.add_text(text, true);
     }
 
-    /// `--text-file`: a new text block with the content of a file, which [`crate::prepare`] reads
-    /// (FR-TXT-08); an empty line holds its place.
-    pub fn text_file(&mut self, path: impl Into<std::path::PathBuf>) {
+    /// `--text-file` or a positional argument: a new text block with the content of a file, which
+    /// [`crate::prepare`] reads (FR-TXT-08, FR-CLI-01); an empty line holds its place.
+    pub fn text_file(&mut self, path: impl Into<std::path::PathBuf>, kind: TextFileKind) {
         self.text("");
         self.text_files.push(TextFile {
             job: self.jobs.len().saturating_sub(1),
             path: path.into(),
+            kind,
             lines: 0,
         });
     }
 
-    /// The blocks of `--text-file` in order.
+    /// The blocks from files and stdin in order.
     pub fn text_files(&self) -> &[TextFile] {
         &self.text_files
     }

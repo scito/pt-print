@@ -12,7 +12,7 @@ If `pt-print` is useful to you too, great; if not, it was still fun to build. Fe
 
 ## Features
 
-- Text with any number of lines (as many as fit on the tape), as option (`-t`, `-n`) or positional argument; inline Markdown (`-m`); LaTeX formulas (`--latex`); line placement across the tape (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`)
+- Text with any number of lines (as many as fit on the tape), as option (`-t`, `-n`), positional argument, file (`.txt`, `.md`) or from a pipe (`-`); inline Markdown (`-m`); LaTeX formulas (`--latex`); line placement across the tape (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`)
 - PNG images (`-i`, `-I`, or a positional argument ending in `.png`), QR codes (`-Q`), cut marks (`-c`), padding (`-p`), middle mark (`-M`)
 - Printing via USB (`-U`), Bluetooth (Linux: RFCOMM with `-B`; Windows and macOS: serial port with `-B`/`--bt-port`) or a CUPS printer with `lp` (`-L`, not on Windows)
 - PNG output without a printer (`-w`), preview in the image viewer before printing (`-P`)
@@ -45,8 +45,9 @@ pt-print Hallo -c Welt                       # positional arguments are text, li
 pt-print -a center -t $'foo\nbar'           # bash/zsh ANSI-C quoting: real line breaks
 pt-print -i logo.png                         # print an image
 pt-print logo.png Office                     # positional .png files are images, like -I
-rsvg-convert -h 300 icon.svg | pt-print -I - # SVG and other formats via pipe
-hostname | pt-print --text-file -            # text via pipe
+pt-print address.txt                         # positional .txt and .md files are text
+rsvg-convert -h 300 icon.svg | pt-print -    # SVG and other formats via pipe
+hostname | pt-print -                        # text via pipe
 pt-print --copies 3 'Port 1'                 # three labels, each cut
 pt-print 'Port 1' -C 'Port 2' -C 'Port 3'    # three labels in one print, cut between them
 pt-print --chain 'Part 1' && pt-print --chain 'Part 2' && pt-print -C   # no feed between, then cut
@@ -74,16 +75,18 @@ In `$'...'` the shell evaluates backslashes itself: double Markdown escapes (`$'
 
 #### Text from a file or a pipe (`--text-file`)
 
-`--text-file <file>` prints the text of a UTF-8 file like `-t`; `-` reads it from standard input. Each line of the file is a line of the label. A line break at the end is ignored, and `\n` in the file stays as it is.
+A positional argument ending in `.txt` prints the text of this UTF-8 file; one ending in `.md` (or `.markdown`, `.mdown`, `.mdwn`, `.mkd`, `.mkdn`, `.mkdown`) too, and it switches on [Markdown](#markdown--m) for the whole print, unless `--no-markdown` is given. `-` reads standard input and recognizes text or a PNG image. `--text-file <file>` takes files with any ending and never switches on Markdown; `-` is standard input there too. Each line of the file is a line of the label. A line break at the end is ignored, and `\n` in the file stays as it is.
 
 ```sh
-hostname | pt-print --text-file -
-date +%F | pt-print -t 'Backup' -p 2 --text-file -
-pt-print --text-file address.txt
-rsvg-convert -h 300 icon.svg | pt-print -I - -p 2 --text-file name.txt
+hostname | pt-print -
+date +%F | pt-print Backup -p 2 -
+pt-print address.txt
+pt-print label.md                                      # with Markdown
+pt-print --text-file /etc/hostname                     # any ending
+rsvg-convert -h 300 icon.svg | pt-print - -p 2 name.txt
 ```
 
-Standard input can be read only once per call: by `-i`, `-I` or `--text-file`. `-t -` prints a dash.
+Standard input can be read only once per call: by `-`, `-i -`, `-I -` or `--text-file -`. Use `-t` to print a dash or a text with such an ending: `-t -`, `-t example.md`.
 
 #### Images and QR codes (`-i`, `-I`, `-Q`)
 
@@ -160,7 +163,7 @@ xclip -selection clipboard -t image/png -o | pt-print -I -   # X11
 
 - Convert to more pixels than the tape is high: `-I` only scales down, a small image stays small.
 - White symbols on a transparent background print as nothing; invert them with `-channel RGB -negate +channel` in `magick`.
-- `-` works once per call, as the file of `-i`, `-I` or [`--text-file`](#text-from-a-file-or-a-pipe---text-file) or as an image in Markdown (`-m -t '![](-) Panel 3'`, scaled to the line height); on its own it is the text "-".
+- `-` works once per call, as the file of `-i`, `-I` or [`--text-file`](#text-from-a-file-or-a-pipe---text-file) or as an image in Markdown (`-m -t '![](-) Panel 3'`, scaled to the line height); on its own it is an image like `-I -` or text, depending on the content.
 - `-P` needs a terminal and does not work with a pipe. Check the label with `--force-tape-width 76 -w label.png` instead.
 - Windows: PowerShell before version 7.4 damages binary data in pipes. Run the pipe in `cmd` there: `cmd /c "magick photo.jpg png:- | pt-print -I -"`.
 - A single path of an SVG file can be drawn without another program: [`--draw-svg-path`](#drawings---draw-svg-path).
@@ -473,7 +476,7 @@ The options of all platforms; an option that exists only on some platforms names
 | Option | Description |
 |---|---|
 | `-t, --text <text>` | Print line of \<text\>. If the text contains spaces, use quotation marks around it. \\n will be replaced by a newline |
-| `[TEXT]...` | Text, like --text at the same position; a file ending in .png is an image, like --image-scaled |
+| `[TEXT]...` | Text, like --text at the same position; a file ending in .png is an image, like --image-scaled, one ending in .txt a text, like --text-file, one ending in .md too, with --markdown; - reads a text or a png image from stdin |
 | `--text-file <file>` | Print the text of a UTF-8 file, line by line, like --text; \\n stays as it is; - reads it from stdin |
 | `-n, --newline <text>` | Add text in a new line. \\n will be replaced by a newline |
 | `-i, --image <file>` | Print the given png image (converted to black/white); - reads it from stdin |
@@ -950,7 +953,7 @@ State of the comparison: 2026-12-24 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Tape width | read from the printer | read from the printer | given with `-T` |
-| Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-len`, `--fixed-len`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
+| Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-len`, `--fixed-len`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown; higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Drawings | from SVG path data (`--draw-svg-path`), lines or filled | no | no |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |

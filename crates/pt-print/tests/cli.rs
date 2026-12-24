@@ -282,10 +282,10 @@ fn fr_cli_01_positional_png_is_an_image_like_capital_i() {
     );
     // Only the ending counts; also after --.
     assert_eq!(
-        arguments(&["png", "x.png.txt", "--", "-.png", ".png"]).jobs,
+        arguments(&["png", "x.png.zip", "--", "-.png", ".png"]).jobs,
         vec![
             text(&["png"]),
-            text(&["x.png.txt"]),
+            text(&["x.png.zip"]),
             image("-.png"),
             image(".png"),
         ]
@@ -1309,8 +1309,63 @@ fn v40_stdin_only_once() {
         ["-I", "-", "--text-file", "-"],
         ["-i", "-", "-I", "-"],
         ["--text-file", "-", "--text-file", "-"],
+        ["-I", "-", "--", "-"],
+        ["-a", "l", "-", "-"],
     ] {
         run(&args).assert_einval("standard input can only be read once");
+    }
+}
+
+/// The positional `-` does not wait for input from a terminal (Q-178).
+#[test]
+fn v41_stdin_is_a_terminal() {
+    let terminal = CliRunner::new().terminal(true);
+    terminal
+        .invoke(["-"])
+        .assert_einval("standard input is a terminal, use -t - to print a dash");
+    let args = ["--force-tape-width", "76", "-w", "/no/such/dir/x.png"];
+    let dash = terminal.invoke(args.into_iter().chain(["-t", "-"]));
+    assert!(!dash.stderr.contains("terminal"), "{dash:?}");
+}
+
+/// Text files by their ending, in any case; `--text-file` is never Markdown (Q-178).
+#[test]
+fn fr_cli_01_positional_text_files() {
+    use pt_print_core::TextFileKind::{Detect, Markdown, Text};
+    let files = |args: &[&str]| -> Vec<_> {
+        arguments(args)
+            .text_files
+            .into_iter()
+            .map(|file| (file.job, file.path.to_str().unwrap().to_owned(), file.kind))
+            .collect()
+    };
+    let file = |job, path: &str, kind| (job, path.to_owned(), kind);
+    assert_eq!(
+        files(&[
+            "a.txt",
+            "A",
+            "b.TXT",
+            "c.Md",
+            "-",
+            "--text-file",
+            "d.md",
+            "-t",
+            "e.md"
+        ]),
+        [
+            file(0, "a.txt", Text),
+            file(2, "b.TXT", Text),
+            file(3, "c.Md", Markdown),
+            file(4, "-", Detect),
+            file(5, "d.md", Text),
+        ]
+    );
+    for ending in ["markdown", "mdown", "mdwn", "mkd", "mkdn", "mkdown"] {
+        let name = format!("a.{ending}");
+        assert_eq!(files(&[&name]), [file(0, &name, Markdown)]);
+    }
+    for text in ["txt", "md", "a.txt.", "a.txt b", "1.5", "--text=-"] {
+        assert_eq!(files(&[text]), [], "{text}");
     }
 }
 

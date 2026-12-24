@@ -32,7 +32,7 @@ pub enum OptionId {
     Copies,
     Timeout,
     Text,
-    /// A positional argument (text, FR-CLI-01).
+    /// A positional argument (text, image or text file, FR-CLI-01).
     Positional,
     /// `--text-file` (FR-TXT-08).
     TextFile,
@@ -304,8 +304,11 @@ pub struct Arguments {
     pub given: BTreeSet<OptionId>,
     /// The print commands in order (FR-CLI-03), see [`crate::JobListBuilder`].
     pub jobs: Vec<Job>,
-    /// The text blocks of `--text-file` in order (FR-TXT-08); read by [`crate::prepare`].
+    /// The text blocks from files and stdin in order (FR-TXT-08, FR-CLI-01); read by
+    /// [`crate::prepare`].
     pub text_files: Vec<TextFile>,
+    /// Whether stdin is a terminal (V41).
+    pub stdin_is_terminal: bool,
     /// `--font`.
     pub font: Option<String>,
     /// `--code-font`.

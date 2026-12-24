@@ -6,7 +6,7 @@
 
 ## Context
 
-`pt-print` keeps the command line of `ptouch-print` (GNU argp): short and long forms, unambiguous abbreviations of long options, aliases, last value wins, print commands keep their order, `strtol` numbers, syntax errors exit 64, validation errors `pt-print: <text>: <strerror>` exit 1. New: positional arguments are text.
+`pt-print` keeps the command line of `ptouch-print` (GNU argp): short and long forms, unambiguous abbreviations of long options, aliases, last value wins, print commands keep their order, `strtol` numbers, syntax errors exit 64, validation errors `pt-print: <text>: <strerror>` exit 1. New: positional arguments are text; by their extension images (`.png`) or text files (`.txt`, `.md`), and `-` is stdin (FR-CLI-01, Q-178).
 
 ## Options
 

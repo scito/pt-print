@@ -16,7 +16,7 @@ use crate::request::{
     DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, LabelRequest, LpTarget, OutputTarget, PrinterTarget,
     Settings, WidthSource,
 };
-use crate::text_file::STDIN;
+use crate::text_file::{STDIN, TextFileKind};
 
 /// `--margin` in hundredths of a mm: 2–127 mm (V21, Ref. 2.3.3).
 const MARGIN_CENTI_MM: RangeInclusive<u32> = 200..=12_700;
@@ -148,6 +148,9 @@ pub enum ValidationError {
     /// V40: `-` for stdin more than once (FR-TXT-08).
     #[error("standard input can only be read once")]
     StdinTwice,
+    /// V41: the positional argument `-` with a terminal as stdin (FR-CLI-01, Q-178).
+    #[error("standard input is a terminal, use -t - to print a dash")]
+    StdinIsTerminal,
     /// V32: `--fixed-len` with `--max-len` for a text block (M11.8, Q-145 (3)).
     #[error("--fixed-len cannot be combined with --max-len")]
     FixedLenWithMaxLen,
@@ -207,6 +210,7 @@ impl ValidationError {
             Self::MarkdownWithWrap => "V20",
             Self::LatexWithWrap => "V39",
             Self::StdinTwice => "V40",
+            Self::StdinIsTerminal => "V41",
             Self::UsbSerialNotUsb => "V28",
             Self::BluetoothWithoutAddress(_) => "FR-CFG-04",
             Self::NotSupported(_) => "V25",
@@ -224,7 +228,8 @@ pub fn is_valid_bluetooth_address(address: &str) -> bool {
             .all(|group| group.len() == 2 && group.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
-/// V40: stdin is read by one `-i`, `-I` or `--text-file` at most.
+/// V40: stdin is read by one `-i`, `-I`, `--text-file` or positional `-` at most. V41: the
+/// positional `-` does not wait for input from a terminal.
 fn check_stdin(args: &Arguments) -> Result<(), ValidationError> {
     let images = args.jobs.iter().filter_map(|job| match job {
         Job::Image { path, .. } => Some(path),
@@ -238,6 +243,14 @@ fn check_stdin(args: &Arguments) -> Result<(), ValidationError> {
         > 1
     {
         return Err(ValidationError::StdinTwice);
+    }
+    if args.stdin_is_terminal
+        && args
+            .text_files
+            .iter()
+            .any(|file| file.kind == TextFileKind::Detect)
+    {
+        return Err(ValidationError::StdinIsTerminal);
     }
     Ok(())
 }
@@ -268,7 +281,7 @@ fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
 /// # Errors
 /// The first violated rule as [`ValidationError`].
 pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, ValidationError> {
-    let markdown = args.markdown.or(config.markdown).unwrap_or(false);
+    let markdown = markdown(args, config);
     let latex = args.latex.or(config.latex).unwrap_or(false);
     let font = args.font.clone().or_else(|| config.font.clone());
     let code_font = args.code_font.clone().or_else(|| config.code_font.clone());
@@ -410,6 +423,19 @@ fn sections(jobs: &[Job], cuts: &[usize]) -> (Vec<Vec<Job>>, bool, bool) {
     let cut_before = cuts.iter().any(|&cut| cut <= first);
     let cut_after = cuts.iter().any(|&cut| cut > last);
     (sections, cut_before, cut_after)
+}
+
+/// `-m`: the command line, where a Markdown file switches it on unless `--no-markdown` is given
+/// (FR-CLI-01, Q-178), before the configuration file.
+fn markdown(args: &Arguments, config: &ConfigValues) -> bool {
+    let file = args
+        .text_files
+        .iter()
+        .any(|file| file.kind == TextFileKind::Markdown);
+    args.markdown
+        .or(file.then_some(true))
+        .or(config.markdown)
+        .unwrap_or(false)
 }
 
 /// `--measure-extra` (Q-141): global, the command line before the configuration file.

@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use pt_print_core::{
     BluetoothConnector, Clock, ConfigError, ConfigValues, DeviceDiscovery, Devices, Event,
-    FileImageSource, FontProvider, LabelRequest, Outcome, Platform, Ports, PrepareError, Reporter,
+    FileImageSource, FontProvider, Outcome, Platform, Ports, PrepareError, Prepared, Reporter,
     Spooler, debug_and_quiet, execute, parse_config, prepare,
 };
 
@@ -76,7 +76,7 @@ where
     T: Into<OsString> + Clone,
 {
     let parsed = args::parse(args, env.platform);
-    let arguments = match parsed {
+    let mut arguments = match parsed {
         Ok(Parsed::Text(text)) => {
             write!(env.stdout, "{text}")?;
             return Ok(exit::SUCCESS);
@@ -139,6 +139,7 @@ where
             return Ok(exit::FAILURE);
         }
     };
+    arguments.stdin_is_terminal = env.stdin_is_terminal;
     let config = match load_config(&arguments, env.config_path.as_deref(), env.platform) {
         Ok(loaded) => loaded,
         Err(error) => {
@@ -156,8 +157,8 @@ where
     }
     // FR-TXT-08: text files are read here, images while rendering.
     let mut files = FileImageSource::new(&mut *env.stdin);
-    let request = match prepare(&arguments, &config, &mut files) {
-        Ok(request) => request,
+    let prepared = match prepare(&arguments, &config, &mut files) {
+        Ok(prepared) => prepared,
         Err(error) => {
             let text = match &error {
                 PrepareError::Validation(error) => messages::validation_error(error),
@@ -167,7 +168,7 @@ where
             return Ok(exit::FAILURE);
         }
     };
-    run_request(&request, env)
+    run_request(&prepared, env)
 }
 
 /// Reads the configuration file (FR-CFG-01): `--config <file>`, else the default file if it
@@ -241,11 +242,18 @@ impl Read for SharedStdin<'_, '_> {
 }
 
 /// Runs the request and maps the outcome to output and exit code.
-fn run_request(request: &LabelRequest, env: &mut Env<'_>) -> std::io::Result<u8> {
+fn run_request(prepared: &Prepared, env: &mut Env<'_>) -> std::io::Result<u8> {
+    let request = &prepared.request;
     let debug = request.settings.debug;
     let quiet = request.settings.quiet;
     let stdout: RefCell<&mut dyn Write> = RefCell::new(&mut *env.stdout);
-    let stdin: RefCell<&mut dyn Read> = RefCell::new(&mut *env.stdin);
+    // FR-CLI-01: an image that the positional `-` already read comes again from stdin.
+    let mut replayed = prepared
+        .stdin_image
+        .as_deref()
+        .unwrap_or_default()
+        .chain(&mut *env.stdin);
+    let stdin: RefCell<&mut dyn Read> = RefCell::new(&mut replayed);
     let mut reporter = StreamReporter {
         stdout: &stdout,
         stderr: &mut *env.stderr,

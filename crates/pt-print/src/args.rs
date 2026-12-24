@@ -9,10 +9,10 @@ use std::ffi::OsString;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     Align, Angle, Arguments, BtChannel, Ends, FontSize, JobListBuilder, Length, LineDistribution,
-    LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TransportKind,
-    VAlign, VBox, ValidationError, VerticalSetting, ViewBox, cable_diameter_in_range,
-    column_gap_in_range, draw_stroke_in_range, line_gap_in_range, max_len_in_range,
-    measure_extra_valid,
+    LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc, TextFileKind,
+    TransportKind, VAlign, VBox, ValidationError, VerticalSetting, ViewBox,
+    cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range, line_gap_in_range,
+    max_len_in_range, measure_extra_valid,
 };
 
 /// Program name used in messages.
@@ -181,7 +181,8 @@ fn definition(platform: Platform) -> Command {
                 .display_order(0)
                 .help(
                     "Text, like --text at the same position; a file ending in .png is an image, \
-                     like --image-scaled",
+                     like --image-scaled, one ending in .txt a text, like --text-file, one ending \
+                     in .md too, with --markdown; - reads a text or a png image from stdin",
                 ),
             appended(value("text-file", "text-file", "file")).help(
                 "Print the text of a UTF-8 file, line by line, like --text; \\n stays as it is; - \
@@ -961,18 +962,26 @@ fn length(option: &'static str, value: String) -> Result<Length, ArgsError> {
     Length::parse(&value).ok_or(ArgsError::InvalidValue { option, value })
 }
 
-/// A positional argument: an image like `-I` if it ends in `.png` (any case), otherwise text like
-/// `-t` (FR-CLI-01, Q-44, Q-73). Only the ending counts; a missing file is a load error.
+/// The endings of Markdown files as positional arguments (FR-CLI-01, Q-178).
+const MARKDOWN_ENDINGS: [&str; 7] = ["md", "markdown", "mdown", "mdwn", "mkd", "mkdn", "mkdown"];
+
+/// A positional argument (FR-CLI-01): stdin for `-`; by its ending (any case) an image like `-I`
+/// (Q-44, Q-73) or a text file like `--text-file` (Q-178); otherwise text like `-t`. Only the
+/// ending counts; a missing file is an error.
 fn positional(argument: String) -> PrintCommand {
-    let is_png = argument
-        .len()
-        .checked_sub(4)
-        .and_then(|start| argument.get(start..))
-        .is_some_and(|end| end.eq_ignore_ascii_case(".png"));
-    if is_png {
-        PrintCommand::Image(argument, true)
-    } else {
-        PrintCommand::Text(argument)
+    if argument == "-" {
+        return PrintCommand::TextFile(argument, TextFileKind::Detect);
+    }
+    let ending = argument
+        .rsplit_once('.')
+        .map(|(_, ending)| ending.to_ascii_lowercase());
+    match ending.as_deref() {
+        Some("png") => PrintCommand::Image(argument, true),
+        Some("txt") => PrintCommand::TextFile(argument, TextFileKind::Text),
+        Some(ending) if MARKDOWN_ENDINGS.contains(&ending) => {
+            PrintCommand::TextFile(argument, TextFileKind::Markdown)
+        }
+        _ => PrintCommand::Text(argument),
     }
 }
 
@@ -980,7 +989,7 @@ fn positional(argument: String) -> PrintCommand {
 #[derive(Clone)]
 enum PrintCommand {
     Text(String),
-    TextFile(String),
+    TextFile(String, TextFileKind),
     Newline(String),
     Image(String, bool),
     Cutmark,
@@ -1009,7 +1018,9 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
     };
     values("text", &PrintCommand::Text);
     values("positional", &positional);
-    values("text-file", &PrintCommand::TextFile);
+    values("text-file", &|path| {
+        PrintCommand::TextFile(path, TextFileKind::Text)
+    });
     values("newline", &PrintCommand::Newline);
     values("image", &|path| PrintCommand::Image(path, false));
     values("image-scaled", &|path| PrintCommand::Image(path, true));
@@ -1096,8 +1107,8 @@ fn job_list(matches: &ArgMatches) -> Result<JobListBuilder, ArgsError> {
                 builder.text(&text);
                 Ok(())
             }
-            PrintCommand::TextFile(path) => {
-                builder.text_file(path);
+            PrintCommand::TextFile(path, kind) => {
+                builder.text_file(path, kind);
                 Ok(())
             }
             PrintCommand::Newline(text) => builder.newline(&text),
@@ -1157,6 +1168,8 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
             .collect(),
         cuts: builder.cuts().to_vec(),
         text_files: builder.text_files().to_vec(),
+        // set by the caller, who knows stdin
+        stdin_is_terminal: false,
         jobs: builder.build(),
         font: string(matches, "font"),
         code_font: string(matches, "code-font"),

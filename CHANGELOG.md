@@ -10,10 +10,12 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Publishing a release starts the COPR build of the RPMs for Fedora (workflow `copr.yml`, FR-INS-05, Q-165); `scripts/release.sh` shows until when the COPR API token is valid. README: new chapter COPR.
 - New Fedora versions get their RPMs automatically: `copr.yml` checks every week and with every release for new versions and adds their chroots in COPR (`scripts/copr-chroots.sh`, FR-INS-05, Q-166).
 - `--text-file <file>` prints the text of a file, `-` reads it from stdin: `hostname | pt-print --text-file -` (FR-TXT-08, Q-177). `-` given twice for stdin is an error (V40).
+- Text files as positional arguments: `pt-print address.txt`; a Markdown file (`.md`, `.markdown` and similar) switches on `-m`. `-` reads text or a PNG image from stdin: `hostname | pt-print -` (FR-CLI-01, Q-178).
 - README: how to print SVG, PDF, JPEG and other formats through a pipe (`-I -`, in Markdown `![](-)`); the help of `-i` and `-I` mentions `-` for stdin (FR-IMG-03).
 
 ### Changed
 
+- **Breaking:** the positional argument `-` reads stdin, and positional arguments ending in `.txt`, `.md` or a similar Markdown extension are files. Such texts are given with `-t`: `pt-print -t -`, `pt-print -t example.md` (FR-CLI-01, Q-178).
 - **Breaking:** `--vmargin` always counts from the edge of the tape, also without `--full-width`; before, it was added there to the strip that is not printed. A margin gets smaller by this strip: on 12 mm tape `--vmargin 1` leaves 1 mm white instead of 1.6 mm, on 24 mm tape the least margin is 3 mm. A smaller `--vmargin` other than 0 is an error with a hint to `--full-width` where it helps, with `-f` a warning (FR-CLI-14, Q-168). For labels as before, add 0.6 mm on 12 mm tape and 3 mm on 24 mm tape. Labels without `--vmargin` do not change (FR-OUT-06, Q-167).
 
 ### Fixed
