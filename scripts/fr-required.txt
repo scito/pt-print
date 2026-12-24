@@ -174,3 +174,6 @@ FR-TEX-04
 V39
 # M12.6
 FR-EXT-06
+# --text-file
+FR-TXT-08
+V40

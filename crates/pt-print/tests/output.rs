@@ -1230,6 +1230,77 @@ fn fr_md_04_rule_not_between_lines() {
     }
 }
 
+/// The label of `args`, which must succeed.
+fn label_of(runner: &CliRunner, dir: &Path, args: &[&str]) -> Bitmap {
+    let outcome = write(runner, dir, args);
+    assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
+    read_label(dir)
+}
+
+#[test]
+fn fr_txt_08_text_file_like_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let file = dir.join("text.txt");
+    std::fs::write(&file, "foo\r\nbar\r\n").unwrap();
+    let file = file.to_str().unwrap();
+    let none = CliRunner::new();
+    let stdin = CliRunner::new().stdin("foo\nbar\n");
+    let expected = label_of(&none, dir, &["-t", "foo\nbar"]);
+    assert_eq!(label_of(&none, dir, &["--text-file", file]), expected);
+    assert_eq!(label_of(&stdin, dir, &["--text-file", "-"]), expected);
+    // position, settings, sections and `-n`, which still splits at `\n`
+    assert_eq!(
+        label_of(
+            &stdin,
+            dir,
+            &["-a", "r", "A", "--text-file", "-", "-n", r"x\ny", "B"]
+        ),
+        label_of(&none, dir, &["-a", "r", "A", "foo\nbar\nx\ny", "B"])
+    );
+}
+
+/// `\n` in a file stays text; Markdown applies.
+#[test]
+fn fr_txt_08_escapes_and_markdown() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let none = CliRunner::new();
+    let escaped = CliRunner::new().stdin(r"C:\new");
+    let label = label_of(&escaped, dir, &["--text-file", "-"]);
+    assert_ne!(label, label_of(&none, dir, &["-t", r"C:\new"]));
+    let bold = CliRunner::new().stdin("**x**\n");
+    assert_eq!(
+        label_of(&bold, dir, &["-m", "--text-file", "-"]),
+        label_of(&none, dir, &["-m", "-t", "**x**"])
+    );
+    // `-t -` stays a dash
+    let dash = label_of(&bold, dir, &["-t", "-"]);
+    assert_eq!(dash, label_of(&none, dir, &["-t", "-"]));
+}
+
+#[test]
+fn fr_txt_08_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    for (stdin, file, message) in [
+        (
+            &b"x"[..],
+            "/no/such.txt",
+            "could not read text file '/no/such.txt'\n",
+        ),
+        (b"\xff", "-", "text file '-' is not valid UTF-8\n"),
+        (b"\n", "-", "text file '-' is empty\n"),
+    ] {
+        let outcome = write(
+            &CliRunner::new().stdin(stdin),
+            dir.path(),
+            &["--text-file", file],
+        );
+        assert_eq!((outcome.code, outcome.stderr.as_str()), (1, message));
+        assert!(!dir.path().join("out.png").exists());
+    }
+}
+
 /// `![](-)` reads the image from stdin and gives the same label as the file.
 #[test]
 fn fr_md_05_image_from_stdin() {

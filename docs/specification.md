@@ -114,6 +114,7 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 |---|---|---|---|---|
 | `-t` | `--text` | `<text>` | New text block | FR-TXT |
 | | (positional argument) | `<text>` | New text block, like `-t` | FR-CLI-01, FR-TXT |
+| | `--text-file` | `<file>` | New text block with the content of a file; `-` reads it from stdin (Q-177) | FR-TXT-08 |
 | `-n` | `--newline` | `<text>` | Append line(s) to the previous text block | FR-TXT-02 |
 | `-i` | `--image` | `<file>` | PNG image, not scaled; `-` reads it from stdin | FR-IMG-01 |
 | `-I` | `--image-scaled` | `<file>` | PNG image, scaled down if taller than the tape; `-` reads it from stdin | FR-IMG-02 |
@@ -183,7 +184,7 @@ Help text header: `pt-print is a command line tool to print labels on Brother P-
 
 | Group | Options |
 |---|---|
-| content (printed in the order given) | `-t`, positional argument, `-n`, `-i`, `-I`, `-Q`, `-p`, `--vline`, `--draw-svg-path`, `--draw-viewbox`, `--draw-stroke`, `--draw-fill`, `-c`, `-C` |
+| content (printed in the order given) | `-t`, positional argument, `--text-file`, `-n`, `-i`, `-I`, `-Q`, `-p`, `--vline`, `--draw-svg-path`, `--draw-viewbox`, `--draw-stroke`, `--draw-fill`, `-c`, `-C` |
 | text format | `-m`, `--latex`, `--font`, `--code-font`, `--font-size`, `--min-font-size`, `--max-font-size`, `--text-threshold` |
 | text layout (for the following texts) | `-a`, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`, `--tight-lines`, `--vbox`, `--measure-extra` (global, its help text says so), `--max-len`, `--fixed-len`, `-W`, `-r`, `--rotate-repeat`, `--angle`, `--vertical`, `--column-gap`, `-F`, `--cable-diameter`, `--fold-marks` |
 | label | `--margin`, `--feed`, `--vmargin`, `--invert`, `--mirror`, `--full-width`, `-M`, `--qr-ecc`, `-f` |
@@ -326,6 +327,7 @@ All checks run after reading all options and merging with the configuration file
 | V19 | `--cable-diameter`, `--fold-marks` or `--no-fold-marks` on the command line, but no text block for which `-F` applies (M11.11, Q-148 (1)); the configuration keys alone are no error; the first such option is named | `Option --<option> can only be used with --flag` |
 | V20 | A text block for which `-m` and `-W` apply (checked as V16, Q-146 (1); Q-15: Markdown works with the other layout modes; `-W` with Markdown is a possible extension, FR-EXT-04) | `Option --markdown can't be combined with --wrap` |
 | V39 | A text block for which `--latex` and `-W` apply (checked as V16; with `-m` too, V20 is reported; M12.5, FR-TEX-03) | `Option --latex can't be combined with --wrap` |
+| V40 | `-` (stdin) given more than once as the file of `-i`, `-I` or `--text-file` (FR-TXT-08, Q-177) | `standard input can only be read once` |
 
 V14–V20 concern the layout options (FR-CLI-08, chapter 5) and come with them, not in version 1. V21 and V22 belong to version 1, V25 to M7, V23 to M8.3, V28 to M9.7.
 
@@ -448,6 +450,15 @@ Notes that are documented as well:
 ### FR-TXT-02 Appending with `-n`
 - `-n` appends its line(s) to the last job if it is a text block; otherwise a new text block is created.
 - `-n` also splits at `\n`/line break.
+
+### FR-TXT-08 Text from a file or stdin `--text-file` (Q-177)
+- `--text-file <file>` creates a new text block at its position, like `-t`; `-` reads the text from stdin. `-n` appends to it (FR-TXT-02); Markdown, LaTeX and all layout options apply as to other text blocks.
+- The content is UTF-8; a byte order mark at the start is removed. Lines end with LF or CRLF; one line break at the end is removed, so that the output of a command does not add an empty line.
+- `\n` (backslash + n) in the file stays text; only real line breaks split (e.g. `C:\new`). In a following `-n` it splits as always.
+- Errors, exit 1: `could not read text file '<file>'`, `text file '<file>' is not valid UTF-8`, `text file '<file>' is empty` (also if it has only line breaks). They are reported before the printer is opened.
+- The files are read after all validations, and only if a label is rendered.
+- stdin can be read once per call, by `-i`, `-I` or `--text-file`: V40. A Markdown image `![](-)` (FR-MD-05) is not covered by V40; if stdin is already read, its load error applies.
+- `-t -` and the positional argument `-` stay the text `-`. No configuration key.
 
 ### FR-TXT-03 Font
 - `--font` is a **file path** or a **name with style** (Q-45, Q-46). A value counts as a file path if it contains `/` or ends in `.ttf`, `.otf` or `.ttc` (case-insensitive).
@@ -1619,6 +1630,7 @@ Initial list from the creation of this specification; extended during the challe
 | Q-174 | 2, 4, 6, 19 | FR-EXT-07 (SVG files): behavior, open: (1) `<text>` in the file: (a) drawn, with the feature `text` of `resvg`; (b) error. Without the feature text disappears without a message (tested in a prototype, 2026-12-24). Proposal: (b) first. (2) Positional arguments ending in `.svg` are images, like `.png` (FR-CLI-01)? Until now they are text. Proposal: yes. (3) Size, as SVG has no dots: proposal: `-i` uses the physical size of the file at the resolution of the printer, `-I` scales to the tape. Open there: does `-I` also enlarge, unlike for PNG (FR-IMG-02), and what applies to a file with only a `viewBox` or a size in `px`? (4) Black and white: threshold as for PNG (FR-IMG-04), transparent is white? Proposal: yes. (5) External references (linked images): proposal: not loaded; error or ignored? (6) How is SVG recognized, also from stdin (`-`), and is compressed SVG (`.svgz`) accepted? Proposal: by content; no `.svgz`. (7) Also for Markdown images (FR-MD-05)? Proposal: yes. | open |
 | Q-175 | 14, 19 | FR-EXT-07, NFR-11: library for SVG files. First look (2026-12-24): `resvg` 0.51.0 with `default-features = false`: `resvg` and `usvg` Apache-2.0 or MIT, `tiny-skia` BSD-3-Clause; Rust 1.89; release 2026-12-07; about 55 million downloads; `ttf-parser` (RUSTSEC-2026-0192) not in the dependency tree, with and without `text`. Minimal release binary: 0.34 MB empty, 1.73 MB with `resvg`, 3.40 MB with `text`. Still to be checked: last commit, CI, `cargo deny check` in the workspace, growth of `pt-print`. Is this growth acceptable? Proposal: `resvg`, if the check is positive, with an ADR. Looked at and not pursued for drawing from text: `pikru` (Pikchr; about 4,400 downloads, stars not checked), `svgbob` (last release 2025-01-27, older than 12 months), `typst-render` and `mermaid-rs-renderer` (both depend on `ttf-parser`), an own drawing language (library before own build). Estimate (2026-12-24, no prototype in `pt-print`): 150–250 lines for loading, size, drawing and detecting text and external references, 40–80 lines of changes, 200–300 lines of tests, 80–120 lines of documentation with the ADR; no new options. Dependencies (`cargo tree`, Linux): 22 more crates in the program (28 with `text`) in addition to 143 today, among them four `filtra` crates of version 0.1.1, whose maturity is to be checked; the program (9.7 MB) grows by about 1.4 MB (3.1 MB with `text`), derived from the minimal binary. Main risk: the stroke width is scaled with the drawing, so thin lines get gray and disappear at the threshold of FR-IMG-04; first step therefore a prototype with a few real files at 76 and 128 px. | postponed (owner, 2026-12-24): `--draw-svg-path` (FR-EXT-06) covers drawings of a single path, other files can be converted to PNG and printed with `-I`; the questions stay open until the extension is taken up |
 | Q-176 | 2, 19 | FR-EXT-06 (M12.6, `--draw-svg-path`): challenge before M12.6 (NFR-09), open details: (1) `--draw-fill`: only the area without a stroke, as most icons need it, or area and stroke? Proposal: only the area; `--draw-stroke` has no effect on it. (2) Reset of the order-dependent options: proposal: `--draw-viewbox none` (bounding box again) and `--no-draw-fill`. (3) Range of `--draw-stroke`: proposal: 0.1–10 mm or 1–100 px, otherwise an error; px are dots across the tape, also with `--high-resolution`, so that the stroke is equally thick in both directions. (4) Configuration keys? Proposal: none. (5) Is the stroke part of the check whether the path lies outside the area (Q-172 (4))? Proposal: no, only the path itself; a line on the edge of the area is drawn completely. (6) Threshold: proposal: fixed at 50 % coverage; `--text-threshold` applies to text only. (7) The three options between a text block and its `-n`: proposal: error V26, like `--vmargin`. (8) Messages, exit 1: proposal: `invalid SVG path data at character <n>: '<data>'`, `SVG path draws nothing: '<data>'`, `SVG path has no height, use --draw-viewbox: '<data>'`, `SVG path exceeds the area of --draw-viewbox: '<data>'` (with `-f`: `warning: …, clipped`). | answered (owner, 2026-12-24): all as proposed. Added in the implementation (M12.6): messages for a drawing longer than 1000 mm and for a stroke as thick as the height; a dot is black if its middle lies on the stroke or in the area, the same as 50 % for a straight edge: `pt-print` draws both itself, because the stroke of `zeno` has holes where lines lie on top of each other and its rasterizer overflows with long lines |
+| Q-177 | 2, 4 | FR-TXT-08: text from stdin (owner's request, 2026-12-24): how? (a) `--text-file <file>` with `-` for stdin; (b) `-t -`; (c) the positional argument `-`; (d) automatically if stdin is no terminal. (b) and (c) change labels with a dash, e.g. for a negative pole, and deviate from C (NFR-01); (d) is unpredictable in scripts. Proposal: (a), only real line breaks split, one line break at the end is removed, UTF-8 only, an empty text is an error, stdin only once. Not included: one label per line. | answered (owner, 2026-12-24): as proposed |
 
 ---
 

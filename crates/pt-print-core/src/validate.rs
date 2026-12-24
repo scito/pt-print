@@ -16,6 +16,7 @@ use crate::request::{
     DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, LabelRequest, LpTarget, OutputTarget, PrinterTarget,
     Settings, WidthSource,
 };
+use crate::text_file::STDIN;
 
 /// `--margin` in hundredths of a mm: 2–127 mm (V21, Ref. 2.3.3).
 const MARGIN_CENTI_MM: RangeInclusive<u32> = 200..=12_700;
@@ -144,6 +145,9 @@ pub enum ValidationError {
     /// V39: `--latex` with `-W` (FR-TEX-03).
     #[error("Option --latex can't be combined with --wrap")]
     LatexWithWrap,
+    /// V40: `-` for stdin more than once (FR-TXT-08).
+    #[error("standard input can only be read once")]
+    StdinTwice,
     /// V32: `--fixed-len` with `--max-len` for a text block (M11.8, Q-145 (3)).
     #[error("--fixed-len cannot be combined with --max-len")]
     FixedLenWithMaxLen,
@@ -202,6 +206,7 @@ impl ValidationError {
             Self::VerticalUpsideDown => "V38",
             Self::MarkdownWithWrap => "V20",
             Self::LatexWithWrap => "V39",
+            Self::StdinTwice => "V40",
             Self::UsbSerialNotUsb => "V28",
             Self::BluetoothWithoutAddress(_) => "FR-CFG-04",
             Self::NotSupported(_) => "V25",
@@ -217,6 +222,24 @@ pub fn is_valid_bluetooth_address(address: &str) -> bool {
         && groups
             .iter()
             .all(|group| group.len() == 2 && group.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+/// V40: stdin is read by one `-i`, `-I` or `--text-file` at most.
+fn check_stdin(args: &Arguments) -> Result<(), ValidationError> {
+    let images = args.jobs.iter().filter_map(|job| match job {
+        Job::Image { path, .. } => Some(path),
+        _ => None,
+    });
+    let files = args.text_files.iter().map(|file| &file.path);
+    if images
+        .chain(files)
+        .filter(|path| path.as_os_str() == STDIN)
+        .count()
+        > 1
+    {
+        return Err(ValidationError::StdinTwice);
+    }
+    Ok(())
 }
 
 /// The lengths of `--pad` (V27) and `--vline` (V35).
@@ -284,6 +307,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         return Err(ValidationError::MarkdownFontFile);
     }
     check_job_lengths(&args.jobs)?;
+    check_stdin(args)?;
     check_transport_options(args, transport)?;
     let high_resolution = args
         .high_resolution
@@ -341,8 +365,10 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     };
     check_blocks(&args.jobs, settings.vertical, markdown, latex)?;
     let action = action(args, config, transport)?;
-    let (sections, cut_before, cut_after) =
-        sections(&split_escaped(&args.jobs, latex, markdown), &args.cuts);
+    let (sections, cut_before, cut_after) = sections(
+        &split_escaped(&args.jobs, &args.text_files, latex, markdown),
+        &args.cuts,
+    );
     Ok(LabelRequest {
         sections,
         cut_before,

@@ -18,6 +18,7 @@ mod platform;
 mod preview;
 mod printer;
 mod request;
+mod text_file;
 mod validate;
 
 pub use arguments::{Arguments, OptionId, TransportKind};
@@ -56,6 +57,7 @@ pub use request::{
     DEFAULT_FONT, DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, DEFAULT_TIMEOUT_S,
     LabelRequest, LpTarget, MAX_CUT_EVERY, OutputTarget, PrinterTarget, Settings, WidthSource,
 };
+pub use text_file::{PrepareError, TextFile, TextFileError, prepare};
 pub use validate::{ValidationError, debug_and_quiet, is_valid_bluetooth_address, resolve};
 
 /// Names of all supported printers for `--list-supported` (FR-INF-02).

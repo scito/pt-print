@@ -183,6 +183,10 @@ fn definition(platform: Platform) -> Command {
                     "Text, like --text at the same position; a file ending in .png is an image, \
                      like --image-scaled",
                 ),
+            appended(value("text-file", "text-file", "file")).help(
+                "Print the text of a UTF-8 file, line by line, like --text; \\n stays as it is; - \
+                 reads it from stdin",
+            ),
             appended(value("newline", "newline", "text").short('n')).help(
                 "Add text in a new line. \\n will be replaced by a newline",
             ),
@@ -580,6 +584,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("timeout", OptionId::Timeout),
     ("text", OptionId::Text),
     ("positional", OptionId::Positional),
+    ("text-file", OptionId::TextFile),
     ("newline", OptionId::Newline),
     ("image", OptionId::Image),
     ("image-scaled", OptionId::ImageScaled),
@@ -975,6 +980,7 @@ fn positional(argument: String) -> PrintCommand {
 #[derive(Clone)]
 enum PrintCommand {
     Text(String),
+    TextFile(String),
     Newline(String),
     Image(String, bool),
     Cutmark,
@@ -1003,6 +1009,7 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
     };
     values("text", &PrintCommand::Text);
     values("positional", &positional);
+    values("text-file", &PrintCommand::TextFile);
     values("newline", &PrintCommand::Newline);
     values("image", &|path| PrintCommand::Image(path, false));
     values("image-scaled", &|path| PrintCommand::Image(path, true));
@@ -1089,6 +1096,10 @@ fn job_list(matches: &ArgMatches) -> Result<JobListBuilder, ArgsError> {
                 builder.text(&text);
                 Ok(())
             }
+            PrintCommand::TextFile(path) => {
+                builder.text_file(path);
+                Ok(())
+            }
             PrintCommand::Newline(text) => builder.newline(&text),
             PrintCommand::Image(path, scaled) => {
                 builder.image(path, scaled);
@@ -1145,6 +1156,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
             .map(|(_, option)| *option)
             .collect(),
         cuts: builder.cuts().to_vec(),
+        text_files: builder.text_files().to_vec(),
         jobs: builder.build(),
         font: string(matches, "font"),
         code_font: string(matches, "code-font"),

@@ -3,7 +3,7 @@
 
 use pt_print_render::{Align, Job, Length, VerticalSetting, math};
 
-use crate::ValidationError;
+use crate::{TextFile, ValidationError};
 
 /// Collects jobs in order; text is split at real line breaks while adding. The `\n` of the
 /// command line is split by [`crate::resolve`], because with `--latex` it may belong to a formula
@@ -30,6 +30,8 @@ pub struct JobListBuilder {
     jobs: Vec<Job>,
     /// `-C` between print commands: number of jobs before each cut (Q-92).
     cuts: Vec<usize>,
+    /// The blocks of `--text-file` (FR-TXT-08).
+    text_files: Vec<TextFile>,
 }
 
 impl JobListBuilder {
@@ -42,6 +44,22 @@ impl JobListBuilder {
     /// (FR-TXT-01, FR-CLI-01, M11.1).
     pub fn text(&mut self, text: &str) {
         self.add_text(text, true);
+    }
+
+    /// `--text-file`: a new text block with the content of a file, which [`crate::prepare`] reads
+    /// (FR-TXT-08); an empty line holds its place.
+    pub fn text_file(&mut self, path: impl Into<std::path::PathBuf>) {
+        self.text("");
+        self.text_files.push(TextFile {
+            job: self.jobs.len().saturating_sub(1),
+            path: path.into(),
+            lines: 0,
+        });
+    }
+
+    /// The blocks of `--text-file` in order.
+    pub fn text_files(&self) -> &[TextFile] {
+        &self.text_files
     }
 
     /// `-n`: appends to the last job if it is a text block, else starts one (FR-TXT-02).
@@ -141,8 +159,14 @@ impl JobListBuilder {
 }
 
 /// Splits the lines of the text blocks at `\n` (backslash + n, FR-TXT-01); with `latex` not
-/// inside a formula, whose escapes depend on `markdown` (FR-TEX-01). The number of jobs stays.
-pub(crate) fn split_escaped(jobs: &[Job], latex: bool, markdown: bool) -> Vec<Job> {
+/// inside a formula, whose escapes depend on `markdown` (FR-TEX-01). Lines from `files` are not split
+/// (FR-TXT-08). The number of jobs stays.
+pub(crate) fn split_escaped(
+    jobs: &[Job],
+    files: &[TextFile],
+    latex: bool,
+    markdown: bool,
+) -> Vec<Job> {
     let split = |line: &String| -> Vec<String> {
         if latex {
             math::split_lines(line, markdown)
@@ -154,8 +178,17 @@ pub(crate) fn split_escaped(jobs: &[Job], latex: bool, markdown: bool) -> Vec<Jo
         }
     };
     jobs.iter()
-        .map(|job| match job {
-            Job::Text(lines) => Job::Text(lines.iter().flat_map(split).collect()),
+        .enumerate()
+        .map(|(index, job)| match job {
+            Job::Text(lines) => {
+                let from_file = files
+                    .iter()
+                    .find(|file| file.job == index)
+                    .map_or(0, |file| file.lines.min(lines.len()));
+                let (verbatim, rest) = lines.split_at(from_file);
+                let rest = rest.iter().flat_map(split);
+                Job::Text(verbatim.iter().cloned().chain(rest).collect())
+            }
             job => job.clone(),
         })
         .collect()
@@ -173,7 +206,7 @@ mod tests {
     fn lines(input: &str, latex: bool) -> Vec<String> {
         let mut builder = JobListBuilder::new();
         builder.text(input);
-        match split_escaped(&builder.build(), latex, false).swap_remove(0) {
+        match split_escaped(&builder.build(), &[], latex, false).swap_remove(0) {
             Job::Text(lines) => lines,
             other => panic!("{other:?}"),
         }

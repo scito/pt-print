@@ -1303,14 +1303,25 @@ fn fr_cli_05_help_usage_version() {
     );
 }
 
-/// The help of `-i` and `-I` mentions `-` for stdin (FR-IMG-03).
+#[test]
+fn v40_stdin_only_once() {
+    for args in [
+        ["-I", "-", "--text-file", "-"],
+        ["-i", "-", "-I", "-"],
+        ["--text-file", "-", "--text-file", "-"],
+    ] {
+        run(&args).assert_einval("standard input can only be read once");
+    }
+}
+
+/// The help of `-i`, `-I` and `--text-file` mentions `-` for stdin (FR-IMG-03, FR-TXT-08).
 #[test]
 fn fr_img_03_help_mentions_stdin() {
     let help = run(&["-h"]).stdout;
     let words = help.split_whitespace().collect::<Vec<_>>().join(" ");
     assert_eq!(
         words.matches("; - reads it from stdin").count(),
-        2,
+        3,
         "{help}"
     );
 }

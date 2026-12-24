@@ -17,8 +17,8 @@ use std::path::{Path, PathBuf};
 
 use pt_print_core::{
     BluetoothConnector, Clock, ConfigError, ConfigValues, DeviceDiscovery, Devices, Event,
-    FileImageSource, FontProvider, LabelRequest, Outcome, Platform, Ports, Reporter, Spooler,
-    debug_and_quiet, execute, parse_config, resolve,
+    FileImageSource, FontProvider, LabelRequest, Outcome, Platform, Ports, PrepareError, Reporter,
+    Spooler, debug_and_quiet, execute, parse_config, prepare,
 };
 
 pub use messages::exit;
@@ -154,10 +154,16 @@ where
             None => {}
         }
     }
-    let request = match resolve(&arguments, &config) {
+    // FR-TXT-08: text files are read here, images while rendering.
+    let mut files = FileImageSource::new(&mut *env.stdin);
+    let request = match prepare(&arguments, &config, &mut files) {
         Ok(request) => request,
         Err(error) => {
-            writeln!(env.stderr, "{}", messages::validation_error(&error))?;
+            let text = match &error {
+                PrepareError::Validation(error) => messages::validation_error(error),
+                PrepareError::TextFile(error) => error.to_string(),
+            };
+            writeln!(env.stderr, "{text}")?;
             return Ok(exit::FAILURE);
         }
     };

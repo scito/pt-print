@@ -8,6 +8,7 @@ use pt_print_render::{Ends, FontSize, Job, QrEcc};
 
 use crate::platform::Platform;
 use crate::request::BtChannel;
+use crate::text_file::TextFile;
 
 /// Every option (and the positional text) that can be given; used for the combination rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -33,6 +34,8 @@ pub enum OptionId {
     Text,
     /// A positional argument (text, FR-CLI-01).
     Positional,
+    /// `--text-file` (FR-TXT-08).
+    TextFile,
     Newline,
     Image,
     ImageScaled,
@@ -189,6 +192,7 @@ impl OptionId {
             Self::Copies => "copies",
             Self::Timeout => "timeout",
             Self::Text | Self::Positional => "text",
+            Self::TextFile => "text-file",
             Self::Newline => "newline",
             Self::Image => "image",
             Self::ImageScaled => "image-scaled",
@@ -300,6 +304,8 @@ pub struct Arguments {
     pub given: BTreeSet<OptionId>,
     /// The print commands in order (FR-CLI-03), see [`crate::JobListBuilder`].
     pub jobs: Vec<Job>,
+    /// The text blocks of `--text-file` in order (FR-TXT-08); read by [`crate::prepare`].
+    pub text_files: Vec<TextFile>,
     /// `--font`.
     pub font: Option<String>,
     /// `--code-font`.

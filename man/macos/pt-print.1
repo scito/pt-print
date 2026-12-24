@@ -21,6 +21,9 @@ pt\-print is a command line tool to print labels on Brother P\-Touch printers.
 \fB\-t\fR, \fB\-\-text\fR \fI<text>\fR
 Print line of <text>. If the text contains spaces, use quotation marks around it. \\n will be replaced by a newline
 .TP
+\fB\-\-text\-file\fR \fI<file>\fR
+Print the text of a UTF\-8 file, line by line, like \-\-text; \\n stays as it is; \- reads it from stdin
+.TP
 \fB\-n\fR, \fB\-\-newline\fR \fI<text>\fR
 Add text in a new line. \\n will be replaced by a newline
 .TP
@@ -616,6 +619,9 @@ Print two images in one label.
 .TP
 \fBrsvg\-convert \-h 300 icon.svg | pt\-print \-I \-\fR
 Print an SVG file: \fB\-\fR reads a PNG image from standard input, so any program that writes PNG can be used.
+.TP
+\fBhostname | pt\-print \-\-text\-file \-\fR
+Print text from standard input.
 .TP
 \fBpt\-print logo.png 'Room 12'\fR
 An argument ending in \fB.png\fR is an image, like \fB\-I\fR; text ending in .png needs \fB\-t\fR.
