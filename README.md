@@ -876,7 +876,7 @@ scripts/deps.sh msrv --set       # raise rust-version to the Rust of Fedora 45
 ```
 
 - **Compatible updates** (`cargo update`) change only `Cargo.lock` and stay within the version ranges of `Cargo.toml` (`0.2` → `0.2.x`, `1.4` → `1.x`).
-- **Major versions** (`cargo upgrade --incompatible`) change `Cargo.toml` and often the code. Some crates are held back on purpose to avoid two versions in the build (e.g. `windows-sys` at the version `nusb` uses); `cargo deny check` reports such duplicates. Every new major version and every new crate is reviewed per NFR-11.
+- **Major versions** (`cargo upgrade --incompatible`) change `Cargo.toml` and often the code. Some crates are held back on purpose to avoid two versions in the build (e.g. `windows-sys` at the version `etcetera`, `opener` and `tempfile` use); `cargo deny check` reports such duplicates. Every new major version and every new crate is reviewed per NFR-11.
 - **Documentation**: the test `nfr_11_dependencies_documented` compares the table "In use" of [`docs/dependencies.md`](docs/dependencies.md) with `Cargo.lock`. Compatible versions are written with `UPDATE_GOLDEN=1 cargo test -p architecture-tests --test dependencies` (`deps.sh update` does it); a new crate, a removed one or a new major version fails until its row is updated by hand after the review. Dependabot major PRs therefore need a commit with the updated row.
 - **MSRV**: `rust-version` is the Rust version Fedora 45 ships (NFR-03), so the build with `dnf install cargo rust` always works. Fedora updates Rust about every 6 weeks; `deps.sh status` shows when the MSRV can follow, `deps.sh msrv --set` raises it (the CI job MSRV reads it from `Cargo.toml`). Cargo picks only dependency versions that support the MSRV.
 

@@ -164,7 +164,7 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `nusb` | 0.2.10 | `pt-print-transport` | normal (ADR 0007) |
 | `bluer` | 0.17.4 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (only `rfcomm`, ADR 0006) |
 | `tokio` | 1.55.0 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (`rt`, `time`, `io-util`; runtime for `bluer`) |
-| `windows-sys` | 0.61.2 | `pt-print-transport` | normal, Windows only (`usbprint`, the only `unsafe` module; ADR 0012). Microsoft, last release 0.101.0 on 2026-11-30, > 2 billion downloads; 0.61 because `nusb`, `etcetera` and `tempfile` already use it (no duplicate) |
+| `windows-sys` | 0.61.2 | `pt-print-transport` | normal, Windows only (`usbprint`, the only `unsafe` module; ADR 0012). Microsoft, last release 0.101.0 on 2026-11-30, > 2 billion downloads; 0.61 because `etcetera`, `opener`, `normpath` and `tempfile` use it in the Windows build (no further duplicate; `nusb` 0.2.10 allows 0.101 but is not a dependency on Windows). Upgrade when these crates have followed (review 2026-12-24) |
 | `serialport` | 4.10.1 | `pt-print-transport` | normal, Windows and macOS only, feature `bluetooth`, no default features (serial ports of paired printers, FR-PLT-02, ADR 0014); dev on Unix (tests with a pseudo terminal). MPL-2.0, 765 stars, 22.6 M downloads, 6 releases in 24 months |
 | `nix` | 0.29.0 | `pt-print-transport` | dev, Unix (`term`: `openpty` for the tests of `serial.rs`). 0.29 because `bluer` uses it (no duplicate) |
 | `toml` | 1.2.3 | `pt-print-core` | normal (`std`, `parse`, `serde`; no default features; ADR 0009) |
