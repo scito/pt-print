@@ -1259,6 +1259,48 @@ mod tests {
         }
     }
 
+    /// The names in messages (V7, V25, …) are the long options that the user can type, and no new
+    /// option is forgotten in [`OPTION_IDS`].
+    #[test]
+    fn v25_option_names_in_messages_match_the_command_line() {
+        for platform in Platform::ALL {
+            let command = command_for(platform);
+            let mut without_id = Vec::new();
+            for arg in command.get_arguments() {
+                let id = arg.get_id().as_str();
+                let Some((_, option)) = OPTION_IDS.iter().find(|(known, _)| *known == id) else {
+                    without_id.push(id);
+                    continue;
+                };
+                let expected = match id {
+                    // positional arguments are named like `--text`, `--feed` is `--margin` (Q-107)
+                    "positional" => Some("text"),
+                    "feed" => Some("margin"),
+                    _ => arg.get_long(),
+                };
+                assert_eq!(Some(option.long()), expected, "{id}: {option:?}");
+            }
+            // they only show something and take part in no rule
+            without_id.sort_unstable();
+            assert_eq!(
+                without_id,
+                [
+                    "help",
+                    "list-connected-usb",
+                    "list-supported",
+                    "usage",
+                    "version"
+                ]
+            );
+            for (id, option) in OPTION_IDS {
+                assert!(
+                    command.get_arguments().any(|arg| arg.get_id() == *id),
+                    "{id} ({option:?}) is no option of the command line"
+                );
+            }
+        }
+    }
+
     #[test]
     fn fr_plt_05_hidden_options_and_epilog() {
         let help = |platform| command_for(platform).render_help().to_string();
