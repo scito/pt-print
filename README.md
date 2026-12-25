@@ -106,6 +106,8 @@ Standard input can be read only once per call: by `-`, `-i -`, `-I -` or `--text
 
 `-Q <text>` prints a QR code as large as the tape allows; put a readable text next to it with `-t`. `--qr-ecc` (`L`, `M`, `Q` or `H`, default `M`) sets the error correction of all QR codes: more correction needs more modules, so they get smaller.
 
+The modules of a QR code are whole dots, so its size changes in steps: `--vmargin`, `--frame`, a longer text or a higher `--qr-ecc` can make it much smaller at once, `--full-width` larger. If the modules are only 1 dot (0.14 mm), `pt-print` stops with `QR code modules are only 1 px (0.14 mm), may be hard to scan`; shorten the text, use less margin or wider tape, or print it anyway with `-f`. On 3.5 and 6 mm tape this applies to every QR code. At least 1 module stays white above and below the code, counted up to the edge of the tape or the line of a frame.
+
 ```sh
 pt-print -I logo.png -p 2 'Panel 3'
 pt-print --qr-ecc Q -Q https://example.ch -t example.ch
@@ -439,7 +441,7 @@ pt-print --force-tape-width 76 -w label.png --full-width --vmargin 0.5 'Panel 3'
 
 #### Forcing output (`-f`)
 
-An image (`-i`) higher than the tape, a text block higher than the tape (with `--font-size`), overlapping lines, a Markdown rule over a line, a drawing outside `--draw-viewbox` and a `--vmargin` smaller than the strip that is not printed are errors. `-f`/`--force` turns them into warnings and prints anyway: images are cut evenly at the top and bottom, text is placed by `--valign` and cut. `-f` does not change the automatic font size and has no configuration key. `--force` is `-f`; `--force-tape-width` needs at least `--force-`.
+An image (`-i`) higher than the tape, a text block higher than the tape (with `--font-size`), overlapping lines, a Markdown rule over a line, a drawing outside `--draw-viewbox`, a `--vmargin` smaller than the strip that is not printed and a QR code with modules of 1 dot are errors. `-f`/`--force` turns them into warnings and prints anyway: images are cut evenly at the top and bottom, text is placed by `--valign` and cut. `-f` does not change the automatic font size and has no configuration key. `--force` is `-f`; `--force-tape-width` needs at least `--force-`.
 
 ```sh
 pt-print -f --font-size 30 'Hg\nHg'
@@ -593,7 +595,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--full-width` | Use the whole width of the tape up to its edges, beyond the print area of the printer manual |
 | `-M, --middlemark` | Print a 1mm mark at the top and bottom edge, in the middle of the finished label |
 | `--qr-ecc <L\|M\|Q\|H>` | Error correction of QR codes: L, M (default), Q or H |
-| `-f, --force` | Print with a warning instead of failing if an image or text does not fit (it is clipped) or --vmargin has no effect |
+| `-f, --force` | Print with a warning instead of failing if an image or text does not fit (it is clipped), --vmargin has no effect or a QR code is hard to scan |
 
 **Printing and cutting**
 

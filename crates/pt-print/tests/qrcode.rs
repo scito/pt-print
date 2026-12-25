@@ -10,7 +10,7 @@ mod common;
 use std::path::Path;
 
 use common::{CliRunner, Outcome};
-use pt_print_render::qr::{Neighbours, QrEcc, render_qr};
+use pt_print_render::qr::{Across, Neighbours, QrEcc, render_qr};
 use pt_print_render::{Bitmap, join};
 
 fn png(dir: &Path, extra: &[&str]) -> (Outcome, Option<Bitmap>) {
@@ -30,6 +30,16 @@ fn png(dir: &Path, extra: &[&str]) -> (Outcome, Option<Bitmap>) {
     (outcome, label)
 }
 
+/// The code on 12 mm tape: 76 dots, 4 more at each edge of the tape stay white (Q-181).
+fn qr(content: &str, ecc: QrEcc, neighbours: Neighbours) -> Bitmap {
+    let across = Across {
+        space: 76,
+        above: 4,
+        below: 4,
+    };
+    render_qr(content, ecc, across, neighbours).unwrap().bitmap
+}
+
 #[track_caller]
 fn assert_error(extra: &[&str], message: &str) {
     let dir = tempfile::tempdir().unwrap();
@@ -46,17 +56,17 @@ fn fr_qr_01_default_ecc_m() {
     assert_eq!(outcome.code, 0, "{outcome:?}");
     assert_eq!(
         label.unwrap(),
-        render_qr("https://example.ch", QrEcc::M, 76, Neighbours::default()).unwrap()
+        qr("https://example.ch", QrEcc::M, Neighbours::default())
     );
 }
 
 #[test]
 fn fr_qr_01_ecc_from_command_line_and_config() {
     let dir = tempfile::tempdir().unwrap();
-    let expected = render_qr("https://example.ch", QrEcc::H, 76, Neighbours::default()).unwrap();
+    let expected = qr("https://example.ch", QrEcc::H, Neighbours::default());
     assert_ne!(
         expected,
-        render_qr("https://example.ch", QrEcc::M, 76, Neighbours::default()).unwrap()
+        qr("https://example.ch", QrEcc::M, Neighbours::default())
     );
     let (outcome, label) = png(dir.path(), &["--qr-ecc", "H", "-Q", "https://example.ch"]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
@@ -91,17 +101,15 @@ fn fr_qr_01_order_with_other_print_commands() {
             "-p", "5px", "-Q", "1", "-p", "9px", "-Q", "2", "-Q", "3", "x",
         ],
     );
-    let qr = |content, before, after| {
-        render_qr(content, QrEcc::M, 76, Neighbours { before, after }).unwrap()
-    };
+    let code = |content, before, after| qr(content, QrEcc::M, Neighbours { before, after });
     let pad = |length| Bitmap::new(length, 76);
     let (_, text) = png(dir.path(), &["x"]);
     let expected = join(&[
         pad(5),
-        qr("1", false, false),
+        code("1", false, false),
         pad(9),
-        qr("2", false, true),
-        qr("3", true, true),
+        code("2", false, true),
+        code("3", true, true),
         text.unwrap(),
     ])
     .unwrap();
@@ -134,4 +142,53 @@ fn fr_qr_01_errors() {
         outcome.stderr.trim_end(),
         "QR code too large for the tape: 21 modules, 20 px"
     );
+}
+
+/// Rows of the first black row and after the last one.
+fn ink(label: &Bitmap) -> (u32, u32) {
+    let black: Vec<u32> = (0..label.height())
+        .filter(|&y| (0..label.width()).any(|x| label.get(x, y)))
+        .collect();
+    (black[0], black[black.len() - 1] + 1)
+}
+
+#[test]
+fn q_181_white_counts_for_the_quiet_zone() {
+    let dir = tempfile::tempdir().unwrap();
+    let rows = |extra: &[&str], content| {
+        let (outcome, label) = png(dir.path(), &[extra, &["-Q", content]].concat());
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        ink(&label.unwrap())
+    };
+    // 25 modules of 3 px; the strip at the edge of the tape is the quiet zone
+    assert_eq!(rows(&[], "https://example.ch"), (0, 75));
+    // 21 modules of 2 px fill the space between the margins of 21 px, 17 of them in the image
+    assert_eq!(rows(&["--vmargin", "21px"], "1"), (17, 59));
+    // a margin at one side only: the other one has the strip of 4 px
+    assert_eq!(rows(&["--vmargin", "17px:0"], "1"), (13, 76));
+}
+
+#[test]
+fn q_181_modules_of_1_px() {
+    let message = "QR code modules are only 1 px (0.14 mm), may be hard to scan";
+    let small = ["--vmargin", "3", "-Q", "https://example.ch"];
+    assert_error(&small, message);
+
+    // with -f the same warning only once (FR-CLI-14)
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("forced.png");
+    let mut args = vec![
+        "-f",
+        "--force-tape-width",
+        "76",
+        "-w",
+        out.to_str().unwrap(),
+    ];
+    args.extend(small);
+    args.extend(["-Q", "https://example.ch/2"]);
+    let outcome = CliRunner::new().invoke(args);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert_eq!(outcome.stdout.matches(message).count(), 1, "{outcome:?}");
+    assert!(outcome.stdout.contains(&format!("warning: {message}")));
+    assert!(out.exists());
 }

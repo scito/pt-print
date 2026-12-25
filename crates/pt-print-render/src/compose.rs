@@ -13,7 +13,7 @@ use crate::image::{ImageError, ImageSource};
 use crate::job::Job;
 use crate::markdown::{self, MarkdownError};
 use crate::math::{self, Formula, FormulaFonts, MathError};
-use crate::qr::{self, Neighbours, QrEcc, QrError};
+use crate::qr::{self, Across, Neighbours, QrEcc, QrError};
 use crate::resolution::Resolution;
 use crate::text::{Align, Face, TextEngine, TextError, TextEvent, TextStyle, render_text};
 use crate::vertical::{Vertical, VerticalSetting};
@@ -80,6 +80,9 @@ pub enum RenderEvent {
     /// `-f`: a drawing was clipped at its area; always [`DrawError::Outside`] (FR-EXT-06,
     /// FR-CLI-14).
     DrawingClipped(DrawError),
+    /// `-f`: a QR code with modules of 1 px; always [`QrError::SmallModules`] (FR-QR-01, Q-181,
+    /// FR-CLI-14).
+    QrHardToScan(QrError),
 }
 
 /// An image `-i` higher than the tape or than the space between the `--vmargin` margins
@@ -416,8 +419,28 @@ fn between_margins(
             fit_image(image, path, &inner, margins, context.events)?
                 .stretch_along(style.resolution.stretch())
         }
-        Job::QrCode(text) => qr::render_qr(text, style.qr_ecc, space, neighbours)?
-            .stretch_along(style.resolution.stretch()),
+        Job::QrCode(text) => {
+            let (above, below) = style.white_around((top, bottom), frame);
+            let across = Across {
+                space,
+                above,
+                below,
+            };
+            let code = qr::render_qr(text, style.qr_ecc, across, neighbours)?;
+            if code.module == 1 {
+                let small = QrError::SmallModules {
+                    dpi: style.resolution.across,
+                };
+                if !style.force {
+                    return Err(small.into());
+                }
+                let event = RenderEvent::QrHardToScan(small);
+                if !context.events.contains(&event) {
+                    context.events.push(event);
+                }
+            }
+            code.bitmap.stretch_along(style.resolution.stretch())
+        }
         // px count raster lines, as for `--pad` (FR-MRK-04, Q-152 (3)).
         Job::VLine(length) => marks::vline(space, length.to_px(style.resolution.along).max(1)),
         Job::SvgPath(data) => {
@@ -723,6 +746,22 @@ impl LabelStyle {
         (
             top.max(frame.top + frame.inset()),
             bottom.max(below + frame.inset()),
+        )
+    }
+
+    /// The white rows above and below the space between the margins `top` and `bottom`: up to the
+    /// edge of the tape, or to the lines of `frame` (FR-QR-01, Q-181).
+    fn white_around(&self, (top, bottom): (u32, u32), frame: Option<&Frame>) -> (u32, u32) {
+        let Some(frame) = frame else {
+            return (
+                top.saturating_add(self.edge),
+                bottom.saturating_add(self.edge),
+            );
+        };
+        let below = self.print_width.saturating_sub(frame.top + frame.height);
+        (
+            top.saturating_sub(frame.top + frame.lines()),
+            bottom.saturating_sub(below + frame.lines()),
         )
     }
 

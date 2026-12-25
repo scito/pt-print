@@ -69,9 +69,71 @@ pub enum QrError {
         /// Tape width in pixels.
         print_width: u32,
     },
+    /// Modules of 1 px; with `-f` a warning (Q-181, FR-CLI-14).
+    #[error("QR code modules are only 1 px ({} mm), may be hard to scan", dot_mm(*.dpi))]
+    SmallModules {
+        /// Resolution across the tape.
+        dpi: u32,
+    },
     /// The content does not fit into a QR code of version 40 (Q-87).
     #[error("QR code content too long for --qr-ecc {0}")]
     TooLong(QrEcc),
+}
+
+/// The size of a dot in mm with two decimals.
+fn dot_mm(dpi: u32) -> String {
+    format!("{:.2}", 25.4 / f64::from(dpi.max(1)))
+}
+
+/// The space for a QR code across the tape and the white around it, which counts for the quiet
+/// zone (Q-181).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Across {
+    /// Rows for the code.
+    pub space: u32,
+    /// White rows above the space: margin, strip at the edge of the tape or gap of a frame.
+    pub above: u32,
+    /// White rows below the space.
+    pub below: u32,
+}
+
+impl From<u32> for Across {
+    /// A space without white around it.
+    fn from(space: u32) -> Self {
+        Self {
+            space,
+            above: 0,
+            below: 0,
+        }
+    }
+}
+
+impl Across {
+    /// The first row of a code of `size` rows, centred in the space.
+    fn top(self, size: u32) -> u32 {
+        (self.space - size) / 2
+    }
+
+    /// The largest module size at which `modules` fit into the space with the quiet zone above
+    /// and below them; `None` if not even 1 px fits.
+    fn module(self, modules: u32) -> Option<u32> {
+        (1..=self.space / modules.max(1)).rev().find(|module| {
+            let size = modules * module;
+            let top = self.top(size);
+            let bottom = self.space - size - top;
+            let quiet = QUIET_ZONE * module;
+            self.above.saturating_add(top) >= quiet && self.below.saturating_add(bottom) >= quiet
+        })
+    }
+}
+
+/// A rendered QR code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderedQr {
+    /// The code with its quiet zone, as high as the space.
+    pub bitmap: Bitmap,
+    /// Size of a module in px.
+    pub module: u32,
 }
 
 /// Modules of the quiet zone across the tape and at the start and end of the label (Q-72; the
@@ -100,18 +162,19 @@ impl Neighbours {
     }
 }
 
-/// Renders `content` as a QR code across the tape: module size
-/// `m = floor(print_width / (n + 2))`, centred across the tape; along the tape a quiet zone of
-/// 1 module, or 4 modules towards a neighbour (FR-QR-01, Q-88).
+/// Renders `content` as a QR code across the tape: the largest whole module size that fits,
+/// centred in the space, with a quiet zone of 1 module, for which the white around the space
+/// counts (Q-181); along the tape 1 module, or 4 modules towards a neighbour (FR-QR-01, Q-88).
 ///
 /// # Errors
 /// [`QrError`] for empty content, content too long for any QR code or a tape too narrow.
 pub fn render_qr(
     content: &str,
     ecc: QrEcc,
-    print_width: u32,
+    across: impl Into<Across>,
     neighbours: Neighbours,
-) -> Result<Bitmap, QrError> {
+) -> Result<RenderedQr, QrError> {
+    let across = across.into();
     if content.is_empty() {
         return Err(QrError::Empty);
     }
@@ -121,17 +184,14 @@ pub fn render_qr(
         .map_err(|_: LibraryError| QrError::TooLong(ecc))?;
     // A QR code has at most 177 modules per side.
     let modules = u32::try_from(code.width()).unwrap_or(u32::MAX);
-    let module = print_width / modules.saturating_add(2 * QUIET_ZONE);
-    if module < 1 {
-        return Err(QrError::TooLarge {
-            modules,
-            print_width,
-        });
-    }
-    let top = (print_width - modules * module) / 2;
+    let module = across.module(modules).ok_or(QrError::TooLarge {
+        modules,
+        print_width: across.space,
+    })?;
+    let top = across.top(modules * module);
     let before = Neighbours::quiet_zone(neighbours.before);
     let after = Neighbours::quiet_zone(neighbours.after);
-    let mut bitmap = Bitmap::new((before + modules + after) * module, print_width);
+    let mut bitmap = Bitmap::new((before + modules + after) * module, across.space);
     for row in 0..modules {
         for column in 0..modules {
             if code[(column as usize, row as usize)] != Color::Dark {
@@ -145,7 +205,7 @@ pub fn render_qr(
             }
         }
     }
-    Ok(bitmap)
+    Ok(RenderedQr { bitmap, module })
 }
 
 #[cfg(test)]
@@ -181,7 +241,9 @@ mod tests {
         for ecc in [QrEcc::L, QrEcc::M, QrEcc::Q, QrEcc::H] {
             for width in [76, 128] {
                 let content = "https://example.ch/grüezi";
-                let bitmap = render_qr(content, ecc, width, Neighbours::default()).unwrap();
+                let bitmap = render_qr(content, ecc, width, Neighbours::default())
+                    .unwrap()
+                    .bitmap;
                 assert_eq!(decode(&bitmap), [content], "{ecc} {width}");
             }
         }
@@ -190,7 +252,9 @@ mod tests {
     #[test]
     fn fr_qr_01_geometry() {
         // "1" with ECC M is version 1: 21 modules; 23 modules incl. quiet zone.
-        let bitmap = render_qr("1", QrEcc::M, 76, Neighbours::default()).unwrap();
+        let bitmap = render_qr("1", QrEcc::M, 76, Neighbours::default())
+            .unwrap()
+            .bitmap;
         let module = 76 / 23;
         assert_eq!(module, 3);
         assert_eq!(bitmap.width(), 23 * module);
@@ -211,12 +275,14 @@ mod tests {
     #[test]
     fn q_88_quiet_zone_towards_neighbours() {
         // 21 modules, m = 3 on 76 px.
-        let alone = render_qr("1", QrEcc::M, 76, Neighbours::default()).unwrap();
+        let alone = render_qr("1", QrEcc::M, 76, Neighbours::default())
+            .unwrap()
+            .bitmap;
         let both = Neighbours {
             before: true,
             after: true,
         };
-        let between = render_qr("1", QrEcc::M, 76, both).unwrap();
+        let between = render_qr("1", QrEcc::M, 76, both).unwrap().bitmap;
         assert_eq!(alone.width(), (1 + 21 + 1) * 3);
         assert_eq!(between.width(), (4 + 21 + 4) * 3);
         // The code itself is the same, shifted by 3 modules.
@@ -231,7 +297,7 @@ mod tests {
             after: true,
         };
         assert_eq!(
-            render_qr("1", QrEcc::M, 76, after).unwrap().width(),
+            render_qr("1", QrEcc::M, 76, after).unwrap().bitmap.width(),
             (1 + 21 + 4) * 3
         );
     }
@@ -263,6 +329,45 @@ mod tests {
             "QR code too large for the tape: 21 modules, 22 px"
         );
         assert!(render_qr("1", QrEcc::M, 23, Neighbours::default()).is_ok());
+    }
+
+    #[test]
+    fn q_181_white_around_the_space_counts_for_the_quiet_zone() {
+        // 25 modules
+        let content = "https://example.ch";
+        let module = |space, above, below| {
+            let across = Across {
+                space,
+                above,
+                below,
+            };
+            let code = render_qr(content, QrEcc::M, across, Neighbours::default()).unwrap();
+            assert_eq!(code.bitmap.height(), space);
+            assert_eq!(decode(&code.bitmap), [content], "{across:?}");
+            code.module
+        };
+        assert_eq!(module(76, 0, 0), 2);
+        // 75 rows; 1 row stays, at the bottom
+        assert_eq!(module(76, 4, 4), 3);
+        assert_eq!(module(76, 3, 2), 3);
+        // both sides need 1 module
+        assert_eq!(module(76, 2, 4), 2);
+        assert_eq!(module(76, 4, 1), 2);
+        // white around it never makes the code larger than the space
+        assert_eq!(module(74, 100, 100), 2);
+    }
+
+    #[test]
+    fn q_181_message_for_small_modules() {
+        let message = |dpi| QrError::SmallModules { dpi }.to_string();
+        assert_eq!(
+            message(180),
+            "QR code modules are only 1 px (0.14 mm), may be hard to scan"
+        );
+        assert_eq!(
+            message(360),
+            "QR code modules are only 1 px (0.07 mm), may be hard to scan"
+        );
     }
 
     #[test]

@@ -99,12 +99,17 @@ impl Frame {
 
     /// Rows between the outer edge of the frame and the content.
     pub fn inset(&self) -> u32 {
+        self.lines().saturating_add(GAP)
+    }
+
+    /// Rows from the outer to the inner edge of the lines.
+    pub fn lines(&self) -> u32 {
         let lines = if self.style == FrameStyle::Double {
             3
         } else {
             1
         };
-        self.stroke.saturating_mul(lines).saturating_add(GAP)
+        self.stroke.saturating_mul(lines)
     }
 
     /// Whether there are lines before and after the content.

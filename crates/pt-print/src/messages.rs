@@ -101,6 +101,7 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
             out(format!("warning: {image}, clipped"))
         }
         Event::Render(RenderEvent::MarginIgnored(margin)) => out(format!("warning: {margin}")),
+        Event::Render(RenderEvent::QrHardToScan(error)) => out(format!("warning: {error}")),
         Event::Render(RenderEvent::DrawingClipped(error)) => {
             out(format!("warning: {error}, clipped"))
         }

@@ -190,13 +190,14 @@ fn fr_out_09_invert_is_white_on_black() {
 
 #[test]
 fn fr_out_09_qr_code_keeps_its_quiet_zone() {
-    // 21 modules of 2 px in 64 px; 4 modules to the lines, with -p one
+    // 21 modules of 3 px in 64 px, as the 4 px to the lines count for the quiet zone (Q-181);
+    // 4 modules to the lines at the sides, with -p one
     let code = label(&["--frame", "-Q", "a"]);
-    assert_eq!(code.width(), 2 * 6 + (21 + 8) * 2);
+    assert_eq!(code.width(), 2 * 6 + (21 + 8) * 3);
     let padded = label(&["--frame", "-p", "1px", "-Q", "a", "-p", "1px"]);
-    assert_eq!(padded.width(), 2 * 6 + 2 + (21 + 2) * 2);
+    assert_eq!(padded.width(), 2 * 6 + 2 + (21 + 2) * 3);
     // no lines before and after it
-    assert_eq!(label(&["--frame=lines", "-Q", "a"]).width(), (21 + 2) * 2);
+    assert_eq!(label(&["--frame=lines", "-Q", "a"]).width(), (21 + 2) * 3);
 }
 
 #[test]

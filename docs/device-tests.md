@@ -514,3 +514,14 @@ V8 was printed with `font-size = 8` from the configuration file (label 29.9 mm).
 | F1 | `pt-print --frame Cellar --no-frame -p 2 --frame=round Cellar --no-frame -p 2 --frame=double Cellar --no-frame -p 2 --frame=dashed Cellar` | all lines are complete and equally thick on all four sides, narrow white edges of the tape outside | open |
 | F2 | `pt-print --full-width --frame Cellar` | are the lines at the top and bottom complete, or is a part missing at one edge (see V4)? | open |
 | F3 | `pt-print -A --frame Cellar` | with auto cut the lines before and after the text are both there | open |
+
+## Q-181 checklist: larger QR codes, quiet zone up to the edge of the tape (FR-QR-01)
+
+12 mm tape, about 10 cm in total. Scan with a phone, if possible with two different ones, also with the label stuck on a dark surface: the code now reaches almost to the edge of the print area, and the strip at the edge of the tape is its quiet zone.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| QM1 | `pt-print -Q https://example.ch` | code of about 10.6 mm (before 7 mm), white above and below it, complete; the phone reads it | open |
+| QM2 | the label of QM1 on a dark surface | the phone reads it | open |
+| QM3 | `pt-print --frame -Q HELLO` | code of about 8.9 mm, about 0.6 mm between it and the lines at the top and bottom; the phone reads it | open |
+| QM4 | `pt-print -f --vmargin 3 -Q https://example.ch` | warning about modules of 1 px; note whether the phone reads it | open |

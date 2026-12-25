@@ -17,6 +17,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Changed
 
+- **Breaking:** a QR code with modules of only 1 px (0.14 mm at 180 dpi) is an error, with `-f` a warning: `QR code modules are only 1 px (0.14 mm), may be hard to scan` (FR-QR-01, FR-CLI-14, Q-181). This applies to every QR code on 3.5 and 6 mm tape.
+- QR codes get larger where the white around them suffices as quiet zone: the margins of `--vmargin`, the strip at the edge of the tape and the space inside a frame count for it. On 12 mm tape the code of a short URL has 3 instead of 2 px per module (FR-QR-01, Q-181).
 - **Breaking:** the positional argument `-` reads stdin, and positional arguments ending in `.txt`, `.md` or a similar Markdown extension are files. Such texts are given with `-t`: `pt-print -t -`, `pt-print -t example.md` (FR-CLI-01, Q-178).
 - **Breaking:** `--vmargin` always counts from the edge of the tape, also without `--full-width`; before, it was added there to the strip that is not printed. A margin gets smaller by this strip: on 12 mm tape `--vmargin 1` leaves 1 mm white instead of 1.6 mm, on 24 mm tape the least margin is 3 mm. A smaller `--vmargin` other than 0 is an error with a hint to `--full-width` where it helps, with `-f` a warning (FR-CLI-14, Q-168). For labels as before, add 0.6 mm on 12 mm tape and 3 mm on 24 mm tape. Labels without `--vmargin` do not change (FR-OUT-06, Q-167).
 

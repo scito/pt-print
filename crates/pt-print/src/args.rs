@@ -450,7 +450,7 @@ fn definition(platform: Platform) -> Command {
                 .help("Error correction of QR codes: L, M (default), Q or H"),
             flag("force", "force").short('f').help(
                 "Print with a warning instead of failing if an image or text does not fit (it is \
-                 clipped) or --vmargin has no effect",
+                 clipped), --vmargin has no effect or a QR code is hard to scan",
             ),
         ])
         .next_help_heading(PRINTING)
