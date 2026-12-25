@@ -459,14 +459,14 @@ fn fr_cli_08_limits_apply_from_their_position() {
     use pt_print_core::{FontSize, Length, VerticalSetting};
     let args = arguments(&[
         "a",
-        "--max-len",
+        "--max-length",
         "300px",
         "--max-font-size",
         "9.5",
         "--min-font-size",
         "6",
         "b",
-        "--max-len",
+        "--max-length",
         "none",
         "--max-font-size",
         "none",
@@ -486,7 +486,7 @@ fn fr_cli_08_limits_apply_from_their_position() {
         ]
     );
     assert_eq!(
-        arguments(&["--max-len", "1000", "--max-len", "14172px", "x"]).jobs[..2],
+        arguments(&["--max-length", "1000", "--max-length", "14172px", "x"]).jobs[..2],
         [
             Job::Vertical(VerticalSetting::MaxLen(Some(Length::mm(1000)))),
             Job::Vertical(VerticalSetting::MaxLen(Some(Length::Px(14172)))),
@@ -498,7 +498,15 @@ fn fr_cli_08_limits_apply_from_their_position() {
 fn fr_lay_04_fixed_len_applies_from_its_position() {
     // M11.8: order-dependent like -a; `none` is off (Q-145 (1))
     use pt_print_core::{Length, VerticalSetting};
-    let args = arguments(&["a", "--fixed-len", "40", "b", "--fixed-len", "none", "c"]);
+    let args = arguments(&[
+        "a",
+        "--fixed-length",
+        "40",
+        "b",
+        "--fixed-length",
+        "none",
+        "c",
+    ]);
     assert_eq!(
         args.jobs,
         vec![
@@ -535,13 +543,13 @@ fn v16_wrap_per_text_block() {
     // Q-146 (1): after the order-dependent options
     for args in [
         &["-W", "x"][..],
-        &["--max-len", "30", "a", "--max-len", "none", "-W", "b"],
+        &["--max-length", "30", "a", "--max-length", "none", "-W", "b"],
     ] {
-        run(args).assert_einval("Option --wrap requires --max-len or --fixed-len");
+        run(args).assert_einval("Option --wrap requires --max-length or --fixed-length");
     }
     for args in [
-        &["-W", "--max-len", "30", "a"][..],
-        &["-W", "--fixed-len", "30", "a"],
+        &["-W", "--max-length", "30", "a"][..],
+        &["-W", "--fixed-length", "30", "a"],
         &["-W", "-c"],
     ] {
         let outcome = run(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
@@ -552,7 +560,7 @@ fn v16_wrap_per_text_block() {
 #[test]
 fn v20_markdown_with_wrap() {
     // Q-146 (1): only for a text block to which -W applies
-    run(&["-m", "-W", "--max-len", "30", "x"])
+    run(&["-m", "-W", "--max-length", "30", "x"])
         .assert_einval("Option --markdown can't be combined with --wrap");
     let outcome = run(&[
         "-m",
@@ -614,14 +622,14 @@ fn fr_lay_06_rotate_applies_from_its_position() {
 #[test]
 fn v15_rotate_with_rotate_repeat() {
     // Q-147 (1): per text block, after the order-dependent options
-    run(&["-r", "--rotate-repeat", "--max-len", "30", "x"])
+    run(&["-r", "--rotate-repeat", "--max-length", "30", "x"])
         .assert_einval("Options --rotate and --rotate-repeat are mutually exclusive");
     let outcome = run(&[
         "-r",
         "a",
         "--no-rotate",
         "--rotate-repeat",
-        "--max-len",
+        "--max-length",
         "30",
         "b",
         "-w",
@@ -639,19 +647,19 @@ fn v16_rotate_repeat_without_length() {
         &["--rotate-repeat", "x"][..],
         &[
             "--rotate-repeat",
-            "--fixed-len",
+            "--fixed-length",
             "30",
             "a",
-            "--fixed-len",
+            "--fixed-length",
             "none",
             "b",
         ],
     ] {
-        run(args).assert_einval("Option --rotate-repeat requires --max-len or --fixed-len");
+        run(args).assert_einval("Option --rotate-repeat requires --max-length or --fixed-length");
     }
     for args in [
         &["-r", "x"][..],
-        &["--rotate-repeat", "--max-len", "30", "x"],
+        &["--rotate-repeat", "--max-length", "30", "x"],
         &["--rotate-repeat", "-c"],
     ] {
         let outcome = run(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
@@ -663,14 +671,14 @@ fn v16_rotate_repeat_without_length() {
 fn v18_wrap_with_rotation() {
     // Q-147 (4): per text block
     for args in [
-        &["-W", "-r", "--max-len", "30", "x"][..],
-        &["-W", "--rotate-repeat", "--max-len", "30", "x"],
+        &["-W", "-r", "--max-length", "30", "x"][..],
+        &["-W", "--rotate-repeat", "--max-length", "30", "x"],
     ] {
         run(args).assert_einval("Text wrap is not implemented for rotated text");
     }
     let outcome = run(&[
         "-W",
-        "--max-len",
+        "--max-length",
         "30",
         "a",
         "--no-wrap",
@@ -726,9 +734,9 @@ fn fr_lay_09_vertical_applies_from_its_position() {
 fn v36_vertical_with_other_layout_modes() {
     for (args, option) in [
         (&["-r"][..], "rotate"),
-        (&["--rotate-repeat", "--max-len", "30"], "rotate-repeat"),
-        (&["-W", "--max-len", "30"], "wrap"),
-        (&["-F", "--max-len", "30"], "flag"),
+        (&["--rotate-repeat", "--max-length", "30"], "rotate-repeat"),
+        (&["-W", "--max-length", "30"], "wrap"),
+        (&["-F", "--max-length", "30"], "flag"),
         (&["-m"], "markdown"),
         (&["--latex"], "latex"),
         (&["-m", "--latex"], "markdown"),
@@ -824,7 +832,7 @@ fn fr_lay_08_flag_applies_from_its_position() {
         ]
     );
     for value in ["0", "51", "709px", "abc"] {
-        let outcome = run(&["-F", "--max-len", "60", "--cable-diameter", value, "x"]);
+        let outcome = run(&["-F", "--max-length", "60", "--cable-diameter", value, "x"]);
         assert_eq!(
             (outcome.code, outcome.stderr),
             (
@@ -841,25 +849,25 @@ fn v16_v17_v34_flag_per_text_block() {
     for (args, message) in [
         (
             &["-F", "x"][..],
-            "Option --flag requires --max-len or --fixed-len",
+            "Option --flag requires --max-length or --fixed-length",
         ),
         (
-            &["-F", "--rotate-repeat", "--max-len", "30", "x"],
+            &["-F", "--rotate-repeat", "--max-length", "30", "x"],
             "Option --flag can't be used with --rotate-repeat",
         ),
         (
-            &["-r", "--angle", "180", "a", "-F", "--max-len", "30", "b"],
+            &["-r", "--angle", "180", "a", "-F", "--max-length", "30", "b"],
             "Option --angle can't be used with --flag",
         ),
     ] {
         run(args).assert_einval(message);
     }
     for args in [
-        &["-F", "--max-len", "30", "x"][..],
-        &["-F", "--fixed-len", "30", "-r", "x"],
+        &["-F", "--max-length", "30", "x"][..],
+        &["-F", "--fixed-length", "30", "-r", "x"],
         &[
             "-F",
-            "--max-len",
+            "--max-length",
             "30",
             "a",
             "--no-flag",
@@ -888,7 +896,7 @@ fn v19_flag_options_without_flag() {
         "5",
         "a",
         "-F",
-        "--max-len",
+        "--max-length",
         "30",
         "b",
         "-w",
@@ -903,23 +911,23 @@ fn v19_flag_options_without_flag() {
 fn v32_fixed_len_with_max_len() {
     // Q-145 (3): per text block, after the order-dependent options
     for args in [
-        &["--fixed-len", "40", "--max-len", "30", "x"][..],
-        &["--max-len", "30", "a", "--fixed-len", "40", "b"],
+        &["--fixed-length", "40", "--max-length", "30", "x"][..],
+        &["--max-length", "30", "a", "--fixed-length", "40", "b"],
     ] {
-        run(args).assert_einval("--fixed-len cannot be combined with --max-len");
+        run(args).assert_einval("--fixed-length cannot be combined with --max-length");
     }
     for args in [
         &[
-            "--fixed-len",
+            "--fixed-length",
             "40",
             "a",
-            "--fixed-len",
+            "--fixed-length",
             "none",
-            "--max-len",
+            "--max-length",
             "30",
             "b",
         ][..],
-        &["--fixed-len", "40", "--max-len", "30", "-c"],
+        &["--fixed-length", "40", "--max-length", "30", "-c"],
     ] {
         let outcome = run(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
         assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
@@ -1038,15 +1046,15 @@ fn fr_txt_07_invalid_values() {
         ("--vmargin", "1:2:3"),
         ("--vmargin", "1:"),
         ("--vmargin", "1cm"),
-        ("--max-len", "0"),
-        ("--max-len", "1000.01"),
-        ("--max-len", "14173px"),
-        ("--max-len", "0px"),
-        ("--max-len", "normal"),
-        ("--fixed-len", "0"),
-        ("--fixed-len", "1001"),
-        ("--fixed-len", "14173px"),
-        ("--fixed-len", "normal"),
+        ("--max-length", "0"),
+        ("--max-length", "1000.01"),
+        ("--max-length", "14173px"),
+        ("--max-length", "0px"),
+        ("--max-length", "normal"),
+        ("--fixed-length", "0"),
+        ("--fixed-length", "1001"),
+        ("--fixed-length", "14173px"),
+        ("--fixed-length", "normal"),
         ("--max-font-size", "0"),
         ("--max-font-size", "144.01"),
         ("--max-font-size", "9.255"),
@@ -1088,8 +1096,11 @@ fn v26_vertical_options_inside_a_text_block() {
         (&["-t", "a", "--vbox", "cap", "-n", "b"], "vbox"),
         (&["-t", "a", "--vmargin", "1", "-n", "b"], "vmargin"),
         (&["-t", "a", "--tight-lines", "-n", "b"], "tight-lines"),
-        (&["-t", "a", "--max-len", "20", "-n", "b"], "max-len"),
-        (&["-t", "a", "--fixed-len", "none", "-n", "b"], "fixed-len"),
+        (&["-t", "a", "--max-length", "20", "-n", "b"], "max-length"),
+        (
+            &["-t", "a", "--fixed-length", "none", "-n", "b"],
+            "fixed-length",
+        ),
         (&["-t", "a", "-W", "-n", "b"], "wrap"),
         (&["-t", "a", "--no-wrap", "-n", "b"], "no-wrap"),
         (&["-t", "a", "-r", "-n", "b"], "rotate"),

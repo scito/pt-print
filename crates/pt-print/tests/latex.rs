@@ -101,9 +101,9 @@ fn v39_latex_with_wrap() {
         let dir = tempfile::tempdir().unwrap();
         png(&CliRunner::new(), dir.path(), args).0
     };
-    run(&["--latex", "-W", "--max-len", "30", "x"])
+    run(&["--latex", "-W", "--max-length", "30", "x"])
         .assert_einval("Option --latex can't be combined with --wrap");
-    run(&["-m", "--latex", "-W", "--max-len", "30", "x"])
+    run(&["-m", "--latex", "-W", "--max-length", "30", "x"])
         .assert_einval("Option --markdown can't be combined with --wrap");
     // only for a text block to which -W applies
     let outcome = run(&["--latex", "-W", "--no-wrap", "x"]);
@@ -116,10 +116,10 @@ fn fr_tex_03_with_other_options() {
         &["--mirror"][..],
         &["--invert"],
         &["-r"],
-        &["--rotate-repeat", "--fixed-len", "40"],
-        &["-F", "--fixed-len", "40"],
-        &["--max-len", "3"],
-        &["--fixed-len", "40"],
+        &["--rotate-repeat", "--fixed-length", "40"],
+        &["-F", "--fixed-length", "40"],
+        &["--max-length", "3"],
+        &["--fixed-length", "40"],
         &["-H"],
     ] {
         let with = image(&[option, &["--latex", "-t", r"$\frac{a}{b}$"]].concat());

@@ -64,9 +64,9 @@ struct Block<'a> {
     rows: usize,
     /// `--vmargin` excluded: the space across the tape in px.
     space: i64,
-    /// `--max-len` or `--fixed-len`: the option, its value and px at the dpi across the tape.
+    /// `--max-length` or `--fixed-length`: the option, its value and px at the dpi across the tape.
     limit: Option<(&'static str, Length, i64)>,
-    /// `evenly` and `between` spread the rows over `--fixed-len` (Q-155).
+    /// `evenly` and `between` spread the rows over `--fixed-length` (Q-155).
     spread: bool,
     /// The options that place the rows; `--valign` acts across the tape instead.
     vertical: Vertical,
@@ -270,7 +270,7 @@ impl Block<'_> {
                 },
             })
             .collect();
-        // the rows exactly P apart; free space only if they are spread over --fixed-len
+        // the rows exactly P apart; free space only if they are spread over --fixed-length
         let pitch = vertical.minimum(measures, self.resolution.across);
         let gaps = i64::try_from(rows.len().saturating_sub(1)).unwrap_or(0);
         let block = gaps * pitch + box_height;
@@ -441,8 +441,8 @@ pub(crate) fn render_upright(
     // rendered at the dpi across the tape and stretched after turning, like images (FR-PRN-07)
     let resolution = Resolution::square(style.resolution.across);
     let limit = match (style.vertical.max_len, style.vertical.fixed_len) {
-        (Some(length), _) => Some(("max-len", length)),
-        (None, Some(length)) => Some(("fixed-len", length)),
+        (Some(length), _) => Some(("max-length", length)),
+        (None, Some(length)) => Some(("fixed-length", length)),
         (None, None) => None,
     }
     .map(|(option, length)| (option, length, i64::from(length.to_px(resolution.along))));

@@ -38,7 +38,7 @@ struct Block {
 }
 
 /// Renders a text block with `render` (its lines, the style, whether compact) and turns it by
-/// `--angle`; with `--rotate-repeat` it is repeated along `--max-len` or `--fixed-len`.
+/// `--angle`; with `--rotate-repeat` it is repeated along `--max-length` or `--fixed-length`.
 /// `style.print_width` is the space between the `--vmargin` margins.
 ///
 /// # Errors
@@ -59,11 +59,11 @@ where
     let vertical = style.vertical;
     let limit = match (vertical.max_len, vertical.fixed_len) {
         (Some(length), _) => Some(Limit {
-            option: "max-len",
+            option: "max-length",
             length,
         }),
         (None, Some(length)) => Some(Limit {
-            option: "fixed-len",
+            option: "fixed-length",
             length,
         }),
         (None, None) => None,
@@ -164,7 +164,7 @@ where
         Some(length) if !block.cut && repeat => {
             repeated(context, lines, &unrotated, &block, length, start, render)?
         }
-        // `--fixed-len`: the lines placed along exactly that length (Q-147 (2))
+        // `--fixed-length`: the lines placed along exactly that length (Q-147 (2))
         Some(length) if !block.cut && fixed => {
             drop_size_events(context, start);
             let spread = LabelStyle {

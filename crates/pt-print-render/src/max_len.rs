@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! `--max-len` and `--fixed-len` for text blocks (FR-LAY-02, FR-LAY-04, M11.7, M11.8, Q-133 (2),
+//! `--max-length` and `--fixed-length` for text blocks (FR-LAY-02, FR-LAY-04, M11.7, M11.8, Q-133 (2),
 //! Q-144, Q-145): the automatic font size is reduced until the block is at most that long; with
-//! `--fixed-len` the block is then padded to exactly that length.
+//! `--fixed-length` the block is then padded to exactly that length.
 
 use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError, RenderEvent};
@@ -16,13 +16,13 @@ const POINT: u32 = 100;
 /// One step of the second stage of the search: 0.1 pt (FR-TXT-04).
 const TENTH: u32 = 10;
 
-/// Range of `--max-len` and `--fixed-len` (FR-LAY-01, Q-130 (4), Q-145 (1)): 1–1000 mm in hundredths of a millimetre.
+/// Range of `--max-length` and `--fixed-length` (FR-LAY-01, Q-130 (4), Q-145 (1)): 1–1000 mm in hundredths of a millimetre.
 const RANGE_CENTI_MM: std::ops::RangeInclusive<u32> = 100..=100_000;
 
-/// Range of `--max-len` in px: up to the maximum label length at 360 dpi (FR-PRN-06).
+/// Range of `--max-length` in px: up to the maximum label length at 360 dpi (FR-PRN-06).
 const RANGE_PX: std::ops::RangeInclusive<u32> = 1..=14_172;
 
-/// Whether `length` is a valid `--max-len` or `--fixed-len` (FR-LAY-01).
+/// Whether `length` is a valid `--max-length` or `--fixed-length` (FR-LAY-01).
 pub fn max_len_in_range(length: Length) -> bool {
     length.within(&RANGE_CENTI_MM, &RANGE_PX)
 }
@@ -40,8 +40,8 @@ struct Limit {
     length: Length,
 }
 
-/// Renders a text block with `render` and keeps it within `--max-len` (FR-LAY-02) or
-/// `--fixed-len` (FR-LAY-04), which then pads it to exactly that length by `-a`.
+/// Renders a text block with `render` and keeps it within `--max-length` (FR-LAY-02) or
+/// `--fixed-length` (FR-LAY-04), which then pads it to exactly that length by `-a`.
 ///
 /// # Errors
 /// As [`fit`].
@@ -55,14 +55,14 @@ pub(crate) fn within_length(
     let (limit, fixed) = match (vertical.max_len, vertical.fixed_len) {
         (Some(length), _) => (
             Limit {
-                option: "max-len",
+                option: "max-length",
                 length,
             },
             false,
         ),
         (None, Some(length)) => (
             Limit {
-                option: "fixed-len",
+                option: "fixed-length",
                 length,
             },
             true,

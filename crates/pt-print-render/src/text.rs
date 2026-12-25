@@ -834,7 +834,7 @@ pub enum TextError {
         line: usize,
     },
     /// FR-LAY-02, FR-LAY-04 (M11.7, M11.8, Q-144 (2), Q-145 (2)): a text block longer than
-    /// `--max-len` or `--fixed-len`.
+    /// `--max-length` or `--fixed-length`.
     #[error(
         "text '{line}' is longer than --{option}: {} mm ({length} px), --{option} {} mm ({max_px} px)",
         mm(*length, *dpi),
@@ -843,7 +843,7 @@ pub enum TextError {
     TooLong {
         /// The first line of the block as given.
         line: String,
-        /// `max-len` or `fixed-len`.
+        /// `max-length` or `fixed-length`.
         option: &'static str,
         /// Length of the block in px.
         length: u32,
@@ -854,7 +854,7 @@ pub enum TextError {
         /// The dpi along the tape.
         dpi: u32,
     },
-    /// FR-LAY-05 (M11.9, Q-146 (2)): with `-W` a word longer than `--max-len` or `--fixed-len`.
+    /// FR-LAY-05 (M11.9, Q-146 (2)): with `-W` a word longer than `--max-length` or `--fixed-length`.
     #[error(
         "word '{word}' is longer than --{option}: {} mm ({length} px), --{option} {} mm ({max_px} px)",
         mm(*length, *dpi),
@@ -863,7 +863,7 @@ pub enum TextError {
     WordTooLong {
         /// The first word that is too long.
         word: String,
-        /// `max-len` or `fixed-len`.
+        /// `max-length` or `fixed-length`.
         option: &'static str,
         /// Width of the word in px.
         length: u32,
@@ -919,7 +919,7 @@ fn mm(px: u32, dpi: u32) -> String {
     format!("{:.1}", f64::from(px) * 25.4 / f64::from(dpi.max(1)))
 }
 
-/// `--max-len` in mm with one decimal place: as given, or from px.
+/// `--max-length` in mm with one decimal place: as given, or from px.
 fn max_len_mm(max_len: Length, dpi: u32) -> String {
     match max_len {
         Length::CentiMm(centi) => format!("{:.1}", f64::from(centi) / 100.0),

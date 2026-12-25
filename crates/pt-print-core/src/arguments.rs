@@ -107,13 +107,13 @@ pub enum OptionId {
     TightLines,
     /// `--no-tight-lines` (FR-TXT-07, M11.6).
     NoTightLines,
-    /// `--max-len` (FR-LAY-02, M11.7).
+    /// `--max-length` (FR-LAY-02, M11.7).
     MaxLen,
     /// `--max-font-size` (FR-LAY-03, M11.7).
     MaxFontSize,
     /// `--min-font-size` (FR-LAY-03, M11.7).
     MinFontSize,
-    /// `--fixed-len` (FR-LAY-04, M11.8).
+    /// `--fixed-length` (FR-LAY-04, M11.8).
     FixedLen,
     /// `-W` (FR-LAY-05, M11.9).
     Wrap,
@@ -246,10 +246,10 @@ impl OptionId {
             Self::VBox => "vbox",
             Self::TightLines => "tight-lines",
             Self::NoTightLines => "no-tight-lines",
-            Self::MaxLen => "max-len",
+            Self::MaxLen => "max-length",
             Self::MaxFontSize => "max-font-size",
             Self::MinFontSize => "min-font-size",
-            Self::FixedLen => "fixed-len",
+            Self::FixedLen => "fixed-length",
             Self::Wrap => "wrap",
             Self::NoWrap => "no-wrap",
             Self::Rotate => "rotate",

@@ -309,66 +309,66 @@ pt-print --line-gap 1mm 'Port 1\nPort 2'
 pt-print --tight-lines 'Rack 3\nHE 12\nPatch'
 ```
 
-#### Length and font size limits (`--max-len`, `--fixed-len`, `--max-font-size`, `--min-font-size`)
+#### Length and font size limits (`--max-length`, `--fixed-length`, `--max-font-size`, `--min-font-size`)
 
-`--max-len <length>` (mm or px, 1–1000 mm) limits the length of each following text block: the automatic font size gets smaller until the block fits. If it does not fit even at the smallest size, or with `--font-size`, `pt-print` stops with `text '…' is longer than --max-len: …`; with `-f` the text is cut (at its end, with `-a right` at its start, with `-a center` on both sides). Images, QR codes and marks are not limited.
+`--max-length <length>` (mm or px, 1–1000 mm) limits the length of each following text block: the automatic font size gets smaller until the block fits. If it does not fit even at the smallest size, or with `--font-size`, `pt-print` stops with `text '…' is longer than --max-length: …`; with `-f` the text is cut (at its end, with `-a right` at its start, with `-a center` on both sides). Images, QR codes and marks are not limited.
 
-`--fixed-len <length>` makes each following text block exactly that long: the font size is limited as with `--max-len`, then the block is padded with white, placed by `-a` (left at the start, `center` in the middle, `right` at the end). It cannot be combined with `--max-len` for the same block.
+`--fixed-length <length>` makes each following text block exactly that long: the font size is limited as with `--max-length`, then the block is padded with white, placed by `-a` (left at the start, `center` in the middle, `right` at the end). It cannot be combined with `--max-length` for the same block.
 
-`--max-font-size` and `--min-font-size` (default 4) limit the automatic font size; the search starts at `--min-font-size` and goes up in whole points, then in tenths. Like `-a`, all of them apply to the texts after them; `--max-len none`, `--fixed-len none` and `--max-font-size none` remove the limit (configuration keys `max-len`, `fixed-len`, `max-font-size`, `min-font-size`).
+`--max-font-size` and `--min-font-size` (default 4) limit the automatic font size; the search starts at `--min-font-size` and goes up in whole points, then in tenths. Like `-a`, all of them apply to the texts after them; `--max-length none`, `--fixed-length none` and `--max-font-size none` remove the limit (configuration keys `max-length`, `fixed-length`, `max-font-size`, `min-font-size`).
 
 ```sh
-pt-print --max-len 30 'Rack 3 Port 12'
+pt-print --max-length 30 'Rack 3 Port 12'
 pt-print --max-font-size 12 Server --max-font-size none 'Rack 3'
-pt-print --min-font-size 6 --max-len 20mm 'Port 1\nPort 2'
-pt-print -a center --fixed-len 25 'Port 1' -c 'Port 2' -c 'Port 10'
+pt-print --min-font-size 6 --max-length 20mm 'Port 1\nPort 2'
+pt-print -a center --fixed-length 25 'Port 1' -c 'Port 2' -c 'Port 10'
 ```
 
 #### Word wrap (`-W`)
 
-`-W`/`--wrap` wraps the lines of the following text blocks at spaces so that each fits `--max-len` or `--fixed-len` (one of them is needed) as large as possible. `pt-print` tries every number of lines and takes the one with the largest font size; the lines are balanced (`Server Rack` / `Room 3` rather than `Server Rack Room` / `3`). Lines given with `-n` or `\n` stay apart. A word that is longer than the length even at the smallest size is an error (`-f` cuts it). `--no-wrap` switches it off; configuration key `wrap`. Not with `-m`.
+`-W`/`--wrap` wraps the lines of the following text blocks at spaces so that each fits `--max-length` or `--fixed-length` (one of them is needed) as large as possible. `pt-print` tries every number of lines and takes the one with the largest font size; the lines are balanced (`Server Rack` / `Room 3` rather than `Server Rack Room` / `3`). Lines given with `-n` or `\n` stay apart. A word that is longer than the length even at the smallest size is an error (`-f` cuts it). `--no-wrap` switches it off; configuration key `wrap`. Not with `-m`.
 
 ```sh
-pt-print -W --max-len 30 'Server Rack Room 3'
-pt-print -W -a center --fixed-len 25 'Patch Panel Port 12 Floor 2'
+pt-print -W --max-length 30 'Server Rack Room 3'
+pt-print -W -a center --fixed-length 25 'Patch Panel Port 12 Floor 2'
 ```
 
 ### Rotated, vertical and flag labels
 
 #### Rotated text (`-r`, `--rotate-repeat`)
 
-`-r`/`--rotate` turns the following text blocks by `--angle` (90, the default, 180, 270 or -90, counterclockwise). With 90 and 270 the block is laid out unrotated as large as the tape width allows (the lines run across the tape, `-a` and the vertical options act before turning); the label is as long as the block, with `--max-len` at most that long, with `--fixed-len` exactly that long (`--valign` places the lines along it). `--rotate-repeat` repeats the turned block along `--max-len` or `--fixed-len` (one of them is needed): the copies continue the line spacing, the last one is cut. 180 turns a normal text block upside down. `--no-rotate`, `--no-rotate-repeat` switch them off; configuration keys `rotate`, `rotate-repeat`, `angle`. Works with `-m`, not with `-W`.
+`-r`/`--rotate` turns the following text blocks by `--angle` (90, the default, 180, 270 or -90, counterclockwise). With 90 and 270 the block is laid out unrotated as large as the tape width allows (the lines run across the tape, `-a` and the vertical options act before turning); the label is as long as the block, with `--max-length` at most that long, with `--fixed-length` exactly that long (`--valign` places the lines along it). `--rotate-repeat` repeats the turned block along `--max-length` or `--fixed-length` (one of them is needed): the copies continue the line spacing, the last one is cut. 180 turns a normal text block upside down. `--no-rotate`, `--no-rotate-repeat` switch them off; configuration keys `rotate`, `rotate-repeat`, `angle`. Works with `-m`, not with `-W`.
 
 ```sh
 pt-print -r 'Rack 3' -c --no-rotate 'Port 12'
-pt-print --rotate-repeat --max-len 60 'CAT6'
-pt-print -r --angle 270 --fixed-len 20 --valign top 'A1\nB2'
+pt-print --rotate-repeat --max-length 60 'CAT6'
+pt-print -r --angle 270 --fixed-length 20 --valign top 'A1\nB2'
 ```
 
 #### Vertical text (`--vertical`)
 
 `--vertical` sets the following text blocks with upright letters one below the other along the tape; every line (`-n`, `\n`) is a column, the first one on the left when you hold the label upright.
 
-- **Letters:** `--line-spacing`, `--line-gap`, `--tight-lines`, `--vbox` and `--line-distribution` act on the distance from letter to letter. With `--fixed-len`, `--line-distribution between` or `evenly` spreads the letters over the whole length.
+- **Letters:** `--line-spacing`, `--line-gap`, `--tight-lines`, `--vbox` and `--line-distribution` act on the distance from letter to letter. With `--fixed-length`, `--line-distribution between` or `evenly` spreads the letters over the whole length.
 - **Columns:** `--column-gap <length>` (mm or px, 0–20 mm) is the space between the columns, `normal` (the default) is half the font size.
-- **Position:** `-a` places shorter columns, and the block with `--fixed-len`, along the label: `left` at the start of the text, `center`, `right` at its end. `--valign` places the columns across the tape.
-- **Size:** without a length the letters get as large as the tape width allows, so a single column makes a long label; limit it with `--max-len`, `--max-font-size` or `--font-size`.
+- **Position:** `-a` places shorter columns, and the block with `--fixed-length`, along the label: `left` at the start of the text, `center`, `right` at its end. `--valign` places the columns across the tape.
+- **Size:** without a length the letters get as large as the tape width allows, so a single column makes a long label; limit it with `--max-length`, `--max-font-size` or `--font-size`.
 
 `--angle 270` starts the text at the end of the label. `--no-vertical` switches it off; configuration keys `vertical`, `column-gap`. Not with `-r`, `--rotate-repeat`, `-W`, `-F` and `-m` (`--no-markdown` if it is set in the configuration file).
 
 ```sh
 pt-print --vertical --font-size 9 --line-spacing 1.2 Vertikal -n 01234567890
-pt-print --vertical --max-len 40 --column-gap 2 'Rack\nA12'
-pt-print --vertical --fixed-len 60 --line-distribution between -a center 'SERVER\nEG'
+pt-print --vertical --max-length 40 --column-gap 2 'Rack\nA12'
+pt-print --vertical --fixed-length 60 --line-distribution between -a center 'SERVER\nEG'
 ```
 
 #### Flag labels for cables (`-F`)
 
-`-F`/`--flag` prints the following text blocks as flag labels: the label is `--max-len` or `--fixed-len` long (one of them is needed), the text stands in each half, the middle wraps around the cable. The wrap area is π · `--cable-diameter` (without it a tenth of the length); fold marks (0.3 mm, `--no-fold-marks` switches them off) mark the inner ends of the halves. `-a left` (the default) puts both copies at the outer ends, `right` next to the wrap area. With `-r` the copies are turned towards the middle and placed by `--valign` (`bottom` = outer ends). A copy longer than its half is an error (`-f` cuts it). `--no-flag` switches it off; configuration keys `flag`, `cable-diameter`, `fold-marks`. Not with `--rotate-repeat` or `--angle`.
+`-F`/`--flag` prints the following text blocks as flag labels: the label is `--max-length` or `--fixed-length` long (one of them is needed), the text stands in each half, the middle wraps around the cable. The wrap area is π · `--cable-diameter` (without it a tenth of the length); fold marks (0.3 mm, `--no-fold-marks` switches them off) mark the inner ends of the halves. `-a left` (the default) puts both copies at the outer ends, `right` next to the wrap area. With `-r` the copies are turned towards the middle and placed by `--valign` (`bottom` = outer ends). A copy longer than its half is an error (`-f` cuts it). `--no-flag` switches it off; configuration keys `flag`, `cable-diameter`, `fold-marks`. Not with `--rotate-repeat` or `--angle`.
 
 ```sh
-pt-print -F --max-len 60 --cable-diameter 5 'Server 3'
-pt-print -F -r --fixed-len 50 'Rack 3\nPort 12'
+pt-print -F --max-length 60 --cable-diameter 5 'Server 3'
+pt-print -F -r --fixed-length 50 'Rack 3\nPort 12'
 ```
 
 ### Margins and appearance
@@ -496,7 +496,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `vmargin`, `invert`, `frame`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-len`, `fixed-len`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `full-width`, `compensate-cut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `vmargin`, `invert`, `frame`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-length`, `fixed-length`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `full-width`, `compensate-cut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. The old names `max-len` and `fixed-len` of `max-length` and `fixed-length` stay valid. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`; `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -561,19 +561,19 @@ The options of all platforms; an option that exists only on some platforms names
 | `--no-tight-lines` | Switch off --tight-lines for the following texts |
 | `--vbox <ink\|measure\|font\|cap>` | Line box of the following texts for font size and position: ink (default), measure (measuring text), font (ascender to descender), cap (capitals, descenders outside) |
 | `--measure-extra <characters>` | Characters added to the measuring text of --vbox measure for all texts, e.g. ÄÖÜ (at most 100) |
-| `--max-len <length>` | Maximum length of the following texts, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1-1000 mm; none: no limit |
-| `--fixed-len <length>` | Fixed length of the following texts, padded by -a, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1-1000 mm; none: off |
-| `-W, --wrap` | Wrap the lines of the following texts into --max-len or --fixed-len, as large as possible |
+| `--max-length <length>` (alias `--max-len`) | Maximum length of the following texts, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1-1000 mm; none: no limit |
+| `--fixed-length <length>` (alias `--fixed-len`) | Fixed length of the following texts, padded by -a, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1-1000 mm; none: off |
+| `-W, --wrap` | Wrap the lines of the following texts into --max-length or --fixed-length, as large as possible |
 | `--no-wrap` | Switch off --wrap for the following texts |
 | `-r, --rotate` | Rotate the following texts by --angle |
 | `--no-rotate` | Switch off --rotate for the following texts |
-| `--rotate-repeat` | Rotate the following texts by --angle and repeat them along --max-len or --fixed-len |
+| `--rotate-repeat` | Rotate the following texts by --angle and repeat them along --max-length or --fixed-length |
 | `--no-rotate-repeat` | Switch off --rotate-repeat for the following texts |
 | `--angle <90\|180\|270\|-90>` | Angle of --rotate, --rotate-repeat and --vertical for the following texts, counterclockwise (default 90) |
 | `--vertical` | Print the following texts with upright letters one below the other along the tape, each line a column |
 | `--no-vertical` | Switch off --vertical for the following texts |
 | `--column-gap <length>` | Space between the columns of --vertical for the following texts: mm (default) or px, 0-20 mm or 0-300 px; normal: half the font size |
-| `-F, --flag` | Print the following texts as flag labels for cables, --max-len or --fixed-len long, the text in each half |
+| `-F, --flag` | Print the following texts as flag labels for cables, --max-length or --fixed-length long, the text in each half |
 | `--no-flag` | Switch off --flag for the following texts |
 | `--cable-diameter <length>` | Cable diameter of the following flag labels for the wrap area: mm (default) or px, 1-50 mm; none: a tenth of the length |
 | `--fold-marks` | Fold marks on the following flag labels (default) |
@@ -988,7 +988,7 @@ Fedora 45 stays the reference version of the project (MSRV, CI) until its end of
 - **`ptouch-print`** (C) by Dominic Radermacher: repository <https://git.familie-radermacher.ch/linux/ptouch-print.git>, project page <https://dominic.familie-radermacher.ch/projekte/ptouch-print/>. Usage notes for it (PT-D450 on Linux, USB, examples): <https://github.com/HenrikBengtsson/brother-ptouch-label-printer-on-linux> by Henrik Bengtsson (documentation, not a program).
 - **`pt-p710bt-label-maker`** (Python) by Jason Antman: <https://github.com/jantman/pt-p710bt-label-maker>.
 
-State of the comparison: 2026-12-24 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
+State of the comparison: 2026-12-25 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
 
 **Main differences.** `pt-print` keeps the command line of `ptouch-print` and adds Bluetooth, `lp`, preview, Markdown, LaTeX formulas, QR codes, a configuration file, Windows and macOS. `ptouch-print` is the small original for Linux and USB. `pt-p710bt-label-maker` is built around the PT-P710BT and has layout modes for cable flags, rotated and repeated text and patch panels, and 1D barcodes; it does not read the tape width from the printer. `pt-print` has these layout modes too, except patch panels.
 
@@ -1001,7 +1001,7 @@ State of the comparison: 2026-12-24 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Tape width | read from the printer | read from the printer | given with `-T` |
-| Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-len`, `--fixed-len`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
+| Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-length`, `--fixed-length`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown; higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Drawings | from SVG path data (`--draw-svg-path`), lines or filled | no | no |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |

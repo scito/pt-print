@@ -332,11 +332,11 @@ fn definition(platform: Platform) -> Command {
             appended(value("measure-extra", "measure-extra", "characters")).help(
                 "Characters added to the measuring text of --vbox measure for all texts, e.g. ÄÖÜ (at most 100)",
             ),
-            appended(value("max-len", "max-len", "length")).help(
+            appended(value("max-length", "max-length", "length")).alias("max-len").help(
                 "Maximum length of the following texts, the font gets smaller: mm (default) or \
                  px, e.g. 60 or 300px; 1-1000 mm; none: no limit",
             ),
-            appended(value("fixed-len", "fixed-len", "length")).help(
+            appended(value("fixed-length", "fixed-length", "length")).alias("fixed-len").help(
                 "Fixed length of the following texts, padded by -a, the font gets smaller: mm \
                  (default) or px, e.g. 60 or 300px; 1-1000 mm; none: off",
             ),
@@ -348,7 +348,7 @@ fn definition(platform: Platform) -> Command {
                 .num_args(0)
                 .default_missing_value("")
                 .help(
-                    "Wrap the lines of the following texts into --max-len or --fixed-len, as \
+                    "Wrap the lines of the following texts into --max-length or --fixed-length, as \
                      large as possible",
                 ),
             Arg::new("no-wrap")
@@ -361,8 +361,8 @@ fn definition(platform: Platform) -> Command {
             order_switch("no-rotate", "Switch off --rotate for the following texts"),
             order_switch(
                 "rotate-repeat",
-                "Rotate the following texts by --angle and repeat them along --max-len or \
-                 --fixed-len",
+                "Rotate the following texts by --angle and repeat them along --max-length or \
+                 --fixed-length",
             ),
             order_switch(
                 "no-rotate-repeat",
@@ -386,7 +386,7 @@ fn definition(platform: Platform) -> Command {
             ),
             order_switch(
                 "flag",
-                "Print the following texts as flag labels for cables, --max-len or --fixed-len \
+                "Print the following texts as flag labels for cables, --max-length or --fixed-length \
                  long, the text in each half",
             )
             .short('F'),
@@ -649,10 +649,10 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("vbox", OptionId::VBox),
     ("tight-lines", OptionId::TightLines),
     ("no-tight-lines", OptionId::NoTightLines),
-    ("max-len", OptionId::MaxLen),
+    ("max-length", OptionId::MaxLen),
     ("max-font-size", OptionId::MaxFontSize),
     ("min-font-size", OptionId::MinFontSize),
-    ("fixed-len", OptionId::FixedLen),
+    ("fixed-length", OptionId::FixedLen),
     ("wrap", OptionId::Wrap),
     ("no-wrap", OptionId::NoWrap),
     ("rotate", OptionId::Rotate),
@@ -902,7 +902,7 @@ fn margin(matches: &ArgMatches) -> Result<Option<Ends>, ArgsError> {
 /// Value of `--line-spacing` and `--line-gap` that returns to "not given" (Q-138).
 const NORMAL: &str = "normal";
 
-/// Value of `--max-len` and `--max-font-size` for no limit (Q-144 (1)), of `--draw-viewbox` for
+/// Value of `--max-length` and `--max-font-size` for no limit (Q-144 (1)), of `--draw-viewbox` for
 /// the bounding box (Q-176 (2)).
 const NONE: &str = "none";
 
@@ -919,9 +919,9 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "vbox" => VBox::parse(&value).map(VerticalSetting::VBox),
         "tight-lines" => Some(VerticalSetting::TightLines(true)),
         // M11.7: `none` is no limit (Q-144 (1))
-        "max-len" if value == NONE => Some(VerticalSetting::MaxLen(None)),
+        "max-length" if value == NONE => Some(VerticalSetting::MaxLen(None)),
         "max-font-size" if value == NONE => Some(VerticalSetting::MaxFontSize(None)),
-        "fixed-len" if value == NONE => Some(VerticalSetting::FixedLen(None)),
+        "fixed-length" if value == NONE => Some(VerticalSetting::FixedLen(None)),
         "wrap" => Some(VerticalSetting::Wrap(true)),
         "no-wrap" => Some(VerticalSetting::Wrap(false)),
         "rotate" => Some(VerticalSetting::Rotate(true)),
@@ -937,10 +937,10 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "cable-diameter" => Length::parse(&value)
             .filter(|diameter| cable_diameter_in_range(*diameter))
             .map(|diameter| VerticalSetting::CableDiameter(Some(diameter))),
-        "fixed-len" => Length::parse(&value)
+        "fixed-length" => Length::parse(&value)
             .filter(|length| max_len_in_range(*length))
             .map(|length| VerticalSetting::FixedLen(Some(length))),
-        "max-len" => Length::parse(&value)
+        "max-length" => Length::parse(&value)
             .filter(|length| max_len_in_range(*length))
             .map(|length| VerticalSetting::MaxLen(Some(length))),
         "max-font-size" => size_limit(&value).map(|size| VerticalSetting::MaxFontSize(Some(size))),
@@ -1062,10 +1062,10 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "tight-lines",
         "no-tight-lines",
         "vmargin",
-        "max-len",
+        "max-length",
         "max-font-size",
         "min-font-size",
-        "fixed-len",
+        "fixed-length",
         "wrap",
         "no-wrap",
         "rotate",
@@ -1333,6 +1333,21 @@ mod tests {
         assert_eq!(args.chain, Some(true));
         assert_eq!(args.auto_cut, Some(true));
         assert_eq!(args.high_resolution, Some(true));
+    }
+
+    #[test]
+    fn q_182_old_names_of_the_lengths() {
+        for (new, old) in [
+            ("--max-length", ["--max-len", "--max-le"]),
+            ("--fixed-length", ["--fixed-len", "--fixed-le"]),
+        ] {
+            let expected = run(&[new, "60", "x"], Platform::Linux);
+            for option in old {
+                let args = run(&[option, "60", "x"], Platform::Linux);
+                assert_eq!(args.jobs, expected.jobs, "{option}");
+                assert_eq!(args.given, expected.given, "{option}");
+            }
+        }
     }
 
     #[test]

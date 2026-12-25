@@ -84,7 +84,7 @@ fn fr_out_09_golden_images() {
     );
     assert_golden(
         "fr-out-09-flag",
-        &label(&["-F", "--fixed-len", "60", "--frame=round", "Port 1"]),
+        &label(&["-F", "--fixed-length", "60", "--frame=round", "Port 1"]),
     );
     assert_golden(
         "fr-out-09-round-high",
@@ -202,7 +202,7 @@ fn fr_out_09_qr_code_keeps_its_quiet_zone() {
 
 #[test]
 fn fr_out_09_flag_label_has_two_frames() {
-    let flag = ["-F", "--fixed-len", "300px", "--no-fold-marks", "Port"];
+    let flag = ["-F", "--fixed-length", "300px", "--no-fold-marks", "Port"];
     let framed = label(&[&["--frame"][..], &flag].concat());
     // halves of 135 px, wrap area of 30 px
     assert_eq!(framed.width(), 300);

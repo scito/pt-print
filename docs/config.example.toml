@@ -25,14 +25,14 @@
 # Lines closer, descenders down to the capitals of the next line (--tight-lines); applies
 # until the first --tight-lines or --no-tight-lines.
 # tight-lines = true
-# Longest text block (--max-len): a number in mm or a string with unit, "none" = no limit.
-# max-len = 60
-# Fixed length of every text block (--fixed-len), padded by align; not together with max-len.
-# fixed-len = 25
-# Wrap the lines into max-len or fixed-len (-W); applies until the first -W or --no-wrap.
+# Longest text block (--max-length): a number in mm or a string with unit, "none" = no limit.
+# max-length = 60
+# Fixed length of every text block (--fixed-length), padded by align; not together with max-length.
+# fixed-length = 25
+# Wrap the lines into max-length or fixed-length (-W); applies until the first -W or --no-wrap.
 # wrap = true
-# Rotate every text block (-r) or rotate and repeat it (--rotate-repeat, needs max-len or
-# fixed-len); angle 90, 180, 270 or -90 (--angle).
+# Rotate every text block (-r) or rotate and repeat it (--rotate-repeat, needs max-length or
+# fixed-length); angle 90, 180, 270 or -90 (--angle).
 # rotate = true
 # rotate-repeat = true
 # angle = 90
@@ -40,7 +40,7 @@
 # space between the columns (--column-gap, "normal" = half the font size); not with markdown.
 # vertical = true
 # column-gap = 2
-# Flag labels for cables (-F, needs max-len or fixed-len), cable diameter for the wrap area
+# Flag labels for cables (-F, needs max-length or fixed-length), cable diameter for the wrap area
 # (--cable-diameter, a number in mm or a string with unit) and fold marks (--no-fold-marks).
 # flag = true
 # cable-diameter = 5

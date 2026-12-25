@@ -2065,7 +2065,7 @@ mod tests {
 
         #[test]
         fn fr_lay_02_max_len() {
-            // M11.7: the largest size of the grid at which the block is at most --max-len long
+            // M11.7: the largest size of the grid at which the block is at most --max-length long
             let max = VerticalSetting::MaxLen(Some(crate::Length::mm(20)));
             let jobs = [text(&["Rack 3 Port 12"])];
             for markdown in [false, true] {
@@ -2115,7 +2115,7 @@ mod tests {
             let (error, _) = limited(&jobs, &[max], |_| {});
             assert_eq!(
                 error.unwrap_err(),
-                "text 'Rack 3 Port 12' is longer than --max-len: 8.9 mm (63 px), --max-len 5.0 mm \
+                "text 'Rack 3 Port 12' is longer than --max-length: 8.9 mm (63 px), --max-length 5.0 mm \
                  (35 px)"
             );
             let (error, _) = limited(&jobs, &[max], |style| style.font_size = FontSize::points(8));
@@ -2159,7 +2159,7 @@ mod tests {
 
         #[test]
         fn fr_lay_04_fixed_len() {
-            // M11.8: limited as --max-len, then padded to exactly the length by -a (Q-145 (4))
+            // M11.8: limited as --max-length, then padded to exactly the length by -a (Q-145 (4))
             let fixed = |length| VerticalSetting::FixedLen(Some(Length::mm(length)));
             let align = |align| Job::Align(align);
             assert_golden(
@@ -2192,7 +2192,7 @@ mod tests {
             let (error, _) = limited(&[text(&["Rack 3 Port 12"])], &[fixed(5)], |_| {});
             assert_eq!(
                 error.unwrap_err(),
-                "text 'Rack 3 Port 12' is longer than --fixed-len: 8.9 mm (63 px), --fixed-len \
+                "text 'Rack 3 Port 12' is longer than --fixed-length: 8.9 mm (63 px), --fixed-length \
                  5.0 mm (35 px)"
             );
             let (clipped, _) = limited(&[text(&["Rack 3 Port 12"])], &[fixed(5)], |style| {
@@ -2257,7 +2257,7 @@ mod tests {
             // larger than without -W
             let (_, plain) = limited(&[text(&["Server Rack Room 3"])], &[max(30)], |_| {});
             assert!(size_of(&plain) < size_of(&events));
-            // --fixed-len pads, --font-size takes the fewest lines that fit
+            // --fixed-length pads, --font-size takes the fewest lines that fit
             let fixed = VerticalSetting::FixedLen(Some(Length::mm(40)));
             let (label, _) = limited(&[text(&["Server Rack Room 3"])], &[wrap, fixed], |_| {});
             assert_eq!(label.unwrap().width(), 283);
@@ -2280,8 +2280,8 @@ mod tests {
             let (error, _) = limited(&jobs, &[wrap, max], |_| {});
             assert_eq!(
                 error.unwrap_err(),
-                "word 'Kommunikationsverteiler' is longer than --max-len: 15.7 mm (111 px), \
-                 --max-len 10.0 mm (71 px)"
+                "word 'Kommunikationsverteiler' is longer than --max-length: 15.7 mm (111 px), \
+                 --max-length 10.0 mm (71 px)"
             );
             let (clipped, events) = limited(&jobs, &[wrap, max], |style| style.force = true);
             assert_eq!(clipped.unwrap().width(), 71);
@@ -2361,7 +2361,7 @@ mod tests {
                     assert!(!margins.get(x, y), "{x} {y}");
                 }
             }
-            // --fixed-len: exactly the length, also in high resolution and with Markdown
+            // --fixed-length: exactly the length, also in high resolution and with Markdown
             for (resolution, markdown, width) in [
                 (Resolution::square(180), false, 142),
                 (Resolution::high(180), false, 283),
@@ -2387,7 +2387,7 @@ mod tests {
             let (error, _) = limited(&jobs, &[rotate, max(3)], |_| {});
             assert_eq!(
                 error.unwrap_err(),
-                "text 'Rack' is longer than --max-len: 6.2 mm (44 px), --max-len 3.0 mm (21 px)"
+                "text 'Rack' is longer than --max-length: 6.2 mm (44 px), --max-length 3.0 mm (21 px)"
             );
             let (clipped, events) = limited(&jobs, &[rotate, max(3)], |style| style.force = true);
             assert_eq!(clipped.unwrap().width(), 21);
@@ -2407,7 +2407,7 @@ mod tests {
                 event,
                 RenderEvent::Text(TextEvent::Forced(TextError::TooLarge { .. }))
             )));
-            // the warning stays when --fixed-len lays the block out again
+            // the warning stays when --fixed-length lays the block out again
             let (clipped, events) = limited(
                 &[text(&["Rack 3"])],
                 &[rotate, VerticalSetting::FixedLen(Some(Length::mm(20)))],
@@ -2458,7 +2458,7 @@ mod tests {
         #[test]
         fn fr_lay_09_vertical() {
             use crate::{LineDistribution, LineSpacing};
-            // the label of the photo of Q-155, -a, spread over --fixed-len, 270, combining marks
+            // the label of the photo of Q-155, -a, spread over --fixed-length, 270, combining marks
             let upright = VerticalSetting::Upright(true);
             let spacing = VerticalSetting::Spacing(LineSpacing::parse("1.2"));
             let photo = text(&["Vertikal", "01234567890"]);
@@ -2546,7 +2546,7 @@ mod tests {
                 },
             );
             assert!(label.unwrap().width() > length(&[measure]), "Q-141");
-            // the rows over the whole --fixed-len
+            // the rows over the whole --fixed-length
             let fixed = VerticalSetting::FixedLen(Some(Length::mm(40)));
             for vbox in [VBox::Ink, VBox::Cap] {
                 let between = VerticalSetting::Distribution(LineDistribution::Between);
@@ -2586,7 +2586,7 @@ mod tests {
             let (label, _) = limited(&jobs, &[upright, vmargin], |_| {});
             let (_, _, top, bottom) = ink(&label.unwrap());
             assert!(top >= 10 && bottom < 66, "{top} {bottom}");
-            // exactly --fixed-len, also in high resolution
+            // exactly --fixed-length, also in high resolution
             for (resolution, width) in
                 [(Resolution::square(180), 142), (Resolution::high(180), 283)]
             {
@@ -2600,7 +2600,7 @@ mod tests {
             let (error, _) = limited(&jobs, &[upright, max(2)], |_| {});
             let error = error.unwrap_err();
             assert!(
-                error.starts_with("text 'Rack' is longer than --max-len: "),
+                error.starts_with("text 'Rack' is longer than --max-length: "),
                 "{error}"
             );
             let size =
@@ -2668,7 +2668,7 @@ mod tests {
                     assert_eq!(label.get(x, y), label.get(x + period, y), "{x} {y}");
                 }
             }
-            // --fixed-len gives the same length
+            // --fixed-length gives the same length
             let fixed = VerticalSetting::FixedLen(Some(Length::mm(40)));
             let (same, _) = limited(&[text(&["Rack", "3"])], &[repeat, fixed], |_| {});
             assert_eq!(same.unwrap(), label);

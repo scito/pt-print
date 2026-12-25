@@ -17,6 +17,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Changed
 
+- `--max-len` and `--fixed-len` are now called `--max-length` and `--fixed-length`, also in messages, and so are the configuration keys (FR-CLI-08, FR-CFG-02, Q-182). The old names stay valid as aliases and as keys; an old and the new key together are an error.
 - **Breaking:** a QR code with modules of only 1 px (0.14 mm at 180 dpi) is an error, with `-f` a warning: `QR code modules are only 1 px (0.14 mm), may be hard to scan` (FR-QR-01, FR-CLI-14, Q-181). This applies to every QR code on 3.5 and 6 mm tape.
 - QR codes get larger where the white around them suffices as quiet zone: the margins of `--vmargin`, the strip at the edge of the tape and the space inside a frame count for it. On 12 mm tape the code of a short URL has 3 instead of 2 px per module (FR-QR-01, Q-181).
 - **Breaking:** the positional argument `-` reads stdin, and positional arguments ending in `.txt`, `.md` or a similar Markdown extension are files. Such texts are given with `-t`: `pt-print -t -`, `pt-print -t example.md` (FR-CLI-01, Q-178).

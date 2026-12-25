@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Word wrap `-W` (FR-LAY-05, M11.9, Q-132, Q-146): the lines of a text block are wrapped at
-//! whitespace so that the block fits `--max-len` or `--fixed-len` as large as possible, with
+//! whitespace so that the block fits `--max-length` or `--fixed-length` as large as possible, with
 //! balanced line breaks.
 
 use std::collections::HashMap;
@@ -45,8 +45,8 @@ pub(crate) fn render_wrapped(
     let vertical = &style.vertical;
     let Some((option, limit)) = vertical
         .max_len
-        .map(|length| ("max-len", length))
-        .or_else(|| vertical.fixed_len.map(|length| ("fixed-len", length)))
+        .map(|length| ("max-length", length))
+        .or_else(|| vertical.fixed_len.map(|length| ("fixed-length", length)))
     else {
         // V16 prevents this
         return render(context, face, &plain(lines), style);

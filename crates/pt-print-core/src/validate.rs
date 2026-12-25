@@ -102,15 +102,15 @@ pub enum ValidationError {
     /// V29: `--font-margin` was removed (M11.5, Q-128).
     #[error("Option --font-margin was removed, use --vmargin")]
     FontMarginRemoved,
-    /// V16: `-W` without `--max-len` or `--fixed-len` for a text block (M11.9, Q-146 (1)).
-    #[error("Option --wrap requires --max-len or --fixed-len")]
+    /// V16: `-W` without `--max-length` or `--fixed-length` for a text block (M11.9, Q-146 (1)).
+    #[error("Option --wrap requires --max-length or --fixed-length")]
     WrapWithoutLength,
-    /// V16: `--rotate-repeat` without `--max-len` or `--fixed-len` for a text block (M11.10,
+    /// V16: `--rotate-repeat` without `--max-length` or `--fixed-length` for a text block (M11.10,
     /// Q-147 (4)).
-    #[error("Option --rotate-repeat requires --max-len or --fixed-len")]
+    #[error("Option --rotate-repeat requires --max-length or --fixed-length")]
     RepeatWithoutLength,
-    /// V16: `-F` without `--max-len` or `--fixed-len` for a text block (M11.11, Q-148 (1)).
-    #[error("Option --flag requires --max-len or --fixed-len")]
+    /// V16: `-F` without `--max-length` or `--fixed-length` for a text block (M11.11, Q-148 (1)).
+    #[error("Option --flag requires --max-length or --fixed-length")]
     FlagWithoutLength,
     /// V17: `-F` with `--rotate-repeat` for a text block (M11.11).
     #[error("Option --flag can't be used with --rotate-repeat")]
@@ -151,8 +151,8 @@ pub enum ValidationError {
     /// V41: the positional argument `-` with a terminal as stdin (FR-CLI-01, Q-178).
     #[error("standard input is a terminal, use -t - to print a dash")]
     StdinIsTerminal,
-    /// V32: `--fixed-len` with `--max-len` for a text block (M11.8, Q-145 (3)).
-    #[error("--fixed-len cannot be combined with --max-len")]
+    /// V32: `--fixed-length` with `--max-length` for a text block (M11.8, Q-145 (3)).
+    #[error("--fixed-length cannot be combined with --max-length")]
     FixedLenWithMaxLen,
     /// V31: `--min-font-size` larger than `--max-font-size` for a text block (M11.7, Q-144).
     #[error("--min-font-size {0} is larger than --max-font-size {1}")]

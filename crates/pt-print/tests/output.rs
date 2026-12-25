@@ -406,12 +406,12 @@ fn fr_lay_02_max_len_messages() {
     let outcome = write(
         &CliRunner::new(),
         dir.path(),
-        &["--max-len", "5", "Rack 3 Port 12", "-n", "x"],
+        &["--max-length", "5", "Rack 3 Port 12", "-n", "x"],
     );
     assert_eq!(outcome.code, 1, "{outcome:?}");
     assert!(
         outcome.stderr.contains(
-            "text 'Rack 3 Port 12' is longer than --max-len: 8.9 mm (63 px), --max-len 5.0 mm \
+            "text 'Rack 3 Port 12' is longer than --max-length: 8.9 mm (63 px), --max-length 5.0 mm \
              (35 px)\n"
         ),
         "{outcome:?}"
@@ -419,12 +419,12 @@ fn fr_lay_02_max_len_messages() {
     let outcome = write(
         &CliRunner::new(),
         dir.path(),
-        &["-f", "--max-len", "35px", "Rack 3 Port 12"],
+        &["-f", "--max-length", "35px", "Rack 3 Port 12"],
     );
     assert_eq!(outcome.code, 0, "{outcome:?}");
     assert!(
         outcome.stdout.contains(
-            "warning: text 'Rack 3 Port 12' is longer than --max-len: 8.9 mm (63 px), --max-len \
+            "warning: text 'Rack 3 Port 12' is longer than --max-length: 8.9 mm (63 px), --max-length \
              4.9 mm (35 px), clipped\n"
         ),
         "{outcome:?}"
@@ -438,7 +438,7 @@ fn fr_lay_05_wrap_config_key_and_messages() {
     // message for a long word, with -f a warning
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config.toml");
-    std::fs::write(&config, "wrap = true\nmax-len = 30\n").unwrap();
+    std::fs::write(&config, "wrap = true\nmax-length = 30\n").unwrap();
     let render = |runner: &CliRunner, args: &[&str]| {
         let outcome = write(runner, dir.path(), args);
         assert_eq!(outcome.code, 0, "{outcome:?}");
@@ -447,18 +447,18 @@ fn fr_lay_05_wrap_config_key_and_messages() {
     let text = "Server Rack Room 3";
     assert_eq!(
         render(&CliRunner::new().config_path(&config), &[text]),
-        render(&CliRunner::new(), &["-W", "--max-len", "30", text])
+        render(&CliRunner::new(), &["-W", "--max-length", "30", text])
     );
     let outcome = write(
         &CliRunner::new(),
         dir.path(),
-        &["-W", "--max-len", "10", "Hi Kommunikationsverteiler 3"],
+        &["-W", "--max-length", "10", "Hi Kommunikationsverteiler 3"],
     );
     assert_eq!(outcome.code, 1, "{outcome:?}");
     assert!(
         outcome.stderr.contains(
-            "word 'Kommunikationsverteiler' is longer than --max-len: 15.7 mm (111 px), \
-             --max-len 10.0 mm (71 px)\n"
+            "word 'Kommunikationsverteiler' is longer than --max-length: 15.7 mm (111 px), \
+             --max-length 10.0 mm (71 px)\n"
         ),
         "{outcome:?}"
     );
@@ -468,7 +468,7 @@ fn fr_lay_05_wrap_config_key_and_messages() {
         &[
             "-f",
             "-W",
-            "--max-len",
+            "--max-length",
             "10",
             "Hi Kommunikationsverteiler 3",
         ],
@@ -476,7 +476,7 @@ fn fr_lay_05_wrap_config_key_and_messages() {
     assert!(
         outcome
             .stdout
-            .contains("warning: word 'Kommunikationsverteiler' is longer than --max-len: 15.7 mm (111 px), --max-len 10.0 mm (71 px), clipped\n"),
+            .contains("warning: word 'Kommunikationsverteiler' is longer than --max-length: 15.7 mm (111 px), --max-length 10.0 mm (71 px), clipped\n"),
         "{outcome:?}"
     );
     std::fs::write(&config, "wrap = true\n").unwrap();
@@ -485,7 +485,7 @@ fn fr_lay_05_wrap_config_key_and_messages() {
         (outcome.code, outcome.stderr.as_str()),
         (
             1,
-            "pt-print: Option --wrap requires --max-len or --fixed-len: Invalid argument\n"
+            "pt-print: Option --wrap requires --max-length or --fixed-length: Invalid argument\n"
         )
     );
 }
@@ -498,7 +498,7 @@ fn fr_lay_08_flag_config_keys_and_messages() {
     let config = dir.path().join("config.toml");
     std::fs::write(
         &config,
-        "flag = true\nmax-len = 50\ncable-diameter = 4\nfold-marks = false\nangle = 180\n",
+        "flag = true\nmax-length = 50\ncable-diameter = 4\nfold-marks = false\nangle = 180\n",
     )
     .unwrap();
     let render = |runner: &CliRunner, args: &[&str]| {
@@ -512,7 +512,7 @@ fn fr_lay_08_flag_config_keys_and_messages() {
             &CliRunner::new(),
             &[
                 "-F",
-                "--max-len",
+                "--max-length",
                 "50",
                 "--cable-diameter",
                 "4",
@@ -528,7 +528,7 @@ fn fr_lay_08_flag_config_keys_and_messages() {
         dir.path(),
         &[
             "-F",
-            "--max-len",
+            "--max-length",
             "20",
             "--font-size",
             "12",
@@ -548,7 +548,7 @@ fn fr_lay_08_flag_config_keys_and_messages() {
         &[
             "-f",
             "-F",
-            "--max-len",
+            "--max-length",
             "20",
             "--font-size",
             "12",
@@ -569,7 +569,7 @@ fn fr_lay_08_flag_config_keys_and_messages() {
         (outcome.code, outcome.stderr.as_str()),
         (
             1,
-            "pt-print: Option --flag requires --max-len or --fixed-len: Invalid argument\n"
+            "pt-print: Option --flag requires --max-length or --fixed-length: Invalid argument\n"
         )
     );
 }
@@ -600,7 +600,7 @@ fn fr_lay_06_rotate_config_keys_and_messages() {
         dir.path(),
         &[
             "-r",
-            "--max-len",
+            "--max-length",
             "3",
             "Rack",
             "-n",
@@ -615,7 +615,7 @@ fn fr_lay_06_rotate_config_keys_and_messages() {
         (outcome.code, outcome.stderr.as_str()),
         (
             1,
-            "text 'Rack' is longer than --max-len: 6.2 mm (44 px), --max-len 3.0 mm (21 px)\n\
+            "text 'Rack' is longer than --max-length: 6.2 mm (44 px), --max-length 3.0 mm (21 px)\n\
              could not render text\n"
         )
     );
@@ -625,7 +625,7 @@ fn fr_lay_06_rotate_config_keys_and_messages() {
         &[
             "-f",
             "-r",
-            "--max-len",
+            "--max-length",
             "3",
             "Rack",
             "-n",
@@ -638,7 +638,7 @@ fn fr_lay_06_rotate_config_keys_and_messages() {
     );
     assert!(
         outcome.stdout.contains(
-            "warning: text 'Rack' is longer than --max-len: 6.2 mm (44 px), --max-len 3.0 mm \
+            "warning: text 'Rack' is longer than --max-length: 6.2 mm (44 px), --max-length 3.0 mm \
              (21 px), clipped\n"
         ),
         "{outcome:?}"
@@ -650,7 +650,7 @@ fn fr_lay_06_rotate_config_keys_and_messages() {
         (outcome.code, outcome.stderr.as_str()),
         (
             1,
-            "pt-print: Option --rotate-repeat requires --max-len or --fixed-len: Invalid argument\n"
+            "pt-print: Option --rotate-repeat requires --max-length or --fixed-length: Invalid argument\n"
         )
     );
     std::fs::write(&config, "angle = 45\n").unwrap();
@@ -700,10 +700,10 @@ fn fr_lay_09_vertical_config_keys() {
 
 #[test]
 fn fr_lay_04_fixed_len_config_key() {
-    // M11.8: the key applies before the first --fixed-len; V32 with max-len from the file
+    // M11.8: the key applies before the first --fixed-length; V32 with max-length from the file
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config.toml");
-    std::fs::write(&config, "fixed-len = 20\n").unwrap();
+    std::fs::write(&config, "fixed-length = 20\n").unwrap();
     let outcome = write(
         &CliRunner::new().config_path(&config),
         dir.path(),
@@ -715,35 +715,35 @@ fn fr_lay_04_fixed_len_config_key() {
     let outcome = write(
         &CliRunner::new().config_path(&config),
         dir.path(),
-        &["-f", "--fixed-len", "35px", "Rack 3 Port 12"],
+        &["-f", "--fixed-length", "35px", "Rack 3 Port 12"],
     );
     assert!(
         outcome.stdout.contains(
-            "warning: text 'Rack 3 Port 12' is longer than --fixed-len: 8.9 mm (63 px), \
-             --fixed-len 4.9 mm (35 px), clipped\n"
+            "warning: text 'Rack 3 Port 12' is longer than --fixed-length: 8.9 mm (63 px), \
+             --fixed-length 4.9 mm (35 px), clipped\n"
         ),
         "{outcome:?}"
     );
     assert_eq!(read_label(dir.path()).width(), 35);
-    std::fs::write(&config, "fixed-len = 20\nmax-len = \"30mm\"\n").unwrap();
+    std::fs::write(&config, "fixed-length = 20\nmax-length = \"30mm\"\n").unwrap();
     let outcome = write(&CliRunner::new().config_path(&config), dir.path(), &["x"]);
     assert_eq!(
         (outcome.code, outcome.stderr.as_str()),
         (
             1,
-            "pt-print: --fixed-len cannot be combined with --max-len: Invalid argument\n"
+            "pt-print: --fixed-length cannot be combined with --max-length: Invalid argument\n"
         )
     );
 }
 
 #[test]
 fn fr_lay_03_config_keys() {
-    // M11.7: max-len, max-font-size and min-font-size before the first option; "none"
+    // M11.7: max-length, max-font-size and min-font-size before the first option; "none"
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config.toml");
     std::fs::write(
         &config,
-        "max-len = \"20mm\"\nmax-font-size = 7\nmin-font-size = 5\n",
+        "max-length = \"20mm\"\nmax-font-size = 7\nmin-font-size = 5\n",
     )
     .unwrap();
     let render = |runner: &CliRunner, args: &[&str]| {
@@ -754,7 +754,7 @@ fn fr_lay_03_config_keys() {
     let expected = render(
         &CliRunner::new(),
         &[
-            "--max-len",
+            "--max-length",
             "20",
             "--max-font-size",
             "7",
@@ -767,7 +767,7 @@ fn fr_lay_03_config_keys() {
         render(&CliRunner::new().config_path(&config), &["Rack 3 Port 12"]),
         expected
     );
-    std::fs::write(&config, "max-len = \"none\"\nmax-font-size = \"none\"\n").unwrap();
+    std::fs::write(&config, "max-length = \"none\"\nmax-font-size = \"none\"\n").unwrap();
     assert_eq!(
         render(&CliRunner::new().config_path(&config), &["Rack"]),
         render(&CliRunner::new(), &["Rack"])

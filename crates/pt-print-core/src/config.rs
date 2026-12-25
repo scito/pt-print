@@ -71,6 +71,16 @@ pub enum ConfigError {
         /// The file.
         file: PathBuf,
     },
+    /// The old and the new name of a renamed key (Q-182).
+    #[error("config file '{}': '{old}' is the old name of '{new}', use only one", .file.display())]
+    OldAndNewKey {
+        /// The file.
+        file: PathBuf,
+        /// The old name.
+        old: String,
+        /// The present name.
+        new: String,
+    },
     /// `transport = "bluetooth"` without `bt-address` (Windows, macOS: `bt-port`).
     #[error("config file '{}': transport 'bluetooth' requires '{key}'", .file.display())]
     BluetoothWithoutAddress {
@@ -141,7 +151,16 @@ pub fn parse_config(
                 instead: "vmargin",
             });
         }
-        let ok = set(&mut values, key, value).ok_or_else(|| ConfigError::UnknownKey {
+        // Q-182: the names up to version 0.2.6 stay valid
+        let name = renamed_key(key).unwrap_or(key);
+        if name != key && table.contains_key(name) {
+            return Err(ConfigError::OldAndNewKey {
+                file: file.to_owned(),
+                old: key.clone(),
+                new: name.to_owned(),
+            });
+        }
+        let ok = set(&mut values, name, value).ok_or_else(|| ConfigError::UnknownKey {
             file: file.to_owned(),
             key: key.clone(),
         })?;
@@ -169,6 +188,15 @@ pub fn parse_config(
         });
     }
     Ok(values)
+}
+
+/// The present name of a renamed key that is still accepted (FR-CFG-02, Q-182).
+fn renamed_key(key: &str) -> Option<&'static str> {
+    match key {
+        "max-len" => Some("max-length"),
+        "fixed-len" => Some("fixed-length"),
+        _ => None,
+    }
 }
 
 /// The option of a key that some platform hides.
@@ -244,20 +272,20 @@ fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
             value.as_str().and_then(LineDistribution::parse),
         ),
         // M11.7: `"none"` is no limit (Q-144 (1))
-        "max-len" | "max-font-size" | "fixed-len" if value.as_str() == Some("none") => {
+        "max-length" | "max-font-size" | "fixed-length" if value.as_str() == Some("none") => {
             match key {
-                "max-len" => values.max_len = None,
-                "fixed-len" => values.fixed_len = None,
+                "max-length" => values.max_len = None,
+                "fixed-length" => values.fixed_len = None,
                 _ => values.max_font_size = None,
             }
             true
         }
-        "max-len" => assign(
+        "max-length" => assign(
             &mut values.max_len,
             length(value).filter(|length| max_len_in_range(*length)),
         ),
         // M11.8, Q-145
-        "fixed-len" => assign(
+        "fixed-length" => assign(
             &mut values.fixed_len,
             length(value).filter(|length| max_len_in_range(*length)),
         ),
@@ -301,9 +329,9 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
             }),
         ),
         "valign" | "vbox" | "tight-lines" | "vmargin" | "measure-extra" | "line-distribution"
-        | "line-spacing" | "line-gap" | "max-len" | "max-font-size" | "min-font-size"
-        | "fixed-len" | "wrap" | "rotate" | "rotate-repeat" | "angle" | "flag" | "fold-marks"
-        | "cable-diameter" | "invert" | "frame" | "vertical" | "column-gap" => {
+        | "line-spacing" | "line-gap" | "max-length" | "max-font-size" | "min-font-size"
+        | "fixed-length" | "wrap" | "rotate" | "rotate-repeat" | "angle" | "flag"
+        | "fold-marks" | "cable-diameter" | "invert" | "frame" | "vertical" | "column-gap" => {
             set_vertical(values, key, value)
         }
         "copies" => assign(&mut values.copies, int(value, 1, i64::MAX)),
@@ -483,13 +511,13 @@ pub struct ConfigValues {
     pub vbox: Option<VBox>,
     /// `tight-lines` (FR-TXT-07, M11.6).
     pub tight_lines: Option<bool>,
-    /// `max-len` (FR-LAY-02, M11.7).
+    /// `max-length` (FR-LAY-02, M11.7).
     pub max_len: Option<Length>,
     /// `max-font-size` (FR-LAY-03, M11.7).
     pub max_font_size: Option<FontSize>,
     /// `min-font-size` (FR-LAY-03, M11.7).
     pub min_font_size: Option<FontSize>,
-    /// `fixed-len` (FR-LAY-04, M11.8).
+    /// `fixed-length` (FR-LAY-04, M11.8).
     pub fixed_len: Option<Length>,
     /// `wrap` (FR-LAY-05, M11.9).
     pub wrap: Option<bool>,
@@ -602,10 +630,10 @@ mod tests {
             line-gap = "3px"
             vbox = "cap"
             tight-lines = true
-            max-len = "60mm"
+            max-length = "60mm"
             max-font-size = 20.5
             min-font-size = 6
-            fixed-len = "300px"
+            fixed-length = "300px"
             wrap = true
             rotate = true
             rotate-repeat = false
@@ -720,6 +748,27 @@ mod tests {
                 file: Some("c.toml".into()),
                 ..ConfigValues::default()
             }
+        );
+    }
+
+    #[test]
+    fn q_182_old_keys_of_the_lengths() {
+        for value in ["60", "\"300px\"", "\"none\""] {
+            for (old, new) in [("max-len", "max-length"), ("fixed-len", "fixed-length")] {
+                assert_eq!(
+                    parse(&format!("{old} = {value}")).unwrap(),
+                    parse(&format!("{new} = {value}")).unwrap(),
+                    "{old} = {value}"
+                );
+            }
+        }
+        assert_eq!(
+            error("max-len = 0"),
+            "config file 'c.toml': invalid value for 'max-len'"
+        );
+        assert_eq!(
+            error("fixed-length = 20\nfixed-len = 30"),
+            "config file 'c.toml': 'fixed-len' is the old name of 'fixed-length', use only one"
         );
     }
 

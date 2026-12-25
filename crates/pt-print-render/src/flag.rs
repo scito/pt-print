@@ -132,7 +132,7 @@ where
     Ok(flag)
 }
 
-/// The two copies without `-r`: the block as with `--max-len t`, placed by `-a` mirrored with
+/// The two copies without `-r`: the block as with `--max-length t`, placed by `-a` mirrored with
 /// respect to the cable (`left` at the outer ends, Q-130).
 fn copies<R>(
     context: &mut Context<'_>,
