@@ -521,7 +521,7 @@ V8 was printed with `font-size = 8` from the configuration file (label 29.9 mm).
 
 | Test | Command | Expected | Result |
 |---|---|---|---|
-| QM1 | `pt-print -Q https://example.ch` | code of about 10.6 mm (before 7 mm), white above and below it, complete; the phone reads it | open |
-| QM2 | the label of QM1 on a dark surface | the phone reads it | open |
-| QM3 | `pt-print --frame -Q HELLO` | code of about 8.9 mm, about 0.6 mm between it and the lines at the top and bottom; the phone reads it | open |
-| QM4 | `pt-print -f --vmargin 3 -Q https://example.ch` | warning about modules of 1 px; note whether the phone reads it | open |
+| QM1 | `pt-print -Q https://example.ch` | code of about 10.6 mm (before 7 mm), white above and below it, complete; the phone reads it | OK (2026-12-25) |
+| QM2 | the label of QM1 on a dark surface | the phone reads it | OK (2026-12-25) |
+| QM3 | `pt-print --frame -Q HELLO` | code of about 8.9 mm, about 0.6 mm between it and the lines at the top and bottom; the phone reads it | OK (2026-12-25) |
+| QM4 | `pt-print -f --vmargin 3 -Q https://example.ch` | warning about modules of 1 px; note whether the phone reads it | OK, read (2026-12-25) |

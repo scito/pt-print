@@ -1471,7 +1471,7 @@ Requirement from `pt-barcode-label`. FR-QR-01 and the QR part of NFR-BC-01 belon
 - Modules of 1 px (`m = 1`): `QR code modules are only 1 px (<mm> mm), may be hard to scan`, `<mm>` with two decimals from the dpi across the tape (0.14 at 180 dpi), rendering fails, exit 1; with `-f` a warning, the same one only once (FR-CLI-14, Q-181 (1)). This applies to every code on 3.5 and 6 mm tape at 180 dpi.
 - Content too long for any QR code (beyond version 40 with the chosen ECC) → `QR code content too long for --qr-ecc <ecc>`, rendering fails, exit 1 (Q-87).
 - No `--qr-text` (Q-72): text is set as a separate print command before or after it (`-Q https://x.ch -t "x.ch"`).
-- Quiet zone across the tape at least 1 module instead of the 4 modules of the QR standard (Q-72), so that the modules stay larger on narrow tapes; device test with a phone scanner on 2026-12-04 readable on 12 and 24 mm.
+- Quiet zone across the tape at least 1 module instead of the 4 modules of the QR standard (Q-72), so that the modules stay larger on narrow tapes; device test with a phone scanner on 2026-12-04 readable on 12 and 24 mm; with the strip at the edge of the tape as quiet zone (Q-181) on 2026-12-25 readable on 12 mm, also on a dark surface and inside a frame.
 - Tests: golden images; generated codes are read back with a decoder (NFR-BC-01).
 
 ### NFR-BC-01 Libraries
