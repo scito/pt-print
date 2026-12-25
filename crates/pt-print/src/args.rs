@@ -428,12 +428,13 @@ fn definition(platform: Platform) -> Command {
                 .default_missing_value("square")
                 .help(
                     "Print one frame around all following texts, images and other content up to \
-                     --no-frame: square (default), round, double, dashed or lines (only at the \
-                     top and bottom)",
+                     --no-frame: square (default), round, double, dashed, lines (only at the \
+                     top and bottom), thick-thin, thin-thick (outer line first), \
+                     thick-thin-round or thin-thick-round",
                 ),
             order_switch("no-frame", "End the frame of --frame"),
             appended(value("frame-stroke", "frame-stroke", "length")).help(
-                "Thickness of the lines of the following frames: mm (default) or px, 0.1-10 mm or \
+                "Thickness of the lines of the following frames, of the thin line if they differ: mm (default) or px, 0.1-10 mm or \
                  1-100 px (default 2px)",
             ),
             flag("mirror", "mirror").help(

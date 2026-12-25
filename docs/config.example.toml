@@ -16,8 +16,9 @@
 # codes (--vmargin): a number in mm, a string with unit, "<top>:<bottom>" or [top,
 # bottom]; applies until the first --vmargin.
 # vmargin = "1:2px"
-# Frame around the label (--frame): "square", "round", "double", "dashed" or "lines"; applies
-# until the first --frame or --no-frame.
+# Frame around the label (--frame): "square", "round", "double", "dashed", "lines",
+# "thick-thin", "thin-thick", "thick-thin-round" or "thin-thick-round"; applies until the first
+# --frame or --no-frame.
 # frame = "round"
 # Alignment of multiple lines: "left", "center" or "right"; applies until the first -a
 # on the command line.

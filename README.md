@@ -406,10 +406,14 @@ The edges of the tape (on 12 mm tape 0.6 mm each) and the margins before and aft
 | `double` | two lines |
 | `dashed` | a dashed line |
 | `lines` | only a line at the top and at the bottom |
+| `thick-thin` | a thick line outside, a thin one inside |
+| `thin-thick` | a thin line outside, a thick one inside |
+| `thick-thin-round`, `thin-thick-round` | the same with rounded corners |
 
 ```sh test
 pt-print --force-tape-width 76 -w label.png --frame=round Cellar
 pt-print --force-tape-width 76 -w label.png --frame=double --frame-stroke 3px Cellar -p 2 -Q https://example.org --no-frame -p 2 'Shelf 3'
+pt-print --force-tape-width 76 -w label.png --frame=thick-thin-round 'Happy Birthday'
 ```
 
 With `lines`, a symbol before and after the frame gives a label with a symbol at each end:
@@ -418,8 +422,8 @@ With `lines`, a symbol before and after the frame gives a label with a symbol at
 pt-print --force-tape-width 76 -w label.png --draw-fill --draw-svg-path 'M13 0L2 14H10L7 24L20 9H12Z' --frame=lines -p 1 '230 V' -p 1 --no-frame --draw-svg-path 'M13 0L2 14H10L7 24L20 9H12Z'
 ```
 
-- `--frame-stroke <length>` sets the thickness of the lines in mm or px (default `2px`), the configuration key `frame` a style for every label.
-- The text gets smaller, because the lines and 4 px of space need room. On 3.5 mm tape only 12 of 24 px remain.
+- `--frame-stroke <length>` sets the thickness of the lines in mm or px (default `2px`), with a thick and a thin line that of the thin one; the thick one is twice as thick. The configuration key `frame` sets a style for every label.
+- The text gets smaller, because the lines and 4 px of space need room. On 3.5 mm tape only 12 of 24 px remain. A thick and a thin line need the most room, on 12 mm tape 52 of 76 px remain, on 3.5 mm tape nothing; `--frame-stroke 1px` makes them narrower.
 - `--frame -p 40` is an empty frame to write in.
 - With `-F` each half of the flag label has its own frame, with `-C` each label.
 - `--vmargin` before the first content moves the frame away from the edges of the tape. With `--full-width` the frame is at the very edge, where a line can be partly missing, because the tape does not always run exactly centered.
@@ -588,9 +592,9 @@ The options of all platforms; an option that exists only on some platforms names
 | `--vmargin <length>` | Margin at the top and bottom for the following texts, images and QR codes, counted from the edge of the tape: mm (default) or px, one value or \<top\>:\<bottom\>, e.g. 1 or 1mm:2mm |
 | `--invert` | Print the following texts, images, padding and lines white on black (not QR codes and cut marks) |
 | `--no-invert` | Switch off --invert for the following texts and images |
-| `--frame[=<style>]` | Print one frame around all following texts, images and other content up to --no-frame: square (default), round, double, dashed or lines (only at the top and bottom) |
+| `--frame[=<style>]` | Print one frame around all following texts, images and other content up to --no-frame: square (default), round, double, dashed, lines (only at the top and bottom), thick-thin, thin-thick (outer line first), thick-thin-round or thin-thick-round |
 | `--no-frame` | End the frame of --frame |
-| `--frame-stroke <length>` | Thickness of the lines of the following frames: mm (default) or px, 0.1-10 mm or 1-100 px (default 2px) |
+| `--frame-stroke <length>` | Thickness of the lines of the following frames, of the thin line if they differ: mm (default) or px, 0.1-10 mm or 1-100 px (default 2px) |
 | `--mirror` | Mirror the label along the tape, e.g. for clear tape read through a window |
 | `--full-width` | Use the whole width of the tape up to its edges, beyond the print area of the printer manual |
 | `-M, --middlemark` | Print a 1mm mark at the top and bottom edge, in the middle of the finished label |
@@ -1005,7 +1009,7 @@ State of the comparison: 2026-12-25 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown; higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Drawings | from SVG path data (`--draw-svg-path`), lines or filled | no | no |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
-| Marks, spacing | cut mark, middle mark, vertical line or bar (`--vline`), white on black (`--invert`), frame in five styles (`--frame`), up to the edges of the tape (`--full-width`), padding in mm or px, margin in mm or px, the same or different at both ends (`--margin`, `--feed` in dots), margin at the top and bottom edge (`--vmargin`) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
+| Marks, spacing | cut mark, middle mark, vertical line or bar (`--vline`), white on black (`--invert`), frame in nine styles (`--frame`), up to the edges of the tape (`--full-width`), padding in mm or px, margin in mm or px, the same or different at both ends (`--margin`, `--feed` in dots), margin at the top and bottom edge (`--vmargin`) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
 | Several labels | `--copies`, `--cut-every`, `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT); `--compensate-cut` replaces the raster line that the PT-P710BT loses with automatic cutting | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
 | High resolution | `-H`/`--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
 | Raster compression | opt-in `--compress` (PackBits, `Z` for empty lines; PT-P710BT, PT-P750W), otherwise uncompressed PackBits runs as `ptouch-print` | uncompressed PackBits runs | always (PackBits, `Z` for empty lines) |

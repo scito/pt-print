@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! `--frame`: lines around one or more jobs (FR-OUT-09, M12.7, Q-179).
+//! `--frame`: lines around one or more jobs (FR-OUT-09, M12.7, M12.8, Q-179, Q-183).
 
 use crate::length::Length;
 use crate::resolution::Resolution;
@@ -10,7 +10,7 @@ const DEFAULT_STROKE: Length = Length::Px(2);
 /// Space between the lines and the content in px across the tape (Q-179 (6)).
 const GAP: u32 = 4;
 
-/// Outer radius of `round` beyond the thickness; the corners of the content stay clear of the
+/// Outer radius of rounded corners beyond the thickness of all lines; the corners of the content stay clear of the
 /// arc.
 const RADIUS: u32 = 10;
 
@@ -28,6 +28,14 @@ pub enum FrameStyle {
     Dashed,
     /// Only a line at the top and at the bottom.
     Lines,
+    /// A thick line outside, a thin line inside, square corners (Q-183).
+    ThickThin,
+    /// A thin line outside, a thick line inside, square corners.
+    ThinThick,
+    /// [`Self::ThickThin`] with rounded corners.
+    ThickThinRound,
+    /// [`Self::ThinThick`] with rounded corners.
+    ThinThickRound,
 }
 
 impl FrameStyle {
@@ -39,7 +47,21 @@ impl FrameStyle {
             "double" => Some(Self::Double),
             "dashed" => Some(Self::Dashed),
             "lines" => Some(Self::Lines),
+            "thick-thin" => Some(Self::ThickThin),
+            "thin-thick" => Some(Self::ThinThick),
+            "thick-thin-round" => Some(Self::ThickThinRound),
+            "thin-thick-round" => Some(Self::ThinThickRound),
             _ => None,
+        }
+    }
+
+    /// The lines from the outer edge inwards, each with its start and end in strokes.
+    fn bands(self) -> &'static [(u32, u32)] {
+        match self {
+            Self::Square | Self::Round | Self::Dashed | Self::Lines => &[(0, 1)],
+            Self::Double => &[(0, 1), (2, 3)],
+            Self::ThickThin | Self::ThickThinRound => &[(0, 2), (3, 4)],
+            Self::ThinThick | Self::ThinThickRound => &[(0, 1), (2, 4)],
         }
     }
 }
@@ -48,7 +70,7 @@ impl FrameStyle {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Frame {
     style: FrameStyle,
-    /// Thickness of a line in px across the tape.
+    /// Thickness of a line in px across the tape, of the thin one if they differ.
     stroke: u32,
     /// Raster lines along the tape per px across.
     stretch: u32,
@@ -104,12 +126,8 @@ impl Frame {
 
     /// Rows from the outer to the inner edge of the lines.
     pub fn lines(&self) -> u32 {
-        let lines = if self.style == FrameStyle::Double {
-            3
-        } else {
-            1
-        };
-        self.stroke.saturating_mul(lines)
+        let strokes = self.style.bands().last().map_or(0, |&(_, end)| end);
+        self.stroke.saturating_mul(strokes)
     }
 
     /// Whether there are lines before and after the content.
@@ -146,23 +164,33 @@ impl Frame {
         // distance to the nearest edge along and across the tape
         let (along, across) = (x.min(width - x), y.min(height - y));
         let edge = along.min(across);
+        let in_band = |is_in: &dyn Fn(i64, i64) -> bool| {
+            let mut bands = self.style.bands().iter();
+            bands.any(|&(start, end)| is_in(i64::from(start), i64::from(end)))
+        };
         match self.style {
-            FrameStyle::Square => edge < stroke,
+            FrameStyle::Square
+            | FrameStyle::Double
+            | FrameStyle::ThickThin
+            | FrameStyle::ThinThick => {
+                in_band(&|start, end| (start * stroke..end * stroke).contains(&edge))
+            }
             FrameStyle::Lines => across < stroke,
-            FrameStyle::Double => edge < stroke || (2 * stroke..3 * stroke).contains(&edge),
             FrameStyle::Dashed => {
                 (across < stroke && dash(x, width, stroke))
                     || (along < stroke && dash(y, height, stroke))
             }
-            FrameStyle::Round => {
-                let radius = (stroke + i64::from(RADIUS) * unit)
+            FrameStyle::Round | FrameStyle::ThickThinRound | FrameStyle::ThinThickRound => {
+                let radius = (i64::from(self.lines().saturating_add(RADIUS)) * unit)
                     .min(width / 2)
                     .min(height / 2);
                 if along >= radius || across >= radius {
-                    return edge < stroke;
+                    return in_band(&|start, end| (start * stroke..end * stroke).contains(&edge));
                 }
+                // concentric arcs
                 let square = (radius - along).pow(2) + (radius - across).pow(2);
-                square <= radius.pow(2) && square > (radius - stroke).max(0).pow(2)
+                let arc = |depth: i64| (radius - depth * stroke).max(0).pow(2);
+                in_band(&|start, end| square <= arc(start) && square > arc(end))
             }
         }
     }
@@ -188,7 +216,17 @@ mod tests {
     use super::*;
     use crate::bitmap::Bitmap;
 
-    const STYLES: [&str; 5] = ["square", "round", "double", "dashed", "lines"];
+    const STYLES: [&str; 9] = [
+        "square",
+        "round",
+        "double",
+        "dashed",
+        "lines",
+        "thick-thin",
+        "thin-thick",
+        "thick-thin-round",
+        "thin-thick-round",
+    ];
 
     fn frame(style: &str, stroke: u32, resolution: Resolution, height: u32) -> Frame {
         let style = FrameStyle::parse(style).unwrap();
@@ -221,6 +259,41 @@ mod tests {
         let dashed = draw(&frame("dashed", 2, normal, 76), 100);
         assert!(dashed.get(0, 0) && dashed.get(7, 0) && dashed.get(0, 7));
         assert!((0..100).any(|x| !dashed.get(x, 0)));
+    }
+
+    /// The thick line is twice as thick as the thin one and the space between them (Q-183).
+    #[test]
+    fn fr_out_09_thick_and_thin_lines() {
+        let normal = Resolution::square(180);
+        for (style, stroke, start) in [
+            ("thick-thin", 1, "##.#...."),
+            ("thin-thick", 1, "#.##...."),
+            ("thick-thin", 2, "####..##...."),
+            ("thin-thick", 2, "##..####...."),
+        ] {
+            let square = frame(style, stroke, normal, 76);
+            let round = frame(&format!("{style}-round"), stroke, normal, 76);
+            assert_eq!(square.lines(), 4 * stroke);
+            assert_eq!(square.inset() as usize, start.len());
+            assert_eq!(round.inset(), square.inset());
+            let (square, round) = (draw(&square, 100), draw(&round, 100));
+            for image in [&square, &round] {
+                let along: String = (0..4 * stroke + GAP)
+                    .map(|x| if image.get(x, 38) { '#' } else { '.' })
+                    .collect();
+                let across: String = (0..4 * stroke + GAP)
+                    .map(|y| if image.get(50, y) { '#' } else { '.' })
+                    .collect();
+                assert_eq!((along.as_str(), across.as_str()), (start, start), "{style}");
+            }
+            // only the corners differ, up to the outer radius
+            assert!(square.get(0, 0) && !round.get(0, 0));
+            let radius = 4 * stroke + RADIUS;
+            assert!(
+                (radius..100 - radius)
+                    .all(|x| (0..76).all(|y| square.get(x, y) == round.get(x, y)))
+            );
+        }
     }
 
     /// Every frame is symmetrical, and nothing is drawn where the content goes.

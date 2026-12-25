@@ -54,7 +54,17 @@ fn rows(label: &Bitmap, x: u32) -> Vec<u32> {
 
 #[test]
 fn fr_out_09_golden_images() {
-    for style in ["square", "round", "double", "dashed", "lines"] {
+    for style in [
+        "square",
+        "round",
+        "double",
+        "dashed",
+        "lines",
+        "thick-thin",
+        "thin-thick",
+        "thick-thin-round",
+        "thin-thick-round",
+    ] {
         let option = format!("--frame={style}");
         assert_golden(
             &format!("fr-out-09-{style}"),
@@ -132,6 +142,8 @@ fn fr_out_09_configuration_and_sections() {
     let image = |args: &[&str]| png_with(&configured, "76", args).1.unwrap();
     assert_eq!(image(&["A"]), label(&["--frame=double", "A"]));
     assert_eq!(image(&["--no-frame", "A"]), label(&["A"]));
+    std::fs::write(&config, "frame = \"thin-thick-round\"\n").unwrap();
+    assert_eq!(image(&["A"]), label(&["--frame=thin-thick-round", "A"]));
     // every section of -C has a frame of its own
     let out = dir.path().join("out.png");
     let args = ["--force-tape-width", "76", "-w", out.to_str().unwrap()];
@@ -227,6 +239,9 @@ fn fr_out_09_errors() {
         let message = format!("invalid value for --frame-stroke: '{stroke}'");
         assert_error("76", &["--frame-stroke", stroke, "--frame", "A"], &message);
     }
+    // a thick and a thin line take 8 px with the default thickness (Q-183)
+    let message = "--frame-stroke of 2 px leaves no dot inside a frame of 24 px";
+    assert_error("24", &["--frame=thick-thin", "A"], message);
     let message = "--frame-stroke of 8 px leaves no dot inside a frame of 24 px";
     assert_error("24", &["--frame-stroke", "8px", "--frame", "A"], message);
     assert_error(
