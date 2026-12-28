@@ -289,7 +289,7 @@ fn q_92_preview_shows_all_sections() {
     // a column of the tape between the ends of the box: white but for the cut after 2 of 5 px
     let image = rgb(&shown[0]);
     let cut: Vec<u32> = (200..225)
-        .filter(|&x| image.get_pixel(x, 400).0 != [0xff; 3])
+        .filter(|&x| image.get_pixel(x, 700).0 != [0xff; 3])
         .collect();
     assert_eq!(cut, [204, 205, 206, 207]);
     assert!(dir.path().join("x-1.png").exists());

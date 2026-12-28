@@ -33,17 +33,24 @@ const HATCH: [u8; 3] = [0xa9, 0xb4, 0xbf];
 const MARGIN: [u8; 3] = [0xe3, 0xee, 0xfb];
 const VMARGIN: [u8; 3] = [0xe4, 0xf3, 0xe6];
 const STRIP: [u8; 3] = [0xf6, 0xe3, 0xd3];
-/// Around the box: left and right, top and bottom.
+/// Around the magnified box: left and right, top and bottom.
 const AROUND: (u32, u32) = (300, 345);
+/// What the view in original size adds to that, without its box.
+const AROUND_ORIGINAL: u32 = 200;
 
 fn count(png: &[u8], color: [u8; 3]) -> usize {
     rgb(png).pixels().filter(|pixel| pixel.0 == color).count()
 }
 
-/// Size of the box; only if the header is not wider.
-fn size(png: &[u8]) -> (u32, u32) {
+/// Size of the magnified box on a tape of `dots`; only if the header is not wider.
+fn size_on(png: &[u8], dots: u32) -> (u32, u32) {
     let (width, height) = rgb(png).dimensions();
-    (width - AROUND.0, height - AROUND.1)
+    (width - AROUND.0, height - AROUND.1 - AROUND_ORIGINAL - dots)
+}
+
+/// [`size_on`] 12 mm tape.
+fn size(png: &[u8]) -> (u32, u32) {
+    size_on(png, 84)
 }
 
 #[test]
@@ -178,7 +185,7 @@ fn q_193_unknown_tape_and_margins() {
         forced(&["--force-tape-width", "100", "-p", "300px"]),
         forced(&["-L", "--lp-width-px", "100", "-p", "300px"]),
     ] {
-        assert_eq!(size(&png), (300 * 8, 100 * 8));
+        assert_eq!(size_on(&png, 100), (300 * 8, 100 * 8));
         assert_eq!((count(&png, MARGIN), count(&png, STRIP)), (0, 0));
     }
 }
@@ -218,5 +225,70 @@ fn fr_out_06_vmargin_in_the_preview() {
     let (_, height) = size(&png);
     let scale = usize::try_from(height / 84).unwrap();
     let area = count(&png, VMARGIN);
-    assert_eq!(area, 6 * 200 * scale * scale);
+    // magnified and in original size
+    assert_eq!(area, 6 * 200 * (scale * scale + 1));
+}
+
+#[test]
+fn fr_prv_01_original_size() {
+    // above the magnified view: 219 x 84 dots, one pixel each, from the same column on
+    let png = shown(&["--invert", "-p", "35px"]);
+    let image = rgb(&png);
+    let top = 160;
+    assert_eq!(size(&png), (219 * 8, 84 * 8));
+    let black = |y: u32| -> Vec<u32> {
+        (0..image.width())
+            .filter(|&x| image.get_pixel(x, y).0 == [0; 3])
+            .collect()
+    };
+    // 156 px blank tape, 14 px margin, 35 px label
+    assert_eq!(black(top + 40), (360..395).collect::<Vec<_>>());
+    // 4 px at the edges of the tape are not printed
+    let rows = (top..top + 84).filter(|&y| image.get_pixel(370, y).0 == [0; 3]);
+    assert_eq!(
+        rows.collect::<Vec<_>>(),
+        (top + 4..top + 80).collect::<Vec<_>>()
+    );
+    // neither the margins nor the blank tape have a measure there
+    let measure = [0xb0, 0x71, 0x3c];
+    let measured = image.enumerate_pixels().filter(|(_, _, p)| p.0 == measure);
+    assert!(measured.map(|(_, y, _)| y).min() > Some(top + 84 + 130));
+    // high resolution: as large as at normal resolution, two dots along the tape in one pixel,
+    // gray if only one of them is black: 14 px margin at 360 dpi, 21 black dots
+    let png = shown(&[
+        "-A",
+        "-H",
+        "--invert",
+        "-p",
+        "21px",
+        "--no-invert",
+        "-p",
+        "400px",
+    ]);
+    let image = rgb(&png);
+    let start = 190 + 7;
+    let row: Vec<u8> = (start - 1..start + 12)
+        .map(|x| image.get_pixel(x, top + 40).0[0])
+        .collect();
+    let mut expected = vec![0xe3];
+    expected.extend([0; 10]);
+    expected.extend([127, 255]);
+    assert_eq!(row, expected);
+    // not again if the piece is so long that it is not magnified: 990 mm at 360 x 720 dpi
+    let png = shown_by(
+        CliRunner::new(),
+        &[
+            "-P",
+            "--tape-width",
+            "36",
+            "--model",
+            "PT-P900",
+            "-H",
+            "--fixed-length=990",
+            "x",
+        ],
+    );
+    assert!(rgb(&png).height() < 345 + 2 * 510 + 200);
+    let box_height = rgb(&png).height() - 345;
+    assert!((400..600).contains(&box_height), "{box_height}");
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The image of the preview (FR-PRV-01, M13.4, Q-192, Q-193): the piece of tape from cut to cut in
-//! a box, with its margins, blank tape and scales in cm.
+//! a box, with its margins, blank tape and scales in cm; in original size and below it magnified.
 //!
 //! Layout and colors are those of the examples the owner approved (Q-193).
 
@@ -50,6 +50,10 @@ const LEFT: i32 = 190;
 const RIGHT: i32 = 110;
 const TOP: i32 = 215;
 const BOTTOM: i32 = 130;
+/// Space above the box in original size, which has no measures: the header and a scale.
+const ORIGINAL_TOP: i32 = 160;
+/// Space for the scale and the measures above the magnified box below it.
+const MAGNIFIED_TOP: i32 = 125;
 
 /// Magnification without a limit by the length, and its largest value.
 const MIN_SCALE: u32 = 4;
@@ -60,6 +64,9 @@ const COMFORTABLE: u32 = 2400;
 const MAX_LENGTH: u32 = 16_000;
 
 const MM_PER_INCH: f64 = 25.4;
+
+/// The start of a scale along the tape.
+const ZERO: &str = "0 cm";
 
 /// A label on its piece of tape; lengths in dots along the tape.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,6 +134,12 @@ impl TapePreview {
         let limit = MAX_LENGTH.saturating_sub(LEFT.unsigned_abs() + RIGHT.unsigned_abs());
         comfortable.min(limit / length).max(1)
     }
+
+    /// Whether the view in original size, one pixel per dot across the tape, differs from the
+    /// magnified one; not if the piece is so long that it is not magnified.
+    fn has_original(&self) -> bool {
+        self.scale() > 1
+    }
 }
 
 /// `dots` in mm at `dpi` with one decimal, without `.0`.
@@ -151,12 +164,38 @@ struct Drawing<'a> {
     preview: &'a TapePreview,
     canvas: Canvas,
     fonts: Fonts,
+    /// The view being drawn.
+    view: View,
+    /// The view in original size above the magnified one.
+    original: Option<View>,
+}
+
+/// Place and size of the tape in the image.
+#[derive(Debug, Clone, Copy)]
+struct View {
     /// Pixels per dot across the tape.
     scale: u32,
     /// First and last row of the tape.
     rows: (i32, i32),
     /// First column and the one after the last of all pieces.
     columns: (i32, i32),
+    /// Magnified: with the measures of the margins and thicker lines.
+    magnified: bool,
+}
+
+impl View {
+    fn new(preview: &TapePreview, scale: u32, top: i32, magnified: bool) -> Self {
+        let length = u64::from(preview.length()) * u64::from(scale);
+        let length = length / u64::from(preview.resolution.stretch());
+        let length = i32::try_from(length).unwrap_or(i32::MAX / 4);
+        let height = i32::try_from(preview.height() * scale).unwrap_or(i32::MAX / 4);
+        Self {
+            scale,
+            rows: (top, top + height),
+            columns: (LEFT, LEFT + length),
+            magnified,
+        }
+    }
 }
 
 /// A side of the box.
@@ -170,42 +209,41 @@ enum Side {
 
 impl<'a> Drawing<'a> {
     fn new(preview: &'a TapePreview) -> Self {
-        let scale = preview.scale();
         let fonts = Fonts::new();
-        let across = |dots: u32| i32::try_from(dots * scale).unwrap_or(i32::MAX / 4);
-        let length = u64::from(preview.length()) * u64::from(scale);
-        let length = length / u64::from(preview.resolution.stretch());
-        let length = i32::try_from(length).unwrap_or(i32::MAX / 4);
-        let bottom = TOP + across(preview.height());
+        let original = preview
+            .has_original()
+            .then(|| View::new(preview, 1, ORIGINAL_TOP, false));
+        let top = original.map_or(TOP, |view| view.rows.1 + BOTTOM + MAGNIFIED_TOP);
+        let view = View::new(preview, preview.scale(), top, true);
+        let bottom = view.rows.1;
         let header = fonts
             .width(&preview.title, TITLE)
             .max(fonts.width(&preview.details, SMALL));
-        let width = (LEFT + length + RIGHT).max(round(f64::from(header)) + 48);
+        let width = (view.columns.1 + RIGHT).max(round(f64::from(header)) + 48);
         Self {
             preview,
             canvas: Canvas::new(width, bottom + BOTTOM, GROUND),
             fonts,
-            scale,
-            rows: (TOP, bottom),
-            columns: (LEFT, LEFT + length),
+            view,
+            original,
         }
     }
 
     /// Column of the dot `dots` after the start of the first piece.
     fn column(&self, dots: u32) -> i32 {
         let stretch = u64::from(self.preview.resolution.stretch());
-        let offset = u64::from(dots) * u64::from(self.scale) / stretch;
-        LEFT + i32::try_from(offset).unwrap_or(i32::MAX / 4)
+        let offset = u64::from(dots) * u64::from(self.view.scale) / stretch;
+        self.view.columns.0 + i32::try_from(offset).unwrap_or(i32::MAX / 4)
     }
 
     /// Row of the dot `dots` below the upper edge of the tape.
     fn row(&self, dots: u32) -> i32 {
-        TOP + i32::try_from(dots * self.scale).unwrap_or(i32::MAX / 4)
+        self.view.rows.0 + i32::try_from(dots * self.view.scale).unwrap_or(i32::MAX / 4)
     }
 
     /// Pixels per millimetre.
     fn per_mm(&self) -> f64 {
-        f64::from(self.preview.resolution.across) / MM_PER_INCH * f64::from(self.scale)
+        f64::from(self.preview.resolution.across) / MM_PER_INCH * f64::from(self.view.scale)
     }
 
     fn text(&mut self, text: &str, at: (i32, i32), anchor: Anchor, style: Type, color: Color) {
@@ -225,42 +263,55 @@ impl<'a> Drawing<'a> {
         let preview = self.preview;
         self.text(&preview.title, (24, 32), Anchor::Left, TITLE, TEXT);
         self.text(&preview.details, (24, 66), Anchor::Left, SMALL, TEXT);
+        let magnified = self.view;
+        for view in self.original.into_iter().chain([magnified]) {
+            self.view = view;
+            self.draw_view();
+        }
+        self.canvas
+    }
+
+    /// The tape with its box and scales.
+    fn draw_view(&mut self) {
+        let preview = self.preview;
         let mut start = 0;
         for piece in &preview.pieces {
             self.piece(piece, start);
             start += piece.length();
         }
-        let mut start = 0;
-        for (index, piece) in preview.pieces.iter().enumerate() {
-            self.measures(piece, start, index);
-            start += piece.length();
+        if self.view.magnified {
+            let mut start = 0;
+            for (index, piece) in preview.pieces.iter().enumerate() {
+                self.measures(piece, start, index);
+                start += piece.length();
+            }
         }
         self.outline();
         // the scale of a single label starts at its image, that of several at each cut (Q-193)
         if let [piece] = preview.pieces.as_slice() {
             let first = piece.blank_before + piece.before;
-            self.ruler_along(first, piece.label.width(), Side::Top);
+            self.ruler_along(first, piece.label.width(), Side::Top, false);
         } else {
             let mut start = 0;
-            for piece in &preview.pieces {
-                self.ruler_along(start, piece.length(), Side::Top);
+            for (index, piece) in preview.pieces.iter().enumerate() {
+                let another = index + 1 < preview.pieces.len();
+                self.ruler_along(start, piece.length(), Side::Top, another);
                 start += piece.length();
             }
         }
-        self.ruler_along(0, preview.length(), Side::Bottom);
+        self.ruler_along(0, preview.length(), Side::Bottom, false);
         self.ruler_across(Side::Left);
         self.ruler_across(Side::Right);
         let total = mm(preview.length(), preview.resolution.along);
-        let at = (self.columns.1, self.rows.1 + 88);
+        let at = (self.view.columns.1, self.view.rows.1 + 88);
         self.text(&format!("total {total} mm"), at, Anchor::Right, TOTAL, TEXT);
-        self.canvas
     }
 
     /// The tape of a piece with its label, from the dot `start`.
     fn piece(&mut self, piece: &Piece, start: u32) {
         let edge = self.preview.edge;
         let height = self.preview.height();
-        let rows = self.rows;
+        let rows = self.view.rows;
         let margin = start + piece.blank_before;
         let label = margin + piece.before;
         let label_end = label + piece.label.width();
@@ -287,32 +338,41 @@ impl<'a> Drawing<'a> {
         self.canvas.fill(all, (rows.0, self.row(edge)), STRIP);
         self.canvas
             .fill(all, (self.row(height - edge), rows.1), STRIP);
+        let stretch = self.preview.resolution.stretch();
+        let share = u8::try_from(255_u32.div_ceil(stretch.max(1))).unwrap_or(u8::MAX);
         for y in 0..piece.label.height() {
             let row = (self.row(edge + y), self.row(edge + y + 1));
             for x in (0..piece.label.width()).filter(|&x| piece.label.get(x, y)) {
                 let first = self.column(label + x);
-                // at least one pixel, also where a pixel holds two dots
-                let last = self.column(label + x + 1).max(first + 1);
-                self.canvas.fill((first, last), row, INK);
+                if self.view.scale < stretch {
+                    // a pixel holds two dots of high resolution: gray if only one is black
+                    self.canvas.darken((first, first + 1), row, share);
+                } else {
+                    let last = self.column(label + x + 1);
+                    self.canvas.fill((first, last), row, INK);
+                }
             }
         }
         self.blank(start, margin);
         self.blank(margin_end, end);
     }
 
-    /// Hatched blank tape with its length, if there is space for it.
+    /// Hatched blank tape, magnified with its length if there is space for it.
     fn blank(&mut self, from: u32, to: u32) {
         if from == to {
             return;
         }
         let columns = (self.column(from), self.column(to));
-        self.canvas.hatch(columns, self.rows, BLANK, HATCH);
+        self.canvas.hatch(columns, self.view.rows, BLANK, HATCH);
+        if !self.view.magnified {
+            return;
+        }
         let length = mm(to - from, self.preview.resolution.along);
         let text = format!("blank {length} mm");
         if self.fonts.width(&text, SMALL) + 24.0 < canvas_width(columns) {
             let middle = (
                 i32::midpoint(columns.0, columns.1),
-                i32::midpoint(self.rows.0, self.rows.1),
+                i32::midpoint(self.view.rows.0, self.view.rows.1),
             );
             self.boxed_text(&text, middle, SMALL, BLANK);
         }
@@ -320,13 +380,17 @@ impl<'a> Drawing<'a> {
 
     /// The box from cut to cut, with a line at every cut; dashed where it stays open.
     fn outline(&mut self) {
-        let (top, bottom) = self.rows;
-        let (left, right) = self.columns;
+        let (top, bottom) = self.view.rows;
+        let (left, right) = self.view.columns;
+        // In original size every pixel is a dot, so the lines lie outside the tape; only a cut
+        // between two labels covers a dot.
+        let (over, cut) = if self.view.magnified { (2, 2) } else { (0, 1) };
         self.canvas
-            .fill((left - 1, right + 2), (top - 1, top + 2), BOX);
+            .fill((left - 1, right + over), (top - 1, top + over), BOX);
+        let below = (bottom + over.min(1) - over, bottom + over.max(1));
+        self.canvas.fill((left - 1, right + over), below, BOX);
         self.canvas
-            .fill((left - 1, right + 2), (bottom - 1, bottom + 2), BOX);
-        self.canvas.fill((left - 1, left + 2), (top, bottom), BOX);
+            .fill((left - 1, left + over), (top, bottom), BOX);
         let mut end = 0;
         for (index, piece) in self.preview.pieces.iter().enumerate() {
             end += piece.length();
@@ -335,12 +399,13 @@ impl<'a> Drawing<'a> {
                 let mut row = top;
                 while row < bottom {
                     let dash = (row, (row + 10).min(bottom));
-                    self.canvas.fill((column - 1, column + 2), dash, BOX);
+                    self.canvas
+                        .fill((column + 1 - cut, column + cut), dash, BOX);
                     row += 24;
                 }
             } else {
                 self.canvas
-                    .fill((column - 2, column + 2), (top - 8, bottom + 8), BOX);
+                    .fill((column - over, column + cut), (top - 8, bottom + 8), BOX);
             }
         }
     }
@@ -372,10 +437,11 @@ impl<'a> Drawing<'a> {
         if dots == 0 {
             return;
         }
-        let row = TOP - 74;
+        let top = self.view.rows.0;
+        let row = top - 74;
         let (a, b) = (self.column(from), self.column(from + dots));
         for x in [a, b] {
-            self.canvas.fill((x, x + 1), (row, TOP), MEASURE);
+            self.canvas.fill((x, x + 1), (row, top), MEASURE);
             self.canvas
                 .fill((x - 1, x + 2), (row - 9, row + 10), MEASURE);
         }
@@ -393,10 +459,11 @@ impl<'a> Drawing<'a> {
         if dots == 0 {
             return;
         }
-        let column = LEFT - 74;
+        let left = self.view.columns.0;
+        let column = left - 74;
         let (a, b) = (self.row(from), self.row(from + dots));
         for y in [a, b] {
-            self.canvas.fill((column, LEFT), (y, y + 1), MEASURE);
+            self.canvas.fill((column, left), (y, y + 1), MEASURE);
             self.canvas
                 .fill((column - 9, column + 10), (y - 1, y + 2), MEASURE);
         }
@@ -406,28 +473,39 @@ impl<'a> Drawing<'a> {
         self.text(&text, at, Anchor::Right, SMALL, MEASURE);
     }
 
-    /// A scale in cm with ticks for mm along the tape, from the dot `from` on.
-    fn ruler_along(&mut self, from: u32, dots: u32, side: Side) {
+    /// Columns or rows of a tick at `at`, thicker at a whole cm.
+    fn tick_line(&self, at: i32, mm: i32) -> (i32, i32) {
+        let before = i32::from(self.view.magnified);
+        (at - before, at + 1 + i32::from(mm % 10 == 0))
+    }
+
+    /// A scale in cm with ticks for mm along the tape, from the dot `from` on. `another` scale
+    /// starts where it ends.
+    fn ruler_along(&mut self, from: u32, dots: u32, side: Side, another: bool) {
         let (start, end) = (self.column(from), self.column(from + dots));
         let (row, sign) = if side == Side::Top {
-            (self.rows.0 - 3, -1)
+            (self.view.rows.0 - 3, -1)
         } else {
-            (self.rows.1 + 3, 1)
+            (self.view.rows.1 + 3, 1)
         };
         self.canvas.fill((start, end), (row - 1, row + 1), RULER);
         for (mm, offset) in self.ticks(end - start) {
-            let x = start + offset;
-            let half = i32::from(mm % 10 == 0);
+            let columns = self.tick_line(start + offset, mm);
             let other = row + sign * tick(mm);
             let rows = (row.min(other), row.max(other));
-            self.canvas.fill((x - 1, x + 1 + half), rows, RULER);
+            self.canvas.fill(columns, rows, RULER);
         }
         for (mm, offset) in self.ticks(end - start).filter(|(mm, _)| mm % 10 == 0) {
             let text = if mm == 0 {
-                "0 cm".to_owned()
+                ZERO.to_owned()
             } else {
                 (mm / 10).to_string()
             };
+            // no number under the 0 of the next scale
+            let space = f64::from(self.fonts.width(&text, NUMBER) + self.fonts.width(ZERO, NUMBER));
+            if another && start + offset + round(space / 2.0) + 8 > end {
+                continue;
+            }
             let at = (start + offset, row + sign * 42);
             self.boxed_text(&text, at, NUMBER, GROUND);
         }
@@ -435,22 +513,21 @@ impl<'a> Drawing<'a> {
 
     /// The scale of the height of the tape.
     fn ruler_across(&mut self, side: Side) {
-        let (top, bottom) = self.rows;
+        let (top, bottom) = self.view.rows;
         let (column, sign) = if side == Side::Left {
-            (self.columns.0 - 3, -1)
+            (self.view.columns.0 - 3, -1)
         } else {
             // beside the dashes of an open end
             let gap = if self.preview.open_end { 20 } else { 3 };
-            (self.columns.1 + gap, 1)
+            (self.view.columns.1 + gap, 1)
         };
         self.canvas
             .fill((column - 1, column + 1), (top, bottom), RULER);
         for (mm, offset) in self.ticks(bottom - top) {
-            let y = top + offset;
-            let half = i32::from(mm % 10 == 0);
+            let rows = self.tick_line(top + offset, mm);
             let other = column + sign * tick(mm);
             let columns = (column.min(other), column.max(other));
-            self.canvas.fill(columns, (y - 1, y + 1 + half), RULER);
+            self.canvas.fill(columns, rows, RULER);
         }
         for (mm, offset) in self.ticks(bottom - top).filter(|(mm, _)| mm % 10 == 0) {
             let at = (column + sign * 42, top + offset);
@@ -462,7 +539,7 @@ impl<'a> Drawing<'a> {
     fn ticks(&self, length: i32) -> impl Iterator<Item = (i32, i32)> + use<> {
         let per_mm = self.per_mm();
         // a scale that ends within a dot of a mm still shows it
-        let tolerance = i32::try_from(self.scale).unwrap_or(1);
+        let tolerance = i32::try_from(self.view.scale).unwrap_or(1);
         (0..)
             .map(move |mm| (mm, round(f64::from(mm) * per_mm)))
             .take_while(move |(_, offset)| *offset <= length + tolerance)

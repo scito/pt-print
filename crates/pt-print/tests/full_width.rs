@@ -270,10 +270,11 @@ fn fr_out_08_preview_without_overlap() {
     let shown = runner.viewer().opened();
     // 84 px of the tape, 8 px per dot, all black, without the 2 px beyond each edge
     let image = rgb(&shown[0]);
-    assert_eq!(image.height(), 84 * 8 + 345);
+    assert_eq!(image.height(), 84 * 9 + 345 + 200);
     let black = image.pixels().filter(|pixel| pixel.0 == [0; 3]).count();
     // the lines of the box cover 1 row at the top and at the bottom
-    assert_eq!(black, 8 * (84 * 8 - 3));
+    // in the magnified view, not in original size
+    assert_eq!(black, 8 * (84 * 8 - 3) + 84);
     assert_eq!(pins(&mock), [range(20, 108)]);
 }
 

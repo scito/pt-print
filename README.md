@@ -492,7 +492,7 @@ pt-print -L --lp-options '-d Label_Printer -o fit-to-page' --lp-width-px 300 --c
 
 `-P` shows the label in the desktop's image viewer (`xdg-open`) and asks `Print this image? [Y|n]`; Enter or `y` prints, any other answer stops with "aborted" (exit code 1). It needs an interactive terminal and a graphical session; over SSH use `-w` and look at the PNG instead. `-w` and `-P` show the label as it lies on the tape, unrotated.
 
-The preview shows the piece of tape from cut to cut, magnified, with scales in cm:
+The preview shows the piece of tape from cut to cut, in original size (one pixel per printed dot across the tape) and below it magnified, with scales in cm:
 
 ![Preview of a label with a frame and margins on 12 mm tape](tests/golden/preview/fr-prv-01-margins.png)
 

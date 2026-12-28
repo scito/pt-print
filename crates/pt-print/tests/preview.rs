@@ -152,8 +152,11 @@ fn fr_prv_01_lp_shows_the_unrotated_image() {
         // lp renders at 203 dpi
         format!("label length: 1.3 mm (10 px)\n{QUESTION}request id is PT-12 (1 file(s))\n")
     );
-    // 203 px across the tape, 8 px per dot, and 345 px around the box
-    assert_eq!(rgb(&runner.viewer().opened()[0]).height(), 203 * 8 + 345);
+    // 203 px across the tape, 8 px per dot and once more 1 px per dot, and what lies around both boxes
+    assert_eq!(
+        rgb(&runner.viewer().opened()[0]).height(),
+        203 * 9 + 345 + 200
+    );
     let spooled = Bitmap::from_png(&runner.spooler().jobs()[0].png).unwrap();
     assert_eq!((spooled.width(), spooled.height()), (203, 10));
     // declined: lp is not called
@@ -186,7 +189,10 @@ fn fr_prv_01_printer_declined_prints_nothing() {
         )
     );
     // the whole tape, 84 px at 180 dpi
-    assert_eq!(rgb(&runner.viewer().opened()[0]).height(), 84 * 8 + 345);
+    assert_eq!(
+        rgb(&runner.viewer().opened()[0]).height(),
+        84 * 9 + 345 + 200
+    );
     // only invalidate, initialize and the status request: no raster data
     mock.finish().unwrap();
     insta::assert_snapshot!(pt_print_protocol::testing::annotated(&mock));

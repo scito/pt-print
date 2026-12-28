@@ -23,7 +23,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Changed
 
-- The preview `-P` shows the piece of tape from cut to cut, magnified and in color: margins before and after the label, the strip at the edge of the tape, `--vmargin`, blank tape at the start or after a short label, cuts of `-C`, the open end with `--chain`, scales in cm and a header with tape, printer, resolution and lengths (FR-PRV-01, M13.4, Q-192, Q-193, Q-198).
+- The preview `-P` shows the piece of tape from cut to cut in color, in original size and magnified: margins before and after the label, the strip at the edge of the tape, `--vmargin`, blank tape at the start or after a short label, cuts of `-C`, the open end with `--chain`, scales in cm and a header with tape, printer, resolution and lengths (FR-PRV-01, M13.4, Q-192, Q-193, Q-198).
 - A `transport` in the configuration file no longer makes `--force-tape-width` an error, it has no effect with it (V11, M13.3, Q-190).
 - The program is smaller: 5.5 instead of 9.8 MB on Linux x86_64. It is optimized for size, and the embedded fonts are compressed (NFR-15, FR-PLT-03, M13.2, Q-189).
 - **Breaking:** the value `normal` of `--line-spacing`, `--line-gap` and `--column-gap` is now called `auto`, also in the configuration file (FR-CLI-10, M13.1, Q-187).

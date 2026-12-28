@@ -105,6 +105,17 @@ impl Canvas {
         }
     }
 
+    /// Makes the same area darker by `share` of 255.
+    pub fn darken(&mut self, (x0, x1): (i32, i32), (y0, y1): (i32, i32), share: u8) {
+        for y in y0..y1 {
+            for x in x0..x1 {
+                for value in self.pixel(x, y).into_iter().flatten() {
+                    *value = value.saturating_sub(share);
+                }
+            }
+        }
+    }
+
     /// Fills the same area with diagonal lines on `ground`.
     pub fn hatch(&mut self, xs: (i32, i32), ys: (i32, i32), ground: Color, line: Color) {
         const DISTANCE: i32 = 18;

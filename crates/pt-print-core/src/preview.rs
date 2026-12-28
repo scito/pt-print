@@ -271,30 +271,33 @@ pub(crate) fn image(
     }
 }
 
-/// `12 mm tape · PT-P710BT · 180 dpi · 1 mm = 7.09 px`.
+/// `12 mm tape · PT-P710BT · 180 dpi`.
 fn title(tape: &Tape, resolution: Resolution) -> String {
     let Resolution { across, along } = resolution;
-    let factor = |dpi: u32| format!("{:.2} px", f64::from(dpi) / 25.4);
     let mut parts = vec![tape.name.clone()];
     parts.extend(tape.model.map(str::to_owned));
-    if across == along {
-        parts.push(format!("{across} dpi"));
-        parts.push(format!("1 mm = {}", factor(across)));
+    parts.push(if across == along {
+        format!("{across} dpi")
     } else {
-        parts.push(format!("high resolution {across} × {along} dpi"));
-        parts.push(format!(
-            "1 mm = {} across, {} along",
-            factor(across),
-            factor(along)
-        ));
-    }
+        format!("high resolution {across} × {along} dpi")
+    });
     parts.join(" · ")
+}
+
+/// `1 mm = 7.09 px`, with high resolution across and along the tape.
+fn conversion(Resolution { across, along }: Resolution) -> String {
+    let factor = |dpi: u32| format!("{:.2} px", f64::from(dpi) / 25.4);
+    if across == along {
+        format!("1 mm = {}", factor(across))
+    } else {
+        format!("1 mm = {} across, {} along", factor(across), factor(along))
+    }
 }
 
 /// Labels named one by one in the header.
 const MAX_NAMED_LABELS: usize = 4;
 
-/// The lengths of the labels and where the tape is cut.
+/// The lengths of the labels, where the tape is cut and the conversion from mm to px.
 fn details(shown: &[Piece], pieces: Pieces, resolution: Resolution) -> String {
     let length = |piece: &Piece| {
         let px = piece.label.width();
@@ -332,6 +335,7 @@ fn details(shown: &[Piece], pieces: Pieces, resolution: Resolution) -> String {
         "shorter than the minimum, blank tape after it",
     );
     note(pieces.open_end, "--chain: no cut at the end");
+    parts.push(conversion(resolution));
     parts.join(" · ")
 }
 
