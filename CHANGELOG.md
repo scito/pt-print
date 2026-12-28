@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+
+- `--usb-serial auto` uses the first USB printer found, as without the option, and so replaces a `usb-serial` of the configuration file (FR-EXT-02, Q-207).
+
 ### Fixed
 
 - `docs/config.example.toml` and the list of keys in the README contain all configuration keys; 16 were missing in the example, e.g. `valign`, `invert`, `high-resolution` and `usb-serial` (FR-INS-03, FR-CFG-02).

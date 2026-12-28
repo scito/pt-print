@@ -294,6 +294,8 @@ fn set_word(values: &mut ConfigValues, key: &str, word: &str) -> bool {
         ("text-threshold", "auto") => values.text_threshold = None,
         ("margin", "auto") => values.margin = None,
         ("timeout", "auto") => values.timeout = None,
+        // Q-207
+        ("usb-serial", "auto") => values.usb_serial = None,
         ("timeout", "none") => values.timeout = Some(0),
         ("cut-every", "none") => values.cut_every = Some(0),
         _ => return false,

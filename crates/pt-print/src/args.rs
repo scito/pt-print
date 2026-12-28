@@ -539,9 +539,9 @@ fn definition(platform: Platform) -> Command {
         .next_help_heading(CONNECTION)
         .args([
             flag("usb", "usb").short('U').help("Print via USB (default)"),
-            value("usb-serial", "usb-serial", "serial")
+            value("usb-serial", "usb-serial", "serial|auto")
                 .alias("serial")
-                .help("Use the USB printer with this serial number (see --list-connected-usb)"),
+                .help("Use the USB printer with this serial number (see --list-connected-usb), or auto (default) for the first one found"),
             appended(bluetooth_short(
                 value("bt-address", "bt-address", "MAC"),
                 platform == Platform::Linux,
@@ -800,13 +800,14 @@ fn string(matches: &ArgMatches, id: &str) -> Option<String> {
     matches.get_one::<String>(id).cloned()
 }
 
-/// `--usb-serial`: not empty (FR-EXT-02).
+/// `--usb-serial`: not empty (FR-EXT-02), `None` for `auto`, which has no abbreviations (Q-207).
 fn usb_serial(matches: &ArgMatches) -> Result<Option<String>, ArgsError> {
     match string(matches, "usb-serial") {
         Some(value) if value.is_empty() => Err(ArgsError::InvalidValue {
             option: "usb-serial",
             value,
         }),
+        Some(value) if value == AUTO => Ok(None),
         serial => Ok(serial),
     }
 }

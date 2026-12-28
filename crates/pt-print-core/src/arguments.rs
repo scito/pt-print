@@ -420,7 +420,7 @@ pub struct Arguments {
     pub bt_channel: Option<BtChannel>,
     /// `--bt-port` (Windows, macOS; FR-PLT-02).
     pub bt_port: Option<String>,
-    /// `--usb-serial` (FR-EXT-02).
+    /// `--usb-serial` (FR-EXT-02); `None` also for `auto` (Q-207).
     pub usb_serial: Option<String>,
     /// `--model`.
     pub model: Option<String>,

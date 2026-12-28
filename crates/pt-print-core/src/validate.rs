@@ -393,10 +393,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
             .or(config.compensate_cut)
             .unwrap_or(false),
         // FR-CFG-04: from the file without effect with another transport.
-        usb_serial: args
-            .usb_serial
-            .clone()
-            .or_else(|| config.usb_serial.clone())
+        usb_serial: usb_serial(args, config)
             .filter(|_| matches!(transport, None | Some(TransportKind::Usb))),
         mirror: args.mirror.or(config.mirror).unwrap_or(false),
         cut_every: args.cut_every.or(config.cut_every).unwrap_or(1),
@@ -643,7 +640,7 @@ fn check_transport_options(
             args.platform,
         ));
     }
-    if args.usb_serial.is_some() && (bluetooth || lp || forced.is_some()) {
+    if args.has(OptionId::UsbSerial) && (bluetooth || lp || forced.is_some()) {
         return Err(ValidationError::UsbSerialNotUsb);
     }
     if let Some(address) = &args.bt_address
@@ -841,6 +838,12 @@ fn check_margin(
 fn text_threshold(args: &Arguments, config: &ConfigValues) -> Option<u8> {
     let option = OptionId::TextThreshold;
     given_or(args, option, args.text_threshold, config.text_threshold)
+}
+
+/// `--usb-serial` (FR-EXT-02): the command line before the configuration file.
+fn usb_serial(args: &Arguments, config: &ConfigValues) -> Option<String> {
+    let (own, file) = (args.usb_serial.clone(), config.usb_serial.clone());
+    given_or(args, OptionId::UsbSerial, own, file)
 }
 
 /// A value of the command line before the one of the configuration file. An option given as `auto`

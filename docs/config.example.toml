@@ -115,7 +115,8 @@
 
 # Default transport: "usb", "bluetooth" or "lp".
 # transport = "bluetooth"
-# USB: serial number of the printer, if several are connected (see --list-connected-usb).
+# USB: serial number of the printer, if several are connected (see --list-connected-usb);
+# "auto" = the first one found (default).
 # usb-serial = "000A1B234567"
 # Bluetooth: address of the paired printer, RFCOMM channel (a number or "auto": search
 # channels 1-30, the default) and model.

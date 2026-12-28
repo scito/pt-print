@@ -305,3 +305,46 @@ fn fr_cfg_04_usb_serial_from_the_file_is_ignored_with_lp() {
     assert_eq!(outcome.code, 0, "{outcome:?}");
     assert_eq!(runner.spooler().jobs().len(), 1);
 }
+
+#[test]
+fn fr_ext_02_auto_replaces_the_serial_of_the_file() {
+    // Q-207: the first printer, as without the option
+    let (_dir, path) = config("usb-serial = \"000F1Z401370\"\n");
+    let (discovery, first, second) = two_printers();
+    let outcome = CliRunner::new()
+        .config_path(&path)
+        .discovery(discovery)
+        .invoke(["--usb-serial", "auto", "--info"]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert!(used(&first) && !used(&second));
+
+    let (_dir, path) = config("usb-serial = \"auto\"\n");
+    let (discovery, first, second) = two_printers();
+    let outcome = CliRunner::new()
+        .config_path(&path)
+        .discovery(discovery)
+        .invoke(["--info"]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert!(used(&first) && !used(&second));
+}
+
+#[test]
+fn fr_ext_02_only_the_whole_word_auto() {
+    // Q-207: no abbreviation, and AUTO is a serial number
+    for serial in ["a", "AUTO"] {
+        let (discovery, first, second) = two_printers();
+        let outcome =
+            CliRunner::new()
+                .discovery(discovery)
+                .invoke(["--usb-serial", serial, "--info"]);
+        assert_eq!(outcome.code, 5, "{outcome:?}");
+        assert!(!used(&first) && !used(&second));
+    }
+}
+
+#[test]
+fn v28_also_with_auto() {
+    CliRunner::new()
+        .invoke(["--usb-serial", "auto", "-L", "-t", "x"])
+        .assert_einval("Option --usb-serial can only be used with --usb");
+}

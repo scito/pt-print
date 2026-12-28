@@ -692,7 +692,7 @@ The options of all platforms; an option that exists only on some platforms names
 | Option | Description |
 |---|---|
 | `-U, --usb` | Print via USB (default) |
-| `--usb-serial <serial>` (alias `--serial`) | Use the USB printer with this serial number (see --list-connected-usb) |
+| `--usb-serial <serial\|auto>` (alias `--serial`) | Use the USB printer with this serial number (see --list-connected-usb), or auto (default) for the first one found |
 | `-B, --bt-address <MAC>` | Print via Bluetooth (RFCOMM) to the paired printer \<MAC\> *(Linux only)* |
 | `-N, --bt-channel <n\|auto>` | RFCOMM channel, or auto (default) to search channels 1-30 *(Linux only)* |
 | `-B, --bt-port <port>` | Windows: Print via Bluetooth to the paired printer on serial port \<port\> (e.g. COM5)<br>macOS: Print via Bluetooth to the paired printer on serial port \<port\> (e.g. /dev/cu.PT-P710BT) *(Windows and macOS only)* |
