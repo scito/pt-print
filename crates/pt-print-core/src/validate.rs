@@ -340,7 +340,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
             .or(config.font_size)
             .unwrap_or(FontSize::AUTOMATIC),
         // `None`: the default of the resolution in use (FR-TXT-06).
-        text_threshold: args.text_threshold.or(config.text_threshold),
+        text_threshold: text_threshold(args, config),
         // Alignment before the first `-a` (Q-91).
         align: config.align.unwrap_or(Align::Left),
         // The order-dependent settings before the first of their options (FR-CLI-03).
@@ -373,7 +373,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         quiet,
         force: args.force,
         copies: args.copies.or(config.copies).unwrap_or(DEFAULT_COPIES),
-        timeout: args.timeout.or(config.timeout),
+        timeout: given_or(args, OptionId::Timeout, args.timeout, config.timeout),
         margin,
     };
     check_blocks(&args.jobs, settings.vertical, markdown, latex)?;
@@ -683,13 +683,29 @@ fn check_margin(
             .ok_or(ValidationError::MarginOutOfRange(high_resolution))
     };
     let Some(margin) = args.margin else {
-        return config.margin.filter(|_| printing).map(in_range).transpose();
+        // `--margin auto`: the default of the printer, not the configuration (Q-187)
+        return given_or(args, OptionId::Margin, None, config.margin)
+            .filter(|_| printing)
+            .map(in_range)
+            .transpose();
     };
     let margin = in_range(margin)?;
     if !printing {
         return Err(ValidationError::MarginNotPrinting(args.platform));
     }
     Ok(Some(margin))
+}
+
+/// `--text-threshold` (FR-TXT-06): the command line before the configuration file.
+fn text_threshold(args: &Arguments, config: &ConfigValues) -> Option<u8> {
+    let option = OptionId::TextThreshold;
+    given_or(args, option, args.text_threshold, config.text_threshold)
+}
+
+/// A value of the command line before the one of the configuration file. An option given as `auto`
+/// has no value of its own, but still replaces the one of the file (Q-187).
+fn given_or<T>(args: &Arguments, option: OptionId, own: Option<T>, file: Option<T>) -> Option<T> {
+    if args.has(option) { own } else { own.or(file) }
 }
 
 fn first_given(args: &Arguments, options: &[OptionId]) -> Option<OptionId> {

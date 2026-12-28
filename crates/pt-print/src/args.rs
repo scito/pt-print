@@ -49,7 +49,8 @@ fn epilog(platform: Platform) -> String {
         Platform::Linux | Platform::MacOs => LINE_BREAKS_UNIX,
     };
     format!(
-        "Configuration file: {}.\n\n{line_breaks}",
+        "Words as values can be abbreviated: -a r, --valign t, --font-size a.\n\n\
+         Configuration file: {}.\n\n{line_breaks}",
         platform.config_file_hint()
     )
 }
@@ -200,7 +201,7 @@ fn definition(platform: Platform) -> Command {
             appended(value("qrcode", "qrcode", "text").short('Q'))
                 .help("Print <text> as a QR code across the tape"),
             appended(value("pad", "pad", "length").short('p')).help(
-                "Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1-100 mm or \
+                "Add blank tape: mm (default, e.g. 5 or 2.5), cm or px (e.g. 30px); 0.1-100 mm or \
                  1-1000 px",
             ),
             // The value only with `=`, so that `--vline 5` keeps the text `5` (FR-MRK-04).
@@ -210,7 +211,7 @@ fn definition(platform: Platform) -> Command {
                 .default_missing_value("1px")
                 .help(
                     "Print a vertical line over the width of the tape, 1 px thick or <length>: \
-                     mm (default) or px, 0.1-100 mm or 1-1000 px; repeat it for a thicker line",
+                     mm (default), cm or px, 0.1-100 mm or 1-1000 px; repeat it for a thicker line",
                 ),
             appended(value("draw-svg-path", "draw-svg-path", "data")).help(
                 "Draw SVG path data, the attribute d of an SVG path, e.g. 'M0 0L9 9H30', as high as \
@@ -222,7 +223,7 @@ fn definition(platform: Platform) -> Command {
                  of the path (default)",
             ),
             appended(value("draw-stroke", "draw-stroke", "length")).help(
-                "Thickness of the lines of the following drawings on the tape: mm (default) or \
+                "Thickness of the lines of the following drawings on the tape: mm (default), cm or \
                  px, 0.1-10 mm or 1-100 px (default 2px)",
             ),
             order_switch(
@@ -266,7 +267,7 @@ fn definition(platform: Platform) -> Command {
                 .help("Font for inline code with --markdown (default Roboto Mono)"),
             value("font-size", "font-size", "size")
                 .alias("fontsize")
-                .help("Manually set font size in pt, e.g. 8.5; 0 = automatic"),
+                .help("Font size in pt, e.g. 8.5; auto (default) or 0: as large as the tape allows"),
             appended(value("min-font-size", "min-font-size", "pt"))
                 .help("Smallest automatic font size of the following texts (default 4)"),
             appended(value("max-font-size", "max-font-size", "pt")).help(
@@ -277,13 +278,13 @@ fn definition(platform: Platform) -> Command {
                 .alias("fontmargin")
                 .hide(true),
             value("text-threshold", "text-threshold", "percent").help(
-                "Coverage in percent from which a dot of text is black, 1-100 (default 44, 36 \
-                 with --high-resolution); smaller is heavier",
+                "Coverage in percent from which a dot of text is black, 1-100 or auto (default: \
+                 44, 36 with --high-resolution); smaller is heavier",
             ),
         ])
         .next_help_heading(TEXT_LAYOUT)
         .args([
-            appended(value("align", "align", "l|c|r").short('a')).help(
+            appended(value("align", "align", "left|center|right").short('a')).help(
                 "Align the lines of the following texts, until the next --align (default: left)",
             ),
             appended(value("valign", "valign", "center|top|bottom")).help(
@@ -302,11 +303,11 @@ fn definition(platform: Platform) -> Command {
             ),
             appended(value("line-spacing", "line-spacing", "factor")).help(
                 "Baseline distance of the following texts as a factor of the font's line spacing \
-                 (0.5-5, e.g. 1.2); normal: not set",
+                 (0.5-5, e.g. 1.2); auto: not set",
             ),
             appended(value("line-gap", "line-gap", "length")).help(
-                "Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or \
-                 px (e.g. 4px); 0-20 mm or 0-300 px; normal: not set",
+                "Added to the baseline distance of the following texts: mm (default, e.g. 1.5), cm or \
+                 px (e.g. 4px); 0-20 mm or 0-300 px; auto: not set",
             ),
             // Append without value, like --cutmark: one index per occurrence (FR-CLI-03).
             Arg::new("tight-lines")
@@ -332,13 +333,13 @@ fn definition(platform: Platform) -> Command {
             appended(value("measure-extra", "measure-extra", "characters")).help(
                 "Characters added to the measuring text of --vbox measure for all texts, e.g. ÄÖÜ (at most 100)",
             ),
-            appended(value("max-length", "max-length", "length")).alias("max-len").help(
-                "Maximum length of the following texts, the font gets smaller: mm (default) or \
+            appended(value("max-length", "max-length", "length")).help(
+                "Maximum length of the following texts, the font gets smaller: mm (default), cm or \
                  px, e.g. 60 or 300px; 1-1000 mm; none: no limit",
             ),
-            appended(value("fixed-length", "fixed-length", "length")).alias("fixed-len").help(
+            appended(value("fixed-length", "fixed-length", "length")).help(
                 "Fixed length of the following texts, padded by -a, the font gets smaller: mm \
-                 (default) or px, e.g. 60 or 300px; 1-1000 mm; none: off",
+                 (default), cm or px, e.g. 60 or 300px; 1-1000 mm; none: off",
             ),
             // Append without value, like --cutmark: one index per occurrence (FR-CLI-03).
             Arg::new("wrap")
@@ -381,8 +382,8 @@ fn definition(platform: Platform) -> Command {
             ),
             order_switch("no-vertical", "Switch off --vertical for the following texts"),
             appended(value("column-gap", "column-gap", "length")).help(
-                "Space between the columns of --vertical for the following texts: mm (default) \
-                 or px, 0-20 mm or 0-300 px; normal: half the font size",
+                "Space between the columns of --vertical for the following texts: mm (default), cm \
+                 or px, 0-20 mm or 0-300 px; auto: half the font size",
             ),
             order_switch(
                 "flag",
@@ -392,7 +393,7 @@ fn definition(platform: Platform) -> Command {
             .short('F'),
             order_switch("no-flag", "Switch off --flag for the following texts"),
             appended(value("cable-diameter", "cable-diameter", "length")).help(
-                "Cable diameter of the following flag labels for the wrap area: mm (default) or \
+                "Cable diameter of the following flag labels for the wrap area: mm (default), cm or \
                  px, 1-50 mm; none: a tenth of the length",
             ),
             order_switch("fold-marks", "Fold marks on the following flag labels (default)"),
@@ -404,15 +405,15 @@ fn definition(platform: Platform) -> Command {
         .next_help_heading(LABEL)
         .args([
             value("margin", "margin", "length").help(
-                "Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px), one \
+                "Margin before and after the label: mm (default, e.g. 2.5), cm or px (e.g. 20px), one \
                  value or <before>:<after>; 2-127 mm or 14-900 px (28-1800 px with \
-                 --high-resolution); default: printer default",
+                 --high-resolution); auto: the default of the printer (default)",
             ),
-            value("feed", "feed", "dots")
-                .help("Margin before and after the label in dots, like --margin <dots>px"),
+            value("feed", "feed", "px")
+                .help("Margin before and after the label in px, like --margin <px>px"),
             appended(value("vmargin", "vmargin", "length")).help(
                 "Margin at the top and bottom for the following texts, images and QR codes, \
-                 counted from the edge of the tape: mm (default) or px, one value or \
+                 counted from the edge of the tape: mm (default), cm or px, one value or \
                  <top>:<bottom>, e.g. 1 or 1mm:2mm",
             ),
             order_switch(
@@ -434,7 +435,7 @@ fn definition(platform: Platform) -> Command {
                 ),
             order_switch("no-frame", "End the frame of --frame"),
             appended(value("frame-stroke", "frame-stroke", "length")).help(
-                "Thickness of the lines of the following frames, of the thin line if they differ: mm (default) or px, 0.1-10 mm or \
+                "Thickness of the lines of the following frames, of the thin line if they differ: mm (default), cm or px, 0.1-10 mm or \
                  1-100 px (default 2px)",
             ),
             flag("mirror", "mirror").help(
@@ -447,8 +448,8 @@ fn definition(platform: Platform) -> Command {
             flag("middlemark", "middlemark").short('M').help(
                 "Print a 1mm mark at the top and bottom edge, in the middle of the finished label",
             ),
-            value("qr-ecc", "qr-ecc", "L|M|Q|H")
-                .help("Error correction of QR codes: L, M (default), Q or H"),
+            value("qr-ecc", "qr-ecc", "low|medium|quartile|high")
+                .help("Error correction of QR codes: low, medium (default), quartile or high"),
             flag("force", "force").short('f').help(
                 "Print with a warning instead of failing if an image or text does not fit (it is \
                  clipped), --vmargin has no effect or a QR code is hard to scan",
@@ -464,7 +465,8 @@ fn definition(platform: Platform) -> Command {
                 .short('8')
                 .help("Skip final feed of label and any automatic cut"),
             value("cut-every", "cut-every", "n").help(
-                "With --copies, cut after every <n> labels (0-99, default 1; 0: only at the end)",
+                "With --copies, cut after every <n> labels (0-99, default 1; none or 0: only at \
+                 the end)",
             ),
             flag("halfcut", "halfcut").help(
                 "Cut only the tape, not its backing, between labels (printers with a half cutter)",
@@ -523,7 +525,8 @@ fn definition(platform: Platform) -> Command {
                 .help("Printer model for Bluetooth (default PT-P710BT, see --list-supported)"),
             value("timeout", "timeout", "seconds")
                 .help(
-                "Timeout waiting for the printer status. Default: 1, or a minimum known for the printer; 0 means infinity",
+                "Timeout waiting for the printer status; auto (default): 1, or a minimum known for the \
+                 printer; none or 0: no limit",
             ),
             flag("compress", "compress").help(
                 "Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for \
@@ -761,6 +764,13 @@ fn usb_serial(matches: &ArgMatches) -> Result<Option<String>, ArgsError> {
     }
 }
 
+/// The last value of an option, completed if it abbreviates a word (Q-187).
+fn word_given<'a>(matches: &'a ArgMatches, id: &str) -> Option<&'a str> {
+    matches
+        .get_one::<String>(id)
+        .map(|value| full_word(id, value))
+}
+
 /// Last command-line index of an argument (for "last one wins" between switch pairs).
 fn last_index(matches: &ArgMatches, id: &str) -> Option<usize> {
     if !is_given(matches, id) {
@@ -809,11 +819,16 @@ fn strict_at_least(
     Ok(strict_number(matches, id, min)?.map(i64::from))
 }
 
-/// `--font-size`: 0 (automatic) or 0.01–144 with up to two decimal places (FR-CLI-02, Q-129).
+/// `--font-size`: `auto` or 0 (automatic) or 0.01–144 with up to two decimal places (FR-CLI-02, Q-129).
 fn font_size(matches: &ArgMatches) -> Result<Option<FontSize>, ArgsError> {
     string(matches, "font-size")
         .map(|value| {
-            FontSize::parse(&value).ok_or(ArgsError::InvalidValue {
+            let size = if full_word("font-size", &value) == AUTO {
+                Some(FontSize::AUTOMATIC)
+            } else {
+                FontSize::parse(&value)
+            };
+            size.ok_or(ArgsError::InvalidValue {
                 option: "font-size",
                 value,
             })
@@ -821,28 +836,33 @@ fn font_size(matches: &ArgMatches) -> Result<Option<FontSize>, ArgsError> {
         .transpose()
 }
 
-/// `--qr-ecc`: `L`, `M`, `Q` or `H` (FR-QR-01).
+/// `--qr-ecc`: `low`, `medium`, `quartile` or `high` in any case, also abbreviated (FR-QR-01).
 fn qr_ecc(matches: &ArgMatches) -> Result<Option<QrEcc>, ArgsError> {
     string(matches, "qr-ecc")
         .map(|text| {
-            QrEcc::parse(&text).ok_or(ArgsError::InvalidValue {
-                option: "qr-ecc",
-                value: text,
-            })
+            QrEcc::parse(full_word("qr-ecc", &text.to_ascii_lowercase())).ok_or(
+                ArgsError::InvalidValue {
+                    option: "qr-ecc",
+                    value: text,
+                },
+            )
         })
         .transpose()
 }
 
 /// `-N`: a channel ≥ 1 or `auto` (FR-BT-01, FR-BT-03).
 fn bt_channel(matches: &ArgMatches) -> Result<Option<BtChannel>, ArgsError> {
-    if string(matches, "bt-channel").as_deref() == Some("auto") {
+    if word_given(matches, "bt-channel") == Some(AUTO) {
         return Ok(Some(BtChannel::Auto));
     }
     Ok(strict_positive(matches, "bt-channel")?.map(BtChannel::Fixed))
 }
 
-/// `--cut-every`: 0–99 (FR-OUT-05).
+/// `--cut-every`: 0–99, `none` = 0 (FR-OUT-05).
 fn cut_every(matches: &ArgMatches) -> Result<Option<u32>, ArgsError> {
+    if word_given(matches, "cut-every") == Some(NONE) {
+        return Ok(Some(0));
+    }
     match strict_number(matches, "cut-every", 0)? {
         Some(n) if n > MAX_CUT_EVERY => Err(ArgsError::InvalidValue {
             option: "cut-every",
@@ -852,8 +872,11 @@ fn cut_every(matches: &ArgMatches) -> Result<Option<u32>, ArgsError> {
     }
 }
 
-/// `--text-threshold`: 1–100 (FR-TXT-06); the message names the value as given.
+/// `--text-threshold`: 1–100 (FR-TXT-06), `None` for `auto`; the message names the value as given.
 fn text_threshold(matches: &ArgMatches) -> Result<Option<u8>, ArgsError> {
+    if word_given(matches, "text-threshold") == Some(AUTO) {
+        return Ok(None);
+    }
     let invalid = || ArgsError::InvalidValue {
         option: "text-threshold",
         value: string(matches, "text-threshold").unwrap_or_default(),
@@ -868,6 +891,15 @@ fn text_threshold(matches: &ArgMatches) -> Result<Option<u8>, ArgsError> {
     }
 }
 
+/// `--timeout`: seconds, `none` = 0 (no limit), `None` for `auto` (FR-CLI-02).
+fn timeout(matches: &ArgMatches) -> Result<Option<i64>, ArgsError> {
+    match word_given(matches, "timeout") {
+        Some(AUTO) => Ok(None),
+        Some(NONE) => Ok(Some(0)),
+        _ => strict_at_least(matches, "timeout", 0),
+    }
+}
+
 /// `--measure-extra`: at most 100 characters, no line break (Q-141).
 fn measure_extra(matches: &ArgMatches) -> Result<Option<String>, ArgsError> {
     match string(matches, "measure-extra") {
@@ -879,9 +911,11 @@ fn measure_extra(matches: &ArgMatches) -> Result<Option<String>, ArgsError> {
     }
 }
 
-/// `--margin <length>` or `--feed <dots>` (= `--margin <dots>px`, Q-107), the later one wins.
+/// `--margin <length>` or `--feed <px>` (= `--margin <px>px`, Q-107), the later one wins; `None`
+/// also for `--margin auto`, which the core tells from a missing option (Q-187).
 fn margin(matches: &ArgMatches) -> Result<Option<Ends>, ArgsError> {
     let margin = string(matches, "margin")
+        .filter(|value| full_word("margin", value) != AUTO)
         .map(|value| {
             Ends::parse(&value).ok_or(ArgsError::InvalidValue {
                 option: "margin",
@@ -890,7 +924,7 @@ fn margin(matches: &ArgMatches) -> Result<Option<Ends>, ArgsError> {
         })
         .transpose()?;
     // `--feed` keeps one value (Q-142)
-    let feed = strict_number(matches, "feed", 0)?.map(|dots| Ends::both(Length::Px(dots)));
+    let feed = strict_number(matches, "feed", 0)?.map(|px| Ends::both(Length::Px(px)));
     Ok(
         if last_index(matches, "feed") > last_index(matches, "margin") {
             feed
@@ -900,12 +934,55 @@ fn margin(matches: &ArgMatches) -> Result<Option<Ends>, ArgsError> {
     )
 }
 
-/// Value of `--line-spacing` and `--line-gap` that returns to "not given" (Q-138).
-const NORMAL: &str = "normal";
+/// Value with which the program chooses, as without the option (Q-187), e.g. of `--line-spacing` and
+/// `--line-gap` (Q-138).
+const AUTO: &str = "auto";
 
 /// Value of `--max-length` and `--max-font-size` for no limit (Q-144 (1)), of `--draw-viewbox` for
 /// the bounding box (Q-176 (2)).
 const NONE: &str = "none";
+
+/// The fixed words an option takes besides numbers and lengths (FR-CLI-10, Q-187).
+fn words(option: &str) -> &'static [&'static str] {
+    match option {
+        "align" => &["left", "center", "right"],
+        "valign" => &["center", "top", "bottom"],
+        "line-distribution" => &["around", "evenly", "between", "stack"],
+        "vbox" => &["ink", "measure", "font", "cap"],
+        "frame" => &[
+            "square",
+            "round",
+            "double",
+            "dashed",
+            "lines",
+            "thick-thin",
+            "thin-thick",
+            "thick-thin-round",
+            "thin-thick-round",
+        ],
+        "qr-ecc" => &["low", "medium", "quartile", "high"],
+        "font-size" | "text-threshold" | "margin" | "bt-channel" | "line-spacing" | "line-gap"
+        | "column-gap" => &[AUTO],
+        "timeout" => &[AUTO, NONE],
+        "cut-every" | "max-length" | "fixed-length" | "max-font-size" | "cable-diameter"
+        | "draw-viewbox" => &[NONE],
+        _ => &[],
+    }
+}
+
+/// `value`, or the word of `option` it abbreviates if there is only one (FR-CLI-10, Q-187). An
+/// ambiguous abbreviation stays as it is and is an invalid value (Q-188 (2)).
+fn full_word<'a>(option: &str, value: &'a str) -> &'a str {
+    let words = words(option);
+    if value.is_empty() || words.contains(&value) {
+        return value;
+    }
+    let mut found = words.iter().filter(|word| word.starts_with(value));
+    match (found.next(), found.next()) {
+        (Some(word), None) => word,
+        _ => value,
+    }
+}
 
 /// A limit of the automatic font size (FR-LAY-03): as `--font-size`, but not 0.
 fn size_limit(value: &str) -> Option<FontSize> {
@@ -914,15 +991,16 @@ fn size_limit(value: &str) -> Option<FontSize> {
 
 /// An option of the vertical placement (FR-TXT-07): unknown or out-of-range values are invalid.
 fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetting, ArgsError> {
+    let word = full_word(option, &value);
     let setting = match option {
-        "valign" => VAlign::parse(&value).map(VerticalSetting::VAlign),
-        "line-distribution" => LineDistribution::parse(&value).map(VerticalSetting::Distribution),
-        "vbox" => VBox::parse(&value).map(VerticalSetting::VBox),
+        "valign" => VAlign::parse(word).map(VerticalSetting::VAlign),
+        "line-distribution" => LineDistribution::parse(word).map(VerticalSetting::Distribution),
+        "vbox" => VBox::parse(word).map(VerticalSetting::VBox),
         "tight-lines" => Some(VerticalSetting::TightLines(true)),
         // M11.7: `none` is no limit (Q-144 (1))
-        "max-length" if value == NONE => Some(VerticalSetting::MaxLen(None)),
-        "max-font-size" if value == NONE => Some(VerticalSetting::MaxFontSize(None)),
-        "fixed-length" if value == NONE => Some(VerticalSetting::FixedLen(None)),
+        "max-length" if word == NONE => Some(VerticalSetting::MaxLen(None)),
+        "max-font-size" if word == NONE => Some(VerticalSetting::MaxFontSize(None)),
+        "fixed-length" if word == NONE => Some(VerticalSetting::FixedLen(None)),
         "wrap" => Some(VerticalSetting::Wrap(true)),
         "no-wrap" => Some(VerticalSetting::Wrap(false)),
         "rotate" => Some(VerticalSetting::Rotate(true)),
@@ -934,7 +1012,7 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "no-flag" => Some(VerticalSetting::Flag(false)),
         "fold-marks" => Some(VerticalSetting::FoldMarks(true)),
         "no-fold-marks" => Some(VerticalSetting::FoldMarks(false)),
-        "cable-diameter" if value == NONE => Some(VerticalSetting::CableDiameter(None)),
+        "cable-diameter" if word == NONE => Some(VerticalSetting::CableDiameter(None)),
         "cable-diameter" => Length::parse(&value)
             .filter(|diameter| cable_diameter_in_range(*diameter))
             .map(|diameter| VerticalSetting::CableDiameter(Some(diameter))),
@@ -949,7 +1027,7 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "no-tight-lines" => Some(VerticalSetting::TightLines(false)),
         "invert" => Some(VerticalSetting::Invert(true)),
         "no-invert" => Some(VerticalSetting::Invert(false)),
-        "frame" => FrameStyle::parse(&value).map(|style| VerticalSetting::Frame(Some(style))),
+        "frame" => FrameStyle::parse(word).map(|style| VerticalSetting::Frame(Some(style))),
         "no-frame" => Some(VerticalSetting::Frame(None)),
         // the range of --draw-stroke (Q-179 (4))
         "frame-stroke" => Length::parse(&value)
@@ -957,12 +1035,12 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
             .map(VerticalSetting::FrameStroke),
         "vertical" => Some(VerticalSetting::Upright(true)),
         "no-vertical" => Some(VerticalSetting::Upright(false)),
-        "column-gap" if value == NORMAL => Some(VerticalSetting::ColumnGap(None)),
+        "column-gap" if word == AUTO => Some(VerticalSetting::ColumnGap(None)),
         "column-gap" => Length::parse(&value)
             .filter(|gap| column_gap_in_range(*gap))
             .map(|gap| VerticalSetting::ColumnGap(Some(gap))),
         "vmargin" => Ends::parse(&value).map(VerticalSetting::VMargin),
-        "draw-viewbox" if value == NONE => Some(VerticalSetting::DrawViewBox(None)),
+        "draw-viewbox" if word == NONE => Some(VerticalSetting::DrawViewBox(None)),
         "draw-viewbox" => {
             ViewBox::parse(&value).map(|area| VerticalSetting::DrawViewBox(Some(area)))
         }
@@ -971,9 +1049,9 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
             .map(VerticalSetting::DrawStroke),
         "draw-fill" => Some(VerticalSetting::DrawFill(true)),
         "no-draw-fill" => Some(VerticalSetting::DrawFill(false)),
-        // `normal`: not given (Q-138)
-        "line-spacing" if value == NORMAL => Some(VerticalSetting::Spacing(None)),
-        "line-gap" if value == NORMAL => Some(VerticalSetting::Gap(None)),
+        // `auto`: not given (Q-138, Q-187)
+        "line-spacing" if word == AUTO => Some(VerticalSetting::Spacing(None)),
+        "line-gap" if word == AUTO => Some(VerticalSetting::Gap(None)),
         "line-spacing" => LineSpacing::parse(&value).map(|s| VerticalSetting::Spacing(Some(s))),
         _ => Length::parse(&value)
             .filter(|gap| line_gap_in_range(*gap))
@@ -1169,10 +1247,11 @@ fn job_list(matches: &ArgMatches) -> Result<JobListBuilder, ArgsError> {
                 Ok(())
             }
             PrintCommand::Align(value) => {
-                let align = Align::parse(&value).ok_or(ArgsError::InvalidValue {
-                    option: "align",
-                    value,
-                })?;
+                let align =
+                    Align::parse(full_word("align", &value)).ok_or(ArgsError::InvalidValue {
+                        option: "align",
+                        value,
+                    })?;
                 builder.align(align);
                 Ok(())
             }
@@ -1207,7 +1286,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         write_png: string(matches, "write-png").map(Into::into),
         force_tape_width: strict_number(matches, "force-tape-width", 1)?,
         copies: strict_at_least(matches, "copies", 1)?,
-        timeout: strict_at_least(matches, "timeout", 0)?,
+        timeout: timeout(matches)?,
         markdown: switch(matches, "markdown", "no-markdown"),
         latex: switch(matches, "latex", "no-latex"),
         middlemark: switch(matches, "middlemark", "no-middlemark"),
@@ -1337,7 +1416,7 @@ mod tests {
     }
 
     #[test]
-    fn q_182_old_names_of_the_lengths() {
+    fn q_182_abbreviated_names_of_the_lengths() {
         for (new, old) in [
             ("--max-length", ["--max-len", "--max-le"]),
             ("--fixed-length", ["--fixed-len", "--fixed-le"]),

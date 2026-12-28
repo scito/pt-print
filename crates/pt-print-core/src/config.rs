@@ -71,16 +71,6 @@ pub enum ConfigError {
         /// The file.
         file: PathBuf,
     },
-    /// The old and the new name of a renamed key (Q-182).
-    #[error("config file '{}': '{old}' is the old name of '{new}', use only one", .file.display())]
-    OldAndNewKey {
-        /// The file.
-        file: PathBuf,
-        /// The old name.
-        old: String,
-        /// The present name.
-        new: String,
-    },
     /// `transport = "bluetooth"` without `bt-address` (Windows, macOS: `bt-port`).
     #[error("config file '{}': transport 'bluetooth' requires '{key}'", .file.display())]
     BluetoothWithoutAddress {
@@ -151,16 +141,7 @@ pub fn parse_config(
                 instead: "vmargin",
             });
         }
-        // Q-182: the names up to version 0.2.6 stay valid
-        let name = renamed_key(key).unwrap_or(key);
-        if name != key && table.contains_key(name) {
-            return Err(ConfigError::OldAndNewKey {
-                file: file.to_owned(),
-                old: key.clone(),
-                new: name.to_owned(),
-            });
-        }
-        let ok = set(&mut values, name, value).ok_or_else(|| ConfigError::UnknownKey {
+        let ok = set(&mut values, key, value).ok_or_else(|| ConfigError::UnknownKey {
             file: file.to_owned(),
             key: key.clone(),
         })?;
@@ -188,15 +169,6 @@ pub fn parse_config(
         });
     }
     Ok(values)
-}
-
-/// The present name of a renamed key that is still accepted (FR-CFG-02, Q-182).
-fn renamed_key(key: &str) -> Option<&'static str> {
-    match key {
-        "max-len" => Some("max-length"),
-        "fixed-len" => Some("fixed-length"),
-        _ => None,
-    }
 }
 
 /// The option of a key that some platform hides.
@@ -250,9 +222,9 @@ fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
             &mut values.frame,
             value.as_str().and_then(FrameStyle::parse),
         ),
-        // M12.4, Q-155: `"normal"` is half the font size
+        // M12.4, Q-155: `"auto"` is half the font size
         "vertical" => assign(&mut values.vertical, value.as_bool()),
-        "column-gap" if value.as_str() == Some("normal") => {
+        "column-gap" if value.as_str() == Some("auto") => {
             values.column_gap = None;
             true
         }
@@ -291,8 +263,8 @@ fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
         ),
         "max-font-size" => assign(&mut values.max_font_size, size_limit(value)),
         "min-font-size" => assign(&mut values.min_font_size, size_limit(value)),
-        // `"normal"`: not set (Q-138)
-        "line-spacing" | "line-gap" if value.as_str() == Some("normal") => {
+        // `"auto"`: not set (Q-138, Q-187)
+        "line-spacing" | "line-gap" if value.as_str() == Some("auto") => {
             if key == "line-spacing" {
                 values.line_spacing = None;
             } else {
@@ -309,8 +281,28 @@ fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
     }
 }
 
+/// The words `"auto"` (the program chooses, as without the key) and `"none"` (off) of the keys with
+/// numbers and lengths (Q-187, Q-188 (1)); `false` for any other key or word.
+fn set_word(values: &mut ConfigValues, key: &str, word: &str) -> bool {
+    match (key, word) {
+        ("font-size", "auto") => values.font_size = Some(FontSize::AUTOMATIC),
+        ("text-threshold", "auto") => values.text_threshold = None,
+        ("margin", "auto") => values.margin = None,
+        ("timeout", "auto") => values.timeout = None,
+        ("timeout", "none") => values.timeout = Some(0),
+        ("cut-every", "none") => values.cut_every = Some(0),
+        _ => return false,
+    }
+    true
+}
+
 /// Sets one key; `None` for an unknown key, `Some(false)` for a wrong type or value.
 fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
+    if let Some(word) = value.as_str()
+        && set_word(values, key, word)
+    {
+        return Some(true);
+    }
     let ok = match key {
         "font" => assign(&mut values.font, string(value)),
         "code-font" => assign(&mut values.code_font, string(value)),
@@ -319,15 +311,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
             &mut values.text_threshold,
             int(value, 1, i64::from(MAX_TEXT_THRESHOLD)),
         ),
-        "align" => assign(
-            &mut values.align,
-            value.as_str().and_then(|align| match align {
-                "left" => Some(Align::Left),
-                "center" => Some(Align::Center),
-                "right" => Some(Align::Right),
-                _ => None,
-            }),
-        ),
+        "align" => assign(&mut values.align, value.as_str().and_then(Align::parse)),
         "valign" | "vbox" | "tight-lines" | "vmargin" | "measure-extra" | "line-distribution"
         | "line-spacing" | "line-gap" | "max-length" | "max-font-size" | "min-font-size"
         | "fixed-length" | "wrap" | "rotate" | "rotate-repeat" | "angle" | "flag"
@@ -752,24 +736,43 @@ mod tests {
     }
 
     #[test]
-    fn q_182_old_keys_of_the_lengths() {
-        for value in ["60", "\"300px\"", "\"none\""] {
-            for (old, new) in [("max-len", "max-length"), ("fixed-len", "fixed-length")] {
-                assert_eq!(
-                    parse(&format!("{old} = {value}")).unwrap(),
-                    parse(&format!("{new} = {value}")).unwrap(),
-                    "{old} = {value}"
-                );
-            }
+    fn q_187_words_of_numeric_keys() {
+        let values = parse(
+            "font-size = \"auto\"\ntext-threshold = \"auto\"\nmargin = \"auto\"\n\
+             timeout = \"none\"\ncut-every = \"none\"\nqr-ecc = \"high\"",
+        )
+        .unwrap();
+        assert_eq!(values.font_size, Some(FontSize::AUTOMATIC));
+        assert_eq!((values.text_threshold, values.margin), (None, None));
+        assert_eq!((values.timeout, values.cut_every), (Some(0), Some(0)));
+        assert_eq!(values.qr_ecc, Some(QrEcc::H));
+        assert_eq!(parse("timeout = \"auto\"").unwrap().timeout, None);
+        // Q-200
+        assert_eq!(
+            parse("margin = \"1.5cm\"").unwrap().margin,
+            Some(Ends::both(Length::mm(15)))
+        );
+        // only whole words (Q-188 (1)), `normal` is gone (Q-188 (5))
+        for text in [
+            "font-size = \"a\"",
+            "font-size = \"none\"",
+            "cut-every = \"auto\"",
+            "margin = \"auto:5\"",
+            "valign = \"t\"",
+            "line-gap = \"normal\"",
+        ] {
+            assert!(error(text).contains("invalid value for"), "{text}");
         }
-        assert_eq!(
-            error("max-len = 0"),
-            "config file 'c.toml': invalid value for 'max-len'"
-        );
-        assert_eq!(
-            error("fixed-length = 20\nfixed-len = 30"),
-            "config file 'c.toml': 'fixed-len' is the old name of 'fixed-length', use only one"
-        );
+    }
+
+    #[test]
+    fn q_186_old_names_of_the_lengths_are_unknown() {
+        for key in ["max-len", "fixed-len"] {
+            assert_eq!(
+                error(&format!("{key} = 60")),
+                format!("config file 'c.toml': unknown key '{key}'")
+            );
+        }
     }
 
     #[test]
@@ -837,9 +840,9 @@ mod tests {
     fn fr_txt_07_config_keys() {
         // M11.2: numbers and lengths as `font-size` and `margin`
         let values = parse("line-spacing = 2\nline-gap = 1.5").unwrap();
-        // Q-138: "normal" is the same as not set
-        let normal = parse("line-spacing = \"normal\"\nline-gap = \"normal\"").unwrap();
-        assert_eq!((normal.line_spacing, normal.line_gap), (None, None));
+        // Q-138, Q-187: "auto" is the same as not set
+        let auto = parse("line-spacing = \"auto\"\nline-gap = \"auto\"").unwrap();
+        assert_eq!((auto.line_spacing, auto.line_gap), (None, None));
         assert_eq!(values.line_spacing, LineSpacing::parse("2"));
         assert_eq!(values.line_gap, Some(Length::CentiMm(150)));
         for text in [
@@ -919,7 +922,7 @@ mod tests {
             ("margin = true", "margin"),
             ("model = \"PT-0000\"", "model"),
             ("model = \"PT-P700 (PLite Mode)\"", "model"),
-            ("qr-ecc = \"m\"", "qr-ecc"),
+            ("qr-ecc = \"x\"", "qr-ecc"),
             ("qr-ecc = 1", "qr-ecc"),
             ("lp-dpi = 0", "lp-dpi"),
             ("lp-width-px = 1.5", "lp-width-px"),

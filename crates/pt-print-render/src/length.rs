@@ -23,13 +23,15 @@ impl Length {
         Self::CentiMm(n * 100)
     }
 
-    /// Parses `10`, `2.5`, `2,25`, `10mm` or `30px` (unit in any case, no space); without a unit
-    /// millimetres. Millimetres take up to two decimal places after `.` or `,`; pixels none.
+    /// Parses `10`, `2.5`, `2,25`, `10mm`, `1.5cm` or `30px` (unit in any case, no space); without
+    /// a unit millimetres. Millimetres take up to two decimal places after `.` or `,`, centimetres
+    /// three (Q-200), pixels none.
     ///
     /// ```
     /// use pt_print_render::Length;
     ///
     /// assert_eq!(Length::parse("2,5"), Some(Length::CentiMm(250)));
+    /// assert_eq!(Length::parse("1.5cm"), Some(Length::mm(15)));
     /// assert_eq!(Length::parse("30PX"), Some(Length::Px(30)));
     /// assert_eq!(Length::parse("2.555"), None);
     /// ```
@@ -38,18 +40,22 @@ impl Length {
         if let Some(number) = lower.strip_suffix("px") {
             return digits(number)?.parse().ok().map(Self::Px);
         }
-        let number = lower.strip_suffix("mm").unwrap_or(&lower);
+        // Decimal places down to a hundredth of a millimetre.
+        let (number, places) = match lower.strip_suffix("cm") {
+            Some(number) => (number, 3),
+            None => (lower.strip_suffix("mm").unwrap_or(&lower), 2),
+        };
         let (whole, fraction) = match number.find(['.', ',']) {
             Some(at) => (&number[..at], digits(&number[at + 1..])?),
             None => (number, "0"),
         };
-        if fraction.len() > 2 {
+        if fraction.len() > places {
             return None;
         }
         let whole: u32 = digits(whole)?.parse().ok()?;
-        let fraction: u32 = format!("{fraction:0<2}").parse().ok()?;
+        let fraction: u32 = format!("{fraction:0<places$}").parse().ok()?;
         whole
-            .checked_mul(100)?
+            .checked_mul(if places == 3 { 1000 } else { 100 })?
             .checked_add(fraction)
             .map(Self::CentiMm)
     }
@@ -183,6 +189,10 @@ mod tests {
             ("2.25", Length::CentiMm(225)),
             ("0.05", Length::CentiMm(5)),
             ("007", Length::mm(7)),
+            ("1cm", Length::mm(10)),
+            ("1.5CM", Length::mm(15)),
+            ("0,05cm", Length::CentiMm(50)),
+            ("1.234cm", Length::CentiMm(1234)),
             ("30px", Length::Px(30)),
             ("30Px", Length::Px(30)),
         ] {
@@ -200,7 +210,11 @@ mod tests {
             "+3",
             "3 mm",
             " 3",
-            "3cm",
+            "cm",
+            "3 cm",
+            "1.2345cm",
+            "3cmm",
+            "99999999cm",
             "2,5,0",
             "1e3",
             "3pxmm",

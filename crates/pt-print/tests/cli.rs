@@ -238,7 +238,7 @@ fn fr_mrk_04_vline_in_order() {
 
 #[test]
 fn fr_mrk_04_invalid_values() {
-    for value in ["", "x", "-1", "1cm", "1.5px"] {
+    for value in ["", "x", "-1", "1in", "1.5px"] {
         let outcome = run(&[&format!("--vline={value}")]);
         assert_eq!(outcome.code, 1, "{value}");
         let message = format!("invalid value for --vline: '{value}'");
@@ -702,7 +702,7 @@ fn fr_lay_09_vertical_applies_from_its_position() {
         "--column-gap=2px",
         "b",
         "--column-gap",
-        "normal",
+        "auto",
         "--no-vertical",
         "c",
     ]);
@@ -996,7 +996,7 @@ fn v30_tight_lines_with_line_spacing() {
             "1",
             "a",
             "--line-gap",
-            "normal",
+            "auto",
             "--tight-lines",
             "b",
         ],
@@ -1008,9 +1008,9 @@ fn v30_tight_lines_with_line_spacing() {
 }
 
 #[test]
-fn q_138_normal_values() {
+fn q_138_auto_values() {
     use pt_print_core::VerticalSetting;
-    let args = arguments(&["--line-spacing", "normal", "--line-gap", "normal", "x"]);
+    let args = arguments(&["--line-spacing", "auto", "--line-gap", "a", "x"]);
     assert_eq!(
         args.jobs,
         vec![
@@ -1020,10 +1020,10 @@ fn q_138_normal_values() {
         ]
     );
     // not a value of --valign: center is its reset
-    let outcome = run(&["--valign", "normal", "x"]);
+    let outcome = run(&["--valign", "auto", "x"]);
     assert_eq!(
         (outcome.code, outcome.stderr.as_str()),
-        (1, "pt-print: invalid value for --valign: 'normal'\n")
+        (1, "pt-print: invalid value for --valign: 'auto'\n")
     );
 }
 
@@ -1045,16 +1045,18 @@ fn fr_txt_07_invalid_values() {
         ("--vmargin", "-1"),
         ("--vmargin", "1:2:3"),
         ("--vmargin", "1:"),
-        ("--vmargin", "1cm"),
+        ("--vmargin", "1in"),
         ("--max-length", "0"),
         ("--max-length", "1000.01"),
         ("--max-length", "14173px"),
         ("--max-length", "0px"),
-        ("--max-length", "normal"),
+        ("--max-length", "auto"),
+        ("--line-gap", "normal"),
+        ("--column-gap", "normal"),
         ("--fixed-length", "0"),
         ("--fixed-length", "1001"),
         ("--fixed-length", "14173px"),
-        ("--fixed-length", "normal"),
+        ("--fixed-length", "auto"),
         ("--max-font-size", "0"),
         ("--max-font-size", "144.01"),
         ("--max-font-size", "9.255"),
@@ -1219,6 +1221,100 @@ fn fr_cli_02_strict_numbers() {
 }
 
 #[test]
+fn q_187_abbreviated_words() {
+    for (option, short, long) in [
+        ("--align", "r", "right"),
+        ("--valign", "t", "top"),
+        ("--line-distribution", "ev", "evenly"),
+        ("--vbox", "c", "cap"),
+        ("--max-length", "n", "none"),
+        ("--fixed-length", "no", "none"),
+        ("--max-font-size", "n", "none"),
+        ("--line-spacing", "a", "auto"),
+        ("--draw-viewbox", "n", "none"),
+        ("--pad", "1.5cm", "15"),
+        ("--vmargin", "0.1cm:2mm", "1:2"),
+    ] {
+        let jobs = |value| arguments(&[option, value, "-t", "x"]).jobs;
+        assert_eq!(jobs(short), jobs(long), "{option} {short}");
+    }
+    let frame = |value: &str| arguments(&[&format!("--frame={value}"), "x"]).jobs;
+    assert_eq!(frame("r"), frame("round"));
+    // a whole word wins over the longer one it starts
+    assert_ne!(frame("thick-thin"), frame("thick-thin-round"));
+    for value in ["low", "l", "L", "LOW"] {
+        let args = arguments(&["--qr-ecc", value, "x"]);
+        assert_eq!(args.qr_ecc, Some(pt_print_core::QrEcc::L), "{value}");
+    }
+    // ambiguous (Q-188 (2)), empty, unknown, or `auto` as one of two values (Q-188 (4))
+    for (option, value) in [
+        ("--frame", "d"),
+        ("--frame", "thick"),
+        ("--align", ""),
+        ("--align", "L"),
+        ("--font-size", ""),
+        ("--font-size", "none"),
+        ("--timeout", "x"),
+        ("--margin", "auto:5"),
+        ("--feed", "auto"),
+    ] {
+        let outcome = run(&[&format!("{option}={value}"), "-t", "x"]);
+        assert_eq!(
+            (outcome.code, outcome.stderr),
+            (
+                1,
+                format!(
+                    "pt-print: invalid value for {option}: '{value}'
+"
+                )
+            )
+        );
+    }
+}
+
+/// The value of the command line, `auto` included, replaces the one of the file (Q-187 (3)).
+#[test]
+fn q_187_auto_and_none_replace_the_configuration() {
+    use pt_print_core::{ConfigValues, resolve};
+    let config = ConfigValues {
+        font_size: Some(FontSize::points(8)),
+        text_threshold: Some(60),
+        margin: Some(Ends::both(Length::mm(5))),
+        timeout: Some(7),
+        cut_every: Some(2),
+        ..ConfigValues::default()
+    };
+    let settings = |args: &[&str]| resolve(&arguments(args), &config).unwrap().settings;
+    let file = settings(&["x"]);
+    assert_eq!((file.text_threshold, file.timeout), (Some(60), Some(7)));
+    assert_eq!(file.margin, config.margin);
+    let own = settings(&[
+        "--font-size=a",
+        "--text-threshold=auto",
+        "--margin=a",
+        "--timeout=auto",
+        "--cut-every=none",
+        "x",
+    ]);
+    assert_eq!(own.font_size, FontSize::AUTOMATIC);
+    assert_eq!(
+        (own.text_threshold, own.margin, own.timeout),
+        (None, None, None)
+    );
+    assert_eq!(own.cut_every, 0);
+    assert_eq!(settings(&["--timeout", "n", "x"]).timeout, Some(0));
+    // the later one of --margin and --feed wins
+    assert_eq!(
+        settings(&["--margin", "auto", "--feed", "20", "x"]).margin,
+        Some(Ends::both(Length::Px(20)))
+    );
+    assert_eq!(
+        settings(&["--feed", "20", "--margin", "auto", "x"]).margin,
+        None
+    );
+}
+
+#[test]
 fn v29_font_margin_removed() {
     for option in ["--font-margin", "--fontmargin"] {
         run(&[option, "3", "-t", "x"])
@@ -1234,7 +1330,7 @@ fn fr_cli_13_pad_and_margin_values() {
         ("--pad", "2.555"),
         ("--pad", "-3"),
         ("--pad", "2.5px"),
-        ("--margin", "5cm"),
+        ("--margin", "5in"),
         ("--margin", "-3"),
         ("--margin", "2 mm"),
         ("--margin", "2:"),

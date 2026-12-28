@@ -120,8 +120,8 @@ fn fr_qr_01_order_with_other_print_commands() {
 fn fr_qr_01_errors() {
     assert_error(&["-Q", ""], "QR code content must not be empty");
     assert_error(
-        &["--qr-ecc", "h", "-Q", "x"],
-        "pt-print: invalid value for --qr-ecc: 'h'",
+        &["--qr-ecc", "x", "-Q", "x"],
+        "pt-print: invalid value for --qr-ecc: 'x'",
     );
     assert_error(
         &["--qr-ecc", "H", "-Q", &"x".repeat(3000)],

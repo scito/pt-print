@@ -1074,12 +1074,12 @@ fn q_138_ignored_distribution_warning() {
 }
 
 #[test]
-fn q_138_config_normal_and_valign_priority() {
+fn q_138_config_auto_and_valign_priority() {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config.toml");
     std::fs::write(
         &config,
-        "valign = \"bottom\"\nline-distribution = \"between\"\nline-spacing = \"normal\"\n",
+        "valign = \"bottom\"\nline-distribution = \"between\"\nline-spacing = \"auto\"\n",
     )
     .unwrap();
     let outcome = write(

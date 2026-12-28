@@ -37,10 +37,10 @@ Print the given png image (converted to black/white), scaled down if higher than
 Print <text> as a QR code across the tape
 .TP
 \fB\-p\fR, \fB\-\-pad\fR \fI<length>\fR
-Add blank tape: mm (default, e.g. 5 or 2.5) or px (e.g. 30px); 0.1\-100 mm or 1\-1000 px
+Add blank tape: mm (default, e.g. 5 or 2.5), cm or px (e.g. 30px); 0.1\-100 mm or 1\-1000 px
 .TP
 \fB\-\-vline\fR[=\fI<length>\fR]
-Print a vertical line over the width of the tape, 1 px thick or <length>: mm (default) or px, 0.1\-100 mm or 1\-1000 px; repeat it for a thicker line
+Print a vertical line over the width of the tape, 1 px thick or <length>: mm (default), cm or px, 0.1\-100 mm or 1\-1000 px; repeat it for a thicker line
 .TP
 \fB\-\-draw\-svg\-path\fR \fI<data>\fR
 Draw SVG path data, the attribute d of an SVG path, e.g. \*(AqM0 0L9 9H30\*(Aq, as high as the tape or as \-\-draw\-viewbox says
@@ -49,7 +49,7 @@ Draw SVG path data, the attribute d of an SVG path, e.g. \*(AqM0 0L9 9H30\*(Aq, 
 Area of the following drawings in the coordinates of their path, scaled to the height of the tape, as viewBox in SVG, e.g. \*(Aq0 0 32 24\*(Aq; none: the bounding box of the path (default)
 .TP
 \fB\-\-draw\-stroke\fR \fI<length>\fR
-Thickness of the lines of the following drawings on the tape: mm (default) or px, 0.1\-10 mm or 1\-100 px (default 2px)
+Thickness of the lines of the following drawings on the tape: mm (default), cm or px, 0.1\-10 mm or 1\-100 px (default 2px)
 .TP
 \fB\-\-draw\-fill\fR
 Fill the following drawings instead of drawing their lines, e.g. for icons
@@ -80,7 +80,7 @@ Use font <file> or <name>[:<style>...] (default Roboto)
 Font for inline code with \-\-markdown (default Roboto Mono)
 .TP
 \fB\-\-font\-size\fR \fI<size>\fR
-Manually set font size in pt, e.g. 8.5; 0 = automatic
+Font size in pt, e.g. 8.5; auto (default) or 0: as large as the tape allows
 .TP
 \fB\-\-min\-font\-size\fR \fI<pt>\fR
 Smallest automatic font size of the following texts (default 4)
@@ -89,10 +89,10 @@ Smallest automatic font size of the following texts (default 4)
 Largest automatic font size of the following texts (0.01\-144); none: no limit
 .TP
 \fB\-\-text\-threshold\fR \fI<percent>\fR
-Coverage in percent from which a dot of text is black, 1\-100 (default 44, 36 with \-\-high\-resolution); smaller is heavier
+Coverage in percent from which a dot of text is black, 1\-100 or auto (default: 44, 36 with \-\-high\-resolution); smaller is heavier
 .SS "TEXT LAYOUT (FOR THE FOLLOWING TEXTS)"
 .TP
-\fB\-a\fR, \fB\-\-align\fR \fI<l|c|r>\fR
+\fB\-a\fR, \fB\-\-align\fR \fI<left|center|right>\fR
 Align the lines of the following texts, until the next \-\-align (default: left)
 .TP
 \fB\-\-valign\fR \fI<center|top|bottom>\fR
@@ -102,10 +102,10 @@ top/bottom: set the lines of the following texts as a compact block at that edge
 Distribute the free space across the tape for the following texts: around (margins half a gap, default), evenly (margins as gaps), between (no margins), stack (lines at the font\*(Aqs line spacing)
 .TP
 \fB\-\-line\-spacing\fR \fI<factor>\fR
-Baseline distance of the following texts as a factor of the font\*(Aqs line spacing (0.5\-5, e.g. 1.2); normal: not set
+Baseline distance of the following texts as a factor of the font\*(Aqs line spacing (0.5\-5, e.g. 1.2); auto: not set
 .TP
 \fB\-\-line\-gap\fR \fI<length>\fR
-Added to the baseline distance of the following texts: mm (default, e.g. 1.5) or px (e.g. 4px); 0\-20 mm or 0\-300 px; normal: not set
+Added to the baseline distance of the following texts: mm (default, e.g. 1.5), cm or px (e.g. 4px); 0\-20 mm or 0\-300 px; auto: not set
 .TP
 \fB\-\-tight\-lines\fR
 Set the lines of the following texts closer: descenders may reach down to the capitals of the next line, larger automatic font size
@@ -120,10 +120,10 @@ Line box of the following texts for font size and position: ink (default), measu
 Characters added to the measuring text of \-\-vbox measure for all texts, e.g. ÄÖÜ (at most 100)
 .TP
 \fB\-\-max\-length\fR \fI<length>\fR
-Maximum length of the following texts, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1\-1000 mm; none: no limit
+Maximum length of the following texts, the font gets smaller: mm (default), cm or px, e.g. 60 or 300px; 1\-1000 mm; none: no limit
 .TP
 \fB\-\-fixed\-length\fR \fI<length>\fR
-Fixed length of the following texts, padded by \-a, the font gets smaller: mm (default) or px, e.g. 60 or 300px; 1\-1000 mm; none: off
+Fixed length of the following texts, padded by \-a, the font gets smaller: mm (default), cm or px, e.g. 60 or 300px; 1\-1000 mm; none: off
 .TP
 \fB\-W\fR, \fB\-\-wrap\fR
 Wrap the lines of the following texts into \-\-max\-length or \-\-fixed\-length, as large as possible
@@ -153,7 +153,7 @@ Print the following texts with upright letters one below the other along the tap
 Switch off \-\-vertical for the following texts
 .TP
 \fB\-\-column\-gap\fR \fI<length>\fR
-Space between the columns of \-\-vertical for the following texts: mm (default) or px, 0\-20 mm or 0\-300 px; normal: half the font size
+Space between the columns of \-\-vertical for the following texts: mm (default), cm or px, 0\-20 mm or 0\-300 px; auto: half the font size
 .TP
 \fB\-F\fR, \fB\-\-flag\fR
 Print the following texts as flag labels for cables, \-\-max\-length or \-\-fixed\-length long, the text in each half
@@ -162,7 +162,7 @@ Print the following texts as flag labels for cables, \-\-max\-length or \-\-fixe
 Switch off \-\-flag for the following texts
 .TP
 \fB\-\-cable\-diameter\fR \fI<length>\fR
-Cable diameter of the following flag labels for the wrap area: mm (default) or px, 1\-50 mm; none: a tenth of the length
+Cable diameter of the following flag labels for the wrap area: mm (default), cm or px, 1\-50 mm; none: a tenth of the length
 .TP
 \fB\-\-fold\-marks\fR
 Fold marks on the following flag labels (default)
@@ -172,13 +172,13 @@ No fold marks on the following flag labels
 .SS LABEL
 .TP
 \fB\-\-margin\fR \fI<length>\fR
-Margin before and after the label: mm (default, e.g. 2.5) or px (e.g. 20px), one value or <before>:<after>; 2\-127 mm or 14\-900 px (28\-1800 px with \-\-high\-resolution); default: printer default
+Margin before and after the label: mm (default, e.g. 2.5), cm or px (e.g. 20px), one value or <before>:<after>; 2\-127 mm or 14\-900 px (28\-1800 px with \-\-high\-resolution); auto: the default of the printer (default)
 .TP
-\fB\-\-feed\fR \fI<dots>\fR
-Margin before and after the label in dots, like \-\-margin <dots>px
+\fB\-\-feed\fR \fI<px>\fR
+Margin before and after the label in px, like \-\-margin <px>px
 .TP
 \fB\-\-vmargin\fR \fI<length>\fR
-Margin at the top and bottom for the following texts, images and QR codes, counted from the edge of the tape: mm (default) or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm
+Margin at the top and bottom for the following texts, images and QR codes, counted from the edge of the tape: mm (default), cm or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm
 .TP
 \fB\-\-invert\fR
 Print the following texts, images, padding and lines white on black (not QR codes and cut marks)
@@ -193,7 +193,7 @@ Print one frame around all following texts, images and other content up to \-\-n
 End the frame of \-\-frame
 .TP
 \fB\-\-frame\-stroke\fR \fI<length>\fR
-Thickness of the lines of the following frames, of the thin line if they differ: mm (default) or px, 0.1\-10 mm or 1\-100 px (default 2px)
+Thickness of the lines of the following frames, of the thin line if they differ: mm (default), cm or px, 0.1\-10 mm or 1\-100 px (default 2px)
 .TP
 \fB\-\-mirror\fR
 Mirror the label along the tape, e.g. for clear tape read through a window
@@ -204,8 +204,8 @@ Use the whole width of the tape up to its edges, beyond the print area of the pr
 \fB\-M\fR, \fB\-\-middlemark\fR
 Print a 1mm mark at the top and bottom edge, in the middle of the finished label
 .TP
-\fB\-\-qr\-ecc\fR \fI<L|M|Q|H>\fR
-Error correction of QR codes: L, M (default), Q or H
+\fB\-\-qr\-ecc\fR \fI<low|medium|quartile|high>\fR
+Error correction of QR codes: low, medium (default), quartile or high
 .TP
 \fB\-f\fR, \fB\-\-force\fR
 Print with a warning instead of failing if an image or text does not fit (it is clipped), \-\-vmargin has no effect or a QR code is hard to scan
@@ -221,7 +221,7 @@ Add a cut before the label (useful in chain mode for cuts with minimal waste)
 Skip final feed of label and any automatic cut
 .TP
 \fB\-\-cut\-every\fR \fI<n>\fR
-With \-\-copies, cut after every <n> labels (0\-99, default 1; 0: only at the end)
+With \-\-copies, cut after every <n> labels (0\-99, default 1; none or 0: only at the end)
 .TP
 \fB\-\-halfcut\fR
 Cut only the tape, not its backing, between labels (printers with a half cutter)
@@ -256,7 +256,7 @@ Print via Bluetooth to the paired printer on serial port <port> (e.g. /dev/cu.PT
 Printer model for Bluetooth (default PT\-P710BT, see \-\-list\-supported)
 .TP
 \fB\-\-timeout\fR \fI<seconds>\fR
-Timeout waiting for the printer status. Default: 1, or a minimum known for the printer; 0 means infinity
+Timeout waiting for the printer status; auto (default): 1, or a minimum known for the printer; none or 0: no limit
 .TP
 \fB\-\-compress\fR
 Send the raster lines compressed (PT\-P710BT, PT\-P750W); fewer bytes, e.g. for Bluetooth
@@ -524,7 +524,7 @@ a length as \fBmargin\fR, or "none"
 \fBangle\fR
 90, 180, 270 or \-90
 .TP
-\fBmax\-len\fR, \fBfixed\-len\fR
+\fBmax\-length\fR, \fBfixed\-length\fR
 a length as \fBmargin\fR, or "none"
 .TP
 \fBmax\-font\-size\fR, \fBmin\-font\-size\fR
@@ -537,7 +537,7 @@ true or false
 "square", "round", "double", "dashed", "lines", "thick\-thin", "thin\-thick", "thick\-thin\-round" or "thin\-thick\-round"
 .TP
 \fBcolumn\-gap\fR
-a length as \fBmargin\fR, or "normal"
+a length as \fBmargin\fR, or "auto"
 .TP
 \fBvmargin\fR
 a length, "\fItop\fR:\fIbottom\fR" or an array of two lengths
@@ -549,22 +549,22 @@ string of at most 100 characters
 "around", "evenly", "between" or "stack"
 .TP
 \fBline\-spacing\fR
-number, 0.5 to 5, or "normal"
+number, 0.5 to 5, or "auto"
 .TP
 \fBline\-gap\fR
-number in mm (0 to 20), string such as "4px" (0 to 300 px), or "normal"
+number in mm (0 to 20), string such as "4px" (0 to 300 px), or "auto"
 .TP
 \fBqr\-ecc\fR
-"L", "M", "Q" or "H"
+"low", "medium", "quartile" or "high"
 .TP
 \fBcopies\fR
 integer \(>= 1
 .TP
 \fBcut\-every\fR
-integer 0\(en99
+integer 0\(en99, or "none"
 .TP
 \fBtimeout\fR
-integer \(>= 0
+integer \(>= 0, "auto" or "none"
 .TP
 \fBmarkdown\fR, \fBlatex\fR, \fBmiddlemark\fR, \fBchain\fR, \fBauto\-cut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBfull\-width\fR, \fBcompensate\-cut\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
 boolean
@@ -576,7 +576,7 @@ boolean
 string (serial port), required by transport "bluetooth"
 .TP
 \fBmargin\fR
-integer 2\(en127
+number in mm (2 to 127), string with a unit such as "1.5cm" or "20px", two of them as "3mm:10mm", or "auto"
 .TP
 \fBmodel\fR
 string, see \fB\-\-list\-supported\fR

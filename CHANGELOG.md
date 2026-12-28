@@ -15,10 +15,14 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Text files as positional arguments: `pt-print address.txt`; a Markdown file (`.md`, `.markdown` and similar) switches on `-m`. `-` reads text or a PNG image from stdin: `hostname | pt-print -` (FR-CLI-01, Q-178).
 - README: how to print SVG, PDF, JPEG and other formats through a pipe (`-I -`, in Markdown `![](-)`); the help of `-i` and `-I` mentions `-` for stdin (FR-IMG-03).
 - README: badges for CI, macOS, COPR, coverage, license, release, Rust version and operating systems (NFR-07, Q-180). CI measures the coverage of the badge and fails below 80 % of the lines (NFR-02); the macOS jobs have their own workflow `macos.yml`.
+- `cm` as a unit of all lengths, also in the configuration file: `--pad 1.5cm` (FR-CLI-13, M13.1, Q-200).
+- Words as values can be abbreviated as long as they are unambiguous: `-a r`, `--valign t`, `--frame=r`. `auto` leaves the choice to the program and replaces a value of the configuration file: `--font-size`, `--text-threshold`, `--margin` and `--timeout`; `none` is the same as 0 for `--timeout` and `--cut-every`. `--qr-ecc` takes `low`, `medium`, `quartile` and `high`, in any case (FR-CLI-10, M13.1, Q-187).
 
 ### Changed
 
-- `--max-len` and `--fixed-len` are now called `--max-length` and `--fixed-length`, also in messages, and so are the configuration keys (FR-CLI-08, FR-CFG-02, Q-182). The old names stay valid as aliases and as keys; an old and the new key together are an error.
+- **Breaking:** the value `normal` of `--line-spacing`, `--line-gap` and `--column-gap` is now called `auto`, also in the configuration file (FR-CLI-10, M13.1, Q-187).
+- **Breaking:** the configuration keys `max-len` and `fixed-len` are unknown keys; use `max-length` and `fixed-length` (FR-CFG-02, M13.1, Q-186).
+- `--max-len` and `--fixed-len` are now called `--max-length` and `--fixed-length`, also in messages, and so are the configuration keys (FR-CLI-08, FR-CFG-02, Q-182). On the command line `--max-len` and `--fixed-len` still work, as abbreviations.
 - **Breaking:** a QR code with modules of only 1 px (0.14 mm at 180 dpi) is an error, with `-f` a warning: `QR code modules are only 1 px (0.14 mm), may be hard to scan` (FR-QR-01, FR-CLI-14, Q-181). This applies to every QR code on 3.5 and 6 mm tape.
 - QR codes get larger where the white around them suffices as quiet zone: the margins of `--vmargin`, the strip at the edge of the tape and the space inside a frame count for it. On 12 mm tape the code of a short URL has 3 instead of 2 px per module (FR-QR-01, Q-181).
 - **Breaking:** the positional argument `-` reads stdin, and positional arguments ending in `.txt`, `.md` or a similar Markdown extension are files. Such texts are given with `-t`: `pt-print -t -`, `pt-print -t example.md` (FR-CLI-01, Q-178).

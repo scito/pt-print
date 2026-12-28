@@ -738,13 +738,13 @@ pub enum Align {
 }
 
 impl Align {
-    /// Parses `l`/`left`, `c`/`center`, `r`/`right` (case-sensitive like the C version); `None`
-    /// for anything else, an error for the caller (Q-96).
+    /// Parses `left`, `center`, `right` (case-sensitive like the C version); `None` for anything
+    /// else, an error for the caller (Q-96). The CLI completes abbreviations (Q-187).
     pub fn parse(value: &str) -> Option<Self> {
         match value {
-            "l" | "left" => Some(Self::Left),
-            "c" | "center" => Some(Self::Center),
-            "r" | "right" => Some(Self::Right),
+            "left" => Some(Self::Left),
+            "center" => Some(Self::Center),
+            "right" => Some(Self::Right),
             _ => None,
         }
     }
@@ -1417,9 +1417,10 @@ mod tests {
 
     #[test]
     fn fr_cli_04_align_values() {
-        assert_eq!(Align::parse("c"), Some(Align::Center));
+        // the CLI completes abbreviations (Q-187)
+        assert_eq!(Align::parse("c"), None);
         assert_eq!(Align::parse("center"), Some(Align::Center));
-        assert_eq!(Align::parse("r"), Some(Align::Right));
+        assert_eq!(Align::parse("right"), Some(Align::Right));
         assert_eq!(Align::parse("left"), Some(Align::Left));
         assert_eq!(Align::parse("Center"), None);
     }

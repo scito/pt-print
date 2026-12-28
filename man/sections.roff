@@ -182,7 +182,7 @@ a length as \fBmargin\fR, or "none"
 \fBangle\fR
 90, 180, 270 or \-90
 .TP
-\fBmax\-len\fR, \fBfixed\-len\fR
+\fBmax\-length\fR, \fBfixed\-length\fR
 a length as \fBmargin\fR, or "none"
 .TP
 \fBmax\-font\-size\fR, \fBmin\-font\-size\fR
@@ -195,7 +195,7 @@ true or false
 "square", "round", "double", "dashed", "lines", "thick\-thin", "thin\-thick", "thick\-thin\-round" or "thin\-thick\-round"
 .TP
 \fBcolumn\-gap\fR
-a length as \fBmargin\fR, or "normal"
+a length as \fBmargin\fR, or "auto"
 .TP
 \fBvmargin\fR
 a length, "\fItop\fR:\fIbottom\fR" or an array of two lengths
@@ -207,22 +207,22 @@ string of at most 100 characters
 "around", "evenly", "between" or "stack"
 .TP
 \fBline\-spacing\fR
-number, 0.5 to 5, or "normal"
+number, 0.5 to 5, or "auto"
 .TP
 \fBline\-gap\fR
-number in mm (0 to 20), string such as "4px" (0 to 300 px), or "normal"
+number in mm (0 to 20), string such as "4px" (0 to 300 px), or "auto"
 .TP
 \fBqr\-ecc\fR
-"L", "M", "Q" or "H"
+"low", "medium", "quartile" or "high"
 .TP
 \fBcopies\fR
 integer \(>= 1
 .TP
 \fBcut\-every\fR
-integer 0\(en99
+integer 0\(en99, or "none"
 .TP
 \fBtimeout\fR
-integer \(>= 0
+integer \(>= 0, "auto" or "none"
 .TP
 \fBmarkdown\fR, \fBlatex\fR, \fBmiddlemark\fR, \fBchain\fR, \fBauto\-cut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBfull\-width\fR, \fBcompensate\-cut\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
 boolean
@@ -244,7 +244,7 @@ string (serial port), required by transport "bluetooth"
 .\" {end}
 .TP
 \fBmargin\fR
-integer 2\(en127
+number in mm (2 to 127), string with a unit such as "1.5cm" or "20px", two of them as "3mm:10mm", or "auto"
 .TP
 \fBmodel\fR
 string, see \fB\-\-list\-supported\fR

@@ -38,7 +38,7 @@
 # rotate-repeat = true
 # angle = 90
 # Upright letters one below the other along the tape (--vertical), each line a column, and the
-# space between the columns (--column-gap, "normal" = half the font size); not with markdown.
+# space between the columns (--column-gap, "auto" = half the font size); not with markdown.
 # vertical = true
 # column-gap = 2
 # Flag labels for cables (-F, needs max-length or fixed-length), cable diameter for the wrap area
@@ -50,7 +50,7 @@
 # max-font-size = 24
 # min-font-size = 6
 # Error correction of QR codes (-Q): "L", "M" (default), "Q" or "H".
-# qr-ecc = "M"
+# qr-ecc = "medium"
 
 # Switches (true/false).
 # markdown = true
@@ -66,7 +66,7 @@
 # Print nothing but errors and requested output (-q); not together with debug.
 # quiet = false
 
-# Number of copies and status timeout in seconds (0 = wait forever).
+# Number of copies and status timeout in seconds ("none" = wait forever).
 # copies = 1
 # timeout = 1
 # Margin before and after the label: a number in mm (2-127, e.g. 2.5) or a string with

@@ -23,13 +23,13 @@ pub enum QrEcc {
 }
 
 impl QrEcc {
-    /// Parses `L`, `M`, `Q` or `H` (case-sensitive like the spec).
+    /// Parses `L`, `M`, `Q`, `H` or `low`, `medium`, `quartile`, `high`, in any case (Q-187).
     pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "L" => Some(Self::L),
-            "M" => Some(Self::M),
-            "Q" => Some(Self::Q),
-            "H" => Some(Self::H),
+        match value.to_ascii_lowercase().as_str() {
+            "l" | "low" => Some(Self::L),
+            "m" | "medium" => Some(Self::M),
+            "q" | "quartile" => Some(Self::Q),
+            "h" | "high" => Some(Self::H),
             _ => None,
         }
     }
@@ -383,7 +383,11 @@ mod tests {
         for ecc in [QrEcc::L, QrEcc::M, QrEcc::Q, QrEcc::H] {
             assert_eq!(QrEcc::parse(&ecc.to_string()), Some(ecc));
         }
-        assert_eq!(QrEcc::parse("m"), None);
+        // Q-187: words and any case
+        for (text, ecc) in [("m", QrEcc::M), ("Low", QrEcc::L), ("quartile", QrEcc::Q)] {
+            assert_eq!(QrEcc::parse(text), Some(ecc));
+        }
+        assert_eq!(QrEcc::parse("med"), None);
         assert_eq!(QrEcc::parse(""), None);
         assert_eq!(QrEcc::default(), QrEcc::M);
     }

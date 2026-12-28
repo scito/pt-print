@@ -1,7 +1,7 @@
 # Specification pt-print
 
 As of: 2026-12-28.
-Status: **M1–M12 implemented**: version 1 (M1–M6, 2026-12-04), M7 (CLI on Windows and macOS, 2026-12-04; USB and Bluetooth on Windows and macOS tested on a device 2026-12-20, Q-76), M8 (extensions, M8.1–M8.5, 2026-12-05), M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.12, 2026-12-19), M10 (Linux packages, 2026-12-06) and M11 (text layout, M11.1–M11.11, 2026-12-13). **M12** (graphic elements): M12.1 `--vline`, M12.2 `--invert`, M12.3 `--full-width` and M12.4 `--vertical` implemented (2026-12-19), M12.5 LaTeX formulas `--latex` implemented (2026-12-20; FR-TEX, Q-156, Q-157), M12.6 drawings from SVG path data `--draw-svg-path` implemented (2026-12-24; FR-EXT-06, Q-172, Q-173, Q-176), M12.7 frames `--frame` implemented (2026-12-24; FR-OUT-09, Q-179), M12.8 frames of a thick and a thin line implemented (2026-12-25; FR-OUT-09, Q-183). **M13** (operation and preview, M13.1–M13.7) is planned (2026-12-28, Q-184–Q-200). Open are only questions on later versions: `--patch-panel` (Q-14), the graphical user interface (chapter 17, Q-24–Q-28), the graph of a function (FR-EXT-05, Q-169–Q-171) and SVG files (FR-EXT-07, Q-174, Q-175); barcodes (FR-BC-01) and chapter 19 are challenged before they are implemented (NFR-09).
+Status: **M1–M12 implemented**: version 1 (M1–M6, 2026-12-04), M7 (CLI on Windows and macOS, 2026-12-04; USB and Bluetooth on Windows and macOS tested on a device 2026-12-20, Q-76), M8 (extensions, M8.1–M8.5, 2026-12-05), M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.12, 2026-12-19), M10 (Linux packages, 2026-12-06) and M11 (text layout, M11.1–M11.11, 2026-12-13). **M12** (graphic elements): M12.1 `--vline`, M12.2 `--invert`, M12.3 `--full-width` and M12.4 `--vertical` implemented (2026-12-19), M12.5 LaTeX formulas `--latex` implemented (2026-12-20; FR-TEX, Q-156, Q-157), M12.6 drawings from SVG path data `--draw-svg-path` implemented (2026-12-24; FR-EXT-06, Q-172, Q-173, Q-176), M12.7 frames `--frame` implemented (2026-12-24; FR-OUT-09, Q-179), M12.8 frames of a thick and a thin line implemented (2026-12-25; FR-OUT-09, Q-183). **M13** (operation and preview, M13.1–M13.7, Q-184–Q-200): M13.1 uniform values of options and cm implemented (2026-12-28; FR-CLI-10, FR-CLI-13), M13.2–M13.7 planned. Open are only questions on later versions: `--patch-panel` (Q-14), the graphical user interface (chapter 17, Q-24–Q-28), the graph of a function (FR-EXT-05, Q-169–Q-171) and SVG files (FR-EXT-07, Q-174, Q-175); barcodes (FR-BC-01) and chapter 19 are challenged before they are implemented (NFR-09).
 Language: All documents, including this specification (under `docs/` incl. ADRs, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, man page), as well as code, code comments and commit messages are in English, both content and file and directory names (Q-47).
 
 Sources:
@@ -19,7 +19,7 @@ Versions:
 - **M9**: New functions of `ptouch-print` (upstream 2026-09/11) and of the Brother references, in individually implemented sub-steps: M9.1 maximum label length (Q-120), M9.2 `--feed` as alias of `--margin` (Q-107), M9.3 `--mirror` (Q-117), M9.4 `--cut-every` (Q-114, Q-115, Q-121), M9.5 `--compress` (Q-119), M9.6 `--halfcut` (Q-113), M9.7 `--usb-serial` and `--list-connected` (Q-112, FR-EXT-02), M9.8 `--high-resolution` (Q-111, Q-122); M9.9 reference models wait for the end of printing with `--chain` too (Q-118, E22, FR-STS-02; implemented, 2026-12-19); M9.10 text rasterization like the C version and `--text-threshold` (Q-126, FR-TXT-06); M9.11 font sizes with decimals (Q-129, FR-TXT-04); M9.12 `--compensate-cut` (Q-150, FR-PRN-10; implemented, 2026-12-19). Every sub-step first moves its answers from chapter 16 into the requirement chapters. New device flags in appendix A with the step that needs them: `CA` (`ESC i A`, M9.4), `HC` (half cutter, M9.6), `HR` and `HL` (high resolution, on laminated tape only, M9.8), `LC` (loses a raster line with auto cut, M9.12).
 - **M11**: Text layout in individually implemented sub-steps (Q-136): M11.1 no limit of 4 lines (Q-135), M11.2 (`--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`, FR-TXT-07), M11.3 (`--vbox`, FR-TXT-07), M11.5, M11.6 vertical placement of text lines (Q-127, Q-128), M11.4 `-f`/`--force` (Q-131), M11.7–M11.11 layout modes for text blocks (chapter 5). Each sub-step starts when its questions are answered (NFR-09).
 - **M12**: Graphic elements in individually implemented sub-steps (Q-152): M12.1 vertical line `--vline` (FR-MRK-04), M12.2 white on black `--invert` (FR-OUT-07, Q-153), M12.3 printing up to the edge of the tape `--full-width` (FR-OUT-08, Q-154), M12.4 vertical print of text `--vertical` (FR-LAY-09, Q-155), M12.5 LaTeX formulas in texts with `--latex` (FR-TEX, Q-156, Q-157), M12.6 drawings from SVG path data `--draw-svg-path` (FR-EXT-06, Q-172, Q-173, Q-176), M12.7 frames `--frame` (FR-OUT-09, Q-179), M12.8 frames of a thick and a thin line (FR-OUT-09, Q-183).
-- **M13** (planned): Operation and preview in individually implemented sub-steps (Q-184): M13.1 uniform values of options, `auto`, `cm`, `--feed` in px (Q-186–Q-188, Q-200), M13.2 smaller program (Q-189), M13.3 `--tape-width`, `-P` without `-w`, `--margin` with `-w` (Q-190, Q-191, Q-199), M13.4 preview with the piece from cut to cut, margins and scales (Q-192, Q-193), M13.5 `--multi-label` (Q-194, Q-195), M13.6 `--overlay` (Q-196, Q-197), M13.7 further information in the preview (Q-192, Q-193). Until a sub-step is implemented, the requirement chapters describe the present behavior; it first moves its answers from chapter 16 there.
+- **M13**: Operation and preview in individually implemented sub-steps (Q-184): M13.1 uniform values of options, `auto`, `cm`, `--feed` in px (Q-186–Q-188, Q-200), M13.2 smaller program (Q-189), M13.3 `--tape-width`, `-P` without `-w`, `--margin` with `-w` (Q-190, Q-191, Q-199), M13.4 preview with the piece from cut to cut, margins and scales (Q-192, Q-193), M13.5 `--multi-label` (Q-194, Q-195), M13.6 `--overlay` (Q-196, Q-197), M13.7 further information in the preview (Q-192, Q-193). Until a sub-step is implemented, the requirement chapters describe the present behavior; it first moves its answers from chapter 16 there.
 - **Later**: barcodes (FR-BC-01), graphical user interface on all platforms (chapter 17), further extensions (chapter 19).
 
 Printer priority: The **PT-P710BT** takes precedence. It is the only available test device; every function is implemented for it first and verified on it (USB and Bluetooth). Other models are supported according to the device table (appendix A), but not tested on a device.
@@ -99,17 +99,17 @@ flowchart TD
 | | `--debug` | – | off | Debug output |
 | | `--font` | `<file>` or `<name>` | `Roboto` | Font as file or name with style (FR-TXT-03) |
 | | `--code-font` | `<name>` | `Roboto Mono` | Font for inline code with `-m` (new, FR-MD-07); no effect without `-m` |
-| | `--font-size` (`--fontsize`) | `<size>` | 0 = automatic | Fixed font size in pt, decimal number with up to 2 decimal places, e.g. `8.5` (M9.11, FR-TXT-04) |
+| | `--font-size` (`--fontsize`) | `<size>` or `auto` | `auto` | Fixed font size in pt, `auto` or 0 = automatic (M13.1, Q-187), decimal number with up to 2 decimal places, e.g. `8.5` (M9.11, FR-TXT-04) |
 | | `--font-margin` (`--fontmargin`) | – | – | Removed (M11.5, Q-128): error V29 with a hint to `--vmargin` (FR-OUT-06) |
-| | `--text-threshold` | `<percent>` | 44, with `--high-resolution` 36 | Coverage in percent from which a dot of text is black; smaller = heavier; a given value applies unchanged in both resolutions (M9.10, FR-TXT-06) |
+| | `--text-threshold` | `<percent>` or `auto` | `auto` = 44, with `--high-resolution` 36 | Coverage in percent from which a dot of text is black; smaller = heavier; a given value applies unchanged in both resolutions (M9.10, FR-TXT-06) |
 | `-w` | `--write-png` (`--writepng`) | `<file>` | – | Write PNG instead of printing |
 | | `--force-tape-width` | `<px>` | 0 | Set tape width in px (without printer) |
 | | `--copies` | `<number>` | 1 | Number of identical printouts |
-| | `--timeout` | `<seconds>` | 1, or the minimum of the device (appendix A, Q-110) | Wait time for status response, 0 = infinite |
+| | `--timeout` | `<seconds>`, `auto` or `none` | `auto` = 1, or the minimum of the device (appendix A, Q-110) | Wait time for status response, `none` or 0 = infinite (M13.1, Q-187) |
 | `-q` | `--quiet` | – | off | No notices on success (M8.3, FR-CLI-12) |
 | `-f` | `--force` | – | off | Errors of an image or text that does not fit become warnings, the label is clipped (M11.4, Q-131, FR-CLI-14); also a `--vmargin` without effect (Q-168) and a QR code with modules of 1 px (Q-181); no configuration key |
 
-Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and spaces; `--font-size` is a decimal number (M9.11, Q-129): digits with an optional decimal separator `.` or `,` (independent of the locale) and up to 2 decimal places, no unit, 0 = automatic, otherwise 0.01–144; `--font-margin` and `--timeout` ≥ 0, `--copies` and `--force-tape-width` ≥ 1, `--text-threshold` 1–100. Otherwise `invalid value for --<option>: '<value>'`, exit 1. Deviation from the C version, which uses `strtol` (invalid input silently yields 0 there, `12pt` yields 12, `--copies 0` prints 1 copy, `--timeout -1` waits infinitely). `-p` takes a length (FR-CLI-13, Q-94).
+Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and spaces; `--font-size` is a decimal number (M9.11, Q-129): digits with an optional decimal separator `.` or `,` (independent of the locale) and up to 2 decimal places, no unit, 0 or `auto` = automatic, otherwise 0.01–144; `--font-margin` and `--timeout` ≥ 0, `--copies` and `--force-tape-width` ≥ 1, `--text-threshold` 1–100. Otherwise `invalid value for --<option>: '<value>'`, exit 1. Deviation from the C version, which uses `strtol` (invalid input silently yields 0 there, `12pt` yields 12, `--copies 0` prints 1 copy, `--timeout -1` waits infinitely). `-p` takes a length (FR-CLI-13, Q-94).
 
 ### FR-CLI-03 Print commands (order-dependent)
 
@@ -130,12 +130,12 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 | | `--draw-stroke` | `<length>` | Thickness of the lines of the following drawings on the tape, 0.1–10 mm or 1–100 px, default 2 px (M12.6, Q-173) | FR-EXT-06 |
 | | `--draw-fill` / `--no-draw-fill` | – | Fill the following drawings instead of drawing their lines (M12.6, Q-173) | FR-EXT-06 |
 | `-C` | `--cut` | – | Between print commands: cut at this position, the label is split into sections (Q-92); without print commands: cut immediately (Q-93) | FR-CUT |
-| `-a` | `--align` | `l`/`left`, `c`/`center`, `r`/`right` | Alignment of the lines of the following text blocks up to the next `-a` (Q-91) | FR-TXT-05 |
+| `-a` | `--align` | `left`, `center`, `right` | Alignment of the lines of the following text blocks up to the next `-a` (Q-91) | FR-TXT-05 |
 | | `--valign` | `center`, `top`, `bottom` | `top`/`bottom`: lines as a compact block at that edge, before `--line-distribution`; `center` (default): as `--line-distribution` says (M11.2, Q-138) | FR-TXT-07 |
 | | `--line-distribution` | `around`, `evenly`, `between`, `stack` | How the free space across the tape is distributed, default `around` (M11.2) | FR-TXT-07 |
-| | `--line-spacing` | `<factor>` or `normal` | Baseline distance as a factor of the font's line spacing, 0.5–5; `normal` = not given (M11.2, Q-138) | FR-TXT-07 |
+| | `--line-spacing` | `<factor>` or `auto` | Baseline distance as a factor of the font's line spacing, 0.5–5; `auto` = not given (M11.2, Q-138, Q-187) | FR-TXT-07 |
 | | `--vbox` | `ink`, `measure`, `font`, `cap` | Line box for font size and position, default `ink` (M11.3) | FR-TXT-07 |
-| | `--line-gap` | `<length>` or `normal` | Added to the baseline distance: mm (default) or px, 0–20 mm or 0–300 px; `normal` = not given (M11.2, Q-138) | FR-TXT-07 |
+| | `--line-gap` | `<length>` or `auto` | Added to the baseline distance: mm (default) or px, 0–20 mm or 0–300 px; `auto` = not given (M11.2, Q-138, Q-187) | FR-TXT-07 |
 | | `--tight-lines` / `--no-tight-lines` | – | Lines stand closer: minimum baseline distance cap height + descender, so descenders may reach down to the top of the capitals of the next line; larger automatic font size (M11.6, Q-128, Q-143) | FR-TXT-07 |
 | | `--vmargin` | `<length>` or `<top>:<bottom>` | Margin at the top and bottom, counted from the edge of the tape, for the following jobs: one value for both, two for each edge; mm (default) or px; default 0 (M11.5, Q-128, Q-142, Q-167) | FR-OUT-06 |
 | | `--invert` / `--no-invert` | – | White on black for the following jobs, not for QR codes and `-c`; configuration key `invert` (M12.2, Q-153) | FR-OUT-07 |
@@ -152,20 +152,20 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 | `-M` | `--middlemark` | – | Middle mark top/bottom | FR-MRK-03 |
 | `-8` | `--chain` | – | No feed/cut at the end (Q-124) | FR-PRN-04 |
 | `-A` | `--auto-cut` (alias `--precut`, the C name, Q-124) | – | Cut before the label | FR-PRN-03 |
-| | `--margin` | `<length>` or `<before>:<after>` | Margin before and after the label in mm (default) or px, one value for both ends or two for each end (M11.5, Q-142), 2–127 mm or 14–900 px, with `--high-resolution` 28–1800 px (Q-39, Q-94, Q-111); if not given, the printer's default | FR-PRN-05 |
-| | `--feed` | `<dots>` | Alias of `--margin <dots>px` (the C name, Q-106, Q-107; M9.2): an integer without unit, the same limits and checks (V21, V22); of `--margin` and `--feed` the last one wins | FR-PRN-05 |
-| | `--cut-every` | `<n>` | Cut after every n copies, 0–99, default 1; 0 = never between copies (M9.4, Q-114) | FR-OUT-05 |
+| | `--margin` | `<length>`, `<before>:<after>` or `auto` | Margin before and after the label in mm (default) or px, one value for both ends or two for each end (M11.5, Q-142), 2–127 mm or 14–900 px, with `--high-resolution` 28–1800 px (Q-39, Q-94, Q-111); if not given or `auto`, the printer's default, also if the configuration file has a margin (M13.1, Q-187) | FR-PRN-05 |
+| | `--feed` | `<px>` | Alias of `--margin <px>px` (the C name, Q-106, Q-107; M9.2): an integer without unit, the same limits and checks (V21, V22); of `--margin` and `--feed` the last one wins | FR-PRN-05 |
+| | `--cut-every` | `<n>` or `none` | Cut after every n copies, 0–99, default 1; `none` or 0 = never between copies (M9.4, Q-114) | FR-OUT-05 |
 | | `--mirror` | – | Mirror the label along the tape (M9.3, Q-117) | FR-OUT-04 |
 | `-H` | `--high-resolution` (alias `--hires`, Q-106; `-H` Q-124) | – | Twice the resolution along the tape; the label keeps its length (M9.8, Q-111) | FR-PRN-07 |
 | | `--compress` | – | Send the raster lines compressed (TIFF PackBits, `Z` for empty lines; M9.5, Q-119) | FR-PRN-08 |
 | | `--halfcut` | – | Half cut between labels: the tape is cut, its backing not (printers with a half cutter; M9.6, Q-113) | FR-PRN-09 |
 | | `--full-width` | – | Use the whole width of the tape up to its edges (M12.3, Q-154) | FR-OUT-08 |
 | | `--compensate-cut` | – | With auto cut, send the raster line twice that the printer loses when it stops to cut (PT-P710BT; M9.12, Q-150) | FR-PRN-10 |
-| | `--qr-ecc` | `L`, `M`, `Q`, `H` | Error correction of the QR codes, default `M` (M8.4) | FR-QR-01 |
+| | `--qr-ecc` | `low`, `medium`, `quartile`, `high` | Error correction of the QR codes, in any case, `L`, `M`, `Q`, `H` as abbreviations, default `medium` (M8.4, Q-187) | FR-QR-01 |
 
 `-a` (Q-91) applies from its position on the command line to all following text blocks (also with `-m`), up to the next `-a`; a text block has exactly one alignment. Before the first `-a`, the configuration key `align` applies, otherwise `left`. Example: `pt-print -a c 'A\nB' -a r 'C\nD'` centers the first block and right-aligns the second. An `-a` between a text block and an `-n` that would continue this block is an error (V26). Deviation from the C version, in which `-a` applies globally (NFR-01).
 
-`--valign`, `--line-distribution`, `--line-spacing`, `--line-gap` (M11.2, Q-128) `--vbox` (M11.3), `--tight-lines`/`--no-tight-lines` (M11.6; the last of the two wins) `--vmargin` (M11.5, FR-OUT-06; for every job, not only text blocks), `--invert`/`--no-invert` (M12.2, FR-OUT-07; also for every job), `--frame`/`--no-frame`, `--frame-stroke` (M12.7, FR-OUT-09; also for every job) and the layout options of FR-CLI-08 (`--max-length`, `--max-font-size`, `--min-font-size`, M11.7; `--fixed-length`, M11.8; `-W`/`--no-wrap`, M11.9) are order-dependent in the same way: each applies from its position to all following text blocks (also with `-m`) up to the next occurrence of the same option; before the first occurrence the configuration key of the same name applies (FR-CFG-02), otherwise the default. Between a text block and an `-n` that continues it they are an error (V26). Unknown or out-of-range values: `invalid value for --<option>: '<value>'`, exit 1 (as FR-CLI-10); `--line-spacing` is a decimal number with `.` or `,` and up to 2 decimal places, `--line-gap` a length as FR-CLI-13; both also take `normal`, which returns to "not given" (Q-138). `--measure-extra` (Q-141) is global like `--font`: the last occurrence wins; more than 100 characters or a line break: `invalid value for --measure-extra: '<value>'`, exit 1; it has no effect, and no warning, without `--vbox measure`.
+`--valign`, `--line-distribution`, `--line-spacing`, `--line-gap` (M11.2, Q-128) `--vbox` (M11.3), `--tight-lines`/`--no-tight-lines` (M11.6; the last of the two wins) `--vmargin` (M11.5, FR-OUT-06; for every job, not only text blocks), `--invert`/`--no-invert` (M12.2, FR-OUT-07; also for every job), `--frame`/`--no-frame`, `--frame-stroke` (M12.7, FR-OUT-09; also for every job) and the layout options of FR-CLI-08 (`--max-length`, `--max-font-size`, `--min-font-size`, M11.7; `--fixed-length`, M11.8; `-W`/`--no-wrap`, M11.9) are order-dependent in the same way: each applies from its position to all following text blocks (also with `-m`) up to the next occurrence of the same option; before the first occurrence the configuration key of the same name applies (FR-CFG-02), otherwise the default. Between a text block and an `-n` that continues it they are an error (V26). Unknown or out-of-range values: `invalid value for --<option>: '<value>'`, exit 1 (as FR-CLI-10); `--line-spacing` is a decimal number with `.` or `,` and up to 2 decimal places, `--line-gap` a length as FR-CLI-13; both also take `auto`, which returns to "not given" (Q-138). `--measure-extra` (Q-141) is global like `--font`: the last occurrence wins; more than 100 characters or a line break: `invalid value for --measure-extra: '<value>'`, exit 1; it has no effect, and no warning, without `--vbox measure`.
 
 `-a` with unknown value: `invalid value for --align: '<value>'`, exit 1 (Q-96; the C version reports `unknown alignment, defaulting to left` and aligns left).
 
@@ -226,16 +226,16 @@ All options of this table are order-dependent like `-a` (Q-133 (1)): they apply 
 
 | Short | Long | Argument | Default | Meaning | Specification |
 |---|---|---|---|---|---|
-| | `--max-length` (alias `--max-len`, the name up to 0.2.6, Q-182) | `<length>` or `none` | none | Maximum length of each text block: mm (default) or px, 1–1000 mm or 1–14172 px; `none` = no limit (M11.7, Q-130, Q-144) | FR-LAY-01, FR-LAY-02 |
+| | `--max-length` | `<length>` or `none` | none | Maximum length of each text block: mm (default) or px, 1–1000 mm or 1–14172 px; `none` = no limit (M11.7, Q-130, Q-144) | FR-LAY-01, FR-LAY-02 |
 | | `--max-font-size` | `<pt>` or `none` | none | Upper limit of the automatic font size, 0.01–144; `none` = no limit (M11.7, Q-144) | FR-LAY-03 |
 | | `--min-font-size` | `<pt>` | 4 | Lower limit of the automatic font size, where its search starts, 0.01–144 (M11.7, Q-137) | FR-LAY-03 |
-| | `--fixed-length` (alias `--fixed-len`, the name up to 0.2.6, Q-182) | `<length>` or `none` | none | Each text block in a segment of exactly this length: mm (default) or px, 1–1000 mm or 1–14172 px; `none` = off (M11.8, Q-130, Q-145) | FR-LAY-04 |
+| | `--fixed-length` | `<length>` or `none` | none | Each text block in a segment of exactly this length: mm (default) or px, 1–1000 mm or 1–14172 px; `none` = off (M11.8, Q-130, Q-145) | FR-LAY-04 |
 | `-W` | `--wrap` / `--no-wrap` | – | off | Wrap the lines of each text block into `--max-length` or `--fixed-length` as large as possible; configuration key `wrap` (M11.9, Q-132, Q-146) | FR-LAY-05 |
 | `-r` | `--rotate` / `--no-rotate` | – | off | Each text block rotated by `--angle`, once; configuration key `rotate` (M11.10, Q-134, Q-147) | FR-LAY-06 |
 | | `--rotate-repeat` / `--no-rotate-repeat` | – | off | Each text block rotated by `--angle` and repeated along `--max-length` or `--fixed-length`; configuration key `rotate-repeat` (M11.10, Q-134, Q-147) | FR-LAY-07 |
 | | `--angle` | `90`, `180`, `270`, `-90` | 90 | Angle of `-r` and `--rotate-repeat`, counterclockwise; `-90` = `270` (M11.10, Q-134) | FR-LAY-06 |
 | | `--vertical` / `--no-vertical` | – | off | Each text block with upright letters one below the other along the tape, every line a column; configuration key `vertical` (M12.4, Q-155) | FR-LAY-09 |
-| | `--column-gap` | `<length>` or `normal` | `normal` | Free space between the columns of `--vertical`: mm (default) or px, 0–20 mm or 0–300 px; `normal` = half the font size (M12.4, Q-155) | FR-LAY-09 |
+| | `--column-gap` | `<length>` or `auto` | `auto` | Free space between the columns of `--vertical`: mm (default) or px, 0–20 mm or 0–300 px; `auto` = half the font size (M12.4, Q-155) | FR-LAY-09 |
 | `-F` | `--flag` / `--no-flag` | – | off | Each text block as a flag label for cables, `--max-length` or `--fixed-length` long; configuration key `flag` (M11.11, Q-130, Q-148) | FR-LAY-08 |
 | | `--cable-diameter` | `<length>` or `none` | none (10 % of the length) | Cable diameter for the wrap area: mm (default) or px, 1–50 mm or 1–708 px; configuration key `cable-diameter` (M11.11, Q-130, Q-148) | FR-LAY-08 |
 | | `--fold-marks` / `--no-fold-marks` | – | on | Fold marks of the flag label; configuration key `fold-marks` (M11.11, Q-148) | FR-LAY-08 |
@@ -267,10 +267,17 @@ All options of this table are order-dependent like `-a` (Q-133 (1)): they apply 
 ### FR-CLI-10 Numeric values of new options
 All numeric options newly introduced in FR-CLI-07…09 are parsed **strictly** (integer or decimal number with `.`) and must be > 0. Otherwise: `invalid value for --<option>: '<value>'`, exit 1. (Since Q-96 this also applies to the old options from FR-CLI-02, with the ranges given there.)
 
+Words as values (M13.1, Q-187, Q-188):
+- Every option with fixed words, also besides numbers and lengths, accepts each unambiguous abbreviation of them on the command line: `-a r`, `--valign t`, `--font-size a`. A word written in full always wins (`thick-thin` besides `thick-thin-round`). An ambiguous abbreviation (`--frame=d`) or an empty value is invalid: `invalid value for --<option>: '<value>'`, exit 1. Case matters, except for `--qr-ecc`.
+- `auto` = the program chooses, as without the option: `--font-size`, `--text-threshold`, `--margin`, `--timeout`, `--bt-channel`, `--line-spacing`, `--line-gap`, `--column-gap`. It replaces a value of the configuration file.
+- `none` = off or no limit: `--timeout`, `--cut-every` (both = 0), `--max-length`, `--fixed-length`, `--max-font-size`, `--cable-diameter`, `--draw-viewbox`.
+- `0` stays valid for `--font-size`, `--timeout` and `--cut-every`. `auto` is not allowed as one of two values (`--margin auto:5`).
+- The configuration file takes only whole words, including `"auto"` and `"none"` for these keys (FR-CFG-02).
+
 ### FR-CLI-13 Lengths `--pad`, `--margin` (Q-94)
 - Two values (`--margin`, `--vmargin`; M11.5, Q-142): `<length>:<length>`, each in the notation below with its own unit, e.g. `3mm:10mm`, `1:2`, `14px:2mm`; one value applies to both ends. `,` is the decimal separator, so the values are separated by `:`. Any other form: `invalid value for --<option>: '<value>'`, exit 1.
-- Notation: number, directly followed by an optional unit `mm` or `px` (case-insensitive, no space), e.g. `5`, `2.5`, `2,25mm`, `30px`. Without unit, mm applies.
-- mm with up to 2 decimal places; decimal separator `.` or `,`, independent of the locale. px integer only. Signs, exponents and other units are invalid.
+- Notation: number, directly followed by an optional unit `mm`, `cm` (M13.1, Q-200) or `px` (case-insensitive, no space), e.g. `5`, `2.5`, `2,25mm`, `1.5cm`, `30px`. It applies to every option with a length in mm, also in the configuration file; where this specification says mm or px, cm is allowed too. Without unit, mm applies.
+- mm with up to 2 decimal places, cm with up to 3; decimal separator `.` or `,`, independent of the locale. px integer only. Signs, exponents and other units are invalid.
 - Invalid notation: `invalid value for --<option>: '<value>'`, exit 1 (like FR-CLI-10). The ranges are checked by V21 and V27.
 - Conversion: px = `round(mm · dpi / 25.4)`. For `--pad` the dpi of the image along the tape (printer, with `--force-tape-width` 180 dpi, with `-L` `--lp-dpi`; with `--high-resolution` twice the printer dpi, FR-PRN-07), for `--margin` the dpi of the printer along the tape (with `--high-resolution` twice). px apply unchanged in this resolution.
 
@@ -313,7 +320,7 @@ All checks run after reading all options and merging with the configuration file
 | V29 | `--font-margin` or `--fontmargin` (removed in M11.5, Q-128) | `Option --font-margin was removed, use --vmargin` |
 | V32 | A text block (also `-m`) for which both `--fixed-length` and `--max-length` apply, after the order-dependent options and the configuration keys (M11.8, Q-130, Q-145 (3)); `none` resets them | `--fixed-length cannot be combined with --max-length` |
 | V31 | A text block (also `-m`) for which `--min-font-size` is larger than `--max-font-size`, after the order-dependent options and the configuration keys (M11.7, Q-137, Q-144 (3)) | `--min-font-size <a> is larger than --max-font-size <b>` |
-| V30 | A text block (also `-m`) for which `--tight-lines` and `--line-spacing` or `--line-gap` apply, after the order-dependent options and the configuration keys (M11.6, Q-143); `normal` resets the two | `--tight-lines cannot be combined with --line-spacing or --line-gap` |
+| V30 | A text block (also `-m`) for which `--tight-lines` and `--line-spacing` or `--line-gap` apply, after the order-dependent options and the configuration keys (M11.6, Q-143); `auto` resets the two | `--tight-lines cannot be combined with --line-spacing or --line-gap` |
 | V28 | `--usb-serial` with `-B`, `--bt-port`, `-L` or `--force-tape-width`, or with `transport = "bluetooth"` or `"lp"` from the configuration file (M9.7, Q-112 (5)) | `Option --usb-serial can only be used with --usb` |
 | V25 | Option that is hidden on the platform (M7, chapter 18) | `Option --<option> is not supported on this platform` |
 | V23 | `--quiet` with `--debug` (M8.3, Q-71) | `Options --quiet and --debug can't be used together` |
@@ -363,18 +370,18 @@ Default values for global options can be stored in a configuration file. Values 
   model = "PT-P710BT"
   ```
 
-- Allowed keys (global options only). Aliases of options are no keys: since Q-124 the keys `bluetooth-address` and `precut` are unknown keys (`bt-address`, `auto-cut`). Exception (Q-182): `max-len` and `fixed-len`, the names of `max-length` and `fixed-length` up to 0.2.6, stay valid; an old and the new name of the same key together → `config file '<file>': '<old>' is the old name of '<new>', use only one`, exit 1.
+- Allowed keys (global options only). Aliases of options are no keys: since Q-124 the keys `bluetooth-address` and `precut` are unknown keys (`bt-address`, `auto-cut`). So are `max-len` and `fixed-len`, the names of `max-length` and `fixed-length` up to 0.2.6 (Q-186).
 
 | Key | Type | Corresponds to |
 |---|---|---|
 | `font` | string | `--font` |
 | `code-font` | string | `--code-font` |
-| `font-size` | number (TOML integer or float, up to 2 decimal places), 0 or 0.01–144 (M9.11); strings are invalid | `--font-size` |
+| `font-size` | number (TOML integer or float, up to 2 decimal places), 0 or 0.01–144 (M9.11), or `"auto"`; other strings are invalid | `--font-size` |
 | `font-margin` | removed (M11.5, Q-128): `config file '<file>': key 'font-margin' was removed, use 'vmargin'`, exit 1 | – |
 | `vmargin` | a length as `margin` (number in mm or string with unit), a string `"<top>:<bottom>"` or an array of two lengths (`[1, 2]`, Q-142) | `--vmargin` before its first occurrence (M11.5) |
 | `invert` | `true`, `false` | `--invert`/`--no-invert` before their first occurrence (M12.2) |
 | `frame` | `square`, `round`, `double`, `dashed`, `lines`, `thick-thin`, `thin-thick`, `thick-thin-round`, `thin-thick-round` | `--frame` before the first `--frame` or `--no-frame` (M12.7) |
-| `text-threshold` | integer 1–100 | `--text-threshold` (M9.10) |
+| `text-threshold` | integer 1–100 or `"auto"` | `--text-threshold` (M9.10) |
 | `align` | `left`, `center`, `right` | `-a` before the first `-a` of the command line (Q-91) |
 | `valign` | `center`, `top`, `bottom` | `--valign` before its first occurrence on the command line (M11.2) |
 | `line-distribution` | `around`, `evenly`, `between`, `stack` | `--line-distribution` before its first occurrence (M11.2) |
@@ -384,16 +391,16 @@ Default values for global options can be stored in a configuration file. Values 
 | `rotate`, `rotate-repeat` | `true`, `false` | `-r`/`--no-rotate`, `--rotate-repeat`/`--no-rotate-repeat` before their first occurrence (M11.10) |
 | `angle` | `90`, `180`, `270`, `-90` (number) | `--angle` before its first occurrence (M11.10) |
 | `vertical` | `true`, `false` | `--vertical`/`--no-vertical` before their first occurrence (M12.4) |
-| `column-gap` | a length as `margin`, or `"normal"` | `--column-gap` before its first occurrence (M12.4) |
+| `column-gap` | a length as `margin`, or `"auto"` | `--column-gap` before its first occurrence (M12.4) |
 | `flag`, `fold-marks` | `true`, `false` | `-F`/`--no-flag`, `--fold-marks`/`--no-fold-marks` before their first occurrence (M11.11) |
 | `cable-diameter` | a length as `margin`, or `"none"` | `--cable-diameter` before its first occurrence (M11.11) |
 | `max-length`, `fixed-length` | a length as `margin` (number in mm or string with unit), or `"none"` | `--max-length` (M11.7), `--fixed-length` (M11.8) before their first occurrence |
 | `max-font-size`, `min-font-size` | number as `font-size` (0.01–144); `max-font-size` also `"none"` | `--max-font-size`, `--min-font-size` before their first occurrence (M11.7) |
-| `line-spacing` | number (TOML integer or float, up to 2 decimal places), 0.5–5, or `"normal"` (= not set) | `--line-spacing` before its first occurrence (M11.2) |
-| `line-gap` | number in mm (up to 2 decimal places, 0–20) or string with unit such as `"1.5mm"`, `"4px"` (0–300 px), or `"normal"` (= not set) | `--line-gap` before its first occurrence (M11.2) |
+| `line-spacing` | number (TOML integer or float, up to 2 decimal places), 0.5–5, or `"auto"` (= not set) | `--line-spacing` before its first occurrence (M11.2) |
+| `line-gap` | number in mm (up to 2 decimal places, 0–20) or string with unit such as `"1.5mm"`, `"4px"` (0–300 px), or `"auto"` (= not set) | `--line-gap` before its first occurrence (M11.2) |
 | `measure-extra` | string, at most 100 characters, no line break; `""` = none | `--measure-extra` (Q-141) |
 | `copies` | integer ≥ 1 | `--copies` |
-| `timeout` | integer ≥ 0 | `--timeout` |
+| `timeout` | integer ≥ 0, `"auto"` or `"none"` | `--timeout` |
 | `markdown`, `middlemark`, `chain`, `auto-cut`, `preview`, `debug` | boolean | `-m`, `-M`, `--chain`, `--auto-cut`, `-P`, `--debug` |
 | `latex` | boolean | `--latex` (M12.5) |
 | `high-resolution` | boolean | `--high-resolution` (M9.8) |
@@ -402,17 +409,17 @@ Default values for global options can be stored in a configuration file. Values 
 | `full-width` | boolean | `--full-width` (M12.3) |
 | `compensate-cut` | boolean | `--compensate-cut` (M9.12) |
 | `mirror` | boolean | `--mirror` (M9.3) |
-| `cut-every` | integer 0–99 | `--cut-every` (M9.4) |
+| `cut-every` | integer 0–99 or `"none"` | `--cut-every` (M9.4) |
 | `transport` | `usb`, `bluetooth`, `lp` | `-U`, `-B`, `-L` (default transport) |
 | `bt-address` | string (MAC) | Address for `--bt-address` (Linux) |
 | `bt-channel` | integer ≥ 1; from M8.1 also `"auto"` | `-N` |
-| `margin` | number in mm (up to 2 decimal places, 2–127) or string with unit such as `"2.5mm"`, `"20px"` (Q-94), or two values as a string `"3mm:10mm"` or an array `[3, 10]` (Q-142); px 14–1800 here, the range of the resolution in use is checked by V21 when printing (FR-PRN-07) | `--margin` |
+| `margin` | number in mm (up to 2 decimal places, 2–127) or string with unit such as `"2.5mm"`, `"20px"` (Q-94), or two values as a string `"3mm:10mm"` or an array `[3, 10]` (Q-142), or `"auto"`; px 14–1800 here, the range of the resolution in use is checked by V21 when printing (FR-PRN-07) | `--margin` |
 | `model` | string | `--model` |
 | `usb-serial` | string | `--usb-serial` (M9.7); without effect with another transport (FR-CFG-04) |
 | `lp-dpi`, `lp-width-px` | integer ≥ 1 | `--lp-dpi`, `--lp-width-px` |
 | `lp-options` | string | `--lp-options` |
 | `quiet` | boolean | `-q` (M8.3) |
-| `qr-ecc` | `L`, `M`, `Q`, `H` | `--qr-ecc` (M8.4) |
+| `qr-ecc` | `low`, `medium`, `quartile`, `high` or `L`, `M`, `Q`, `H`, in any case | `--qr-ecc` (M8.4) |
 
 - Not allowed are print commands (`-t`, `-n`, `-i`, `-I`, `-c`, `-p`, positional arguments), one-off commands (`-C`, `--info`, `--help` …), `-w` and `--force-tape-width`.
 - The layout options of chapter 5 are added with their milestones (Q-43): `max-length`, `max-font-size`, `min-font-size` with M11.7, `fixed-length` with M11.8, `wrap` with M11.9, `rotate`, `rotate-repeat`, `angle` with M11.10, `flag`, `fold-marks`, `cable-diameter` with M11.11.
@@ -527,7 +534,7 @@ This is the layout with the defaults `--line-distribution around` and without `-
   - `font`: ascender and descender of the font file (as N, without the line gap);
   - `cap`: from the top of `H` to the bottom of `z` (the cap height above the baseline, FR-TXT-05); descenders and ink above the cap height lie outside the box.
   - With `measure`, `font` and `cap` every line of the block has the same box, so the baselines are equidistant, and blocks with the same font size, number of lines and options stand on the same baseline (Q-127).
-- **Explicit baseline distance** `L = round(factor · N) + gap`: when `--line-spacing` or `--line-gap` applies to the block (defaults factor 1, gap 0). The value `normal` returns an option to "not given" (Q-138). The gap in mm is converted with the dpi across the tape (printer dpi, with `--force-tape-width` 180, with `-L` `--lp-dpi`; not doubled by `--high-resolution`), px apply unchanged.
+- **Explicit baseline distance** `L = round(factor · N) + gap`: when `--line-spacing` or `--line-gap` applies to the block (defaults factor 1, gap 0). The value `auto` returns an option to "not given" (Q-138). The gap in mm is converted with the dpi across the tape (printer dpi, with `--force-tape-width` 180, with `-L` `--lp-dpi`; not doubled by `--high-resolution`), px apply unchanged.
 - **Minimum distance** `P` of two lines: with explicit `L`: `P = L`, also below `h`, so lines may overlap; with `--tight-lines` `P = min(h, C + D)` (below); otherwise with `around`, `evenly`, `between` the box height `h` (with `ink` the height `H` of the highest measuring text of the lines, FR-TXT-04), with `stack` `max(h, N)`.
 - **`--tight-lines`** (M11.6, Q-128, Q-143; `--no-tight-lines` switches it off): `C` = cap height (top of `H` above the baseline, as `--vbox cap`), `D` = descender (lowest bottom of the measuring texts below the baseline); `P = min(h, C + D)`, so descenders may reach down to the top of the capitals of the next line and `--tight-lines` never moves lines apart (with `--vbox cap` it has no effect). `P` is used like an explicit `L`: for the automatic font size, as the box distance `p` of `around`, `evenly`, `between` and as the baseline distance of `stack` (instead of `max(h, N)`), also with `--font-size`. Inked pixels of two lines may touch; if a pixel is inked by two lines, the automatic font size is reduced in steps of 0.1 pt as with `--vbox cap`; with `--font-size` → `lines <i> and <j> overlap`, with `-f` a warning. Together with `--line-spacing` or `--line-gap` an error (V30). Markdown: `C` from the regular face of `--font`, `D` from the measuring texts of FR-MD-06; horizontal rules as Q-140.
 - **Automatic font size** (FR-TXT-04, FR-MD-06; whole points then tenths): the largest size at which `(lines − 1) · P + h ≤ print_width` (the space between the `--vmargin` margins, FR-OUT-06). With `ink` and `P = H` this is the rule of FR-TXT-04.
@@ -719,7 +726,7 @@ Owner request (2026-12-19, with a photo): text in vertical direction, the letter
 - `--vertical`/`--no-vertical` (order-dependent like `-r`, configuration key `vertical`, default off): every following text block is set vertically. Images, QR codes, marks and padding are not affected. Example: `pt-print --vertical -t Vertikal -n 01234567890`.
 - **Columns:** every line of the block (`-t`, `-n`, `\n`) is a column, the first one on the left when the label is held upright. Every letter is set on its own (no ligatures, no kerning); combining characters, joined emoji and Hangul syllables count as one letter. A space is an empty place of full height. Within a column the letters are centered by their ink width. The letters with the same number form a row across the columns.
 - **Distance of the letters:** the rows are placed along the label as FR-TXT-07 places lines across the tape, with the same options: `--line-spacing`, `--line-gap`, `--tight-lines`, `--vbox`, `--measure-extra` (only with `--vbox measure`) and `--line-distribution`. Without them the distance is `h` of FR-TXT-07 (a little less than the normal line spacing), with `stack` at least the normal line spacing; the photo has about `--line-spacing 1.2`.
-- **Distance of the columns `--column-gap <length>`** (order-dependent, configuration key `column-gap`, notation and range as `--line-gap`: 0–20 mm or 0–300 px, `normal` = default): the free space between two columns, each as wide as its widest letter. Default: half the font size (rounded px).
+- **Distance of the columns `--column-gap <length>`** (order-dependent, configuration key `column-gap`, notation and range as `--line-gap`: 0–20 mm or 0–300 px, `auto` = default): the free space between two columns, each as wide as its widest letter. Default: half the font size (rounded px).
 - **`-a` acts along the label**, as with normal text: `left` (default) sets the columns to the start of the text (top), `center` exactly to the middle (with an odd difference half a row off the longest column), `right` to the end (bottom). With `--fixed-length` it also places the block in the segment.
 - **`--valign` acts across the tape**, as with normal text: `center` (default), `top` or `bottom` places the columns between the `--vmargin` margins, at the same edges as these (with `--angle 90` `top` is the right edge of the upright label). It has no priority over `--line-distribution` here, so there is no warning (Q-138).
 - **`--line-distribution` with `--fixed-length`:** `evenly` and `between` spread the rows of the longest column over the length, `-a` then only places shorter columns; ink beyond the ends (`--vbox font`, `cap`) moves the block inwards. `around` (default) and `stack` keep the letters together, `-a` places the block.
@@ -1000,7 +1007,7 @@ Only effective with `FLAG_HAS_PRECUT`, otherwise ignored.
 - Without `--margin` no margin command is sent (as C); the printer's default applies. Device test PT-P710BT: corresponds to 14 dots (2 mm) before and after the label.
 - With `--margin <length>` (FR-CLI-13) the program sends per page `1B 69 64 n1 n2` with the margin in dots = `round(mm · dpi / 25.4)` or the value in px directly (n1 + n2·256, ref. 2.3.3, 4 "ESC i d"); at 180 dpi 2 mm = 14 dots, 127 mm = 900 dots; with `--high-resolution` the dpi along the tape (FR-PRN-07). The margin applies before and after the print image (device test M4) and with `--chain` between the labels.
 - Only for models with Brother reference (PT-P710BT, PT-P750W). For other models: warning `--margin is not supported for <name>, ignored`, continue without margin command.
-- `--feed <dots>` (C name, M9.2, Q-107) is `--margin <dots>px`: digits only (otherwise `invalid value for --feed: '<value>'`, exit 1), then the same checks and messages as `--margin` (V21, V22; `--feed 0` is V21, unlike C, which accepts 0–1000 dots). No configuration key of its own (`margin`, FR-CFG-02).
+- `--feed <px>` (C name, M9.2, Q-107) is `--margin <px>px`: digits only (otherwise `invalid value for --feed: '<value>'`, exit 1), then the same checks and messages as `--margin` (V21, V22; `--feed 0` is V21, unlike C, which accepts 0–1000 dots). No configuration key of its own (`margin`, FR-CFG-02).
 - Two values `--margin <before>:<after>` (M11.5, Q-142): `ESC i d` gets the smaller value; the difference is added to every page as white raster lines at the end with the larger margin (before: at the start of the image, printed first; after: at its end), so with `--chain` and between copies each label keeps its margins (after the first plus before the second). The added lines count for the maximum label length (FR-PRN-06) and appear in the label lengths of FR-PRN-02 and in the preview (with `-w` and `-L` there is no `--margin`, V22). Both values are checked by V21. `--feed` keeps one value.
 - `--pad` remains white image content independently of this (FR-MRK-02).
 - A margin below 2 mm is not possible (V21): with 0 dots the PT-P710BT prints beyond the cut (device test M3).
@@ -1470,7 +1477,7 @@ Requirement from `pt-barcode-label`. FR-QR-01 and the QR part of NFR-BC-01 belon
 ### FR-QR-01 QR code as print command (M8.4)
 - `-Q`/`--qrcode <value>` (print command, order-dependent like `-t`; Q-72) creates a QR segment. The value is encoded as UTF-8; the encoding mode (numeric, alphanumeric, byte) and the smallest fitting QR version are chosen by the library. No Markdown, no escapes.
 - Size: the largest whole module size `m` in px at which the `n` modules per side fit into the space (`n · m ≤ print_width`, between the `--vmargin` margins, FR-OUT-06) and at least 1 module stays white above and below the code. All white counts for this quiet zone (Q-181 (2)): the rest of the space, the margins of `--vmargin` and the strip at the edge of the tape that is not printed (`edge`, FR-OUT-06; 0 where the width of the tape is not known); inside a `--frame` only the white up to its lines (FR-OUT-09). So on 12 mm tape a code of 25 modules has 3 px per module (75 of 76 dots) instead of 2. The segment is centered in the space; modules scaled by integers, without antialiasing (no other scaling, Q-181 (3)). Quiet zone in the longitudinal direction: 4 modules to an adjacent print command (text, image, QR code, cut mark), 1 module at the start and end of the label and next to `-p` (the spacing is chosen explicitly there; Q-88). The segment is `(v + n + h) · m` px long (`v`, `h`: quiet zone front and back).
-- `--qr-ecc L|M|Q|H` (global, default `M`, configuration key `qr-ecc`); other values → `invalid value for --qr-ecc: '<value>'`, exit 1. No effect without `--qrcode`.
+- `--qr-ecc low|medium|quartile|high` (global, in any case, also `L`, `M`, `Q`, `H`, default `medium`, configuration key `qr-ecc`); other values → `invalid value for --qr-ecc: '<value>'`, exit 1. No effect without `--qrcode`.
 - Empty value → `QR code content must not be empty`, exit 1.
 - Content too long for the tape width (`m < 1`) → `QR code too large for the tape: <n> modules, <print_width> px`, rendering fails, exit 1.
 - Modules of 1 px (`m = 1`): `QR code modules are only 1 px (<mm> mm), may be hard to scan`, `<mm>` with two decimals from the dpi across the tape (0.14 at 180 dpi), rendering fails, exit 1; with `-f` a warning, the same one only once (FR-CLI-14, Q-181 (1)). This applies to every code on 3.5 and 6 mm tape at 180 dpi.
