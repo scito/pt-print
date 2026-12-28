@@ -57,6 +57,9 @@ Fill the drawings instead of drawing their lines, e.g. for icons
 \fB\-\-no\-draw\-fill\fR
 Switch off \-\-draw\-fill
 .TP
+\fB\-\-overlay\fR[=\fI<color>\fR]
+Draw the next text, image or other content on top of the previous one instead of after it, both centered: black (default), or white to cut it out
+.TP
 \fB\-c\fR, \fB\-\-cutmark\fR
 Print a mark where the tape should be cut
 .TP
@@ -636,6 +639,10 @@ Two texts with a vertical line between them; \fB\-\-vline=2mm\fR prints a bar.
 \fBpt\-print \-\-draw\-viewbox '0 0 32 24' \-\-draw\-svg\-path 'M2 12H8L10 6L14 18L18 6L22 18L24 12H30' \-p 2 R1\fR
 The symbol of a resistor from SVG path data with its name. The commands of the path data are explained with examples in
 \%https://developer.mozilla.org/en\-US/docs/Web/SVG/\:Tutorials/\:SVG_from_scratch/\:Paths
+.TP
+\fBpt\-print \-\-font\-size 24 \-\-draw\-fill \-\-draw\-svg\-path 'M10 0H50L60 10L50 20H10L0 10Z' \-\-overlay=white OFF\fR
+A text on top of a filled drawing, cut out in white. The value of \fB\-\-overlay\fR is only
+accepted with \fB=\fR.
 .TP
 \fBpt\-print \-\-invert \-p 2 230V \-p 2\fR
 White text in a black field with space around it; \fB\-\-full\-width\fR extends the field to the edges of

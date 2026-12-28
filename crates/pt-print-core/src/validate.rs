@@ -6,7 +6,9 @@ use std::borrow::Cow;
 use std::ops::RangeInclusive;
 
 use pt_print_protocol::{DeviceInfo, device};
-use pt_print_render::{Align, Angle, Ends, FontSize, Job, Vertical, VerticalSetting, is_font_file};
+use pt_print_render::{
+    Align, Angle, Ends, FontSize, Job, Vertical, VerticalSetting, is_font_file, overlay_group,
+};
 
 use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
@@ -74,6 +76,15 @@ pub enum ValidationError {
     /// V45 (Q-194).
     #[error("--cut between print commands needs --multi-label")]
     CutWithoutMultiLabel,
+    /// V46 (FR-OUT-10).
+    #[error("Option --overlay requires a print command before it on the same label")]
+    NothingBelowOverlay,
+    /// V47 (FR-OUT-10).
+    #[error("Option --overlay requires a print command after it on the same label")]
+    NothingAfterOverlay,
+    /// V48 (FR-OUT-10): the text below or on top is a flag label.
+    #[error("Option --overlay can't be used with --flag")]
+    OverlayWithFlag,
     /// V7.
     #[error("Options {} are mutually exclusive", .0.transport_options("and"))]
     TransportsExclusive(Platform),
@@ -199,6 +210,9 @@ impl ValidationError {
             Self::SettingInsideBlock(_) => "V26",
             Self::DifferentValues(_) => "V44",
             Self::CutWithoutMultiLabel => "V45",
+            Self::NothingBelowOverlay => "V46",
+            Self::NothingAfterOverlay => "V47",
+            Self::OverlayWithFlag => "V48",
             Self::TransportsExclusive(_) => "V7",
             Self::RequiresBluetooth(..) => "V8",
             Self::RequiresLp(_) => "V9",
@@ -293,7 +307,7 @@ fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
 
 /// Applies all rules and merges the command line with the configuration (FR-CLI-06, FR-CFG-03).
 ///
-/// Checks run in this order: `--config`/`--no-config`, V25, V26 or V45 and V44, V42, V1, V2, V4, V27, V35, V5, V7, V8, V9, V10, V11,
+/// Checks run in this order: `--config`/`--no-config`, V25, V46, V47, V26 or V45 and V44, V42, V1, V2, V4, V27, V35, V5, V7, V8, V9, V10, V11,
 /// V12, V13, V43, V21, V22, V23; the first violation is returned.
 ///
 /// # Errors
@@ -324,6 +338,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     {
         return Err(ValidationError::NotSupported(option));
     }
+    check_overlays(&args.jobs, &args.cuts)?;
     let multi_label = args.multi_label.or(config.multi_label).unwrap_or(false);
     let args = &one_or_more_labels(args, multi_label)?;
     check_tape_width(args, preview)?;
@@ -406,6 +421,31 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         settings,
         action,
     })
+}
+
+/// V46, V47: `--overlay` stands between two print commands of the same label (FR-OUT-10).
+fn check_overlays(jobs: &[Job], cuts: &[usize]) -> Result<(), ValidationError> {
+    let mut below = false;
+    let mut overlay = false;
+    for (index, job) in jobs.iter().enumerate() {
+        if cuts.contains(&index) {
+            if overlay {
+                break;
+            }
+            below = false;
+        }
+        match job {
+            Job::Overlay(_) if overlay => break,
+            Job::Overlay(_) if !below => return Err(ValidationError::NothingBelowOverlay),
+            Job::Overlay(_) => overlay = true,
+            job if job.is_visible() => (below, overlay) = (true, false),
+            _ => {}
+        }
+    }
+    if overlay {
+        return Err(ValidationError::NothingAfterOverlay);
+    }
+    Ok(())
 }
 
 /// With `--multi-label` the arguments as given; settings apply from their position and `-C`
@@ -662,7 +702,7 @@ fn vertical(config: &ConfigValues) -> Vertical {
     }
 }
 
-/// V15–V20, V30–V34, V36–V39: the order-dependent settings of every text block,
+/// V15–V20, V30–V34, V36–V39, V48: the order-dependent settings of every text block,
 /// after the configuration keys and the options before it (FR-CLI-03, Q-143, Q-144 (3),
 /// Q-147).
 fn check_blocks(
@@ -676,11 +716,15 @@ fn check_blocks(
     let mut upright = false;
     // an `--angle` of the command line applies from here (V34)
     let mut angle = false;
-    for job in jobs {
+    for (index, job) in jobs.iter().enumerate() {
         match job {
             Job::Vertical(setting) => {
                 angle |= matches!(setting, VerticalSetting::Angle(_));
                 vertical.apply(*setting);
+            }
+            // V48 (M13.6, Q-197 (3))
+            Job::Text(_) if vertical.flag && overlay_group(jobs, index) != (index, index) => {
+                return Err(ValidationError::OverlayWithFlag);
             }
             // V36, V38 (M12.4, Q-155)
             Job::Text(_) if vertical.upright_conflict(markdown, latex).is_some() => {

@@ -1,7 +1,7 @@
 # Specification pt-print
 
 As of: 2026-12-28.
-Status: **M1–M12 implemented**: version 1 (M1–M6, 2026-12-04), M7 (CLI on Windows and macOS, 2026-12-04; USB and Bluetooth on Windows and macOS tested on a device 2026-12-20, Q-76), M8 (extensions, M8.1–M8.5, 2026-12-05), M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.12, 2026-12-19), M10 (Linux packages, 2026-12-06) and M11 (text layout, M11.1–M11.11, 2026-12-13). **M12** (graphic elements): M12.1 `--vline`, M12.2 `--invert`, M12.3 `--full-width` and M12.4 `--vertical` implemented (2026-12-19), M12.5 LaTeX formulas `--latex` implemented (2026-12-20; FR-TEX, Q-156, Q-157), M12.6 drawings from SVG path data `--draw-svg-path` implemented (2026-12-24; FR-EXT-06, Q-172, Q-173, Q-176), M12.7 frames `--frame` implemented (2026-12-24; FR-OUT-09, Q-179), M12.8 frames of a thick and a thin line implemented (2026-12-25; FR-OUT-09, Q-183). **M13** (operation and preview, M13.1–M13.7, Q-184–Q-200): M13.1 uniform values of options and cm implemented (2026-12-28; FR-CLI-10, FR-CLI-13), M13.2 smaller program implemented (2026-12-28; NFR-15, FR-PLT-03, Q-189), M13.3 `--tape-width`, `-P` without `-w` and `--margin` with `-w` implemented (2026-12-28; FR-OUT-02, FR-PRV-01, FR-PRN-05), M13.4 preview with the piece from cut to cut, margins and scales implemented (2026-12-28; FR-PRV-01, Q-192, Q-193, Q-198), M13.5 `--multi-label` implemented (2026-12-28; FR-CLI-03, FR-CUT, Q-194, Q-195), M13.6–M13.7 planned. Open are only questions on later versions: `--patch-panel` (Q-14), the graphical user interface (chapter 17, Q-24–Q-28), the graph of a function (FR-EXT-05, Q-169–Q-171) and SVG files (FR-EXT-07, Q-174, Q-175); barcodes (FR-BC-01) and chapter 19 are challenged before they are implemented (NFR-09).
+Status: **M1–M12 implemented**: version 1 (M1–M6, 2026-12-04), M7 (CLI on Windows and macOS, 2026-12-04; USB and Bluetooth on Windows and macOS tested on a device 2026-12-20, Q-76), M8 (extensions, M8.1–M8.5, 2026-12-05), M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.12, 2026-12-19), M10 (Linux packages, 2026-12-06) and M11 (text layout, M11.1–M11.11, 2026-12-13). **M12** (graphic elements): M12.1 `--vline`, M12.2 `--invert`, M12.3 `--full-width` and M12.4 `--vertical` implemented (2026-12-19), M12.5 LaTeX formulas `--latex` implemented (2026-12-20; FR-TEX, Q-156, Q-157), M12.6 drawings from SVG path data `--draw-svg-path` implemented (2026-12-24; FR-EXT-06, Q-172, Q-173, Q-176), M12.7 frames `--frame` implemented (2026-12-24; FR-OUT-09, Q-179), M12.8 frames of a thick and a thin line implemented (2026-12-25; FR-OUT-09, Q-183). **M13** (operation and preview, M13.1–M13.7, Q-184–Q-200): M13.1 uniform values of options and cm implemented (2026-12-28; FR-CLI-10, FR-CLI-13), M13.2 smaller program implemented (2026-12-28; NFR-15, FR-PLT-03, Q-189), M13.3 `--tape-width`, `-P` without `-w` and `--margin` with `-w` implemented (2026-12-28; FR-OUT-02, FR-PRV-01, FR-PRN-05), M13.4 preview with the piece from cut to cut, margins and scales implemented (2026-12-28; FR-PRV-01, Q-192, Q-193, Q-198), M13.5 `--multi-label` implemented (2026-12-28; FR-CLI-03, FR-CUT, Q-194, Q-195), M13.6 `--overlay` implemented (2026-12-28; FR-OUT-10, Q-196, Q-197), M13.7 planned. Open are only questions on later versions: `--patch-panel` (Q-14), the graphical user interface (chapter 17, Q-24–Q-28), the graph of a function (FR-EXT-05, Q-169–Q-171) and SVG files (FR-EXT-07, Q-174, Q-175); barcodes (FR-BC-01) and chapter 19 are challenged before they are implemented (NFR-09).
 Language: All documents, including this specification (under `docs/` incl. ADRs, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, man page), as well as code, code comments and commit messages are in English, both content and file and directory names (Q-47).
 
 Sources:
@@ -132,6 +132,7 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 | | `--draw-viewbox` | `<min-x> <min-y> <width> <height>` or `none` | Area of the following drawings in the coordinates of their path, scaled to the height of the tape; `none` (default) = bounding box of the path (M12.6, Q-172) | FR-EXT-06 |
 | | `--draw-stroke` | `<length>` | Thickness of the lines of the following drawings on the tape, 0.1–10 mm or 1–100 px, default 2 px (M12.6, Q-173) | FR-EXT-06 |
 | | `--draw-fill` / `--no-draw-fill` | – | Fill the following drawings instead of drawing their lines (M12.6, Q-173) | FR-EXT-06 |
+| | `--overlay` | `[=<color>]`: `black`, `white` | The next print command is drawn on top of the previous one, `black` without a value, `white` cuts it out (M13.6, Q-196, Q-197) | FR-OUT-10 |
 | `-C` | `--cut` | – | Between print commands, only with `--multi-label` (V45): cut at this position, the label is split into sections (Q-92); without print commands: cut immediately (Q-93) | FR-CUT |
 | | `--multi-label` | – | Global, not order-dependent: several labels and settings from their position on, see below (M13.5, Q-194); configuration key `multi-label` | FR-CLI-03 |
 | `-a` | `--align` | `left`, `center`, `right` | Alignment of the lines of the following text blocks up to the next `-a` (Q-91) | FR-TXT-05 |
@@ -204,7 +205,7 @@ Help text header: `pt-print is a command line tool to print labels on Brother P-
 
 | Group | Options |
 |---|---|
-| content (printed in the order given) | `-t`, positional argument, `--text-file`, `-n`, `-i`, `-I`, `-Q`, `-p`, `--vline`, `--draw-svg-path`, `--draw-viewbox`, `--draw-stroke`, `--draw-fill`, `-c`, `-C`, `--multi-label` |
+| content (printed in the order given) | `-t`, positional argument, `--text-file`, `-n`, `-i`, `-I`, `-Q`, `-p`, `--vline`, `--draw-svg-path`, `--draw-viewbox`, `--draw-stroke`, `--draw-fill`, `--overlay`, `-c`, `-C`, `--multi-label` |
 | text format | `-m`, `--latex`, `--font`, `--code-font`, `--font-size`, `--min-font-size`, `--max-font-size`, `--text-threshold` |
 | text layout (for all texts, with `--multi-label` for the following ones) | `-a`, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`, `--tight-lines`, `--vbox`, `--measure-extra` (global, its help text says so), `--max-length`, `--fixed-length`, `-W`, `-r`, `--rotate-repeat`, `--angle`, `--vertical`, `--column-gap`, `-F`, `--cable-diameter`, `--fold-marks` |
 | label | `--margin`, `--feed`, `--vmargin`, `--invert`, `--frame`, `--frame-stroke`, `--mirror`, `--full-width`, `-M`, `--qr-ecc`, `-f` |
@@ -361,6 +362,9 @@ All checks run after reading all options and merging with the configuration file
 | V43 | `--tape-width 36` with a model whose print head is narrower than the printable width of this tape, also with the default PT-P710BT (192 px, print head 128 px; M13.3, Q-190, Q-191 (8)) | `a tape of 36 mm does not fit <name>, use --model` |
 | V44 | A setting of FR-CLI-03 or FR-CLI-08 given with different values, or a switch in both forms, without `--multi-label` (M13.5, Q-194, Q-195); the first such option in its positive form is named | `--<option> is given with different values, use --multi-label` |
 | V45 | `-C` between print commands without `--multi-label` (M13.5, Q-194); checked before V44 | `--cut between print commands needs --multi-label` |
+| V46 | `--overlay` without a print command before it on the same label, also directly after `-C` (M13.6, Q-196) | `Option --overlay requires a print command before it on the same label` |
+| V47 | `--overlay` without a print command after it on the same label: at the end, before `-C` or twice in a row (M13.6, Q-197 (8)) | `Option --overlay requires a print command after it on the same label` |
+| V48 | `--overlay` before or after a text block for which `-F` applies, also from the configuration file (M13.6, Q-197 (3)) | `Option --overlay can't be used with --flag` |
 
 V14–V20 concern the layout options (FR-CLI-08, chapter 5) and come with them, not in version 1. V21 and V22 belong to version 1, V25 to M7, V23 to M8.3, V28 to M9.7.
 
@@ -807,7 +811,7 @@ Owner request (2026-12-19): a vertical line of 1 px from the bottom to the top o
 ## 8. Composition, preview and output
 
 ### FR-OUT-01 Composition
-Jobs are rendered in order and appended horizontally. Height = maximum of the partial images, top-aligned, rest white.
+Jobs are rendered in order and appended horizontally, with `--overlay` on top of the previous one (FR-OUT-10). Height = maximum of the partial images, top-aligned, rest white.
 
 ### FR-OUT-04 Mirror `--mirror` (M9.3, Q-117)
 - Mirrors every label along the tape (the start of the label becomes its end), e.g. for clear tape stuck on the inside of a window, so that it reads correctly from the outside.
@@ -873,7 +877,7 @@ Owner request (2026-12-19, Q-152 (5)): print white on black.
 - `--invert`/`--no-invert`, order-dependent like `--vmargin` (FR-CLI-03): applies from its position to the following jobs; before the first one the configuration key `invert` (FR-CFG-02). Between a text block and its `-n`: V26.
 - Every job it applies to is inverted over the whole `print_width` and its length: the space of `--vmargin` is black too. Text, Markdown, images (`-i`, `-I`), drawings (FR-EXT-06), `-p` (black space) and `--vline` (white line): `--invert -p 2 A -p 2` is a black field with space around the text.
 - A flag label (FR-LAY-08) is inverted as a whole, its fold marks are white.
-- Never inverted: QR codes (many scanners do not read them white on black; inverted padding next to a QR code counts as a neighbour, so that the code keeps its quiet zone, Q-88) and the cut mark `-c`. The middle mark `-M` is drawn in the opposite color of the ground at its place.
+- Never inverted: QR codes (many scanners do not read them white on black; inverted padding next to a QR code counts as a neighbour, so that the code keeps its quiet zone, Q-88) and the cut mark `-c`, unless they are part of an element with `--overlay`, which is inverted as a whole (FR-OUT-10). The middle mark `-M` is drawn in the opposite color of the ground at its place.
 - The margins of the printer (`--margin`) stay white; the README mentions it.
 
 ### FR-OUT-08 Printing up to the edge of the tape `--full-width` (M12.3, Q-154)
@@ -908,6 +912,21 @@ Owner request (2026-12-24): a frame around the label or a part of it, drawn by `
   - `--mirror` and `--high-resolution` apply to the frame as to other content.
 - **Layers** (NFR-12): drawing and position in `pt-print-render`, no new dependency.
 - **Not included** (Q-179 (1)): decorative designs, patterns from a file.
+
+### FR-OUT-10 Elements on top of each other `--overlay[=<color>]` (M13.6, Q-196, Q-197)
+Owner request (2026-12-28): draw an element on top of the previous one instead of after it, e.g. a text on a drawing.
+- **Scope**: `--overlay` stands between two print commands and applies to the next one only; it is repeated for every further element: `A --overlay B --overlay C`. All print commands joined this way are one element of the label. Settings may stand between `--overlay` and its print command. No configuration key. Works without `--multi-label`, as the result is one label. Errors: V46, V47, V48.
+- **Position**: the element is as long as its longest print command; the shorter ones are centered on it along the tape, an odd dot of space is at the end. Across the tape every print command stays where it is without `--overlay`, with the same height and automatic font size: the whole space between the `--vmargin` margins. There is no other position; `-p` before `--overlay` is a print command of its own and moves nothing.
+- **Color**, the value only with `=`, so that in `--overlay white` the text stays a text; it can be abbreviated (FR-CLI-10); other values: `invalid value for --overlay: '<value>'`, exit 1:
+  - `black` (without a value): the black dots of both are united;
+  - `white`: the black dots of the print command become white in everything below it, its white ground is transparent.
+- **Which print commands**: all, below and on top, except flag labels (V48). `-n` after `--overlay` starts a text block (FR-TXT-02).
+- **QR codes** are drawn like all others, below and on top: without a white area around them and without a check; whether the code can still be read is the responsibility of the user. The element has the quiet zone to a neighbour (Q-88) on both sides, also if there is a neighbour on one side only, so that a logo stays in the middle of the code.
+- **Combinations**:
+  - `--invert` applies to the finished element, including its QR codes and cut marks. `--frame` surrounds it like a single print command. With `--multi-label` the values in effect at its first print command count for both; one changed inside the element applies after it.
+  - `--full-width`: a `--vline` goes on beyond the edges of the tape also on top, with `white` in white (FR-OUT-08).
+  - `-M` is drawn after all elements and `--mirror` applies to the whole label, as before.
+- **Layers** (NFR-12): `--overlay` keeps its place in the list of print commands (`Job::Overlay`), `pt-print-core` checks it, `pt-print-render` joins the images; no new dependency.
 
 ### FR-OUT-05 Cutting copies `--cut-every <n>` (M9.4, Q-114, Q-115, Q-121, Q-123)
 - `--cut-every <n>` (C name; configuration key `cut-every`, FR-CFG-02) cuts after every n copies (`--copies`); the copies in between stay together as one **strip**. Range 0–99, digits only; otherwise `invalid value for --cut-every: '<value>'`, exit 1 (configuration: `invalid value for 'cut-every'`). Default 1: every copy is cut, on every model (Q-123 (1); deviation from C, which does not cut between copies without `--cut-every`). `0`: never between copies, all copies form one strip.

@@ -213,6 +213,23 @@ impl Bitmap {
         inverted
     }
 
+    /// `other` drawn on top of this image (FR-OUT-10): as long and as high as the larger one, both
+    /// centered along the tape (an odd column at the end) and aligned at the top. The black dots of
+    /// `other` become black, or white with `cut_out`; its white dots change nothing.
+    #[must_use]
+    pub fn overlaid(&self, other: &Self, cut_out: bool) -> Self {
+        let mut both = Self::new(self.width.max(other.width), self.height.max(other.height));
+        for (image, black) in [(self, true), (other, !cut_out)] {
+            let start = (both.width - image.width) / 2;
+            for y in 0..image.height {
+                for x in (0..image.width).filter(|&x| image.get(x, y)) {
+                    both.set(start + x, y, black);
+                }
+            }
+        }
+        both
+    }
+
     /// `rows` rows more at the top and bottom edge, black where `top` or `bottom` says so
     /// (the overlap of `--full-width`, FR-OUT-08).
     #[must_use]

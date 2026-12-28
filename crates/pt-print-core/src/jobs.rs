@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Builds the job list from the print commands in command-line order (FR-CLI-03, FR-TXT-01/02).
 
-use pt_print_render::{Align, Job, Length, VerticalSetting, math};
+use pt_print_render::{Align, Job, Length, Overlay, VerticalSetting, math};
 
 use crate::{TextFile, TextFileKind};
 
@@ -136,6 +136,12 @@ impl JobListBuilder {
     /// `--draw-svg-path` (FR-EXT-06); the path data is checked when rendering.
     pub fn svg_path(&mut self, data: &str) {
         self.jobs.push(Job::SvgPath(data.to_owned()));
+    }
+
+    /// `--overlay` (FR-OUT-10): the next print command is drawn on top of the previous one; a
+    /// following `-n` starts a new block. Its place is checked later (V46, V47).
+    pub fn overlay(&mut self, overlay: Overlay) {
+        self.jobs.push(Job::Overlay(overlay));
     }
 
     /// The finished list.

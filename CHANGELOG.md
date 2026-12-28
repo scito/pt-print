@@ -20,6 +20,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `--tape-width <mm>` (FR-OUT-02, M13.3, Q-190): PNG and preview without a printer as if this tape were inserted: 3.5, 6, 9, 12, 18, 21, 24 or 36, for the PT-P710BT or the printer of `--model`.
 - `-P` with `--tape-width` or `--force-tape-width` and without `-w` only shows the label, Enter closes the preview (FR-PRV-01, M13.3, Q-190).
 - `--margin` and `--feed` with `-w` add the margins to the PNG as white columns; the configuration key `margin` does not (FR-OUT-02, M13.3, Q-191, Q-199).
+- `--overlay` draws the next text, image or other content on top of the previous one, centered on it; `--overlay=white` cuts it out in white, e.g. a text in a filled drawing (FR-OUT-10, M13.6, Q-196, Q-197).
 
 ### Changed
 

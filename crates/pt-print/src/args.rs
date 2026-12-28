@@ -9,9 +9,9 @@ use std::ffi::OsString;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     Align, Angle, Arguments, BtChannel, Ends, FontSize, FrameStyle, JobListBuilder, Length,
-    LineDistribution, LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc,
-    TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError, VerticalSetting, ViewBox,
-    cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range, line_gap_in_range,
+    LineDistribution, LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Overlay, Platform,
+    QrEcc, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError, VerticalSetting,
+    ViewBox, cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range, line_gap_in_range,
     max_len_in_range, measure_extra_valid, tape_of_width,
 };
 
@@ -233,6 +233,15 @@ fn definition(platform: Platform) -> Command {
                 "Fill the drawings instead of drawing their lines, e.g. for icons",
             ),
             order_switch("no-draw-fill", "Switch off --draw-fill"),
+            // The value only with `=`, so that `--overlay Cellar` keeps the text (FR-OUT-10).
+            appended(value("overlay", "overlay", "color"))
+                .num_args(0..=1)
+                .require_equals(true)
+                .default_missing_value("black")
+                .help(
+                    "Draw the next text, image or other content on top of the previous one \
+                     instead of after it, both centered: black (default), or white to cut it out",
+                ),
             // Append without value: one index per occurrence keeps the order (Count keeps only
             // the last index).
             Arg::new("cutmark")
@@ -628,6 +637,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("cutmark", OptionId::Cutmark),
     ("pad", OptionId::Pad),
     ("vline", OptionId::VLine),
+    ("overlay", OptionId::Overlay),
     ("qrcode", OptionId::QrCode),
     ("draw-svg-path", OptionId::DrawSvgPath),
     ("draw-viewbox", OptionId::DrawViewBox),
@@ -986,6 +996,7 @@ fn words(option: &str) -> &'static [&'static str] {
             "thick-thin-round",
             "thin-thick-round",
         ],
+        "overlay" => &["black", "white"],
         "qr-ecc" => &["low", "medium", "quartile", "high"],
         "font-size" | "text-threshold" | "margin" | "bt-channel" | "line-spacing" | "line-gap"
         | "column-gap" => &[AUTO],
@@ -1091,6 +1102,14 @@ fn length(option: &'static str, value: String) -> Result<Length, ArgsError> {
     Length::parse(&value).ok_or(ArgsError::InvalidValue { option, value })
 }
 
+/// The value of `--overlay` (FR-OUT-10).
+fn overlay(value: String) -> Result<Overlay, ArgsError> {
+    Overlay::parse(full_word("overlay", &value)).ok_or(ArgsError::InvalidValue {
+        option: "overlay",
+        value,
+    })
+}
+
 /// The endings of Markdown files as positional arguments (FR-CLI-01, Q-178).
 const MARKDOWN_ENDINGS: [&str; 7] = ["md", "markdown", "mdown", "mdwn", "mkd", "mkdn", "mkdown"];
 
@@ -1126,6 +1145,7 @@ enum PrintCommand {
     VLine(String),
     QrCode(String),
     SvgPath(String),
+    Overlay(String),
     Align(String),
     /// An option of FR-TXT-07: its id and value.
     Vertical(&'static str, String),
@@ -1157,6 +1177,7 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
     values("vline", &PrintCommand::VLine);
     values("qrcode", &PrintCommand::QrCode);
     values("draw-svg-path", &PrintCommand::SvgPath);
+    values("overlay", &PrintCommand::Overlay);
     values("align", &PrintCommand::Align);
     for id in [
         "valign",
@@ -1244,6 +1265,7 @@ fn job_list(matches: &ArgMatches) -> Result<JobListBuilder, ArgsError> {
             PrintCommand::VLine(value) => builder.vline(length("vline", value)?),
             PrintCommand::QrCode(content) => builder.qrcode(&content),
             PrintCommand::SvgPath(data) => builder.svg_path(&data),
+            PrintCommand::Overlay(value) => builder.overlay(overlay(value)?),
             PrintCommand::Cut => builder.cut(),
             PrintCommand::Align(value) => {
                 let align =

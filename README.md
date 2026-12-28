@@ -207,6 +207,20 @@ These options apply to all drawings, with `--multi-label` to the following ones:
 
 Invalid path data is an error, but numbers missing at the end of a command are not always noticed: that part is then left out. Look at the result with `-P` or `-w` first.
 
+#### On top of each other (`--overlay`)
+
+`--overlay` draws the next text, image, drawing or other content on top of the previous one instead of after it. The shorter one is centered on the longer one. With `--overlay=white` it is cut out in white, e.g. a text in a filled drawing:
+
+```sh test
+pt-print --force-tape-width 76 -w label.png --font-size 24 --draw-svg-path 'M10 0H50L60 10L50 20H10L0 10Z' --overlay OFF
+pt-print --force-tape-width 76 -w label.png --font-size 24 --draw-fill --draw-svg-path 'M10 0H50L60 10L50 20H10L0 10Z' --overlay=white OFF
+```
+
+- It applies to the next content only; repeat it to draw more on top: `A --overlay B --overlay C`.
+- The automatic font size uses the whole height of the tape, as without `--overlay`; `--font-size` makes a text smaller, so that it fits into a drawing.
+- `--invert` applies to the finished picture, and `--frame` surrounds it. Flag labels (`-F`) can't be combined with it.
+- Nothing is checked or kept white around a QR code: test with your phone whether a code with a logo on it can still be read. `--qr-ecc high` helps.
+
 ### Font, Markdown and LaTeX
 
 #### Font size (`--font-size`)
@@ -566,6 +580,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--draw-stroke <length>` | Thickness of the lines of the drawings on the tape: mm (default), cm or px, 0.1-10 mm or 1-100 px (default 2px) |
 | `--draw-fill` | Fill the drawings instead of drawing their lines, e.g. for icons |
 | `--no-draw-fill` | Switch off --draw-fill |
+| `--overlay[=<color>]` | Draw the next text, image or other content on top of the previous one instead of after it, both centered: black (default), or white to cut it out |
 | `-c, --cutmark` | Print a mark where the tape should be cut |
 | `-C, --cut` | Cut the tape here; without anything to print: cut immediately; between texts and other content only with --multi-label |
 | `--multi-label` | Print several labels, cut between them with --cut; settings such as --align or --frame then apply from their position on instead of to the whole label |
@@ -1039,7 +1054,7 @@ State of the comparison: 2026-12-28 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Tape width | read from the printer; without a printer `--tape-width` in mm or `--force-tape-width` in px | read from the printer | given with `-T` |
 | Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-length`, `--fixed-length`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown; higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
-| Drawings | from SVG path data (`--draw-svg-path`), lines or filled | no | no |
+| Drawings | from SVG path data (`--draw-svg-path`), lines or filled; texts, images and drawings on top of each other, in black or cut out in white (`--overlay`) | no | no |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, vertical line or bar (`--vline`), white on black (`--invert`), frame in nine styles (`--frame`), up to the edges of the tape (`--full-width`), padding in mm or px, margin in mm or px, the same or different at both ends (`--margin`, `--feed` in dots), margin at the top and bottom edge (`--vmargin`) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
 | Several labels | `--copies`, `--cut-every`, `--multi-label` with `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT); `--compensate-cut` replaces the raster line that the PT-P710BT loses with automatic cutting | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |

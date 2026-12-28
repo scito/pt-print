@@ -44,8 +44,8 @@ pub use pt_print_protocol::{
 };
 pub use pt_print_render::{
     Align, Angle, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, Ends, FontSize,
-    FrameStyle, Job, Length, LineDistribution, LineSpacing, MAX_TEXT_THRESHOLD, QrEcc, VAlign,
-    VBox, Vertical, VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range,
+    FrameStyle, Job, Length, LineDistribution, LineSpacing, MAX_TEXT_THRESHOLD, Overlay, QrEcc,
+    VAlign, VBox, Vertical, VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range,
     draw_stroke_in_range, is_font_file, line_gap_in_range, max_len_in_range, measure_extra_valid,
 };
 pub use pt_print_render::{

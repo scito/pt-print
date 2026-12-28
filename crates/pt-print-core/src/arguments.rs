@@ -57,6 +57,8 @@ pub enum OptionId {
     Cutmark,
     Pad,
     VLine,
+    /// `--overlay`
+    Overlay,
     /// `-Q` (FR-QR-01).
     QrCode,
     /// `--draw-svg-path` (FR-EXT-06, M12.6).
@@ -224,6 +226,7 @@ impl OptionId {
             Self::Cutmark => "cutmark",
             Self::Pad => "pad",
             Self::VLine => "vline",
+            Self::Overlay => "overlay",
             Self::QrCode => "qrcode",
             Self::DrawSvgPath => "draw-svg-path",
             Self::DrawViewBox => "draw-viewbox",

@@ -10,7 +10,7 @@ use crate::font::{FontError, FontProvider, FontSpec};
 use crate::font_size::FontSize;
 use crate::frame::{Frame, FrameTooSmall};
 use crate::image::{ImageError, ImageSource};
-use crate::job::Job;
+use crate::job::{Job, Overlay, overlay_group};
 use crate::markdown::{self, MarkdownError};
 use crate::math::{self, Formula, FormulaFonts, MathError};
 use crate::qr::{self, Across, Neighbours, QrEcc, QrError};
@@ -319,7 +319,28 @@ pub fn render_with_margins(
     let mut vertical = style.vertical;
     // `--vmargin` was given, not only the configuration key (Q-168)
     let mut vmargin_given = false;
+    // `--frame` or `--no-frame` since the start of the last element
+    let mut frame_changed = false;
+    let mut overlay = None;
+    let mut element: Option<Element> = None;
     for (index, job) in jobs.iter().enumerate() {
+        match job {
+            Job::Align(next) => {
+                align = *next;
+                continue;
+            }
+            Job::Vertical(setting) => {
+                frame_changed |= matches!(setting, VerticalSetting::Frame(_));
+                vertical.apply(*setting);
+                vmargin_given |= matches!(setting, VerticalSetting::VMargin(_));
+                continue;
+            }
+            Job::Overlay(ink) => {
+                overlay = Some(*ink);
+                continue;
+            }
+            _ => {}
+        }
         if let (Job::Text(_), Some((distribution, valign))) = (job, vertical.ignored_distribution())
         {
             context
@@ -329,73 +350,81 @@ pub fn render_with_margins(
                     valign,
                 }));
         }
-        // Not QR codes, which many scanners do not read white on black, nor cut marks (Q-153).
-        let invert = vertical.invert && !matches!(job, Job::QrCode(_) | Job::Cutmark);
-        if job.is_visible() {
-            // The cut mark keeps the whole width of the tape (FR-OUT-06).
-            let cutmark = matches!(job, Job::Cutmark);
-            parts.vmargin = if cutmark {
-                (0, 0)
-            } else {
-                style.margins(&vertical)
-            };
-        }
-        let frame = parts.frame_for(job, &vertical, style, invert)?;
-        let margins = style.margins_inside(&vertical, frame.as_ref());
-        let part = match job {
-            Job::Align(next) => {
-                align = *next;
-                continue;
-            }
-            Job::Vertical(setting) => {
-                if matches!(setting, VerticalSetting::Frame(_)) {
+        // An overlay belongs to the element before it, which has the ground and the frame.
+        let below = match (overlay.take(), element.take()) {
+            (Some(ink), Some(below)) => Some((ink, below)),
+            (_, finished) => {
+                parts.push_element(finished);
+                if std::mem::take(&mut frame_changed) {
                     parts.close_frame();
                 }
-                vertical.apply(*setting);
-                vmargin_given |= matches!(setting, VerticalSetting::VMargin(_));
-                continue;
+                None
             }
-            Job::Text(_) | Job::Image { .. } | Job::QrCode(_) | Job::VLine(_) | Job::SvgPath(_) => {
-                let inner = LabelStyle {
-                    align,
-                    vertical,
-                    ..style.clone()
-                };
-                if vmargin_given {
-                    inner.check_margins(context.events)?;
-                }
-                between_margins(
-                    &mut context,
-                    job,
-                    &inner,
-                    margins,
-                    frame.as_ref(),
-                    qr_neighbours(jobs, index, style.vertical.invert, frame.as_ref()),
-                )?
-            }
-            Job::Cutmark => {
-                marks::cutmark(style.print_width).stretch_along(style.resolution.stretch())
-            }
-            Job::Pad(length) => marks::padding(
-                style.print_width,
-                length.to_px(style.resolution.along).max(1),
-            ),
         };
-        let part = if invert {
-            part.inverted(style.print_width)
-        } else {
-            part
+        let (invert, frame) = match &below {
+            Some((_, below)) => (below.invert, below.frame),
+            None => parts.start_element(jobs, index, &vertical, style)?,
         };
-        // A line goes on beyond the edges of the tape where --vmargin leaves no space; on a black
-        // ground it is white (FR-OUT-08).
-        let (top, bottom) = margins;
-        let line = |margin: u32| matches!(job, Job::VLine(_)) && margin == 0;
-        parts.push(
-            part.with_overlap(style.overlap, line(top) != invert, line(bottom) != invert),
+        let inner = LabelStyle {
+            align,
+            vertical,
+            ..style.clone()
+        };
+        if vmargin_given && !matches!(job, Job::Cutmark | Job::Pad(_)) {
+            inner.check_margins(context.events)?;
+        }
+        let image = render_job(
+            &mut context,
+            job,
+            &inner,
+            frame.as_ref(),
+            qr_neighbours(jobs, index, style.vertical.invert, frame.as_ref()),
+        )?;
+        let image = match below {
+            Some((ink, below)) => below.image.overlaid(&image, ink == Overlay::White),
+            None => image,
+        };
+        element = Some(Element {
+            image,
             invert,
-        );
+            frame,
+        });
     }
+    parts.push_element(element);
     Ok(finish(parts, style))
+}
+
+/// An element of the label: a print command with those that `--overlay` draws on top of it
+/// (FR-OUT-10).
+struct Element {
+    /// Black on white, with the rows beyond the edges of the tape (FR-OUT-08).
+    image: Bitmap,
+    invert: bool,
+    frame: Option<Frame>,
+}
+
+/// The image of one job, black on white, with the rows beyond the edges of the tape. `style`
+/// carries the alignment and the vertical placement in effect.
+fn render_job(
+    context: &mut Context<'_>,
+    job: &Job,
+    style: &LabelStyle,
+    frame: Option<&Frame>,
+    neighbours: Neighbours,
+) -> Result<Bitmap, RenderError> {
+    let margins = style.margins_inside(&style.vertical, frame);
+    let image = match job {
+        Job::Cutmark => marks::cutmark(style.print_width).stretch_along(style.resolution.stretch()),
+        Job::Pad(length) => marks::padding(
+            style.print_width,
+            length.to_px(style.resolution.along).max(1),
+        ),
+        _ => between_margins(context, job, style, margins, frame, neighbours)?,
+    };
+    // A line goes on beyond the edges of the tape where --vmargin leaves no space (FR-OUT-08).
+    let (top, bottom) = margins;
+    let line = |margin: u32| matches!(job, Job::VLine(_)) && margin == 0;
+    Ok(image.with_overlap(style.overlap, line(top), line(bottom)))
 }
 
 /// The label of all parts, with middle mark and mirrored.
@@ -611,8 +640,11 @@ fn fit_image(
 /// The neighbours of the QR code at `index` (Q-88): the next job on each side that renders
 /// something (`-a` does not), except padding, whose space the user chose. With `--invert`
 /// padding is black and a neighbour too (FR-OUT-07); `invert` applies before the first job. So is
-/// the line of the `frame` around the code if it comes first (FR-OUT-09).
+/// the line of the `frame` around the code if it comes first (FR-OUT-09). Within an overlay these
+/// are the neighbours of the whole element, on both sides if there is one, so that the code stays
+/// centered (FR-OUT-10).
 fn qr_neighbours(jobs: &[Job], index: usize, invert: bool, frame: Option<&Frame>) -> Neighbours {
+    let (first, last) = overlay_group(jobs, index);
     let inverted_at = |at: usize| {
         jobs.iter()
             .take(at)
@@ -624,7 +656,9 @@ fn qr_neighbours(jobs: &[Job], index: usize, invert: bool, frame: Option<&Frame>
             .unwrap_or(invert)
     };
     let neighbour = |found: Option<(usize, &Job)>| {
-        found.is_some_and(|(at, job)| !matches!(job, Job::Pad(_)) || inverted_at(at))
+        found.is_some_and(|(at, job)| {
+            !matches!(job, Job::Pad(_)) || inverted_at(at) || overlay_group(jobs, at) != (at, at)
+        })
     };
     let sides = frame.is_some_and(Frame::has_sides);
     let is_frame = |job: &Job| matches!(job, Job::Vertical(VerticalSetting::Frame(_)));
@@ -635,9 +669,12 @@ fn qr_neighbours(jobs: &[Job], index: usize, invert: bool, frame: Option<&Frame>
         job => neighbour(job),
     };
     let relevant = |(_, job): &(usize, &Job)| job.is_visible() || (sides && is_frame(job));
+    let before = next(jobs.iter().enumerate().take(first).rev().find(relevant));
+    let after = next(jobs.iter().enumerate().skip(last + 1).find(relevant));
+    let overlay = first != last;
     Neighbours {
-        before: next(jobs.iter().enumerate().take(index).rev().find(relevant)),
-        after: next(jobs.iter().enumerate().skip(index + 1).find(relevant)),
+        before: before || (overlay && after),
+        after: after || (overlay && before),
     }
 }
 
@@ -660,6 +697,45 @@ struct Parts {
 }
 
 impl Parts {
+    /// Whether the element that starts at `index` is inverted, and the frame around it.
+    fn start_element(
+        &mut self,
+        jobs: &[Job],
+        index: usize,
+        vertical: &Vertical,
+        style: &LabelStyle,
+    ) -> Result<(bool, Option<Frame>), RenderError> {
+        let Some(job) = jobs.get(index) else {
+            return Ok((false, None));
+        };
+        let single = overlay_group(jobs, index) == (index, index);
+        // Not QR codes, which many scanners do not read white on black, nor cut marks (Q-153),
+        // unless they are part of an overlay (Q-197 (4)).
+        let black_on_white = single && matches!(job, Job::QrCode(_) | Job::Cutmark);
+        let invert = vertical.invert && !black_on_white;
+        // The cut mark keeps the whole width of the tape (FR-OUT-06).
+        self.vmargin = if matches!(job, Job::Cutmark) {
+            (0, 0)
+        } else {
+            style.margins(vertical)
+        };
+        let frame = self.frame_for(job, vertical, style, invert)?;
+        Ok((invert, frame))
+    }
+
+    /// A finished element, white on black with `--invert` (FR-OUT-07).
+    fn push_element(&mut self, element: Option<Element>) {
+        let Some(Element { image, invert, .. }) = element else {
+            return;
+        };
+        let image = if invert {
+            image.inverted(self.print_width + 2 * self.overlap)
+        } else {
+            image
+        };
+        self.push(image, invert);
+    }
+
     fn push(&mut self, part: Bitmap, inverted: bool) {
         let (top, bottom) = self.vmargin;
         self.margins.push(Margins {

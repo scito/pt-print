@@ -7,6 +7,27 @@ use crate::Length;
 use crate::text::Align;
 use crate::vertical::VerticalSetting;
 
+/// How `--overlay` draws the next element on top of the previous one (FR-OUT-10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Overlay {
+    /// The black dots of both are united.
+    #[default]
+    Black,
+    /// The black dots of the element become white, its ground is transparent.
+    White,
+}
+
+impl Overlay {
+    /// Parses the value of `--overlay` (case-sensitive like `--frame`); `None` for anything else.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "black" => Some(Self::Black),
+            "white" => Some(Self::White),
+            _ => None,
+        }
+    }
+}
+
 /// One print command; jobs are rendered in order and joined horizontally (FR-OUT-01).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Job {
@@ -29,6 +50,9 @@ pub enum Job {
     QrCode(String),
     /// A drawing from SVG path data (`--draw-svg-path`, FR-EXT-06).
     SvgPath(String),
+    /// The next print command is drawn on top of the previous one (`--overlay`, FR-OUT-10); keeps
+    /// its place among the print commands, renders nothing itself.
+    Overlay(Overlay),
     /// Alignment of the following text blocks until the next one (`-a`, FR-TXT-05, Q-91); renders
     /// nothing.
     Align(Align),
@@ -48,8 +72,68 @@ impl Job {
         }
     }
 
-    /// Whether the job renders something (not a setting).
+    /// Whether the job has a place among the print commands (not a setting).
     pub fn is_visible(&self) -> bool {
         self.setting_option().is_none()
+    }
+}
+
+/// The first and the last index of the print commands that `--overlay` draws on top of each other,
+/// among them the one at `index` (FR-OUT-10); twice `index` without an overlay. Settings between
+/// them do not matter.
+pub fn overlay_group(jobs: &[Job], index: usize) -> (usize, usize) {
+    let print_commands: Vec<usize> = (0..jobs.len())
+        .filter(|&at| jobs.get(at).is_some_and(Job::is_visible))
+        .collect();
+    let is_overlay = |at: &usize| matches!(jobs.get(*at), Some(Job::Overlay(_)));
+    // the elements before or after `index`, from the inside to the outside
+    let outermost = |others: &mut dyn Iterator<Item = usize>| {
+        let mut found = index;
+        while others.next().as_ref().is_some_and(is_overlay) {
+            match others.next() {
+                Some(at) if !is_overlay(&at) => found = at,
+                _ => break,
+            }
+        }
+        found
+    };
+    let before = print_commands.iter().copied().rev();
+    let after = print_commands.iter().copied();
+    (
+        outermost(&mut before.filter(|&at| at < index)),
+        outermost(&mut after.filter(|&at| at > index)),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fr_out_10_overlay_group() {
+        let line = || Job::VLine(Length::Px(1));
+        let over = || Job::Overlay(Overlay::Black);
+        let jobs = [
+            line(),
+            line(),
+            over(),
+            Job::Align(Align::Right),
+            line(),
+            Job::Align(Align::Left),
+            over(),
+            line(),
+            line(),
+        ];
+        let groups = [0, 1, 4, 7, 8].map(|index| overlay_group(&jobs, index));
+        assert_eq!(groups, [(0, 0), (1, 7), (1, 7), (1, 7), (8, 8)]);
+        // --overlay without an element before or after it
+        assert_eq!(overlay_group(&[over(), line(), over()], 1), (1, 1));
+    }
+
+    #[test]
+    fn fr_out_10_overlay_values() {
+        assert_eq!(Overlay::parse("black"), Some(Overlay::default()));
+        assert_eq!(Overlay::parse("white"), Some(Overlay::White));
+        assert_eq!(Overlay::parse("White"), None);
     }
 }
