@@ -98,6 +98,21 @@ reuse lint                                   # SPDX license information (REUSE)
 - Prefer a library over writing it yourself. New dependencies only after review per NFR-11, with an entry in `docs/dependencies.md` and an ADR.
 - Protocol details (command bytes, parameters, limits, status fields) only from the Brother reference, with a section reference (e.g. `Ref. 4 "ESC i z"`), never from memory or from the predecessor projects (NFR-13). The PDF is kept locally under `docs/` and is not committed.
 
+## Analyses and proposals
+
+Every analysis or proposal of a change states its estimated complexity, before anything is implemented:
+
+| Level | Criteria (the highest one that applies counts) |
+|---|---|
+| **low** | One crate or only documents; no new option, no changed behaviour beyond the request |
+| **medium** | Several crates, a new or changed option, or regenerated golden images or generated docs |
+| **high** | New dependency or ADR, change to the layers or to a trait (`Transport`, `DeviceDiscovery`), new protocol commands, breaking change of the command line or config file, platform-specific code, or a device test needed |
+
+- Format: `Complexity: <level> – <reason in one sentence>`, naming the affected crates and the main risk. If the estimate is uncertain, say what it depends on.
+- **high**: point this out at the start of the answer, and offer at least one simpler alternative (smaller scope, existing library, split into sub-steps, or not doing it), each with its complexity and what is lost compared to the full solution. Recommend one and wait for the owner's decision before implementing.
+- If no reasonable alternative exists, say so and why.
+- If a change turns out to be more complex during implementation than estimated, stop at **high**, report it and offer alternatives again.
+
 ## Making changes
 
 1. Behaviour change: update the specification first, then tests, then code.
