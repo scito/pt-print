@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # CI on macOS (NFR-PLT-01, FR-PLT-06, Q-180). Runs on every push and pull request like ci.yml. A
 # workflow of its own with its own badge, because GitHub often has no free macOS runner and cancels
-# the jobs after 15 minutes; then only this workflow is red: "Re-run failed jobs".
+# the jobs after 15 minutes; then only this workflow is red, and macos-retry.yml restarts it (Q-204).
 name: macOS
 
 on:

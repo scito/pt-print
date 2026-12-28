@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Restart macOS runs that got no runner (NFR-PLT-01, Q-204): GitHub often has no free macOS runner
+# and cancels the waiting jobs after 15 minutes. Up to 10 restarts per run. A run with a job that
+# has started, so with a real error, is not restarted. GitHub reads this file only from the default
+# branch, but it applies to the runs of all branches.
+name: macOS retry
+
+on:
+  workflow_run:
+    workflows: [macOS, Homebrew tap]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    name: restart without runner
+    # "failure" also without a runner; a run cancelled by hand or by a newer push is "cancelled"
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt <= 10
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restart the jobs that got no runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          # true if every job that is not green never got a runner (the same in dependabot-automerge.yml)
+          no_runner=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '
+            [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+            | length > 0 and all(.conclusion == "cancelled" and (.runner_id // 0) == 0 and .steps == [])')
+          if [ "$no_runner" != true ]; then
+            echo "a job has started and failed: no restart"
+            exit 0
+          fi
+          # a restarted old run would cancel the newer one (concurrency)
+          newest=$(gh api --method GET "repos/$GH_REPO/actions/workflows/$WORKFLOW_ID/runs" \
+            -f branch="$BRANCH" -f event="$EVENT" -F per_page=1 --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN_ID" ]; then
+            echo "there is a newer run ($newest): no restart"
+            exit 0
+          fi
+          echo "::notice::no macOS runner in attempt $ATTEMPT, restart $ATTEMPT of 10"
+          gh run rerun "$RUN_ID" --failed

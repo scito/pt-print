@@ -53,7 +53,7 @@ Test locations:
 
 - Never put logic in the CLI. Library crates do not write to stdout/stderr, do not call `exit` and read neither arguments nor environment variables.
 - Render and protocol do not know each other. `clap` only in the CLI, `ratex-*` only in `crates/pt-print-render/src/math/ratex.rs` (FR-TEX-04), `nusb`/`bluer`/`nix`/`windows-sys` only in transport.
-- Platforms: options and messages depend on `core::Platform` (a parameter, tested on Linux for all platforms via `CliRunner::platform`); only transports use `cfg`. Windows MSVC builds link the C runtime statically (`.cargo/config.toml`, ADR 0020); `RUSTFLAGS` replaces these flags. Check Windows code with `cargo clippy --workspace --all-targets --all-features --target x86_64-pc-windows-gnu`; macOS only builds in CI (`macos.yml`; cancelled jobs there mean that GitHub had no free runner).
+- Platforms: options and messages depend on `core::Platform` (a parameter, tested on Linux for all platforms via `CliRunner::platform`); only transports use `cfg`. Windows MSVC builds link the C runtime statically (`.cargo/config.toml`, ADR 0020); `RUSTFLAGS` replaces these flags. Check Windows code with `cargo clippy --workspace --all-targets --all-features --target x86_64-pc-windows-gnu`; macOS only builds in CI (`macos.yml`; cancelled jobs there mean that GitHub had no free runner, `macos-retry.yml` restarts them up to 10 times).
 - Hardware is accessed only through the `Transport` and `DeviceDiscovery` traits (NFR-14).
 
 ## Commands

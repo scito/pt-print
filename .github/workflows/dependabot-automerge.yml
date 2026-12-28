@@ -25,7 +25,8 @@ jobs:
   automerge:
     if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # up to 11 attempts of macos.yml of 15 minutes each without a runner (Q-204)
+    timeout-minutes: 240
     steps:
       - id: metadata
         uses: dependabot/fetch-metadata@v3
@@ -36,17 +37,30 @@ jobs:
           steps.metadata.outputs.update-type == 'version-update:semver-minor'
         env:
           GH_TOKEN: ${{ github.token }}
-          WORKFLOWS: repos/${{ github.repository }}/actions/workflows
+          ACTIONS: repos/${{ github.repository }}/actions
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           for workflow in ci.yml macos.yml; do
             while true; do
               # status and conclusion of the newest run for this commit; empty until it exists
-              run=$(gh api "$WORKFLOWS/$workflow/runs?event=pull_request&head_sha=$SHA&per_page=1" \
-                --jq '.workflow_runs[0] | select(. != null) | "\(.status) \(.conclusion)"') || run=
+              run=$(gh api "$ACTIONS/workflows/$workflow/runs?event=pull_request&head_sha=$SHA&per_page=1" \
+                --jq '.workflow_runs[0] | select(. != null) | "\(.status) \(.conclusion) \(.run_attempt) \(.id)"') || run=
               echo "$workflow: ${run:-no run yet}"
               case "$run" in
-                "completed success") break ;;
+                "completed success "*) break ;;
+                "completed failure "*)
+                  read -r _ _ attempt id <<< "$run"
+                  # without a macOS runner macos-retry.yml restarts the run up to 10 times
+                  no_runner=
+                  if [ "$workflow" = macos.yml ] && [ "$attempt" -le 10 ]; then
+                    no_runner=$(gh api "$ACTIONS/runs/$id/jobs?per_page=100" --jq '
+                      [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+                      | length > 0 and all(.conclusion == "cancelled" and (.runner_id // 0) == 0 and .steps == [])') ||
+                      no_runner=true # unknown: look again
+                  fi
+                  if [ "$no_runner" != true ]; then
+                    echo "::error::$workflow is not green, not merged"; exit 1
+                  fi ;;
                 completed*) echo "::error::$workflow is not green, not merged"; exit 1 ;;
               esac
               sleep 30

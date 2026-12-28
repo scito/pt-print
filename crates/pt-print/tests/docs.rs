@@ -365,7 +365,19 @@ fn nfr_plt_01_ci_matrix_and_line_endings() {
     assert!(macos.contains("runs-on: macos-latest"));
     assert!(macos.contains("cargo test --workspace --all-features"));
     // updates of dependencies are merged only if both are green (Q-180)
-    assert!(workflow("dependabot-automerge.yml").contains("in ci.yml macos.yml;"));
+    let automerge = workflow("dependabot-automerge.yml");
+    assert!(automerge.contains("in ci.yml macos.yml;"));
+    // runs without a macOS runner are restarted up to 10 times, by both workflows recognized with
+    // the same condition (Q-204); "workflows" are the names of the workflows
+    let retry = workflow("macos-retry.yml");
+    assert!(retry.contains("workflows: [macOS, Homebrew tap]"));
+    assert!(macos.contains("\nname: macOS\n"));
+    assert!(workflow("homebrew-tap.yml").contains("\nname: Homebrew tap\n"));
+    assert!(retry.contains("run_attempt <= 10"));
+    assert!(automerge.contains("\"$attempt\" -le 10"));
+    let condition = "all(.conclusion == \"cancelled\" and (.runner_id // 0) == 0 and .steps == [])";
+    assert!(retry.contains(condition));
+    assert!(automerge.contains(condition));
     let attributes = std::fs::read_to_string(root().join(".gitattributes")).unwrap();
     assert!(attributes.contains("* text=auto eol=lf"));
     assert!(attributes.contains("*.png binary"));
