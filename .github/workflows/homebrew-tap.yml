@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Homebrew tap (FR-PLT-06, Q-162, Q-203): install both formulas on macOS. They point to the last
+# published release, so this checks the formulas, not the code of the commit. Therefore not on every
+# push, because GitHub often has no free macOS runner, but:
+# - when the formulas or this workflow change,
+# - after homebrew.yml has set a new release: its commit starts no workflow, because it is pushed
+#   with the GITHUB_TOKEN,
+# - every week, because Homebrew and macOS change too.
+name: Homebrew tap
+
+on:
+  push:
+    # without it also every tag: GitHub does not apply "paths" to tags
+    branches: ["**"]
+    paths:
+      - "HomebrewFormula/**"
+      - ".github/workflows/homebrew-tap.yml"
+  pull_request:
+    paths:
+      - "HomebrewFormula/**"
+      - ".github/workflows/homebrew-tap.yml"
+  workflow_run:
+    workflows: [Homebrew]
+    types: [completed]
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a branch or pull request cancels its older run; on master every run finishes (a
+# group of its own per run, because a shared group would also drop waiting runs).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  homebrew:
+    name: Homebrew tap (FR-PLT-06)
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: brew tap scito/pt-print "file://$GITHUB_WORKSPACE"
+      - name: pt-print (finished program)
+        run: |
+          brew install scito/pt-print/pt-print
+          brew test scito/pt-print/pt-print
+          pt-print --version
+          brew uninstall scito/pt-print/pt-print
+      - name: pt-print-source (build from source)
+        run: |
+          brew install scito/pt-print/pt-print-source
+          brew test scito/pt-print/pt-print-source
+          pt-print --version

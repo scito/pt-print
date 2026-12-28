@@ -235,7 +235,20 @@ fn fr_plt_06_repository_is_a_homebrew_tap() {
     let notes = read("scripts/release-notes.sh");
     assert!(notes.contains("brew install scito/pt-print/pt-print\\`"));
     assert!(notes.contains("pt-print-source"));
-    assert!(read(".github/workflows/macos.yml").contains("brew tap scito/pt-print"));
+    // both formulas are installed when they change, after a release and every week (Q-203)
+    let workflow = read(".github/workflows/homebrew-tap.yml");
+    for part in [
+        "brew tap scito/pt-print",
+        "brew install scito/pt-print/pt-print\n",
+        "brew install scito/pt-print/pt-print-source\n",
+        "- \"HomebrewFormula/**\"",
+        "workflows: [Homebrew]",
+        "- cron:",
+    ] {
+        assert!(workflow.contains(part), "homebrew-tap.yml misses {part}");
+    }
+    assert!(read(".github/workflows/homebrew.yml").contains("\nname: Homebrew\n"));
+    assert!(!read(".github/workflows/macos.yml").contains("brew tap"));
 }
 
 /// The macOS tarball (FR-PLT-06, Q-161) is built, checked (NFR-15) and attached to the release.
