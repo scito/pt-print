@@ -10,11 +10,19 @@ on:
   schedule:
     - cron: "17 5 * * *"
 
+# A new push to a branch or pull request cancels its older run; on master every run finishes (a
+# group of its own per run, because a shared group would also drop waiting runs).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
   # New or changed snapshots fail the build (NFR-14).
   INSTA_UPDATE: "no"
+  # Line numbers in backtraces are enough: faster builds and smaller caches than full debug info.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   deny:
@@ -66,21 +74,12 @@ jobs:
           components: clippy, llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
       # the platform's own code (usbprint, serial ports) with and without Bluetooth
-      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - if: matrix.os != 'ubuntu-latest' # there the job "lint" runs it
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
-      - run: cargo test --workspace
-      # feature "testing" also enables the doc tests of the mocks and fixtures
+      # no second run without --all-features: it has the same test binaries; the feature "testing"
+      # also enables the doc tests of the mocks and fixtures
       - run: cargo test --workspace --all-features
-      - name: VERSIONINFO of pt-print.exe (NFR-PLT-02)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          cargo build -p pt-print
-          $v = (Get-Item target/debug/pt-print.exe).VersionInfo
-          $v | Format-List ProductName, ProductVersion, FileVersion, FileDescription, OriginalFilename, LegalCopyright
-          if ($v.ProductName -ne 'pt-print' -or $v.OriginalFilename -ne 'pt-print.exe' -or -not $v.ProductVersion) {
-            throw 'VERSIONINFO missing or incomplete (NFR-PLT-02)'
-          }
       # RUSTFLAGS would replace the static C runtime of .cargo/config.toml (ADR 0020)
       - name: DLL imports of pt-print.exe (NFR-15)
         if: runner.os == 'Windows'
@@ -89,6 +88,16 @@ jobs:
           unset RUSTFLAGS
           cargo build --release --locked -p pt-print
           scripts/check-runtime-deps.sh target/release/pt-print.exe
+      # of the release program that the step before has built
+      - name: VERSIONINFO of pt-print.exe (NFR-PLT-02)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $v = (Get-Item target/release/pt-print.exe).VersionInfo
+          $v | Format-List ProductName, ProductVersion, FileVersion, FileDescription, OriginalFilename, LegalCopyright
+          if ($v.ProductName -ne 'pt-print' -or $v.OriginalFilename -ne 'pt-print.exe' -or -not $v.ProductVersion) {
+            throw 'VERSIONINFO missing or incomplete (NFR-PLT-02)'
+          }
       - name: Requirement coverage (NFR-02)
         if: runner.os == 'Linux'
         run: scripts/fr-coverage.sh
@@ -167,21 +176,10 @@ jobs:
           gh auth setup-git
           git push --force "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" badges
 
-  runtime-deps:
-    name: runtime dependencies (NFR-15)
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --all-features -p pt-print
-      - run: scripts/check-runtime-deps.sh target/release/pt-print
-
   # FR-INS-05: the Linux packages of the release, built on every push so that a broken package
   # shows up before a release (aarch64 only in the release workflow)
   deb:
-    name: tarball and .deb (FR-INS-05)
+    name: tarball and .deb (FR-INS-05, NFR-15)
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
@@ -191,7 +189,9 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deb
-      - run: cargo build --release --locked -p pt-print
+      - run: cargo build --release --locked --all-features -p pt-print
+      - name: runtime dependencies (NFR-15)
+        run: scripts/check-runtime-deps.sh target/release/pt-print
       - run: scripts/package-linux.sh tarball
       - run: scripts/package-linux.sh deb
       - run: |
