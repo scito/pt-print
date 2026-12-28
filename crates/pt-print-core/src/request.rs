@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use pt_print_protocol::DeviceInfo;
+use pt_print_protocol::{DeviceInfo, TapeInfo};
 use pt_print_render::{Align, Ends, FontSize, Job, QrEcc, Vertical};
 
 /// Default font (FR-TXT-03, Q-45).
@@ -166,6 +166,13 @@ pub enum OutputTarget {
 pub enum WidthSource {
     /// `--force-tape-width`.
     Forced(u32),
+    /// `--tape-width`: as if this tape were inserted in this model (Q-190).
+    Tape {
+        /// The tape.
+        tape: &'static TapeInfo,
+        /// `--model` or the PT-P710BT.
+        model: &'static DeviceInfo,
+    },
     /// Status of the printer (nothing is printed).
     Printer(PrinterTarget),
     /// `--lp-width-px` and `--lp-dpi`.
@@ -186,6 +193,8 @@ pub enum Action {
         /// Source of the tape width.
         width: WidthSource,
     },
+    /// Only show the label, without a printer (FR-PRV-01, Q-190).
+    Preview(WidthSource),
     /// Print (FR-OUT-03, FR-LP-01).
     Print(OutputTarget),
 }

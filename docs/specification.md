@@ -1,7 +1,7 @@
 # Specification pt-print
 
 As of: 2026-12-28.
-Status: **M1–M12 implemented**: version 1 (M1–M6, 2026-12-04), M7 (CLI on Windows and macOS, 2026-12-04; USB and Bluetooth on Windows and macOS tested on a device 2026-12-20, Q-76), M8 (extensions, M8.1–M8.5, 2026-12-05), M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.12, 2026-12-19), M10 (Linux packages, 2026-12-06) and M11 (text layout, M11.1–M11.11, 2026-12-13). **M12** (graphic elements): M12.1 `--vline`, M12.2 `--invert`, M12.3 `--full-width` and M12.4 `--vertical` implemented (2026-12-19), M12.5 LaTeX formulas `--latex` implemented (2026-12-20; FR-TEX, Q-156, Q-157), M12.6 drawings from SVG path data `--draw-svg-path` implemented (2026-12-24; FR-EXT-06, Q-172, Q-173, Q-176), M12.7 frames `--frame` implemented (2026-12-24; FR-OUT-09, Q-179), M12.8 frames of a thick and a thin line implemented (2026-12-25; FR-OUT-09, Q-183). **M13** (operation and preview, M13.1–M13.7, Q-184–Q-200): M13.1 uniform values of options and cm implemented (2026-12-28; FR-CLI-10, FR-CLI-13), M13.2 smaller program implemented (2026-12-28; NFR-15, FR-PLT-03, Q-189), M13.3–M13.7 planned. Open are only questions on later versions: `--patch-panel` (Q-14), the graphical user interface (chapter 17, Q-24–Q-28), the graph of a function (FR-EXT-05, Q-169–Q-171) and SVG files (FR-EXT-07, Q-174, Q-175); barcodes (FR-BC-01) and chapter 19 are challenged before they are implemented (NFR-09).
+Status: **M1–M12 implemented**: version 1 (M1–M6, 2026-12-04), M7 (CLI on Windows and macOS, 2026-12-04; USB and Bluetooth on Windows and macOS tested on a device 2026-12-20, Q-76), M8 (extensions, M8.1–M8.5, 2026-12-05), M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.12, 2026-12-19), M10 (Linux packages, 2026-12-06) and M11 (text layout, M11.1–M11.11, 2026-12-13). **M12** (graphic elements): M12.1 `--vline`, M12.2 `--invert`, M12.3 `--full-width` and M12.4 `--vertical` implemented (2026-12-19), M12.5 LaTeX formulas `--latex` implemented (2026-12-20; FR-TEX, Q-156, Q-157), M12.6 drawings from SVG path data `--draw-svg-path` implemented (2026-12-24; FR-EXT-06, Q-172, Q-173, Q-176), M12.7 frames `--frame` implemented (2026-12-24; FR-OUT-09, Q-179), M12.8 frames of a thick and a thin line implemented (2026-12-25; FR-OUT-09, Q-183). **M13** (operation and preview, M13.1–M13.7, Q-184–Q-200): M13.1 uniform values of options and cm implemented (2026-12-28; FR-CLI-10, FR-CLI-13), M13.2 smaller program implemented (2026-12-28; NFR-15, FR-PLT-03, Q-189), M13.3 `--tape-width`, `-P` without `-w` and `--margin` with `-w` implemented (2026-12-28; FR-OUT-02, FR-PRV-01, FR-PRN-05), M13.4–M13.7 planned. Open are only questions on later versions: `--patch-panel` (Q-14), the graphical user interface (chapter 17, Q-24–Q-28), the graph of a function (FR-EXT-05, Q-169–Q-171) and SVG files (FR-EXT-07, Q-174, Q-175); barcodes (FR-BC-01) and chapter 19 are challenged before they are implemented (NFR-09).
 Language: All documents, including this specification (under `docs/` incl. ADRs, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, man page), as well as code, code comments and commit messages are in English, both content and file and directory names (Q-47).
 
 Sources:
@@ -50,6 +50,7 @@ Flow:
 flowchart TD
     A["Parse arguments"] --> A1["Read configuration file and merge with the arguments"] --> A2["Validate"] --> B{"Target?"}
     B -->|"--force-tape-width"| D["print_width = forced"]
+    B -->|"--tape-width"| D3["print_width = min(tape px, print head px) of --model"]
     B -->|"-L"| D2["print_width = --lp-width-px"]
     B -->|"USB / -U / -B"| C["Connect, init, read status<br/>print_width = min(tape px, print head px)"]
     C --> E{"--cut?"}
@@ -58,6 +59,7 @@ flowchart TD
     G -->|"yes"| H["Print info, exit 0"]
     G -->|"no"| I
     D --> I
+    D3 --> I
     D2 --> I
     I["Render and append jobs in order<br/>Text blocks depending on layout mode (chapter 5)"] --> J{"--middlemark?"}
     J -->|"yes"| K["Draw middle mark"]
@@ -103,7 +105,8 @@ flowchart TD
 | | `--font-margin` (`--fontmargin`) | – | – | Removed (M11.5, Q-128): error V29 with a hint to `--vmargin` (FR-OUT-06) |
 | | `--text-threshold` | `<percent>` or `auto` | `auto` = 44, with `--high-resolution` 36 | Coverage in percent from which a dot of text is black; smaller = heavier; a given value applies unchanged in both resolutions (M9.10, FR-TXT-06) |
 | `-w` | `--write-png` (`--writepng`) | `<file>` | – | Write PNG instead of printing |
-| | `--force-tape-width` | `<px>` | 0 | Set tape width in px (without printer) |
+| | `--force-tape-width` | `<px>` | 0 | Set tape width in px (without printer), for `-w` or `-P` |
+| | `--tape-width` | `<mm>` | – | Tape width in mm (without printer), for `-w` or `-P`: 3.5, 6, 9, 12, 18, 21, 24 or 36 (M13.3, Q-190, FR-OUT-02) |
 | | `--copies` | `<number>` | 1 | Number of identical printouts |
 | | `--timeout` | `<seconds>`, `auto` or `none` | `auto` = 1, or the minimum of the device (appendix A, Q-110) | Wait time for status response, `none` or 0 = infinite (M13.1, Q-187) |
 | `-q` | `--quiet` | – | off | No notices on success (M8.3, FR-CLI-12) |
@@ -152,7 +155,7 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 | `-M` | `--middlemark` | – | Middle mark top/bottom | FR-MRK-03 |
 | `-8` | `--chain` | – | No feed/cut at the end (Q-124) | FR-PRN-04 |
 | `-A` | `--auto-cut` (alias `--precut`, the C name, Q-124) | – | Cut before the label | FR-PRN-03 |
-| | `--margin` | `<length>`, `<before>:<after>` or `auto` | Margin before and after the label in mm (default) or px, one value for both ends or two for each end (M11.5, Q-142), 2–127 mm or 14–900 px, with `--high-resolution` 28–1800 px (Q-39, Q-94, Q-111); if not given or `auto`, the printer's default, also if the configuration file has a margin (M13.1, Q-187) | FR-PRN-05 |
+| | `--margin` | `<length>`, `<before>:<after>` or `auto` | Margin before and after the label in mm (default) or px, one value for both ends or two for each end (M11.5, Q-142), 2–127 mm or 14–900 px, with `--high-resolution` 28–1800 px (Q-39, Q-94, Q-111); if not given or `auto`, the printer's default, also if the configuration file has a margin (M13.1, Q-187); with `-w` white columns in the PNG (M13.3, Q-191) | FR-PRN-05 |
 | | `--feed` | `<px>` | Alias of `--margin <px>px` (the C name, Q-106, Q-107; M9.2): an integer without unit, the same limits and checks (V21, V22); of `--margin` and `--feed` the last one wins | FR-PRN-05 |
 | | `--cut-every` | `<n>` or `none` | Cut after every n copies, 0–99, default 1; `none` or 0 = never between copies (M9.4, Q-114) | FR-OUT-05 |
 | | `--mirror` | – | Mirror the label along the tape (M9.3, Q-117) | FR-OUT-04 |
@@ -194,7 +197,7 @@ Help text header: `pt-print is a command line tool to print labels on Brother P-
 | text layout (for the following texts) | `-a`, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`, `--tight-lines`, `--vbox`, `--measure-extra` (global, its help text says so), `--max-length`, `--fixed-length`, `-W`, `-r`, `--rotate-repeat`, `--angle`, `--vertical`, `--column-gap`, `-F`, `--cable-diameter`, `--fold-marks` |
 | label | `--margin`, `--feed`, `--vmargin`, `--invert`, `--frame`, `--frame-stroke`, `--mirror`, `--full-width`, `-M`, `--qr-ecc`, `-f` |
 | printing and cutting | `--copies`, `-A`, `-8`, `--cut-every`, `--halfcut`, `--compensate-cut`, `-H` |
-| output and preview | `-w`, `--force-tape-width`, `-P` |
+| output and preview | `-w`, `--tape-width`, `--force-tape-width`, `-P` |
 | printer connection | `-U`, `--usb-serial`, `-B`/`--bt-address`, `-N`, `--bt-port`, `--model`, `--timeout`, `--compress`, `-L`, `--lp-dpi`, `--lp-width-px`, `--lp-options` |
 | configuration | `--config`, `--no-config`, the `--no-…` switches of FR-CFG-03 in the order of the groups above |
 | information and messages | `--info`, `--list-supported`, `--list-connected-usb`, `--list-ports`, `-q`, `--debug`, `-h`, `--usage`, `-V` |
@@ -212,7 +215,7 @@ Help epilog: names the path of the configuration file (FR-CFG-01) and the notati
 | | `--usb-serial` (alias `--serial`, the C name) | `<serial>` | – | Use the USB printer with this serial number (M9.7) | FR-EXT-02 |
 | `-B` | `--bt-address` | `<MAC>` | – | Bluetooth (RFCOMM) to a paired printer; Linux only, on Windows and macOS `-B` is `--bt-port` (FR-PLT-02, Q-124) | FR-BT |
 | `-N` | `--bt-channel` | `<n>` or `auto` | `auto` | RFCOMM channel; `auto` searches for it (M8.1, FR-BT-03; default since 2026-12-05, Q-63) | FR-BT-01 |
-| | `--model` | `<name>` | `PT-P710BT` | Device profile for Bluetooth | FR-BT-02 |
+| | `--model` | `<name>` | `PT-P710BT` | Device profile for Bluetooth, printer of `--tape-width` (M13.3, Q-190) | FR-BT-02, FR-OUT-02 |
 | `-L` | `--lp` | – | – | Output via `lp` to a CUPS printer | FR-LP |
 | | `--lp-dpi` | `<dpi>` | 203 | Render dpi for `lp` | FR-LP-01 |
 | | `--lp-width-px` | `<px>` | 203 | Tape width for `lp` | FR-LP-01 |
@@ -302,26 +305,26 @@ All checks run after reading all options and merging with the configuration file
 
 | ID | Condition | Message |
 |---|---|---|
-| V1 | `--force-tape-width` without `-w` | `Option --writepng missing` |
-| V2 | `--force-tape-width` with `--info` | `Options --force-tape-width and --info can't be used together` (Q-96; the C version writes `--force_tape_width`) |
+| V1 | `--force-tape-width` or `--tape-width` without `-w` and without the preview (`-P` or `preview = true`; M13.3, Q-190, Q-191) | `Option --write-png or --preview missing` |
+| V2 | `--force-tape-width` or `--tape-width` with `--info` | `Options --<option> and --info can't be used together` (Q-96; the C version writes `--force_tape_width`) |
 | V3 | dropped (Q-93): `-C` without print commands can be combined with any option, see FR-CUT | – |
 | V4 | `-m` and `--font` or `--code-font` contains `/` or ends (case-insensitive) in `.ttf`, `.otf`, `.ttc` (file path as in FR-TXT-03, Q-50) | `Option --markdown requires a font name, not a font file` |
 | V5 | dropped (Q-135, M11.1): a text block may have any number of lines; the tape width limits them through the font size (FR-TXT-04, FR-TXT-05) | – |
 | V6 | dropped with V5 (Q-135, M11.1) | – |
 | V7 | More than one of `-U`, `-B`, `-L` | `Options --usb, --bt-address and --lp are mutually exclusive` |
-| V8 | `-N`/`--bt-channel` or `--model` without Bluetooth transport (`-B` or `transport = "bluetooth"` from the configuration file) | `Option --<option> requires --bt-address` |
+| V8 | `-N`/`--bt-channel` or `--model` without Bluetooth transport (`-B` or `transport = "bluetooth"` from the configuration file); `--model` is also allowed with `--tape-width` (M13.3, Q-190) | `Option --<option> requires --bt-address` |
 | V9 | `--lp-dpi`, `--lp-width-px` or `--lp-options` without `lp` transport (`-L` or `transport = "lp"`) | `Option --<option> requires --lp` |
 | V10 | `-L` with `--info`, `--chain`, `--auto-cut`, `--timeout`, `--cut-every` (M9.4), `--high-resolution` (M9.8), `--compress` (M9.5), `--halfcut` (M9.6), `--compensate-cut` (M9.12) or `--full-width` (M12.3) | `Option --<option> can't be used with --lp` |
-| V11 | `--force-tape-width` with `-U`, `-B` or `-L` or with `transport` from the configuration file (Q-51) | `Option --force-tape-width can't be used with --usb, --bt-address or --lp` |
+| V11 | `--force-tape-width` or `--tape-width` with `-U`, `-B` or `-L`; a `transport` from the configuration file has no effect with them (M13.3, Q-190; changes Q-51) | `Option --<option> can't be used with --usb, --bt-address or --lp` |
 | V12 | Invalid MAC address for `-B` (not `XX:XX:XX:XX:XX:XX`, hex) | `invalid bluetooth address '<value>'` |
 | V13 | `--model` not in the device table or P-Lite/not supported | `unknown printer model '<name>' (see --list-supported)` |
 | V21 | A value of `--margin` (each of the two, Q-142) less than 2 mm or greater than 127 mm, or less than 14 px or greater than 900 px (Q-94); with `--high-resolution` (command line or configuration file) less than 28 px or greater than 1800 px (FR-PRN-07, Q-111) | `Option --margin must be between 2 and 127 mm or 14 and 900 px`, with `--high-resolution` `… or 28 and 1800 px` |
-| V22 | `--margin` with `-w` or `-L` | `Option --margin can only be used when printing via --usb or --bt-address` |
+| V22 | `--margin` with `-L` or with `transport = "lp"` from the configuration file; no longer with `-w` (M13.3, Q-191 (4)) | `Option --margin can't be used with --lp` |
 | V29 | `--font-margin` or `--fontmargin` (removed in M11.5, Q-128) | `Option --font-margin was removed, use --vmargin` |
 | V32 | A text block (also `-m`) for which both `--fixed-length` and `--max-length` apply, after the order-dependent options and the configuration keys (M11.8, Q-130, Q-145 (3)); `none` resets them | `--fixed-length cannot be combined with --max-length` |
 | V31 | A text block (also `-m`) for which `--min-font-size` is larger than `--max-font-size`, after the order-dependent options and the configuration keys (M11.7, Q-137, Q-144 (3)) | `--min-font-size <a> is larger than --max-font-size <b>` |
 | V30 | A text block (also `-m`) for which `--tight-lines` and `--line-spacing` or `--line-gap` apply, after the order-dependent options and the configuration keys (M11.6, Q-143); `auto` resets the two | `--tight-lines cannot be combined with --line-spacing or --line-gap` |
-| V28 | `--usb-serial` with `-B`, `--bt-port`, `-L` or `--force-tape-width`, or with `transport = "bluetooth"` or `"lp"` from the configuration file (M9.7, Q-112 (5)) | `Option --usb-serial can only be used with --usb` |
+| V28 | `--usb-serial` with `-B`, `--bt-port`, `-L`, `--force-tape-width` or `--tape-width`, or with `transport = "bluetooth"` or `"lp"` from the configuration file (M9.7, Q-112 (5)) | `Option --usb-serial can only be used with --usb` |
 | V25 | Option that is hidden on the platform (M7, chapter 18) | `Option --<option> is not supported on this platform` |
 | V23 | `--quiet` with `--debug` (M8.3, Q-71) | `Options --quiet and --debug can't be used together` |
 | V26 | `-a`, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap` (M11.2) or `--vbox` (M11.3) or `--vmargin` (M11.5) or `--invert`/`--no-invert` (M12.2) or `--tight-lines`/`--no-tight-lines` (M11.6) or `--max-length`, `--max-font-size`, `--min-font-size` (M11.7) or `--fixed-length` (M11.8) or `--wrap`/`--no-wrap` (M11.9) or `-r`/`--no-rotate`, `--rotate-repeat`/`--no-rotate-repeat`, `--angle` (M11.10) or `-F`/`--no-flag`, `--cable-diameter`, `--fold-marks`/`--no-fold-marks` (M11.11) or `--vertical`/`--no-vertical`, `--column-gap` (M12.4) or `--draw-viewbox`, `--draw-stroke`, `--draw-fill`/`--no-draw-fill` (M12.6) or `--frame`/`--no-frame`, `--frame-stroke` (M12.7) between a text block and an `-n` that continues it (`-t a -a c -n b`; Q-91, already during parsing); the first such option after the block is named | `Option --<option> can't be used between --text and --newline` |
@@ -342,6 +345,8 @@ All checks run after reading all options and merging with the configuration file
 | V39 | A text block for which `--latex` and `-W` apply (checked as V16; with `-m` too, V20 is reported; M12.5, FR-TEX-03) | `Option --latex can't be combined with --wrap` |
 | V40 | `-` (stdin) given more than once as the file of `-i`, `-I` or `--text-file` or as positional argument (FR-TXT-08, Q-177, Q-178) | `standard input can only be read once` |
 | V41 | The positional argument `-` while stdin is a terminal (FR-CLI-01, Q-178); `-i -`, `-I -` and `--text-file -` still read from the terminal | `standard input is a terminal, use -t - to print a dash` |
+| V42 | `--force-tape-width` with `--tape-width` (M13.3, Q-190) | `Options --force-tape-width and --tape-width can't be used together` |
+| V43 | `--tape-width 36` with a model whose print head is narrower than the printable width of this tape, also with the default PT-P710BT (192 px, print head 128 px; M13.3, Q-190, Q-191 (8)) | `a tape of 36 mm does not fit <name>, use --model` |
 
 V14–V20 concern the layout options (FR-CLI-08, chapter 5) and come with them, not in version 1. V21 and V22 belong to version 1, V25 to M7, V23 to M8.3, V28 to M9.7.
 
@@ -421,7 +426,7 @@ Default values for global options can be stored in a configuration file. Values 
 | `quiet` | boolean | `-q` (M8.3) |
 | `qr-ecc` | `low`, `medium`, `quartile`, `high` or `L`, `M`, `Q`, `H`, in any case | `--qr-ecc` (M8.4) |
 
-- Not allowed are print commands (`-t`, `-n`, `-i`, `-I`, `-c`, `-p`, positional arguments), one-off commands (`-C`, `--info`, `--help` …), `-w` and `--force-tape-width`.
+- Not allowed are print commands (`-t`, `-n`, `-i`, `-I`, `-c`, `-p`, positional arguments), one-off commands (`-C`, `--info`, `--help` …), `-w`, `--force-tape-width` and `--tape-width`.
 - The layout options of chapter 5 are added with their milestones (Q-43): `max-length`, `max-font-size`, `min-font-size` with M11.7, `fixed-length` with M11.8, `wrap` with M11.9, `rotate`, `rotate-repeat`, `angle` with M11.10, `flag`, `fold-marks`, `cable-diameter` with M11.11.
 
 #### FR-CFG-03 Precedence
@@ -434,7 +439,8 @@ Default values for global options can be stored in a configuration file. Values 
 - Unknown key → `config file '<file>': unknown key '<key>'`, exit 1.
 - Wrong type or invalid value (incl. invalid MAC address and unknown model, cf. V12, V13) → `config file '<file>': invalid value for '<key>'`, exit 1.
 - `transport = "bluetooth"` without `bt-address` → `config file '<file>': transport 'bluetooth' requires 'bt-address'`, exit 1.
-- The combination checks V1–V13, V21, V22 (with chapter 5 additionally V14–V20) refer to the command line; V21 also checks a `margin` from the file against the px range of the resolution in use when it applies (FR-PRN-07). Values from the file that have no effect in the chosen use case are ignored without error (e.g. `font` with `--cut`, `bt-channel` and `model` without Bluetooth, `lp-*` without `lp`, `copies` with `-w`). Exception: A transport from the file counts for the checks as if given on the command line (e.g. V10 with `transport = "lp"` and `--cut`, V11 with `transport` and `--force-tape-width`, Q-51), as long as the command line specifies no transport.
+- The combination checks V1–V13, V21, V22 (with chapter 5 additionally V14–V20) refer to the command line; V21 also checks a `margin` from the file against the px range of the resolution in use when it applies (FR-PRN-07). Values from the file that have no effect in the chosen use case are ignored without error (e.g. `font` with `--cut`, `bt-channel` and (except with `--tape-width`) `model` without Bluetooth, `lp-*` without `lp`, `copies` with `-w`). Exception: A transport from the file counts for the checks as if given on the command line (e.g. V10 with `transport = "lp"` and `--chain`), as long as the command line specifies no transport. With `--force-tape-width` and `--tape-width` it has no effect (M13.3, Q-190).
+- `margin` from the file has no effect with `-w` and with the preview without a printer (M13.3, Q-199): otherwise printing the PNG with `-i` or `-I` would add the margins a second time.
 
 ---
 
@@ -803,6 +809,8 @@ Jobs are rendered in order and appended horizontally. Height = maximum of the pa
 - Image viewer cannot be started → `cannot open image viewer: <reason>`, exit 1.
 - Both checks happen before any output; nothing is written or printed.
 - Applies to all outputs (`-w`, `-L`, printer).
+- **Without output** (M13.3, Q-190, Q-191): `--tape-width` or `--force-tape-width` without `-w` only shows the label. After the same lengths, `Press Enter to close the preview` replaces the question; the program waits for a line or EOF, so that the temporary file still exists when the viewer reads it, then deletes it, exit 0. The checks for a terminal and a graphical environment stay. Nothing is shown without print commands (as FR-OUT-02).
+  - The label is that of `-w` with the same options, with the margins of `--margin` as white columns. With `--tape-width` the note on the minimum length appears as with a printer; with `--margin` it compares the label including its margins with the minimum tape length.
 
 ### FR-OUT-02 PNG output `-w`
 - Write image as 1-bit/palette PNG; resolution = render dpi (with `--high-resolution` along the tape twice, FR-PRN-07).
@@ -811,6 +819,8 @@ Jobs are rendered in order and appended horizontally. Height = maximum of the pa
 - `--force-tape-width` less than 1 (since Q-96 also 0, which previously counted as "not set") or not a number → `pt-print: invalid value for --force-tape-width: '<n>'` on stderr, exit 1 (Q-53).
 - Notices during rendering (`setting font size=`, `choosing font size=`, `ignoring setting font margin=`, `warning: font config not available`, with `--debug` `using font file '<path>'`) and the length on stdout, errors on stderr with exit 1 (Q-54).
 - No image (no jobs, no `-M`) → write nothing, exit 0.
+- `--tape-width <mm>` (M13.3, Q-190, Q-191): the label as if this tape (laminated) were inserted in the printer of `--model`, without `--model` the configuration key `model`, otherwise the PT-P710BT: print width (appendix B, at most the print head), dpi, `--full-width`, `--high-resolution` and `--vmargin` including their warnings. Notation as a length in mm or cm (FR-CLI-13), e.g. `12`, `3.5`, `3,5mm`, `1.2cm`. Any other width or notation, also px: `invalid value for --tape-width: '<value>' (3.5, 6, 9, 12, 18, 21, 24 or 36)`, exit 1. No configuration key.
+- `--margin` and `--feed` with `-w` (M13.3, Q-191 (4), Q-199): white columns before and after each label in the PNG, like `--pad`; both ends in full, converted with the dpi of the image along the tape, for every model. They count for the length in the output and for the maximum length (FR-PRN-06). When the PNG is printed later, the printer adds its own margins.
 - With `-U`/`-B` the printer is only queried for the tape width; with `-L`, `--lp-width-px` applies. Nothing is printed.
 
 ### FR-OUT-03 Printing
@@ -1006,9 +1016,9 @@ Only effective with `FLAG_HAS_PRECUT`, otherwise ignored.
 ### FR-PRN-05 Margin `--margin` (new, Q-39)
 - Without `--margin` no margin command is sent (as C); the printer's default applies. Device test PT-P710BT: corresponds to 14 dots (2 mm) before and after the label.
 - With `--margin <length>` (FR-CLI-13) the program sends per page `1B 69 64 n1 n2` with the margin in dots = `round(mm · dpi / 25.4)` or the value in px directly (n1 + n2·256, ref. 2.3.3, 4 "ESC i d"); at 180 dpi 2 mm = 14 dots, 127 mm = 900 dots; with `--high-resolution` the dpi along the tape (FR-PRN-07). The margin applies before and after the print image (device test M4) and with `--chain` between the labels.
-- Only for models with Brother reference (PT-P710BT, PT-P750W). For other models: warning `--margin is not supported for <name>, ignored`, continue without margin command.
+- Only for models with Brother reference (PT-P710BT, PT-P750W). For other models: warning `--margin is not supported for <name>, ignored`, continue without margin command. The same warning comes with the preview without a printer and `--tape-width` (FR-PRV-01).
 - `--feed <px>` (C name, M9.2, Q-107) is `--margin <px>px`: digits only (otherwise `invalid value for --feed: '<value>'`, exit 1), then the same checks and messages as `--margin` (V21, V22; `--feed 0` is V21, unlike C, which accepts 0–1000 dots). No configuration key of its own (`margin`, FR-CFG-02).
-- Two values `--margin <before>:<after>` (M11.5, Q-142): `ESC i d` gets the smaller value; the difference is added to every page as white raster lines at the end with the larger margin (before: at the start of the image, printed first; after: at its end), so with `--chain` and between copies each label keeps its margins (after the first plus before the second). The added lines count for the maximum label length (FR-PRN-06) and appear in the label lengths of FR-PRN-02 and in the preview (with `-w` and `-L` there is no `--margin`, V22). Both values are checked by V21. `--feed` keeps one value.
+- Two values `--margin <before>:<after>` (M11.5, Q-142): `ESC i d` gets the smaller value; the difference is added to every page as white raster lines at the end with the larger margin (before: at the start of the image, printed first; after: at its end), so with `--chain` and between copies each label keeps its margins (after the first plus before the second). The added lines count for the maximum label length (FR-PRN-06) and appear in the label lengths of FR-PRN-02 and in the preview (with `-w` both margins are white columns, FR-OUT-02; with `-L` there is no `--margin`, V22). Both values are checked by V21. `--feed` keeps one value.
 - `--pad` remains white image content independently of this (FR-MRK-02).
 - A margin below 2 mm is not possible (V21): with 0 dots the PT-P710BT prints beyond the cut (device test M3).
 

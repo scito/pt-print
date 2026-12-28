@@ -4,11 +4,24 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use pt_print_render::{Ends, FontSize, Job, QrEcc};
+use pt_print_protocol::{TAPES, TapeInfo};
+use pt_print_render::{Ends, FontSize, Job, Length, QrEcc};
 
 use crate::platform::Platform;
 use crate::request::BtChannel;
 use crate::text_file::TextFile;
+
+/// The tape of `--tape-width`: its width in mm or cm as a length of FR-CLI-13 (FR-OUT-02, Q-190).
+/// The 3.5 mm tape is the one the status calls 4 mm.
+pub fn tape_of_width(value: &str) -> Option<&'static TapeInfo> {
+    let Some(Length::CentiMm(width)) = Length::parse(value) else {
+        return None;
+    };
+    TAPES.iter().find(|tape| match tape.status_mm {
+        4 => width == 350,
+        mm => width == u32::from(mm) * 100,
+    })
+}
 
 /// Every option (and the positional text) that can be given; used for the combination rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -29,6 +42,8 @@ pub enum OptionId {
     TextThreshold,
     WritePng,
     ForceTapeWidth,
+    /// `--tape-width`.
+    TapeWidth,
     Copies,
     Timeout,
     Text,
@@ -195,6 +210,7 @@ impl OptionId {
             Self::TextThreshold => "text-threshold",
             Self::WritePng => "write-png",
             Self::ForceTapeWidth => "force-tape-width",
+            Self::TapeWidth => "tape-width",
             Self::Copies => "copies",
             Self::Timeout => "timeout",
             Self::Text | Self::Positional => "text",
@@ -332,6 +348,8 @@ pub struct Arguments {
     pub write_png: Option<PathBuf>,
     /// `--force-tape-width`, ≥ 1 (Q-53, Q-96).
     pub force_tape_width: Option<u32>,
+    /// `--tape-width` (FR-OUT-02, Q-190).
+    pub tape_width: Option<&'static TapeInfo>,
     /// `--copies`, ≥ 1 (Q-96).
     pub copies: Option<i64>,
     /// `--timeout`, ≥ 0 (Q-96).

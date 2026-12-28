@@ -13,13 +13,14 @@ use pt_print_protocol::session::{Observer, Page, PrintError, Profile, Session, S
 use pt_print_protocol::status::{MEDIA_TYPE_LAMINATED, error_bit};
 use pt_print_protocol::{
     BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, RasterImage, SerialPortKind, Status,
-    StatusKind, Transport, TransportError, UsbDeviceInfo, raster, tape,
+    StatusKind, TapeInfo, Transport, TransportError, UsbDeviceInfo, raster, tape,
 };
 use pt_print_render::{Bitmap, Ends, Length, RenderEvent, Resolution, join};
 
 use crate::lp::{self, Spooled};
 use crate::output::{
-    Across, Lengths, PngWritten, Ports, UseCaseError, confirm, render, write_png, write_sections,
+    Across, Lengths, PngWritten, Ports, UseCaseError, confirm, render, show, with_columns,
+    write_labels, write_png,
 };
 use crate::preview::{self, LabelLengths, LongLabel, MinimumLength, Strips};
 use crate::request::{
@@ -183,6 +184,8 @@ pub enum Outcome {
     Info(InfoReport),
     /// `--cut`.
     Cut,
+    /// The preview without output was closed (FR-PRV-01, Q-190).
+    Shown,
     /// `-w`: the files written, one per section (FR-CUT); empty if there was nothing to render.
     Png(Vec<PngWritten>),
     /// Printed `copies` copies, or nothing if there was nothing to render.
@@ -314,6 +317,10 @@ pub fn execute(
             preview::check(&request.settings, ports)?;
             return write_png(request, ports, reporter).map(Outcome::Png);
         }
+        Action::Preview(width) => {
+            preview::check(&request.settings, ports)?;
+            return show(request, width, ports, reporter).map(|()| Outcome::Shown);
+        }
         Action::Print(OutputTarget::Lp(lp)) => {
             preview::check(&request.settings, ports)?;
             return lp::print(request, lp, ports, reporter).map(Outcome::Spooled);
@@ -429,6 +436,14 @@ fn printer_status(
     }
 }
 
+/// `--margin` for the printer; with `-w` it is a part of the image instead (Q-191 (4)).
+fn printer_margins(request: &LabelRequest) -> Option<Ends> {
+    match request.action {
+        Action::WritePng { .. } => None,
+        _ => request.settings.margin,
+    }
+}
+
 fn run_session(
     request: &LabelRequest,
     session: &mut Session<'_>,
@@ -443,7 +458,7 @@ fn run_session(
     let tape_px = tape_width_px(&device, &status, reporter);
     let profile = session.profile();
     let lengths_at = |resolution: Resolution| {
-        let minimum = minimum_label(&device, profile, settings.margin, resolution.along);
+        let minimum = minimum_label(&device, profile, printer_margins(request), resolution.along);
         Lengths::new(resolution, minimum, Some(status.media_type()))
     };
     match &request.action {
@@ -457,10 +472,10 @@ fn run_session(
             }));
         }
         Action::WritePng { path, .. } => {
-            let resolution = resolution(settings, &device, &status, reporter);
+            let resolution = resolution(settings, &device, status.media_type(), reporter);
             let lengths = lengths_at(resolution);
-            let across = across(settings, &device, &status, tape_px, reporter);
-            let written = render_png(request, path, across, lengths, ports, reporter)?;
+            let across = across(settings, &device, Media::of(&status), tape_px, reporter);
+            let written = write_labels(request, path, across, lengths, ports, reporter)?;
             return Ok(Outcome::Png(written));
         }
         _ => {}
@@ -485,11 +500,11 @@ fn run_session(
         cut(session, &pages, settings, reporter, debug, wait)?;
         return Ok(Outcome::Cut);
     }
-    let resolution = resolution(settings, &device, &status, reporter);
+    let resolution = resolution(settings, &device, status.media_type(), reporter);
     pages.high_resolution = resolution.stretch() > 1;
     pages.switches(settings, &device, profile, reporter);
     let mut lengths = lengths_at(resolution);
-    let across = across(settings, &device, &status, tape_px, reporter);
+    let across = across(settings, &device, Media::of(&status), tape_px, reporter);
     pages.tape_px = across.print_width + 2 * across.overlap;
     let mut events = Vec::new();
     let labels = render(request, across, resolution, ports, &mut events);
@@ -543,34 +558,6 @@ fn run_session(
         bluetooth,
     };
     print_pages(session, &plan, reporter, debug, settings.debug)
-}
-
-/// `-w` with the tape width of the printer (FR-OUT-02).
-fn render_png(
-    request: &LabelRequest,
-    path: &std::path::Path,
-    across: Across,
-    lengths: Lengths,
-    ports: &mut Ports<'_>,
-    reporter: &mut dyn Reporter,
-) -> Result<Vec<PngWritten>, UseCaseError> {
-    // The file shows the tape, without the overlap (FR-OUT-08).
-    let across = Across {
-        overlap: 0,
-        ..across
-    };
-    let mut events = Vec::new();
-    let labels = render(request, across, lengths.resolution, ports, &mut events);
-    forward(reporter, events);
-    write_sections(
-        &labels?,
-        path,
-        &request.settings,
-        across.print_width,
-        lengths,
-        ports,
-        reporter,
-    )
 }
 
 /// The images of a job and how often they are printed (FR-OUT-03, FR-OUT-05).
@@ -1120,15 +1107,59 @@ fn tape_width_px(device: &DeviceInfo, status: &Status, reporter: &mut dyn Report
         }
         return 0;
     };
-    let px = match device.dpi {
-        180 => info.px_180,
-        360 => info.px_360,
-        other => {
-            reporter.report(Event::UnsupportedDpi(other));
-            0
-        }
-    };
+    printable_px(device, info, reporter)
+}
+
+/// Printable pixels of `tape` in `device`, at most the print head.
+fn printable_px(device: &DeviceInfo, tape: &TapeInfo, reporter: &mut dyn Reporter) -> u32 {
+    let px = tape.px(device.dpi).unwrap_or_else(|| {
+        reporter.report(Event::UnsupportedDpi(device.dpi));
+        0
+    });
     u32::from(px.min(device.max_px))
+}
+
+/// The label for `--tape-width`: as if `tape` (laminated) were inserted in `device`
+/// (FR-OUT-02, Q-190).
+pub(crate) fn inserted_tape(
+    settings: &Settings,
+    device: &DeviceInfo,
+    tape: &'static TapeInfo,
+    reporter: &mut dyn Reporter,
+) -> (Across, Lengths) {
+    let media = Media {
+        tape: Some(tape),
+        media_type: MEDIA_TYPE_LAMINATED,
+    };
+    let print_width = printable_px(device, tape, reporter);
+    let resolution = resolution(settings, device, media.media_type, reporter);
+    let across = across(settings, device, media, print_width, reporter);
+    let minimum = minimum_label(device, Profile::of(device), None, resolution.along);
+    let lengths = Lengths::new(resolution, minimum, Some(media.media_type));
+    (across, lengths)
+}
+
+/// The tape in the printer.
+#[derive(Debug, Clone, Copy)]
+struct Media {
+    /// `None` without a tape or with an unknown one.
+    tape: Option<&'static TapeInfo>,
+    /// Media type as in the status.
+    media_type: u8,
+}
+
+impl Media {
+    fn of(status: &Status) -> Self {
+        Self {
+            tape: tape::find_by_mm(status.media_width_mm()),
+            media_type: status.media_type(),
+        }
+    }
+
+    /// The tape if its width in dots counts, i.e. not heat shrink tube (FR-OUT-08).
+    fn flat_tape(self) -> Option<&'static TapeInfo> {
+        self.tape.filter(|_| !tape::is_heat_shrink(self.media_type))
+    }
 }
 
 /// `--margin` in dots along the tape for reference models; a warning and `None` for the others
@@ -1163,18 +1194,7 @@ fn margin_lines(label: &Bitmap, margin: Ends, dpi: u32) -> Bitmap {
     let (before, after) = margin.to_px(dpi);
     let common = before.min(after);
     let (start, end) = (before - common, after - common);
-    if start == 0 && end == 0 {
-        return label.clone();
-    }
-    let mut padded = Bitmap::new(label.width() + start + end, label.height());
-    for y in 0..label.height() {
-        for x in 0..label.width() {
-            if label.get(x, y) {
-                padded.set(x + start, y, true);
-            }
-        }
-    }
-    padded
+    with_columns(label, start, end)
 }
 
 fn margin_dots(
@@ -1216,13 +1236,13 @@ const OVERLAP_180: u16 = 2;
 fn across(
     settings: &Settings,
     device: &DeviceInfo,
-    status: &Status,
+    media: Media,
     print_width: u32,
     reporter: &mut dyn Reporter,
 ) -> Across {
-    let (print_width, overlap) = full_width(settings, device, status, print_width, reporter);
-    let edge = tape::find_by_mm(status.media_width_mm())
-        .filter(|_| !tape::is_heat_shrink(status.media_type()))
+    let (print_width, overlap) = full_width(settings, device, media, print_width, reporter);
+    let edge = media
+        .flat_tape()
         .map_or(0, |tape| tape.edge(u32::from(device.dpi), print_width));
     Across {
         print_width,
@@ -1241,7 +1261,7 @@ fn across(
 fn full_width(
     settings: &Settings,
     device: &DeviceInfo,
-    status: &Status,
+    media: Media,
     print_width: u32,
     reporter: &mut dyn Reporter,
 ) -> (u32, u32) {
@@ -1253,12 +1273,10 @@ fn full_width(
         reporter.report(Event::FullWidthIgnored(device.name));
         return (print_width, 0);
     }
-    let full = tape::find_by_mm(status.media_width_mm())
-        .filter(|_| !tape::is_heat_shrink(status.media_type()))
-        .and_then(|tape| match device.dpi {
-            360 => tape.full_360,
-            _ => tape.full_180,
-        });
+    let full = media.flat_tape().and_then(|tape| match device.dpi {
+        360 => tape.full_360,
+        _ => tape.full_180,
+    });
     let Some(full) = full else {
         reporter.report(Event::FullWidthUnknownTape);
         return (print_width, 0);
@@ -1301,7 +1319,7 @@ fn compensate_cut(settings: &Settings, device: &DeviceInfo, reporter: &mut dyn R
 fn resolution(
     settings: &Settings,
     device: &DeviceInfo,
-    status: &Status,
+    media_type: u8,
     reporter: &mut dyn Reporter,
 ) -> Resolution {
     let dpi = u32::from(device.dpi);
@@ -1315,7 +1333,7 @@ fn resolution(
     if device
         .flags
         .contains(DeviceFlags::HIGH_RESOLUTION_LAMINATED)
-        && status.media_type() != MEDIA_TYPE_LAMINATED
+        && media_type != MEDIA_TYPE_LAMINATED
     {
         reporter.report(Event::HighResolutionNeedsLaminated(device.name));
         return Resolution::square(dpi);

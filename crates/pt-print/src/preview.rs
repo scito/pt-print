@@ -13,6 +13,9 @@ use crate::messages;
 /// Question on stdout; Enter, `y` and `Y` confirm (default yes).
 pub const QUESTION: &str = "Print this image? [Y|n] ";
 
+/// Shown instead of the question if there is no output (Q-191 (1)).
+pub const CLOSE: &str = "Press Enter to close the preview ";
+
 /// Opens an image file in a viewer (port, NFR-14).
 pub trait ImageViewer {
     /// Starts the viewer for `path` without waiting for it to close.
@@ -60,6 +63,25 @@ impl Preview for ConsolePreview<'_, '_> {
     }
 
     fn confirm(&mut self, png: &[u8], lengths: &LabelLengths) -> Result<bool, PreviewError> {
+        // EOF without any input is no answer, not the default.
+        Ok(self
+            .ask(png, lengths, QUESTION)?
+            .is_some_and(|answer| matches!(answer.trim(), "" | "y" | "Y")))
+    }
+
+    fn show(&mut self, png: &[u8], lengths: &LabelLengths) -> Result<(), PreviewError> {
+        self.ask(png, lengths, CLOSE).map(|_| ())
+    }
+}
+
+impl ConsolePreview<'_, '_> {
+    /// Shows the image, the lengths and `prompt` and reads one line; `None` without an answer.
+    fn ask(
+        &mut self,
+        png: &[u8],
+        lengths: &LabelLengths,
+        prompt: &str,
+    ) -> Result<Option<String>, PreviewError> {
         let viewer = |error: std::io::Error| PreviewError::Viewer(error.to_string());
         // The viewer reads the file after `open` returns: keep it until the answer.
         let dir = tempfile::Builder::new()
@@ -71,17 +93,16 @@ impl Preview for ConsolePreview<'_, '_> {
         self.viewer.open(&file).map_err(PreviewError::Viewer)?;
         {
             let mut stdout = self.stdout.borrow_mut();
-            // An unwritable stdout or stdin counts as "not confirmed".
-            if write!(stdout, "{}{QUESTION}", messages::label_lengths(lengths))
+            // An unwritable stdout or stdin is no answer.
+            if write!(stdout, "{}{prompt}", messages::label_lengths(lengths))
                 .and_then(|()| stdout.flush())
                 .is_err()
             {
-                return Ok(false);
+                return Ok(None);
             }
         }
         let answer = read_line(&mut **self.stdin.borrow_mut());
-        // EOF without any input is no answer, not the default.
-        Ok(answer.is_some_and(|answer| matches!(answer.trim(), "" | "y" | "Y")))
+        Ok(answer)
     }
 }
 

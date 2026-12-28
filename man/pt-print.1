@@ -172,7 +172,7 @@ No fold marks on the following flag labels
 .SS LABEL
 .TP
 \fB\-\-margin\fR \fI<length>\fR
-Margin before and after the label: mm (default, e.g. 2.5), cm or px (e.g. 20px), one value or <before>:<after>; 2\-127 mm or 14\-900 px (28\-1800 px with \-\-high\-resolution); auto: the default of the printer (default)
+Margin before and after the label: mm (default, e.g. 2.5), cm or px (e.g. 20px), one value or <before>:<after>; 2\-127 mm or 14\-900 px (28\-1800 px with \-\-high\-resolution); auto: the default of the printer (default); with \-\-write\-png white columns in the image
 .TP
 \fB\-\-feed\fR \fI<px>\fR
 Margin before and after the label in px, like \-\-margin <px>px
@@ -236,11 +236,14 @@ Print with twice the resolution along the tape (printers that support it); the l
 \fB\-w\fR, \fB\-\-write\-png\fR \fI<file>\fR
 Instead of printing, write output to png <file>
 .TP
+\fB\-\-tape\-width\fR \fI<mm>\fR
+Tape width in mm, use together with \-\-write\-png or \-\-preview without a printer connected: 3.5, 6, 9, 12, 18, 21, 24 or 36 (36 needs \-\-model)
+.TP
 \fB\-\-force\-tape\-width\fR \fI<px>\fR
-Set tape width in pixels, use together with \-\-writepng without a printer connected
+Set tape width in pixels, use together with \-\-write\-png or \-\-preview without a printer connected
 .TP
 \fB\-P\fR, \fB\-\-preview\fR
-Show the image and ask before printing or writing
+Show the image and ask before printing or writing; with \-\-tape\-width or \-\-force\-tape\-width and without \-\-write\-png only show it
 .SS "PRINTER CONNECTION"
 .TP
 \fB\-U\fR, \fB\-\-usb\fR
@@ -256,7 +259,7 @@ Print via Bluetooth (RFCOMM) to the paired printer <MAC>
 RFCOMM channel, or auto (default) to search channels 1\-30
 .TP
 \fB\-\-model\fR \fI<name>\fR
-Printer model for Bluetooth (default PT\-P710BT, see \-\-list\-supported)
+Printer model for Bluetooth and \-\-tape\-width (default PT\-P710BT, see \-\-list\-supported)
 .TP
 \fB\-\-timeout\fR \fI<seconds>\fR
 Timeout waiting for the printer status; auto (default): 1, or a minimum known for the printer; none or 0: no limit

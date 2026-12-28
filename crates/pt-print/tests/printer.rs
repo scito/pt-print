@@ -506,23 +506,6 @@ fn fr_prn_05_feed_checks_as_margin() {
             "{outcome:?}"
         );
     }
-    let outcome = run(&[
-        "--force-tape-width",
-        "76",
-        "-w",
-        "x.png",
-        "--feed",
-        "20",
-        "-t",
-        "x",
-    ]);
-    assert_eq!(outcome.code, 1, "{outcome:?}");
-    assert!(
-        outcome
-            .stderr
-            .contains("Option --margin can only be used when printing via --usb or"),
-        "{outcome:?}"
-    );
 }
 
 #[test]

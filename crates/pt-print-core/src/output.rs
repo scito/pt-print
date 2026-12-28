@@ -3,15 +3,16 @@
 
 use std::path::{Path, PathBuf};
 
+use pt_print_protocol::session::Profile;
 use pt_print_protocol::{MaximumLength, tape};
 use pt_print_render::{
-    Bitmap, FontProvider, ImageSource, LabelStyle, RenderError, RenderEvent, Resolution, join,
-    marks, render_label,
+    Bitmap, Ends, FontProvider, ImageSource, LabelStyle, Length, RenderError, RenderEvent,
+    Resolution, join, marks, render_label,
 };
 
 use crate::lp::{SpoolError, Spooler};
 use crate::preview::{self, LabelLengths, MinimumLength, Preview, PreviewError, Strips};
-use crate::printer::{Event, Reporter, forward};
+use crate::printer::{Event, Reporter, forward, inserted_tape};
 use crate::request::{Action, LabelRequest, Settings, WidthSource};
 
 /// Render dpi with `--force-tape-width` (E2: 180 dpi, as the C version renders text).
@@ -113,19 +114,62 @@ pub fn write_png(
     let Action::WritePng { path, width } = &request.action else {
         return Err(UseCaseError::NotImplemented("this output"));
     };
-    let (across, resolution) = match width {
+    let (across, lengths) = without_printer(width, &request.settings, reporter)?;
+    write_labels(request, path, across, lengths, ports, reporter)
+}
+
+/// Shows the label of a [`Action::Preview`] request: the one [`write_png`] would write, with the
+/// margins the printer of `--tape-width` takes (FR-PRV-01, Q-190).
+pub(crate) fn show(
+    request: &LabelRequest,
+    width: &WidthSource,
+    ports: &mut Ports<'_>,
+    reporter: &mut dyn Reporter,
+) -> Result<(), UseCaseError> {
+    let settings = &request.settings;
+    let (across, mut lengths) = without_printer(width, settings, reporter)?;
+    let mut margin = settings.margin;
+    if let WidthSource::Tape { model, .. } = width
+        && margin.is_some()
+    {
+        if Profile::of(model).is_reference() {
+            // The columns of `--margin` are the margins of the printer, not a part of the label.
+            lengths.minimum = lengths.minimum.map(|minimum| MinimumLength {
+                px: Length::CentiMm(minimum.tape_cmm).to_px(lengths.resolution.along),
+                ..minimum
+            });
+        } else {
+            reporter.report(Event::MarginIgnored(model.name));
+            margin = None;
+        }
+    }
+    let labels = render_with_margin(request, margin, across, lengths, ports, reporter)?;
+    if let Some(image) = in_one_image(&labels, across.print_width, lengths.resolution) {
+        preview::show(&image, &lengths.of(&labels), lengths.resolution, ports)?;
+    }
+    Ok(())
+}
+
+/// The label across the tape and its limits for a width that needs no printer.
+fn without_printer(
+    width: &WidthSource,
+    settings: &Settings,
+    reporter: &mut dyn Reporter,
+) -> Result<(Across, Lengths), UseCaseError> {
+    // Without a printer status: tape (FR-PRN-06).
+    let limits = |resolution| Lengths::new(resolution, None, None);
+    match width {
         WidthSource::Forced(px) => {
             // FR-OUT-08: the width of a tape stands for the whole tape, any other is taken as it
             // is.
             let full = tape::full_width_of_180(*px);
-            let full_width = request.settings.full_width;
             // Without a printer high resolution needs no model check (FR-PRN-07).
-            let resolution = if request.settings.high_resolution {
+            let resolution = if settings.high_resolution {
                 Resolution::high(FORCED_TAPE_DPI)
             } else {
                 Resolution::square(FORCED_TAPE_DPI)
             };
-            let print_width = full.filter(|_| full_width).unwrap_or(*px);
+            let print_width = full.filter(|_| settings.full_width).unwrap_or(*px);
             // FR-OUT-06: `--vmargin` counts from the edge of this tape.
             let edge =
                 tape::find_by_px_180(*px).map_or(0, |tape| tape.edge(FORCED_TAPE_DPI, print_width));
@@ -134,30 +178,77 @@ pub fn write_png(
                 full_width_helps: full.is_some_and(|full| full > print_width),
                 ..Across::new(print_width)
             };
-            (across, resolution)
+            Ok((across, limits(resolution)))
         }
-        WidthSource::Lp(lp) => (Across::new(lp.width_px), Resolution::square(lp.dpi)),
-        WidthSource::Printer(_) => {
-            // Needs the printer: handled by `crate::execute`.
-            return Err(UseCaseError::NotImplemented(
-                "the tape width without a printer",
-            ));
-        }
-    };
-    let mut events = Vec::new();
-    let labels = render(request, across, resolution, ports, &mut events);
-    forward(reporter, events);
-    // Without a printer status: tape (FR-PRN-06).
-    let lengths = Lengths::new(resolution, None, None);
+        WidthSource::Tape { tape, model } => Ok(inserted_tape(settings, model, tape, reporter)),
+        WidthSource::Lp(lp) => Ok((Across::new(lp.width_px), limits(Resolution::square(lp.dpi)))),
+        // Needs the printer: handled by `crate::execute`.
+        WidthSource::Printer(_) => Err(UseCaseError::NotImplemented(
+            "the tape width without a printer",
+        )),
+    }
+}
+
+/// Renders the labels and writes them as PNG (FR-OUT-02).
+pub(crate) fn write_labels(
+    request: &LabelRequest,
+    path: &Path,
+    across: Across,
+    lengths: Lengths,
+    ports: &mut Ports<'_>,
+    reporter: &mut dyn Reporter,
+) -> Result<Vec<PngWritten>, UseCaseError> {
+    let settings = &request.settings;
+    let labels = render_with_margin(request, settings.margin, across, lengths, ports, reporter)?;
     write_sections(
-        &labels?,
+        &labels,
         path,
-        &request.settings,
+        settings,
         across.print_width,
         lengths,
         ports,
         reporter,
     )
+}
+
+/// The labels with `margin` as white columns before and after each (Q-191 (4)). They show the
+/// tape, without the overlap (FR-OUT-08).
+fn render_with_margin(
+    request: &LabelRequest,
+    margin: Option<Ends>,
+    across: Across,
+    lengths: Lengths,
+    ports: &mut Ports<'_>,
+    reporter: &mut dyn Reporter,
+) -> Result<Vec<Bitmap>, UseCaseError> {
+    let across = Across {
+        overlap: 0,
+        ..across
+    };
+    let mut events = Vec::new();
+    let labels = render(request, across, lengths.resolution, ports, &mut events);
+    forward(reporter, events);
+    let (before, after) = margin.map_or((0, 0), |margin| margin.to_px(lengths.resolution.along));
+    Ok(labels?
+        .iter()
+        .map(|label| with_columns(label, before, after))
+        .collect())
+}
+
+/// `label` with white columns (raster lines) at its start and end.
+pub(crate) fn with_columns(label: &Bitmap, start: u32, end: u32) -> Bitmap {
+    if start == 0 && end == 0 {
+        return label.clone();
+    }
+    let mut padded = Bitmap::new(label.width() + start + end, label.height());
+    for y in 0..label.height() {
+        for x in 0..label.width() {
+            if label.get(x, y) {
+                padded.set(x + start, y, true);
+            }
+        }
+    }
+    padded
 }
 
 /// Resolution and length limits of the labels (FR-PRV-01, FR-PRN-06).
@@ -248,8 +339,22 @@ pub(crate) fn write_sections(
     Ok(written)
 }
 
-/// The preview of all labels in one image, with a cut mark between two sections (FR-PRV-01,
-/// FR-CUT), and their lengths with the notes on the minimum (Q-97) and maximum (FR-PRN-06).
+/// All labels in one image, with a cut mark between two sections (FR-PRV-01, FR-CUT); `None`
+/// without labels.
+fn in_one_image(labels: &[Bitmap], print_width: u32, resolution: Resolution) -> Option<Bitmap> {
+    let images: Vec<Bitmap> = labels
+        .iter()
+        .enumerate()
+        .flat_map(|(index, label)| {
+            let mark = (index > 0)
+                .then(|| marks::cutmark(print_width).stretch_along(resolution.stretch()));
+            mark.into_iter().chain([label.clone()])
+        })
+        .collect();
+    join(&images)
+}
+
+/// The preview of all labels with a question before the output, and their lengths with the notes on the minimum (Q-97) and maximum (FR-PRN-06).
 pub(crate) fn confirm(
     settings: &Settings,
     labels: &[Bitmap],
@@ -257,16 +362,7 @@ pub(crate) fn confirm(
     lengths: Lengths,
     ports: &mut Ports<'_>,
 ) -> Result<(), UseCaseError> {
-    let images: Vec<Bitmap> = labels
-        .iter()
-        .enumerate()
-        .flat_map(|(index, label)| {
-            let mark = (index > 0)
-                .then(|| marks::cutmark(print_width).stretch_along(lengths.resolution.stretch()));
-            mark.into_iter().chain([label.clone()])
-        })
-        .collect();
-    if let Some(image) = join(&images) {
+    if let Some(image) = in_one_image(labels, print_width, lengths.resolution) {
         preview::confirm(
             settings,
             &image,

@@ -89,7 +89,10 @@ pub fn prepare(
     source: &mut dyn ImageSource,
 ) -> Result<Prepared, PrepareError> {
     let request = resolve(arguments, config)?;
-    let renders = matches!(request.action, Action::WritePng { .. } | Action::Print(_));
+    let renders = matches!(
+        request.action,
+        Action::WritePng { .. } | Action::Preview(_) | Action::Print(_)
+    );
     if arguments.text_files.is_empty() || !renders {
         return Ok(Prepared {
             request,

@@ -943,6 +943,7 @@ mod tests {
             "text",
             "writepng",
             "force-tape-width",
+            "tape-width",
             "info",
             "colour",
             // renamed without alias (Q-124)

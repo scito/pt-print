@@ -62,7 +62,7 @@ sequenceDiagram
     cli->>args: argv
     args-->>cli: help/usage/version/list-supported, or Arguments (jobs in order)
     cli->>core: Arguments, ConfigValues
-    core-->>cli: LabelRequest or ValidationError (V1–V13, V21, V22)
+    core-->>cli: LabelRequest or ValidationError (V1–V43)
     cli-->>main: exit code (0, 1, 64)
 ```
 
@@ -74,14 +74,17 @@ sequenceDiagram
     participant core as core::write_png
     participant render as render::render_label
     cli->>core: LabelRequest, Ports (fonts, images)
-    core->>core: print width and dpi (--force-tape-width: 180 dpi, -L: --lp-*)
+    core->>core: print width and dpi (--force-tape-width: 180 dpi, --tape-width: as if inserted in --model, -L: --lp-*)
     core->>render: jobs, LabelStyle
     render->>render: per job: text, Markdown or text with formulas (fonts loaded on first use, cached per label), image, cutmark, padding, vertical line; join top-aligned; middle mark
     render-->>core: Bitmap or nothing to render, RenderEvents
+    core->>core: --margin as white columns
     core->>core: 1-bit PNG with pHYs
     core-->>cli: PngWritten (length in mm) or UseCaseError
     cli->>cli: events and result → stdout / stderr, exit 0 or 1 (Q-52, Q-54)
 ```
+
+`-P` with a tape width but without `-w` is `Action::Preview`: the same labels go to `Preview::show`, which waits for Enter so that the temporary file can be deleted; nothing is written (FR-PRV-01, Q-190).
 
 ### Printing, `--cut`, `--info`, `-w` with a printer (M3; Bluetooth M5)
 
@@ -156,7 +159,7 @@ Two protocol profiles (`session::Profile`): the **reference profile** for PT-P71
 - **Typestate**: `Session::print_page` returns `Printing`, which borrows the session mutably until the page is finished, so no command (not even a status request) can be sent while printing (NFR-13, Ref. 1).
 - **Status evaluation**: 32-byte reply, status types, error bits, phases (spec appendix C, FR-STS-01).
 - **Configuration** (ADR 0009): the CLI finds the file (`--config`, `--no-config`, `etcetera` default path) and reads it; `core::parse_config` checks every key and value on a `toml::Table` and returns `ConfigValues`; `resolve` merges defaults < file < command line (FR-CFG-03). The generated documentation (man page from `clap_mangen` and `man/sections.roff`, udev rule from the device table, options in the README from `--help`) is checked by tests and rewritten with `UPDATE_GOLDEN=1`.
-- **Platforms** (chapter 18, ADR 0012): `core::Platform` is a parameter, not a `cfg`: it decides which options exist (`supports`, V25), the texts of V7, V8, V11, V22 and FR-CFG-04, the help epilog and whether `-P` checks for a graphical session. The CLI hides unsupported options with `command_for(platform)`; config keys of hidden options are ignored. The binary passes `Platform::current()`; tests run every platform on Linux, and the man pages `man/pt-print.1` and `man/macos/pt-print.1` are generated from the same definition (platform blocks in `man/sections.roff`). Only the transports are `cfg`-dependent: Linux and macOS USB with `nusb`, Windows USB through `usbprint` in `transport/src/windows.rs`, the only module with `unsafe`; Bluetooth with `bluer` (Linux) or a serial port with `serialport` (Windows and macOS, ADR 0014), chosen by `bluetooth_connector()`.
+- **Platforms** (chapter 18, ADR 0012): `core::Platform` is a parameter, not a `cfg`: it decides which options exist (`supports`, V25), the texts of V7, V8, V11 and FR-CFG-04, the help epilog and whether `-P` checks for a graphical session. The CLI hides unsupported options with `command_for(platform)`; config keys of hidden options are ignored. The binary passes `Platform::current()`; tests run every platform on Linux, and the man pages `man/pt-print.1` and `man/macos/pt-print.1` are generated from the same definition (platform blocks in `man/sections.roff`). Only the transports are `cfg`-dependent: Linux and macOS USB with `nusb`, Windows USB through `usbprint` in `transport/src/windows.rs`, the only module with `unsafe`; Bluetooth with `bluer` (Linux) or a serial port with `serialport` (Windows and macOS, ADR 0014), chosen by `bluetooth_connector()`.
 - **Errors and exit codes**: typed errors in libraries (`thiserror`); exit codes 0, 1, 2, 5, 64 mapped in the CLI (`messages::exit`).
 - **Output vs. logging**: libraries never print; use cases report `Event`s to a `Reporter`, the CLI writes them as they happen (notes on stdout, errors on stderr, Q-54). `--debug` shows every command (except raster lines) and status annotated by the protocol decoder (Q-59). `--quiet` (FR-CLI-12) is only a matter of the CLI: `Settings::quiet` makes the reporter drop every event and suppresses the PNG note and the `lp` output; `core::debug_and_quiet` merges both switches with the configuration (Q-85).
 - **Distribution** (FR-INS-05, FR-PLT-06, ADR 0016): the release workflow builds the Windows ZIPs, the Linux tarballs and `.deb` packages from the same release binary and a source RPM from which COPR builds the RPMs for Fedora (started by `copr.yml` when a release is published, Q-165; it also adds the chroots of new Fedora versions, Q-166); `scripts/package-linux.sh` holds the Linux packaging, `scripts/package-macos.sh` the macOS tarball (arm64, not notarized, Q-161), `packaging/` the spec file, the Debian maintainer scripts and the Windows resources. The Homebrew formulas `pt-print` (finished program) and `pt-print-source` are in `HomebrewFormula/`, so that the repository is its own tap; `homebrew.yml` updates them when a release is published (Q-162). `.cargo/config.toml` links the C runtime of the Windows MSVC builds statically (ADR 0020); `scripts/check-runtime-deps.sh` checks the linked libraries of the Linux, Windows and macOS binaries (NFR-15).

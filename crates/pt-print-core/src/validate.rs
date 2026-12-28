@@ -4,7 +4,7 @@
 
 use std::ops::RangeInclusive;
 
-use pt_print_protocol::device;
+use pt_print_protocol::{DeviceInfo, device};
 use pt_print_render::{Align, Angle, Ends, FontSize, Job, Vertical, VerticalSetting, is_font_file};
 
 use crate::arguments::{Arguments, OptionId, TransportKind};
@@ -48,11 +48,17 @@ pub enum ValidationError {
     #[error("Options --config and --no-config can't be used together")]
     ConfigAndNoConfig,
     /// V1.
-    #[error("Option --writepng missing")]
+    #[error("Option --write-png or --preview missing")]
     WritePngMissing,
-    /// V2.
-    #[error("Options --force-tape-width and --info can't be used together")]
-    ForceTapeWidthWithInfo,
+    /// V2; `--force-tape-width` or `--tape-width`.
+    #[error("Options --{} and --info can't be used together", .0.long())]
+    TapeWidthWithInfo(OptionId),
+    /// V42 (Q-190).
+    #[error("Options --force-tape-width and --tape-width can't be used together")]
+    TwoTapeWidths,
+    /// V43 (Q-191 (8)): width of the tape in mm and name of the model.
+    #[error("a tape of {0} mm does not fit {1}, use --model")]
+    TapeTooWide(u8, &'static str),
     /// V4.
     #[error("Option --markdown requires a font name, not a font file")]
     MarkdownFontFile,
@@ -73,8 +79,8 @@ pub enum ValidationError {
     #[error("Option --{} can't be used with --lp", .0.long())]
     NotWithLp(OptionId),
     /// V11.
-    #[error("Option --force-tape-width can't be used with {}", .0.transport_options("or"))]
-    ForceTapeWidthWithTransport(Platform),
+    #[error("Option --{} can't be used with {}", .0.long(), .1.transport_options("or"))]
+    TapeWidthWithTransport(OptionId, Platform),
     /// V12.
     #[error("invalid bluetooth address '{0}'")]
     InvalidBluetoothAddress(String),
@@ -91,8 +97,8 @@ pub enum ValidationError {
     #[error("Option --vline must be between 0.1 and 100 mm or 1 and 1000 px")]
     VLineOutOfRange,
     /// V22.
-    #[error("Option --margin can only be used when printing via --usb or {}", .0.bluetooth_option())]
-    MarginNotPrinting(Platform),
+    #[error("Option --margin can't be used with --lp")]
+    MarginWithLp,
     /// V28 (FR-EXT-02).
     #[error("Option --usb-serial can only be used with --usb")]
     UsbSerialNotUsb,
@@ -178,20 +184,22 @@ impl ValidationError {
         match self {
             Self::ConfigAndNoConfig => "FR-CLI-11",
             Self::WritePngMissing => "V1",
-            Self::ForceTapeWidthWithInfo => "V2",
+            Self::TapeWidthWithInfo(_) => "V2",
+            Self::TwoTapeWidths => "V42",
+            Self::TapeTooWide(..) => "V43",
             Self::MarkdownFontFile => "V4",
             Self::SettingInsideBlock(_) => "V26",
             Self::TransportsExclusive(_) => "V7",
             Self::RequiresBluetooth(..) => "V8",
             Self::RequiresLp(_) => "V9",
             Self::NotWithLp(_) => "V10",
-            Self::ForceTapeWidthWithTransport(_) => "V11",
+            Self::TapeWidthWithTransport(..) => "V11",
             Self::InvalidBluetoothAddress(_) => "V12",
             Self::UnknownModel(_) => "V13",
             Self::MarginOutOfRange(_) => "V21",
             Self::PadOutOfRange => "V27",
             Self::VLineOutOfRange => "V35",
-            Self::MarginNotPrinting(_) => "V22",
+            Self::MarginWithLp => "V22",
             Self::QuietAndDebug => "V23",
             Self::FontMarginRemoved => "V29",
             Self::TightLinesWithSpacing => "V30",
@@ -275,8 +283,8 @@ fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
 
 /// Applies all rules and merges the command line with the configuration (FR-CLI-06, FR-CFG-03).
 ///
-/// Checks run in this order: `--config`/`--no-config`, V25, V1, V2, V4, V27, V35, V5, V7, V8, V9, V10, V11,
-/// V12, V13, V21, V22, V23; the first violation is returned.
+/// Checks run in this order: `--config`/`--no-config`, V25, V42, V1, V2, V4, V27, V35, V5, V7, V8, V9, V10, V11,
+/// V12, V13, V43, V21, V22, V23; the first violation is returned.
 ///
 /// # Errors
 /// The first violated rule as [`ValidationError`].
@@ -286,9 +294,12 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     let font = args.font.clone().or_else(|| config.font.clone());
     let code_font = args.code_font.clone().or_else(|| config.code_font.clone());
     // A transport from the configuration counts for the checks unless the command line names one
-    // (FR-CFG-04).
-    let transport = args.transport().or(config.transport);
-    let forced = args.force_tape_width.is_some();
+    // (FR-CFG-04). Without a printer it has no effect (Q-190).
+    let forced = tape_width_option(args);
+    let transport = args
+        .transport()
+        .or(config.transport.filter(|_| forced.is_none()));
+    let preview = args.preview.or(config.preview).unwrap_or(false);
 
     if args.config_file.is_some() && args.no_config {
         return Err(ValidationError::ConfigAndNoConfig);
@@ -303,13 +314,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     {
         return Err(ValidationError::NotSupported(option));
     }
-    // V1, V2
-    if forced && args.write_png.is_none() {
-        return Err(ValidationError::WritePngMissing);
-    }
-    if forced && args.info {
-        return Err(ValidationError::ForceTapeWidthWithInfo);
-    }
+    check_tape_width(args, preview)?;
     // V4
     if markdown
         && [&font, &code_font]
@@ -368,7 +373,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
             .filter(|_| matches!(transport, None | Some(TransportKind::Usb))),
         mirror: args.mirror.or(config.mirror).unwrap_or(false),
         cut_every: args.cut_every.or(config.cut_every).unwrap_or(1),
-        preview: args.preview.or(config.preview).unwrap_or(false),
+        preview,
         debug,
         quiet,
         force: args.force,
@@ -389,6 +394,32 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         settings,
         action,
     })
+}
+
+/// The option that gives the tape width without a printer (FR-OUT-02).
+fn tape_width_option(args: &Arguments) -> Option<OptionId> {
+    if args.force_tape_width.is_some() {
+        Some(OptionId::ForceTapeWidth)
+    } else {
+        args.tape_width.map(|_| OptionId::TapeWidth)
+    }
+}
+
+/// V42, V1, V2.
+fn check_tape_width(args: &Arguments, preview: bool) -> Result<(), ValidationError> {
+    let Some(option) = tape_width_option(args) else {
+        return Ok(());
+    };
+    if args.force_tape_width.is_some() && args.tape_width.is_some() {
+        return Err(ValidationError::TwoTapeWidths);
+    }
+    if args.write_png.is_none() && !preview {
+        return Err(ValidationError::WritePngMissing);
+    }
+    if args.info {
+        return Err(ValidationError::TapeWidthWithInfo(option));
+    }
+    Ok(())
 }
 
 /// Whether there are print commands besides `-a` and the options of FR-TXT-07; without them
@@ -475,8 +506,10 @@ fn check_transport_options(
     }
     let bluetooth = transport == Some(TransportKind::Bluetooth);
     let lp = transport == Some(TransportKind::Lp);
+    // `--model` also names the printer of `--tape-width` (Q-190).
     if let Some(option) = first_given(args, &[OptionId::BtChannel, OptionId::Model])
         && !bluetooth
+        && !(option == OptionId::Model && args.tape_width.is_some())
     {
         return Err(ValidationError::RequiresBluetooth(option, args.platform));
     }
@@ -504,11 +537,17 @@ fn check_transport_options(
             return Err(ValidationError::NotWithLp(option));
         }
     }
-    // also with a transport from the configuration file (Q-51)
-    if args.force_tape_width.is_some() && transport.is_some() {
-        return Err(ValidationError::ForceTapeWidthWithTransport(args.platform));
+    // only from the command line: one of the configuration file has no effect (Q-190)
+    let forced = tape_width_option(args);
+    if let Some(option) = forced
+        && transport.is_some()
+    {
+        return Err(ValidationError::TapeWidthWithTransport(
+            option,
+            args.platform,
+        ));
     }
-    if args.usb_serial.is_some() && (bluetooth || lp || args.force_tape_width.is_some()) {
+    if args.usb_serial.is_some() && (bluetooth || lp || forced.is_some()) {
         return Err(ValidationError::UsbSerialNotUsb);
     }
     if let Some(address) = &args.bt_address
@@ -668,15 +707,16 @@ fn check_blocks(
     Ok(())
 }
 
-/// V21, V22. A margin from the configuration only applies when printing via USB/Bluetooth; it is
-/// checked against the px range of the resolution in use then (FR-PRN-07).
+/// V21, V22. A margin from the configuration only applies when printing via USB/Bluetooth, not to
+/// the PNG and the preview without a printer (Q-199); it is checked against the px range of the resolution in use then (FR-PRN-07).
 fn check_margin(
     args: &Arguments,
     config: &ConfigValues,
     transport: Option<TransportKind>,
     high_resolution: bool,
 ) -> Result<Option<Ends>, ValidationError> {
-    let printing = args.write_png.is_none() && transport != Some(TransportKind::Lp);
+    let lp = transport == Some(TransportKind::Lp);
+    let printing = args.write_png.is_none() && tape_width_option(args).is_none() && !lp;
     let in_range = |margin: Ends| {
         margin_in_range(margin, high_resolution)
             .then_some(margin)
@@ -690,8 +730,8 @@ fn check_margin(
             .transpose();
     };
     let margin = in_range(margin)?;
-    if !printing {
-        return Err(ValidationError::MarginNotPrinting(args.platform));
+    if lp {
+        return Err(ValidationError::MarginWithLp);
     }
     Ok(Some(margin))
 }
@@ -712,6 +752,37 @@ fn first_given(args: &Arguments, options: &[OptionId]) -> Option<OptionId> {
     options.iter().copied().find(|option| args.has(*option))
 }
 
+/// `--model`, the configuration key `model` or the default model.
+fn model(args: &Arguments, config: &ConfigValues) -> Result<&'static DeviceInfo, ValidationError> {
+    let name = args
+        .model
+        .as_deref()
+        .or(config.model.as_deref())
+        .unwrap_or(DEFAULT_MODEL);
+    device::find_by_name(name).ok_or_else(|| ValidationError::UnknownModel(name.to_owned()))
+}
+
+/// Width of the tape in mm that not every print head covers (V43).
+const WIDE_TAPE_MM: u8 = 36;
+
+/// The width of `--force-tape-width` or `--tape-width`; V43.
+fn width_without_printer(
+    args: &Arguments,
+    config: &ConfigValues,
+) -> Result<Option<WidthSource>, ValidationError> {
+    if let Some(px) = args.force_tape_width {
+        return Ok(Some(WidthSource::Forced(px)));
+    }
+    let Some(tape) = args.tape_width else {
+        return Ok(None);
+    };
+    let model = model(args, config)?;
+    if tape.status_mm == WIDE_TAPE_MM && tape.px(model.dpi).is_none_or(|px| px > model.max_px) {
+        return Err(ValidationError::TapeTooWide(tape.status_mm, model.name));
+    }
+    Ok(Some(WidthSource::Tape { tape, model }))
+}
+
 fn printer_target(
     args: &Arguments,
     config: &ConfigValues,
@@ -720,13 +791,7 @@ fn printer_target(
     if transport != Some(TransportKind::Bluetooth) {
         return Ok(PrinterTarget::Usb);
     }
-    let model_name = args
-        .model
-        .as_deref()
-        .or(config.model.as_deref())
-        .unwrap_or(DEFAULT_MODEL);
-    let model = device::find_by_name(model_name)
-        .ok_or_else(|| ValidationError::UnknownModel(model_name.to_owned()))?;
+    let model = model(args, config)?;
     let missing = ValidationError::BluetoothWithoutAddress(args.platform);
     if args.platform != Platform::Linux {
         // FR-PLT-02: a serial port managed by the OS.
@@ -780,9 +845,10 @@ fn action(
         return Ok(Action::Info(printer_target(args, config, transport)?));
     }
     let lp = transport == Some(TransportKind::Lp);
+    let without_printer = width_without_printer(args, config)?;
     if let Some(path) = &args.write_png {
-        let width = if let Some(px) = args.force_tape_width {
-            WidthSource::Forced(px)
+        let width = if let Some(width) = without_printer {
+            width
         } else if lp {
             WidthSource::Lp(lp_target(args, config)?)
         } else {
@@ -792,6 +858,9 @@ fn action(
             path: path.clone(),
             width,
         });
+    }
+    if let Some(width) = without_printer {
+        return Ok(Action::Preview(width));
     }
     if lp {
         return Ok(Action::Print(OutputTarget::Lp(lp_target(args, config)?)));
@@ -852,7 +921,10 @@ mod tests {
         args.info = true;
         assert_eq!(err(&args), ValidationError::WritePngMissing);
         args.write_png = Some("x.png".into());
-        assert_eq!(err(&args), ValidationError::ForceTapeWidthWithInfo);
+        assert_eq!(
+            err(&args),
+            ValidationError::TapeWidthWithInfo(OptionId::ForceTapeWidth)
+        );
         args.info = false;
         let request = resolve(&args, &ConfigValues::default()).unwrap();
         assert_eq!(
@@ -1030,6 +1102,64 @@ mod tests {
         );
     }
 
+    /// `--tape-width` with the preview (FR-OUT-02, FR-PRV-01, Q-190).
+    fn tape(value: &str) -> Arguments {
+        Arguments {
+            tape_width: crate::tape_of_width(value),
+            preview: Some(true),
+            ..given(&[OptionId::TapeWidth, OptionId::Preview])
+        }
+    }
+
+    #[test]
+    fn q_190_model_of_tape_width() {
+        let name =
+            |args: &Arguments, config: &ConfigValues| match resolve(args, config).unwrap().action {
+                Action::Preview(WidthSource::Tape { tape, model }) => (tape.status_mm, model.name),
+                other => panic!("{other:?}"),
+            };
+        let mut args = tape("12");
+        assert_eq!(name(&args, &ConfigValues::default()), (12, "PT-P710BT"));
+        // the transport of the file has no effect, its model is the default of --model
+        let config = ConfigValues {
+            transport: Some(TransportKind::Lp),
+            model: Some("PT-P900".into()),
+            ..ConfigValues::default()
+        };
+        assert_eq!(name(&args, &config), (12, "PT-P900"));
+        args.model = Some("PT-E560BT".into());
+        args.given.insert(OptionId::Model);
+        assert_eq!(name(&args, &config), (12, "PT-E560BT"));
+    }
+
+    #[test]
+    fn v43_wide_tape() {
+        let mut args = tape("36");
+        assert_eq!(
+            err(&args).to_string(),
+            "a tape of 36 mm does not fit PT-P710BT, use --model"
+        );
+        args.model = Some("PT-P900".into());
+        args.given.insert(OptionId::Model);
+        assert!(resolve(&args, &ConfigValues::default()).is_ok());
+        // a narrower print head prints less of an 18 mm tape, as with a printer
+        let mut args = tape("18");
+        args.model = Some("PT-2300".into());
+        args.given.insert(OptionId::Model);
+        assert!(resolve(&args, &ConfigValues::default()).is_ok());
+    }
+
+    #[test]
+    fn q_199_margin_of_the_file_only_when_printing() {
+        let config = ConfigValues {
+            margin: Some(Ends::both(Length::mm(5))),
+            ..ConfigValues::default()
+        };
+        let margin = |args: &Arguments| resolve(args, &config).unwrap().settings.margin;
+        assert_eq!(margin(&tape("12")), None);
+        assert_eq!(margin(&linux()), config.margin);
+    }
+
     #[test]
     fn v11_force_tape_width_with_transport() {
         let mut args = given(&[OptionId::ForceTapeWidth, OptionId::WritePng, OptionId::Usb]);
@@ -1038,7 +1168,7 @@ mod tests {
         args.transports = vec![TransportKind::Usb];
         assert_eq!(
             err(&args),
-            ValidationError::ForceTapeWidthWithTransport(Platform::Linux)
+            ValidationError::TapeWidthWithTransport(OptionId::ForceTapeWidth, Platform::Linux)
         );
     }
 
@@ -1052,10 +1182,8 @@ mod tests {
             transport: Some(TransportKind::Usb),
             ..ConfigValues::default()
         };
-        assert_eq!(
-            resolve(&args, &config).unwrap_err(),
-            ValidationError::ForceTapeWidthWithTransport(Platform::Linux)
-        );
+        // without effect since M13.3 (Q-190)
+        assert!(resolve(&args, &config).is_ok());
     }
 
     #[test]
@@ -1119,19 +1247,20 @@ mod tests {
             write_png: Some("x.png".into()),
             ..given(&[OptionId::Margin, OptionId::WritePng])
         };
+        // columns of the PNG (Q-191 (4))
         assert_eq!(
-            err(&args),
-            ValidationError::MarginNotPrinting(Platform::Linux)
+            resolve(&args, &ConfigValues::default())
+                .unwrap()
+                .settings
+                .margin,
+            args.margin
         );
         let args = Arguments {
             margin: Some(Ends::both(Length::mm(5))),
             transports: vec![TransportKind::Lp],
             ..given(&[OptionId::Margin, OptionId::Lp])
         };
-        assert_eq!(
-            err(&args),
-            ValidationError::MarginNotPrinting(Platform::Linux)
-        );
+        assert_eq!(err(&args), ValidationError::MarginWithLp);
         let args = Arguments {
             margin: Some(Ends::both(Length::mm(5))),
             ..given(&[OptionId::Margin])
@@ -1336,7 +1465,7 @@ mod tests {
     }
 
     #[test]
-    fn v7_v8_v11_v22_messages_name_the_platform_options() {
+    fn v7_v8_v11_messages_name_the_platform_options() {
         let mut args = given(&[OptionId::Usb, OptionId::BtPort, OptionId::Model]);
         args.transports = vec![TransportKind::Usb, TransportKind::Bluetooth];
         args.platform = Platform::Windows;
@@ -1352,14 +1481,11 @@ mod tests {
         let mut args = given(&[OptionId::Model]);
         args.platform = Platform::MacOs;
         assert_eq!(err(&args).to_string(), "Option --model requires --bt-port");
-        let error = ValidationError::ForceTapeWidthWithTransport(Platform::Windows);
+        let error =
+            ValidationError::TapeWidthWithTransport(OptionId::ForceTapeWidth, Platform::Windows);
         assert_eq!(
             error.to_string(),
             "Option --force-tape-width can't be used with --usb or --bt-port"
-        );
-        assert_eq!(
-            ValidationError::MarginNotPrinting(Platform::MacOs).to_string(),
-            "Option --margin can only be used when printing via --usb or --bt-port"
         );
     }
 }

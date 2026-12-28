@@ -17,9 +17,13 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - README: badges for CI, macOS, COPR, coverage, license, release, Rust version and operating systems (NFR-07, Q-180). CI measures the coverage of the badge and fails below 80 % of the lines (NFR-02); the macOS jobs have their own workflow `macos.yml`.
 - `cm` as a unit of all lengths, also in the configuration file: `--pad 1.5cm` (FR-CLI-13, M13.1, Q-200).
 - Words as values can be abbreviated as long as they are unambiguous: `-a r`, `--valign t`, `--frame=r`. `auto` leaves the choice to the program and replaces a value of the configuration file: `--font-size`, `--text-threshold`, `--margin` and `--timeout`; `none` is the same as 0 for `--timeout` and `--cut-every`. `--qr-ecc` takes `low`, `medium`, `quartile` and `high`, in any case (FR-CLI-10, M13.1, Q-187).
+- `--tape-width <mm>` (FR-OUT-02, M13.3, Q-190): PNG and preview without a printer as if this tape were inserted: 3.5, 6, 9, 12, 18, 21, 24 or 36, for the PT-P710BT or the printer of `--model`.
+- `-P` with `--tape-width` or `--force-tape-width` and without `-w` only shows the label, Enter closes the preview (FR-PRV-01, M13.3, Q-190).
+- `--margin` and `--feed` with `-w` add the margins to the PNG as white columns; the configuration key `margin` does not (FR-OUT-02, M13.3, Q-191, Q-199).
 
 ### Changed
 
+- A `transport` in the configuration file no longer makes `--force-tape-width` an error, it has no effect with it (V11, M13.3, Q-190).
 - The program is smaller: 5.5 instead of 9.8 MB on Linux x86_64. It is optimized for size, and the embedded fonts are compressed (NFR-15, FR-PLT-03, M13.2, Q-189).
 - **Breaking:** the value `normal` of `--line-spacing`, `--line-gap` and `--column-gap` is now called `auto`, also in the configuration file (FR-CLI-10, M13.1, Q-187).
 - **Breaking:** the configuration keys `max-len` and `fixed-len` are unknown keys; use `max-length` and `fixed-length` (FR-CFG-02, M13.1, Q-186).

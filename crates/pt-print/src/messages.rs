@@ -30,7 +30,7 @@ pub mod exit {
 fn strerror(error: &ValidationError) -> &'static str {
     match error {
         // ENOTSUP in the C version
-        ValidationError::WritePngMissing | ValidationError::ForceTapeWidthWithInfo => {
+        ValidationError::WritePngMissing | ValidationError::TapeWidthWithInfo(_) => {
             "Operation not supported"
         }
         // EINVAL
@@ -44,6 +44,13 @@ pub fn validation_error(error: &ValidationError) -> String {
         ValidationError::InvalidLpOptions(_) => format!("{PROGRAM}: {error}"),
         _ => format!("{PROGRAM}: {error}: {}", strerror(error)),
     }
+}
+
+/// Not a width of `--tape-width` (FR-OUT-02, Q-191 (7)).
+pub fn invalid_tape_width(value: &str) -> String {
+    format!(
+        "{PROGRAM}: invalid value for --tape-width: '{value}' (3.5, 6, 9, 12, 18, 21, 24 or 36)"
+    )
 }
 
 /// Syntax error with the hint to `--help`/`--usage` (FR-CLI-01).
@@ -504,7 +511,7 @@ mod tests {
     fn fr_cli_06_strerror() {
         assert_eq!(
             validation_error(&ValidationError::WritePngMissing),
-            "pt-print: Option --writepng missing: Operation not supported"
+            "pt-print: Option --write-png or --preview missing: Operation not supported"
         );
         assert_eq!(
             validation_error(&ValidationError::TransportsExclusive(

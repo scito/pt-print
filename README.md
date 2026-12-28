@@ -27,7 +27,7 @@ If `pt-print` is useful to you too, great; if not, it was still fun to build. Fe
 - Text with any number of lines (as many as fit on the tape), as option (`-t`, `-n`), positional argument, file (`.txt`, `.md`) or from a pipe (`-`); inline Markdown (`-m`); LaTeX formulas (`--latex`); line placement across the tape (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`)
 - PNG images (`-i`, `-I`, or a positional argument ending in `.png`), QR codes (`-Q`), cut marks (`-c`), padding (`-p`), middle mark (`-M`)
 - Printing via USB (`-U`), Bluetooth (Linux: RFCOMM with `-B`; Windows and macOS: serial port with `-B`/`--bt-port`) or a CUPS printer with `lp` (`-L`, not on Windows)
-- PNG output without a printer (`-w`), preview in the image viewer before printing (`-P`)
+- PNG output (`-w`) and preview (`-P`) without a printer for any tape width (`--tape-width 12`), preview in the image viewer before printing
 - Configuration file for defaults such as font, transport and Bluetooth address
 - Roboto and Roboto Mono built in: labels with the default fonts look the same everywhere
 
@@ -180,7 +180,7 @@ xclip -selection clipboard -t image/png -o | pt-print -I -   # X11
 - Convert to more pixels than the tape is high: `-I` only scales down, a small image stays small.
 - White symbols on a transparent background print as nothing; invert them with `-channel RGB -negate +channel` in `magick`.
 - `-` works once per call, as the file of `-i`, `-I` or [`--text-file`](#text-from-a-file-or-a-pipe---text-file) or as an image in Markdown (`-m -t '![](-) Panel 3'`, scaled to the line height); on its own it is an image like `-I -` or text, depending on the content.
-- `-P` needs a terminal and does not work with a pipe. Check the label with `--force-tape-width 76 -w label.png` instead.
+- `-P` needs a terminal and does not work with a pipe. Check the label with `--tape-width 12 -w label.png` instead.
 - Windows: PowerShell before version 7.4 damages binary data in pipes. Run the pipe in `cmd` there: `cmd /c "magick photo.jpg png:- | pt-print -I -"`.
 - A single path of an SVG file can be drawn without another program: [`--draw-svg-path`](#drawings---draw-svg-path).
 
@@ -379,7 +379,7 @@ pt-print -F -r --fixed-length 50 'Rack 3\nPort 12'
 
 `--vmargin <length>` (configuration key `vmargin`) keeps the following texts, images (`-I` is scaled to the space left) and QR codes away from the top and bottom edge of the tape; the cut mark and the middle mark keep the whole width. The margin counts from the edge of the tape, with and without `--full-width`. Without `--full-width` a strip at each edge stays white anyway (0.6 mm on 12 mm tape, 3 mm on 24 mm tape); it is part of the margin. A smaller value other than 0 (the default) is an error, with `-f` a warning; use `--full-width` for it, except on 24 mm tape, where the print head of 180 dpi printers is narrower than the tape. The configuration key gives no message, as it applies to all tapes. With heat shrink tube, 21 mm tape and `-L` the margin counts from the print area. Like `-a` it applies from its position on. It replaces `--font-margin`, which only made the automatic font size smaller and is removed.
 
-`--margin <length>` sets the margin before and after the label when printing. Both options take one value for both ends or two values `<first>:<second>` (top and bottom, before and after), each in mm, cm or px. `--margin auto` returns to the default of the printer, if the configuration file sets a margin.
+`--margin <length>` sets the margin before and after the label when printing. Both options take one value for both ends or two values `<first>:<second>` (top and bottom, before and after), each in mm, cm or px. `--margin auto` returns to the default of the printer, if the configuration file sets a margin. With `-w` the margins are white columns in the PNG.
 
 ```sh
 pt-print --vmargin 1 'Rack 3'
@@ -471,24 +471,32 @@ pt-print --auto-cut --compensate-cut -t 'Patch panel 0000000000'
 
 ### PNG, preview and `lp` (`-w`, `-P`, `-L`)
 
-Without a printer: write a PNG for a 12 mm tape (76 px at 180 dpi) and look at it, or send the label to a CUPS printer with `lp`, e.g. to check a layout on paper. These examples are run by the tests:
+Without a printer: write a PNG for a 12 mm tape (`--tape-width 12`) and look at it, or send the label to a CUPS printer with `lp`, e.g. to check a layout on paper. These examples are run by the tests:
 
 ```sh test
 pt-print --list-supported
-pt-print --force-tape-width 76 -w label.png Hallo -c Welt
-pt-print --force-tape-width 76 -w label.png -t 'foo\nbar'     # the program splits at the literal \n
-pt-print --force-tape-width 76 -w label.png -t foo -n bar      # single lines
-pt-print --force-tape-width 76 -w label.png -- -5V             # text starting with '-'
-pt-print --force-tape-width 76 -w label.png -i logo.png -p 4 -c -p 4 -i logo.png
-pt-print --force-tape-width 76 -w label.png A -p 1 --vline -p 1 B --vline=2mm   # line of 1 px, bar of 2 mm
-pt-print --force-tape-width 76 -w label.png -m -t '**Kabel** `L1`' -n '---' -n '++230 V++ ~~400 V~~'
+pt-print --tape-width 12 -w label.png Hallo -c Welt
+pt-print --tape-width 12 -w label.png -t 'foo\nbar'     # the program splits at the literal \n
+pt-print --tape-width 12 -w label.png -t foo -n bar      # single lines
+pt-print --tape-width 12 -w label.png -- -5V             # text starting with '-'
+pt-print --tape-width 12 -w label.png -i logo.png -p 4 -c -p 4 -i logo.png
+pt-print --tape-width 12 -w label.png A -p 1 --vline -p 1 B --vline=2mm   # line of 1 px, bar of 2 mm
+pt-print --tape-width 12 -w label.png -m -t '**Kabel** `L1`' -n '---' -n '++230 V++ ~~400 V~~'
 pt-print -L 'Layout test'
 pt-print -L --lp-options '-d Label_Printer -o fit-to-page' --lp-width-px 300 --copies 2 'Layout test'
 ```
 
+`--tape-width <mm>` (3.5, 6, 9, 12, 18, 21, 24 or 36) makes the label as if this tape were inserted in a PT-P710BT, or in the printer of `--model` (also from the configuration file). 36 mm needs a model with a wider print head, e.g. `--model PT-P900`. `--force-tape-width <px>` sets the width in pixels at 180 dpi instead. With both, the transport of the configuration file has no effect. `--margin` adds white columns before and after the label to the PNG; the `margin` of the configuration file does not. When you print such a PNG, the printer adds its own margins.
+
 `-L` renders with `--lp-width-px` (default 203) as tape width at `--lp-dpi` (default 203), turns the image by 90° clockwise (label start first) and runs `lp [--lp-options] [-n copies] <file>`. The output of `lp` (e.g. `request id is …`) is shown unchanged.
 
 `-P` shows the label in the desktop's image viewer (`xdg-open`) and asks `Print this image? [Y|n]`; Enter or `y` prints, any other answer stops with "aborted" (exit code 1). It needs an interactive terminal and a graphical session; over SSH use `-w` and look at the PNG instead. `-w` and `-P` show the label as it lies on the tape, unrotated.
+
+With `--tape-width` or `--force-tape-width` and without `-w`, `-P` only shows the label, no printer needed; Enter closes the preview:
+
+```sh
+pt-print -P --tape-width 12 --margin 5 'Check me'
+```
 
 ## Configuration
 
@@ -589,7 +597,7 @@ The options of all platforms; an option that exists only on some platforms names
 
 | Option | Description |
 |---|---|
-| `--margin <length>` | Margin before and after the label: mm (default, e.g. 2.5), cm or px (e.g. 20px), one value or \<before\>:\<after\>; 2-127 mm or 14-900 px (28-1800 px with --high-resolution); auto: the default of the printer (default) |
+| `--margin <length>` | Margin before and after the label: mm (default, e.g. 2.5), cm or px (e.g. 20px), one value or \<before\>:\<after\>; 2-127 mm or 14-900 px (28-1800 px with --high-resolution); auto: the default of the printer (default); with --write-png white columns in the image |
 | `--feed <px>` | Margin before and after the label in px, like --margin \<px\>px |
 | `--vmargin <length>` | Margin at the top and bottom for the following texts, images and QR codes, counted from the edge of the tape: mm (default), cm or px, one value or \<top\>:\<bottom\>, e.g. 1 or 1mm:2mm |
 | `--invert` | Print the following texts, images, padding and lines white on black (not QR codes and cut marks) |
@@ -620,8 +628,9 @@ The options of all platforms; an option that exists only on some platforms names
 | Option | Description |
 |---|---|
 | `-w, --write-png <file>` (alias `--writepng`) | Instead of printing, write output to png \<file\> |
-| `--force-tape-width <px>` | Set tape width in pixels, use together with --writepng without a printer connected |
-| `-P, --preview` | Show the image and ask before printing or writing |
+| `--tape-width <mm>` | Tape width in mm, use together with --write-png or --preview without a printer connected: 3.5, 6, 9, 12, 18, 21, 24 or 36 (36 needs --model) |
+| `--force-tape-width <px>` | Set tape width in pixels, use together with --write-png or --preview without a printer connected |
+| `-P, --preview` | Show the image and ask before printing or writing; with --tape-width or --force-tape-width and without --write-png only show it |
 
 **Printer connection**
 
@@ -632,7 +641,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `-B, --bt-address <MAC>` | Print via Bluetooth (RFCOMM) to the paired printer \<MAC\> *(Linux only)* |
 | `-N, --bt-channel <n\|auto>` | RFCOMM channel, or auto (default) to search channels 1-30 *(Linux only)* |
 | `-B, --bt-port <port>` | Windows: Print via Bluetooth to the paired printer on serial port \<port\> (e.g. COM5)<br>macOS: Print via Bluetooth to the paired printer on serial port \<port\> (e.g. /dev/cu.PT-P710BT) *(Windows and macOS only)* |
-| `--model <name>` | Printer model for Bluetooth (default PT-P710BT, see --list-supported) |
+| `--model <name>` | Printer model for Bluetooth and --tape-width (default PT-P710BT, see --list-supported) |
 | `--timeout <seconds>` | Timeout waiting for the printer status; auto (default): 1, or a minimum known for the printer; none or 0: no limit |
 | `--compress` | Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for Bluetooth |
 | `-L, --lp` | Print via lp to a CUPS printer *(Linux and macOS only)* |
@@ -993,7 +1002,7 @@ Fedora 45 stays the reference version of the project (MSRV, CI) until its end of
 - **`ptouch-print`** (C) by Dominic Radermacher: repository <https://git.familie-radermacher.ch/linux/ptouch-print.git>, project page <https://dominic.familie-radermacher.ch/projekte/ptouch-print/>. Usage notes for it (PT-D450 on Linux, USB, examples): <https://github.com/HenrikBengtsson/brother-ptouch-label-printer-on-linux> by Henrik Bengtsson (documentation, not a program).
 - **`pt-p710bt-label-maker`** (Python) by Jason Antman: <https://github.com/jantman/pt-p710bt-label-maker>.
 
-State of the comparison: 2026-12-25 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
+State of the comparison: 2026-12-28 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
 
 **Main differences.** `pt-print` keeps the command line of `ptouch-print` and adds Bluetooth, `lp`, preview, Markdown, LaTeX formulas, QR codes, a configuration file, Windows and macOS. `ptouch-print` is the small original for Linux and USB. `pt-p710bt-label-maker` is built around the PT-P710BT and has layout modes for cable flags, rotated and repeated text and patch panels, and 1D barcodes; it does not read the tape width from the printer. `pt-print` has these layout modes too, except patch panels.
 
@@ -1005,7 +1014,7 @@ State of the comparison: 2026-12-25 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected-usb`, alias `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
-| Tape width | read from the printer | read from the printer | given with `-T` |
+| Tape width | read from the printer; without a printer `--tape-width` in mm or `--force-tape-width` in px | read from the printer | given with `-T` |
 | Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-length`, `--fixed-length`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown; higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Drawings | from SVG path data (`--draw-svg-path`), lines or filled | no | no |
@@ -1015,7 +1024,7 @@ State of the comparison: 2026-12-25 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | High resolution | `-H`/`--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
 | Raster compression | opt-in `--compress` (PackBits, `Z` for empty lines; PT-P710BT, PT-P750W), otherwise uncompressed PackBits runs as `ptouch-print` | uncompressed PackBits runs | always (PackBits, `Z` for empty lines) |
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
-| Without printer | PNG (`-w`), preview (`-P`), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
+| Without printer | PNG (`-w`), preview (`-P`, also alone), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
 | Configuration | file (`config.toml`), `--no-<switch>` | no | environment variable `PT_FONT_FILE` |
 | Fonts | system fonts; Roboto, Roboto Mono and the KaTeX fonts (formulas) built in | system fonts (gd) | font file (Pillow) |
 | Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |

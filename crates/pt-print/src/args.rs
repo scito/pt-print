@@ -10,9 +10,9 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     Align, Angle, Arguments, BtChannel, Ends, FontSize, FrameStyle, JobListBuilder, Length,
     LineDistribution, LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Platform, QrEcc,
-    TextFileKind, TransportKind, VAlign, VBox, ValidationError, VerticalSetting, ViewBox,
+    TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError, VerticalSetting, ViewBox,
     cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range, line_gap_in_range,
-    max_len_in_range, measure_extra_valid,
+    max_len_in_range, measure_extra_valid, tape_of_width,
 };
 
 /// Program name used in messages.
@@ -95,6 +95,8 @@ pub enum ArgsError {
         /// The value as given.
         value: String,
     },
+    /// Not a width of `--tape-width` (FR-OUT-02, Q-191 (7), exit 1): the value as given.
+    InvalidTapeWidth(String),
     /// A rule found while building the job list (V6).
     Validation(ValidationError),
 }
@@ -407,7 +409,8 @@ fn definition(platform: Platform) -> Command {
             value("margin", "margin", "length").help(
                 "Margin before and after the label: mm (default, e.g. 2.5), cm or px (e.g. 20px), one \
                  value or <before>:<after>; 2-127 mm or 14-900 px (28-1800 px with \
-                 --high-resolution); auto: the default of the printer (default)",
+                 --high-resolution); auto: the default of the printer (default); with --write-png \
+                 white columns in the image",
             ),
             value("feed", "feed", "px")
                 .help("Margin before and after the label in px, like --margin <px>px"),
@@ -489,12 +492,18 @@ fn definition(platform: Platform) -> Command {
                 .short('w')
                 .alias("writepng")
                 .help("Instead of printing, write output to png <file>"),
-            value("force-tape-width", "force-tape-width", "px").help(
-                "Set tape width in pixels, use together with --writepng without a printer connected",
+            value("tape-width", "tape-width", "mm").help(
+                "Tape width in mm, use together with --write-png or --preview without a printer \
+                 connected: 3.5, 6, 9, 12, 18, 21, 24 or 36 (36 needs --model)",
             ),
-            flag("preview", "preview")
-                .short('P')
-                .help("Show the image and ask before printing or writing"),
+            value("force-tape-width", "force-tape-width", "px").help(
+                "Set tape width in pixels, use together with --write-png or --preview without a \
+                 printer connected",
+            ),
+            flag("preview", "preview").short('P').help(
+                "Show the image and ask before printing or writing; with --tape-width or \
+                 --force-tape-width and without --write-png only show it",
+            ),
         ])
         .next_help_heading(CONNECTION)
         .args([
@@ -522,7 +531,7 @@ fn definition(platform: Platform) -> Command {
                 _ => "Print via Bluetooth to the paired printer on serial port <port> (e.g. COM5)",
             }),
             value("model", "model", "name")
-                .help("Printer model for Bluetooth (default PT-P710BT, see --list-supported)"),
+                .help("Printer model for Bluetooth and --tape-width (default PT-P710BT, see --list-supported)"),
             value("timeout", "timeout", "seconds")
                 .help(
                 "Timeout waiting for the printer status; auto (default): 1, or a minimum known for the \
@@ -600,6 +609,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("text-threshold", OptionId::TextThreshold),
     ("write-png", OptionId::WritePng),
     ("force-tape-width", OptionId::ForceTapeWidth),
+    ("tape-width", OptionId::TapeWidth),
     ("copies", OptionId::Copies),
     ("timeout", OptionId::Timeout),
     ("text", OptionId::Text),
@@ -909,6 +919,13 @@ fn measure_extra(matches: &ArgMatches) -> Result<Option<String>, ArgsError> {
         }),
         value => Ok(value),
     }
+}
+
+/// `--tape-width <mm>`: a tape of the table (FR-OUT-02, Q-190).
+fn tape_width(matches: &ArgMatches) -> Result<Option<&'static TapeInfo>, ArgsError> {
+    string(matches, "tape-width")
+        .map(|value| tape_of_width(&value).ok_or(ArgsError::InvalidTapeWidth(value)))
+        .transpose()
 }
 
 /// `--margin <length>` or `--feed <px>` (= `--margin <px>px`, Q-107), the later one wins; `None`
@@ -1285,6 +1302,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         text_threshold: text_threshold(matches)?,
         write_png: string(matches, "write-png").map(Into::into),
         force_tape_width: strict_number(matches, "force-tape-width", 1)?,
+        tape_width: tape_width(matches)?,
         copies: strict_at_least(matches, "copies", 1)?,
         timeout: timeout(matches)?,
         markdown: switch(matches, "markdown", "no-markdown"),

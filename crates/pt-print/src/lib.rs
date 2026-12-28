@@ -134,6 +134,10 @@ where
             )?;
             return Ok(exit::FAILURE);
         }
+        Err(ArgsError::InvalidTapeWidth(value)) => {
+            writeln!(env.stderr, "{}", messages::invalid_tape_width(&value))?;
+            return Ok(exit::FAILURE);
+        }
         Err(ArgsError::Validation(error)) => {
             writeln!(env.stderr, "{}", messages::validation_error(&error))?;
             return Ok(exit::FAILURE);
@@ -302,7 +306,7 @@ fn run_request(prepared: &Prepared, env: &mut Env<'_>) -> std::io::Result<u8> {
                 env.stdout.write_all(&spooled.output)?;
             }
         }
-        Ok(Outcome::Cut | Outcome::Printed { .. } | Outcome::Spooled(None)) => {}
+        Ok(Outcome::Cut | Outcome::Shown | Outcome::Printed { .. } | Outcome::Spooled(None)) => {}
         Err(error) => {
             let (text, code) = messages::use_case_error(&error, env.platform);
             write!(env.stderr, "{text}")?;

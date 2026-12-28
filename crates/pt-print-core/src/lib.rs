@@ -21,7 +21,7 @@ mod request;
 mod text_file;
 mod validate;
 
-pub use arguments::{Arguments, OptionId, TransportKind};
+pub use arguments::{Arguments, OptionId, TransportKind, tape_of_width};
 pub use config::{ConfigError, ConfigValues, parse_config};
 pub use jobs::JobListBuilder;
 pub use lp::{NoSpooler, SpoolError, Spooled, Spooler};
@@ -40,7 +40,7 @@ pub use pt_print_protocol::status::{
 };
 pub use pt_print_protocol::{
     BluetoothConnector, Clock, DeviceDiscovery, SerialPortInfo, SerialPortKind, SystemClock,
-    TransportError, UsbDiscovery, bluetooth_connector,
+    TapeInfo, TransportError, UsbDiscovery, bluetooth_connector,
 };
 pub use pt_print_render::{
     Align, Angle, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, Ends, FontSize,

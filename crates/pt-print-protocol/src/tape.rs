@@ -40,6 +40,16 @@ impl TapeInfo {
         }
     }
 
+    /// Printable pixels at `dpi`; `None` if the table has no value for it.
+    #[must_use]
+    pub fn px(&self, dpi: u16) -> Option<u16> {
+        match dpi {
+            180 => Some(self.px_180),
+            360 => Some(self.px_360),
+            _ => None,
+        }
+    }
+
     /// The strip at each edge of the tape outside a label of `print_width` dots at `dpi`, from
     /// where `--vmargin` counts (FR-OUT-06, Q-167); 0 if the width of the tape is not known.
     #[must_use]

@@ -21,6 +21,13 @@ pub trait Preview {
     /// # Errors
     /// [`PreviewError::Viewer`] if the image viewer cannot be started.
     fn confirm(&mut self, png: &[u8], lengths: &LabelLengths) -> Result<bool, PreviewError>;
+
+    /// Shows the PNG and the length of each label without a question and returns when the user
+    /// closes the preview (Q-191 (1)).
+    ///
+    /// # Errors
+    /// [`PreviewError::Viewer`] if the image viewer cannot be started.
+    fn show(&mut self, png: &[u8], lengths: &LabelLengths) -> Result<(), PreviewError>;
 }
 
 /// Lengths shown with the preview (FR-PRV-01, Q-97).
@@ -170,8 +177,29 @@ pub(crate) fn check(settings: &Settings, ports: &mut Ports<'_>) -> Result<(), Us
     Ok(())
 }
 
-/// Shows the unrotated label if `--preview` is set; error unless confirmed. In high resolution
-/// every row is doubled, so that the viewer shows the real proportions (FR-PRN-07).
+/// The image for the viewer: in high resolution every row is doubled, so that it shows the real
+/// proportions (FR-PRN-07).
+fn viewer_png(label: &Bitmap, resolution: Resolution) -> Result<Vec<u8>, PreviewError> {
+    label
+        .clone()
+        .stretch_across(resolution.stretch())
+        .encode_png(Some(Resolution::square(resolution.along)))
+        .map_err(|error| PreviewError::Viewer(error.to_string()))
+}
+
+/// Only shows the label: the preview without output (Q-190).
+pub(crate) fn show(
+    label: &Bitmap,
+    lengths: &LabelLengths,
+    resolution: Resolution,
+    ports: &mut Ports<'_>,
+) -> Result<(), UseCaseError> {
+    let png = viewer_png(label, resolution)?;
+    ports.preview.show(&png, lengths)?;
+    Ok(())
+}
+
+/// Shows the unrotated label if `--preview` is set; error unless confirmed.
 pub(crate) fn confirm(
     settings: &Settings,
     label: &Bitmap,
@@ -182,11 +210,7 @@ pub(crate) fn confirm(
     if !settings.preview {
         return Ok(());
     }
-    let png = label
-        .clone()
-        .stretch_across(resolution.stretch())
-        .encode_png(Some(Resolution::square(resolution.along)))
-        .map_err(|error| PreviewError::Viewer(error.to_string()))?;
+    let png = viewer_png(label, resolution)?;
     if ports.preview.confirm(&png, lengths)? {
         Ok(())
     } else {
@@ -204,6 +228,10 @@ impl Preview for NoPreview {
     }
 
     fn confirm(&mut self, _png: &[u8], _lengths: &LabelLengths) -> Result<bool, PreviewError> {
+        Err(PreviewError::NotInteractive)
+    }
+
+    fn show(&mut self, _png: &[u8], _lengths: &LabelLengths) -> Result<(), PreviewError> {
         Err(PreviewError::NotInteractive)
     }
 }

@@ -35,7 +35,7 @@ const NOT_FOUND: &str = "No P-Touch printer found on USB (remember to put switch
 #[test]
 fn v1_force_tape_width_without_write_png() {
     run(&["--force-tape-width", "76", "-t", "x"])
-        .assert_validation("Option --writepng missing", NOT_SUPPORTED);
+        .assert_validation("Option --write-png or --preview missing", NOT_SUPPORTED);
 }
 
 #[test]
@@ -139,10 +139,10 @@ fn v21_margin_range() {
 }
 
 #[test]
-fn v22_margin_only_when_printing() {
-    let message = "Option --margin can only be used when printing via --usb or --bt-address";
-    run(&["--margin", "5", "-w", "x.png", "-t", "x"]).assert_einval(message);
+fn v22_margin_not_with_lp() {
+    let message = "Option --margin can't be used with --lp";
     run(&["--margin", "5", "-L", "-t", "x"]).assert_einval(message);
+    run(&["--feed", "20", "-L", "-w", "x.png", "-t", "x"]).assert_einval(message);
 }
 
 #[test]
