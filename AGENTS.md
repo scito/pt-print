@@ -82,7 +82,7 @@ scripts/package-macos.sh                     # macOS tarball into dist/ (FR-PLT-
 scripts/build.sh [--install|--install-user]  # cargo update, checks, release build Linux + Windows (MinGW)
 scripts/build.sh --clean|--clean-dev         # only cargo clean, or cargo clean --profile dev (target/debug)
 scripts/build-macos.sh [--install]           # the same on macOS; Windows natively: scripts/build-windows.ps1
-scripts/deps.sh status|update|upgrade|msrv   # outdated deps and MSRV, cargo update, major upgrades, MSRV = Rust of Fedora 45
+scripts/deps.sh status|update|upgrade|msrv   # outdated deps and MSRV, cargo update, major upgrades, MSRV = Rust of Fedora 45; update and upgrade ask whether to commit if the checks passed (--no-commit: no question, no commit)
 UPDATE_GOLDEN=1 cargo test -p architecture-tests --test dependencies   # versions in docs/dependencies.md from Cargo.lock
 reuse lint                                   # SPDX license information (REUSE)
 ```

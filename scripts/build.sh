@@ -27,7 +27,8 @@ Options:
   --install-user  install for the current user: ~/.local/bin/pt-print and the man page
   --outdated      only show outdated dependencies and the MSRV (scripts/deps.sh status)
   --upgrade [CRATE...]
-                  only upgrade to new major versions on a new branch (scripts/deps.sh upgrade)
+                  only upgrade to new major versions on a new branch (scripts/deps.sh upgrade,
+                  also with its options, e.g. --no-commit)
   --clean         only delete all build output in target/ (cargo clean)
   --clean-dev     only delete the debug build in target/debug (cargo clean --profile dev)
   -h, --help      show this help

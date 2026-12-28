@@ -3,7 +3,8 @@
 #
 # Keep the dependencies up to date (NFR-11) and the MSRV at the Rust version of Fedora 45 (NFR-03).
 #
-# Usage: scripts/deps.sh status | update | upgrade [CRATE...] | msrv [--set]
+# Usage: scripts/deps.sh status | update [--no-commit] | upgrade [--no-branch] [--no-commit] [CRATE...]
+#        | msrv [--set]
 
 set -euo pipefail
 
@@ -18,14 +19,20 @@ Commands:
                     - new major versions (cargo upgrade --dry-run, needs cargo-edit)
                     - docs/dependencies.md against Cargo.lock
   update            cargo update (compatible versions), versions in docs/dependencies.md,
-                    scripts/check.sh
+                    scripts/check.sh; then the question whether to commit Cargo.lock and
+                    docs/dependencies.md (other changes are left alone)
   upgrade [CRATE...]
                     new major versions of all or the given direct dependencies in Cargo.toml
                     (cargo upgrade --incompatible, needs cargo-edit), on a new branch
                     deps/upgrade-<date> (--no-branch: on the current one); then as update.
-                    Nothing is committed. Review every new major version per NFR-11.
+                    The question covers all changes. Review every new major version per NFR-11.
   msrv [--set]      compare rust-version with the Rust of Fedora 45; --set raises it
   -h, --help        show this help
+
+Options of "update" and "upgrade":
+  --no-commit       do not ask whether to commit, and do not commit
+The question [Yn] comes only if the checks passed and something changed; without a terminal it is
+not asked and nothing is committed. Nothing is ever pushed.
 
 Tools: cargo-edit (cargo install --locked cargo-edit) for "upgrade" and the major versions in
 "status"; curl or dnf for the Fedora Rust version.
@@ -124,29 +131,79 @@ cmd_status() {
     docs_check
 }
 
+# finish COMMIT MESSAGE [FILE...]: docs, checks, and the question whether to commit the FILEs
+# (default: all tracked files); no question if COMMIT is empty
 finish() {
+    local commit=$1 message=$2 checks=1
+    shift 2
     docs_sync
     step "Checks (scripts/check.sh)"
-    scripts/check.sh || warn "checks failed: fix them before committing"
+    scripts/check.sh || checks=
     step "Changes"
     git --no-pager diff --stat
     echo
     echo "Major versions and new crates: review per NFR-11 (docs/dependencies.md, ADR if needed)."
+    if [ -z "$checks" ]; then
+        warn "checks failed: fix them before committing"
+    elif [ -n "$commit" ]; then
+        ask_commit "$message" "$@"
+    fi
+}
+
+# only with a terminal: a script or CI run must neither hang nor commit by accident
+ask_commit() {
+    local message=$1 answer
+    shift
+    [ -t 0 ] || return 0
+    if git diff --quiet HEAD -- "$@"; then
+        echo "Nothing to commit."
+        return 0
+    fi
+    while true; do
+        printf '\n'
+        # end of input (Ctrl-D) is no answer: do not commit
+        read -r -p "Commit ${*:-all changes} on $(git branch --show-current) as \"$message\"? [Yn] " answer ||
+            answer=n
+        case "$answer" in
+            "" | [Yy] | [Yy][Ee][Ss])
+                if [ $# -gt 0 ]; then
+                    git commit -m "$message" -- "$@"
+                else
+                    git commit -a -m "$message"
+                fi || die "commit failed; the changes are kept"
+                break
+                ;;
+            [Nn] | [Nn][Oo]) echo "Not committed."; break ;;
+            *) echo "Please answer y or n." >&2 ;;
+        esac
+    done
 }
 
 cmd_update() {
+    local commit=1 files=(Cargo.lock docs/dependencies.md)
+    for arg in "$@"; do
+        case "$arg" in
+            --no-commit) commit= ;;
+            *) die "unknown argument: $arg" ;;
+        esac
+    done
+    if [ -n "$commit" ] && [ -n "$(git status --porcelain -- "${files[@]}")" ]; then
+        warn "${files[*]}: already changed before the update, so there will be no question whether to commit"
+        commit=
+    fi
     step "cargo update"
     cargo update
-    finish
+    finish "$commit" "chore(deps): update compatible versions" "${files[@]}"
 }
 
 cmd_upgrade() {
-    local branch=1 crates=()
+    local branch=1 commit=1 names= crates=()
     for arg in "$@"; do
         case "$arg" in
             --no-branch) branch= ;;
+            --no-commit) commit= ;;
             -*) die "unknown option: $arg" ;;
-            *) crates+=(--package "$arg") ;;
+            *) crates+=(--package "$arg"); names+="${names:+, }$arg" ;;
         esac
     done
     have_cargo_edit || die "cargo-edit missing: cargo install --locked cargo-edit"
@@ -162,12 +219,12 @@ cmd_upgrade() {
     # exceed the MSRV are not chosen (cargo-edit honours rust-version)
     cargo upgrade --incompatible allow --compatible ignore ${crates[@]+"${crates[@]}"}
     cargo update
-    finish
+    finish "$commit" "chore(deps): upgrade ${names:-major versions}"
 }
 
 case "${1:-}" in
     status) cmd_status ;;
-    update) cmd_update ;;
+    update) shift; cmd_update "$@" ;;
     upgrade) shift; cmd_upgrade "$@" ;;
     msrv) shift; cmd_msrv "$@" ;;
     -h | --help | "") usage ;;
