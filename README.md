@@ -223,14 +223,14 @@ pt-print --force-tape-width 76 -w label.png --font-size 24 --draw-fill --draw-sv
 
 ### Font, Markdown and LaTeX
 
-#### Font size (`--font-size`)
+#### Font size (`-s`, `--font-size`)
 
-`--font-size` (configuration key `font-size`) takes points with up to two decimal places, with `.` or `,`, from 0.01 to 144; `auto` (the default) or `0` chooses the size automatically. The automatic size is searched in whole points as in `ptouch-print`, then to a tenth of a point, so it is never smaller than there and less than 1 pt larger.
+`-s`/`--font-size` (configuration key `font-size`) takes points with up to two decimal places, with `.` or `,`, from 0.01 to 144; `auto` (the default) or `0` chooses the size automatically. The automatic size is searched in whole points as in `ptouch-print`, then to a tenth of a point, so it is never smaller than there and less than 1 pt larger.
 
 At 180 dpi one point is 2.5 dots. Many TrueType fonts are scaled to whole dots, so their text only changes in steps of about 0.4 pt: `8.25` and `8.5` look the same, `8`, `8.5` and `9` differ.
 
 ```sh
-pt-print --font-size 8.5 -t 'between 8 and 9 pt'
+pt-print -s 8.5 -t 'between 8 and 9 pt'
 ```
 
 #### Text weight (`--text-threshold`)
@@ -611,7 +611,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--latex` | Set LaTeX formulas between $ in texts, also with --markdown, e.g. '$R\_1 = 10\\,\\mathrm{k}\\Omega$' (single quotes); \\$ is the character $ |
 | `--font <file>\|<name>` | Use font \<file\> or \<name\>\[:\<style\>...\] (default Roboto) |
 | `--code-font <name>` | Font for inline code with --markdown (default Roboto Mono) |
-| `--font-size <size>` (alias `--fontsize`) | Font size in pt, e.g. 8.5; auto (default) or 0: as large as the tape allows |
+| `-s, --font-size <size>` (alias `--fontsize`) | Font size in pt, e.g. 8.5; auto (default) or 0: as large as the tape allows |
 | `--min-font-size <pt>` | Smallest automatic font size of the texts (default 4) |
 | `--max-font-size <pt>` | Largest automatic font size of the texts (0.01-144); none: no limit |
 | `--text-threshold <percent>` | Coverage in percent from which a dot of text is black, 1-100 or auto (default: 44, 36 with --high-resolution); smaller is heavier |

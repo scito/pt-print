@@ -13,7 +13,7 @@
 # Ligatures of the texts (--ligatures): "standard" (default) or "all", also the optional ones of
 # the font; applies until the first --ligatures.
 # ligatures = "all"
-# Font size in pixels; 0 = automatic (default).
+# Font size in points (-s), e.g. 8.5; 0 or "auto" = automatic (default).
 # font-size = 0
 # Coverage in percent from which a dot of text is black (--text-threshold): 1-100 or "auto"
 # (default: 44, 36 with high-resolution); smaller is heavier.

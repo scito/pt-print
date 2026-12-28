@@ -6,6 +6,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Added
 
+- `-s` as short option of `--font-size`: `pt-print -s 8.5 Text` (FR-CLI-02, Q-208).
 - `--usb-serial auto` uses the first USB printer found, as without the option, and so replaces a `usb-serial` of the configuration file (FR-EXT-02, Q-207).
 
 ### Fixed

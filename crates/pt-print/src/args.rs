@@ -295,6 +295,7 @@ fn definition(platform: Platform) -> Command {
             value("code-font", "code-font", "name")
                 .help("Font for inline code with --markdown (default Roboto Mono)"),
             value("font-size", "font-size", "size")
+                .short('s')
                 .alias("fontsize")
                 .help("Font size in pt, e.g. 8.5; auto (default) or 0: as large as the tape allows"),
             appended(value("min-font-size", "min-font-size", "pt"))
@@ -1456,6 +1457,20 @@ mod tests {
         assert_eq!(args.chain, Some(true));
         assert_eq!(args.auto_cut, Some(true));
         assert_eq!(args.high_resolution, Some(true));
+    }
+
+    #[test]
+    fn q_208_short_option_of_the_font_size() {
+        let size = |args: &[&str]| run(args, Platform::Linux).font_size;
+        let points = |value| FontSize::parse(value);
+        assert_eq!(size(&["-s", "8.5", "x"]), points("8.5"));
+        assert_eq!(size(&["-s8.5", "x"]), points("8.5"));
+        assert_eq!(size(&["-ms", "12", "x"]), points("12"));
+        for automatic in ["auto", "0"] {
+            assert_eq!(size(&["-s", automatic, "x"]), Some(FontSize::AUTOMATIC));
+        }
+        // the last one wins
+        assert_eq!(size(&["--font-size", "8", "-s", "9", "x"]), points("9"));
     }
 
     #[test]

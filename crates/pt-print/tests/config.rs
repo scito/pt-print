@@ -255,3 +255,27 @@ fn fr_ins_03_example_config_is_valid() {
         pt_print_core::parse_config(file, &enabled, pt_print_core::Platform::MacOs).unwrap();
     assert_eq!(unset_fields(&values), ["bt_address", "bt_channel"]);
 }
+
+#[test]
+fn fr_cfg_03_short_option_of_the_font_size_wins() {
+    // Q-208: `-s auto` resets the size of the file
+    let (dir, path) = config("font-size = 20\n");
+    let runner = CliRunner::new().config_path(&path);
+    for (size, message) in [
+        ("8", "setting font size=8\n"),
+        ("auto", "choosing font size="),
+    ] {
+        let outcome = png(&runner, dir.path(), &["-s", size, "x"]);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        assert!(outcome.stdout.starts_with(message), "{outcome:?}");
+    }
+    // messages name the long option
+    let outcome = png(&runner, dir.path(), &["-s", "big", "x"]);
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+    assert!(
+        outcome
+            .stderr
+            .contains("invalid value for --font-size: 'big'"),
+        "{outcome:?}"
+    );
+}
