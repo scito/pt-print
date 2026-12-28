@@ -20,6 +20,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Changed
 
+- The program is smaller: 5.5 instead of 9.8 MB on Linux x86_64. It is optimized for size, and the embedded fonts are compressed (NFR-15, FR-PLT-03, M13.2, Q-189).
 - **Breaking:** the value `normal` of `--line-spacing`, `--line-gap` and `--column-gap` is now called `auto`, also in the configuration file (FR-CLI-10, M13.1, Q-187).
 - **Breaking:** the configuration keys `max-len` and `fixed-len` are unknown keys; use `max-length` and `fixed-length` (FR-CFG-02, M13.1, Q-186).
 - `--max-len` and `--fixed-len` are now called `--max-length` and `--fixed-length`, also in messages, and so are the configuration keys (FR-CLI-08, FR-CFG-02, Q-182). On the command line `--max-len` and `--fixed-len` still work, as abbreviations.

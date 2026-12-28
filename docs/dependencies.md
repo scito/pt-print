@@ -40,6 +40,7 @@ Legend: ✓ met, ✗ not met, ⚠ met, but narrowly or with a caveat.
 | `fontdue` | Render glyphs | 0.9.5 | MIT OR Apache-2.0 OR Zlib | 1,723 | 16.5 M | 2026-10-19 | 3 | 2026-10-19 | – | ✗ depends on `ttf-parser` |
 | `swash` | Render glyphs (alternative) | 0.2.11 | Apache-2.0 OR MIT | 887 | 25.6 M | 2026-12-14 | 12 | 2026-11-13 | – | ✓ (uses `skrifa`, see below) |
 | `skrifa` | Outlines and hinting of glyphs (M9.10, FR-TXT-06; review 2026-12-12, version 0.50 2026-12-19) | 0.50.0 | MIT OR Apache-2.0 | 863 (`googlefonts/fontations`) | 78.6 M | 2026-11-10 | 43 | 2026-12-12 | 1.85 | ✓; kept at the version `swash` uses (0.50 with `swash` 0.2.11; no second `skrifa` in the build), ADR 0017 |
+| `flate2` | Embedded fonts, compressed at build time (M13.2, FR-PLT-03; review 2026-12-28) | 1.1.11 (1.2.0 is out since 2026-12-27) | MIT OR Apache-2.0 | 1,142 (`rust-lang/flate2-rs`) | 1,036 M | 2026-12-27 | 12 or more | 2026-12-27 | 1.67 | ✓; pure Rust with `miniz_oxide`, already in the build through `png`, ADR 0021 |
 | `cosmic-text` | Text layout and shaping | 0.19.0 | MIT OR Apache-2.0 | 2,200 | 14.3 M | 2026-04-22 | 15 | 2026-10-27 | 1.89 | ⚠ met, but many transitive dependencies |
 | `comrak` | Markdown | 1.3.0 | BSD-2-Clause | 1,761 | 11.4 M | 2026-12-03 | 37 | 2026-12-04 | 1.89 | ✓ criteria met, but not used: own parser (Q-48) |
 | `toml` | Configuration file | 1.2.3 | MIT OR Apache-2.0 | 1,094 | 1.24 bn | 2026-11-25 | 38 | 2026-12-01 | 1.85 | ✓ |
@@ -155,6 +156,7 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `swash` | 0.2.11 | `pt-print-render` | normal (`std`, `scale`, `render`); shaping; its `zeno` rasterizes text (FR-TXT-06) and reads SVG path data (FR-EXT-06) |
 | `skrifa` | 0.50.0 | `pt-print-render` | normal (`std`; outlines and hinting of text, M9.10, FR-TXT-06, ADR 0017); already in the build through `swash`, kept at its version |
 | `fontique` | 0.14.0 | `pt-print-render` | normal (`system`, `fontconfig-dlopen`) |
+| `flate2` | 1.1.11 | `pt-print-render` | normal, build (`rust_backend`; compressed embedded fonts, FR-PLT-03, ADR 0021); already in the build through `png` |
 | `ratex-parser` | 0.1.16 | `pt-print-render` | normal (parses LaTeX formulas, FR-TEX; no default features, so without `mhchem`). MIT, RaTeX: 1,629 stars, 24 releases since 2026-03-12, last 2026-11-16; review 2026-12-20 ✓, ADR 0019 |
 | `ratex-layout` | 0.1.16 | `pt-print-render` | normal (layout of formulas; no default features). As `ratex-parser`; 745,129 downloads |
 | `ratex-types` | 0.1.16 | `pt-print-render` | normal (display list of `ratex-layout`). As `ratex-parser` |

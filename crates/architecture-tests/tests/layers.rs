@@ -51,6 +51,8 @@ const RESTRICTED: &[(&str, &[&str])] = &[
     ("swash", &["pt-print-render"]),
     ("skrifa", &["pt-print-render"]),
     ("fontique", &["pt-print-render"]),
+    // Embedded fonts, also a build dependency (FR-PLT-03, ADR 0021).
+    ("flate2", &["pt-print-render"]),
     // QR codes (FR-QR-01, ADR 0013); the decoder only in tests.
     ("qrcode", &["pt-print-render"]),
     ("rqrr", &["pt-print-render"]),

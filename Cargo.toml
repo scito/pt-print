@@ -21,6 +21,8 @@ assert_cmd = "2"
 bitflags = "2.13"
 bluer = { version = "0.17", default-features = false, features = ["rfcomm"] }
 clap = { version = "4.6", default-features = false, features = ["std", "help", "usage", "error-context"] }
+# Embedded fonts, compressed at build time (ADR 0021); already in the build through `png`.
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 fontique = { version = "0.14", default-features = false, features = ["system", "fontconfig-dlopen"] }
 insta = "1.49"
 nusb = "0.2"
@@ -53,6 +55,14 @@ windows-sys = "0.61"
 winresource = { version = "0.1", default-features = false }
 qrcode = { version = "0.15", default-features = false }
 rqrr = { version = "0.11", default-features = false }
+
+# NFR-15, ADR 0021: a small program; measured with `opt-level = "s"` it is not slower.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
 
 [workspace.lints.rust]
 # NFR-05: "deny", not "forbid", so that the one Windows module (pt-print-transport

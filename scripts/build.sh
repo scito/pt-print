@@ -88,9 +88,6 @@ scripts/check-runtime-deps.sh target/release/pt-print
 if [ -n "$windows" ]; then
     step "Building Windows release ($windows_target)"
     cargo build --release --locked --target "$windows_target" -p pt-print
-    if command -v x86_64-w64-mingw32-strip >/dev/null; then
-        x86_64-w64-mingw32-strip "target/$windows_target/release/pt-print.exe"
-    fi
 fi
 
 case "$install" in

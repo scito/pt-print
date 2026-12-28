@@ -11,6 +11,7 @@
 mod bitmap;
 mod compose;
 mod drawing;
+mod embedded;
 mod flag;
 pub mod font;
 mod font_size;

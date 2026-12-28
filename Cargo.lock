@@ -1166,6 +1166,7 @@ dependencies = [
 name = "pt-print-render"
 version = "0.3.0"
 dependencies = [
+ "flate2",
  "fontique",
  "image",
  "png",

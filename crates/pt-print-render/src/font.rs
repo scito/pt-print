@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::embedded;
 use fontique::{Collection, CollectionOptions, FontStyle, FontWeight, FontWidth, SourceKind};
 
 /// Weight names of the style syntax (FR-TXT-03).
@@ -152,29 +153,15 @@ pub trait FontProvider {
     fn lookup_available(&mut self) -> bool;
 }
 
-/// Roboto and Roboto Mono, embedded in the program (FR-PLT-03, Q-34): the files of `tests/fonts`
-/// (Apache-2.0 and OFL-1.1, licenses there).
-const EMBEDDED: [&[u8]; 8] = [
-    include_bytes!("../../../tests/fonts/Roboto-Regular.ttf"),
-    include_bytes!("../../../tests/fonts/Roboto-Bold.ttf"),
-    include_bytes!("../../../tests/fonts/Roboto-Italic.ttf"),
-    include_bytes!("../../../tests/fonts/Roboto-BoldItalic.ttf"),
-    include_bytes!("../../../tests/fonts/RobotoMono-Regular.ttf"),
-    include_bytes!("../../../tests/fonts/RobotoMono-Bold.ttf"),
-    include_bytes!("../../../tests/fonts/RobotoMono-Italic.ttf"),
-    include_bytes!("../../../tests/fonts/RobotoMono-BoldItalic.ttf"),
-];
-
 /// Font lookup with `fontique`: system fonts, or only the given files (tests); then the embedded
 /// fonts, if enabled.
 ///
-/// The font collections are created on first use, so runs without text never touch fontconfig.
+/// The font collection is created on first use, so runs without text never touch fontconfig.
 pub struct SystemFonts {
     source: Vec<PathBuf>,
     system: bool,
     embedded: bool,
     collection: Option<Collection>,
-    embedded_collection: Option<Collection>,
 }
 
 impl std::fmt::Debug for SystemFonts {
@@ -202,7 +189,6 @@ impl SystemFonts {
             system: true,
             embedded: true,
             collection: None,
-            embedded_collection: None,
         }
     }
 
@@ -217,7 +203,6 @@ impl SystemFonts {
             system: false,
             embedded: false,
             collection: None,
-            embedded_collection: None,
         }
     }
 
@@ -241,19 +226,6 @@ impl SystemFonts {
             collection
         })
     }
-
-    fn embedded_collection(&mut self) -> &mut Collection {
-        self.embedded_collection.get_or_insert_with(|| {
-            let mut collection = Collection::new(CollectionOptions {
-                shared: false,
-                system_fonts: false,
-            });
-            for bytes in EMBEDDED {
-                collection.register_fonts(fontique::Blob::new(Arc::new(bytes)), None);
-            }
-            collection
-        })
-    }
 }
 
 /// Family comparison without case and spaces (FR-TXT-03).
@@ -263,6 +235,17 @@ fn normalize(family: &str) -> String {
         .filter(|c| !c.is_whitespace())
         .flat_map(char::to_lowercase)
         .collect()
+}
+
+/// The embedded face of `family` (FR-PLT-03); `None` for any other family.
+fn embedded_font(family: &str, weight: u16, slant: Slant) -> Option<FontData> {
+    let bytes = embedded::font(&normalize(family), weight, slant != Slant::Normal)?;
+    Some(FontData {
+        bytes: bytes.into(),
+        index: 0,
+        path: None,
+        weight,
+    })
 }
 
 fn load_file(path: &Path, weight: u16) -> Result<FontData, FontError> {
@@ -325,7 +308,7 @@ impl FontProvider for SystemFonts {
         let found = find(self.collection(), family, weight, slant);
         // An installed font wins; the embedded ones only stand in for missing families.
         let found = match found {
-            None if self.embedded => find(self.embedded_collection(), family, weight, slant),
+            None if self.embedded => embedded_font(family, weight, slant),
             found => found,
         };
         found.ok_or_else(|| FontError::NotFound(family.clone()))
@@ -436,6 +419,28 @@ mod tests {
         assert!(is_font_file(r"C:\Windows\Fonts\arial"));
         assert!(is_font_file(r"fonts\label"));
         assert!(!is_font_file("Roboto:bold"));
+    }
+
+    /// The embedded faces are the files of `tests/fonts`, chosen as if these were installed.
+    #[test]
+    fn fr_plt_03_embedded_faces_as_installed() {
+        let mut embedded = SystemFonts::from_paths(Vec::<PathBuf>::new()).with_embedded();
+        let mut installed = test_fonts();
+        for family in ["Roboto", "Roboto Mono"] {
+            for weight in (100..=900).step_by(50) {
+                for slant in [Slant::Normal, Slant::Italic, Slant::Oblique] {
+                    let spec = FontSpec::Name {
+                        family: family.to_owned(),
+                        weight,
+                        slant,
+                    };
+                    let (own, file) = (embedded.load(&spec), installed.load(&spec));
+                    let (own, file) = (own.unwrap(), file.unwrap());
+                    assert!(own.bytes == file.bytes, "{spec:?}: {:?}", file.path);
+                    assert_eq!((own.index, own.weight), (file.index, file.weight));
+                }
+            }
+        }
     }
 
     #[test]
