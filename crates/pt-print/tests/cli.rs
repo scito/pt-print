@@ -442,6 +442,23 @@ fn fr_txt_07_vbox_applies_from_its_position() {
 }
 
 #[test]
+fn fr_txt_06_ligatures_apply_from_their_position() {
+    // Q-202; FR-CLI-10: abbreviations
+    use pt_print_core::{Ligatures, VerticalSetting};
+    let args = arguments(&["a", "--ligatures", "all", "b", "--ligatures=s", "c"]);
+    assert_eq!(
+        args.jobs,
+        vec![
+            text(&["a"]),
+            Job::Vertical(VerticalSetting::Ligatures(Ligatures::All)),
+            text(&["b"]),
+            Job::Vertical(VerticalSetting::Ligatures(Ligatures::Standard)),
+            text(&["c"]),
+        ]
+    );
+}
+
+#[test]
 fn fr_txt_07_tight_lines_applies_from_its_position() {
     // M11.6: --tight-lines and --no-tight-lines are order-dependent, the last one wins
     use pt_print_core::VerticalSetting;
@@ -1060,6 +1077,8 @@ fn fr_txt_07_invalid_values() {
         ("--max-length", "auto"),
         ("--line-gap", "normal"),
         ("--column-gap", "normal"),
+        ("--ligatures", "none"),
+        ("--ligatures", "All"),
         ("--fixed-length", "0"),
         ("--fixed-length", "1001"),
         ("--fixed-length", "14173px"),
@@ -1133,6 +1152,7 @@ fn v26_vertical_options_inside_a_text_block() {
         (&["-t", "a", "--vertical", "-n", "b"], "vertical"),
         (&["-t", "a", "--no-vertical", "-n", "b"], "no-vertical"),
         (&["-t", "a", "--column-gap", "1", "-n", "b"], "column-gap"),
+        (&["-t", "a", "--ligatures", "all", "-n", "b"], "ligatures"),
         (&["-t", "a", "--fold-marks", "-n", "b"], "fold-marks"),
         (&["-t", "a", "--no-fold-marks", "-n", "b"], "no-fold-marks"),
         (

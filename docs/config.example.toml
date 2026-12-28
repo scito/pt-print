@@ -10,6 +10,9 @@
 # font = "Roboto:bold"
 # Font for inline code with markdown (default Roboto Mono).
 # code-font = "Roboto Mono"
+# Ligatures of the texts (--ligatures): "standard" (default) or "all", also the optional ones of
+# the font; applies until the first --ligatures.
+# ligatures = "all"
 # Font size in pixels; 0 = automatic (default).
 # font-size = 0
 # Margin at the top and bottom, counted from the edge of the tape, for texts, images and QR

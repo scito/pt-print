@@ -249,6 +249,16 @@ pt-print --text-threshold 30 -t 'heavier'
 pt-print -H --text-threshold 44 -t 'high resolution, threshold as in normal resolution'
 ```
 
+#### Ligatures (`--ligatures`)
+
+Texts get the standard ligatures of the font, e.g. `fi` and `fl` in Roboto. `--ligatures all` (configuration key `ligatures`) adds its optional ones, in Roboto `ff` and `st`; `--ligatures standard` is the default. It also applies to Markdown and inline code, not to `--vertical` and formulas. A font without optional ligatures prints the same with both.
+
+```sh test
+pt-print --force-tape-width 76 -w label.png --ligatures all 'Stoff'
+```
+
+A zero-width non-joiner between two letters prevents a single ligature: `$'f\u200ci'` in bash.
+
 #### Markdown (`-m`)
 
 With `-m` every line of a text block is inline Markdown; formatting never spans lines.
@@ -552,7 +562,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `vmargin`, `invert`, `frame`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-length`, `fixed-length`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `full-width`, `compensate-cut`, `multi-label`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Words are written in full here. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `ligatures`, `font-size`, `vmargin`, `invert`, `frame`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-length`, `fixed-length`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `full-width`, `compensate-cut`, `multi-label`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Words are written in full here. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`; `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -605,6 +615,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--min-font-size <pt>` | Smallest automatic font size of the texts (default 4) |
 | `--max-font-size <pt>` | Largest automatic font size of the texts (0.01-144); none: no limit |
 | `--text-threshold <percent>` | Coverage in percent from which a dot of text is black, 1-100 or auto (default: 44, 36 with --high-resolution); smaller is heavier |
+| `--ligatures <standard\|all>` | Ligatures of the texts: standard (those of the font such as fi, default), all (also its optional ones, e.g. ff and st in Roboto) |
 
 **Text layout (for all texts, with --multi-label for the following ones)**
 
@@ -1071,7 +1082,7 @@ State of the comparison: 2026-12-28 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
 | Without printer | PNG (`-w`), preview (`-P`, also alone; from cut to cut with margins, blank tape, scales, tape used and font sizes), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
 | Configuration | file (`config.toml`), `--no-<switch>` | no | environment variable `PT_FONT_FILE` |
-| Fonts | system fonts; Roboto, Roboto Mono and the KaTeX fonts (formulas) built in | system fonts (gd) | font file (Pillow) |
+| Fonts | system fonts; Roboto, Roboto Mono and the KaTeX fonts (formulas) built in; ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
 | Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
 | Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
 | Installation | RPM (COPR), `.deb`, tarball (x86_64, aarch64), Windows ZIP, macOS tarball (arm64), Homebrew (finished program or from source); `scripts/build.sh --install`, `cargo install` | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |

@@ -93,10 +93,33 @@ impl TextBox {
     }
 }
 
-/// A font face ready for measuring and drawing.
+/// `--ligatures`: which ligatures of the font a text gets (FR-TXT-06, M13.8, Q-202).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Ligatures {
+    /// Those the font applies by default (`liga`, `clig`, `calt`).
+    #[default]
+    Standard,
+    /// Also the optional ones (`dlig`).
+    All,
+}
+
+impl Ligatures {
+    /// Parses the value of `--ligatures` (case-sensitive); `None` for anything else.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "standard" => Some(Self::Standard),
+            "all" => Some(Self::All),
+            _ => None,
+        }
+    }
+}
+
+/// A font face ready for measuring and drawing, with the ligatures its texts get: measuring and
+/// drawing with the same face always agree.
 #[derive(Debug, Clone)]
 pub struct Face {
     data: FontData,
+    ligatures: Ligatures,
 }
 
 impl Face {
@@ -106,7 +129,16 @@ impl Face {
     /// `None` if the data is not a usable font.
     pub fn new(data: FontData) -> Option<Self> {
         FontRef::from_index(&data.bytes, usize::try_from(data.index).ok()?)?;
-        Some(Self { data })
+        Some(Self {
+            data,
+            ligatures: Ligatures::default(),
+        })
+    }
+
+    /// The same face with these ligatures.
+    #[must_use]
+    pub fn with_ligatures(self, ligatures: Ligatures) -> Self {
+        Self { ligatures, ..self }
     }
 
     fn font_ref(&self) -> Option<FontRef<'_>> {
@@ -403,6 +435,7 @@ impl TextEngine {
             .builder(font)
             .size(px)
             .variations(variations.iter().copied())
+            .features((face.ligatures == Ligatures::All).then_some(("dlig", 1)))
             .build();
         shaper.add_str(text);
         let mut pen = 0.0f32;
@@ -1413,6 +1446,30 @@ mod tests {
             };
             assert_eq!(bounds, drawn_box, "{resolution:?}");
         }
+    }
+
+    #[test]
+    fn fr_txt_06_ligatures() {
+        // Q-202: Roboto has fi, ffi, fl, ffl in `liga` and ff, st in `dlig`
+        let standard = face("Roboto");
+        let all = face("Roboto").with_ligatures(Ligatures::All);
+        let mut engine = TextEngine::new();
+        let mut same = |a: (&Face, &str), b: (&Face, &str)| {
+            drawn(&mut engine, a.0, a.1, DPI_180) == drawn(&mut engine, b.0, b.1, DPI_180)
+        };
+        for (text, separate) in [("ff", "f\u{200c}f"), ("st", "s\u{200c}t")] {
+            assert!(same((&standard, text), (&standard, separate)), "{text}");
+            assert!(!same((&all, text), (&standard, text)), "{text}");
+            assert!(same((&all, separate), (&standard, text)), "{text}");
+        }
+        for (text, separate) in [("fi", "f\u{200c}i"), ("fl", "f\u{200c}l")] {
+            assert!(!same((&standard, text), (&standard, separate)), "{text}");
+            assert!(same((&all, text), (&standard, text)), "{text}");
+        }
+        // a font without ligatures
+        let mono = face("Roboto Mono");
+        let mono_all = face("Roboto Mono").with_ligatures(Ligatures::All);
+        assert!(same((&mono_all, "ffst"), (&mono, "ffst")));
     }
 
     #[test]

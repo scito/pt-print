@@ -16,7 +16,9 @@ use crate::markdown::{self, MarkdownError};
 use crate::math::{self, Formula, FormulaFonts, MathError};
 use crate::qr::{self, Across, Neighbours, QrEcc, QrError};
 use crate::resolution::Resolution;
-use crate::text::{Align, Face, TextEngine, TextError, TextEvent, TextStyle, render_text};
+use crate::text::{
+    Align, Face, Ligatures, TextEngine, TextError, TextEvent, TextStyle, render_text,
+};
 use crate::vertical::{Vertical, VerticalSetting};
 use crate::{flag, image, marks, max_len, rotate, upright, wrap};
 
@@ -212,9 +214,11 @@ pub(crate) struct Context<'a> {
 }
 
 impl Context<'_> {
-    /// The face for a font value, loaded on first use.
-    pub fn face(&mut self, font: &str) -> Result<Face, RenderError> {
-        self.faces.get(font, self.fonts, self.events)
+    /// The face for a font value, loaded on first use, with the ligatures of the text block
+    /// (FR-TXT-06).
+    pub fn face(&mut self, font: &str, ligatures: Ligatures) -> Result<Face, RenderError> {
+        let face = self.faces.get(font, self.fonts, self.events)?;
+        Ok(face.with_ligatures(ligatures))
     }
 
     /// The formula `tex`, laid out on first use; characters missing in the fonts for formulas
@@ -223,7 +227,8 @@ impl Context<'_> {
         if let Some(formula) = self.faces.formulas.get(tex) {
             return Ok(Rc::clone(formula));
         }
-        let face = self.face(font)?;
+        // single characters, no ligatures
+        let face = self.face(font, Ligatures::Standard)?;
         let formula = Rc::new(Formula::new(tex, &face, &mut self.faces.formula_fonts)?);
         self.faces
             .formulas
@@ -598,7 +603,7 @@ fn text_block(
     } else {
         lines
     };
-    let face = context.face(&style.font)?;
+    let face = context.face(&style.font, style.vertical.ligatures)?;
     if style.vertical.wrap {
         return wrap::render_wrapped(context, lines, style, &face);
     }
@@ -1906,6 +1911,40 @@ mod tests {
                 vertical,
                 ..tape_12mm()
             }
+        }
+
+        #[test]
+        fn fr_txt_06_ligatures_of_blocks() {
+            // Q-202: --ligatures all for plain, wrapped, rotated and Markdown texts, also in
+            // inline code, but not with --vertical
+            use crate::Ligatures;
+            let all = VerticalSetting::Ligatures(Ligatures::All);
+            let differs = |lines: &[&str], settings: &[VerticalSetting], markdown: bool| {
+                let code_font = |settings: &[VerticalSetting]| LabelStyle {
+                    code_font: "Roboto".into(),
+                    ..vertical_style(settings, markdown)
+                };
+                let with = [settings, &[all]].concat();
+                label(&[text(lines)], &code_font(settings))
+                    != label(&[text(lines)], &code_font(&with))
+            };
+            let max = VerticalSetting::MaxLen(Some(crate::Length::mm(30)));
+            assert!(differs(&["Stoff"], &[], false));
+            assert!(!differs(&["Stab"], &[], false));
+            assert!(differs(
+                &["Stoff Stoff"],
+                &[VerticalSetting::Wrap(true), max],
+                false
+            ));
+            assert!(differs(&["Stoff"], &[VerticalSetting::Rotate(true)], false));
+            assert!(differs(&["**Stoff**"], &[], true));
+            assert!(differs(&["`Stoff`"], &[], true));
+            assert!(!differs(&["f**f**"], &[], true));
+            assert!(!differs(
+                &["Stoff"],
+                &[VerticalSetting::Upright(true)],
+                false
+            ));
         }
 
         #[test]

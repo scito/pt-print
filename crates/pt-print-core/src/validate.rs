@@ -699,6 +699,7 @@ fn vertical(config: &ConfigValues) -> Vertical {
         frame: config.frame,
         // no configuration key (FR-OUT-09)
         frame_stroke: None,
+        ligatures: config.ligatures.unwrap_or_default(),
     }
 }
 

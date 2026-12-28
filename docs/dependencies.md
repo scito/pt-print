@@ -127,7 +127,7 @@ Pure Rust, no native libraries: `nusb` (talks to usbfs directly, no libusb), `sw
 Borderline, watch at the next review:
 - `shlex`: last commit 2026-06-12; without a new commit the threshold is exceeded from 2026-12-12. Replacement hardly necessary: the functionality is small and stable; otherwise an exception via ADR.
 - `tracing`: last release 2025-12-18; without a new release the threshold is exceeded from 2026-12-18. Since NFR-03 specifies `log` + `env_logger`, `tracing` is not needed (no two crates for the same purpose, NFR-11).
-- `cosmic-text`: meets the criteria, but brings many transitive dependencies. Only needed if shaping (ligatures, kerning via HarfBuzz rules) is required; not planned for version 1.
+- `cosmic-text`: meets the criteria, but brings many transitive dependencies. Not needed: `swash` already shapes the lines (kerning, ligatures; FR-TXT-06). It would only add mixed scripts and font fallback.
 
 ## Detection in CI (`cargo deny`)
 

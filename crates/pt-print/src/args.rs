@@ -9,10 +9,10 @@ use std::ffi::OsString;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     Align, Angle, Arguments, BtChannel, Ends, FontSize, FrameStyle, JobListBuilder, Length,
-    LineDistribution, LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Overlay, Platform,
-    QrEcc, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError, VerticalSetting,
-    ViewBox, cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range, line_gap_in_range,
-    max_len_in_range, measure_extra_valid, tape_of_width,
+    Ligatures, LineDistribution, LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Overlay,
+    Platform, QrEcc, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError,
+    VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range,
+    line_gap_in_range, max_len_in_range, measure_extra_valid, tape_of_width,
 };
 
 /// Program name used in messages.
@@ -296,6 +296,10 @@ fn definition(platform: Platform) -> Command {
             value("text-threshold", "text-threshold", "percent").help(
                 "Coverage in percent from which a dot of text is black, 1-100 or auto (default: \
                  44, 36 with --high-resolution); smaller is heavier",
+            ),
+            appended(value("ligatures", "ligatures", "standard|all")).help(
+                "Ligatures of the texts: standard (those of the font such as fi, default), \
+                 all (also its optional ones, e.g. ff and st in Roboto)",
             ),
         ])
         .next_help_heading(TEXT_LAYOUT)
@@ -679,6 +683,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("line-distribution", OptionId::LineDistribution),
     ("line-spacing", OptionId::LineSpacing),
     ("line-gap", OptionId::LineGap),
+    ("ligatures", OptionId::Ligatures),
     ("vbox", OptionId::VBox),
     ("tight-lines", OptionId::TightLines),
     ("no-tight-lines", OptionId::NoTightLines),
@@ -984,6 +989,7 @@ fn words(option: &str) -> &'static [&'static str] {
         "align" => &["left", "center", "right"],
         "valign" => &["center", "top", "bottom"],
         "line-distribution" => &["around", "evenly", "between", "stack"],
+        "ligatures" => &["standard", "all"],
         "vbox" => &["ink", "measure", "font", "cap"],
         "frame" => &[
             "square",
@@ -1032,6 +1038,7 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
     let setting = match option {
         "valign" => VAlign::parse(word).map(VerticalSetting::VAlign),
         "line-distribution" => LineDistribution::parse(word).map(VerticalSetting::Distribution),
+        "ligatures" => Ligatures::parse(word).map(VerticalSetting::Ligatures),
         "vbox" => VBox::parse(word).map(VerticalSetting::VBox),
         "tight-lines" => Some(VerticalSetting::TightLines(true)),
         // M11.7: `none` is no limit (Q-144 (1))
@@ -1184,6 +1191,7 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "line-distribution",
         "line-spacing",
         "line-gap",
+        "ligatures",
         "vbox",
         "tight-lines",
         "no-tight-lines",

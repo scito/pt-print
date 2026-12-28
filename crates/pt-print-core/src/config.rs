@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use pt_print_protocol::device;
 use pt_print_render::{
-    Align, Angle, Ends, FontSize, FrameStyle, Length, LineDistribution, LineSpacing,
+    Align, Angle, Ends, FontSize, FrameStyle, Length, Ligatures, LineDistribution, LineSpacing,
     MAX_TEXT_THRESHOLD, QrEcc, VAlign, VBox, cable_diameter_in_range, column_gap_in_range,
     line_gap_in_range, max_len_in_range, measure_extra_valid,
 };
@@ -191,6 +191,11 @@ fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
         // FR-TXT-07 (M11.2)
         "valign" => assign(&mut values.valign, value.as_str().and_then(VAlign::parse)),
         "vbox" => assign(&mut values.vbox, value.as_str().and_then(VBox::parse)),
+        // M13.8, Q-202
+        "ligatures" => assign(
+            &mut values.ligatures,
+            value.as_str().and_then(Ligatures::parse),
+        ),
         // M11.6, Q-143
         "tight-lines" => assign(&mut values.tight_lines, value.as_bool()),
         // M11.9, Q-146
@@ -315,9 +320,8 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         "valign" | "vbox" | "tight-lines" | "vmargin" | "measure-extra" | "line-distribution"
         | "line-spacing" | "line-gap" | "max-length" | "max-font-size" | "min-font-size"
         | "fixed-length" | "wrap" | "rotate" | "rotate-repeat" | "angle" | "flag"
-        | "fold-marks" | "cable-diameter" | "invert" | "frame" | "vertical" | "column-gap" => {
-            set_vertical(values, key, value)
-        }
+        | "fold-marks" | "cable-diameter" | "invert" | "frame" | "vertical" | "column-gap"
+        | "ligatures" => set_vertical(values, key, value),
         "copies" => assign(&mut values.copies, int(value, 1, i64::MAX)),
         "timeout" => assign(&mut values.timeout, int(value, 0, i64::MAX)),
         "markdown" => assign(&mut values.markdown, value.as_bool()),
@@ -492,6 +496,8 @@ pub struct ConfigValues {
     pub line_spacing: Option<LineSpacing>,
     /// `line-gap` (FR-TXT-07).
     pub line_gap: Option<Length>,
+    /// `ligatures` (FR-TXT-06, M13.8).
+    pub ligatures: Option<Ligatures>,
     /// `vbox` (FR-TXT-07, M11.3).
     pub vbox: Option<VBox>,
     /// `tight-lines` (FR-TXT-07, M11.6).
@@ -615,6 +621,7 @@ mod tests {
             line-distribution = "stack"
             line-spacing = 1.2
             line-gap = "3px"
+            ligatures = "all"
             vbox = "cap"
             tight-lines = true
             max-length = "60mm"
@@ -678,6 +685,7 @@ mod tests {
                 line_distribution: Some(LineDistribution::Stack),
                 line_spacing: LineSpacing::parse("1.2"),
                 line_gap: Some(Length::Px(3)),
+                ligatures: Some(Ligatures::All),
                 vbox: Some(VBox::Cap),
                 tight_lines: Some(true),
                 max_len: Some(Length::mm(60)),
@@ -853,6 +861,8 @@ mod tests {
         for text in [
             "valign = \"middle\"",
             "vbox = \"x-height\"",
+            "ligatures = \"none\"",
+            "ligatures = true",
             "valign = \"Top\"",
             "line-distribution = \"spread\"",
             "line-spacing = 0.4",

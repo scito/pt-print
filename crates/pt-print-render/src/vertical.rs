@@ -11,7 +11,7 @@ use crate::drawing::ViewBox;
 use crate::font_size::{FontSize, hundredths, hundredths_of_number};
 use crate::frame::FrameStyle;
 use crate::length::{Ends, Length};
-use crate::text::{MIN_FONT_SIZE, TextError};
+use crate::text::{Ligatures, MIN_FONT_SIZE, TextError};
 
 /// `--valign`: where the block goes when space is left over (FR-TXT-07).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -300,6 +300,8 @@ pub enum VerticalSetting {
     Frame(Option<FrameStyle>),
     /// `--frame-stroke` (FR-OUT-09, M12.7).
     FrameStroke(Length),
+    /// `--ligatures` (FR-TXT-06, M13.8).
+    Ligatures(Ligatures),
 }
 
 impl VerticalSetting {
@@ -342,6 +344,7 @@ impl VerticalSetting {
             Self::Frame(Some(_)) => "frame",
             Self::Frame(None) => "no-frame",
             Self::FrameStroke(_) => "frame-stroke",
+            Self::Ligatures(_) => "ligatures",
         }
     }
 }
@@ -403,6 +406,8 @@ pub struct Vertical {
     pub frame: Option<FrameStyle>,
     /// `--frame-stroke`; `None` is the default of 2 px (FR-OUT-09, M12.7).
     pub frame_stroke: Option<Length>,
+    /// `--ligatures` (FR-TXT-06, M13.8).
+    pub ligatures: Ligatures,
 }
 
 impl Vertical {
@@ -435,6 +440,7 @@ impl Vertical {
             VerticalSetting::DrawFill(fill) => self.draw_fill = fill,
             VerticalSetting::Frame(style) => self.frame = style,
             VerticalSetting::FrameStroke(stroke) => self.frame_stroke = Some(stroke),
+            VerticalSetting::Ligatures(ligatures) => self.ligatures = ligatures,
         }
     }
 

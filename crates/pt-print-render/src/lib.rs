@@ -53,8 +53,8 @@ pub use preview::{LostLine, Note, Piece, TapePreview};
 pub use qr::{QrEcc, QrError};
 pub use resolution::Resolution;
 pub use text::{
-    Align, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, MAX_TEXT_THRESHOLD,
-    TextError, TextEvent,
+    Align, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, Ligatures,
+    MAX_TEXT_THRESHOLD, TextError, TextEvent,
 };
 pub use vertical::{
     Angle, LineDistribution, LineSpacing, VAlign, VBox, Vertical, VerticalSetting,

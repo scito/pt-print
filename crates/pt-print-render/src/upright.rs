@@ -12,7 +12,7 @@ use crate::length::Length;
 use crate::max_len;
 use crate::resolution::Resolution;
 use crate::rotate::fit_rows;
-use crate::text::{Align, Face, MEASURE_SUFFIX, TextBox, TextError, TextEvent, smaller};
+use crate::text::{Align, Face, Ligatures, MEASURE_SUFFIX, TextBox, TextError, TextEvent, smaller};
 use crate::vertical::{
     self, Angle, Frame, LineDistribution, LineInk, Measures, Problems, VAlign, Vertical,
 };
@@ -437,7 +437,7 @@ pub(crate) fn render_upright(
     lines: &[String],
     style: &LabelStyle,
 ) -> Result<Bitmap, RenderError> {
-    let face = context.face(&style.font)?;
+    let face = context.face(&style.font, Ligatures::Standard)?;
     // rendered at the dpi across the tape and stretched after turning, like images (FR-PRN-07)
     let resolution = Resolution::square(style.resolution.across);
     let limit = match (style.vertical.max_len, style.vertical.fixed_len) {

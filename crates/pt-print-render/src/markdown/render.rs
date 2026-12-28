@@ -130,7 +130,7 @@ pub(crate) fn render_sections(
     compact: bool,
 ) -> Result<Bitmap, RenderError> {
     let (lines, rule_after) = parse_entries(entries, style.markdown, style.latex)?;
-    let regular = context.face(&style.font)?;
+    let regular = context.face(&style.font, style.vertical.ligatures)?;
     let measuring = measuring_runs(context, &lines, style)?;
     let automatic = style.font_size.is_automatic();
     let shrinks = automatic && style.vertical.shrinks();
@@ -496,6 +496,7 @@ fn measuring_runs(
                     italic: false,
                 }
                 .font(style),
+                style.vertical.ligatures,
             )?;
             runs.push((
                 suffix_face,
@@ -616,7 +617,12 @@ fn runs(
         }
     }
     runs.into_iter()
-        .map(|(v, text)| Ok((context.face(&v.font(style))?, text)))
+        .map(|(v, text)| {
+            Ok((
+                context.face(&v.font(style), style.vertical.ligatures)?,
+                text,
+            ))
+        })
         .collect()
 }
 
@@ -654,7 +660,7 @@ fn lay_out(
                 (Part::Formula { drawn, style: s }, advance, ink)
             }
             Section::Text { text, style: s } => {
-                let face = context.face(&Variant::of(s).font(style))?;
+                let face = context.face(&Variant::of(s).font(style), style.vertical.ligatures)?;
                 let advance = context.engine.advance(&face, &text, size, style.resolution);
                 let ink = context
                     .engine

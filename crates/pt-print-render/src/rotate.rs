@@ -55,7 +55,7 @@ where
     R: FnMut(&mut Context<'_>, &[String], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
 {
     // the face first, so that its events stay whichever attempt is kept
-    context.face(&style.font)?;
+    context.face(&style.font, style.vertical.ligatures)?;
     let vertical = style.vertical;
     let limit = match (vertical.max_len, vertical.fixed_len) {
         (Some(length), _) => Some(Limit {
@@ -114,7 +114,7 @@ where
     )?
     .rotate_half();
     let size = size_since(context, start).unwrap_or(style.font_size);
-    let face = context.face(&style.font)?;
+    let face = context.face(&style.font, style.vertical.ligatures)?;
     let space = context.engine.advance(&face, " ", size, style.resolution);
     let period = copy
         .width()

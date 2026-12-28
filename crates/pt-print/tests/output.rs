@@ -377,6 +377,28 @@ fn fr_txt_07_vbox_cap() {
 }
 
 #[test]
+fn fr_txt_06_ligatures_option_and_config_key() {
+    // Q-202: the option for the whole label, the key until the first option
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "ligatures = \"all\"\n").unwrap();
+    let render = |runner: &CliRunner, args: &[&str]| {
+        let outcome = write(runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        read_label(dir.path())
+    };
+    let standard = render(&CliRunner::new(), &["Stoff"]);
+    let all = render(&CliRunner::new(), &["Stoff", "--ligatures", "all"]);
+    assert_ne!(standard, all);
+    let with_config = || CliRunner::new().config_path(&config);
+    assert_eq!(render(&with_config(), &["Stoff"]), all);
+    assert_eq!(
+        render(&with_config(), &["--ligatures", "standard", "Stoff"]),
+        standard
+    );
+}
+
+#[test]
 fn fr_txt_07_vbox_config_key() {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config.toml");
