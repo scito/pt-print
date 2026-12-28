@@ -80,8 +80,8 @@ elif windows_available; then
 else
     skip "clippy Windows" "target $windows_target or mingw64-gcc not installed"
 fi
-check "tests" cargo test --workspace
-check "tests with all features" cargo test --workspace --all-features
+# no second run without --all-features: on Linux it has the same test binaries and doc tests
+check "tests" cargo test --workspace --all-features
 
 if [ -z "$quick" ]; then
     check "rustdoc" env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features

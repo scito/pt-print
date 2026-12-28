@@ -903,8 +903,7 @@ The result is `target/x86_64-pc-windows-gnu/release/pt-print.exe`; it needs only
 
 ```sh
 cargo build
-cargo test --workspace                     # all tests without hardware
-cargo test --workspace --all-features      # also the doc tests of mocks and fixtures
+cargo test --workspace --all-features      # all tests without hardware, with doc tests
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --target x86_64-pc-windows-gnu -- -D warnings   # Windows code

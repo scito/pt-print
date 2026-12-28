@@ -60,8 +60,7 @@ Test locations:
 
 ```sh
 cargo build                                  # build
-cargo test --workspace                       # all tests without hardware
-cargo test --workspace --all-features        # plus doc tests of mocks/fixtures (CI runs both)
+cargo test --workspace --all-features        # all tests without hardware, with doc tests (CI also runs it without --all-features)
 cargo test -p pt-print-protocol <name>       # single test
 cargo test -- --ignored                      # hardware tests (only after asking; printer required)
 cargo fmt --all --check                      # formatting
