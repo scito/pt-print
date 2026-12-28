@@ -5,8 +5,10 @@
 //! Layout and colors are those of the examples the owner approved (Q-193).
 
 mod canvas;
+mod captions;
 
 use canvas::{Anchor, Canvas, Color, Fonts, Type, round};
+use captions::Captions;
 
 use crate::bitmap::{Bitmap, PngError};
 use crate::compose::Margins;
@@ -99,6 +101,17 @@ pub struct Piece {
     pub cuts: Vec<Cut>,
     /// The raster line that the printer loses here (FR-PRN-10).
     pub lost: Option<LostLine>,
+    /// Texts above parts of the label, in order and beside each other.
+    pub notes: Vec<Note>,
+}
+
+/// A text above a part of the label, e.g. its font size (Q-201).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Note {
+    /// The first column of the part in the label and the one after its last.
+    pub columns: (u32, u32),
+    /// The text.
+    pub text: String,
 }
 
 /// Raster lines that the printer loses when it stops to cut (FR-PRN-10).
@@ -180,6 +193,29 @@ fn mm(dots: u32, dpi: u32) -> String {
     text.strip_suffix(".0").map_or(text.clone(), str::to_owned)
 }
 
+/// The measure of `dots` along the tape.
+fn measure(dots: u32, resolution: Resolution) -> String {
+    format!("{} mm", mm(dots, resolution.along))
+}
+
+/// Where the measures of the margins before and after a label stand: next to a cut away from it,
+/// so that the measures of two labels do not collide.
+fn margin_anchors(first: bool, last: bool) -> (Anchor, Anchor) {
+    (
+        if first { Anchor::Middle } else { Anchor::Left },
+        if last { Anchor::Middle } else { Anchor::Right },
+    )
+}
+
+/// The place of the measure between the columns `a` and `b`.
+fn anchored((a, b): (i32, i32), anchor: Anchor) -> i32 {
+    match anchor {
+        Anchor::Left => a + 8,
+        Anchor::Middle => i32::midpoint(a, b),
+        Anchor::Right => b - 8,
+    }
+}
+
 /// Length of the tick at `mm`.
 fn tick(mm: i32) -> i32 {
     match mm {
@@ -195,6 +231,10 @@ struct Drawing<'a> {
     fonts: Fonts,
     /// The view being drawn.
     view: View,
+    /// The texts above the magnified view.
+    captions: Captions,
+    /// The third line of the header with the notes that have no place above the label.
+    contents: String,
     /// The view in original size above the magnified one.
     original: Option<View>,
 }
@@ -208,6 +248,8 @@ struct View {
     rows: (i32, i32),
     /// First column and the one after the last of all pieces.
     columns: (i32, i32),
+    /// Dots along the tape per dot across it.
+    stretch: u32,
     /// Magnified: with the measures of the margins and thicker lines.
     magnified: bool,
 }
@@ -222,8 +264,20 @@ impl View {
             scale,
             rows: (top, top + height),
             columns: (LEFT, LEFT + length),
+            stretch: preview.resolution.stretch(),
             magnified,
         }
+    }
+
+    /// Column of the dot `dots` after the start of the first piece.
+    fn column(&self, dots: u32) -> i32 {
+        let offset = u64::from(dots) * u64::from(self.scale) / u64::from(self.stretch);
+        self.columns.0 + i32::try_from(offset).unwrap_or(i32::MAX / 4)
+    }
+
+    /// The middle of the dot `at`.
+    fn middle(&self, at: u32) -> i32 {
+        i32::midpoint(self.column(at), self.column(at + 1))
     }
 }
 
@@ -245,6 +299,8 @@ impl<'a> Drawing<'a> {
         let top = original.map_or(TOP, |view| view.rows.1 + BOTTOM + MAGNIFIED_TOP);
         let view = View::new(preview, preview.scale(), top, true);
         let bottom = view.rows.1;
+        let captions = Captions::new(preview, &view, &fonts);
+        let contents = captions.header(&preview.contents, &fonts);
         let warning = preview
             .warning
             .as_ref()
@@ -252,22 +308,21 @@ impl<'a> Drawing<'a> {
         let header = fonts
             .width(&preview.title, TITLE)
             .max(fonts.width(&preview.details, SMALL))
-            .max(fonts.width(&preview.contents, SMALL) + warning);
+            .max(fonts.width(&contents, SMALL) + warning);
         let width = (view.columns.1 + RIGHT).max(round(f64::from(header)) + 48);
         Self {
             preview,
             canvas: Canvas::new(width, bottom + BOTTOM, GROUND),
             fonts,
             view,
+            captions,
+            contents,
             original,
         }
     }
 
-    /// Column of the dot `dots` after the start of the first piece.
     fn column(&self, dots: u32) -> i32 {
-        let stretch = u64::from(self.preview.resolution.stretch());
-        let offset = u64::from(dots) * u64::from(self.view.scale) / stretch;
-        self.view.columns.0 + i32::try_from(offset).unwrap_or(i32::MAX / 4)
+        self.view.column(dots)
     }
 
     /// Row of the dot `dots` below the upper edge of the tape.
@@ -297,11 +352,12 @@ impl<'a> Drawing<'a> {
         let preview = self.preview;
         self.text(&preview.title, (24, 32), Anchor::Left, TITLE, TEXT);
         self.text(&preview.details, (24, 66), Anchor::Left, SMALL, TEXT);
-        self.text(&preview.contents, (24, 96), Anchor::Left, SMALL, TEXT);
+        let contents = std::mem::take(&mut self.contents);
+        self.text(&contents, (24, 96), Anchor::Left, SMALL, TEXT);
         if let Some(warning) = &preview.warning {
-            let contents = f64::from(self.fonts.width(&preview.contents, SMALL));
-            let gap = if preview.contents.is_empty() { 0 } else { 14 };
-            let at = (24 + round(contents) + gap, 96);
+            let width = f64::from(self.fonts.width(&contents, SMALL));
+            let gap = if contents.is_empty() { 0 } else { 14 };
+            let at = (24 + round(width) + gap, 96);
             self.text(warning, at, Anchor::Left, WARNING, CLIPPED);
         }
         let magnified = self.view;
@@ -322,14 +378,11 @@ impl<'a> Drawing<'a> {
         }
         if self.view.magnified {
             let mut start = 0;
-            let mut free = i32::MIN;
             for (index, piece) in preview.pieces.iter().enumerate() {
                 self.measures(piece, start, index);
-                if let Some(lost) = piece.lost {
-                    free = self.lost_line(start + lost.at, lost.count, free);
-                }
                 start += piece.length();
             }
+            self.captions();
         }
         self.outline();
         // the scale of a single label starts at its image, that of several at each cut (Q-193)
@@ -434,30 +487,37 @@ impl<'a> Drawing<'a> {
         self.canvas.fill(columns, rows, CLIPPED);
     }
 
-    /// The middle of the dot `at`.
-    fn middle(&self, at: u32) -> i32 {
-        i32::midpoint(self.column(at), self.column(at + 1))
-    }
-
-    /// The text on the lost raster line at the dot `at` with a line down to it, before the scales;
-    /// the text only from the column `free` on. Returns the column where the next one may start.
-    fn lost_line(&mut self, at: u32, count: u32, free: i32) -> i32 {
-        let x = self.middle(at);
+    /// The notes on the parts of the label and the lost raster lines, with lines down to them;
+    /// before the scales, whose numbers cover the lines.
+    fn captions(&mut self) {
+        let captions = std::mem::take(&mut self.captions);
         let top = self.view.rows.0;
-        self.canvas.fill((x, x + 1), (top - 112, top), LOST);
-        let lines = if count == 1 { "line" } else { "lines" };
-        let text = format!("auto cut: about {count} {lines} lost");
-        let half = round(f64::from(self.fonts.width(&text, SMALL)) / 2.0);
-        if x - half < free {
-            return free;
+        for &x in &captions.lost {
+            self.canvas.fill((x, x + 1), (top - 112, top), LOST);
         }
-        self.text(&text, (x, top - 124), Anchor::Middle, SMALL, LOST);
-        x + half + 16
+        for note in captions.notes.iter().filter(|note| note.raised) {
+            let x = note.middle();
+            self.canvas.fill((x, x + 1), (top - 112, top - 74), TEXT);
+        }
+        for note in &captions.notes {
+            let row = if note.raised { top - 124 } else { top - 96 };
+            self.boxed_text(&note.text, (note.middle(), row), SMALL, GROUND);
+        }
+        for bracket in captions.brackets {
+            let row = top - 74;
+            self.canvas.fill(bracket, (row - 1, row + 1), TEXT);
+            for x in [bracket.0, bracket.1 - 2] {
+                self.canvas.fill((x, x + 2), (row - 6, row + 7), TEXT);
+            }
+        }
+        for (x, text) in &captions.lost_texts {
+            self.text(text, (*x, top - 124), Anchor::Middle, SMALL, LOST);
+        }
     }
 
     /// Arrows above and below the tape that point at the lost raster line, on the scales.
     fn lost_line_arrows(&mut self, at: u32) {
-        let x = self.middle(at);
+        let x = self.view.middle(at);
         let (top, bottom) = self.view.rows;
         for step in 0..16 {
             let half = step / 2;
@@ -527,10 +587,8 @@ impl<'a> Drawing<'a> {
         let last = index + 1 == self.preview.pieces.len();
         let margin = start + piece.blank_before;
         let label_end = margin + piece.before + piece.label.width();
-        // next to a cut away from it, so that the measures of two labels do not collide
-        let before = if first { Anchor::Middle } else { Anchor::Left };
+        let (before, after) = margin_anchors(first, last);
         self.measure_along(margin, piece.before, before);
-        let after = if last { Anchor::Middle } else { Anchor::Right };
         self.measure_along(label_end, piece.after, after);
         if first {
             let edge = self.preview.edge;
@@ -557,13 +615,9 @@ impl<'a> Drawing<'a> {
                 .fill((x - 1, x + 2), (row - 9, row + 10), MEASURE);
         }
         self.canvas.fill((a, b), (row - 1, row + 2), MEASURE);
-        let x = match anchor {
-            Anchor::Left => a + 8,
-            Anchor::Middle => i32::midpoint(a, b),
-            Anchor::Right => b - 8,
-        };
-        let text = format!("{} mm", mm(dots, self.preview.resolution.along));
-        self.text(&text, (x, row - 22), anchor, SMALL, MEASURE);
+        let text = measure(dots, self.preview.resolution);
+        let at = (anchored((a, b), anchor), row - 22);
+        self.text(&text, at, anchor, SMALL, MEASURE);
     }
 
     fn measure_across(&mut self, from: u32, dots: u32) {

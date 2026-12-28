@@ -40,7 +40,7 @@ pub use compose::{
     ImageTooHigh, Label, LabelStyle, MarginTooSmall, Margins, RenderError, RenderEvent, join,
     render_label, render_with_margins,
 };
-pub use contents::{Contents, Cut, Side};
+pub use contents::{Contents, Cut, Side, Size};
 pub use drawing::{DrawError, ViewBox, draw_stroke_in_range};
 pub use font::{FontProvider, SystemFonts, is_font_file};
 pub use font_size::FontSize;
@@ -49,7 +49,7 @@ pub use image::{FileImageSource, ImageSource};
 pub use job::{Job, Overlay, overlay_group};
 pub use length::{Ends, Length};
 pub use max_len::max_len_in_range;
-pub use preview::{LostLine, Piece, TapePreview};
+pub use preview::{LostLine, Note, Piece, TapePreview};
 pub use qr::{QrEcc, QrError};
 pub use resolution::Resolution;
 pub use text::{

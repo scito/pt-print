@@ -34,13 +34,21 @@ pub struct Cut {
     pub rows: (u32, u32),
 }
 
+/// A size of an element of the label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Size {
+    /// The font size of a text block.
+    Font(FontSize),
+    /// Dots per module of a QR code, across the tape.
+    QrModule(u32),
+}
+
 /// What a label or an element of it contains.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Contents {
-    /// The font size of each text block in order.
-    pub font_sizes: Vec<FontSize>,
-    /// Dots per module of each QR code in order, across the tape.
-    pub qr_modules: Vec<u32>,
+    /// The sizes of the text blocks and QR codes from the start on, with the columns of the
+    /// element: the first and the one after the last.
+    pub sizes: Vec<((u32, u32), Size)>,
     /// Whether something was cut off (`-f`).
     pub clipped: bool,
     /// Where, if black dots reach the cut; not known for flag labels.
@@ -50,22 +58,27 @@ pub struct Contents {
 impl Contents {
     /// Adds the contents of a part that starts at the column `start`.
     pub(crate) fn append(&mut self, part: Self, start: u32) {
-        self.font_sizes.extend(part.font_sizes);
-        self.qr_modules.extend(part.qr_modules);
+        let moved = |(from, to): (u32, u32)| (from + start, to + start);
+        let sizes = part.sizes.into_iter();
+        self.sizes
+            .extend(sizes.map(|(columns, size)| (moved(columns), size)));
         self.clipped |= part.clipped;
         self.cuts.extend(part.cuts.into_iter().map(|cut| Cut {
-            columns: (cut.columns.0 + start, cut.columns.1 + start),
+            columns: moved(cut.columns),
             ..cut
         }));
     }
 
     /// The contents of the label `width` columns long after `--mirror`.
     pub(crate) fn mirrored(mut self, width: u32) -> Self {
-        self.font_sizes.reverse();
-        self.qr_modules.reverse();
+        let mirrored =
+            |(from, to): (u32, u32)| (width.saturating_sub(to), width.saturating_sub(from));
+        self.sizes.reverse();
+        for (columns, _) in &mut self.sizes {
+            *columns = mirrored(*columns);
+        }
         for cut in &mut self.cuts {
-            let (start, end) = cut.columns;
-            cut.columns = (width.saturating_sub(end), width.saturating_sub(start));
+            cut.columns = mirrored(cut.columns);
             cut.side = match cut.side {
                 Side::Start => Side::End,
                 Side::End => Side::Start,
@@ -96,8 +109,10 @@ pub(crate) fn of_job(
     events: &[RenderEvent],
     notes: Notes,
 ) -> Contents {
+    let columns = (0, image.width());
+    let module = notes.qr_module.map(|px| (columns, Size::QrModule(px)));
     let mut contents = Contents {
-        qr_modules: notes.qr_module.into_iter().collect(),
+        sizes: module.into_iter().collect(),
         clipped: !notes.sides.is_empty(),
         ..Contents::default()
     };
@@ -106,7 +121,9 @@ pub(crate) fn of_job(
         match event {
             RenderEvent::Text(
                 TextEvent::ChoosingFontSize(size) | TextEvent::SettingFontSize(size),
-            ) if !contents.font_sizes.contains(size) => contents.font_sizes.push(*size),
+            ) if !contents.sizes.contains(&(columns, Size::Font(*size))) => {
+                contents.sizes.push((columns, Size::Font(*size)));
+            }
             RenderEvent::Text(TextEvent::Forced(error)) => {
                 if let Some(cut) = text_sides(error, vertical, align) {
                     contents.clipped = true;

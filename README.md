@@ -524,11 +524,11 @@ The preview shows the piece of tape from cut to cut, in original size (one pixel
 - green: the rest of `--vmargin`
 - hatched: blank tape, at the start without `--auto-cut` (known for the PT-P710BT) or after a label shorter than the minimum
 
-A line across the tape is a cut of `-C`; a dashed end means that `--chain` does not cut there. With one label the scale at the top starts at the printed image, with several at each cut. The header names the tape, the resolution and how many pixels 1 mm has, and further:
+A line across the tape is a cut of `-C`; a dashed end means that `--chain` does not cut there. With one label the scale at the top starts at the printed image, with several at each cut. The header names the tape, the resolution and how many pixels 1 mm has. The preview also shows:
 
 - the colors of text and tape, if the printer reports them
 - `tape used`: the whole print job with margins, blank tape and all copies. On the PT-P710BT this includes about 22 mm of blank tape at the start, which `--auto-cut` cuts off
-- the font size used for each text and the size of the modules (dots) of QR codes
+- a bracket above each text with the font size used, and above each QR code with the size of its modules (dots)
 - red: what `-f` cut off, also as marks at the edge of the label
 - violet arrows: where the PT-P710BT loses about one raster line with automatic cutting, see [`--compensate-cut`](#narrower-stroke-about-23-mm-after-the-cut---compensate-cut)
 

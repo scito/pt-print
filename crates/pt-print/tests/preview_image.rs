@@ -178,6 +178,33 @@ fn fr_prv_01_information() {
 }
 
 #[test]
+fn q_201_sizes_above_narrow_and_overlaid_elements() {
+    // narrow texts side by side, a text on a drawing, a QR code
+    let png = shown(&[
+        "-A",
+        "--font-size",
+        "9",
+        "-t",
+        "1",
+        "-t",
+        "2",
+        "-t",
+        "3",
+        "-p",
+        "5",
+        "--draw-svg-path",
+        "M10 0H50L60 10L50 20H10L0 10Z",
+        "--overlay",
+        "OFF",
+        "-p",
+        "3",
+        "-Q",
+        "https://example.org",
+    ]);
+    assert_golden_color("fr-prv-01-sizes", &png);
+}
+
+#[test]
 fn fr_prv_01_lost_line() {
     // 161 dots after the cut, with any margin; the arrow points at it
     let column = |args: &[&str]| -> u32 {

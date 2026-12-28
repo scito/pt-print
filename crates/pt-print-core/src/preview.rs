@@ -3,7 +3,7 @@
 
 use pt_print_protocol::status::{tape_color_name, text_color_name};
 use pt_print_protocol::{MaximumLength, TapeInfo};
-use pt_print_render::{Contents, FontSize, Label, LostLine, Piece, Resolution, Side, TapePreview};
+use pt_print_render::{Label, LostLine, Note, Piece, Resolution, Side, Size, TapePreview};
 
 use crate::output::{Ports, UseCaseError};
 use crate::request::Settings;
@@ -330,6 +330,7 @@ pub(crate) fn image(
             after,
             blank_after,
             cuts: label.contents.cuts.clone(),
+            notes: notes(label, resolution),
             lost: pieces
                 .lost
                 .filter(|lost| !pieces.compensated && in_label(*lost, before, label.image.width())),
@@ -339,7 +340,7 @@ pub(crate) fn image(
     TapePreview {
         title: title(tape, used(&pieces_shown, pieces), resolution),
         details: details(&pieces_shown, pieces, resolution),
-        contents: contents(labels, &pieces_shown, pieces, resolution),
+        contents: breakdown(used(&pieces_shown, pieces), resolution.along).unwrap_or_default(),
         warning: warning(labels),
         resolution,
         edge: tape.edge,
@@ -475,27 +476,29 @@ fn details(shown: &[Piece], pieces: Pieces, resolution: Resolution) -> String {
     parts.join(" · ")
 }
 
-/// The third line of the header: how the used tape adds up, the font sizes and the modules of the
-/// QR codes.
-fn contents(labels: &[Label], shown: &[Piece], pieces: Pieces, resolution: Resolution) -> String {
-    let mut parts = Vec::new();
-    parts.extend(breakdown(used(shown, pieces), resolution.along));
-    parts.extend(font_sizes(labels));
-    let mut modules: Vec<u32> = Vec::new();
-    for &module in labels.iter().flat_map(|label| &label.contents.qr_modules) {
-        if !modules.contains(&module) {
-            modules.push(module);
+/// The font sizes and the modules of the QR codes above their places in the label; elements on
+/// top of each other have one note (FR-OUT-10).
+fn notes(label: &Label, resolution: Resolution) -> Vec<Note> {
+    let mut sizes = label.contents.sizes.clone();
+    sizes.sort_by_key(|((from, _), _)| *from);
+    let mut notes: Vec<Note> = Vec::new();
+    for (columns, size) in sizes {
+        let text = match size {
+            Size::Font(size) => format!("{size} pt"),
+            Size::QrModule(px) => {
+                let mm = f64::from(px) * 25.4 / f64::from(resolution.across.max(1));
+                format!("module {mm:.2} mm ({px} px)")
+            }
+        };
+        match notes.last_mut() {
+            Some(last) if columns.0 < last.columns.1 => {
+                last.columns.1 = last.columns.1.max(columns.1);
+                last.text = format!("{}, {text}", last.text);
+            }
+            _ => notes.push(Note { columns, text }),
         }
     }
-    if !modules.is_empty() {
-        let module = |px: &u32| {
-            let mm = f64::from(*px) * 25.4 / f64::from(resolution.across.max(1));
-            format!("{mm:.2} mm ({px} px)")
-        };
-        let modules: Vec<String> = modules.iter().map(module).collect();
-        parts.push(format!("QR code modules {}", modules.join(", ")));
-    }
-    parts.join(" · ")
+    notes
 }
 
 /// `3 copies: 3 × 62.7 mm + 22 mm blank tape at the start`; `None` if the used tape is just the
@@ -524,42 +527,6 @@ fn breakdown(used: Used, dpi: u32) -> Option<String> {
         terms
     } else {
         format!("{copies} copies: {terms}")
-    })
-}
-
-/// Text blocks of a label whose font size is named one by one in the header.
-const MAX_NAMED_BLOCKS: usize = 6;
-
-/// `font size 14.3 pt, 29.2 pt`, with several labels each with its number; with many labels only
-/// the smallest and the largest size.
-fn font_sizes(labels: &[Label]) -> Option<String> {
-    let list = |contents: &Contents| {
-        let sizes = &contents.font_sizes;
-        let mut names: Vec<String> = sizes
-            .iter()
-            .take(MAX_NAMED_BLOCKS)
-            .map(|size| format!("{size} pt"))
-            .collect();
-        if sizes.len() > MAX_NAMED_BLOCKS {
-            names.push("…".to_owned());
-        }
-        names.join(", ")
-    };
-    let sizes = || labels.iter().flat_map(|label| &label.contents.font_sizes);
-    let points = |size: &&FontSize| size.as_centi_points();
-    let (min, max) = (sizes().min_by_key(points)?, sizes().max_by_key(points)?);
-    Some(match labels {
-        [label] => format!("font size {}", list(&label.contents)),
-        _ if labels.len() > MAX_NAMED_LABELS && min == max => format!("font size {min} pt"),
-        _ if labels.len() > MAX_NAMED_LABELS => format!("font size {min} to {max} pt"),
-        _ => {
-            let named: Vec<String> = (1..)
-                .zip(labels)
-                .filter(|(_, label)| !label.contents.font_sizes.is_empty())
-                .map(|(number, label)| format!("label {number}: {}", list(&label.contents)))
-                .collect();
-            format!("font size {}", named.join(", "))
-        }
     })
 }
 
@@ -641,7 +608,7 @@ impl Preview for NoPreview {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pt_print_render::{Bitmap, Cut};
+    use pt_print_render::{Bitmap, Contents, Cut, FontSize};
 
     #[test]
     fn fr_out_05_strips() {
@@ -663,13 +630,6 @@ mod tests {
             image: Bitmap::new(width, 76),
             margins: Vec::new(),
             contents,
-        }
-    }
-
-    fn sizes(points: &[u32]) -> Contents {
-        Contents {
-            font_sizes: points.iter().map(|&size| FontSize::points(size)).collect(),
-            ..Contents::default()
         }
     }
 
@@ -773,28 +733,37 @@ mod tests {
     }
 
     #[test]
-    fn fr_prv_01_font_sizes_and_qr_modules() {
-        let line = |contents: &[Contents]| {
-            let labels: Vec<Label> = contents.iter().map(|c| label(10, c.clone())).collect();
-            preview(&labels, Pieces::default()).contents
+    fn fr_prv_01_notes_above_the_elements() {
+        let font = |from, to, points| ((from, to), Size::Font(FontSize::points(points)));
+        let notes = |sizes: Vec<((u32, u32), Size)>| -> Vec<((u32, u32), String)> {
+            let contents = Contents {
+                sizes,
+                ..Contents::default()
+            };
+            let mut preview = preview(&[label(300, contents)], Pieces::default());
+            let notes = preview.pieces.remove(0).notes.into_iter();
+            notes.map(|note| (note.columns, note.text)).collect()
         };
-        assert_eq!(line(&[sizes(&[14, 29])]), "font size 14 pt, 29 pt");
-        let many = line(&[sizes(&[1, 2, 3, 4, 5, 6, 7])]);
-        assert_eq!(many, "font size 1 pt, 2 pt, 3 pt, 4 pt, 5 pt, 6 pt, …");
-        let two = line(&[sizes(&[29]), sizes(&[]), sizes(&[9, 8])]);
-        assert_eq!(two, "font size label 1: 29 pt, label 3: 9 pt, 8 pt");
-        let five = [9, 12, 7, 9, 9].map(|size| sizes(&[size]));
-        assert_eq!(line(&five), "font size 7 to 12 pt");
-        let equal = [9; 5].map(|size| sizes(&[size]));
-        assert_eq!(line(&equal), "font size 9 pt");
-        let codes = Contents {
-            qr_modules: vec![3, 3, 4],
-            ..sizes(&[9])
-        };
-        let codes = line(&[codes]);
+        let is = |columns, text: &str| (columns, text.to_owned());
+        // one for each element, also with the same size
+        let three = vec![
+            ((0, 75), Size::QrModule(3)),
+            font(75, 150, 9),
+            font(150, 200, 9),
+        ];
         assert_eq!(
-            codes,
-            "font size 9 pt · QR code modules 0.42 mm (3 px), 0.56 mm (4 px)"
+            notes(three),
+            [
+                is((0, 75), "module 0.42 mm (3 px)"),
+                is((75, 150), "9 pt"),
+                is((150, 200), "9 pt")
+            ]
+        );
+        // --overlay: one for all on top of each other, as long as the longest
+        let overlay = vec![font(40, 60, 29), font(0, 100, 12), font(100, 120, 9)];
+        assert_eq!(
+            notes(overlay),
+            [is((0, 100), "12 pt, 29 pt"), is((100, 120), "9 pt")]
         );
     }
 
