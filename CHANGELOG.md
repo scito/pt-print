@@ -25,6 +25,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Changed
 
+- `--help` no longer shows `--feed`, the `ptouch-print` name of `--margin <px>px`; the option still works (FR-CLI-05, Q-205).
 - **Breaking:** all texts, images and other content of a call form one label, and settings such as `-a`, `--invert`, `--frame` or `--max-length` apply to the whole label, wherever they stand: `pt-print 'A\nBBBB' -a c` centers the text, before it had no effect. Several labels with `-C` between them, or settings that change within a label, need the new `--multi-label` (configuration key `multi-label`, `--no-multi-label`); without it they stop with an error that names the option (FR-CLI-03, FR-CUT, V44, V45, M13.5, Q-194, Q-195).
 - The preview `-P` shows the piece of tape from cut to cut in color, in original size and magnified: margins before and after the label, the strip at the edge of the tape, `--vmargin`, blank tape at the start or after a short label, cuts of `-C`, the open end with `--chain`, scales in cm and a header with tape, printer, resolution and lengths (FR-PRV-01, M13.4, Q-192, Q-193, Q-198).
 - The preview also names the tape used with all copies, the colors of text and tape, above each text its font size, above each QR code the size of its modules, and marks what `-f` cut off and where the PT-P710BT loses a raster line with automatic cutting (FR-PRV-01, M13.7, Q-192, Q-193, Q-201).

@@ -1551,6 +1551,18 @@ fn fr_cli_05_help_groups() {
     }
 }
 
+/// `--feed` (C name) works but is not in the help (Q-205).
+#[test]
+fn fr_cli_05_help_without_feed() {
+    for platform in pt_print_core::Platform::ALL {
+        for option in ["-h", "--help"] {
+            let help = CliRunner::new().platform(platform).invoke([option]).stdout;
+            assert!(!help.contains("--feed"), "{help}");
+            assert!(help.contains("--margin <length>"), "{help}");
+        }
+    }
+}
+
 #[test]
 fn fr_cli_05_help_wins_over_validation() {
     assert_eq!(run(&["-U", "-L", "-h"]).code, 0);

@@ -218,6 +218,8 @@ Help text header: `pt-print is a command line tool to print labels on Brother P-
 
 An order-dependent `--no-…` switch (e.g. `--no-wrap`) stands after its positive form. A new option is added to the group it belongs to, next to related options.
 
+`--feed`, the C name of `--margin <px>px`, is not shown by `-h`/`--help`, like the aliases with C names (Q-205); it stays accepted and stays in the man pages and the option tables of the README.
+
 Help epilog: names the path of the configuration file (FR-CFG-01) and the notations for line breaks (FR-TXT-01a).
 
 ### FR-CLI-07 Transport (new)
@@ -1776,6 +1778,7 @@ Initial list from the creation of this specification; extended during the challe
 | Q-202 | 2, 3, 5 | FR-TXT-06, FR-CLI-03, FR-CFG-02 (M13.8): optional ligatures of a font (OpenType `dlig`, e.g. `ff` and `st` in Roboto) can be switched on (owner's request, 2026-12-28). Proposal: `--ligatures <standard\|all>`, default `standard` (as before), order-dependent like `--vertical`, configuration key `ligatures`; no message if the font has none. Also for inline code with `-m`? Proposal: no, code stays character by character. | answered (owner, 2026-12-28): as proposed, but `all` also applies to inline code |
 | Q-203 | 12, 18 | FR-PLT-06, NFR-PLT-01: when does CI install both Homebrew formulas? Until now on every push (`macos.yml`), although they point to the last published release, so the job checks the formulas and not the code of the commit. It takes about 2 minutes, but occupies one of the scarce macOS runners: on 2026-12-24 the workflow finished only after about 6 hours, while its two jobs ran for 12 and 2 minutes. Options: (a) as today; (b) only if `HomebrewFormula/` or the workflow changes, and weekly, because Homebrew and macOS change too; (c) only after publishing a release, when `homebrew.yml` has updated the formulas. None of them checks the code of the commit, that is what the test job on macOS does; with (c) a change in Homebrew that breaks the formulas shows up only with the next release. Proposal: (b). | answered (owner, 2026-12-28): (b), in a workflow of its own (`homebrew-tap.yml`). It also runs after `homebrew.yml` has set a new release, because that commit starts no workflow |
 | Q-204 | 14, 18 | NFR-PLT-01, NFR-11: should runs that got no macOS runner be restarted automatically, e.g. 10 times (owner's idea, 2026-12-28)? GitHub cancels a job that got no runner within 15 minutes, and has no setting for a restart. Proposal: a workflow `macos-retry.yml` that starts when `macos.yml` or `homebrew-tap.yml` ends and restarts the cancelled jobs up to 10 times; only if no failed job had a runner, so that real errors stay red at once, and only the newest run of a branch, because an old one would cancel it. The automatic merge of dependency updates waits for the restarts, up to 4 hours. | answered (owner, 2026-12-28): as proposed |
+| Q-205 | 2 | FR-CLI-05: should a configuration key control whether `--help` shows the options kept for compatibility with `ptouch-print` (owner's idea, 2026-12-28)? | answered (owner, 2026-12-28): no key; `--feed` is hidden from `--help` like the aliases, but still works and stays in the README and the man pages; `--force-tape-width` and `--tape-width` stay unchanged |
 
 ---
 

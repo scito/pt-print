@@ -159,6 +159,19 @@ pub fn command_for(platform: Platform) -> Command {
     })
 }
 
+/// [`command_for`] as the program runs it: `--help` leaves out `--feed`, the C name of
+/// `--margin <px>px`, like the aliases. The man pages and the README keep it, so they are
+/// generated from [`command_for`] (FR-CLI-05, Q-205).
+fn program_command(platform: Platform) -> Command {
+    command_for(platform).mut_args(|arg| {
+        if arg.get_id() == "feed" {
+            arg.hide(true)
+        } else {
+            arg
+        }
+    })
+}
+
 #[allow(clippy::too_many_lines)]
 fn definition(platform: Platform) -> Command {
     Command::new(PROGRAM)
@@ -741,7 +754,7 @@ where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
 {
-    let matches = match command_for(platform).try_get_matches_from(args) {
+    let matches = match program_command(platform).try_get_matches_from(args) {
         Ok(matches) => matches,
         Err(error) => {
             return match error.kind() {
