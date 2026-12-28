@@ -133,7 +133,15 @@ fn fr_prn_10_every_page_with_auto_cut() {
     }
     // Sections of -C: only the one that reaches the place.
     let (_dir, file) = image(200);
-    let args = ["--compensate-cut", "-p", "147px", "-C", "-i", &file];
+    let args = [
+        "--multi-label",
+        "--compensate-cut",
+        "-p",
+        "147px",
+        "-C",
+        "-i",
+        &file,
+    ];
     let (_, sent) = print("PT-P710BT", 2, &args);
     assert_eq!([sent[0].len(), sent[1].len()], [147, 201]);
     // A strip is one page (FR-OUT-05) and is compensated once.

@@ -266,10 +266,10 @@ fn q_91_config_align_until_the_first_a() {
         assert_eq!(outcome.code, 0, "{outcome:?}");
         read_label(dir.path())
     };
-    let plain = CliRunner::new();
+    let plain = CliRunner::new().multi_label();
     let expected = render(&plain, &["-a", "r", block, "-a", "c", block]);
     // From the configuration: right until -a c.
-    let configured = CliRunner::new().config_path(&config);
+    let configured = CliRunner::new().multi_label().config_path(&config);
     assert_eq!(render(&configured, &[block, "-a", "c", block]), expected);
     // Without -a and configuration: left.
     assert_ne!(render(&plain, &[block, "-a", "c", block]), expected);
@@ -290,7 +290,7 @@ fn fr_txt_07_config_until_the_first_option() {
         assert_eq!(outcome.code, 0, "{outcome:?}");
         read_label(dir.path())
     };
-    let plain = CliRunner::new();
+    let plain = CliRunner::new().multi_label();
     let expected = render(
         &plain,
         &[
@@ -306,7 +306,7 @@ fn fr_txt_07_config_until_the_first_option() {
             block,
         ],
     );
-    let configured = CliRunner::new().config_path(&config);
+    let configured = CliRunner::new().multi_label().config_path(&config);
     assert_eq!(
         render(&configured, &[block, "--valign", "bottom", block]),
         expected
@@ -387,12 +387,12 @@ fn fr_txt_07_vbox_config_key() {
         read_label(dir.path())
     };
     let expected = render(
-        &CliRunner::new(),
+        &CliRunner::new().multi_label(),
         &["--vbox", "measure", "aaa", "--vbox", "ink", "aaa"],
     );
     assert_eq!(
         render(
-            &CliRunner::new().config_path(&config),
+            &CliRunner::new().multi_label().config_path(&config),
             &["aaa", "--vbox", "ink", "aaa"]
         ),
         expected
@@ -800,7 +800,7 @@ fn fr_txt_07_tight_lines_config_key() {
     };
     let lines = ["Hgj", "-n", "Agy"];
     let expected = render(
-        &CliRunner::new(),
+        &CliRunner::new().multi_label(),
         &[
             &["--tight-lines", "-t"][..],
             &lines,
@@ -812,19 +812,23 @@ fn fr_txt_07_tight_lines_config_key() {
     assert_ne!(
         expected,
         render(
-            &CliRunner::new(),
+            &CliRunner::new().multi_label(),
             &[&["-t"][..], &lines, &["-t"], &lines].concat()
         )
     );
     assert_eq!(
         render(
-            &CliRunner::new().config_path(&config),
+            &CliRunner::new().multi_label().config_path(&config),
             &[&["-t"][..], &lines, &["--no-tight-lines", "-t"], &lines].concat()
         ),
         expected
     );
     std::fs::write(&config, "tight-lines = true\nline-spacing = 1.2\n").unwrap();
-    let outcome = write(&CliRunner::new().config_path(&config), dir.path(), &["x"]);
+    let outcome = write(
+        &CliRunner::new().multi_label().config_path(&config),
+        dir.path(),
+        &["x"],
+    );
     assert_eq!(
         (outcome.code, outcome.stderr.as_str()),
         (
@@ -921,8 +925,8 @@ fn fr_out_07_invert_order_and_configuration() {
         assert_eq!(outcome.code, 0, "{}", outcome.stderr);
         read_label(dir.path())
     };
-    let plain = CliRunner::new();
-    let configured = CliRunner::new().config_path(&config);
+    let plain = CliRunner::new().multi_label();
+    let configured = CliRunner::new().multi_label().config_path(&config);
     let inverted = image(&plain, &["--invert", "A", "--no-invert", "B"]);
     assert_eq!(image(&configured, &["A", "--no-invert", "B"]), inverted);
     assert_eq!(
@@ -943,18 +947,25 @@ fn fr_out_06_vmargin() {
         read_label(dir.path())
     };
     let expected = render(
-        &CliRunner::new(),
+        &CliRunner::new().multi_label(),
         &["--vmargin", "10px", "HHH", "--vmargin", "0", "HHH"],
     );
     assert_eq!(
         render(
-            &CliRunner::new().config_path(&config),
+            &CliRunner::new().multi_label().config_path(&config),
             &["HHH", "--vmargin", "0", "HHH"]
         ),
         expected
     );
-    assert_ne!(render(&CliRunner::new(), &["HHH", "HHH"]), expected);
-    let outcome = write(&CliRunner::new(), dir.path(), &["--vmargin", "42px", "x"]);
+    assert_ne!(
+        render(&CliRunner::new().multi_label(), &["HHH", "HHH"]),
+        expected
+    );
+    let outcome = write(
+        &CliRunner::new().multi_label(),
+        dir.path(),
+        &["--vmargin", "42px", "x"],
+    );
     assert_eq!(
         (outcome.code, outcome.stderr.as_str()),
         (
@@ -1335,8 +1346,8 @@ fn fr_cli_01_positional_text_files() {
 fn fr_cli_01_positional_stdin() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let none = CliRunner::new();
-    let text = CliRunner::new().stdin("foo\nbar\n");
+    let none = CliRunner::new().multi_label();
+    let text = CliRunner::new().multi_label().stdin("foo\nbar\n");
     assert_eq!(
         label_of(&text, dir, &["A", "-", "-n", "x"]),
         label_of(&none, dir, &["A", "foo\nbar\nx"])
@@ -1355,7 +1366,7 @@ fn fr_cli_01_positional_stdin() {
     let other = dir.join("a.txt");
     std::fs::write(&other, "foo").unwrap();
     let other = other.to_str().unwrap();
-    let png = CliRunner::new().stdin(bytes);
+    let png = CliRunner::new().multi_label().stdin(bytes);
     for rest in [
         &[][..],
         &["B"],
@@ -1385,7 +1396,7 @@ fn fr_cli_01_positional_stdin() {
         (b"", "text file '-' is empty\n"),
         (b"\x89PNG\r\n\x1a\nbroken", "failed to load image file\n"),
     ] {
-        let outcome = write(&CliRunner::new().stdin(stdin), dir, &["-"]);
+        let outcome = write(&CliRunner::new().multi_label().stdin(stdin), dir, &["-"]);
         assert_eq!(outcome.code, 1, "{outcome:?}");
         assert!(outcome.stderr.ends_with(message), "{outcome:?}");
     }

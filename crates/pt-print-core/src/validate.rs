@@ -2,6 +2,7 @@
 //! Rules about option combinations and values (FR-CLI-06) and merging with the configuration
 //! (FR-CFG-03).
 
+use std::borrow::Cow;
 use std::ops::RangeInclusive;
 
 use pt_print_protocol::{DeviceInfo, device};
@@ -9,7 +10,7 @@ use pt_print_render::{Align, Angle, Ends, FontSize, Job, Vertical, VerticalSetti
 
 use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
-use crate::jobs::split_escaped;
+use crate::jobs::{label_settings, split_escaped};
 use crate::platform::Platform;
 use crate::request::{
     Action, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_FONT, DEFAULT_LP_DPI,
@@ -63,9 +64,16 @@ pub enum ValidationError {
     #[error("Option --markdown requires a font name, not a font file")]
     MarkdownFontFile,
     /// V26: `-a` or an option of FR-TXT-07 between a text block and its `-n` (Q-91, M11.2;
-    /// detected while building the job list); the long name of the option.
+    /// only with `--multi-label`, Q-195); the long name of the option.
     #[error("Option --{0} can't be used between --text and --newline")]
     SettingInsideBlock(&'static str),
+    /// V44 (Q-194): without `--multi-label` a setting applies to the whole label; the long name of
+    /// the option.
+    #[error("--{0} is given with different values, use --multi-label")]
+    DifferentValues(&'static str),
+    /// V45 (Q-194).
+    #[error("--cut between print commands needs --multi-label")]
+    CutWithoutMultiLabel,
     /// V7.
     #[error("Options {} are mutually exclusive", .0.transport_options("and"))]
     TransportsExclusive(Platform),
@@ -189,6 +197,8 @@ impl ValidationError {
             Self::TapeTooWide(..) => "V43",
             Self::MarkdownFontFile => "V4",
             Self::SettingInsideBlock(_) => "V26",
+            Self::DifferentValues(_) => "V44",
+            Self::CutWithoutMultiLabel => "V45",
             Self::TransportsExclusive(_) => "V7",
             Self::RequiresBluetooth(..) => "V8",
             Self::RequiresLp(_) => "V9",
@@ -283,7 +293,7 @@ fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
 
 /// Applies all rules and merges the command line with the configuration (FR-CLI-06, FR-CFG-03).
 ///
-/// Checks run in this order: `--config`/`--no-config`, V25, V42, V1, V2, V4, V27, V35, V5, V7, V8, V9, V10, V11,
+/// Checks run in this order: `--config`/`--no-config`, V25, V26 or V45 and V44, V42, V1, V2, V4, V27, V35, V5, V7, V8, V9, V10, V11,
 /// V12, V13, V43, V21, V22, V23; the first violation is returned.
 ///
 /// # Errors
@@ -314,6 +324,8 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     {
         return Err(ValidationError::NotSupported(option));
     }
+    let multi_label = args.multi_label.or(config.multi_label).unwrap_or(false);
+    let args = &one_or_more_labels(args, multi_label)?;
     check_tape_width(args, preview)?;
     // V4
     if markdown
@@ -394,6 +406,50 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         settings,
         action,
     })
+}
+
+/// With `--multi-label` the arguments as given; settings apply from their position and `-C`
+/// separates labels. Otherwise all print commands form one label and the settings apply to all of
+/// it, so they stand before it (FR-CLI-03, Q-194); a cut is possible before and after it.
+fn one_or_more_labels(
+    args: &Arguments,
+    multi_label: bool,
+) -> Result<Cow<'_, Arguments>, ValidationError> {
+    if multi_label {
+        return match args.setting_inside_block {
+            Some(option) => Err(ValidationError::SettingInsideBlock(option)),
+            None => Ok(Cow::Borrowed(args)),
+        };
+    }
+    let visible = |index: &usize| args.jobs.get(*index).is_some_and(Job::is_visible);
+    let (Some(first), Some(last)) = (
+        (0..args.jobs.len()).find(visible),
+        (0..args.jobs.len()).rfind(visible),
+    ) else {
+        label_settings(&args.jobs).map_err(ValidationError::DifferentValues)?;
+        return Ok(Cow::Borrowed(args));
+    };
+    if args.cuts.iter().any(|&cut| cut > first && cut <= last) {
+        return Err(ValidationError::CutWithoutMultiLabel);
+    }
+    let mut label = args.clone();
+    label.jobs = label_settings(&args.jobs).map_err(ValidationError::DifferentValues)?;
+    let settings = label.jobs.len();
+    label
+        .jobs
+        .extend(args.jobs.iter().filter(|job| job.is_visible()).cloned());
+    // the places among the print commands stay the same
+    let moved = |index: usize| {
+        let before = args.jobs.iter().take(index);
+        settings + before.filter(|job| job.is_visible()).count()
+    };
+    for cut in &mut label.cuts {
+        *cut = moved(*cut);
+    }
+    for file in &mut label.text_files {
+        file.job = moved(file.job);
+    }
+    Ok(Cow::Owned(label))
 }
 
 /// The option that gives the tape width without a printer (FR-OUT-02).

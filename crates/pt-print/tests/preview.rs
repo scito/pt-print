@@ -233,6 +233,7 @@ fn q_97_lengths_per_section_and_minimum() {
         let mock = MockTransport::new();
         mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
         let runner = CliRunner::new()
+            .multi_label()
             .usb("PT-P710BT", &mock)
             .interactive()
             .stdin("n\n");

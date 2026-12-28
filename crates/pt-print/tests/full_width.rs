@@ -134,6 +134,7 @@ fn fr_out_06_margin_without_effect() {
     let run = |model: &str, status: Vec<u8>, args: &[&str]| {
         let mock = printer(status);
         let outcome = CliRunner::new()
+            .multi_label()
             .usb(model, &mock)
             .invoke(args.iter().copied());
         (outcome, pins(&mock))
@@ -193,12 +194,12 @@ fn fr_out_06_margin_without_effect() {
     let png = |runner: CliRunner, args: &[&str]| {
         runner.invoke(fixed.iter().chain(args).copied().chain(["--vline"]))
     };
-    let outcome = png(CliRunner::new(), &["--vmargin", "0.3"]);
+    let outcome = png(CliRunner::new().multi_label(), &["--vmargin", "0.3"]);
     assert_eq!(
         (outcome.code, outcome.stderr),
         (1, format!("{narrow}{hint}\n"))
     );
-    let outcome = png(CliRunner::new().config_path(&config), &[]);
+    let outcome = png(CliRunner::new().multi_label().config_path(&config), &[]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
     assert!(!outcome.stdout.contains("--vmargin"), "{outcome:?}");
 }

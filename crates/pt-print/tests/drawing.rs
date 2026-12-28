@@ -49,12 +49,13 @@ fn rows(label: &Bitmap) -> Vec<u32> {
 #[test]
 fn fr_ext_06_options_are_order_dependent() {
     let area = ["--draw-viewbox", AREA];
-    let one = label(&[&area[..], &["--draw-svg-path", LINE]].concat());
+    let one = label(&[&["--multi-label"][..], &area, &["--draw-svg-path", LINE]].concat());
     assert_eq!((one.width(), rows(&one).len()), (101, 2));
     // the settings stay until the next option of the same name
     let two = label(
         &[
-            &area[..],
+            &["--multi-label"][..],
+            &area,
             &["--draw-svg-path", LINE, "--draw-stroke", "10px"],
             &["--draw-svg-path", LINE],
         ]
@@ -67,7 +68,8 @@ fn fr_ext_06_options_are_order_dependent() {
     // `none`: the bounding box again, which a horizontal line does not have
     assert_error(
         &[
-            &area[..],
+            &["--multi-label"][..],
+            &area,
             &["--draw-viewbox", "none", "--draw-svg-path", LINE],
         ]
         .concat(),
@@ -78,9 +80,15 @@ fn fr_ext_06_options_are_order_dependent() {
 #[test]
 fn fr_ext_06_fill() {
     let square = ["--draw-svg-path", "M0 0H9V9H0Z"];
-    let filled = label(&[&["--draw-fill"][..], &square].concat());
+    let filled = label(&[&["--multi-label", "--draw-fill"][..], &square].concat());
     assert_eq!((filled.width(), filled.count_black()), (76, 76 * 76));
-    let outline = label(&[&["--draw-fill", "--no-draw-fill"][..], &square].concat());
+    let outline = label(
+        &[
+            &["--multi-label", "--draw-fill", "--no-draw-fill"][..],
+            &square,
+        ]
+        .concat(),
+    );
     assert_eq!(rows(&outline), [0, 1, 74, 75]);
 }
 
@@ -153,7 +161,7 @@ fn v26_draw_options_between_text_and_newline() {
         &["--draw-fill"],
         &["--no-draw-fill"],
     ] {
-        let args = [&["a"][..], option, &["-n", "b"]].concat();
+        let args = [&["--multi-label", "a"][..], option, &["-n", "b"]].concat();
         let message = format!(
             "Option {} can't be used between --text and --newline",
             option[0]
@@ -161,5 +169,12 @@ fn v26_draw_options_between_text_and_newline() {
         assert_error(&args, &message);
     }
     // a drawing ends the text block, like an image
-    label(&["a", "--draw-svg-path", "M0 0H9V9", "-n", "b"]);
+    label(&[
+        "--multi-label",
+        "a",
+        "--draw-svg-path",
+        "M0 0H9V9",
+        "-n",
+        "b",
+    ]);
 }

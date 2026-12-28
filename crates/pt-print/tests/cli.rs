@@ -15,6 +15,11 @@ fn run(args: &[&str]) -> common::Outcome {
     CliRunner::new().invoke(args.iter().copied())
 }
 
+/// With settings that apply from their position on (Q-194).
+fn run_multi(args: &[&str]) -> common::Outcome {
+    CliRunner::new().multi_label().invoke(args.iter().copied())
+}
+
 fn arguments(args: &[&str]) -> Arguments {
     let command_line = std::iter::once("pt-print").chain(args.iter().copied());
     match parse(command_line, pt_print_core::Platform::Linux).expect("valid command line") {
@@ -383,8 +388,8 @@ fn q_91_align_applies_from_its_position() {
 #[test]
 fn v26_align_inside_a_text_block() {
     let message = "Option --align can't be used between --text and --newline";
-    run(&["-t", "a", "-a", "c", "-n", "b"]).assert_einval(message);
-    run(&["a", "-a", "c", "-a", "r", "-n", "b"]).assert_einval(message);
+    run_multi(&["-t", "a", "-a", "c", "-n", "b"]).assert_einval(message);
+    run_multi(&["a", "-a", "c", "-a", "r", "-n", "b"]).assert_einval(message);
 }
 
 #[test]
@@ -545,14 +550,14 @@ fn v16_wrap_per_text_block() {
         &["-W", "x"][..],
         &["--max-length", "30", "a", "--max-length", "none", "-W", "b"],
     ] {
-        run(args).assert_einval("Option --wrap requires --max-length or --fixed-length");
+        run_multi(args).assert_einval("Option --wrap requires --max-length or --fixed-length");
     }
     for args in [
         &["-W", "--max-length", "30", "a"][..],
         &["-W", "--fixed-length", "30", "a"],
         &["-W", "-c"],
     ] {
-        let outcome = run(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
+        let outcome = run_multi(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
         assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
     }
 }
@@ -560,9 +565,9 @@ fn v16_wrap_per_text_block() {
 #[test]
 fn v20_markdown_with_wrap() {
     // Q-146 (1): only for a text block to which -W applies
-    run(&["-m", "-W", "--max-length", "30", "x"])
+    run_multi(&["-m", "-W", "--max-length", "30", "x"])
         .assert_einval("Option --markdown can't be combined with --wrap");
-    let outcome = run(&[
+    let outcome = run_multi(&[
         "-m",
         "-W",
         "--no-wrap",
@@ -622,9 +627,9 @@ fn fr_lay_06_rotate_applies_from_its_position() {
 #[test]
 fn v15_rotate_with_rotate_repeat() {
     // Q-147 (1): per text block, after the order-dependent options
-    run(&["-r", "--rotate-repeat", "--max-length", "30", "x"])
+    run_multi(&["-r", "--rotate-repeat", "--max-length", "30", "x"])
         .assert_einval("Options --rotate and --rotate-repeat are mutually exclusive");
-    let outcome = run(&[
+    let outcome = run_multi(&[
         "-r",
         "a",
         "--no-rotate",
@@ -655,14 +660,15 @@ fn v16_rotate_repeat_without_length() {
             "b",
         ],
     ] {
-        run(args).assert_einval("Option --rotate-repeat requires --max-length or --fixed-length");
+        run_multi(args)
+            .assert_einval("Option --rotate-repeat requires --max-length or --fixed-length");
     }
     for args in [
         &["-r", "x"][..],
         &["--rotate-repeat", "--max-length", "30", "x"],
         &["--rotate-repeat", "-c"],
     ] {
-        let outcome = run(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
+        let outcome = run_multi(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
         assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
     }
 }
@@ -674,9 +680,9 @@ fn v18_wrap_with_rotation() {
         &["-W", "-r", "--max-length", "30", "x"][..],
         &["-W", "--rotate-repeat", "--max-length", "30", "x"],
     ] {
-        run(args).assert_einval("Text wrap is not implemented for rotated text");
+        run_multi(args).assert_einval("Text wrap is not implemented for rotated text");
     }
-    let outcome = run(&[
+    let outcome = run_multi(&[
         "-W",
         "--max-length",
         "30",
@@ -741,14 +747,14 @@ fn v36_vertical_with_other_layout_modes() {
         (&["--latex"], "latex"),
         (&["-m", "--latex"], "markdown"),
     ] {
-        run(&[args, &["--vertical", "x"]].concat()).assert_einval(&format!(
+        run_multi(&[args, &["--vertical", "x"]].concat()).assert_einval(&format!(
             "Option --vertical can't be combined with --{option}"
         ));
     }
     // per text block
     let output = ["-w", NULL_DEVICE, "--force-tape-width", "76"];
     let args = ["-r", "a", "--no-rotate", "--vertical", "b"];
-    let outcome = run(&[&args[..], &output].concat());
+    let outcome = run_multi(&[&args[..], &output].concat());
     assert_eq!(outcome.code, 0, "{outcome:?}");
 }
 
@@ -758,7 +764,7 @@ fn v37_column_gap_without_vertical() {
         &["--column-gap", "1", "x"][..],
         &["--vertical", "--no-vertical", "--column-gap", "1", "x"],
     ] {
-        run(args).assert_einval("Option --column-gap can only be used with --vertical");
+        run_multi(args).assert_einval("Option --column-gap can only be used with --vertical");
     }
 }
 
@@ -785,9 +791,10 @@ fn v38_vertical_upside_down() {
 fn v33_angle_without_rotation() {
     // Q-147 (1): --angle on the command line needs a rotated text block somewhere
     for args in [&["--angle", "180", "x"][..], &["x", "--angle", "90"]] {
-        run(args).assert_einval("Option --angle requires --rotate, --rotate-repeat or --vertical");
+        run_multi(args)
+            .assert_einval("Option --angle requires --rotate, --rotate-repeat or --vertical");
     }
-    let outcome = run(&[
+    let outcome = run_multi(&[
         "-r",
         "a",
         "--no-rotate",
@@ -860,7 +867,7 @@ fn v16_v17_v34_flag_per_text_block() {
             "Option --angle can't be used with --flag",
         ),
     ] {
-        run(args).assert_einval(message);
+        run_multi(args).assert_einval(message);
     }
     for args in [
         &["-F", "--max-length", "30", "x"][..],
@@ -876,7 +883,7 @@ fn v16_v17_v34_flag_per_text_block() {
         ],
         &["-F", "-c"],
     ] {
-        let outcome = run(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
+        let outcome = run_multi(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
         assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
     }
 }
@@ -914,7 +921,7 @@ fn v32_fixed_len_with_max_len() {
         &["--fixed-length", "40", "--max-length", "30", "x"][..],
         &["--max-length", "30", "a", "--fixed-length", "40", "b"],
     ] {
-        run(args).assert_einval("--fixed-length cannot be combined with --max-length");
+        run_multi(args).assert_einval("--fixed-length cannot be combined with --max-length");
     }
     for args in [
         &[
@@ -929,7 +936,7 @@ fn v32_fixed_len_with_max_len() {
         ][..],
         &["--fixed-length", "40", "--max-length", "30", "-c"],
     ] {
-        let outcome = run(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
+        let outcome = run_multi(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
         assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
     }
 }
@@ -951,7 +958,7 @@ fn v31_min_font_size_above_max_font_size() {
             "9.5 is larger than --max-font-size 9",
         ),
     ] {
-        run(args).assert_einval(&format!("--min-font-size {message}"));
+        run_multi(args).assert_einval(&format!("--min-font-size {message}"));
     }
     for args in [
         &["--max-font-size", "3", "-c", "--min-font-size", "3", "x"][..],
@@ -966,7 +973,7 @@ fn v31_min_font_size_above_max_font_size() {
             "b",
         ],
     ] {
-        let outcome = run(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
+        let outcome = run_multi(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
         assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
     }
 }
@@ -979,7 +986,7 @@ fn v30_tight_lines_with_line_spacing() {
         &["--line-gap", "1", "a", "--tight-lines", "b"],
         &["-m", "--tight-lines", "--line-gap", "2px", "x"],
     ] {
-        run(args)
+        run_multi(args)
             .assert_einval("--tight-lines cannot be combined with --line-spacing or --line-gap");
     }
     for args in [
@@ -1002,7 +1009,7 @@ fn v30_tight_lines_with_line_spacing() {
         ],
         &["--tight-lines", "--line-gap", "1", "-c"],
     ] {
-        let outcome = run(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
+        let outcome = run_multi(&[args, &["-w", NULL_DEVICE, "--force-tape-width", "76"]].concat());
         assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
     }
 }
@@ -1151,7 +1158,7 @@ fn v26_vertical_options_inside_a_text_block() {
             "line-distribution",
         ),
     ] {
-        run(args).assert_einval(&format!(
+        run_multi(args).assert_einval(&format!(
             "Option --{option} can't be used between --text and --newline"
         ));
     }
@@ -1511,7 +1518,7 @@ fn fr_cli_05_help_groups() {
             [
                 "content (printed in the order given)",
                 "text format",
-                "text layout (for the following texts)",
+                "text layout (for all texts, with --multi-label for the following ones)",
                 "label",
                 "printing and cutting",
                 "output and preview",

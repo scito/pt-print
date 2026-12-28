@@ -38,6 +38,7 @@ pub struct Outcome {
 /// Runs `pt_print::run` like the binary, without starting a process.
 #[derive(Debug, Default)]
 pub struct CliRunner {
+    multi_label: bool,
     stdin: Vec<u8>,
     discovery: MockDiscovery,
     bluetooth: Option<MockConnector>,
@@ -119,6 +120,13 @@ impl Spooler for MockSpooler {
 impl CliRunner {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Every invocation gets `--multi-label` (FR-CLI-03, Q-194).
+    #[must_use]
+    pub fn multi_label(mut self) -> Self {
+        self.multi_label = true;
+        self
     }
 
     /// Content of stdin (image path `-`).
@@ -283,6 +291,7 @@ impl CliRunner {
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
         let command_line: Vec<OsString> = std::iter::once("pt-print".into())
+            .chain(self.multi_label.then(|| "--multi-label".into()))
             .chain(args.into_iter().map(Into::into))
             .collect();
         let mut stdin = self.stdin.as_slice();

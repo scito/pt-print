@@ -46,22 +46,25 @@ Print a vertical line over the width of the tape, 1 px thick or <length>: mm (de
 Draw SVG path data, the attribute d of an SVG path, e.g. \*(AqM0 0L9 9H30\*(Aq, as high as the tape or as \-\-draw\-viewbox says
 .TP
 \fB\-\-draw\-viewbox\fR \fI<min\-x min\-y width height>\fR
-Area of the following drawings in the coordinates of their path, scaled to the height of the tape, as viewBox in SVG, e.g. \*(Aq0 0 32 24\*(Aq; none: the bounding box of the path (default)
+Area of the drawings in the coordinates of their path, scaled to the height of the tape, as viewBox in SVG, e.g. \*(Aq0 0 32 24\*(Aq; none: the bounding box of the path (default)
 .TP
 \fB\-\-draw\-stroke\fR \fI<length>\fR
-Thickness of the lines of the following drawings on the tape: mm (default), cm or px, 0.1\-10 mm or 1\-100 px (default 2px)
+Thickness of the lines of the drawings on the tape: mm (default), cm or px, 0.1\-10 mm or 1\-100 px (default 2px)
 .TP
 \fB\-\-draw\-fill\fR
-Fill the following drawings instead of drawing their lines, e.g. for icons
+Fill the drawings instead of drawing their lines, e.g. for icons
 .TP
 \fB\-\-no\-draw\-fill\fR
-Switch off \-\-draw\-fill for the following drawings
+Switch off \-\-draw\-fill
 .TP
 \fB\-c\fR, \fB\-\-cutmark\fR
 Print a mark where the tape should be cut
 .TP
 \fB\-C\fR, \fB\-\-cut\fR
-Cut the tape here; without anything to print: cut immediately
+Cut the tape here; without anything to print: cut immediately; between texts and other content only with \-\-multi\-label
+.TP
+\fB\-\-multi\-label\fR
+Print several labels, cut between them with \-\-cut; settings such as \-\-align or \-\-frame then apply from their position on instead of to the whole label
 .TP
 [\fITEXT\fR]
 Text, like \-\-text at the same position; a file ending in .png is an image, like \-\-image\-scaled, one ending in .txt a text, like \-\-text\-file, one ending in .md too, with \-\-markdown; \- reads a text or a png image from stdin
@@ -83,92 +86,92 @@ Font for inline code with \-\-markdown (default Roboto Mono)
 Font size in pt, e.g. 8.5; auto (default) or 0: as large as the tape allows
 .TP
 \fB\-\-min\-font\-size\fR \fI<pt>\fR
-Smallest automatic font size of the following texts (default 4)
+Smallest automatic font size of the texts (default 4)
 .TP
 \fB\-\-max\-font\-size\fR \fI<pt>\fR
-Largest automatic font size of the following texts (0.01\-144); none: no limit
+Largest automatic font size of the texts (0.01\-144); none: no limit
 .TP
 \fB\-\-text\-threshold\fR \fI<percent>\fR
 Coverage in percent from which a dot of text is black, 1\-100 or auto (default: 44, 36 with \-\-high\-resolution); smaller is heavier
-.SS "TEXT LAYOUT (FOR THE FOLLOWING TEXTS)"
+.SS "TEXT LAYOUT (FOR ALL TEXTS, WITH --MULTI-LABEL FOR THE FOLLOWING ONES)"
 .TP
 \fB\-a\fR, \fB\-\-align\fR \fI<left|center|right>\fR
-Align the lines of the following texts, until the next \-\-align (default: left)
+Align the lines of the texts (default: left)
 .TP
 \fB\-\-valign\fR \fI<center|top|bottom>\fR
-top/bottom: set the lines of the following texts as a compact block at that edge, before \-\-line\-distribution; center (default): as \-\-line\-distribution says
+top/bottom: set the lines of the texts as a compact block at that edge, before \-\-line\-distribution; center (default): as \-\-line\-distribution says
 .TP
 \fB\-\-line\-distribution\fR \fI<around|evenly|between|stack>\fR
-Distribute the free space across the tape for the following texts: around (margins half a gap, default), evenly (margins as gaps), between (no margins), stack (lines at the font\*(Aqs line spacing)
+Distribute the free space across the tape for the texts: around (margins half a gap, default), evenly (margins as gaps), between (no margins), stack (lines at the font\*(Aqs line spacing)
 .TP
 \fB\-\-line\-spacing\fR \fI<factor>\fR
-Baseline distance of the following texts as a factor of the font\*(Aqs line spacing (0.5\-5, e.g. 1.2); auto: not set
+Baseline distance of the texts as a factor of the font\*(Aqs line spacing (0.5\-5, e.g. 1.2); auto: not set
 .TP
 \fB\-\-line\-gap\fR \fI<length>\fR
-Added to the baseline distance of the following texts: mm (default, e.g. 1.5), cm or px (e.g. 4px); 0\-20 mm or 0\-300 px; auto: not set
+Added to the baseline distance of the texts: mm (default, e.g. 1.5), cm or px (e.g. 4px); 0\-20 mm or 0\-300 px; auto: not set
 .TP
 \fB\-\-tight\-lines\fR
-Set the lines of the following texts closer: descenders may reach down to the capitals of the next line, larger automatic font size
+Set the lines of the texts closer: descenders may reach down to the capitals of the next line, larger automatic font size
 .TP
 \fB\-\-no\-tight\-lines\fR
-Switch off \-\-tight\-lines for the following texts
+Switch off \-\-tight\-lines
 .TP
 \fB\-\-vbox\fR \fI<ink|measure|font|cap>\fR
-Line box of the following texts for font size and position: ink (default), measure (measuring text), font (ascender to descender), cap (capitals, descenders outside)
+Line box of the texts for font size and position: ink (default), measure (measuring text), font (ascender to descender), cap (capitals, descenders outside)
 .TP
 \fB\-\-measure\-extra\fR \fI<characters>\fR
 Characters added to the measuring text of \-\-vbox measure for all texts, e.g. ÄÖÜ (at most 100)
 .TP
 \fB\-\-max\-length\fR \fI<length>\fR
-Maximum length of the following texts, the font gets smaller: mm (default), cm or px, e.g. 60 or 300px; 1\-1000 mm; none: no limit
+Maximum length of the texts, the font gets smaller: mm (default), cm or px, e.g. 60 or 300px; 1\-1000 mm; none: no limit
 .TP
 \fB\-\-fixed\-length\fR \fI<length>\fR
-Fixed length of the following texts, padded by \-a, the font gets smaller: mm (default), cm or px, e.g. 60 or 300px; 1\-1000 mm; none: off
+Fixed length of the texts, padded by \-a, the font gets smaller: mm (default), cm or px, e.g. 60 or 300px; 1\-1000 mm; none: off
 .TP
 \fB\-W\fR, \fB\-\-wrap\fR
-Wrap the lines of the following texts into \-\-max\-length or \-\-fixed\-length, as large as possible
+Wrap the lines of the texts into \-\-max\-length or \-\-fixed\-length, as large as possible
 .TP
 \fB\-\-no\-wrap\fR
-Switch off \-\-wrap for the following texts
+Switch off \-\-wrap
 .TP
 \fB\-r\fR, \fB\-\-rotate\fR
-Rotate the following texts by \-\-angle
+Rotate the texts by \-\-angle
 .TP
 \fB\-\-no\-rotate\fR
-Switch off \-\-rotate for the following texts
+Switch off \-\-rotate
 .TP
 \fB\-\-rotate\-repeat\fR
-Rotate the following texts by \-\-angle and repeat them along \-\-max\-length or \-\-fixed\-length
+Rotate the texts by \-\-angle and repeat them along \-\-max\-length or \-\-fixed\-length
 .TP
 \fB\-\-no\-rotate\-repeat\fR
-Switch off \-\-rotate\-repeat for the following texts
+Switch off \-\-rotate\-repeat
 .TP
 \fB\-\-angle\fR \fI<90|180|270|\-90>\fR
-Angle of \-\-rotate, \-\-rotate\-repeat and \-\-vertical for the following texts, counterclockwise (default 90)
+Angle of \-\-rotate, \-\-rotate\-repeat and \-\-vertical for the texts, counterclockwise (default 90)
 .TP
 \fB\-\-vertical\fR
-Print the following texts with upright letters one below the other along the tape, each line a column
+Print the texts with upright letters one below the other along the tape, each line a column
 .TP
 \fB\-\-no\-vertical\fR
-Switch off \-\-vertical for the following texts
+Switch off \-\-vertical
 .TP
 \fB\-\-column\-gap\fR \fI<length>\fR
-Space between the columns of \-\-vertical for the following texts: mm (default), cm or px, 0\-20 mm or 0\-300 px; auto: half the font size
+Space between the columns of \-\-vertical for the texts: mm (default), cm or px, 0\-20 mm or 0\-300 px; auto: half the font size
 .TP
 \fB\-F\fR, \fB\-\-flag\fR
-Print the following texts as flag labels for cables, \-\-max\-length or \-\-fixed\-length long, the text in each half
+Print the texts as flag labels for cables, \-\-max\-length or \-\-fixed\-length long, the text in each half
 .TP
 \fB\-\-no\-flag\fR
-Switch off \-\-flag for the following texts
+Switch off \-\-flag
 .TP
 \fB\-\-cable\-diameter\fR \fI<length>\fR
-Cable diameter of the following flag labels for the wrap area: mm (default), cm or px, 1\-50 mm; none: a tenth of the length
+Cable diameter of the flag labels for the wrap area: mm (default), cm or px, 1\-50 mm; none: a tenth of the length
 .TP
 \fB\-\-fold\-marks\fR
-Fold marks on the following flag labels (default)
+Fold marks on the flag labels (default)
 .TP
 \fB\-\-no\-fold\-marks\fR
-No fold marks on the following flag labels
+No fold marks on the flag labels
 .SS LABEL
 .TP
 \fB\-\-margin\fR \fI<length>\fR
@@ -178,22 +181,22 @@ Margin before and after the label: mm (default, e.g. 2.5), cm or px (e.g. 20px),
 Margin before and after the label in px, like \-\-margin <px>px
 .TP
 \fB\-\-vmargin\fR \fI<length>\fR
-Margin at the top and bottom for the following texts, images and QR codes, counted from the edge of the tape: mm (default), cm or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm
+Margin at the top and bottom for the texts, images and QR codes, counted from the edge of the tape: mm (default), cm or px, one value or <top>:<bottom>, e.g. 1 or 1mm:2mm
 .TP
 \fB\-\-invert\fR
-Print the following texts, images, padding and lines white on black (not QR codes and cut marks)
+Print the texts, images, padding and lines white on black (not QR codes and cut marks)
 .TP
 \fB\-\-no\-invert\fR
-Switch off \-\-invert for the following texts and images
+Switch off \-\-invert
 .TP
 \fB\-\-frame\fR[=\fI<style>\fR]
-Print one frame around all following texts, images and other content up to \-\-no\-frame: square (default), round, double, dashed, lines (only at the top and bottom), thick\-thin, thin\-thick (outer line first), thick\-thin\-round or thin\-thick\-round
+Print one frame around all texts, images and other content, with \-\-multi\-label up to \-\-no\-frame: square (default), round, double, dashed, lines (only at the top and bottom), thick\-thin, thin\-thick (outer line first), thick\-thin\-round or thin\-thick\-round
 .TP
 \fB\-\-no\-frame\fR
-End the frame of \-\-frame
+No frame; with \-\-multi\-label the end of \-\-frame
 .TP
 \fB\-\-frame\-stroke\fR \fI<length>\fR
-Thickness of the lines of the following frames, of the thin line if they differ: mm (default), cm or px, 0.1\-10 mm or 1\-100 px (default 2px)
+Thickness of the lines of the frames, of the thin line if they differ: mm (default), cm or px, 0.1\-10 mm or 1\-100 px (default 2px)
 .TP
 \fB\-\-mirror\fR
 Mirror the label along the tape, e.g. for clear tape read through a window
@@ -282,6 +285,9 @@ Read this configuration file
 .TP
 \fB\-\-no\-config\fR
 Do not read a configuration file
+.TP
+\fB\-\-no\-multi\-label\fR
+Switch off multi\-label from the configuration
 .TP
 \fB\-\-no\-markdown\fR
 Switch off markdown from the configuration
@@ -569,7 +575,7 @@ integer 0\(en99, or "none"
 \fBtimeout\fR
 integer \(>= 0, "auto" or "none"
 .TP
-\fBmarkdown\fR, \fBlatex\fR, \fBmiddlemark\fR, \fBchain\fR, \fBauto\-cut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBfull\-width\fR, \fBcompensate\-cut\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
+\fBmarkdown\fR, \fBlatex\fR, \fBmiddlemark\fR, \fBchain\fR, \fBauto\-cut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBfull\-width\fR, \fBcompensate\-cut\fR, \fBmulti\-label\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
 boolean
 .TP
 \fBtransport\fR
@@ -615,7 +621,7 @@ Show the printer and the tape.
 \fBpt\-print \-\-force\-tape\-width 76 \-w label.png 'Hello\enWorld'\fR
 Write a two\-line label for 12 mm tape at 180 dpi to a PNG file, without a printer.
 .TP
-\fBpt\-print \-a center \-t $'Line 1\enLine 2' \-a left 'Port\en12'\fR
+\fBpt\-print \-\-multi\-label \-a center \-t $'Line 1\enLine 2' \-a left 'Port\en12'\fR
 A centered two\-line text and a left\-aligned one: \fB\-a\fR applies to the following texts.
 .TP
 \fBpt\-print \-\-line\-distribution stack \-\-valign top 'Rack 3\enHE 12'\fR
@@ -635,7 +641,7 @@ The symbol of a resistor from SVG path data with its name. The commands of the p
 White text in a black field with space around it; \fB\-\-full\-width\fR extends the field to the edges of
 the tape.
 .TP
-\fBpt\-print \-\-frame=round Cellar \-\-no\-frame \-p 2 'Shelf 3'\fR
+\fBpt\-print \-\-multi\-label \-\-frame=round Cellar \-\-no\-frame \-p 2 'Shelf 3'\fR
 A text in a frame with rounded corners and one after it. The value of \fB\-\-frame\fR is only
 accepted with \fB=\fR.
 .TP
@@ -669,7 +675,7 @@ Print via \fBlp\fR to a CUPS printer, e.g. to test a layout on paper.
 \fBpt\-print \-P 'Hello'\fR
 Show the label in the image viewer and ask before printing.
 .TP
-\fBpt\-print 'Port 1' \-C 'Port 2' \-C 'Port 3'\fR
+\fBpt\-print \-\-multi\-label 'Port 1' \-C 'Port 2' \-C 'Port 3'\fR
 Print three labels in one print and cut between them; with \fB\-w\fR one PNG file per label.
 .TP
 \fBpt\-print \-\-chain 'Part 1' && pt\-print \-\-chain 'Part 2' && pt\-print \-C\fR

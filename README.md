@@ -61,14 +61,14 @@ pt-print address.txt                         # positional .txt and .md files are
 rsvg-convert -h 300 icon.svg | pt-print -    # SVG and other formats via pipe
 hostname | pt-print -                        # text via pipe
 pt-print --copies 3 'Port 1'                 # three labels, each cut
-pt-print 'Port 1' -C 'Port 2' -C 'Port 3'    # three labels in one print, cut between them
+pt-print --multi-label 'Port 1' -C 'Port 2'   # two labels in one print, cut between them
 pt-print --chain 'Part 1' && pt-print --chain 'Part 2' && pt-print -C   # no feed between, then cut
 pt-print -P 'Check me'                       # show the label first, print after "y"
 pt-print -q 'Port 1' || echo failed          # no output except errors, for scripts
 pt-print -Q https://example.ch -t example.ch  # QR code followed by text
 ```
 
-Options such as `-a` or `--invert` apply to the texts after them, up to their next occurrence; their descriptions say "following texts". All other settings apply to the whole print, wherever they stand. All options: [Options](#options).
+All texts, images and other content of a call form one label, and all options apply to the whole label, wherever they stand: `pt-print 'A\nBBBB' -a c` centers the text. For several labels in one print, or for settings that change within a label, use [`--multi-label`](#several-labels-and-cutting---multi-label--c---copies---chain). All options: [Options](#options).
 
 Lengths are in mm; `cm` and `px` are given as a unit: `--pad 5`, `--pad 1.5cm`, `--pad 30px`. Words as values can be abbreviated as long as they are unambiguous: `-a r` is `-a right`, `--font-size a` is `--font-size auto`. `auto` leaves the choice to the program, also if the configuration file has a value, `none` switches a limit off.
 
@@ -199,7 +199,7 @@ pt-print --force-tape-width 76 -w label.png --draw-viewbox '0 0 32 24' --draw-sv
 pt-print --force-tape-width 76 -w label.png --draw-fill --draw-svg-path 'M13 0L2 14H10L7 24L20 9H12Z' -p 2 '230 V'   # filled lightning bolt
 ```
 
-These options apply to the following drawings:
+These options apply to all drawings, with `--multi-label` to the following ones:
 
 - `--draw-viewbox '<min-x> <min-y> <width> <height>'` sets the area of the drawing in the coordinates of the path; its height is scaled to the tape. It can be copied from the `viewBox` of an SVG file. With the same area and stroke, several symbols have the same scale and their connections meet. A path outside the area is an error, `-f` clips it. `none` goes back to the bounding box of the path; a horizontal line has no height, so it needs an area.
 - `--draw-stroke <length>` sets the thickness of the lines on the tape in mm or px (default `2px`); it is not scaled with the drawing.
@@ -278,7 +278,7 @@ pt-print -m --latex -t '**Summe** $\sum_{i=1}^{n} x_i$\n$\nu \neq 0$'
 
 #### Line placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`)
 
-These options set where the lines of a text block go across the tape. Like `-a`, each applies to the texts after it, up to its next occurrence; the configuration keys of the same names apply before that.
+These options set where the lines of a text block go across the tape. Like `-a`, each applies to all texts, with `--multi-label` to the texts after it, up to its next occurrence; the configuration keys of the same names apply without the option, or before it.
 
 | `--line-distribution` | Free space |
 |---|---|
@@ -313,22 +313,22 @@ pt-print --tight-lines 'Rack 3\nHE 12\nPatch'
 
 #### Length and font size limits (`--max-length`, `--fixed-length`, `--max-font-size`, `--min-font-size`)
 
-`--max-length <length>` (mm or px, 1–1000 mm) limits the length of each following text block: the automatic font size gets smaller until the block fits. If it does not fit even at the smallest size, or with `--font-size`, `pt-print` stops with `text '…' is longer than --max-length: …`; with `-f` the text is cut (at its end, with `-a right` at its start, with `-a center` on both sides). Images, QR codes and marks are not limited.
+`--max-length <length>` (mm or px, 1–1000 mm) limits the length of each text block: the automatic font size gets smaller until the block fits. If it does not fit even at the smallest size, or with `--font-size`, `pt-print` stops with `text '…' is longer than --max-length: …`; with `-f` the text is cut (at its end, with `-a right` at its start, with `-a center` on both sides). Images, QR codes and marks are not limited.
 
-`--fixed-length <length>` makes each following text block exactly that long: the font size is limited as with `--max-length`, then the block is padded with white, placed by `-a` (left at the start, `center` in the middle, `right` at the end). It cannot be combined with `--max-length` for the same block.
+`--fixed-length <length>` makes each text block exactly that long: the font size is limited as with `--max-length`, then the block is padded with white, placed by `-a` (left at the start, `center` in the middle, `right` at the end). It cannot be combined with `--max-length` for the same block.
 
 `--max-font-size` and `--min-font-size` (default 4) limit the automatic font size; the search starts at `--min-font-size` and goes up in whole points, then in tenths. Like `-a`, all of them apply to the texts after them; `--max-length none`, `--fixed-length none` and `--max-font-size none` remove the limit (configuration keys `max-length`, `fixed-length`, `max-font-size`, `min-font-size`).
 
 ```sh
 pt-print --max-length 30 'Rack 3 Port 12'
-pt-print --max-font-size 12 Server --max-font-size none 'Rack 3'
+pt-print --multi-label --max-font-size 12 Server --max-font-size none 'Rack 3'
 pt-print --min-font-size 6 --max-length 20mm 'Port 1\nPort 2'
 pt-print -a center --fixed-length 25 'Port 1' -c 'Port 2' -c 'Port 10'
 ```
 
 #### Word wrap (`-W`)
 
-`-W`/`--wrap` wraps the lines of the following text blocks at spaces so that each fits `--max-length` or `--fixed-length` (one of them is needed) as large as possible. `pt-print` tries every number of lines and takes the one with the largest font size; the lines are balanced (`Server Rack` / `Room 3` rather than `Server Rack Room` / `3`). Lines given with `-n` or `\n` stay apart. A word that is longer than the length even at the smallest size is an error (`-f` cuts it). `--no-wrap` switches it off; configuration key `wrap`. Not with `-m`.
+`-W`/`--wrap` wraps the lines of the text blocks at spaces so that each fits `--max-length` or `--fixed-length` (one of them is needed) as large as possible. `pt-print` tries every number of lines and takes the one with the largest font size; the lines are balanced (`Server Rack` / `Room 3` rather than `Server Rack Room` / `3`). Lines given with `-n` or `\n` stay apart. A word that is longer than the length even at the smallest size is an error (`-f` cuts it). `--no-wrap` switches it off; configuration key `wrap`. Not with `-m`.
 
 ```sh
 pt-print -W --max-length 30 'Server Rack Room 3'
@@ -339,17 +339,17 @@ pt-print -W -a center --fixed-length 25 'Patch Panel Port 12 Floor 2'
 
 #### Rotated text (`-r`, `--rotate-repeat`)
 
-`-r`/`--rotate` turns the following text blocks by `--angle` (90, the default, 180, 270 or -90, counterclockwise). With 90 and 270 the block is laid out unrotated as large as the tape width allows (the lines run across the tape, `-a` and the vertical options act before turning); the label is as long as the block, with `--max-length` at most that long, with `--fixed-length` exactly that long (`--valign` places the lines along it). `--rotate-repeat` repeats the turned block along `--max-length` or `--fixed-length` (one of them is needed): the copies continue the line spacing, the last one is cut. 180 turns a normal text block upside down. `--no-rotate`, `--no-rotate-repeat` switch them off; configuration keys `rotate`, `rotate-repeat`, `angle`. Works with `-m`, not with `-W`.
+`-r`/`--rotate` turns the text blocks by `--angle` (90, the default, 180, 270 or -90, counterclockwise). With 90 and 270 the block is laid out unrotated as large as the tape width allows (the lines run across the tape, `-a` and the vertical options act before turning); the label is as long as the block, with `--max-length` at most that long, with `--fixed-length` exactly that long (`--valign` places the lines along it). `--rotate-repeat` repeats the turned block along `--max-length` or `--fixed-length` (one of them is needed): the copies continue the line spacing, the last one is cut. 180 turns a normal text block upside down. `--no-rotate`, `--no-rotate-repeat` switch them off; configuration keys `rotate`, `rotate-repeat`, `angle`. Works with `-m`, not with `-W`.
 
 ```sh
-pt-print -r 'Rack 3' -c --no-rotate 'Port 12'
+pt-print --multi-label -r 'Rack 3' -c --no-rotate 'Port 12'
 pt-print --rotate-repeat --max-length 60 'CAT6'
 pt-print -r --angle 270 --fixed-length 20 --valign top 'A1\nB2'
 ```
 
 #### Vertical text (`--vertical`)
 
-`--vertical` sets the following text blocks with upright letters one below the other along the tape; every line (`-n`, `\n`) is a column, the first one on the left when you hold the label upright.
+`--vertical` sets the text blocks with upright letters one below the other along the tape; every line (`-n`, `\n`) is a column, the first one on the left when you hold the label upright.
 
 - **Letters:** `--line-spacing`, `--line-gap`, `--tight-lines`, `--vbox` and `--line-distribution` act on the distance from letter to letter. With `--fixed-length`, `--line-distribution between` or `evenly` spreads the letters over the whole length.
 - **Columns:** `--column-gap <length>` (mm or px, 0–20 mm) is the space between the columns, `auto` (the default) is half the font size.
@@ -366,7 +366,7 @@ pt-print --vertical --fixed-length 60 --line-distribution between -a center 'SER
 
 #### Flag labels for cables (`-F`)
 
-`-F`/`--flag` prints the following text blocks as flag labels: the label is `--max-length` or `--fixed-length` long (one of them is needed), the text stands in each half, the middle wraps around the cable. The wrap area is π · `--cable-diameter` (without it a tenth of the length); fold marks (0.3 mm, `--no-fold-marks` switches them off) mark the inner ends of the halves. `-a left` (the default) puts both copies at the outer ends, `right` next to the wrap area. With `-r` the copies are turned towards the middle and placed by `--valign` (`bottom` = outer ends). A copy longer than its half is an error (`-f` cuts it). `--no-flag` switches it off; configuration keys `flag`, `cable-diameter`, `fold-marks`. Not with `--rotate-repeat` or `--angle`.
+`-F`/`--flag` prints the text blocks as flag labels: the label is `--max-length` or `--fixed-length` long (one of them is needed), the text stands in each half, the middle wraps around the cable. The wrap area is π · `--cable-diameter` (without it a tenth of the length); fold marks (0.3 mm, `--no-fold-marks` switches them off) mark the inner ends of the halves. `-a left` (the default) puts both copies at the outer ends, `right` next to the wrap area. With `-r` the copies are turned towards the middle and placed by `--valign` (`bottom` = outer ends). A copy longer than its half is an error (`-f` cuts it). `--no-flag` switches it off; configuration keys `flag`, `cable-diameter`, `fold-marks`. Not with `--rotate-repeat` or `--angle`.
 
 ```sh
 pt-print -F --max-length 60 --cable-diameter 5 'Server 3'
@@ -377,7 +377,7 @@ pt-print -F -r --fixed-length 50 'Rack 3\nPort 12'
 
 #### Margins (`--vmargin`, `--margin`)
 
-`--vmargin <length>` (configuration key `vmargin`) keeps the following texts, images (`-I` is scaled to the space left) and QR codes away from the top and bottom edge of the tape; the cut mark and the middle mark keep the whole width. The margin counts from the edge of the tape, with and without `--full-width`. Without `--full-width` a strip at each edge stays white anyway (0.6 mm on 12 mm tape, 3 mm on 24 mm tape); it is part of the margin. A smaller value other than 0 (the default) is an error, with `-f` a warning; use `--full-width` for it, except on 24 mm tape, where the print head of 180 dpi printers is narrower than the tape. The configuration key gives no message, as it applies to all tapes. With heat shrink tube, 21 mm tape and `-L` the margin counts from the print area. Like `-a` it applies from its position on. It replaces `--font-margin`, which only made the automatic font size smaller and is removed.
+`--vmargin <length>` (configuration key `vmargin`) keeps texts, images (`-I` is scaled to the space left) and QR codes away from the top and bottom edge of the tape; the cut mark and the middle mark keep the whole width. The margin counts from the edge of the tape, with and without `--full-width`. Without `--full-width` a strip at each edge stays white anyway (0.6 mm on 12 mm tape, 3 mm on 24 mm tape); it is part of the margin. A smaller value other than 0 (the default) is an error, with `-f` a warning; use `--full-width` for it, except on 24 mm tape, where the print head of 180 dpi printers is narrower than the tape. The configuration key gives no message, as it applies to all tapes. With heat shrink tube, 21 mm tape and `-L` the margin counts from the print area. Like `-a` it applies from its position on. It replaces `--font-margin`, which only made the automatic font size smaller and is removed.
 
 `--margin <length>` sets the margin before and after the label when printing. Both options take one value for both ends or two values `<first>:<second>` (top and bottom, before and after), each in mm, cm or px. `--margin auto` returns to the default of the printer, if the configuration file sets a margin. With `-w` the margins are white columns in the PNG.
 
@@ -389,17 +389,17 @@ pt-print --margin 3mm:10mm 'Port 1'
 
 #### White on black (`--invert`)
 
-`--invert` (configuration key `invert`) prints the following texts, images, padding and lines white on black, up to `--no-invert`. Add space around the text with `-p`, it is black too; `--vline` is a white line there. QR codes and cut marks stay black on white.
+`--invert` (configuration key `invert`) prints texts, images, padding and lines white on black, with `--multi-label` up to `--no-invert`. Add space around the text with `-p`, it is black too; `--vline` is a white line there. QR codes and cut marks stay black on white.
 
 ```sh test
-pt-print --force-tape-width 76 -w label.png --invert -p 2 230V -p 2 --no-invert -p 2 'Panel 3'
+pt-print --force-tape-width 76 -w label.png --multi-label --invert -p 2 230V -p 2 --no-invert -p 2 'Panel 3'
 ```
 
 The edges of the tape (on 12 mm tape 0.6 mm each) and the margins before and after the label stay white; `--full-width` prints up to the edges.
 
 #### Frames (`--frame`)
 
-`--frame` prints one frame around all following texts, images and other content, up to `--no-frame`. The value, only with `=`, selects the style:
+`--frame` prints one frame around all texts, images and other content; with `--multi-label` it starts at its position and ends at `--no-frame`. The value, only with `=`, selects the style:
 
 | Style | Frame |
 |---|---|
@@ -414,14 +414,14 @@ The edges of the tape (on 12 mm tape 0.6 mm each) and the margins before and aft
 
 ```sh test
 pt-print --force-tape-width 76 -w label.png --frame=round Cellar
-pt-print --force-tape-width 76 -w label.png --frame=double --frame-stroke 3px Cellar -p 2 -Q https://example.org --no-frame -p 2 'Shelf 3'
+pt-print --force-tape-width 76 -w label.png --multi-label --frame=double --frame-stroke 3px Cellar -p 2 -Q https://example.org --no-frame -p 2 'Shelf 3'
 pt-print --force-tape-width 76 -w label.png --frame=thick-thin-round 'Happy Birthday'
 ```
 
 With `lines`, a symbol before and after the frame gives a label with a symbol at each end:
 
 ```sh test
-pt-print --force-tape-width 76 -w label.png --draw-fill --draw-svg-path 'M13 0L2 14H10L7 24L20 9H12Z' --frame=lines -p 1 '230 V' -p 1 --no-frame --draw-svg-path 'M13 0L2 14H10L7 24L20 9H12Z'
+pt-print --force-tape-width 76 -w label.png --multi-label --draw-fill --draw-svg-path 'M13 0L2 14H10L7 24L20 9H12Z' --frame=lines -p 1 '230 V' -p 1 --no-frame --draw-svg-path 'M13 0L2 14H10L7 24L20 9H12Z'
 ```
 
 - `--frame-stroke <length>` sets the thickness of the lines in mm or px (default `2px`), with a thick and a thin line that of the thin one; the thick one is twice as thick. The configuration key `frame` sets a style for every label.
@@ -435,7 +435,7 @@ pt-print --force-tape-width 76 -w label.png --draw-fill --draw-svg-path 'M13 0L2
 Without this option a label ends a little before the edges of the tape, e.g. at 76 of 84 dots on 12 mm tape. `--full-width` (configuration key `full-width`) uses the whole width for text, images, QR codes, lines and black areas; the automatic font size gets larger.
 
 ```sh test
-pt-print --force-tape-width 76 -w label.png --full-width --vmargin 0.5 'Panel 3' --vmargin 0 -p 1 --vline
+pt-print --force-tape-width 76 -w label.png --multi-label --full-width --vmargin 0.5 'Panel 3' --vmargin 0 -p 1 --vline
 ```
 
 - Lines and the black ground of `--invert` are printed 2 dots beyond the edges, because the tape does not always run exactly centered. The preview and the PNG show the label without them.
@@ -453,9 +453,18 @@ An image (`-i`) higher than the tape, a text block higher than the tape (with `-
 pt-print -f --font-size 30 'Hg\nHg'
 ```
 
-### Several labels and cutting (`-C`, `--copies`, `--chain`)
+### Several labels and cutting (`--multi-label`, `-C`, `--copies`, `--chain`)
 
-Every print starts with about 20–30 mm of blank tape (the distance between cutter and print head). Put several labels into one print instead of printing them one by one: `-C` between them cuts the tape there (each part is a label of its own), `--pad` and cut marks (`-c`) leave them on one strip to cut by hand.
+Every print starts with about 20–30 mm of blank tape (the distance between cutter and print head). Put several labels into one print instead of printing them one by one: with `--multi-label` (configuration key `multi-label`) `-C` between them cuts the tape there, and each part is a label of its own. `--pad` and cut marks (`-c`) leave them on one strip to cut by hand; `--copies` repeats the same label.
+
+With `--multi-label`, settings such as `-a`, `--invert`, `--frame` or `--max-length` apply from their position on, up to their next occurrence. This is also the way to change them within a label, e.g. a frame around only a part of it:
+
+```sh
+pt-print --multi-label 'Port 1' -C 'Port 2' -C 'Port 3'
+pt-print --multi-label --invert -p 2 230V -p 2 --no-invert -p 2 'Panel 3'
+```
+
+Without `--multi-label` there is one label. The same setting with different values stops with `--align is given with different values, use --multi-label`, a `-C` between texts or other content with `--cut between print commands needs --multi-label`. `-C` before or after the label is allowed.
 
 #### Narrower stroke about 23 mm after the cut (`--compensate-cut`)
 
@@ -521,7 +530,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `vmargin`, `invert`, `frame`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-length`, `fixed-length`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `full-width`, `compensate-cut`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Words are written in full here. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `font-size`, `vmargin`, `invert`, `frame`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-length`, `fixed-length`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `halfcut`, `full-width`, `compensate-cut`, `multi-label`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Words are written in full here. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`; `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -553,12 +562,13 @@ The options of all platforms; an option that exists only on some platforms names
 | `-p, --pad <length>` | Add blank tape: mm (default, e.g. 5 or 2.5), cm or px (e.g. 30px); 0.1-100 mm or 1-1000 px |
 | `--vline[=<length>]` | Print a vertical line over the width of the tape, 1 px thick or \<length\>: mm (default), cm or px, 0.1-100 mm or 1-1000 px; repeat it for a thicker line |
 | `--draw-svg-path <data>` | Draw SVG path data, the attribute d of an SVG path, e.g. 'M0 0L9 9H30', as high as the tape or as --draw-viewbox says |
-| `--draw-viewbox <min-x min-y width height>` | Area of the following drawings in the coordinates of their path, scaled to the height of the tape, as viewBox in SVG, e.g. '0 0 32 24'; none: the bounding box of the path (default) |
-| `--draw-stroke <length>` | Thickness of the lines of the following drawings on the tape: mm (default), cm or px, 0.1-10 mm or 1-100 px (default 2px) |
-| `--draw-fill` | Fill the following drawings instead of drawing their lines, e.g. for icons |
-| `--no-draw-fill` | Switch off --draw-fill for the following drawings |
+| `--draw-viewbox <min-x min-y width height>` | Area of the drawings in the coordinates of their path, scaled to the height of the tape, as viewBox in SVG, e.g. '0 0 32 24'; none: the bounding box of the path (default) |
+| `--draw-stroke <length>` | Thickness of the lines of the drawings on the tape: mm (default), cm or px, 0.1-10 mm or 1-100 px (default 2px) |
+| `--draw-fill` | Fill the drawings instead of drawing their lines, e.g. for icons |
+| `--no-draw-fill` | Switch off --draw-fill |
 | `-c, --cutmark` | Print a mark where the tape should be cut |
-| `-C, --cut` | Cut the tape here; without anything to print: cut immediately |
+| `-C, --cut` | Cut the tape here; without anything to print: cut immediately; between texts and other content only with --multi-label |
+| `--multi-label` | Print several labels, cut between them with --cut; settings such as --align or --frame then apply from their position on instead of to the whole label |
 
 **Text format**
 
@@ -569,40 +579,40 @@ The options of all platforms; an option that exists only on some platforms names
 | `--font <file>\|<name>` | Use font \<file\> or \<name\>\[:\<style\>...\] (default Roboto) |
 | `--code-font <name>` | Font for inline code with --markdown (default Roboto Mono) |
 | `--font-size <size>` (alias `--fontsize`) | Font size in pt, e.g. 8.5; auto (default) or 0: as large as the tape allows |
-| `--min-font-size <pt>` | Smallest automatic font size of the following texts (default 4) |
-| `--max-font-size <pt>` | Largest automatic font size of the following texts (0.01-144); none: no limit |
+| `--min-font-size <pt>` | Smallest automatic font size of the texts (default 4) |
+| `--max-font-size <pt>` | Largest automatic font size of the texts (0.01-144); none: no limit |
 | `--text-threshold <percent>` | Coverage in percent from which a dot of text is black, 1-100 or auto (default: 44, 36 with --high-resolution); smaller is heavier |
 
-**Text layout (for the following texts)**
+**Text layout (for all texts, with --multi-label for the following ones)**
 
 | Option | Description |
 |---|---|
-| `-a, --align <left\|center\|right>` | Align the lines of the following texts, until the next --align (default: left) |
-| `--valign <center\|top\|bottom>` | top/bottom: set the lines of the following texts as a compact block at that edge, before --line-distribution; center (default): as --line-distribution says |
-| `--line-distribution <around\|evenly\|between\|stack>` | Distribute the free space across the tape for the following texts: around (margins half a gap, default), evenly (margins as gaps), between (no margins), stack (lines at the font's line spacing) |
-| `--line-spacing <factor>` | Baseline distance of the following texts as a factor of the font's line spacing (0.5-5, e.g. 1.2); auto: not set |
-| `--line-gap <length>` | Added to the baseline distance of the following texts: mm (default, e.g. 1.5), cm or px (e.g. 4px); 0-20 mm or 0-300 px; auto: not set |
-| `--tight-lines` | Set the lines of the following texts closer: descenders may reach down to the capitals of the next line, larger automatic font size |
-| `--no-tight-lines` | Switch off --tight-lines for the following texts |
-| `--vbox <ink\|measure\|font\|cap>` | Line box of the following texts for font size and position: ink (default), measure (measuring text), font (ascender to descender), cap (capitals, descenders outside) |
+| `-a, --align <left\|center\|right>` | Align the lines of the texts (default: left) |
+| `--valign <center\|top\|bottom>` | top/bottom: set the lines of the texts as a compact block at that edge, before --line-distribution; center (default): as --line-distribution says |
+| `--line-distribution <around\|evenly\|between\|stack>` | Distribute the free space across the tape for the texts: around (margins half a gap, default), evenly (margins as gaps), between (no margins), stack (lines at the font's line spacing) |
+| `--line-spacing <factor>` | Baseline distance of the texts as a factor of the font's line spacing (0.5-5, e.g. 1.2); auto: not set |
+| `--line-gap <length>` | Added to the baseline distance of the texts: mm (default, e.g. 1.5), cm or px (e.g. 4px); 0-20 mm or 0-300 px; auto: not set |
+| `--tight-lines` | Set the lines of the texts closer: descenders may reach down to the capitals of the next line, larger automatic font size |
+| `--no-tight-lines` | Switch off --tight-lines |
+| `--vbox <ink\|measure\|font\|cap>` | Line box of the texts for font size and position: ink (default), measure (measuring text), font (ascender to descender), cap (capitals, descenders outside) |
 | `--measure-extra <characters>` | Characters added to the measuring text of --vbox measure for all texts, e.g. ÄÖÜ (at most 100) |
-| `--max-length <length>` | Maximum length of the following texts, the font gets smaller: mm (default), cm or px, e.g. 60 or 300px; 1-1000 mm; none: no limit |
-| `--fixed-length <length>` | Fixed length of the following texts, padded by -a, the font gets smaller: mm (default), cm or px, e.g. 60 or 300px; 1-1000 mm; none: off |
-| `-W, --wrap` | Wrap the lines of the following texts into --max-length or --fixed-length, as large as possible |
-| `--no-wrap` | Switch off --wrap for the following texts |
-| `-r, --rotate` | Rotate the following texts by --angle |
-| `--no-rotate` | Switch off --rotate for the following texts |
-| `--rotate-repeat` | Rotate the following texts by --angle and repeat them along --max-length or --fixed-length |
-| `--no-rotate-repeat` | Switch off --rotate-repeat for the following texts |
-| `--angle <90\|180\|270\|-90>` | Angle of --rotate, --rotate-repeat and --vertical for the following texts, counterclockwise (default 90) |
-| `--vertical` | Print the following texts with upright letters one below the other along the tape, each line a column |
-| `--no-vertical` | Switch off --vertical for the following texts |
-| `--column-gap <length>` | Space between the columns of --vertical for the following texts: mm (default), cm or px, 0-20 mm or 0-300 px; auto: half the font size |
-| `-F, --flag` | Print the following texts as flag labels for cables, --max-length or --fixed-length long, the text in each half |
-| `--no-flag` | Switch off --flag for the following texts |
-| `--cable-diameter <length>` | Cable diameter of the following flag labels for the wrap area: mm (default), cm or px, 1-50 mm; none: a tenth of the length |
-| `--fold-marks` | Fold marks on the following flag labels (default) |
-| `--no-fold-marks` | No fold marks on the following flag labels |
+| `--max-length <length>` | Maximum length of the texts, the font gets smaller: mm (default), cm or px, e.g. 60 or 300px; 1-1000 mm; none: no limit |
+| `--fixed-length <length>` | Fixed length of the texts, padded by -a, the font gets smaller: mm (default), cm or px, e.g. 60 or 300px; 1-1000 mm; none: off |
+| `-W, --wrap` | Wrap the lines of the texts into --max-length or --fixed-length, as large as possible |
+| `--no-wrap` | Switch off --wrap |
+| `-r, --rotate` | Rotate the texts by --angle |
+| `--no-rotate` | Switch off --rotate |
+| `--rotate-repeat` | Rotate the texts by --angle and repeat them along --max-length or --fixed-length |
+| `--no-rotate-repeat` | Switch off --rotate-repeat |
+| `--angle <90\|180\|270\|-90>` | Angle of --rotate, --rotate-repeat and --vertical for the texts, counterclockwise (default 90) |
+| `--vertical` | Print the texts with upright letters one below the other along the tape, each line a column |
+| `--no-vertical` | Switch off --vertical |
+| `--column-gap <length>` | Space between the columns of --vertical for the texts: mm (default), cm or px, 0-20 mm or 0-300 px; auto: half the font size |
+| `-F, --flag` | Print the texts as flag labels for cables, --max-length or --fixed-length long, the text in each half |
+| `--no-flag` | Switch off --flag |
+| `--cable-diameter <length>` | Cable diameter of the flag labels for the wrap area: mm (default), cm or px, 1-50 mm; none: a tenth of the length |
+| `--fold-marks` | Fold marks on the flag labels (default) |
+| `--no-fold-marks` | No fold marks on the flag labels |
 
 **Label**
 
@@ -610,12 +620,12 @@ The options of all platforms; an option that exists only on some platforms names
 |---|---|
 | `--margin <length>` | Margin before and after the label: mm (default, e.g. 2.5), cm or px (e.g. 20px), one value or \<before\>:\<after\>; 2-127 mm or 14-900 px (28-1800 px with --high-resolution); auto: the default of the printer (default); with --write-png white columns in the image |
 | `--feed <px>` | Margin before and after the label in px, like --margin \<px\>px |
-| `--vmargin <length>` | Margin at the top and bottom for the following texts, images and QR codes, counted from the edge of the tape: mm (default), cm or px, one value or \<top\>:\<bottom\>, e.g. 1 or 1mm:2mm |
-| `--invert` | Print the following texts, images, padding and lines white on black (not QR codes and cut marks) |
-| `--no-invert` | Switch off --invert for the following texts and images |
-| `--frame[=<style>]` | Print one frame around all following texts, images and other content up to --no-frame: square (default), round, double, dashed, lines (only at the top and bottom), thick-thin, thin-thick (outer line first), thick-thin-round or thin-thick-round |
-| `--no-frame` | End the frame of --frame |
-| `--frame-stroke <length>` | Thickness of the lines of the following frames, of the thin line if they differ: mm (default), cm or px, 0.1-10 mm or 1-100 px (default 2px) |
+| `--vmargin <length>` | Margin at the top and bottom for the texts, images and QR codes, counted from the edge of the tape: mm (default), cm or px, one value or \<top\>:\<bottom\>, e.g. 1 or 1mm:2mm |
+| `--invert` | Print the texts, images, padding and lines white on black (not QR codes and cut marks) |
+| `--no-invert` | Switch off --invert |
+| `--frame[=<style>]` | Print one frame around all texts, images and other content, with --multi-label up to --no-frame: square (default), round, double, dashed, lines (only at the top and bottom), thick-thin, thin-thick (outer line first), thick-thin-round or thin-thick-round |
+| `--no-frame` | No frame; with --multi-label the end of --frame |
+| `--frame-stroke <length>` | Thickness of the lines of the frames, of the thin line if they differ: mm (default), cm or px, 0.1-10 mm or 1-100 px (default 2px) |
 | `--mirror` | Mirror the label along the tape, e.g. for clear tape read through a window |
 | `--full-width` | Use the whole width of the tape up to its edges, beyond the print area of the printer manual |
 | `-M, --middlemark` | Print a 1mm mark at the top and bottom edge, in the middle of the finished label |
@@ -666,6 +676,7 @@ The options of all platforms; an option that exists only on some platforms names
 |---|---|
 | `--config <file>` | Read this configuration file |
 | `--no-config` | Do not read a configuration file |
+| `--no-multi-label` | Switch off multi-label from the configuration |
 | `--no-markdown` | Switch off markdown from the configuration |
 | `--no-latex` | Switch off latex from the configuration |
 | `--no-mirror` | Switch off mirror from the configuration |
@@ -1031,7 +1042,7 @@ State of the comparison: 2026-12-28 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Drawings | from SVG path data (`--draw-svg-path`), lines or filled | no | no |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, vertical line or bar (`--vline`), white on black (`--invert`), frame in nine styles (`--frame`), up to the edges of the tape (`--full-width`), padding in mm or px, margin in mm or px, the same or different at both ends (`--margin`, `--feed` in dots), margin at the top and bottom edge (`--vmargin`) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
-| Several labels | `--copies`, `--cut-every`, `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT); `--compensate-cut` replaces the raster line that the PT-P710BT loses with automatic cutting | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
+| Several labels | `--copies`, `--cut-every`, `--multi-label` with `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT); `--compensate-cut` replaces the raster line that the PT-P710BT loses with automatic cutting | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
 | High resolution | `-H`/`--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
 | Raster compression | opt-in `--compress` (PackBits, `Z` for empty lines; PT-P710BT, PT-P750W), otherwise uncompressed PackBits runs as `ptouch-print` | uncompressed PackBits runs | always (PackBits, `Z` for empty lines) |
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |

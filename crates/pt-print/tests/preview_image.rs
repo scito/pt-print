@@ -75,11 +75,14 @@ fn fr_prv_01_no_auto_cut() {
 
 #[test]
 fn fr_prv_01_two_labels() {
-    let png = shown(&["-A", "Cable 1", "-C", "Cable 2 / Backup"]);
+    let png = shown(&["--multi-label", "-A", "Cable 1", "-C", "Cable 2 / Backup"]);
     assert_golden_color("fr-prv-01-two-labels", &png);
     // -C cuts every page, so the blank tape at the start is cut off without -A too
     assert_eq!(count(&png, HATCH), 0);
-    assert_eq!(shown(&["Cable 1", "-C", "Cable 2 / Backup"]), png);
+    assert_eq!(
+        shown(&["--multi-label", "Cable 1", "-C", "Cable 2 / Backup"]),
+        png
+    );
 }
 
 #[test]
@@ -212,6 +215,7 @@ fn q_193_magnification() {
 fn fr_out_06_vmargin_in_the_preview() {
     // edge of 4 px, so 6 px of 10 at the top of the first 200 px, none after them
     let png = shown(&[
+        "--multi-label",
         "-A",
         "--vmargin",
         "10px:0",
@@ -232,7 +236,7 @@ fn fr_out_06_vmargin_in_the_preview() {
 #[test]
 fn fr_prv_01_original_size() {
     // above the magnified view: 219 x 84 dots, one pixel each, from the same column on
-    let png = shown(&["--invert", "-p", "35px"]);
+    let png = shown(&["--multi-label", "--invert", "-p", "35px"]);
     let image = rgb(&png);
     let top = 160;
     assert_eq!(size(&png), (219 * 8, 84 * 8));
@@ -256,6 +260,7 @@ fn fr_prv_01_original_size() {
     // high resolution: as large as at normal resolution, two dots along the tape in one pixel,
     // gray if only one of them is black: 14 px margin at 360 dpi, 21 black dots
     let png = shown(&[
+        "--multi-label",
         "-A",
         "-H",
         "--invert",
@@ -276,7 +281,7 @@ fn fr_prv_01_original_size() {
     assert_eq!(row, expected);
     // not again if the piece is so long that it is not magnified: 990 mm at 360 x 720 dpi
     let png = shown_by(
-        CliRunner::new(),
+        CliRunner::new().multi_label(),
         &[
             "-P",
             "--tape-width",

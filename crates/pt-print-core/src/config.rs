@@ -331,6 +331,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         "halfcut" => assign(&mut values.halfcut, value.as_bool()),
         "full-width" => assign(&mut values.full_width, value.as_bool()),
         "compensate-cut" => assign(&mut values.compensate_cut, value.as_bool()),
+        "multi-label" => assign(&mut values.multi_label, value.as_bool()),
         "mirror" => assign(&mut values.mirror, value.as_bool()),
         "cut-every" => assign(
             &mut values.cut_every,
@@ -540,6 +541,8 @@ pub struct ConfigValues {
     pub auto_cut: Option<bool>,
     /// `cut-every` (FR-OUT-05).
     pub cut_every: Option<u32>,
+    /// `multi-label` (FR-CLI-03, Q-195).
+    pub multi_label: Option<bool>,
     /// `mirror` (FR-OUT-04).
     pub mirror: Option<bool>,
     /// `high-resolution` (FR-PRN-07).
@@ -645,6 +648,7 @@ mod tests {
             full-width = true
             compensate-cut = true
             usb-serial = "000F1Z401370"
+            multi-label = true
             mirror = true
             cut-every = 0
             preview = true
@@ -710,6 +714,7 @@ mod tests {
                 full_width: Some(true),
                 compensate_cut: Some(true),
                 usb_serial: Some("000F1Z401370".into()),
+                multi_label: Some(true),
                 mirror: Some(true),
                 cut_every: Some(0),
                 preview: Some(true),

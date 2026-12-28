@@ -2,6 +2,8 @@
 
 These tests answer the open questions from chapter 16 of the specification that can only be answered on the device: Q-03 (print area, E13), Q-36 (cut and chain, E19/E20), Q-37 (validity flags of `ESC i z`, E18), Q-39 (margin, E25), Q-40 (minimum length, E26), Q-111 (high resolution), Q-115 (`ESC i A`, cut every n labels), Q-121 (one job per strip), Q-117 (mirror printing), Q-118 (chain printing according to the reference, E20) and Q-119 (PackBits compression, E24).
 
+The `pt-print` commands in the tables are those of the day of the test. Since M13.5 commands with `-C` between two labels, or with changing settings such as `--frame … --no-frame`, need `--multi-label` as well.
+
 Tool: `tools/device-test/pt_devtest.py`. It builds the print jobs by hand according to the Brother reference (sections 2.1, 4) and is not part of `pt-print`. It needs Python 3 and Pillow (only for the captions).
 
 ## Preparation

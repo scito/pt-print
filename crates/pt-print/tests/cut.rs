@@ -93,7 +93,7 @@ fn q_92_cut_positions_and_newline() {
 fn q_92_one_png_per_section() {
     let dir = tempfile::tempdir().unwrap();
     let outcome = write(
-        &CliRunner::new(),
+        &CliRunner::new().multi_label(),
         dir.path(),
         "label.png",
         &["-M", "Eins", "-C", "-C", "Zwei"],
@@ -112,14 +112,14 @@ fn q_92_one_png_per_section() {
     // Each section is a label of its own, with its own middle mark.
     let single = tempfile::tempdir().unwrap();
     assert_ok(&write(
-        &CliRunner::new(),
+        &CliRunner::new().multi_label(),
         single.path(),
         "x.png",
         &["-M", "Eins"],
     ));
     assert_eq!(read(&first), read(&single.path().join("x.png")));
     assert_ok(&write(
-        &CliRunner::new(),
+        &CliRunner::new().multi_label(),
         single.path(),
         "y",
         &["-M", "Zwei"],
@@ -131,7 +131,7 @@ fn q_92_one_png_per_section() {
 fn q_92_section_names_without_extension() {
     let dir = tempfile::tempdir().unwrap();
     assert_ok(&write(
-        &CliRunner::new(),
+        &CliRunner::new().multi_label(),
         dir.path(),
         "label",
         &["a", "-C", "b"],
@@ -157,13 +157,13 @@ fn q_92_alignment_continues_across_cuts() {
     let dir = tempfile::tempdir().unwrap();
     let block = r"Lang\nx";
     assert_ok(&write(
-        &CliRunner::new(),
+        &CliRunner::new().multi_label(),
         dir.path(),
         "x.png",
         &["-a", "r", block, "-C", block],
     ));
     assert_ok(&write(
-        &CliRunner::new(),
+        &CliRunner::new().multi_label(),
         dir.path(),
         "r.png",
         &["-a", "r", block],
@@ -181,6 +181,7 @@ fn q_92_sections_printed_as_cut_pages() {
     page_completes(&mock);
     page_completes(&mock);
     let outcome = CliRunner::new()
+        .multi_label()
         .usb("PT-P710BT", &mock)
         .invoke(["-p", "2px", "-C", "-p", "3px"]);
     assert_ok(&outcome);
@@ -203,6 +204,7 @@ fn q_92_copies_repeat_the_whole_sequence() {
         page_completes(&mock);
     }
     let outcome = CliRunner::new()
+        .multi_label()
         .usb("PT-P710BT", &mock)
         .invoke(["--copies", "2", "-p", "2px", "-C", "-p", "3px"]);
     assert_ok(&outcome);
@@ -238,6 +240,7 @@ fn q_92_models_without_reference_cut_with_1a() {
     let mock = MockTransport::new();
     ready(&mock);
     let outcome = CliRunner::new()
+        .multi_label()
         .usb("PT-P700", &mock)
         .invoke(["-p", "2px", "-C", "-p", "3px"]);
     assert_ok(&outcome);
@@ -247,7 +250,9 @@ fn q_92_models_without_reference_cut_with_1a() {
 
 #[test]
 fn q_92_one_lp_job_per_section_and_copy() {
-    let runner = CliRunner::new().lp_result(Ok(b"request id is PT-1\n"));
+    let runner = CliRunner::new()
+        .multi_label()
+        .lp_result(Ok(b"request id is PT-1\n"));
     let outcome = runner.invoke([
         "-L",
         "--lp-options",
@@ -276,7 +281,7 @@ fn q_92_one_lp_job_per_section_and_copy() {
 #[test]
 fn q_92_preview_shows_all_sections() {
     let dir = tempfile::tempdir().unwrap();
-    let runner = CliRunner::new().interactive().stdin("y\n");
+    let runner = CliRunner::new().multi_label().interactive().stdin("y\n");
     let outcome = write(
         &runner,
         dir.path(),

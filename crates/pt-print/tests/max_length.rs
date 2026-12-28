@@ -98,10 +98,13 @@ fn fr_prn_06_heat_shrink_tube_500_mm() {
 #[test]
 fn fr_prn_06_first_section_too_long_and_copies() {
     let mock = printer(0x01);
-    let outcome = CliRunner::new().usb("PT-P710BT", &mock).invoke(args(
-        &["-t", "short", "-C"],
-        &args(&pads(11), &["--copies", "3"]),
-    ));
+    let outcome = CliRunner::new()
+        .multi_label()
+        .usb("PT-P710BT", &mock)
+        .invoke(args(
+            &["-t", "short", "-C"],
+            &args(&pads(11), &["--copies", "3"]),
+        ));
     assert_eq!(outcome.code, 1, "{outcome:?}");
     assert!(
         outcome.stderr.ends_with(
@@ -131,7 +134,7 @@ fn fr_prn_06_png_gets_a_note() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("long.png");
     let file = file.to_str().unwrap();
-    let outcome = CliRunner::new().invoke(args(
+    let outcome = CliRunner::new().multi_label().invoke(args(
         &["--force-tape-width", "76", "-w", file],
         &args(&pads(11), &["-C", "-t", "short"]),
     ));

@@ -3,7 +3,7 @@
 
 use pt_print_render::{Align, Job, Length, VerticalSetting, math};
 
-use crate::{TextFile, TextFileKind, ValidationError};
+use crate::{TextFile, TextFileKind};
 
 /// Collects jobs in order; text is split at real line breaks while adding. The `\n` of the
 /// command line is split by [`crate::resolve`], because with `--latex` it may belong to a formula
@@ -15,7 +15,7 @@ use crate::{TextFile, TextFileKind, ValidationError};
 /// let mut builder = JobListBuilder::new();
 /// builder.text("foo\nbar");
 /// builder.cutmark();
-/// builder.newline("baz").unwrap();
+/// builder.newline("baz");
 /// assert_eq!(
 ///     builder.build(),
 ///     vec![
@@ -32,6 +32,8 @@ pub struct JobListBuilder {
     cuts: Vec<usize>,
     /// The blocks from files and stdin (FR-TXT-08, FR-CLI-01).
     text_files: Vec<TextFile>,
+    /// The first setting between a text block and its `-n` (V26).
+    setting_inside_block: Option<&'static str>,
 }
 
 impl JobListBuilder {
@@ -43,7 +45,7 @@ impl JobListBuilder {
     /// `-t` or a positional argument: always starts a new text block with any number of lines
     /// (FR-TXT-01, FR-CLI-01, M11.1).
     pub fn text(&mut self, text: &str) {
-        self.add_text(text, true);
+        self.jobs.push(Job::Text(lines(text).collect()));
     }
 
     /// `--text-file` or a positional argument: a new text block with the content of a file, which
@@ -63,21 +65,23 @@ impl JobListBuilder {
         &self.text_files
     }
 
-    /// `-n`: appends to the last job if it is a text block, else starts one (FR-TXT-02).
-    ///
-    /// # Errors
-    /// [`ValidationError::SettingInsideBlock`] (V26) if an `-a` or an option of FR-TXT-07 stands
-    /// between the block and this `-n`; it names the first one.
-    pub fn newline(&mut self, text: &str) -> Result<(), ValidationError> {
-        if let Some(option) = self
-            .open_block()
-            .and_then(|index| self.jobs.get(index + 1))
-            .and_then(Job::setting_option)
-        {
-            return Err(ValidationError::SettingInsideBlock(option));
+    /// `-n`: appends to the last print command if it is a text block, else starts one
+    /// (FR-TXT-02). A setting between them is an error only with `--multi-label` (V26), so
+    /// [`crate::resolve`] reports it.
+    pub fn newline(&mut self, text: &str) {
+        let Some(index) = self.open_block() else {
+            return self.text(text);
+        };
+        let setting = self.jobs.get(index + 1).and_then(Job::setting_option);
+        self.setting_inside_block = self.setting_inside_block.or(setting);
+        if let Some(Job::Text(block)) = self.jobs.get_mut(index) {
+            block.extend(lines(text));
         }
-        self.add_text(text, false);
-        Ok(())
+    }
+
+    /// The long name of the first setting between a text block and an `-n` that continues it.
+    pub fn setting_inside_block(&self) -> Option<&'static str> {
+        self.setting_inside_block
     }
 
     /// `-C` between print commands: cut here (FR-CUT, Q-92); a following `-n` starts a new block.
@@ -146,17 +150,33 @@ impl JobListBuilder {
         let cut_after = self.cuts.last().is_some_and(|&cut| cut > index);
         (matches!(self.jobs.get(index), Some(Job::Text(_))) && !cut_after).then_some(index)
     }
+}
 
-    fn add_text(&mut self, text: &str, new_block: bool) {
-        for (index, line) in text.split('\n').enumerate() {
-            let starts_block = new_block && index == 0;
-            let open = self.open_block() == Some(self.jobs.len().wrapping_sub(1));
-            match self.jobs.last_mut() {
-                Some(Job::Text(lines)) if !starts_block && open => lines.push(line.to_owned()),
-                _ => self.jobs.push(Job::Text(vec![line.to_owned()])),
-            }
+/// `text` split at real line breaks.
+fn lines(text: &str) -> impl Iterator<Item = String> + '_ {
+    text.split('\n').map(str::to_owned)
+}
+
+/// The settings of the only label without `--multi-label` (FR-CLI-03, Q-194): each once, before
+/// all print commands, as they apply to the whole label.
+///
+/// # Errors
+/// The long name of the first option that is given with different values; the positive form of a
+/// switch.
+pub(crate) fn label_settings(jobs: &[Job]) -> Result<Vec<Job>, &'static str> {
+    let name = |job: &Job| {
+        job.setting_option()
+            .map(|option| option.strip_prefix("no-").unwrap_or(option))
+    };
+    let mut settings: Vec<Job> = Vec::new();
+    for job in jobs.iter().filter(|job| !job.is_visible()) {
+        match settings.iter().find(|earlier| name(earlier) == name(job)) {
+            None => settings.push(job.clone()),
+            Some(earlier) if earlier == job => {}
+            Some(_) => return Err(name(job).unwrap_or_default()),
         }
     }
+    Ok(settings)
 }
 
 /// Splits the lines of the text blocks at `\n` (backslash + n, FR-TXT-01); with `latex` not
@@ -245,10 +265,10 @@ mod tests {
     #[test]
     fn fr_txt_02_newline_appends_or_starts_block() {
         let mut builder = JobListBuilder::new();
-        builder.newline("a").unwrap();
-        builder.newline("b\nc").unwrap();
+        builder.newline("a");
+        builder.newline("b\nc");
         builder.pad(Length::Px(5));
-        builder.newline("d").unwrap();
+        builder.newline("d");
         builder.image("x.png", true);
         assert_eq!(
             builder.build(),
@@ -269,7 +289,7 @@ mod tests {
         // M11.1, Q-135: no limit of 7 entries any more
         let mut builder = JobListBuilder::new();
         builder.text("1\n2\n3\n4\n5\n6\n7");
-        builder.newline("8").unwrap();
+        builder.newline("8");
         builder.text("1\n2\n3\n4\n5\n6\n7\n8\n9");
         let lines: Vec<usize> = builder
             .build()
@@ -280,5 +300,39 @@ mod tests {
             })
             .collect();
         assert_eq!(lines, [8, 9]);
+    }
+    #[test]
+    fn q_194_newline_after_a_setting_continues_the_block() {
+        let mut builder = JobListBuilder::new();
+        builder.text("a");
+        builder.align(Align::Right);
+        builder.newline("b");
+        assert_eq!(builder.setting_inside_block(), Some("align"));
+        assert_eq!(
+            builder.build(),
+            vec![text(&["a", "b"]), Job::Align(Align::Right)]
+        );
+    }
+
+    #[test]
+    fn q_194_settings_of_the_only_label() {
+        let invert = |on| Job::Vertical(VerticalSetting::Invert(on));
+        let jobs = [
+            text(&["a"]),
+            Job::Align(Align::Right),
+            Job::Cutmark,
+            invert(false),
+            Job::Align(Align::Right),
+        ];
+        assert_eq!(
+            label_settings(&jobs),
+            Ok(vec![Job::Align(Align::Right), invert(false)])
+        );
+        let twice = |a, b| label_settings(&[a, text(&["a"]), b]);
+        assert_eq!(
+            twice(Job::Align(Align::Left), Job::Align(Align::Right)),
+            Err("align")
+        );
+        assert_eq!(twice(invert(true), invert(false)), Err("invert"));
     }
 }

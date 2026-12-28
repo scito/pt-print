@@ -47,7 +47,7 @@ fn fr_out_04_png_mirrored() {
 #[test]
 fn fr_out_04_every_section_on_its_own() {
     let dir = tempfile::tempdir().unwrap();
-    let runner = CliRunner::new();
+    let runner = CliRunner::new().multi_label();
     let sections = ["-t", "A1", "-C", "-t", "B22", "-p", "2mm"];
     png(&runner, dir.path(), "n.png", &sections);
     let args: Vec<&str> = ["--mirror"].iter().chain(&sections).copied().collect();

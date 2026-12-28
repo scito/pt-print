@@ -224,7 +224,7 @@ integer 0\(en99, or "none"
 \fBtimeout\fR
 integer \(>= 0, "auto" or "none"
 .TP
-\fBmarkdown\fR, \fBlatex\fR, \fBmiddlemark\fR, \fBchain\fR, \fBauto\-cut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBfull\-width\fR, \fBcompensate\-cut\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
+\fBmarkdown\fR, \fBlatex\fR, \fBmiddlemark\fR, \fBchain\fR, \fBauto\-cut\fR, \fBhigh\-resolution\fR, \fBcompress\fR, \fBhalfcut\fR, \fBfull\-width\fR, \fBcompensate\-cut\fR, \fBmulti\-label\fR, \fBmirror\fR, \fBpreview\fR, \fBdebug\fR, \fBquiet\fR
 boolean
 .TP
 \fBtransport\fR
@@ -285,7 +285,7 @@ Show the printer and the tape.
 \fBpt\-print \-\-force\-tape\-width 76 \-w label.png 'Hello\enWorld'\fR
 Write a two\-line label for 12 mm tape at 180 dpi to a PNG file, without a printer.
 .TP
-\fBpt\-print \-a center \-t $'Line 1\enLine 2' \-a left 'Port\en12'\fR
+\fBpt\-print \-\-multi\-label \-a center \-t $'Line 1\enLine 2' \-a left 'Port\en12'\fR
 A centered two\-line text and a left\-aligned one: \fB\-a\fR applies to the following texts.
 .TP
 \fBpt\-print \-\-line\-distribution stack \-\-valign top 'Rack 3\enHE 12'\fR
@@ -305,7 +305,7 @@ The symbol of a resistor from SVG path data with its name. The commands of the p
 White text in a black field with space around it; \fB\-\-full\-width\fR extends the field to the edges of
 the tape.
 .TP
-\fBpt\-print \-\-frame=round Cellar \-\-no\-frame \-p 2 'Shelf 3'\fR
+\fBpt\-print \-\-multi\-label \-\-frame=round Cellar \-\-no\-frame \-p 2 'Shelf 3'\fR
 A text in a frame with rounded corners and one after it. The value of \fB\-\-frame\fR is only
 accepted with \fB=\fR.
 .TP
@@ -347,7 +347,7 @@ Print via \fBlp\fR to a CUPS printer, e.g. to test a layout on paper.
 \fBpt\-print \-P 'Hello'\fR
 Show the label in the image viewer and ask before printing.
 .TP
-\fBpt\-print 'Port 1' \-C 'Port 2' \-C 'Port 3'\fR
+\fBpt\-print \-\-multi\-label 'Port 1' \-C 'Port 2' \-C 'Port 3'\fR
 Print three labels in one print and cut between them; with \fB\-w\fR one PNG file per label.
 .TP
 \fBpt\-print \-\-chain 'Part 1' && pt\-print \-\-chain 'Part 2' && pt\-print \-C\fR

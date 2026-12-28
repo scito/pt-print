@@ -83,6 +83,9 @@ pub enum OptionId {
     Margin,
     /// `--cut-every` (FR-OUT-05).
     CutEvery,
+    /// `--multi-label` (FR-CLI-03, Q-194).
+    MultiLabel,
+    NoMultiLabel,
     /// `--mirror` (FR-OUT-04).
     Mirror,
     NoMirror,
@@ -241,6 +244,8 @@ impl OptionId {
             Self::NoAutoCut => "no-auto-cut",
             Self::Margin => "margin",
             Self::CutEvery => "cut-every",
+            Self::MultiLabel => "multi-label",
+            Self::NoMultiLabel => "no-multi-label",
             Self::Mirror => "mirror",
             Self::NoMirror => "no-mirror",
             Self::HighResolution => "high-resolution",
@@ -368,6 +373,11 @@ pub struct Arguments {
     pub auto_cut: Option<bool>,
     /// `--cut-every`, 0–99 (FR-OUT-05).
     pub cut_every: Option<u32>,
+    /// `--multi-label` / `--no-multi-label` (FR-CLI-03, Q-194).
+    pub multi_label: Option<bool>,
+    /// The first setting between a text block and its `-n`, see
+    /// [`crate::JobListBuilder::setting_inside_block`] (V26).
+    pub setting_inside_block: Option<&'static str>,
     /// `--mirror` / `--no-mirror` (FR-OUT-04).
     pub mirror: Option<bool>,
     /// `--high-resolution` / `--no-high-resolution` (FR-PRN-07).

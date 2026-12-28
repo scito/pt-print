@@ -99,14 +99,22 @@ fn fr_tex_02_errors_also_with_force() {
 fn v39_latex_with_wrap() {
     let run = |args: &[&str]| {
         let dir = tempfile::tempdir().unwrap();
-        png(&CliRunner::new(), dir.path(), args).0
+        png(&CliRunner::new().multi_label(), dir.path(), args).0
     };
-    run(&["--latex", "-W", "--max-length", "30", "x"])
+    run(&["--multi-label", "--latex", "-W", "--max-length", "30", "x"])
         .assert_einval("Option --latex can't be combined with --wrap");
-    run(&["-m", "--latex", "-W", "--max-length", "30", "x"])
-        .assert_einval("Option --markdown can't be combined with --wrap");
+    run(&[
+        "--multi-label",
+        "-m",
+        "--latex",
+        "-W",
+        "--max-length",
+        "30",
+        "x",
+    ])
+    .assert_einval("Option --markdown can't be combined with --wrap");
     // only for a text block to which -W applies
-    let outcome = run(&["--latex", "-W", "--no-wrap", "x"]);
+    let outcome = run(&["--multi-label", "--latex", "-W", "--no-wrap", "x"]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
 }
 

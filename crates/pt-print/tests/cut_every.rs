@@ -179,7 +179,7 @@ fn q_149_too_long_strips_stay_separate_pages() {
 
 #[test]
 fn q_123_sections_ignore_cut_every() {
-    let args = ["-t", "A", "-C", "-t", "B", "--copies", "2"];
+    let args = ["--multi-label", "-t", "A", "-C", "-t", "B", "--copies", "2"];
     let (_, plain) = print("PT-P710BT", 4, &args);
     let with: Vec<&str> = args.iter().copied().chain(["--cut-every", "2"]).collect();
     let (outcome, sent) = print("PT-P710BT", 4, &with);

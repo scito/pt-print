@@ -64,7 +64,11 @@ fn fr_prn_09_chain_and_high_resolution() {
 #[test]
 fn fr_prn_09_sections_of_cut() {
     // Q-113: -C between labels cuts half as well.
-    let (_, sent) = print("PT-P750W", 2, &["--halfcut", "-t", "a", "-C"]);
+    let (_, sent) = print(
+        "PT-P750W",
+        2,
+        &["--multi-label", "--halfcut", "-t", "a", "-C"],
+    );
     assert_eq!(advanced(&sent), ["0C", "0C"]);
 }
 
