@@ -156,16 +156,16 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `swash` | 0.2.11 | `pt-print-render` | normal (`std`, `scale`, `render`); shaping; its `zeno` rasterizes text (FR-TXT-06) and reads SVG path data (FR-EXT-06) |
 | `skrifa` | 0.50.0 | `pt-print-render` | normal (`std`; outlines and hinting of text, M9.10, FR-TXT-06, ADR 0017); already in the build through `swash`, kept at its version |
 | `fontique` | 0.14.0 | `pt-print-render` | normal (`system`, `fontconfig-dlopen`) |
-| `flate2` | 1.1.11 | `pt-print-render` | normal, build (`rust_backend`; compressed embedded fonts, FR-PLT-03, ADR 0021); already in the build through `png` |
+| `flate2` | 1.2.0 | `pt-print-render` | normal, build (`rust_backend`; compressed embedded fonts, FR-PLT-03, ADR 0021); already in the build through `png` |
 | `ratex-parser` | 0.1.16 | `pt-print-render` | normal (parses LaTeX formulas, FR-TEX; no default features, so without `mhchem`). MIT, RaTeX: 1,629 stars, 24 releases since 2026-03-12, last 2026-11-16; review 2026-12-20 ✓, ADR 0019 |
 | `ratex-layout` | 0.1.16 | `pt-print-render` | normal (layout of formulas; no default features). As `ratex-parser`; 745,129 downloads |
 | `ratex-types` | 0.1.16 | `pt-print-render` | normal (display list of `ratex-layout`). As `ratex-parser` |
 | `ratex-katex-fonts` | 0.1.16 | `pt-print-render` | normal (the KaTeX fonts, embedded, FR-TEX-03). As `ratex-parser`; the fonts are OFL-1.1, license shipped as `tests/fonts/LICENSE-KaTeX.txt` |
 | `qrcode` | 0.15.0 | `pt-print-render` | normal (QR codes, FR-QR-01; no default features). MIT OR Apache-2.0, 565 stars, 29.4 M downloads, last release 2026-11-19, but only 1 release in 24 months: exception, ADR 0013 |
 | `bitflags` | 2.13.2 | `pt-print-protocol` | normal |
-| `nusb` | 0.2.10 | `pt-print-transport` | normal (ADR 0007) |
+| `nusb` | 0.2.11 | `pt-print-transport` | normal (ADR 0007) |
 | `bluer` | 0.17.4 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (only `rfcomm`, ADR 0006) |
-| `tokio` | 1.55.0 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (`rt`, `time`, `io-util`; runtime for `bluer`) |
+| `tokio` | 1.55.1 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (`rt`, `time`, `io-util`; runtime for `bluer`) |
 | `windows-sys` | 0.61.2 | `pt-print-transport` | normal, Windows only (`usbprint`, the only `unsafe` module; ADR 0012). Microsoft, last release 0.101.0 on 2026-11-30, > 2 billion downloads; 0.61 because `etcetera`, `opener`, `normpath` and `tempfile` use it in the Windows build (no further duplicate; `nusb` 0.2.10 allows 0.101 but is not a dependency on Windows). Upgrade when these crates have followed (review 2026-12-24) |
 | `serialport` | 4.10.1 | `pt-print-transport` | normal, Windows and macOS only, feature `bluetooth`, no default features (serial ports of paired printers, FR-PLT-02, ADR 0014); dev on Unix (tests with a pseudo terminal). MPL-2.0, 765 stars, 22.6 M downloads, 6 releases in 24 months |
 | `nix` | 0.29.0 | `pt-print-transport` | dev, Unix (`term`: `openpty` for the tests of `serial.rs`). 0.29 because `bluer` uses it (no duplicate) |
@@ -175,7 +175,7 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `opener` | 0.9.0 | `pt-print` | normal (preview with `xdg-open`; no default features, no `reveal`) |
 | `tempfile` | 3.27.0 | `pt-print` | normal (temporary PNG for `lp` and the preview) and dev |
 | `winresource` | 0.1.34 | `pt-print` | build (VERSIONINFO of `pt-print.exe`, NFR-PLT-02, ADR 0015; no default features, used only for Windows targets). MIT, 127 stars, 10.6 M downloads, 12 releases in 24 months, last 2026-10-12; review 2026-12-05 ✓. Transitive: `version_check` 0.9.5 (build time) |
-| `thiserror` | 2.0.24 | library crates | normal |
+| `thiserror` | 2.0.27 | library crates | normal |
 | `serde_json` | 1.0.157 | `architecture-tests` | dev |
 | `assert_cmd` | 2.2.2 | `pt-print` | dev |
 | `predicates` | 3.1.4 | `pt-print` | dev |
