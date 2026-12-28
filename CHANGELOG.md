@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Fixed
+
+- `docs/config.example.toml` and the list of keys in the README contain all configuration keys; 16 were missing in the example, e.g. `valign`, `invert`, `high-resolution` and `usb-serial` (FR-INS-03, FR-CFG-02).
+
 ## [0.3.2] - 2026-12-28
 
 No notable changes.

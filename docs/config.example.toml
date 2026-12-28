@@ -15,6 +15,9 @@
 # ligatures = "all"
 # Font size in pixels; 0 = automatic (default).
 # font-size = 0
+# Coverage in percent from which a dot of text is black (--text-threshold): 1-100 or "auto"
+# (default: 44, 36 with high-resolution); smaller is heavier.
+# text-threshold = 40
 # Margin at the top and bottom, counted from the edge of the tape, for texts, images and QR
 # codes (--vmargin): a number in mm, a string with unit, "<top>:<bottom>" or [top,
 # bottom]; applies until the first --vmargin.
@@ -23,9 +26,28 @@
 # "thick-thin", "thin-thick", "thick-thin-round" or "thin-thick-round"; applies until the first
 # --frame or --no-frame.
 # frame = "round"
+# White on black (--invert); applies until the first --invert or --no-invert.
+# invert = true
 # Alignment of multiple lines: "left", "center" or "right"; applies until the first -a
 # on the command line.
 # align = "center"
+# Vertical placement of the lines (--valign): "center" (default), "top" or "bottom"; applies
+# until the first --valign.
+# valign = "top"
+# Free space across the tape (--line-distribution): "around" (default), "evenly", "between" or
+# "stack" (lines at the line spacing of the font); applies until the first --line-distribution.
+# line-distribution = "evenly"
+# Baseline distance as a factor of the line spacing of the font (--line-spacing, 0.5-5), and what
+# is added to it (--line-gap): a number in mm (0-20) or a string with unit; "auto" = not set
+# (default). Not together with tight-lines.
+# line-spacing = 1.2
+# line-gap = 1.5
+# Line box for font size and position (--vbox): "ink" (default), "measure" (measuring text),
+# "font" (ascender to descender) or "cap" (capitals, descenders outside); applies until the
+# first --vbox.
+# vbox = "cap"
+# Characters added to the measuring text of vbox = "measure" (--measure-extra, at most 100).
+# measure-extra = "ÄÖÜ"
 # Lines closer, descenders down to the capitals of the next line (--tight-lines); applies
 # until the first --tight-lines or --no-tight-lines.
 # tight-lines = true
@@ -52,7 +74,7 @@
 # Limits of the automatic font size in points (--max-font-size, --min-font-size, default 4).
 # max-font-size = 24
 # min-font-size = 6
-# Error correction of QR codes (-Q): "L", "M" (default), "Q" or "H".
+# Error correction of QR codes (--qr-ecc): "low", "medium" (default), "quartile" or "high".
 # qr-ecc = "medium"
 
 # Switches (true/false).
@@ -60,9 +82,19 @@
 # LaTeX formulas $...$ in texts (--latex).
 # latex = true
 # middlemark = false
+# Mirror the label along the tape, e.g. for clear tape read through a window (--mirror).
+# mirror = false
+# Use the whole width of the tape up to its edges (--full-width).
+# full-width = false
 # chain = false
 # auto-cut = false
 # multi-label = false      # several labels with -C, settings from their position on
+# Cut only the tape, not its backing, between labels (--halfcut; printers with a half cutter).
+# halfcut = false
+# Twice the resolution along the tape (-H; printers that support it).
+# high-resolution = false
+# Send the raster lines compressed (--compress; PT-P710BT, PT-P750W).
+# compress = false
 # With auto cut, send the raster line twice that the PT-P710BT loses when it stops to cut.
 # compensate-cut = false
 # preview = false
@@ -72,6 +104,9 @@
 
 # Number of copies and status timeout in seconds ("none" = wait forever).
 # copies = 1
+# With several copies, cut after every n labels (--cut-every, 0-99, default 1); "none" or 0 =
+# only at the end.
+# cut-every = 1
 # timeout = 1
 # Margin before and after the label: a number in mm (2-127, e.g. 2.5) or a string with
 # unit, e.g. "2.5mm" or "20px" (14-900 px), or two values "3mm:10mm" or [3, 10];
@@ -80,11 +115,16 @@
 
 # Default transport: "usb", "bluetooth" or "lp".
 # transport = "bluetooth"
+# USB: serial number of the printer, if several are connected (see --list-connected-usb).
+# usb-serial = "000A1B234567"
 # Bluetooth: address of the paired printer, RFCOMM channel (a number or "auto": search
 # channels 1-30, the default) and model.
 # bt-address = "EC:79:49:12:34:56"
 # bt-channel = "auto"
 # model = "PT-P710BT"
+# Bluetooth on Windows and macOS: serial port of the paired printer (see --list-ports) instead
+# of bt-address and bt-channel; ignored on Linux.
+# bt-port = "COM5"
 
 # lp (CUPS): render resolution, tape width in pixels and extra lp arguments.
 # lp-dpi = 203
