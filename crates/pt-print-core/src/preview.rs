@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Preview before any output (FR-PRV-01).
 
+use pt_print_protocol::status::{tape_color_name, text_color_name};
 use pt_print_protocol::{MaximumLength, TapeInfo};
-use pt_print_render::{Label, Piece, Resolution, TapePreview};
+use pt_print_render::{Contents, FontSize, Label, LostLine, Piece, Resolution, Side, TapePreview};
 
 use crate::output::{Ports, UseCaseError};
 use crate::request::Settings;
@@ -184,6 +185,8 @@ pub(crate) struct Tape {
     pub name: String,
     /// The printer, if known.
     pub model: Option<&'static str>,
+    /// Colors of text and tape as the printer names them, e.g. `black on white`.
+    pub colors: Option<String>,
     /// The strip at each edge outside the print width, 0 if not known (Q-193 (5)).
     pub edge: u32,
 }
@@ -202,6 +205,7 @@ impl Tape {
                 |tape| format!("{} mm {kind}", tape.width_mm()),
             ),
             model: None,
+            colors: None,
             edge,
         }
     }
@@ -211,6 +215,7 @@ impl Tape {
         Self {
             name: format!("{px} px wide"),
             model: None,
+            colors: None,
             edge: 0,
         }
     }
@@ -231,6 +236,72 @@ pub(crate) struct Pieces {
     pub auto_cut: Option<bool>,
     /// `--chain`: no cut after the last label.
     pub open_end: bool,
+    /// The whole print job; `None` if nothing is printed.
+    pub usage: Option<Usage>,
+    /// The raster line lost at every cut, in dots after it (FR-PRN-10).
+    pub lost: Option<LostLine>,
+    /// `--compensate-cut` sends it twice.
+    pub compensated: bool,
+}
+
+/// How much tape a print job uses besides its labels (Q-192 (6)).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Usage {
+    /// Copies and strips.
+    pub strips: Strips,
+    /// Blank tape between cutter and print head in dots along the tape; 0 if not known.
+    pub blank: u32,
+    /// How often it is used: at the start of every job sent to the printer.
+    pub blanks: u32,
+}
+
+impl Usage {
+    /// The pieces of tape without the blank tape at the start: how many of which length in dots.
+    fn pieces(self, labels: &[u32], pieces: Pieces) -> Vec<(u32, u64)> {
+        // a cut follows, and no blank tape at the start counts for the minimum (Q-198)
+        let piece = |length: u64, attached: bool, open: bool| {
+            if attached || open {
+                length
+            } else {
+                length.max(u64::from(pieces.minimum))
+            }
+        };
+        let attached = pieces.blank_start > 0;
+        let (full, rest) = self.strips.counts();
+        let count = full + u32::from(rest > 0);
+        let length = |index: u32| -> u64 {
+            let first = index == 0 && attached;
+            let last = index + 1 == count && pieces.open_end;
+            if let [label] = labels {
+                let copies = if index < full { self.strips.size } else { rest };
+                return piece(u64::from(*label) * u64::from(copies), first, last);
+            }
+            labels
+                .iter()
+                .enumerate()
+                .map(|(section, label)| {
+                    let last = last && section + 1 == labels.len();
+                    piece(u64::from(*label), first && section == 0, last)
+                })
+                .sum()
+        };
+        // the ones between the first and the last two are equal
+        let mut runs: Vec<(u32, u64)> = Vec::new();
+        let mut add = |number: u32, length: u64| match runs.last_mut() {
+            _ if number == 0 => {}
+            Some((count, same)) if *same == length => *count += number,
+            _ => runs.push((number, length)),
+        };
+        if count > 3 {
+            add(1, length(0));
+            add(count - 3, length(1));
+            add(1, length(count - 2));
+            add(1, length(count - 1));
+        } else {
+            (0..count).for_each(|index| add(1, length(index)));
+        }
+        runs
+    }
 }
 
 /// The image of the preview (FR-PRV-01).
@@ -258,12 +329,18 @@ pub(crate) fn image(
             before,
             after,
             blank_after,
+            cuts: label.contents.cuts.clone(),
+            lost: pieces
+                .lost
+                .filter(|lost| !pieces.compensated && in_label(*lost, before, label.image.width())),
         }
     };
     let pieces_shown: Vec<Piece> = labels.iter().enumerate().map(piece).collect();
     TapePreview {
-        title: title(tape, resolution),
+        title: title(tape, used(&pieces_shown, pieces), resolution),
         details: details(&pieces_shown, pieces, resolution),
+        contents: contents(labels, &pieces_shown, pieces, resolution),
+        warning: warning(labels),
         resolution,
         edge: tape.edge,
         pieces: pieces_shown,
@@ -271,16 +348,69 @@ pub(crate) fn image(
     }
 }
 
-/// `12 mm tape · PT-P710BT · 180 dpi`.
-fn title(tape: &Tape, resolution: Resolution) -> String {
+/// Whether the lost raster line lies in a label with this margin before it.
+fn in_label(lost: LostLine, before: u32, width: u32) -> bool {
+    (before..before + width).contains(&lost.at)
+}
+
+/// The pieces of tape of the whole print job and its blank tape, as [`Usage::pieces`].
+type Used = Option<(Usage, Vec<(u32, u64)>)>;
+
+fn used(shown: &[Piece], pieces: Pieces) -> Used {
+    let usage = pieces.usage?;
+    let labels: Vec<u32> = shown
+        .iter()
+        .map(|piece| piece.before + piece.label.width() + piece.after)
+        .collect();
+    Some((usage, usage.pieces(&labels, pieces)))
+}
+
+/// `dots` in mm with one decimal, without `.0`.
+#[allow(clippy::cast_precision_loss)] // lengths of tape
+fn mm(dots: u64, dpi: u32) -> String {
+    let text = format!("{:.1}", dots as f64 * 25.4 / f64::from(dpi.max(1)));
+    text.strip_suffix(".0").map_or(text.clone(), str::to_owned)
+}
+
+/// `black on white`; `None` if the printer does not name both colors.
+pub(crate) fn colors(text: u8, tape: u8) -> Option<String> {
+    let plain = |name: &str| {
+        // without the number of the tape: `Blue (TZe-5[345]5)`
+        let name = name.split('(').next().unwrap_or_default().trim();
+        let color = ![
+            "Other",
+            "Heat-shrink Tube",
+            "Cleaning",
+            "Stencil",
+            "Incompatible",
+        ]
+        .contains(&name)
+            && name != "unknown";
+        let name = name.strip_prefix("Heat-shrink Tube ").unwrap_or(name);
+        color.then(|| name.to_lowercase())
+    };
+    let (text, tape) = (plain(text_color_name(text))?, plain(tape_color_name(tape))?);
+    Some(format!("{text} on {tape}"))
+}
+
+/// `12 mm tape, black on white · PT-P710BT · 180 dpi · tape used 210 mm`.
+fn title(tape: &Tape, used: Used, resolution: Resolution) -> String {
     let Resolution { across, along } = resolution;
-    let mut parts = vec![tape.name.clone()];
+    let mut parts = vec![match &tape.colors {
+        Some(colors) => format!("{}, {colors}", tape.name),
+        None => tape.name.clone(),
+    }];
     parts.extend(tape.model.map(str::to_owned));
     parts.push(if across == along {
         format!("{across} dpi")
     } else {
         format!("high resolution {across} × {along} dpi")
     });
+    if let Some((usage, pieces)) = used {
+        let blank = u64::from(usage.blank) * u64::from(usage.blanks);
+        let labels: u64 = pieces.iter().map(|(n, dots)| u64::from(*n) * dots).sum();
+        parts.push(format!("tape used {} mm", mm(blank + labels, along)));
+    }
     parts.join(" · ")
 }
 
@@ -328,7 +458,13 @@ fn details(shown: &[Piece], pieces: Pieces, resolution: Resolution) -> String {
         !blank_start && pieces.auto_cut == Some(false),
         "no auto cut",
     );
-    note(pieces.auto_cut == Some(true), "auto cut");
+    let compensated = pieces.compensated
+        && pieces.lost.is_some_and(|lost| {
+            let mut pieces = shown.iter();
+            pieces.any(|piece| in_label(lost, piece.before, piece.label.width()))
+        });
+    note(pieces.auto_cut == Some(true) && !compensated, "auto cut");
+    note(compensated, "auto cut, lost line compensated");
     note(shown.len() > 1, "cut between them (-C)");
     note(
         shown.iter().any(|piece| piece.blank_after > 0),
@@ -337,6 +473,118 @@ fn details(shown: &[Piece], pieces: Pieces, resolution: Resolution) -> String {
     note(pieces.open_end, "--chain: no cut at the end");
     parts.push(conversion(resolution));
     parts.join(" · ")
+}
+
+/// The third line of the header: how the used tape adds up, the font sizes and the modules of the
+/// QR codes.
+fn contents(labels: &[Label], shown: &[Piece], pieces: Pieces, resolution: Resolution) -> String {
+    let mut parts = Vec::new();
+    parts.extend(breakdown(used(shown, pieces), resolution.along));
+    parts.extend(font_sizes(labels));
+    let mut modules: Vec<u32> = Vec::new();
+    for &module in labels.iter().flat_map(|label| &label.contents.qr_modules) {
+        if !modules.contains(&module) {
+            modules.push(module);
+        }
+    }
+    if !modules.is_empty() {
+        let module = |px: &u32| {
+            let mm = f64::from(*px) * 25.4 / f64::from(resolution.across.max(1));
+            format!("{mm:.2} mm ({px} px)")
+        };
+        let modules: Vec<String> = modules.iter().map(module).collect();
+        parts.push(format!("QR code modules {}", modules.join(", ")));
+    }
+    parts.join(" · ")
+}
+
+/// `3 copies: 3 × 62.7 mm + 22 mm blank tape at the start`; `None` if the used tape is just the
+/// piece shown.
+fn breakdown(used: Used, dpi: u32) -> Option<String> {
+    let (usage, pieces) = used?;
+    let copies = usage.strips.copies;
+    if copies == 1 && usage.blank == 0 {
+        return None;
+    }
+    let mut terms: Vec<String> = pieces
+        .iter()
+        .map(|&(count, dots)| match count {
+            1 if copies == 1 => format!("{} mm", mm(dots, dpi)),
+            _ => format!("{count} × {} mm", mm(dots, dpi)),
+        })
+        .collect();
+    let blank = mm(u64::from(usage.blank), dpi);
+    match usage.blanks {
+        _ if usage.blank == 0 => {}
+        1 => terms.push(format!("{blank} mm blank tape at the start")),
+        blanks => terms.push(format!("{blanks} × {blank} mm blank tape")),
+    }
+    let terms = terms.join(" + ");
+    Some(if copies == 1 {
+        terms
+    } else {
+        format!("{copies} copies: {terms}")
+    })
+}
+
+/// Text blocks of a label whose font size is named one by one in the header.
+const MAX_NAMED_BLOCKS: usize = 6;
+
+/// `font size 14.3 pt, 29.2 pt`, with several labels each with its number; with many labels only
+/// the smallest and the largest size.
+fn font_sizes(labels: &[Label]) -> Option<String> {
+    let list = |contents: &Contents| {
+        let sizes = &contents.font_sizes;
+        let mut names: Vec<String> = sizes
+            .iter()
+            .take(MAX_NAMED_BLOCKS)
+            .map(|size| format!("{size} pt"))
+            .collect();
+        if sizes.len() > MAX_NAMED_BLOCKS {
+            names.push("…".to_owned());
+        }
+        names.join(", ")
+    };
+    let sizes = || labels.iter().flat_map(|label| &label.contents.font_sizes);
+    let points = |size: &&FontSize| size.as_centi_points();
+    let (min, max) = (sizes().min_by_key(points)?, sizes().max_by_key(points)?);
+    Some(match labels {
+        [label] => format!("font size {}", list(&label.contents)),
+        _ if labels.len() > MAX_NAMED_LABELS && min == max => format!("font size {min} pt"),
+        _ if labels.len() > MAX_NAMED_LABELS => format!("font size {min} to {max} pt"),
+        _ => {
+            let named: Vec<String> = (1..)
+                .zip(labels)
+                .filter(|(_, label)| !label.contents.font_sizes.is_empty())
+                .map(|(number, label)| format!("label {number}: {}", list(&label.contents)))
+                .collect();
+            format!("font size {}", named.join(", "))
+        }
+    })
+}
+
+/// `clipped at the top and bottom`; only `clipped` if no dots reach the cut.
+fn warning(labels: &[Label]) -> Option<String> {
+    if !labels.iter().any(|label| label.contents.clipped) {
+        return None;
+    }
+    let mut cuts = labels.iter().flat_map(|label| &label.contents.cuts);
+    let sides: Vec<&str> = [
+        (Side::Top, "top"),
+        (Side::Bottom, "bottom"),
+        (Side::Start, "start"),
+        (Side::End, "end"),
+    ]
+    .into_iter()
+    .filter_map(|(side, name)| cuts.clone().any(|cut| cut.side == side).then_some(name))
+    .collect();
+    Some(match (cuts.next(), sides.split_last()) {
+        (Some(_), Some((last, []))) => format!("clipped at the {last}"),
+        (Some(_), Some((last, others))) => {
+            format!("clipped at the {} and {last}", others.join(", "))
+        }
+        _ => "clipped".to_owned(),
+    })
 }
 
 fn encode(image: &TapePreview) -> Result<Vec<u8>, PreviewError> {
@@ -393,6 +641,7 @@ impl Preview for NoPreview {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pt_print_render::{Bitmap, Cut};
 
     #[test]
     fn fr_out_05_strips() {
@@ -406,5 +655,194 @@ mod tests {
         // -C decides alone (Q-123 (3)).
         assert!(!Strips::new(7, 3, 2).several());
         assert!(!Strips::new(1, 0, 1).several());
+    }
+
+    /// A label of `width` dots.
+    fn label(width: u32, contents: Contents) -> Label {
+        Label {
+            image: Bitmap::new(width, 76),
+            margins: Vec::new(),
+            contents,
+        }
+    }
+
+    fn sizes(points: &[u32]) -> Contents {
+        Contents {
+            font_sizes: points.iter().map(|&size| FontSize::points(size)).collect(),
+            ..Contents::default()
+        }
+    }
+
+    /// A job on the PT-P710BT with auto cut: 14 dots margin, 156 dots blank tape, at least 174.
+    fn job(copies: u32, size: u32) -> Pieces {
+        Pieces {
+            margins: Some((14, 14)),
+            minimum: 174,
+            copies: size,
+            auto_cut: Some(true),
+            usage: Some(Usage {
+                strips: Strips { copies, size },
+                blank: 156,
+                blanks: 1,
+            }),
+            ..Pieces::default()
+        }
+    }
+
+    fn preview(labels: &[Label], pieces: Pieces) -> TapePreview {
+        let tape = Tape {
+            colors: colors(8, 1),
+            ..Tape::new(None, false, 4)
+        };
+        image(labels, &tape, pieces, Resolution::square(180))
+    }
+
+    /// The end of the title and the third line.
+    fn used(widths: &[u32], pieces: Pieces) -> (String, String) {
+        let labels: Vec<Label> = widths
+            .iter()
+            .map(|&width| label(width, Contents::default()))
+            .collect();
+        let preview = preview(&labels, pieces);
+        let used = preview.title.rsplit(" · ").next().unwrap().to_owned();
+        (used, preview.contents)
+    }
+
+    #[test]
+    fn fr_prv_01_tape_used() {
+        let is = |used: (String, String), total: &str, sum: &str| {
+            assert_eq!(used, (format!("tape used {total} mm"), sum.to_owned()));
+        };
+        let blank = "22 mm blank tape at the start";
+        is(
+            used(&[416], job(1, 1)),
+            "84.7",
+            &format!("62.7 mm + {blank}"),
+        );
+        let three = format!("3 copies: 3 × 62.7 mm + {blank}");
+        is(used(&[416], job(3, 1)), "210", &three);
+        // short labels: blank tape up to the minimum length
+        let short = format!("2 copies: 2 × 24.6 mm + {blank}");
+        is(used(&[81], job(2, 1)), "71.1", &short);
+        // several labels count together, each with its minimum
+        is(
+            used(&[226, 81], job(1, 1)),
+            "82.4",
+            &format!("60.4 mm + {blank}"),
+        );
+        // strips and a shorter one at the end
+        let strips = format!("5 copies: 2 × 125.3 mm + 1 × 62.7 mm + {blank}");
+        is(used(&[416], job(5, 2)), "335.3", &strips);
+        let many = format!("1000001 copies: 500000 × 125.3 mm + 1 × 62.7 mm + {blank}");
+        assert_eq!(used(&[416], job(1_000_001, 2)).1, many);
+        // without auto cut the blank tape belongs to the piece and counts for the minimum
+        let attached = Pieces {
+            blank_start: 156,
+            auto_cut: Some(false),
+            ..job(1, 1)
+        };
+        is(used(&[81], attached), "37.4", &format!("15.4 mm + {blank}"));
+        // --chain: no cut, so no blank tape at the end
+        let chain = Pieces {
+            open_end: true,
+            ..job(2, 1)
+        };
+        let sum = format!("2 copies: 1 × 24.6 mm + 1 × 15.4 mm + {blank}");
+        is(used(&[81], chain), "61.9", &sum);
+        // blank tape of another model is not known
+        let mut other = job(1, 1);
+        other.usage = other.usage.map(|usage| Usage { blank: 0, ..usage });
+        is(used(&[416], other), "62.7", "");
+        // nothing is printed
+        let none = Pieces::default();
+        assert_eq!(used(&[416], none), ("180 dpi".to_owned(), String::new()));
+    }
+
+    #[test]
+    fn fr_prv_01_colors() {
+        assert_eq!(colors(8, 1).as_deref(), Some("black on white"));
+        assert_eq!(colors(0x01, 0x30).as_deref(), Some("white on blue"));
+        assert_eq!(colors(0x62, 0x90).as_deref(), Some("blue on white"));
+        assert_eq!(colors(8, 0x71).as_deref(), Some("black on white"));
+        assert_eq!(colors(8, 0x21).as_deref(), Some("black on matte clear"));
+        for (text, tape) in [(0, 1), (8, 0), (8, 0x70), (0xff, 0xff), (2, 1)] {
+            assert_eq!(colors(text, tape), None, "{text} {tape}");
+        }
+        let title = preview(&[label(10, Contents::default())], Pieces::default()).title;
+        assert_eq!(title, "unknown tape, black on white · 180 dpi");
+    }
+
+    #[test]
+    fn fr_prv_01_font_sizes_and_qr_modules() {
+        let line = |contents: &[Contents]| {
+            let labels: Vec<Label> = contents.iter().map(|c| label(10, c.clone())).collect();
+            preview(&labels, Pieces::default()).contents
+        };
+        assert_eq!(line(&[sizes(&[14, 29])]), "font size 14 pt, 29 pt");
+        let many = line(&[sizes(&[1, 2, 3, 4, 5, 6, 7])]);
+        assert_eq!(many, "font size 1 pt, 2 pt, 3 pt, 4 pt, 5 pt, 6 pt, …");
+        let two = line(&[sizes(&[29]), sizes(&[]), sizes(&[9, 8])]);
+        assert_eq!(two, "font size label 1: 29 pt, label 3: 9 pt, 8 pt");
+        let five = [9, 12, 7, 9, 9].map(|size| sizes(&[size]));
+        assert_eq!(line(&five), "font size 7 to 12 pt");
+        let equal = [9; 5].map(|size| sizes(&[size]));
+        assert_eq!(line(&equal), "font size 9 pt");
+        let codes = Contents {
+            qr_modules: vec![3, 3, 4],
+            ..sizes(&[9])
+        };
+        let codes = line(&[codes]);
+        assert_eq!(
+            codes,
+            "font size 9 pt · QR code modules 0.42 mm (3 px), 0.56 mm (4 px)"
+        );
+    }
+
+    #[test]
+    fn fr_prv_01_clipped_sides() {
+        let cut = |side| Cut {
+            side,
+            columns: (0, 1),
+            rows: (0, 1),
+        };
+        let warning = |clipped, sides: &[Side]| {
+            let contents = Contents {
+                clipped,
+                cuts: sides.iter().copied().map(cut).collect(),
+                ..Contents::default()
+            };
+            preview(&[label(10, contents)], Pieces::default()).warning
+        };
+        let is = |sides: &[Side], text: &str| {
+            assert_eq!(warning(true, sides).as_deref(), Some(text));
+        };
+        assert_eq!(warning(false, &[]), None);
+        is(&[], "clipped");
+        is(&[Side::End, Side::End], "clipped at the end");
+        is(&[Side::Bottom, Side::Top], "clipped at the top and bottom");
+        let all = [Side::Top, Side::Bottom, Side::Start, Side::End];
+        is(&all, "clipped at the top, bottom, start and end");
+    }
+
+    #[test]
+    fn fr_prv_01_lost_line_compensated() {
+        let details = |width: u32, compensated: bool| {
+            let pieces = Pieces {
+                lost: Some(LostLine { at: 161, count: 1 }),
+                compensated,
+                ..job(1, 1)
+            };
+            let preview = preview(&[label(width, Contents::default())], pieces);
+            (preview.details, preview.pieces[0].lost.is_some())
+        };
+        let (text, shown) = details(300, true);
+        assert!(text.contains("auto cut, lost line compensated"), "{text}");
+        assert!(!shown);
+        // a label that ends before the place loses nothing
+        for (width, compensated, lost) in [(300, false, true), (100, true, false)] {
+            let (text, shown) = details(width, compensated);
+            assert!(!text.contains("compensated"), "{text}");
+            assert_eq!(shown, lost);
+        }
     }
 }

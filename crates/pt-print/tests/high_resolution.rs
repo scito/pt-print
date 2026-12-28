@@ -257,7 +257,7 @@ fn fr_prn_07_preview_in_real_proportions() {
     let opened = runner.viewer().opened();
     // 142 px at 360 dpi are as long as 71 px at 180 dpi; the header is wider than the label
     let preview = pt_print_render::testing::rgb(&opened[0]);
-    assert_eq!(preview.height(), 84 * 9 + 345 + 200);
+    assert_eq!(preview.height(), 84 * 9 + 375 + 200);
     let row = |x: u32| preview.get_pixel(x, 800).0;
     let white = (0..preview.width()).filter(|&x| row(x) == [0xff; 3]);
     assert_eq!(white.count(), 71 * 8 - 4);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The image of `-P`: the piece from cut to cut with margins, blank tape and scales (FR-PRV-01,
-//! M13.4, Q-192, Q-193, Q-198). Goldens in `tests/golden/preview/`.
+//! M13.4, M13.7, Q-192, Q-193, Q-198). Goldens in `tests/golden/preview/`.
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
@@ -8,7 +8,7 @@
 mod common;
 
 use common::CliRunner;
-use pt_print_protocol::testing::{STATUS_REQUEST, fixtures};
+use pt_print_protocol::testing::{STATUS_REQUEST, StatusBuilder};
 use pt_print_render::testing::{assert_golden_color, rgb};
 use pt_print_transport::mock::MockTransport;
 
@@ -34,7 +34,7 @@ const MARGIN: [u8; 3] = [0xe3, 0xee, 0xfb];
 const VMARGIN: [u8; 3] = [0xe4, 0xf3, 0xe6];
 const STRIP: [u8; 3] = [0xf6, 0xe3, 0xd3];
 /// Around the magnified box: left and right, top and bottom.
-const AROUND: (u32, u32) = (300, 345);
+const AROUND: (u32, u32) = (300, 375);
 /// What the view in original size adds to that, without its box.
 const AROUND_ORIGINAL: u32 = 200;
 
@@ -119,11 +119,161 @@ fn fr_prv_01_high_resolution() {
     );
 }
 
+const CLIPPED: [u8; 3] = [0xc6, 0x28, 0x28];
+const LOST: [u8; 3] = [0x7b, 0x3f, 0x9e];
+
+/// Columns and rows of the magnified box with this color, in dots.
+fn dots_of(png: &[u8], color: [u8; 3]) -> (Vec<u32>, Vec<u32>) {
+    let image = rgb(png);
+    let scale = size(png).1 / 84;
+    let (left, top) = (190, image.height() - 130 - 84 * scale);
+    let inside = image.enumerate_pixels().filter(|(x, y, pixel)| {
+        pixel.0 == color && *x >= left && (top..top + 84 * scale).contains(y)
+    });
+    let (mut columns, mut rows): (Vec<u32>, Vec<u32>) = inside
+        .map(|(x, y, _)| ((x - left) / scale, (y - top) / scale))
+        .unzip();
+    for dots in [&mut columns, &mut rows] {
+        dots.sort_unstable();
+        dots.dedup();
+    }
+    (columns, rows)
+}
+
+#[test]
+fn fr_prv_01_information() {
+    let mock = MockTransport::new();
+    let status = StatusBuilder::ready().media_width_mm(12);
+    mock.respond_after(STATUS_REQUEST, status.tape_color(1).text_color(8).build());
+    let runner = CliRunner::new()
+        .usb("PT-P710BT", &mock)
+        .interactive()
+        .stdin("n\n");
+    let args = [
+        "-P",
+        "--copies",
+        "3",
+        "-t",
+        r"Server Rack 3\nRoom 2.14",
+        "-p",
+        "3",
+        "Cellar",
+    ];
+    runner.invoke(args);
+    assert_golden_color("fr-prv-01-copies", &runner.viewer().opened()[0]);
+    let args = [
+        "-A",
+        "--compensate-cut",
+        "-Q",
+        "https://example.org/rack/3",
+        "-p",
+        "2",
+        "Rack 3",
+    ];
+    let png = shown(&args);
+    assert_golden_color("fr-prv-01-qr-code", &png);
+    assert_eq!(count(&png, LOST), 0);
+    let png = shown(&["-A", "-f", "--font-size", "40", "Jogging"]);
+    assert_golden_color("fr-prv-01-clipped", &png);
+}
+
+#[test]
+fn fr_prv_01_lost_line() {
+    // 161 dots after the cut, with any margin; the arrow points at it
+    let column = |args: &[&str]| -> u32 {
+        let png = shown(args);
+        let image = rgb(&png);
+        let scale = size(&png).1 / 84;
+        let top = image.height() - 130 - 84 * scale;
+        let tip = (0..image.width()).find(|&x| image.get_pixel(x, top - 4).0 == LOST);
+        (tip.unwrap() - 190) / scale
+    };
+    assert_eq!(column(&["-A", "-p", "300px"]), 161);
+    assert_eq!(column(&["-A", "--margin", "5", "-p", "300px"]), 161);
+    // two lines in high resolution, drawn at half the scale
+    assert_eq!(column(&["-A", "-H", "-p", "600px"]), 160);
+    // labels that end before it, no auto cut, --chain without auto cut, another model
+    for args in [
+        &["-A", "-p", "147px"][..],
+        &["-p", "300px"],
+        &["--chain", "-p", "300px"],
+        &["-A", "--model", "PT-P750W", "-p", "300px"],
+    ] {
+        assert_eq!(count(&shown(args), LOST), 0, "{args:?}");
+    }
+    assert!(count(&shown(&["-A", "-p", "148px"]), LOST) > 0);
+    // each label that is long enough
+    let both = ["--multi-label", "-p", "300px", "-C", "-p", "300px"];
+    let one = ["--multi-label", "-p", "300px", "-C", "-p", "30px"];
+    let (both, one) = (count(&shown(&both), LOST), count(&shown(&one), LOST));
+    assert!(both > one && one > 0);
+}
+
+#[test]
+fn fr_prv_01_clipped_where_dots_are_missing() {
+    // the label starts at the dot 14, its 76 rows at the dot 4
+    let marks = |args: &[&str]| dots_of(&shown(&[&["-A", "-f"], args].concat()), CLIPPED);
+    // a line across an area half as high as it: above and below, not at the ends
+    let line = ["--draw-viewbox", "0 0 40 10", "--draw-stroke", "4px"];
+    let cross = [&line[..], &["--draw-svg-path", "M20 -5V15"]].concat();
+    let (columns, rows) = marks(&cross);
+    assert!(columns.len() <= 5, "{columns:?}");
+    assert!(rows.iter().all(|row| *row < 4 || *row >= 80), "{rows:?}");
+    assert!(rows.contains(&3) && rows.contains(&80));
+    // below only if the block stays at the top
+    let (_, rows) = marks(&["--valign", "top", "--font-size", "40", "Jogging"]);
+    assert!(rows.iter().all(|row| *row >= 80), "{rows:?}");
+    // the end of a text that is too long, with -a right the start
+    let long = ["--font-size", "20", "--max-length", "100px", "____________"];
+    let (columns, _) = marks(&long);
+    assert!(
+        !columns.is_empty() && columns.iter().all(|column| *column >= 114),
+        "{columns:?}"
+    );
+    let (columns, _) = marks(&[&["-a", "right"], &long[..]].concat());
+    assert!(
+        !columns.is_empty() && columns.iter().all(|column| *column < 14),
+        "{columns:?}"
+    );
+    // the same with --mirror, --invert and as an overlay on something longer
+    let (columns, _) = marks(&[&["--mirror"], &long[..]].concat());
+    assert!(
+        !columns.is_empty() && columns.iter().all(|column| *column < 14),
+        "{columns:?}"
+    );
+    let (columns, _) = marks(&[&["--invert"], &long[..]].concat());
+    assert!(
+        !columns.is_empty() && columns.iter().all(|column| *column >= 114),
+        "{columns:?}"
+    );
+    let (columns, _) = marks(&[&["-p", "300px", "--overlay"], &long[..]].concat());
+    assert_eq!(columns, [214, 215], "centered on 300 px");
+    // turned: --valign top keeps the first line, which is at the start with 90 degrees
+    let turned = [
+        "-r",
+        "--valign",
+        "top",
+        "--font-size",
+        "12",
+        "--max-length",
+        "20px",
+    ];
+    let lines = ["HHH\nHHH"];
+    let (columns, _) = marks(&[&turned[..], &lines].concat());
+    assert!(!columns.is_empty() && columns.iter().all(|column| *column >= 34));
+    let (columns, _) = marks(&[&turned[..], &["--angle", "270"], &lines].concat());
+    assert!(!columns.is_empty() && columns.iter().all(|column| *column < 14));
+    // nothing is cut off
+    assert_eq!(marks(&["Jogging"]).0, Vec::<u32>::new());
+}
+
 #[test]
 fn fr_prv_01_same_with_the_printer() {
     let printer = |args: &[&str]| {
         let mock = MockTransport::new();
-        mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+        // colors without a name are not in the header, as with --tape-width
+        let status = StatusBuilder::ready().media_width_mm(12);
+        mock.respond_after(STATUS_REQUEST, status.tape_color(0).text_color(0).build());
         let runner = CliRunner::new()
             .usb("PT-P710BT", &mock)
             .interactive()
@@ -238,7 +388,7 @@ fn fr_prv_01_original_size() {
     // above the magnified view: 219 x 84 dots, one pixel each, from the same column on
     let png = shown(&["--multi-label", "--invert", "-p", "35px"]);
     let image = rgb(&png);
-    let top = 160;
+    let top = 190;
     assert_eq!(size(&png), (219 * 8, 84 * 8));
     let black = |y: u32| -> Vec<u32> {
         (0..image.width())
@@ -293,7 +443,7 @@ fn fr_prv_01_original_size() {
             "x",
         ],
     );
-    assert!(rgb(&png).height() < 345 + 2 * 510 + 200);
-    let box_height = rgb(&png).height() - 345;
+    assert!(rgb(&png).height() < 375 + 2 * 510 + 200);
+    let box_height = rgb(&png).height() - 375;
     assert!((400..600).contains(&box_height), "{box_height}");
 }

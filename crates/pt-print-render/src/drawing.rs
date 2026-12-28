@@ -5,6 +5,7 @@
 use swash::zeno::{Command, PathData as _, Vector, validate_svg};
 
 use crate::bitmap::Bitmap;
+use crate::contents::Side;
 use crate::length::Length;
 use crate::resolution::Resolution;
 
@@ -165,8 +166,8 @@ impl From<ViewBox> for Rect {
     }
 }
 
-/// Draws the path data `data` over a height of `space` dots; the second value tells whether the
-/// path was clipped (`-f`).
+/// Draws the path data `data` over a height of `space` dots; the second value names the sides where
+/// the path was clipped (`-f`).
 ///
 /// # Errors
 /// [`DrawError`] for path data that is invalid, draws nothing or does not fit.
@@ -179,7 +180,7 @@ pub(crate) fn render_path(
     data: &str,
     space: u32,
     style: &DrawStyle,
-) -> Result<(Bitmap, bool), DrawError> {
+) -> Result<(Bitmap, Vec<Side>), DrawError> {
     validate_svg(data).map_err(|at| DrawError::Invalid {
         position: data.char_indices().take_while(|(i, _)| *i < at).count() + 1,
         data: data.to_owned(),
@@ -192,11 +193,16 @@ pub(crate) fn render_path(
         None => return Err(DrawError::NoHeight(data.to_owned())),
     };
     let tolerance = area.height() * TOLERANCE;
-    let outside = extent.left < area.left - tolerance
-        || extent.top < area.top - tolerance
-        || extent.right > area.right + tolerance
-        || extent.bottom > area.bottom + tolerance;
-    if outside && !style.force {
+    let outside: Vec<Side> = [
+        (Side::Top, extent.top < area.top - tolerance),
+        (Side::Bottom, extent.bottom > area.bottom + tolerance),
+        (Side::Start, extent.left < area.left - tolerance),
+        (Side::End, extent.right > area.right + tolerance),
+    ]
+    .into_iter()
+    .filter_map(|(side, outside)| outside.then_some(side))
+    .collect();
+    if !outside.is_empty() && !style.force {
         return Err(DrawError::Outside(data.to_owned()));
     }
 
@@ -498,7 +504,7 @@ mod tests {
 
     fn draw(data: &str, space: u32, style: &DrawStyle) -> Bitmap {
         let (bitmap, clipped) = render_path(data, space, style).unwrap();
-        assert!(!clipped);
+        assert_eq!(clipped, []);
         assert_eq!(bitmap.height(), space);
         bitmap
     }
@@ -782,7 +788,7 @@ mod tests {
             ..style(Some("0 0 32 24"))
         };
         let (clipped, was_clipped) = render_path("M-50 12H90", 76, &force).unwrap();
-        assert!(was_clipped);
+        assert_eq!(was_clipped, [Side::Start, Side::End]);
         assert_eq!((clipped.width(), clipped.height()), (101, 76));
         assert_eq!(black(&clipped), (37, 38, 0, 100));
         // a filled area that goes on far beyond the edges
@@ -825,7 +831,7 @@ mod tests {
             if let Ok((bitmap, clipped)) = render_path(&data, 76, &style) {
                 proptest::prop_assert!(bitmap.count_black() > 0);
                 proptest::prop_assert_eq!(bitmap.height(), 76);
-                proptest::prop_assert!(!clipped || (force && style.viewbox.is_some()));
+                proptest::prop_assert!(clipped.is_empty() || (force && style.viewbox.is_some()));
             }
         }
     }

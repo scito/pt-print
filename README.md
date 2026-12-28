@@ -524,7 +524,15 @@ The preview shows the piece of tape from cut to cut, in original size (one pixel
 - green: the rest of `--vmargin`
 - hatched: blank tape, at the start without `--auto-cut` (known for the PT-P710BT) or after a label shorter than the minimum
 
-A line across the tape is a cut of `-C`; a dashed end means that `--chain` does not cut there. With one label the scale at the top starts at the printed image, with several at each cut. The header names the tape, the resolution and how many pixels 1 mm has.
+A line across the tape is a cut of `-C`; a dashed end means that `--chain` does not cut there. With one label the scale at the top starts at the printed image, with several at each cut. The header names the tape, the resolution and how many pixels 1 mm has, and further:
+
+- the colors of text and tape, if the printer reports them
+- `tape used`: the whole print job with margins, blank tape and all copies. On the PT-P710BT this includes about 22 mm of blank tape at the start, which `--auto-cut` cuts off
+- the font size used for each text and the size of the modules (dots) of QR codes
+- red: what `-f` cut off, also as marks at the edge of the label
+- violet arrows: where the PT-P710BT loses about one raster line with automatic cutting, see [`--compensate-cut`](#narrower-stroke-about-23-mm-after-the-cut---compensate-cut)
+
+![Preview of three copies with the tape used and the font sizes](tests/golden/preview/fr-prv-01-copies.png)
 
 With `--tape-width` or `--force-tape-width` and without `-w`, `-P` only shows the label, no printer needed; Enter closes the preview:
 
@@ -1061,7 +1069,7 @@ State of the comparison: 2026-12-28 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | High resolution | `-H`/`--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
 | Raster compression | opt-in `--compress` (PackBits, `Z` for empty lines; PT-P710BT, PT-P750W), otherwise uncompressed PackBits runs as `ptouch-print` | uncompressed PackBits runs | always (PackBits, `Z` for empty lines) |
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
-| Without printer | PNG (`-w`), preview (`-P`, also alone; from cut to cut with margins, blank tape and scales), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
+| Without printer | PNG (`-w`), preview (`-P`, also alone; from cut to cut with margins, blank tape, scales, tape used and font sizes), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
 | Configuration | file (`config.toml`), `--no-<switch>` | no | environment variable `PT_FONT_FILE` |
 | Fonts | system fonts; Roboto, Roboto Mono and the KaTeX fonts (formulas) built in | system fonts (gd) | font file (Pillow) |
 | Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |

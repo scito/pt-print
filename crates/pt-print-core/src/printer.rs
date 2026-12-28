@@ -15,14 +15,16 @@ use pt_print_protocol::{
     BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, RasterImage, SerialPortKind, Status,
     StatusKind, TapeInfo, Transport, TransportError, UsbDeviceInfo, raster, tape,
 };
-use pt_print_render::{Bitmap, Ends, Label, Length, RenderEvent, Resolution, TapePreview, join};
+use pt_print_render::{
+    Bitmap, Ends, Label, Length, LostLine, RenderEvent, Resolution, TapePreview, join,
+};
 
 use crate::lp::{self, Spooled};
 use crate::output::{
     Across, Lengths, PngWritten, Ports, UseCaseError, images, render, show, with_columns,
     write_labels, write_png,
 };
-use crate::preview::{self, LabelLengths, LongLabel, MinimumLength, Pieces, Strips, Tape};
+use crate::preview::{self, LabelLengths, LongLabel, MinimumLength, Pieces, Strips, Tape, Usage};
 use crate::request::{
     AUTO_BT_CHANNELS, Action, BtChannel, LabelRequest, OutputTarget, PrinterTarget, Settings,
     WidthSource,
@@ -673,6 +675,18 @@ impl Cutting {
         }
     }
 
+    /// Jobs that start with the blank tape between cutter and print head: strips printed as jobs
+    /// of their own and the cut before them have it each (FR-OUT-05, Q-149).
+    fn jobs(&self) -> u32 {
+        let (full, rest) = self.job.strips.counts();
+        let strips = if self.job.strips.several() {
+            full + u32::from(rest > 0)
+        } else {
+            1
+        };
+        strips + u32::from(self.cut_first)
+    }
+
     /// Whether the first page of `device` has auto cut, which cuts off the blank tape between
     /// cutter and print head (E19).
     fn cuts_at_the_start(&self, device: &DeviceInfo) -> bool {
@@ -698,6 +712,7 @@ impl Shown<'_> {
             .map(|label| Label {
                 image: label.image.without_overlap(self.across.overlap),
                 margins: label.margins.clone(),
+                contents: label.contents.clone(),
             })
             .collect();
         let along = self.resolution.along;
@@ -705,17 +720,27 @@ impl Shown<'_> {
         let dots =
             |cmm: Option<u16>| cmm.map_or(0, |cmm| Length::CentiMm(u32::from(cmm)).to_px(along));
         let settings = &request.settings;
+        let blank = dots(self.device.blank_start_cmm);
+        let loses_line = auto_cut && self.device.flags.contains(DeviceFlags::LOSES_LINE_AT_CUT);
+        let (at, count) = if self.resolution.stretch() > 1 {
+            LOST_LINES_HIGH_RESOLUTION
+        } else {
+            LOST_LINE
+        };
         let pieces = Pieces {
             margins: Some(margins(self.device, settings.margin, along)),
-            blank_start: if auto_cut {
-                0
-            } else {
-                dots(self.device.blank_start_cmm)
-            },
+            blank_start: if auto_cut { 0 } else { blank },
             minimum: dots(self.device.min_tape_cmm),
             copies: cutting.copies.size,
             auto_cut: Some(auto_cut),
             open_end: settings.chain && !request.cut_after,
+            usage: Some(Usage {
+                strips: cutting.copies,
+                blank,
+                blanks: cutting.jobs(),
+            }),
+            lost: loses_line.then_some(LostLine { at, count }),
+            compensated: settings.compensate_cut,
         };
         preview::image(&labels, &self.tape(), pieces, self.resolution)
     }
@@ -724,6 +749,10 @@ impl Shown<'_> {
         let heat_shrink = tape::is_heat_shrink(self.media.media_type);
         Tape {
             model: Some(self.device.name),
+            colors: self
+                .media
+                .colors
+                .and_then(|(text, tape)| preview::colors(text, tape)),
             ..Tape::new(self.media.tape, heat_shrink, self.across.edge)
         }
     }
@@ -1371,11 +1400,14 @@ pub(crate) fn inserted_tape(
 
 /// The tape in the printer.
 #[derive(Debug, Clone, Copy)]
+#[allow(clippy::struct_field_names)] // `media_type` as in the Brother reference
 struct Media {
     /// `None` without a tape or with an unknown one.
     tape: Option<&'static TapeInfo>,
     /// Media type as in the status.
     media_type: u8,
+    /// Colors of text and tape as in the status.
+    colors: Option<(u8, u8)>,
 }
 
 impl Media {
@@ -1383,6 +1415,7 @@ impl Media {
         Self {
             tape: tape::find_by_mm(status.media_width_mm()),
             media_type: status.media_type(),
+            colors: Some((status.text_color(), status.tape_color())),
         }
     }
 
@@ -1391,6 +1424,7 @@ impl Media {
         Self {
             tape: Some(tape),
             media_type: MEDIA_TYPE_LAMINATED,
+            colors: None,
         }
     }
 

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::bitmap::Bitmap;
+use crate::contents::{self, Contents, Notes, Side};
 use crate::drawing::{self, DrawError, DrawStyle};
 use crate::font::{FontError, FontProvider, FontSpec};
 use crate::font_size::FontSize;
@@ -206,6 +207,8 @@ pub(crate) struct Context<'a> {
     pub fonts: &'a mut dyn FontProvider,
     pub images: &'a mut dyn ImageSource,
     pub events: &'a mut Vec<RenderEvent>,
+    /// About the job being rendered, for the preview.
+    pub notes: Notes,
 }
 
 impl Context<'_> {
@@ -265,13 +268,15 @@ pub struct Margins {
     pub bottom: u32,
 }
 
-/// A rendered label with its `--vmargin` margins, from its start on.
+/// A rendered label with its `--vmargin` margins and contents, from its start on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Label {
     /// The image.
     pub image: Bitmap,
     /// The margins of its parts.
     pub margins: Vec<Margins>,
+    /// What it contains, for the preview.
+    pub contents: Contents,
 }
 
 /// Renders all jobs into one image; `None` if there is nothing to render (FR-OUT-01, FR-OUT-02).
@@ -308,6 +313,7 @@ pub fn render_with_margins(
         fonts,
         images,
         events,
+        notes: Notes::default(),
     };
     let mut parts = Parts {
         print_width: style.print_width,
@@ -373,19 +379,27 @@ pub fn render_with_margins(
         if vmargin_given && !matches!(job, Job::Cutmark | Job::Pad(_)) {
             inner.check_margins(context.events)?;
         }
-        let image = render_job(
+        let (image, contents) = render_job(
             &mut context,
             job,
             &inner,
             frame.as_ref(),
             qr_neighbours(jobs, index, style.vertical.invert, frame.as_ref()),
         )?;
-        let image = match below {
-            Some((ink, below)) => below.image.overlaid(&image, ink == Overlay::White),
-            None => image,
+        let (image, contents) = match below {
+            Some((ink, below)) => {
+                let both = below.image.overlaid(&image, ink == Overlay::White);
+                let mut joined = Contents::default();
+                let start = |part: &Bitmap| (both.width() - part.width()) / 2;
+                joined.append(below.contents, start(&below.image));
+                joined.append(contents, start(&image));
+                (both, joined)
+            }
+            None => (image, contents),
         };
         element = Some(Element {
             image,
+            contents,
             invert,
             frame,
         });
@@ -399,20 +413,23 @@ pub fn render_with_margins(
 struct Element {
     /// Black on white, with the rows beyond the edges of the tape (FR-OUT-08).
     image: Bitmap,
+    contents: Contents,
     invert: bool,
     frame: Option<Frame>,
 }
 
-/// The image of one job, black on white, with the rows beyond the edges of the tape. `style`
-/// carries the alignment and the vertical placement in effect.
+/// The image of one job, black on white, with the rows beyond the edges of the tape, and its
+/// contents. `style` carries the alignment and the vertical placement in effect.
 fn render_job(
     context: &mut Context<'_>,
     job: &Job,
     style: &LabelStyle,
     frame: Option<&Frame>,
     neighbours: Neighbours,
-) -> Result<Bitmap, RenderError> {
+) -> Result<(Bitmap, Contents), RenderError> {
     let margins = style.margins_inside(&style.vertical, frame);
+    let events = context.events.len();
+    context.notes = Notes::default();
     let image = match job {
         Job::Cutmark => marks::cutmark(style.print_width).stretch_along(style.resolution.stretch()),
         Job::Pad(length) => marks::padding(
@@ -424,7 +441,17 @@ fn render_job(
     // A line goes on beyond the edges of the tape where --vmargin leaves no space (FR-OUT-08).
     let (top, bottom) = margins;
     let line = |margin: u32| matches!(job, Job::VLine(_)) && margin == 0;
-    Ok(image.with_overlap(style.overlap, line(top), line(bottom)))
+    let contents = contents::of_job(
+        job,
+        &style.vertical,
+        style.align,
+        &image,
+        margins,
+        context.events.get(events..).unwrap_or_default(),
+        std::mem::take(&mut context.notes),
+    );
+    let image = image.with_overlap(style.overlap, line(top), line(bottom));
+    Ok((image, contents))
 }
 
 /// The label of all parts, with middle mark and mirrored.
@@ -444,11 +471,17 @@ fn finish(mut parts: Parts, style: &LabelStyle) -> Option<Label> {
     // FR-OUT-04: the whole label, after the middle mark.
     label.map(|mut image| {
         let mut margins = parts.margins;
+        let mut contents = parts.contents;
         if style.mirror {
             image = image.mirror_along();
             margins.reverse();
+            contents = contents.mirrored(image.width());
         }
-        Label { image, margins }
+        Label {
+            image,
+            margins,
+            contents,
+        }
     })
 }
 
@@ -496,7 +529,7 @@ fn between_margins(
         Job::Image { path, scaled } => {
             let image = image::load(context.images, path, scaled.then_some(space))?;
             let margins = top > 0 || bottom > 0;
-            fit_image(image, path, &inner, margins, context.events)?
+            fit_image(context, image, path, &inner, margins)?
                 .stretch_along(style.resolution.stretch())
         }
         Job::QrCode(text) => {
@@ -507,6 +540,7 @@ fn between_margins(
                 below,
             };
             let code = qr::render_qr(text, style.qr_ecc, across, neighbours)?;
+            context.notes.qr_module = Some(code.module);
             if code.module == 1 {
                 let small = QrError::SmallModules {
                     dpi: style.resolution.across,
@@ -532,8 +566,9 @@ fn between_margins(
                 resolution: style.resolution,
                 force: style.force,
             };
-            let (drawing, clipped) = drawing::render_path(data, space, &draw)?;
-            if clipped {
+            let (drawing, outside) = drawing::render_path(data, space, &draw)?;
+            if !outside.is_empty() {
+                context.notes.sides = outside;
                 let outside = DrawError::Outside(data.clone());
                 context.events.push(RenderEvent::DrawingClipped(outside));
             }
@@ -605,11 +640,11 @@ fn with_margins(part: Bitmap, top: u32, bottom: u32) -> Bitmap {
 /// error, with `-f` it is cut evenly at the top and bottom, an odd pixel at the bottom (FR-IMG-01,
 /// FR-CLI-14, FR-OUT-06).
 fn fit_image(
+    context: &mut Context<'_>,
     image: Bitmap,
     path: &std::path::Path,
     style: &LabelStyle,
     vmargin: bool,
-    events: &mut Vec<RenderEvent>,
 ) -> Result<Bitmap, RenderError> {
     let (height, print_width) = (image.height(), style.print_width);
     if height <= print_width {
@@ -624,8 +659,13 @@ fn fit_image(
     if !style.force {
         return Err(RenderError::ImageTooHigh(too_high));
     }
-    events.push(RenderEvent::ImageClipped(too_high));
+    context.events.push(RenderEvent::ImageClipped(too_high));
     let top = (height - print_width) / 2;
+    context.notes.sides = if top > 0 {
+        vec![Side::Top, Side::Bottom]
+    } else {
+        vec![Side::Bottom]
+    };
     let mut clipped = Bitmap::new(image.width(), print_width);
     for y in 0..print_width {
         for x in 0..image.width() {
@@ -688,6 +728,8 @@ struct Parts {
     inverted: Vec<bool>,
     /// `--vmargin` of each part, for the preview.
     margins: Vec<Margins>,
+    /// What the parts contain, for the preview.
+    contents: Contents,
     /// `--vmargin` of the next parts, top and bottom.
     vmargin: (u32, u32),
     /// Finished frames with their first column and their width.
@@ -725,9 +767,16 @@ impl Parts {
 
     /// A finished element, white on black with `--invert` (FR-OUT-07).
     fn push_element(&mut self, element: Option<Element>) {
-        let Some(Element { image, invert, .. }) = element else {
+        let Some(Element {
+            image,
+            contents,
+            invert,
+            ..
+        }) = element
+        else {
             return;
         };
+        self.contents.append(contents, self.width());
         let image = if invert {
             image.inverted(self.print_width + 2 * self.overlap)
         } else {

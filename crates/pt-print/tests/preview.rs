@@ -155,7 +155,7 @@ fn fr_prv_01_lp_shows_the_unrotated_image() {
     // 203 px across the tape, 8 px per dot and once more 1 px per dot, and what lies around both boxes
     assert_eq!(
         rgb(&runner.viewer().opened()[0]).height(),
-        203 * 9 + 345 + 200
+        203 * 9 + 375 + 200
     );
     let spooled = Bitmap::from_png(&runner.spooler().jobs()[0].png).unwrap();
     assert_eq!((spooled.width(), spooled.height()), (203, 10));
@@ -191,7 +191,7 @@ fn fr_prv_01_printer_declined_prints_nothing() {
     // the whole tape, 84 px at 180 dpi
     assert_eq!(
         rgb(&runner.viewer().opened()[0]).height(),
-        84 * 9 + 345 + 200
+        84 * 9 + 375 + 200
     );
     // only invalidate, initialize and the status request: no raster data
     mock.finish().unwrap();

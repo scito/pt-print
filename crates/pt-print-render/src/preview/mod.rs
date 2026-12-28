@@ -10,6 +10,7 @@ use canvas::{Anchor, Canvas, Color, Fonts, Type, round};
 
 use crate::bitmap::{Bitmap, PngError};
 use crate::compose::Margins;
+use crate::contents::{Cut, Side as Edge};
 use crate::resolution::Resolution;
 
 const GROUND: Color = [0xf3, 0xf5, 0xf7];
@@ -27,6 +28,10 @@ const BOX: Color = [0x5b, 0x70, 0x83];
 const RULER: Color = [0x4f, 0x6f, 0x8f];
 const TEXT: Color = [0x44, 0x60, 0x7c];
 const MEASURE: Color = [0xb0, 0x71, 0x3c];
+/// Where `-f` cut something off.
+const CLIPPED: Color = [0xc6, 0x28, 0x28];
+/// The raster line lost at the cut.
+const LOST: Color = [0x7b, 0x3f, 0x9e];
 
 const TITLE: Type = Type {
     size: 28.0,
@@ -34,6 +39,10 @@ const TITLE: Type = Type {
 };
 const TOTAL: Type = Type {
     size: 24.0,
+    bold: true,
+};
+const WARNING: Type = Type {
+    size: 20.0,
     bold: true,
 };
 const NUMBER: Type = Type {
@@ -48,10 +57,10 @@ const SMALL: Type = Type {
 /// Space around the box: left, right, top, bottom.
 const LEFT: i32 = 190;
 const RIGHT: i32 = 110;
-const TOP: i32 = 215;
+const TOP: i32 = 245;
 const BOTTOM: i32 = 130;
 /// Space above the box in original size, which has no measures: the header and a scale.
-const ORIGINAL_TOP: i32 = 160;
+const ORIGINAL_TOP: i32 = 190;
 /// Space for the scale and the measures above the magnified box below it.
 const MAGNIFIED_TOP: i32 = 125;
 
@@ -64,6 +73,9 @@ const COMFORTABLE: u32 = 2400;
 const MAX_LENGTH: u32 = 16_000;
 
 const MM_PER_INCH: f64 = 25.4;
+
+/// Thickness in px of the marks where something was cut off.
+const CLIPPED_MARK: i32 = 10;
 
 /// The start of a scale along the tape.
 const ZERO: &str = "0 cm";
@@ -83,6 +95,19 @@ pub struct Piece {
     pub after: u32,
     /// Blank tape at the end up to the minimum length.
     pub blank_after: u32,
+    /// Where dots of the label were cut off (`-f`).
+    pub cuts: Vec<Cut>,
+    /// The raster line that the printer loses here (FR-PRN-10).
+    pub lost: Option<LostLine>,
+}
+
+/// Raster lines that the printer loses when it stops to cut (FR-PRN-10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LostLine {
+    /// The first one, in dots after the start of the piece.
+    pub at: u32,
+    /// About how many.
+    pub count: u32,
 }
 
 impl Piece {
@@ -98,6 +123,10 @@ pub struct TapePreview {
     pub title: String,
     /// Second line of the header.
     pub details: String,
+    /// Third line of the header.
+    pub contents: String,
+    /// After the third line, in red.
+    pub warning: Option<String>,
     /// Resolution of the labels.
     pub resolution: Resolution,
     /// The strip at each edge of the tape outside the print width; 0 if not known.
@@ -216,9 +245,14 @@ impl<'a> Drawing<'a> {
         let top = original.map_or(TOP, |view| view.rows.1 + BOTTOM + MAGNIFIED_TOP);
         let view = View::new(preview, preview.scale(), top, true);
         let bottom = view.rows.1;
+        let warning = preview
+            .warning
+            .as_ref()
+            .map_or(0.0, |warning| fonts.width(warning, WARNING) + 24.0);
         let header = fonts
             .width(&preview.title, TITLE)
-            .max(fonts.width(&preview.details, SMALL));
+            .max(fonts.width(&preview.details, SMALL))
+            .max(fonts.width(&preview.contents, SMALL) + warning);
         let width = (view.columns.1 + RIGHT).max(round(f64::from(header)) + 48);
         Self {
             preview,
@@ -263,6 +297,13 @@ impl<'a> Drawing<'a> {
         let preview = self.preview;
         self.text(&preview.title, (24, 32), Anchor::Left, TITLE, TEXT);
         self.text(&preview.details, (24, 66), Anchor::Left, SMALL, TEXT);
+        self.text(&preview.contents, (24, 96), Anchor::Left, SMALL, TEXT);
+        if let Some(warning) = &preview.warning {
+            let contents = f64::from(self.fonts.width(&preview.contents, SMALL));
+            let gap = if preview.contents.is_empty() { 0 } else { 14 };
+            let at = (24 + round(contents) + gap, 96);
+            self.text(warning, at, Anchor::Left, WARNING, CLIPPED);
+        }
         let magnified = self.view;
         for view in self.original.into_iter().chain([magnified]) {
             self.view = view;
@@ -281,8 +322,12 @@ impl<'a> Drawing<'a> {
         }
         if self.view.magnified {
             let mut start = 0;
+            let mut free = i32::MIN;
             for (index, piece) in preview.pieces.iter().enumerate() {
                 self.measures(piece, start, index);
+                if let Some(lost) = piece.lost {
+                    free = self.lost_line(start + lost.at, lost.count, free);
+                }
                 start += piece.length();
             }
         }
@@ -302,6 +347,15 @@ impl<'a> Drawing<'a> {
         self.ruler_along(0, preview.length(), Side::Bottom, false);
         self.ruler_across(Side::Left);
         self.ruler_across(Side::Right);
+        if self.view.magnified {
+            let mut start = 0;
+            for piece in &preview.pieces {
+                if let Some(lost) = piece.lost {
+                    self.lost_line_arrows(start + lost.at);
+                }
+                start += piece.length();
+            }
+        }
         let total = mm(preview.length(), preview.resolution.along);
         let at = (self.view.columns.1, self.view.rows.1 + 88);
         self.text(&format!("total {total} mm"), at, Anchor::Right, TOTAL, TEXT);
@@ -338,6 +392,12 @@ impl<'a> Drawing<'a> {
         self.canvas.fill(all, (rows.0, self.row(edge)), STRIP);
         self.canvas
             .fill(all, (self.row(height - edge), rows.1), STRIP);
+        if self.view.magnified {
+            // below the dots, so that they cover none of the next element
+            for cut in &piece.cuts {
+                self.clipped(cut, label);
+            }
+        }
         let stretch = self.preview.resolution.stretch();
         let share = u8::try_from(255_u32.div_ceil(stretch.max(1))).unwrap_or(u8::MAX);
         for y in 0..piece.label.height() {
@@ -355,6 +415,57 @@ impl<'a> Drawing<'a> {
         }
         self.blank(start, margin);
         self.blank(margin_end, end);
+    }
+
+    /// A red mark beside the dots that were cut off; `label` is the first dot of the label.
+    fn clipped(&mut self, cut: &Cut, label: u32) {
+        let edge = self.preview.edge;
+        let (left, right) = (
+            self.column(label + cut.columns.0),
+            self.column(label + cut.columns.1),
+        );
+        let (top, bottom) = (self.row(edge + cut.rows.0), self.row(edge + cut.rows.1));
+        let (columns, rows) = match cut.side {
+            Edge::Top => ((left, right), (top - CLIPPED_MARK, top)),
+            Edge::Bottom => ((left, right), (bottom, bottom + CLIPPED_MARK)),
+            Edge::Start => ((left - CLIPPED_MARK, left), (top, bottom)),
+            Edge::End => ((right, right + CLIPPED_MARK), (top, bottom)),
+        };
+        self.canvas.fill(columns, rows, CLIPPED);
+    }
+
+    /// The middle of the dot `at`.
+    fn middle(&self, at: u32) -> i32 {
+        i32::midpoint(self.column(at), self.column(at + 1))
+    }
+
+    /// The text on the lost raster line at the dot `at` with a line down to it, before the scales;
+    /// the text only from the column `free` on. Returns the column where the next one may start.
+    fn lost_line(&mut self, at: u32, count: u32, free: i32) -> i32 {
+        let x = self.middle(at);
+        let top = self.view.rows.0;
+        self.canvas.fill((x, x + 1), (top - 112, top), LOST);
+        let lines = if count == 1 { "line" } else { "lines" };
+        let text = format!("auto cut: about {count} {lines} lost");
+        let half = round(f64::from(self.fonts.width(&text, SMALL)) / 2.0);
+        if x - half < free {
+            return free;
+        }
+        self.text(&text, (x, top - 124), Anchor::Middle, SMALL, LOST);
+        x + half + 16
+    }
+
+    /// Arrows above and below the tape that point at the lost raster line, on the scales.
+    fn lost_line_arrows(&mut self, at: u32) {
+        let x = self.middle(at);
+        let (top, bottom) = self.view.rows;
+        for step in 0..16 {
+            let half = step / 2;
+            let columns = (x - half, x + half + 1);
+            let (above, below) = (top - 4 - step, bottom + 4 + step);
+            self.canvas.fill(columns, (above, above + 1), LOST);
+            self.canvas.fill(columns, (below, below + 1), LOST);
+        }
     }
 
     /// Hatched blank tape, magnified with its length if there is space for it.

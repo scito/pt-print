@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! What a label contains, for the preview (FR-PRV-01, M13.7, Q-192): font sizes, modules of QR
+//! codes and the places where `-f` cut something off (FR-CLI-14).
+
+use crate::bitmap::Bitmap;
+use crate::compose::RenderEvent;
+use crate::font_size::FontSize;
+use crate::job::Job;
+use crate::text::{Align, TextError, TextEvent};
+use crate::vertical::{Angle, VAlign, VBox, Vertical};
+
+/// A side of an element of the label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Side {
+    /// The upper edge of the tape.
+    Top,
+    /// The lower edge of the tape.
+    Bottom,
+    /// The start of the label.
+    Start,
+    /// The end of the label.
+    End,
+}
+
+/// Black dots at a side of an element that go on beyond it, but were cut off (`-f`). Dots of
+/// the label without overlap, from the first to after the last one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cut {
+    /// Where the rest was cut off.
+    pub side: Side,
+    /// The columns of the dots.
+    pub columns: (u32, u32),
+    /// The rows of the dots.
+    pub rows: (u32, u32),
+}
+
+/// What a label or an element of it contains.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Contents {
+    /// The font size of each text block in order.
+    pub font_sizes: Vec<FontSize>,
+    /// Dots per module of each QR code in order, across the tape.
+    pub qr_modules: Vec<u32>,
+    /// Whether something was cut off (`-f`).
+    pub clipped: bool,
+    /// Where, if black dots reach the cut; not known for flag labels.
+    pub cuts: Vec<Cut>,
+}
+
+impl Contents {
+    /// Adds the contents of a part that starts at the column `start`.
+    pub(crate) fn append(&mut self, part: Self, start: u32) {
+        self.font_sizes.extend(part.font_sizes);
+        self.qr_modules.extend(part.qr_modules);
+        self.clipped |= part.clipped;
+        self.cuts.extend(part.cuts.into_iter().map(|cut| Cut {
+            columns: (cut.columns.0 + start, cut.columns.1 + start),
+            ..cut
+        }));
+    }
+
+    /// The contents of the label `width` columns long after `--mirror`.
+    pub(crate) fn mirrored(mut self, width: u32) -> Self {
+        self.font_sizes.reverse();
+        self.qr_modules.reverse();
+        for cut in &mut self.cuts {
+            let (start, end) = cut.columns;
+            cut.columns = (width.saturating_sub(end), width.saturating_sub(start));
+            cut.side = match cut.side {
+                Side::Start => Side::End,
+                Side::End => Side::Start,
+                side => side,
+            };
+        }
+        self
+    }
+}
+
+/// What rendering a job says about itself besides its events.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Notes {
+    /// Dots per module of a QR code.
+    pub qr_module: Option<u32>,
+    /// The sides where an image or a drawing was cut off.
+    pub sides: Vec<Side>,
+}
+
+/// The contents of one job from its `image`, black on white, and the `events` of rendering it;
+/// `margins` are the rows above and below the space it was rendered into.
+pub(crate) fn of_job(
+    job: &Job,
+    vertical: &Vertical,
+    align: Align,
+    image: &Bitmap,
+    margins: (u32, u32),
+    events: &[RenderEvent],
+    notes: Notes,
+) -> Contents {
+    let mut contents = Contents {
+        qr_modules: notes.qr_module.into_iter().collect(),
+        clipped: !notes.sides.is_empty(),
+        ..Contents::default()
+    };
+    let mut sides = notes.sides;
+    for event in events {
+        match event {
+            RenderEvent::Text(
+                TextEvent::ChoosingFontSize(size) | TextEvent::SettingFontSize(size),
+            ) if !contents.font_sizes.contains(size) => contents.font_sizes.push(*size),
+            RenderEvent::Text(TextEvent::Forced(error)) => {
+                if let Some(cut) = text_sides(error, vertical, align) {
+                    contents.clipped = true;
+                    sides.extend(cut);
+                }
+            }
+            _ => {}
+        }
+    }
+    sides.sort_unstable();
+    sides.dedup();
+    // the halves of a flag label are cut inside of it
+    if !(vertical.flag && matches!(job, Job::Text(_))) {
+        for side in sides {
+            contents.cuts.extend(cuts(image, side, margins));
+        }
+    }
+    contents
+}
+
+/// The sides where a text block with this error was cut off; `None` if the error cuts nothing.
+fn text_sides(error: &TextError, vertical: &Vertical, align: Align) -> Option<Vec<Side>> {
+    let across = match error {
+        TextError::TooLarge { .. } => true,
+        TextError::TooLong { .. }
+        | TextError::WordTooLong { .. }
+        | TextError::LongerThanHalf { .. } => false,
+        _ => return None,
+    };
+    // the block before it is turned: rows cut by --valign, columns by -a
+    let rows = match vertical.valign {
+        // with these boxes ink can go beyond both edges
+        _ if matches!(vertical.vbox, VBox::Font | VBox::Cap) => vec![Side::Top, Side::Bottom],
+        VAlign::Center => vec![Side::Top, Side::Bottom],
+        VAlign::Top => vec![Side::Bottom],
+        VAlign::Bottom => vec![Side::Top],
+    };
+    let columns = match align {
+        Align::Left => vec![Side::End],
+        Align::Center => vec![Side::Start, Side::End],
+        Align::Right => vec![Side::Start],
+    };
+    let turn =
+        |sides: Vec<Side>, angle| sides.into_iter().map(|side| turned(side, angle)).collect();
+    Some(if vertical.upright {
+        // -a places the letters of a column along the label, --valign the columns across it
+        match (across, vertical.angle) {
+            (true, _) => rows,
+            (false, Angle::ThreeQuarters) => turn(columns, Angle::Half),
+            (false, _) => columns,
+        }
+    } else if !vertical.rotated() {
+        if across { rows } else { columns }
+    } else if vertical.angle == Angle::Half {
+        turn(if across { rows } else { columns }, Angle::Half)
+    } else {
+        // across the tape lie the columns of the block, along it its rows
+        turn(if across { columns } else { rows }, vertical.angle)
+    })
+}
+
+/// The side of the label where a side of a block lies after it was turned.
+fn turned(side: Side, angle: Angle) -> Side {
+    // clockwise from the top; a quarter turn is counterclockwise, three quarters are clockwise
+    let around = [Side::Top, Side::End, Side::Bottom, Side::Start];
+    let steps = match angle {
+        Angle::Quarter => 3,
+        Angle::Half => 2,
+        Angle::ThreeQuarters => 1,
+    };
+    let from = around.iter().position(|&other| other == side);
+    let to = from.and_then(|from| around.get((from + steps) % around.len()));
+    to.copied().unwrap_or(side)
+}
+
+/// The runs of black dots along a side of `image`, inside its `margins`.
+fn cuts(image: &Bitmap, side: Side, (top, bottom): (u32, u32)) -> Vec<Cut> {
+    let width = image.width();
+    let rows_end = image.height().saturating_sub(bottom);
+    if width == 0 || rows_end <= top {
+        return Vec::new();
+    }
+    let cut = |(from, to): (u32, u32)| match side {
+        Side::Top => ((from, to), (top, top + 1)),
+        Side::Bottom => ((from, to), (rows_end - 1, rows_end)),
+        Side::Start => ((0, 1), (from, to)),
+        Side::End => ((width - 1, width), (from, to)),
+    };
+    let (range, black): (_, &dyn Fn(u32) -> bool) = match side {
+        Side::Top => (0..width, &|x| image.get(x, top)),
+        Side::Bottom => (0..width, &|x| image.get(x, rows_end - 1)),
+        Side::Start => (top..rows_end, &|y| image.get(0, y)),
+        Side::End => (top..rows_end, &|y| image.get(width - 1, y)),
+    };
+    let mut runs: Vec<(u32, u32)> = Vec::new();
+    for at in range.filter(|&at| black(at)) {
+        match runs.last_mut() {
+            Some((_, end)) if *end == at => *end += 1,
+            _ => runs.push((at, at + 1)),
+        }
+    }
+    runs.into_iter()
+        .map(|run| {
+            let (columns, rows) = cut(run);
+            Cut {
+                side,
+                columns,
+                rows,
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fr_prv_01_sides_of_a_turned_block() {
+        let start = |angle| turned(Side::Start, angle);
+        let top = |angle| turned(Side::Top, angle);
+        // counterclockwise the start of the text is at the bottom, its first line at the start
+        assert_eq!(
+            (start(Angle::Quarter), top(Angle::Quarter)),
+            (Side::Bottom, Side::Start)
+        );
+        assert_eq!(
+            (start(Angle::Half), top(Angle::Half)),
+            (Side::End, Side::Bottom)
+        );
+        let clockwise = Angle::ThreeQuarters;
+        assert_eq!((start(clockwise), top(clockwise)), (Side::Top, Side::End));
+    }
+
+    #[test]
+    fn fr_prv_01_sides_that_a_text_loses() {
+        let too_large = TextError::TooLarge {
+            size: FontSize::points(40),
+            lines: 1,
+        };
+        let too_long = TextError::LongerThanHalf {
+            line: String::new(),
+            length: 2,
+            half: 1,
+            dpi: 180,
+        };
+        let lost = |error, vertical: Vertical| text_sides(error, &vertical, Align::Left);
+        let top = Vertical {
+            valign: VAlign::Top,
+            ..Vertical::default()
+        };
+        assert_eq!(
+            lost(&too_large, Vertical::default()),
+            Some(vec![Side::Top, Side::Bottom])
+        );
+        assert_eq!(lost(&too_large, top), Some(vec![Side::Bottom]));
+        assert_eq!(lost(&too_long, top), Some(vec![Side::End]));
+        // -r: across the tape lies the length of the text
+        let rotated = Vertical {
+            rotate: true,
+            angle: Angle::Quarter,
+            ..top
+        };
+        assert_eq!(lost(&too_large, rotated), Some(vec![Side::Top]));
+        assert_eq!(lost(&too_long, rotated), Some(vec![Side::End]));
+        // --vertical: -a goes along the label, from its end with 270 degrees
+        let upright = Vertical {
+            upright: true,
+            angle: Angle::Quarter,
+            ..top
+        };
+        assert_eq!(lost(&too_large, upright), Some(vec![Side::Bottom]));
+        assert_eq!(lost(&too_long, upright), Some(vec![Side::End]));
+        let other = Vertical {
+            angle: Angle::ThreeQuarters,
+            ..upright
+        };
+        assert_eq!(lost(&too_long, other), Some(vec![Side::Start]));
+        // overlapping lines lose nothing
+        let overlap = TextError::LinesOverlap {
+            first: 1,
+            second: 2,
+        };
+        assert_eq!(lost(&overlap, top), None);
+    }
+}
