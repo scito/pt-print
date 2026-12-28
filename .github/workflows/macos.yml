@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# CI on macOS (NFR-PLT-01, FR-PLT-06, Q-180). Runs on every push and pull request like ci.yml. A
-# workflow of its own with its own badge, because GitHub often has no free macOS runner and cancels
-# the jobs after 15 minutes; then only this workflow is red, and macos-retry.yml restarts it (Q-204).
+# CI on macOS (NFR-PLT-01, FR-PLT-06, Q-180). Runs on every push to a branch and on every pull
+# request, but unlike ci.yml not on tags: release.yml tests them on macOS too (Q-206). A workflow
+# of its own with its own badge, because GitHub often has no free macOS runner and cancels the jobs
+# after 15 minutes; then only this workflow is red, and macos-retry.yml restarts it (Q-204).
 name: macOS
 
 on:
   push:
+    branches: ["**"]
   pull_request:
 
 # A new push to a branch or pull request cancels its older run; on master every run finishes (a

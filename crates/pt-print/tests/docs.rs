@@ -364,6 +364,9 @@ fn nfr_plt_01_ci_matrix_and_line_endings() {
     let macos = workflow("macos.yml");
     assert!(macos.contains("runs-on: macos-latest"));
     assert!(macos.contains("cargo test --workspace --all-features"));
+    // on tags only ci.yml runs, the release workflow tests them on macOS (Q-206)
+    assert!(ci.contains("\n  push:\n  pull_request:\n"));
+    assert!(macos.contains("\n  push:\n    branches: [\"**\"]\n  pull_request:\n"));
     // updates of dependencies are merged only if both are green (Q-180)
     let automerge = workflow("dependabot-automerge.yml");
     assert!(automerge.contains("in ci.yml macos.yml;"));
