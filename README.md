@@ -486,11 +486,22 @@ pt-print -L 'Layout test'
 pt-print -L --lp-options '-d Label_Printer -o fit-to-page' --lp-width-px 300 --copies 2 'Layout test'
 ```
 
-`--tape-width <mm>` (3.5, 6, 9, 12, 18, 21, 24 or 36) makes the label as if this tape were inserted in a PT-P710BT, or in the printer of `--model` (also from the configuration file). 36 mm needs a model with a wider print head, e.g. `--model PT-P900`. `--force-tape-width <px>` sets the width in pixels at 180 dpi instead. With both, the transport of the configuration file has no effect. `--margin` adds white columns before and after the label to the PNG; the `margin` of the configuration file does not. When you print such a PNG, the printer adds its own margins.
+`--tape-width <mm>` (3.5, 6, 9, 12, 18, 21, 24 or 36) makes the label as if this tape were inserted in a PT-P710BT, or in the printer of `--model` (also from the configuration file). 36 mm needs a model with a wider print head, e.g. `--model PT-P900`. `--force-tape-width <px>` sets the width in pixels at 180 dpi instead. With both, the transport of the configuration file has no effect. `--margin` adds white columns before and after the label to the PNG; the `margin` of the configuration file does not, it only applies to printing and to the preview. When you print such a PNG, the printer adds its own margins.
 
 `-L` renders with `--lp-width-px` (default 203) as tape width at `--lp-dpi` (default 203), turns the image by 90° clockwise (label start first) and runs `lp [--lp-options] [-n copies] <file>`. The output of `lp` (e.g. `request id is …`) is shown unchanged.
 
 `-P` shows the label in the desktop's image viewer (`xdg-open`) and asks `Print this image? [Y|n]`; Enter or `y` prints, any other answer stops with "aborted" (exit code 1). It needs an interactive terminal and a graphical session; over SSH use `-w` and look at the PNG instead. `-w` and `-P` show the label as it lies on the tape, unrotated.
+
+The preview shows the piece of tape from cut to cut, magnified, with scales in cm:
+
+![Preview of a label with a frame and margins on 12 mm tape](tests/golden/preview/fr-prv-01-margins.png)
+
+- blue: the margins before and after the label (`--margin`, otherwise those of the printer)
+- orange: the strip at the edge of the tape that is not printed (see `--full-width`)
+- green: the rest of `--vmargin`
+- hatched: blank tape, at the start without `--auto-cut` (known for the PT-P710BT) or after a label shorter than the minimum
+
+A line across the tape is a cut of `-C`; a dashed end means that `--chain` does not cut there. With one label the scale at the top starts at the printed image, with several at each cut. The header names the tape, the resolution and how many pixels 1 mm has.
 
 With `--tape-width` or `--force-tape-width` and without `-w`, `-P` only shows the label, no printer needed; Enter closes the preview:
 
@@ -1024,7 +1035,7 @@ State of the comparison: 2026-12-28 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | High resolution | `-H`/`--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
 | Raster compression | opt-in `--compress` (PackBits, `Z` for empty lines; PT-P710BT, PT-P750W), otherwise uncompressed PackBits runs as `ptouch-print` | uncompressed PackBits runs | always (PackBits, `Z` for empty lines) |
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
-| Without printer | PNG (`-w`), preview (`-P`, also alone), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
+| Without printer | PNG (`-w`), preview (`-P`, also alone; from cut to cut with margins, blank tape and scales), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
 | Configuration | file (`config.toml`), `--no-<switch>` | no | environment variable `PT_FONT_FILE` |
 | Fonts | system fonts; Roboto, Roboto Mono and the KaTeX fonts (formulas) built in | system fonts (gd) | font file (Pillow) |
 | Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |

@@ -708,7 +708,7 @@ fn check_blocks(
 }
 
 /// V21, V22. A margin from the configuration only applies when printing via USB/Bluetooth, not to
-/// the PNG and the preview without a printer (Q-199); it is checked against the px range of the resolution in use then (FR-PRN-07).
+/// the PNG (Q-199); it is checked against the px range of the resolution in use then (FR-PRN-07).
 fn check_margin(
     args: &Arguments,
     config: &ConfigValues,
@@ -716,7 +716,7 @@ fn check_margin(
     high_resolution: bool,
 ) -> Result<Option<Ends>, ValidationError> {
     let lp = transport == Some(TransportKind::Lp);
-    let printing = args.write_png.is_none() && tape_width_option(args).is_none() && !lp;
+    let printing = args.write_png.is_none() && !lp;
     let in_range = |margin: Ends| {
         margin_in_range(margin, high_resolution)
             .then_some(margin)
@@ -1156,7 +1156,11 @@ mod tests {
             ..ConfigValues::default()
         };
         let margin = |args: &Arguments| resolve(args, &config).unwrap().settings.margin;
-        assert_eq!(margin(&tape("12")), None);
+        // the preview shows what would be printed
+        assert_eq!(margin(&tape("12")), config.margin);
+        let mut png = tape("12");
+        png.write_png = Some("x.png".into());
+        assert_eq!(margin(&png), None);
         assert_eq!(margin(&linux()), config.margin);
     }
 

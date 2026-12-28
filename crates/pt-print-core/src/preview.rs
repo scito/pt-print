@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Preview before any output (FR-PRV-01).
 
-use pt_print_protocol::MaximumLength;
-use pt_print_render::{Bitmap, Resolution};
+use pt_print_protocol::{MaximumLength, TapeInfo};
+use pt_print_render::{Label, Piece, Resolution, TapePreview};
 
 use crate::output::{Ports, UseCaseError};
 use crate::request::Settings;
@@ -177,41 +177,191 @@ pub(crate) fn check(settings: &Settings, ports: &mut Ports<'_>) -> Result<(), Us
     Ok(())
 }
 
-/// The image for the viewer: in high resolution every row is doubled, so that it shows the real
-/// proportions (FR-PRN-07).
-fn viewer_png(label: &Bitmap, resolution: Resolution) -> Result<Vec<u8>, PreviewError> {
-    label
-        .clone()
-        .stretch_across(resolution.stretch())
-        .encode_png(Some(Resolution::square(resolution.along)))
+/// The tape as the header of the preview names it.
+#[derive(Debug, Clone)]
+pub(crate) struct Tape {
+    /// E.g. `12 mm tape`, or the width in pixels.
+    pub name: String,
+    /// The printer, if known.
+    pub model: Option<&'static str>,
+    /// The strip at each edge outside the print width, 0 if not known (Q-193 (5)).
+    pub edge: u32,
+}
+
+impl Tape {
+    /// `tape` in the printer `model`.
+    pub fn new(tape: Option<&TapeInfo>, heat_shrink: bool, edge: u32) -> Self {
+        let kind = if heat_shrink {
+            "heat shrink tube"
+        } else {
+            "tape"
+        };
+        Self {
+            name: tape.map_or_else(
+                || "unknown tape".to_owned(),
+                |tape| format!("{} mm {kind}", tape.width_mm()),
+            ),
+            model: None,
+            edge,
+        }
+    }
+
+    /// A tape of which only the print width in pixels is known.
+    pub fn of_width(px: u32) -> Self {
+        Self {
+            name: format!("{px} px wide"),
+            model: None,
+            edge: 0,
+        }
+    }
+}
+
+/// How the labels lie on the pieces of tape; lengths in dots along the tape.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Pieces {
+    /// Margins before and after every label; `None` if not known (Q-193 (6)).
+    pub margins: Option<(u32, u32)>,
+    /// Blank tape at the start of the first label.
+    pub blank_start: u32,
+    /// Tape the printer feeds at least for a piece.
+    pub minimum: u32,
+    /// Copies of the label in one piece (FR-OUT-05).
+    pub copies: u32,
+    /// Whether the printer cuts before the label; `None` if nothing is printed.
+    pub auto_cut: Option<bool>,
+    /// `--chain`: no cut after the last label.
+    pub open_end: bool,
+}
+
+/// The image of the preview (FR-PRV-01).
+pub(crate) fn image(
+    labels: &[Label],
+    tape: &Tape,
+    pieces: Pieces,
+    resolution: Resolution,
+) -> TapePreview {
+    let (before, after) = pieces.margins.unwrap_or_default();
+    let piece = |(index, label): (usize, &Label)| {
+        let blank_before = if index == 0 { pieces.blank_start } else { 0 };
+        let length = (before + label.image.width() + after) * pieces.copies.max(1);
+        // The blank tape at the start already counts for the minimum (Q-198).
+        let cut = !pieces.open_end || index + 1 < labels.len();
+        let blank_after = if blank_before == 0 && cut {
+            pieces.minimum.saturating_sub(length)
+        } else {
+            0
+        };
+        Piece {
+            label: label.image.clone(),
+            vmargins: label.margins.clone(),
+            blank_before,
+            before,
+            after,
+            blank_after,
+        }
+    };
+    let pieces_shown: Vec<Piece> = labels.iter().enumerate().map(piece).collect();
+    TapePreview {
+        title: title(tape, resolution),
+        details: details(&pieces_shown, pieces, resolution),
+        resolution,
+        edge: tape.edge,
+        pieces: pieces_shown,
+        open_end: pieces.open_end,
+    }
+}
+
+/// `12 mm tape · PT-P710BT · 180 dpi · 1 mm = 7.09 px`.
+fn title(tape: &Tape, resolution: Resolution) -> String {
+    let Resolution { across, along } = resolution;
+    let factor = |dpi: u32| format!("{:.2} px", f64::from(dpi) / 25.4);
+    let mut parts = vec![tape.name.clone()];
+    parts.extend(tape.model.map(str::to_owned));
+    if across == along {
+        parts.push(format!("{across} dpi"));
+        parts.push(format!("1 mm = {}", factor(across)));
+    } else {
+        parts.push(format!("high resolution {across} × {along} dpi"));
+        parts.push(format!(
+            "1 mm = {} across, {} along",
+            factor(across),
+            factor(along)
+        ));
+    }
+    parts.join(" · ")
+}
+
+/// Labels named one by one in the header.
+const MAX_NAMED_LABELS: usize = 4;
+
+/// The lengths of the labels and where the tape is cut.
+fn details(shown: &[Piece], pieces: Pieces, resolution: Resolution) -> String {
+    let length = |piece: &Piece| {
+        let px = piece.label.width();
+        let mm = f64::from(px) * 25.4 / f64::from(resolution.along.max(1));
+        format!("{mm:.1} mm ({px} px)")
+    };
+    let labels = match shown {
+        [piece] => format!("label {}", length(piece)),
+        _ if shown.len() > MAX_NAMED_LABELS => format!("{} labels", shown.len()),
+        _ => (1..)
+            .zip(shown)
+            .map(|(number, piece)| format!("label {number}: {}", length(piece)))
+            .collect::<Vec<_>>()
+            .join(", "),
+    };
+    let mut parts = vec![labels];
+    let mut note = |given: bool, text: &str| {
+        if given {
+            parts.push(text.to_owned());
+        }
+    };
+    let blank_start = pieces.blank_start > 0;
+    note(
+        blank_start && pieces.auto_cut == Some(false),
+        "no auto cut: blank tape at the start",
+    );
+    note(
+        !blank_start && pieces.auto_cut == Some(false),
+        "no auto cut",
+    );
+    note(pieces.auto_cut == Some(true), "auto cut");
+    note(shown.len() > 1, "cut between them (-C)");
+    note(
+        shown.iter().any(|piece| piece.blank_after > 0),
+        "shorter than the minimum, blank tape after it",
+    );
+    note(pieces.open_end, "--chain: no cut at the end");
+    parts.join(" · ")
+}
+
+fn encode(image: &TapePreview) -> Result<Vec<u8>, PreviewError> {
+    image
+        .encode_png()
         .map_err(|error| PreviewError::Viewer(error.to_string()))
 }
 
-/// Only shows the label: the preview without output (Q-190).
+/// Only shows the labels: the preview without output (Q-190).
 pub(crate) fn show(
-    label: &Bitmap,
+    image: &TapePreview,
     lengths: &LabelLengths,
-    resolution: Resolution,
     ports: &mut Ports<'_>,
 ) -> Result<(), UseCaseError> {
-    let png = viewer_png(label, resolution)?;
-    ports.preview.show(&png, lengths)?;
+    ports.preview.show(&encode(image)?, lengths)?;
     Ok(())
 }
 
-/// Shows the unrotated label if `--preview` is set; error unless confirmed.
+/// Shows the labels if `--preview` is set; error unless confirmed.
 pub(crate) fn confirm(
     settings: &Settings,
-    label: &Bitmap,
+    image: impl FnOnce() -> TapePreview,
     lengths: &LabelLengths,
-    resolution: Resolution,
     ports: &mut Ports<'_>,
 ) -> Result<(), UseCaseError> {
     if !settings.preview {
         return Ok(());
     }
-    let png = viewer_png(label, resolution)?;
-    if ports.preview.confirm(&png, lengths)? {
+    if ports.preview.confirm(&encode(&image())?, lengths)? {
         Ok(())
     } else {
         Err(PreviewError::Aborted.into())

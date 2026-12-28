@@ -12,6 +12,7 @@ use std::path::Path;
 use common::{CliRunner, Outcome};
 use pt_print_protocol::testing::{STATUS_REQUEST, StatusBuilder, annotated, fixtures};
 use pt_print_render::Bitmap;
+use pt_print_render::testing::rgb;
 use pt_print_transport::mock::MockTransport;
 
 /// Heat shrink tube (ref. 4 "status", media type).
@@ -267,8 +268,12 @@ fn fr_out_08_preview_without_overlap() {
     let outcome = runner.invoke(["-P", "--full-width", "--vline"]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
     let shown = runner.viewer().opened();
-    let label = Bitmap::from_png(&shown[0]).unwrap();
-    assert_eq!((label.height(), label.count_black()), (84, 84));
+    // 84 px of the tape, 8 px per dot, all black, without the 2 px beyond each edge
+    let image = rgb(&shown[0]);
+    assert_eq!(image.height(), 84 * 8 + 345);
+    let black = image.pixels().filter(|pixel| pixel.0 == [0; 3]).count();
+    // the lines of the box cover 1 row at the top and at the bottom
+    assert_eq!(black, 8 * (84 * 8 - 3));
     assert_eq!(pins(&mock), [range(20, 108)]);
 }
 

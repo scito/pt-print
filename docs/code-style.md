@@ -27,7 +27,7 @@ Naming: Rust API guidelines; test names start with the requirement ID (`fr_cli_0
 
 - Test-driven: specification → test → code.
 - Every FR ID has at least one test (NFR-02); required IDs are listed in `scripts/fr-required.txt`, `scripts/fr-coverage.sh` checks them in CI.
-- Kinds (NFR-14): unit tests next to the code; property tests (`proptest`, regressions committed); golden images under `tests/golden/render/` (update deliberately with `UPDATE_GOLDEN=1`, review the images in the PR); byte-stream snapshots with `insta` (`cargo insta review`, CI runs with `INSTA_UPDATE=no`); CLI tests with `CliRunner` (`crates/pt-print/tests/common`); few `assert_cmd` end-to-end tests; hardware tests `#[ignore]`, only after asking.
+- Kinds (NFR-14): unit tests next to the code; property tests (`proptest`, regressions committed); golden images under `tests/golden/render/` and `tests/golden/preview/` (color, FR-PRV-01) (update deliberately with `UPDATE_GOLDEN=1`, review the images in the PR); byte-stream snapshots with `insta` (`cargo insta review`, CI runs with `INSTA_UPDATE=no`); CLI tests with `CliRunner` (`crates/pt-print/tests/common`); few `assert_cmd` end-to-end tests; hardware tests `#[ignore]`, only after asking.
 - Test data: status fixtures from `pt_print_protocol::testing`, real captures as commented hex under `tests/fixtures/status/` with model, transport and date; test fonts under `tests/fonts/` with licence.
 - Test doubles live behind the feature `testing` of the crate that owns the interface and are only enabled as dev-dependency.
 

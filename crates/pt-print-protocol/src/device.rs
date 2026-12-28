@@ -64,6 +64,10 @@ pub struct DeviceInfo {
     /// Status timeout in seconds when the user gives none, for printers that stay busy longer
     /// than the default of 1 s after a job; `None` = the default (spec appendix A, Q-110).
     pub min_timeout_s: Option<u32>,
+    /// Blank tape between cutter and print head in hundredths of a millimetre, which stays at the
+    /// start of the first label without auto cut; measured, not in a Brother reference; `None` =
+    /// not measured (spec appendix A, E19, Q-198).
+    pub blank_start_cmm: Option<u16>,
 }
 
 impl DeviceInfo {
@@ -79,6 +83,14 @@ impl DeviceInfo {
     const fn min_timeout(self, seconds: u32) -> Self {
         Self {
             min_timeout_s: Some(seconds),
+            ..self
+        }
+    }
+
+    /// The same device with the blank tape at the start (E19, Q-198).
+    const fn blank_start(self, cmm: u16) -> Self {
+        Self {
+            blank_start_cmm: Some(cmm),
             ..self
         }
     }
@@ -114,6 +126,7 @@ const fn device(
         pin_offset,
         min_tape_cmm: None,
         min_timeout_s: None,
+        blank_start_cmm: None,
     }
 }
 
@@ -225,7 +238,8 @@ pub const DEVICES: &[DeviceInfo] = &[
         PB.union(PC).union(HR).union(LC),
         0,
     )
-    .min_tape(2450),
+    .min_tape(2450)
+    .blank_start(2200),
     device(
         0x20c7,
         "PT-P910BT",

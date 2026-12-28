@@ -33,13 +33,11 @@ fn png(args: &[&str]) -> Bitmap {
     png_with(&CliRunner::new(), args).0
 }
 
-/// The images shown by the preview of a run that Enter closes, and its output.
-fn shown(args: &[&str]) -> (Vec<Bitmap>, Outcome) {
+/// The number of images shown by a preview that Enter closes, and its output.
+fn shown(args: &[&str]) -> (usize, Outcome) {
     let runner = CliRunner::new().interactive().stdin("\n");
     let outcome = runner.invoke(args.iter().copied());
-    let images = runner.viewer().opened();
-    let images = images.iter().map(|png| Bitmap::from_png(png).unwrap());
-    (images.collect(), outcome)
+    (runner.viewer().opened().len(), outcome)
 }
 
 #[test]
@@ -177,11 +175,11 @@ fn fr_prv_01_preview_without_output() {
              (146 px); the printer feeds at least 24.5 mm of tape, margins included\n{CLOSE}"
         )
     );
-    assert_eq!((images[0].width(), images[0].height()), (10, 76));
+    assert_eq!(images, 1);
     // nothing to show
     let (images, outcome) = shown(&["-P", "--tape-width", "12"]);
     assert_eq!((outcome.code, outcome.stdout.as_str()), (0, ""));
-    assert_eq!(images, []);
+    assert_eq!(images, 0);
 }
 
 #[test]
@@ -274,19 +272,17 @@ fn q_199_margin_of_the_file_not_in_the_png() {
 
 #[test]
 fn fr_prn_05_margin_in_the_preview_without_output() {
-    // 35 + 100 + 35 px, compared with 24.5 mm = 174 px of tape
+    // as when printing: 174 - 2 * 35 px
     let args = ["-P", "--tape-width", "12", "--margin", "5", "-p", "100px"];
-    let (images, outcome) = shown(&args);
-    assert_eq!(images[0].width(), 170);
+    let (_, outcome) = shown(&args);
     assert!(
         outcome
             .stdout
-            .contains("shorter than the minimum of 24.6 mm (174 px)"),
+            .contains("shorter than the minimum of 14.7 mm (104 px)"),
         "{outcome:?}"
     );
     // a model that ignores --margin
-    let (images, outcome) = shown(&[&args[..], &["--model", "PT-D600"]].concat());
-    assert_eq!(images[0].width(), 100);
+    let (_, outcome) = shown(&[&args[..], &["--model", "PT-D600"]].concat());
     assert_eq!(
         outcome.stdout,
         format!(

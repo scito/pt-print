@@ -14,7 +14,8 @@ use common::{CliRunner, Outcome};
 use pt_print::args::{Parsed, parse};
 use pt_print_core::{Job, Length};
 use pt_print_protocol::testing::{STATUS_REQUEST, annotated, fixtures};
-use pt_print_render::{Bitmap, join, marks};
+use pt_print_render::Bitmap;
+use pt_print_render::testing::rgb;
 use pt_print_transport::mock::MockTransport;
 
 fn ready(mock: &MockTransport) {
@@ -273,7 +274,7 @@ fn q_92_one_lp_job_per_section_and_copy() {
 }
 
 #[test]
-fn q_92_preview_shows_all_sections_with_cut_marks() {
+fn q_92_preview_shows_all_sections() {
     let dir = tempfile::tempdir().unwrap();
     let runner = CliRunner::new().interactive().stdin("y\n");
     let outcome = write(
@@ -285,8 +286,12 @@ fn q_92_preview_shows_all_sections_with_cut_marks() {
     assert_ok(&outcome);
     let shown = runner.viewer().opened();
     assert_eq!(shown.len(), 1);
-    let expected = join(&[Bitmap::new(2, 76), marks::cutmark(76), Bitmap::new(3, 76)]).unwrap();
-    assert_eq!(Bitmap::from_png(&shown[0]).unwrap(), expected);
+    // a column of the tape between the ends of the box: white but for the cut after 2 of 5 px
+    let image = rgb(&shown[0]);
+    let cut: Vec<u32> = (200..225)
+        .filter(|&x| image.get_pixel(x, 400).0 != [0xff; 3])
+        .collect();
+    assert_eq!(cut, [204, 205, 206, 207]);
     assert!(dir.path().join("x-1.png").exists());
 }
 

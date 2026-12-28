@@ -255,9 +255,12 @@ fn fr_prn_07_preview_in_real_proportions() {
         "label length: 10.0 mm (142 px)\nPrint this image? [Y|n] "
     );
     let opened = runner.viewer().opened();
-    let preview = pt_print_render::Bitmap::from_png(&opened[0]).unwrap();
-    assert_eq!((preview.width(), preview.height()), (142, 152));
-    assert_eq!(phys(&opened[0]), (14173, 14173));
+    // 142 px at 360 dpi are as long as 71 px at 180 dpi; the header is wider than the label
+    let preview = pt_print_render::testing::rgb(&opened[0]);
+    assert_eq!(preview.height(), 84 * 8 + 345);
+    let row = |x: u32| preview.get_pixel(x, 500).0;
+    let white = (0..preview.width()).filter(|&x| row(x) == [0xff; 3]);
+    assert_eq!(white.count(), 71 * 8 - 4);
 }
 
 #[test]

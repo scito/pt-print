@@ -253,6 +253,27 @@ impl FaceCache {
     }
 }
 
+/// The part of `--vmargin` inside the print width over a number of columns of a label, for the
+/// preview (FR-PRV-01).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Margins {
+    /// Number of columns.
+    pub width: u32,
+    /// Rows of the top margin.
+    pub top: u32,
+    /// Rows of the bottom margin.
+    pub bottom: u32,
+}
+
+/// A rendered label with its `--vmargin` margins, from its start on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Label {
+    /// The image.
+    pub image: Bitmap,
+    /// The margins of its parts.
+    pub margins: Vec<Margins>,
+}
+
 /// Renders all jobs into one image; `None` if there is nothing to render (FR-OUT-01, FR-OUT-02).
 ///
 /// # Errors
@@ -264,6 +285,21 @@ pub fn render_label(
     images: &mut dyn ImageSource,
     events: &mut Vec<RenderEvent>,
 ) -> Result<Option<Bitmap>, RenderError> {
+    let label = render_with_margins(jobs, style, fonts, images, events)?;
+    Ok(label.map(|label| label.image))
+}
+
+/// As [`render_label`], with the margins of the label.
+///
+/// # Errors
+/// As [`render_label`].
+pub fn render_with_margins(
+    jobs: &[Job],
+    style: &LabelStyle,
+    fonts: &mut dyn FontProvider,
+    images: &mut dyn ImageSource,
+    events: &mut Vec<RenderEvent>,
+) -> Result<Option<Label>, RenderError> {
     let mut engine = TextEngine::with_threshold(style.text_threshold);
     let mut faces = FaceCache::default();
     let mut context = Context {
@@ -295,6 +331,15 @@ pub fn render_label(
         }
         // Not QR codes, which many scanners do not read white on black, nor cut marks (Q-153).
         let invert = vertical.invert && !matches!(job, Job::QrCode(_) | Job::Cutmark);
+        if job.is_visible() {
+            // The cut mark keeps the whole width of the tape (FR-OUT-06).
+            let cutmark = matches!(job, Job::Cutmark);
+            parts.vmargin = if cutmark {
+                (0, 0)
+            } else {
+                style.margins(&vertical)
+            };
+        }
         let frame = parts.frame_for(job, &vertical, style, invert)?;
         let margins = style.margins_inside(&vertical, frame.as_ref());
         let part = match job {
@@ -350,6 +395,11 @@ pub fn render_label(
             invert,
         );
     }
+    Ok(finish(parts, style))
+}
+
+/// The label of all parts, with middle mark and mirrored.
+fn finish(mut parts: Parts, style: &LabelStyle) -> Option<Label> {
     let label = parts.label();
     let label = if style.middlemark {
         Some(marks::middlemark(
@@ -363,13 +413,14 @@ pub fn render_label(
         label
     };
     // FR-OUT-04: the whole label, after the middle mark.
-    Ok(label.map(|label| {
+    label.map(|mut image| {
+        let mut margins = parts.margins;
         if style.mirror {
-            label.mirror_along()
-        } else {
-            label
+            image = image.mirror_along();
+            margins.reverse();
         }
-    }))
+        Label { image, margins }
+    })
 }
 
 /// Text, an image, a QR code, a vertical line or a drawing, rendered into the space between the `--vmargin` margins and
@@ -598,6 +649,10 @@ struct Parts {
     images: Vec<Bitmap>,
     /// Whether the ground of each part is black (FR-OUT-07).
     inverted: Vec<bool>,
+    /// `--vmargin` of each part, for the preview.
+    margins: Vec<Margins>,
+    /// `--vmargin` of the next parts, top and bottom.
+    vmargin: (u32, u32),
     /// Finished frames with their first column and their width.
     frames: Vec<(Frame, u32, u32)>,
     /// The frame around the following parts with its first column.
@@ -606,6 +661,12 @@ struct Parts {
 
 impl Parts {
     fn push(&mut self, part: Bitmap, inverted: bool) {
+        let (top, bottom) = self.vmargin;
+        self.margins.push(Margins {
+            width: part.width(),
+            top,
+            bottom,
+        });
         self.images.push(part);
         self.inverted.push(inverted);
     }

@@ -67,6 +67,60 @@ pub fn assert_golden(name: &str, actual: &Bitmap) {
     );
 }
 
+/// Largest difference of a color value to the golden: the edges of the small texts are smoothed and
+/// may be rounded differently on another platform.
+const COLOR_TOLERANCE: u8 = 2;
+
+/// Compares the color image `png` with `tests/golden/preview/<name>.png` (FR-PRV-01).
+///
+/// # Panics
+/// If the golden is missing or differs (unless `UPDATE_GOLDEN=1`).
+pub fn assert_golden_color(name: &str, png: &[u8]) {
+    let path = workspace_root()
+        .join("tests/golden/preview")
+        .join(format!("{name}.png"));
+    if std::env::var_os("UPDATE_GOLDEN").is_some_and(|value| value == "1") {
+        write_file(&path, png);
+        eprintln!("updated golden {}", path.display());
+        return;
+    }
+    let expected = std::fs::read(&path).unwrap_or_else(|error| {
+        panic!(
+            "golden {} missing ({error}); run with UPDATE_GOLDEN=1 to create it",
+            path.display()
+        )
+    });
+    let (expected, actual) = (rgb(&expected), rgb(png));
+    let same = expected.dimensions() == actual.dimensions()
+        && expected
+            .as_raw()
+            .iter()
+            .zip(actual.as_raw())
+            .all(|(a, b)| a.abs_diff(*b) <= COLOR_TOLERANCE);
+    if !same {
+        let file = workspace_root()
+            .join("target/golden-diff")
+            .join(format!("{name}.actual.png"));
+        write_file(&file, png);
+        panic!(
+            "golden {name} differs (expected {:?}, actual {:?}); actual: {}",
+            expected.dimensions(),
+            actual.dimensions(),
+            file.display()
+        );
+    }
+}
+
+/// The colors of a PNG.
+///
+/// # Panics
+/// If it is not a readable PNG.
+pub fn rgb(png: &[u8]) -> image::RgbImage {
+    image::load_from_memory_with_format(png, image::ImageFormat::Png)
+        .unwrap_or_else(|error| panic!("PNG unreadable: {error}"))
+        .to_rgb8()
+}
+
 /// Black where the two images differ; the size covers both.
 pub fn difference(a: &Bitmap, b: &Bitmap) -> Bitmap {
     let width = a.width().max(b.width());
@@ -82,14 +136,18 @@ pub fn difference(a: &Bitmap, b: &Bitmap) -> Bitmap {
 }
 
 fn write_png(path: &Path, bitmap: &Bitmap) {
+    let png = bitmap
+        .to_png()
+        .unwrap_or_else(|error| panic!("cannot encode PNG: {error}"));
+    write_file(path, &png);
+}
+
+fn write_file(path: &Path, bytes: &[u8]) {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .unwrap_or_else(|error| panic!("cannot create {}: {error}", parent.display()));
     }
-    let png = bitmap
-        .to_png()
-        .unwrap_or_else(|error| panic!("cannot encode PNG: {error}"));
-    std::fs::write(path, png)
+    std::fs::write(path, bytes)
         .unwrap_or_else(|error| panic!("cannot write {}: {error}", path.display()));
 }
 

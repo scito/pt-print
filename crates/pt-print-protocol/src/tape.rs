@@ -40,6 +40,21 @@ impl TapeInfo {
         }
     }
 
+    /// Width in mm as printed on the cassette: the tape that the status calls 4 mm is 3.5 mm wide.
+    #[must_use]
+    pub fn width_mm(&self) -> &'static str {
+        match self.status_mm {
+            4 => "3.5",
+            6 => "6",
+            9 => "9",
+            12 => "12",
+            18 => "18",
+            21 => "21",
+            24 => "24",
+            _ => "36",
+        }
+    }
+
     /// Printable pixels at `dpi`; `None` if the table has no value for it.
     #[must_use]
     pub fn px(&self, dpi: u16) -> Option<u16> {

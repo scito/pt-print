@@ -23,6 +23,7 @@ pub mod markdown;
 pub mod marks;
 pub mod math;
 mod max_len;
+mod preview;
 pub mod qr;
 mod resolution;
 mod rotate;
@@ -35,7 +36,8 @@ mod wrap;
 
 pub use bitmap::{Bitmap, PngError};
 pub use compose::{
-    ImageTooHigh, LabelStyle, MarginTooSmall, RenderError, RenderEvent, join, render_label,
+    ImageTooHigh, Label, LabelStyle, MarginTooSmall, Margins, RenderError, RenderEvent, join,
+    render_label, render_with_margins,
 };
 pub use drawing::{DrawError, ViewBox, draw_stroke_in_range};
 pub use font::{FontProvider, SystemFonts, is_font_file};
@@ -45,6 +47,7 @@ pub use image::{FileImageSource, ImageSource};
 pub use job::Job;
 pub use length::{Ends, Length};
 pub use max_len::max_len_in_range;
+pub use preview::{Piece, TapePreview};
 pub use qr::{QrEcc, QrError};
 pub use resolution::Resolution;
 pub use text::{

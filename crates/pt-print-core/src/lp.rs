@@ -3,7 +3,8 @@
 
 use pt_print_render::Resolution;
 
-use crate::output::{Across, Lengths, Ports, UseCaseError, confirm, note_too_long, render};
+use crate::output::{Across, Lengths, Ports, UseCaseError, images, note_too_long, render};
+use crate::preview::{self, Pieces, Tape};
 use crate::printer::{Reporter, forward};
 use crate::request::{LabelRequest, LpTarget};
 
@@ -64,14 +65,21 @@ pub(crate) fn print(
         &mut events,
     );
     forward(reporter, events);
-    let labels = labels?;
-    if labels.is_empty() {
+    let rendered = labels?;
+    if rendered.is_empty() {
         return Ok(None);
     }
+    let labels = images(&rendered);
     // Without a printer status: tape (FR-PRN-06).
     let lengths = Lengths::new(resolution, None, None);
     note_too_long(&request.settings, &labels, lengths, reporter);
-    confirm(&request.settings, &labels, lp.width_px, lengths, ports)?;
+    let tape = Tape::of_width(lp.width_px);
+    preview::confirm(
+        &request.settings,
+        || preview::image(&rendered, &tape, Pieces::default(), resolution),
+        &lengths.of(&labels),
+        ports,
+    )?;
     let pngs = labels
         .iter()
         .map(|label| {

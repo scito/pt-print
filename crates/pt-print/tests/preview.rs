@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use common::{CliRunner, Outcome};
 use pt_print_protocol::testing::{STATUS_REQUEST, fixtures};
 use pt_print_render::Bitmap;
+use pt_print_render::testing::rgb;
 use pt_print_transport::mock::MockTransport;
 
 const QUESTION: &str = "Print this image? [Y|n] ";
@@ -44,8 +45,9 @@ fn fr_prv_01_confirmed_writes() {
     );
     assert!(outcome.stdout.starts_with(ASKED), "{outcome:?}");
     assert!(outcome.stdout.contains("requires"), "{outcome:?}");
-    // the viewer got the same image that was written
-    assert_eq!(runner.viewer().opened(), [std::fs::read(&file).unwrap()]);
+    assert_eq!(runner.viewer().opened().len(), 1);
+    let written = Bitmap::from_png(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!((written.width(), written.height()), (10, 76));
 }
 
 #[test]
@@ -150,10 +152,10 @@ fn fr_prv_01_lp_shows_the_unrotated_image() {
         // lp renders at 203 dpi
         format!("label length: 1.3 mm (10 px)\n{QUESTION}request id is PT-12 (1 file(s))\n")
     );
-    let shown = Bitmap::from_png(&runner.viewer().opened()[0]).unwrap();
+    // 203 px across the tape, 8 px per dot, and 345 px around the box
+    assert_eq!(rgb(&runner.viewer().opened()[0]).height(), 203 * 8 + 345);
     let spooled = Bitmap::from_png(&runner.spooler().jobs()[0].png).unwrap();
-    assert_eq!(shown.height(), 203);
-    assert_eq!(shown.rotate_clockwise(), spooled);
+    assert_eq!((spooled.width(), spooled.height()), (203, 10));
     // declined: lp is not called
     let runner = CliRunner::new().interactive().stdin("n\n");
     assert_eq!(runner.invoke(["-P", "-L", "-p", "10px"]).code, 1);
@@ -183,8 +185,8 @@ fn fr_prv_01_printer_declined_prints_nothing() {
             "PT-P710BT found on USB bus 1, device 7, serial -\naborted\n"
         )
     );
-    let shown = Bitmap::from_png(&runner.viewer().opened()[0]).unwrap();
-    assert_eq!(shown.height(), 76);
+    // the whole tape, 84 px at 180 dpi
+    assert_eq!(rgb(&runner.viewer().opened()[0]).height(), 84 * 8 + 345);
     // only invalidate, initialize and the status request: no raster data
     mock.finish().unwrap();
     insta::assert_snapshot!(pt_print_protocol::testing::annotated(&mock));

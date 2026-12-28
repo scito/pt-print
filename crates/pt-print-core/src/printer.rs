@@ -15,14 +15,14 @@ use pt_print_protocol::{
     BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, RasterImage, SerialPortKind, Status,
     StatusKind, TapeInfo, Transport, TransportError, UsbDeviceInfo, raster, tape,
 };
-use pt_print_render::{Bitmap, Ends, Length, RenderEvent, Resolution, join};
+use pt_print_render::{Bitmap, Ends, Label, Length, RenderEvent, Resolution, TapePreview, join};
 
 use crate::lp::{self, Spooled};
 use crate::output::{
-    Across, Lengths, PngWritten, Ports, UseCaseError, confirm, render, show, with_columns,
+    Across, Lengths, PngWritten, Ports, UseCaseError, images, render, show, with_columns,
     write_labels, write_png,
 };
-use crate::preview::{self, LabelLengths, LongLabel, MinimumLength, Strips};
+use crate::preview::{self, LabelLengths, LongLabel, MinimumLength, Pieces, Strips, Tape};
 use crate::request::{
     AUTO_BT_CHANNELS, Action, BtChannel, LabelRequest, OutputTarget, PrinterTarget, Settings,
     WidthSource,
@@ -167,8 +167,7 @@ pub(crate) fn minimum_label(
     // the printer margin; a larger end is part of the image (Q-142)
     let margin = match margin {
         Some(margin) if profile.is_reference() => printer_margin(margin, dpi),
-        _ if device.flags.contains(DeviceFlags::D460BT_MAGIC) => DM_MARGIN_DOTS,
-        _ => DEFAULT_MARGIN_DOTS,
+        _ => default_margin(device),
     };
     Length::CentiMm(tape_cmm)
         .to_px(dpi)
@@ -319,7 +318,12 @@ pub fn execute(
         }
         Action::Preview(width) => {
             preview::check(&request.settings, ports)?;
-            return show(request, width, ports, reporter).map(|()| Outcome::Shown);
+            if let WidthSource::Tape { tape, model } = width {
+                show_inserted(request, model, tape, ports, reporter)?;
+            } else {
+                show(request, width, ports, reporter)?;
+            }
+            return Ok(Outcome::Shown);
         }
         Action::Print(OutputTarget::Lp(lp)) => {
             preview::check(&request.settings, ports)?;
@@ -444,6 +448,18 @@ fn printer_margins(request: &LabelRequest) -> Option<Ends> {
     }
 }
 
+/// The lengths of labels on the inserted tape.
+fn lengths_at(
+    request: &LabelRequest,
+    device: &DeviceInfo,
+    status: &Status,
+    resolution: Resolution,
+) -> Lengths {
+    let profile = Profile::of(device);
+    let minimum = minimum_label(device, profile, printer_margins(request), resolution.along);
+    Lengths::new(resolution, minimum, Some(status.media_type()))
+}
+
 fn run_session(
     request: &LabelRequest,
     session: &mut Session<'_>,
@@ -456,26 +472,34 @@ fn run_session(
     let status = printer_status(session, request, reporter, debug)?;
     let device = *session.device();
     let tape_px = tape_width_px(&device, &status, reporter);
-    let profile = session.profile();
-    let lengths_at = |resolution: Resolution| {
-        let minimum = minimum_label(&device, profile, printer_margins(request), resolution.along);
-        Lengths::new(resolution, minimum, Some(status.media_type()))
-    };
     match &request.action {
         Action::Info(_) => {
             return Ok(Outcome::Info(InfoReport {
                 dpi: device.dpi,
                 max_px: device.max_px,
                 tape_px,
-                minimum: lengths_at(Resolution::square(u32::from(device.dpi))).minimum,
+                minimum: lengths_at(
+                    request,
+                    &device,
+                    &status,
+                    Resolution::square(u32::from(device.dpi)),
+                )
+                .minimum,
                 status,
             }));
         }
         Action::WritePng { path, .. } => {
             let resolution = resolution(settings, &device, status.media_type(), reporter);
-            let lengths = lengths_at(resolution);
+            let lengths = lengths_at(request, &device, &status, resolution);
             let across = across(settings, &device, Media::of(&status), tape_px, reporter);
-            let written = write_labels(request, path, across, lengths, ports, reporter)?;
+            let shown = Shown {
+                device: &device,
+                media: Media::of(&status),
+                across,
+                resolution,
+            };
+            let tape = shown.tape();
+            let written = write_labels(request, path, across, lengths, &tape, ports, reporter)?;
             return Ok(Outcome::Png(written));
         }
         _ => {}
@@ -484,8 +508,7 @@ fn run_session(
     if let Some(text) = pt_print_protocol::status::error_text(status.errors()) {
         return Err(PrinterError::NotReady(text).into());
     }
-    let reference = session.profile().is_reference();
-    let mut pages = PageInput {
+    let pages = PageInput {
         tape_px,
         media_type: status.media_type(),
         width_mm: status.media_width_mm(),
@@ -496,41 +519,91 @@ fn run_session(
     };
     if let Action::Cut(_) = request.action {
         // Bluetooth always waits for the end of printing (FR-STS-02).
-        let wait = reference || bluetooth;
+        let wait = session.profile().is_reference() || bluetooth;
         cut(session, &pages, settings, reporter, debug, wait)?;
         return Ok(Outcome::Cut);
     }
-    let resolution = resolution(settings, &device, status.media_type(), reporter);
+    let printer = Printer {
+        device,
+        status,
+        bluetooth,
+    };
+    print(request, session, &printer, pages, ports, reporter, debug)
+}
+
+/// The printer of a print job.
+struct Printer {
+    device: DeviceInfo,
+    status: Status,
+    bluetooth: bool,
+}
+
+/// Renders the labels, shows the preview and prints them (FR-PRN, FR-OUT-03, FR-PRV-01).
+fn print(
+    request: &LabelRequest,
+    session: &mut Session<'_>,
+    printer: &Printer,
+    mut pages: PageInput,
+    ports: &mut Ports<'_>,
+    reporter: &mut dyn Reporter,
+    debug: &RefCell<Vec<String>>,
+) -> Result<Outcome, UseCaseError> {
+    let settings = &request.settings;
+    let Printer {
+        device,
+        status,
+        bluetooth,
+    } = printer;
+    let profile = session.profile();
+    let reference = profile.is_reference();
+    let tape_px = pages.tape_px;
+    let resolution = resolution(settings, device, status.media_type(), reporter);
     pages.high_resolution = resolution.stretch() > 1;
-    pages.switches(settings, &device, profile, reporter);
-    let mut lengths = lengths_at(resolution);
-    let across = across(settings, &device, Media::of(&status), tape_px, reporter);
+    pages.switches(settings, device, profile, reporter);
+    let mut lengths = lengths_at(request, device, status, resolution);
+    let across = across(settings, device, Media::of(status), tape_px, reporter);
     pages.tape_px = across.print_width + 2 * across.overlap;
     let mut events = Vec::new();
     let labels = render(request, across, resolution, ports, &mut events);
     forward(reporter, events);
-    let labels = with_margin_lines(labels?, settings.margin, profile, resolution.along);
+    let rendered = labels?;
+    let labels = with_margin_lines(
+        images(&rendered),
+        settings.margin,
+        profile,
+        resolution.along,
+    );
     if labels.is_empty() {
         return Ok(Outcome::Printed { pages: 0 });
     }
-    let copies = u32::try_from(settings.copies).unwrap_or(1).max(1);
-    let sections = u32::try_from(labels.len()).unwrap_or(u32::MAX);
-    let strips = Strips::new(copies, settings.cut_every, sections);
-    lengths.strips = strips.several().then_some(strips);
+    let maximum = lengths.maximum.dots;
     // FR-PRN-06: before the preview and before anything is sent.
     if let Some(label) = lengths.of(&labels).too_long().next() {
         return Err(PrinterError::TooLong(label).into());
     }
-    let shown = on_tape(&labels, across.overlap);
-    confirm(settings, &shown, across.print_width, lengths, ports)?;
-    let margin = margin_dots(settings.margin, &device, profile, resolution, reporter);
-    let job = JobPages::new(&labels, strips, reference, margin, lengths.maximum.dots);
-    // FR-OUT-05: models with ESC i A cut between copies with it.
-    let cut_each =
-        (!reference && device.flags.contains(DeviceFlags::CUT_EACH) && strips.size < copies)
-            .then(|| u8::try_from(strips.size).unwrap_or(u8::MAX));
-    let (precut, cut_first) = precut(settings, request, &device, job.strips, cut_each);
-    let job = pages.compensated(job, precut, margin, lengths.maximum.dots);
+    let margin = margin_dots(settings.margin, device, profile, resolution, reporter);
+    let cutting = Cutting::new(request, device, &labels, margin, maximum);
+    lengths.strips = cutting.copies.several().then_some(cutting.copies);
+    let shown = Shown {
+        device,
+        media: Media::of(status),
+        across,
+        resolution,
+    };
+    preview::confirm(
+        settings,
+        || shown.image(request, &rendered, &cutting),
+        &lengths.of(&labels),
+        ports,
+    )?;
+    let Cutting {
+        job,
+        cut_each,
+        precut,
+        cut_first,
+        ..
+    } = cutting;
+    let job = pages.compensated(job, precut, margin, maximum);
     if !settings.preview {
         reporter.report(Event::LabelLengths(lengths.of(&labels)));
     }
@@ -542,7 +615,7 @@ fn run_session(
             settings,
             reporter,
             debug,
-            reference || bluetooth,
+            reference || *bluetooth,
         )?;
     }
     let plan = Plan {
@@ -555,9 +628,163 @@ fn run_session(
         // -C after the last section cuts even with --chain (Q-92).
         chain: settings.chain && !request.cut_after,
         reference,
-        bluetooth,
+        bluetooth: *bluetooth,
     };
     print_pages(session, &plan, reporter, debug, settings.debug)
+}
+
+/// Where the tape is cut (FR-OUT-05, FR-CUT).
+struct Cutting {
+    /// The copies and strips as given.
+    copies: Strips,
+    job: JobPages,
+    /// Models with `ESC i A` cut between copies with it.
+    cut_each: Option<u8>,
+    /// Auto cut in the first page.
+    precut: bool,
+    /// A cut of its own before the first page.
+    cut_first: bool,
+}
+
+impl Cutting {
+    fn new(
+        request: &LabelRequest,
+        device: &DeviceInfo,
+        labels: &[Bitmap],
+        margin: Option<u16>,
+        maximum: u32,
+    ) -> Self {
+        let settings = &request.settings;
+        let reference = Profile::of(device).is_reference();
+        let copies = u32::try_from(settings.copies).unwrap_or(1).max(1);
+        let sections = u32::try_from(labels.len()).unwrap_or(u32::MAX);
+        let strips = Strips::new(copies, settings.cut_every, sections);
+        let job = JobPages::new(labels, strips, reference, margin, maximum);
+        let cut_each =
+            (!reference && device.flags.contains(DeviceFlags::CUT_EACH) && strips.size < copies)
+                .then(|| u8::try_from(strips.size).unwrap_or(u8::MAX));
+        let (precut, cut_first) = precut(settings, request, device, job.strips, cut_each);
+        Self {
+            copies: strips,
+            job,
+            cut_each,
+            precut,
+            cut_first,
+        }
+    }
+
+    /// Whether the first page of `device` has auto cut, which cuts off the blank tape between
+    /// cutter and print head (E19).
+    fn cuts_at_the_start(&self, device: &DeviceInfo) -> bool {
+        self.job.auto_cut()
+            || self.cut_each.is_some()
+            || (self.precut && device.flags.contains(DeviceFlags::HAS_PRECUT))
+    }
+}
+
+/// What the preview needs to know about the printer (FR-PRV-01).
+struct Shown<'a> {
+    device: &'a DeviceInfo,
+    media: Media,
+    across: Across,
+    resolution: Resolution,
+}
+
+impl Shown<'_> {
+    /// The preview of `labels` as this printer prints and cuts them.
+    fn image(&self, request: &LabelRequest, labels: &[Label], cutting: &Cutting) -> TapePreview {
+        let labels: Vec<Label> = labels
+            .iter()
+            .map(|label| Label {
+                image: label.image.without_overlap(self.across.overlap),
+                margins: label.margins.clone(),
+            })
+            .collect();
+        let along = self.resolution.along;
+        let auto_cut = cutting.cuts_at_the_start(self.device);
+        let dots =
+            |cmm: Option<u16>| cmm.map_or(0, |cmm| Length::CentiMm(u32::from(cmm)).to_px(along));
+        let settings = &request.settings;
+        let pieces = Pieces {
+            margins: Some(margins(self.device, settings.margin, along)),
+            blank_start: if auto_cut {
+                0
+            } else {
+                dots(self.device.blank_start_cmm)
+            },
+            minimum: dots(self.device.min_tape_cmm),
+            copies: cutting.copies.size,
+            auto_cut: Some(auto_cut),
+            open_end: settings.chain && !request.cut_after,
+        };
+        preview::image(&labels, &self.tape(), pieces, self.resolution)
+    }
+
+    fn tape(&self) -> Tape {
+        let heat_shrink = tape::is_heat_shrink(self.media.media_type);
+        Tape {
+            model: Some(self.device.name),
+            ..Tape::new(self.media.tape, heat_shrink, self.across.edge)
+        }
+    }
+}
+
+/// The preview without output for `--tape-width` (FR-PRV-01, Q-190): the labels as `device` would
+/// print them.
+fn show_inserted(
+    request: &LabelRequest,
+    device: &DeviceInfo,
+    tape: &'static TapeInfo,
+    ports: &mut Ports<'_>,
+    reporter: &mut dyn Reporter,
+) -> Result<(), UseCaseError> {
+    let settings = &request.settings;
+    let profile = Profile::of(device);
+    let (across, mut lengths, _) = inserted_tape(settings, device, tape, reporter);
+    let resolution = lengths.resolution;
+    let mut events = Vec::new();
+    let labels = render(request, across, resolution, ports, &mut events);
+    forward(reporter, events);
+    let rendered = labels?;
+    if rendered.is_empty() {
+        return Ok(());
+    }
+    let margin = margin_dots(settings.margin, device, profile, resolution, reporter);
+    let labels = with_margin_lines(
+        images(&rendered),
+        settings.margin,
+        profile,
+        resolution.along,
+    );
+    let cutting = Cutting::new(request, device, &labels, margin, lengths.maximum.dots);
+    lengths.strips = cutting.copies.several().then_some(cutting.copies);
+    lengths.minimum = minimum_label(device, profile, settings.margin, resolution.along);
+    let shown = Shown {
+        device,
+        media: Media::inserted(tape),
+        across,
+        resolution,
+    };
+    let image = shown.image(request, &rendered, &cutting);
+    preview::show(&image, &lengths.of(&labels), ports)
+}
+
+/// The margins before and after a label in dots along the tape: `--margin` on reference models,
+/// otherwise the ones the printer keeps by itself.
+fn margins(device: &DeviceInfo, margin: Option<Ends>, dpi: u32) -> (u32, u32) {
+    match margin {
+        Some(margin) if Profile::of(device).is_reference() => margin.to_px(dpi),
+        _ => (default_margin(device), default_margin(device)),
+    }
+}
+
+/// The margin in dots without a margin command (Q-103, E28).
+fn default_margin(device: &DeviceInfo) -> u32 {
+    if device.flags.contains(DeviceFlags::D460BT_MAGIC) {
+        DM_MARGIN_DOTS
+    } else {
+        DEFAULT_MARGIN_DOTS
+    }
 }
 
 /// The images of a job and how often they are printed (FR-OUT-03, FR-OUT-05).
@@ -1126,17 +1353,20 @@ pub(crate) fn inserted_tape(
     device: &DeviceInfo,
     tape: &'static TapeInfo,
     reporter: &mut dyn Reporter,
-) -> (Across, Lengths) {
-    let media = Media {
-        tape: Some(tape),
-        media_type: MEDIA_TYPE_LAMINATED,
-    };
+) -> (Across, Lengths, Tape) {
+    let media = Media::inserted(tape);
     let print_width = printable_px(device, tape, reporter);
     let resolution = resolution(settings, device, media.media_type, reporter);
     let across = across(settings, device, media, print_width, reporter);
     let minimum = minimum_label(device, Profile::of(device), None, resolution.along);
     let lengths = Lengths::new(resolution, minimum, Some(media.media_type));
-    (across, lengths)
+    let shown = Shown {
+        device,
+        media,
+        across,
+        resolution,
+    };
+    (across, lengths, shown.tape())
 }
 
 /// The tape in the printer.
@@ -1153,6 +1383,14 @@ impl Media {
         Self {
             tape: tape::find_by_mm(status.media_width_mm()),
             media_type: status.media_type(),
+        }
+    }
+
+    /// `tape` for `--tape-width`: laminated.
+    fn inserted(tape: &'static TapeInfo) -> Self {
+        Self {
+            tape: Some(tape),
+            media_type: MEDIA_TYPE_LAMINATED,
         }
     }
 
@@ -1284,14 +1522,6 @@ fn full_width(
     let width = full.min(device.max_px);
     let overlap = (OVERLAP_180 * (device.dpi / 180)).min((device.max_px - width) / 2);
     (u32::from(width), u32::from(overlap))
-}
-
-/// The labels as they are on the tape, for the preview (FR-OUT-08).
-fn on_tape(labels: &[Bitmap], overlap: u32) -> Vec<Bitmap> {
-    labels
-        .iter()
-        .map(|label| label.without_overlap(overlap))
-        .collect()
 }
 
 /// `--halfcut` for models with a half cutter; a warning and `false` for the others (FR-PRN-09).

@@ -6,7 +6,7 @@ Instructions for AI agents working in this repository. Maintained according to N
 
 `pt-print` prints labels on Brother P-Touch printers via USB, Bluetooth (RFCOMM) or `lp` (CUPS), or writes them as PNG. It is a Rust reimplementation of `ptouch-print` (C) and `pt-p710bt-label-maker` (Python). The command line of `ptouch-print` is kept.
 
-**Status:** M1–M12 and M13.1–M13.3 are implemented; M12.8 has no device test yet. M13.4–M13.7 are planned, their questions are answered (Q-184–Q-200). The header of `docs/specification.md` holds the status of each milestone and the open questions on later versions. Sub-steps of a milestone are implemented and committed individually. Hardware checklists in `docs/device-tests.md` are run by the owner. Implementation of a milestone starts only once no question for its chapters is open (NFR-09).
+**Status:** M1–M12 and M13.1–M13.4 are implemented; M12.8 has no device test yet. M13.5–M13.7 are planned, their questions are answered (Q-184–Q-200). The header of `docs/specification.md` holds the status of each milestone and the open questions on later versions. Sub-steps of a milestone are implemented and committed individually. Hardware checklists in `docs/device-tests.md` are run by the owner. Implementation of a milestone starts only once no question for its chapters is open (NFR-09).
 
 Priority: the **PT-P710BT** is the only test device. Features are implemented for it first and verified on it.
 
@@ -47,7 +47,7 @@ Cargo workspace with one crate per layer under `crates/`; dependencies point dow
 Test locations:
 - Unit tests next to the code; CLI tests in `crates/pt-print/tests/` (`CliRunner` in `tests/common/mod.rs`, `assert_cmd` end-to-end tests in `tests/e2e.rs`).
 - Status fixtures: `pt_print_protocol::testing`; real captures as commented hex in `tests/fixtures/status/`.
-- Golden images: `tests/golden/render/<id>-<case>.png`, helper `pt_print_render::testing::assert_golden`; diffs go to `target/golden-diff/`.
+- Golden images: `tests/golden/render/<id>-<case>.png`, helper `pt_print_render::testing::assert_golden`; color images of the preview: `tests/golden/preview/`, helper `assert_golden_color`; diffs go to `target/golden-diff/`.
 - Generated files, checked by tests in `crates/pt-print/tests/{man,docs}.rs`: `man/pt-print.1` and `man/macos/pt-print.1` (from `clap` per platform and `man/sections.roff` with `.\" {linux}`/`.\" {macos}` blocks), `udev/20-usb-pt-print-permissions.rules` (from the device table), the options tables in `README.md` (from the `clap` definitions of all platforms; an option of some platforms only names them, Q-124: so never edit them by hand, regenerate them). README examples in ```` ```sh test ```` blocks are run by the tests.
 - Test fonts: `tests/fonts/` (Roboto, Apache-2.0; Roboto Mono, OFL-1.1; the license of the KaTeX fonts, which come from `ratex-katex-fonts`); since M7 also embedded in the program (FR-PLT-03). Tests load fonts only from there (`SystemFonts::from_paths`), never from the system, so golden images are reproducible.
 
