@@ -117,8 +117,13 @@ pub enum ArgsError {
         /// The value as given.
         value: String,
     },
-    /// Not a width of `--tape-width` (FR-OUT-02, Q-191 (7), exit 1): the value as given.
-    InvalidTapeWidth(String),
+    /// Not a width of `--tape-width` or `--require-tape` (FR-OUT-02, Q-191 (7), exit 1).
+    InvalidTapeWidth {
+        /// The option.
+        option: &'static str,
+        /// The value as given.
+        value: String,
+    },
     /// A rule found while building the job list (V6).
     Validation(ValidationError),
 }
@@ -521,6 +526,10 @@ fn definition(platform: Platform) -> Command {
         .next_help_heading(PRINTING)
         .args([
             value("copies", "copies", "number").help("Sets the number of identical prints"),
+            value("require-tape", "require-tape", "mm").help(
+                "Print only if a tape of this width in mm is in the printer, otherwise stop with \
+                 an error: 3.5, 6, 9, 12, 18, 21, 24 or 36",
+            ),
             flag("auto-cut", "auto-cut").short('A').alias("precut").help(
                 "Add a cut before the label (useful in chain mode for cuts with minimal waste)",
             ),
@@ -701,6 +710,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("write-png", OptionId::WritePng),
     ("force-tape-width", OptionId::ForceTapeWidth),
     ("tape-width", OptionId::TapeWidth),
+    ("require-tape", OptionId::RequireTape),
     ("copies", OptionId::Copies),
     ("timeout", OptionId::Timeout),
     ("text", OptionId::Text),
@@ -1048,10 +1058,13 @@ fn measure_extra(matches: &ArgMatches) -> Result<Option<String>, ArgsError> {
     }
 }
 
-/// `--tape-width <mm>`: a tape of the table (FR-OUT-02, Q-190).
-fn tape_width(matches: &ArgMatches) -> Result<Option<&'static TapeInfo>, ArgsError> {
-    string(matches, "tape-width")
-        .map(|value| tape_of_width(&value).ok_or(ArgsError::InvalidTapeWidth(value)))
+/// `--tape-width <mm>`, `--require-tape <mm>`: a tape of the table (FR-OUT-02, FR-EXT-10, Q-190).
+fn tape_width(
+    matches: &ArgMatches,
+    option: &'static str,
+) -> Result<Option<&'static TapeInfo>, ArgsError> {
+    string(matches, option)
+        .map(|value| tape_of_width(&value).ok_or(ArgsError::InvalidTapeWidth { option, value }))
         .transpose()
 }
 
@@ -1430,7 +1443,8 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         text_threshold: text_threshold(matches)?,
         write_png: string(matches, "write-png").map(Into::into),
         force_tape_width: strict_number(matches, "force-tape-width", 1)?,
-        tape_width: tape_width(matches)?,
+        tape_width: tape_width(matches, "tape-width")?,
+        require_tape: tape_width(matches, "require-tape")?,
         copies: strict_at_least(matches, "copies", 1)?,
         timeout: timeout(matches)?,
         markdown: switch(matches, "markdown", "no-markdown"),

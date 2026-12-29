@@ -45,6 +45,8 @@ pub enum OptionId {
     ForceTapeWidth,
     /// `--tape-width`.
     TapeWidth,
+    /// `--require-tape` (FR-EXT-10).
+    RequireTape,
     Copies,
     Timeout,
     Text,
@@ -220,6 +222,7 @@ impl OptionId {
             Self::WritePng => "write-png",
             Self::ForceTapeWidth => "force-tape-width",
             Self::TapeWidth => "tape-width",
+            Self::RequireTape => "require-tape",
             Self::Copies => "copies",
             Self::Timeout => "timeout",
             Self::Text | Self::Positional => "text",
@@ -357,6 +360,8 @@ pub struct Arguments {
     pub force_tape_width: Option<u32>,
     /// `--tape-width` (FR-OUT-02, Q-190).
     pub tape_width: Option<&'static TapeInfo>,
+    /// `--require-tape`.
+    pub require_tape: Option<&'static TapeInfo>,
     /// `--copies`, ≥ 1 (Q-96).
     pub copies: Option<i64>,
     /// `--timeout`, ≥ 0 (Q-96).

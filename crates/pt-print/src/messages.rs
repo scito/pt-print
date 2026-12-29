@@ -48,11 +48,9 @@ pub fn validation_error(error: &ValidationError) -> String {
     }
 }
 
-/// Not a width of `--tape-width` (FR-OUT-02, Q-191 (7)).
-pub fn invalid_tape_width(value: &str) -> String {
-    format!(
-        "{PROGRAM}: invalid value for --tape-width: '{value}' (3.5, 6, 9, 12, 18, 21, 24 or 36)"
-    )
+/// Not a width of `--tape-width` or `--require-tape` (FR-OUT-02, Q-191 (7)).
+pub fn invalid_tape_width(option: &str, value: &str) -> String {
+    format!("{PROGRAM}: invalid value for --{option}: '{value}' (3.5, 6, 9, 12, 18, 21, 24 or 36)")
 }
 
 /// Syntax error with the hint to `--help`/`--usage` (FR-CLI-01).
@@ -352,6 +350,7 @@ fn printer_error(error: &PrinterError, platform: Platform) -> (String, u8) {
         | PrinterError::BluetoothPortNoStatus { .. }
         | PrinterError::NoChannel
         | PrinterError::NotReady(_)
+        | PrinterError::WrongTape { .. }
         | PrinterError::TooLarge(_)
         | PrinterError::TooLong(_) => exit::FAILURE,
         PrinterError::TurnedOff

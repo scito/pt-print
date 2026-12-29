@@ -193,3 +193,6 @@ FR-EXT-13
 FR-EXT-15
 V50
 V51
+# --require-tape
+FR-EXT-10
+V52
