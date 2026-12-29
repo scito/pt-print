@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 use pt_print_protocol::device;
 use pt_print_render::{
     Align, Angle, Ends, FontSize, FrameStyle, Length, Ligatures, LineDistribution, LineSpacing,
-    MAX_TEXT_THRESHOLD, QrEcc, SymbolFonts, VAlign, VBox, cable_diameter_in_range,
-    column_gap_in_range, line_gap_in_range, max_len_in_range, measure_extra_valid,
+    MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, QrEcc, SymbolFonts, VAlign, VBox,
+    cable_diameter_in_range, column_gap_in_range, line_gap_in_range, max_len_in_range,
+    measure_extra_valid,
 };
 use toml::{Table, Value};
 
@@ -319,6 +320,10 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
             &mut values.text_threshold,
             int(value, 1, i64::from(MAX_TEXT_THRESHOLD)),
         ),
+        "image-threshold" => assign(
+            &mut values.image_threshold,
+            int(value, 1, i64::from(MAX_IMAGE_THRESHOLD)),
+        ),
         "align" => assign(&mut values.align, value.as_str().and_then(Align::parse)),
         "valign" | "vbox" | "tight-lines" | "vmargin" | "measure-extra" | "line-distribution"
         | "line-spacing" | "line-gap" | "max-length" | "max-font-size" | "min-font-size"
@@ -504,6 +509,8 @@ pub struct ConfigValues {
     pub font_size: Option<FontSize>,
     /// `text-threshold` (FR-TXT-06).
     pub text_threshold: Option<u8>,
+    /// `image-threshold` (FR-EXT-11).
+    pub image_threshold: Option<u8>,
     pub align: Option<Align>,
     /// `valign` (FR-TXT-07).
     pub valign: Option<VAlign>,
@@ -648,6 +655,7 @@ mod tests {
             symbol-fonts = ["a,b.ttf", "auto"]
             font-size = 0
             text-threshold = 40
+            image-threshold = 70
             align = "center"
             valign = "top"
             line-distribution = "stack"
@@ -713,6 +721,7 @@ mod tests {
                 symbol_fonts: SymbolFonts::from_list(["a,b.ttf", "auto"]),
                 font_size: Some(FontSize::AUTOMATIC),
                 text_threshold: Some(40),
+                image_threshold: Some(70),
                 align: Some(Align::Center),
                 valign: Some(VAlign::Top),
                 line_distribution: Some(LineDistribution::Stack),

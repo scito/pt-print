@@ -84,6 +84,8 @@ pub enum OptionId {
     DrawViewBox,
     /// `--draw-stroke` (FR-EXT-06, M12.6).
     DrawStroke,
+    /// `--image-threshold` (FR-EXT-11).
+    ImageThreshold,
     /// `--draw-fill` (FR-EXT-06, M12.6).
     DrawFill,
     /// `--no-draw-fill` (FR-EXT-06, M12.6).
@@ -256,6 +258,7 @@ impl OptionId {
             Self::DrawSvgPath => "draw-svg-path",
             Self::DrawViewBox => "draw-viewbox",
             Self::DrawStroke => "draw-stroke",
+            Self::ImageThreshold => "image-threshold",
             Self::DrawFill => "draw-fill",
             Self::NoDrawFill => "no-draw-fill",
             Self::QrEcc => "qr-ecc",

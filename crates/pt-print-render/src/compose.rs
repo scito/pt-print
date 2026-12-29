@@ -644,7 +644,12 @@ fn between_margins(
         }
         // Images and QR codes keep their size on the tape (FR-PRN-07).
         Job::Image { path, scaled } => {
-            let image = image::load(context.images, path, scaled.then_some(space))?;
+            let image = image::load(
+                context.images,
+                path,
+                scaled.then_some(space),
+                inner.vertical.image_threshold(),
+            )?;
             let margins = top > 0 || bottom > 0;
             fit_image(context, image, path, &inner, margins)?
                 .stretch_along(style.resolution.stretch())

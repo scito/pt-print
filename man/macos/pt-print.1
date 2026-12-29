@@ -33,6 +33,9 @@ Print the given png image (converted to black/white); \- reads it from stdin
 \fB\-I\fR, \fB\-\-image\-scaled\fR \fI<file>\fR
 Print the given png image (converted to black/white), scaled down if higher than the tape width; \- reads it from stdin
 .TP
+\fB\-\-image\-threshold\fR \fI<percent>\fR
+Luminance in percent below which a dot of an image is black, 1\-100 (default 50); larger is darker
+.TP
 \fB\-Q\fR, \fB\-\-qrcode\fR \fI<text>\fR
 Print <text> as a QR code across the tape
 .TP
@@ -545,6 +548,9 @@ string
 .TP
 \fBfont\-size\fR
 number, 0 or 0.01 to 144 with up to two decimal places
+.TP
+\fBimage\-threshold\fR
+integer 1\(en100
 .TP
 \fBalign\fR
 "left", "center" or "right"

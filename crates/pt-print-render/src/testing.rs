@@ -151,6 +151,18 @@ fn write_file(path: &Path, bytes: &[u8]) {
         .unwrap_or_else(|error| panic!("cannot write {}: {error}", path.display()));
 }
 
+/// Writes a PNG of all 256 gray values from black (left) to white, one per column (FR-EXT-11).
+///
+/// # Panics
+/// If the file cannot be written.
+#[allow(clippy::unwrap_used)]
+pub fn write_gray_ramp(file: &Path, height: u32) {
+    let gray = |x: u32, _| image::Luma([u8::try_from(x).unwrap()]);
+    image::GrayImage::from_fn(256, height, gray)
+        .save(file)
+        .unwrap();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

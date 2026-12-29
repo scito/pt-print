@@ -10,6 +10,7 @@ use crate::bitmap::Bitmap;
 use crate::drawing::ViewBox;
 use crate::font_size::{FontSize, hundredths, hundredths_of_number};
 use crate::frame::FrameStyle;
+use crate::image::DEFAULT_IMAGE_THRESHOLD;
 use crate::length::{Ends, Length};
 use crate::text::{Ligatures, MIN_FONT_SIZE, TextError};
 
@@ -296,6 +297,8 @@ pub enum VerticalSetting {
     DrawStroke(Length),
     /// `--draw-fill` (`true`) or `--no-draw-fill` (`false`, FR-EXT-06, M12.6).
     DrawFill(bool),
+    /// `--image-threshold` in percent (FR-EXT-11).
+    ImageThreshold(u8),
     /// `--frame` or `--no-frame` (`None`, FR-OUT-09, M12.7): for every job, not only text.
     Frame(Option<FrameStyle>),
     /// `--frame-stroke` (FR-OUT-09, M12.7).
@@ -339,6 +342,7 @@ impl VerticalSetting {
             Self::ColumnGap(_) => "column-gap",
             Self::DrawViewBox(_) => "draw-viewbox",
             Self::DrawStroke(_) => "draw-stroke",
+            Self::ImageThreshold(_) => "image-threshold",
             Self::DrawFill(true) => "draw-fill",
             Self::DrawFill(false) => "no-draw-fill",
             Self::Frame(Some(_)) => "frame",
@@ -402,6 +406,8 @@ pub struct Vertical {
     pub draw_stroke: Option<Length>,
     /// `--draw-fill`: the area without a stroke (FR-EXT-06, M12.6).
     pub draw_fill: bool,
+    /// `--image-threshold` in percent; `None` is the default (FR-EXT-11).
+    pub image_threshold: Option<u8>,
     /// `--frame` (FR-OUT-09, M12.7).
     pub frame: Option<FrameStyle>,
     /// `--frame-stroke`; `None` is the default of 2 px (FR-OUT-09, M12.7).
@@ -438,10 +444,16 @@ impl Vertical {
             VerticalSetting::DrawViewBox(area) => self.draw_viewbox = area,
             VerticalSetting::DrawStroke(stroke) => self.draw_stroke = Some(stroke),
             VerticalSetting::DrawFill(fill) => self.draw_fill = fill,
+            VerticalSetting::ImageThreshold(percent) => self.image_threshold = Some(percent),
             VerticalSetting::Frame(style) => self.frame = style,
             VerticalSetting::FrameStroke(stroke) => self.frame_stroke = Some(stroke),
             VerticalSetting::Ligatures(ligatures) => self.ligatures = ligatures,
         }
+    }
+
+    /// `--image-threshold` or its default (FR-EXT-11).
+    pub fn image_threshold(&self) -> u8 {
+        self.image_threshold.unwrap_or(DEFAULT_IMAGE_THRESHOLD)
     }
 
     /// The distribution `--valign top`/`bottom` ignores, with the `--valign` value (Q-138):

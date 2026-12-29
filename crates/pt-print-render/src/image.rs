@@ -20,8 +20,12 @@ pub fn is_png(bytes: &[u8]) -> bool {
 /// Smallest accepted file size in bytes (FR-IMG-03).
 const MIN_FILE_LEN: usize = 10;
 
-/// Luminance below which a pixel is black (FR-IMG-04).
-const BLACK_THRESHOLD: u32 = 128;
+/// Default of `--image-threshold`: luminance in percent of white below which a pixel is black; the
+/// same as 128 of 255 (FR-IMG-04, FR-EXT-11).
+pub const DEFAULT_IMAGE_THRESHOLD: u8 = 50;
+
+/// Largest `--image-threshold`: everything but white is black (FR-EXT-11).
+pub const MAX_IMAGE_THRESHOLD: u8 = 100;
 
 /// Largest alpha value of libgd (fully transparent, FR-IMG-04).
 const GD_ALPHA_MAX: u32 = 127;
@@ -66,7 +70,7 @@ impl<R: Read> ImageSource for FileImageSource<R> {
 pub struct ImageError;
 
 /// Loads `path` and converts it to 1 bit; with `scale_to` an image higher than that is scaled
-/// down to that height first (FR-IMG-01…04).
+/// down to that height first (FR-IMG-01…04). `threshold`: `--image-threshold` in percent.
 ///
 /// # Errors
 /// [`ImageError`] if the file is missing, too short, not a PNG or not decodable.
@@ -74,13 +78,14 @@ pub fn load(
     source: &mut dyn ImageSource,
     path: &Path,
     scale_to: Option<u32>,
+    threshold: u8,
 ) -> Result<Bitmap, ImageError> {
     let image = decode(source, path)?;
     let image = match scale_to {
         Some(height) if image.height() > height => scale(&image, height),
         _ => image,
     };
-    Ok(to_bw(&image))
+    Ok(to_bw(&image, threshold))
 }
 
 /// Loads `path`, scales it to exactly `height` (also up, aspect ratio kept) and converts it to
@@ -92,6 +97,7 @@ pub fn load_with_height(
     source: &mut dyn ImageSource,
     path: &Path,
     height: u32,
+    threshold: u8,
 ) -> Result<Bitmap, ImageError> {
     let image = decode(source, path)?;
     let image = if image.height() == height || height == 0 {
@@ -99,7 +105,7 @@ pub fn load_with_height(
     } else {
         scale(&image, height)
     };
-    Ok(to_bw(&image))
+    Ok(to_bw(&image, threshold))
 }
 
 fn decode(source: &mut dyn ImageSource, path: &Path) -> Result<RgbaImage, ImageError> {
@@ -123,8 +129,10 @@ fn scale(image: &RgbaImage, height: u32) -> RgbaImage {
     image::imageops::resize(image, width, height, FilterType::Triangle)
 }
 
-/// 1-bit conversion with the luminance and alpha rules of libgd (FR-IMG-04).
-pub fn to_bw(image: &RgbaImage) -> Bitmap {
+/// 1-bit conversion with the luminance and alpha rules of libgd (FR-IMG-04); a pixel is black if
+/// its luminance is below `threshold` percent of white (FR-EXT-11).
+pub fn to_bw(image: &RgbaImage, threshold: u8) -> Bitmap {
+    let threshold = u32::from(threshold) * 255;
     let mut bitmap = Bitmap::new(image.width(), image.height());
     for (x, y, pixel) in image.enumerate_pixels() {
         let [r, g, b, a] = pixel.0;
@@ -132,7 +140,7 @@ pub fn to_bw(image: &RgbaImage) -> Bitmap {
         let gd_alpha = GD_ALPHA_MAX - u32::from(a >> 1);
         let lum = (299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b)) / 1000;
         let lum = (lum * (GD_ALPHA_MAX - gd_alpha) + 255 * gd_alpha) / GD_ALPHA_MAX;
-        bitmap.set(x, y, lum < BLACK_THRESHOLD);
+        bitmap.set(x, y, lum * 100 < threshold);
     }
     bitmap
 }
@@ -167,26 +175,48 @@ mod tests {
             3 => Rgba([127, 127, 127, 255]), // lum 127 -> black
             _ => Rgba([0, 0, 0, 100]),       // mostly transparent -> white
         });
-        assert_eq!(to_bw(&image).to_ascii(), "#..#.\n");
+        assert_eq!(to_bw(&image, 50).to_ascii(), "#..#.\n");
+    }
+
+    #[test]
+    fn fr_ext_11_threshold() {
+        let gray = RgbaImage::from_fn(256, 1, |x, _| {
+            let lum = u8::try_from(x).unwrap();
+            Rgba([lum, lum, lum, 255])
+        });
+        let black = |percent| to_bw(&gray, percent).count_black();
+        // the default is that of libgd: luminance below 128
+        assert_eq!(black(DEFAULT_IMAGE_THRESHOLD), 128);
+        assert_eq!([1, 25, 75, 99].map(black), [3, 64, 192, 253]);
+        // only white stays white
+        assert_eq!(black(MAX_IMAGE_THRESHOLD), 255);
+        let transparent = RgbaImage::new(3, 1);
+        assert_eq!(to_bw(&transparent, 100).count_black(), 0);
     }
 
     #[test]
     fn fr_img_03_signature_and_length() {
         let valid = png(&RgbaImage::new(2, 2));
-        assert!(load(&mut Memory(valid.clone()), Path::new("a.png"), None).is_ok());
+        assert!(load(&mut Memory(valid.clone()), Path::new("a.png"), None, 50).is_ok());
         assert_eq!(
-            load(&mut Memory(b"GIF89a....".to_vec()), Path::new("a"), None),
+            load(
+                &mut Memory(b"GIF89a....".to_vec()),
+                Path::new("a"),
+                None,
+                50
+            ),
             Err(ImageError)
         );
         assert_eq!(
-            load(&mut Memory(valid[..8].to_vec()), Path::new("a"), None),
+            load(&mut Memory(valid[..8].to_vec()), Path::new("a"), None, 50),
             Err(ImageError)
         );
         assert_eq!(
             load(
                 &mut FileImageSource::new(std::io::empty()),
                 Path::new("/no/such.png"),
-                None
+                None,
+                50
             ),
             Err(ImageError)
         );
@@ -196,28 +226,28 @@ mod tests {
     fn fr_img_03_stdin() {
         let bytes = png(&RgbaImage::from_pixel(3, 2, Rgba([0, 0, 0, 255])));
         let mut source = FileImageSource::new(std::io::Cursor::new(bytes));
-        let bitmap = load(&mut source, Path::new("-"), None).unwrap();
+        let bitmap = load(&mut source, Path::new("-"), None, 50).unwrap();
         assert_eq!(bitmap.count_black(), 6);
     }
 
     #[test]
     fn fr_img_02_scales_only_down() {
         let tall = png(&RgbaImage::from_pixel(10, 100, Rgba([0, 0, 0, 255])));
-        let scaled = load(&mut Memory(tall.clone()), Path::new("a"), Some(50)).unwrap();
+        let scaled = load(&mut Memory(tall.clone()), Path::new("a"), Some(50), 50).unwrap();
         assert_eq!((scaled.width(), scaled.height()), (5, 50));
         let thin = png(&RgbaImage::from_pixel(1, 100, Rgba([0, 0, 0, 255])));
-        let scaled = load(&mut Memory(thin), Path::new("a"), Some(10)).unwrap();
+        let scaled = load(&mut Memory(thin), Path::new("a"), Some(10), 50).unwrap();
         assert_eq!((scaled.width(), scaled.height()), (1, 10));
-        let small = load(&mut Memory(tall), Path::new("a"), Some(200)).unwrap();
+        let small = load(&mut Memory(tall), Path::new("a"), Some(200), 50).unwrap();
         assert_eq!(small.height(), 100);
     }
 
     #[test]
     fn fr_md_05_scaled_to_height_up_and_down() {
         let image = png(&RgbaImage::from_pixel(10, 20, Rgba([0, 0, 0, 255])));
-        let up = load_with_height(&mut Memory(image.clone()), Path::new("a"), 40).unwrap();
+        let up = load_with_height(&mut Memory(image.clone()), Path::new("a"), 40, 50).unwrap();
         assert_eq!((up.width(), up.height()), (20, 40));
-        let down = load_with_height(&mut Memory(image), Path::new("a"), 10).unwrap();
+        let down = load_with_height(&mut Memory(image), Path::new("a"), 10, 50).unwrap();
         assert_eq!((down.width(), down.height()), (5, 10));
     }
 }
