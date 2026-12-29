@@ -10,6 +10,7 @@ fn roboto() -> Face {
         index: 0,
         path: None,
         weight: REGULAR_WEIGHT,
+        closest_in: None,
     })
     .unwrap()
 }

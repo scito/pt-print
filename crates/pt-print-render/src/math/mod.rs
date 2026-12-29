@@ -112,6 +112,7 @@ impl FormulaFonts {
                     index: 0,
                     path: None,
                     weight: REGULAR_WEIGHT,
+                    closest_in: None,
                 })
             });
             self.0.insert(name.to_owned(), face);

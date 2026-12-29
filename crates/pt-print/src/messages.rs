@@ -74,6 +74,13 @@ pub enum Stream {
     Err,
 }
 
+/// The warning about a font that stands in for one of its family (FR-TXT-03, Q-232).
+fn closest_font(font: &str, family: &str) -> String {
+    format!(
+        "warning: no font of the family '{family}' has the name '{font}', using the closest one"
+    )
+}
+
 /// Text of an event, or `None` if it is not shown (debug-only events without `--debug`).
 pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
     let out = |text: String| Some((Stream::Out, text));
@@ -81,6 +88,7 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         Event::Render(RenderEvent::FontLookupUnavailable) => {
             out("warning: font config not available".to_owned())
         }
+        Event::Render(RenderEvent::ClosestFont { font, family }) => out(closest_font(font, family)),
         Event::Render(RenderEvent::UsingFontFile(path)) if debug => {
             out(format!("using font file '{}'", path.display()))
         }
@@ -518,6 +526,21 @@ mod tests {
         assert_eq!(
             font_list(&[family("DejaVu Sans", false), family("Roboto", true)]),
             "DejaVu Sans\nRoboto\t(built-in)\n"
+        );
+    }
+
+    #[test]
+    fn fr_txt_03_warning_for_the_closest_font() {
+        let closest = Event::Render(RenderEvent::ClosestFont {
+            font: "Linux Libertine:bold".into(),
+            family: "Linux Libertine O".into(),
+        });
+        let (stream, text) = event(&closest, false).unwrap();
+        assert!(matches!(stream, Stream::Out));
+        assert_eq!(
+            text,
+            "warning: no font of the family 'Linux Libertine O' has the name \
+             'Linux Libertine:bold', using the closest one"
         );
     }
 
