@@ -12,6 +12,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 - `--font`, `--code-font` and `--font-size` are settings like `-a` (FR-CLI-03, Q-212): with `--multi-label` they apply to the following texts, so one label can have several fonts and sizes. Before an `-n` they apply from this line on: `pt-print --multi-label -t Title -s 8 -n Subtitle` (Q-214). Without `--multi-label`, different values are an error; before, the last one won.
 
+### Fixed
+
+- `-W` with a text whose lines do not fit across the tape: `<n> lines do not fit on a tape of <px> px` instead of `word '' is longer than …` (FR-LAY-05).
+
 ## [0.3.1] - 2026-12-28
 
 ### Added

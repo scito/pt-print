@@ -2718,6 +2718,13 @@ mod tests {
             let tall: Vec<&str> = vec!["a"; 12];
             let (error, _) = limited(&[text(&tall)], &[wrap, max], |_| {});
             assert_eq!(error.unwrap_err(), "12 lines do not fit on a tape of 76 px");
+            // every word fits, but the lines they need do not; also with a line in another size
+            let words = ["word"; 30].join(" ");
+            let (error, _) = limited(&[text(&[&words])], &[wrap, max], |_| {});
+            assert_eq!(error.unwrap_err(), "10 lines do not fit on a tape of 76 px");
+            let mixed = sized(&[(&words, 0), ("b", 5)]);
+            let (error, _) = limited(&[mixed], &[wrap, max], |_| {});
+            assert_eq!(error.unwrap_err(), "11 lines do not fit on a tape of 76 px");
         }
 
         #[test]

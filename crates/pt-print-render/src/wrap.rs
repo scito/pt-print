@@ -72,7 +72,11 @@ pub(crate) fn render_wrapped(
                 // the height first (Q-144 (5)): the message of FR-TXT-04
                 return plain_text(context, &plain(lines), style, false);
             }
-            None => return search.word_too_long(context, vertical.min_size(), limit, option),
+            None => match search.fixed(context.engine, vertical.min_size(), limit_px) {
+                // every word fits, but not that many lines: the message of FR-TXT-04
+                Some(lines) => (vertical.min_size(), lines),
+                None => return search.word_too_long(context, vertical.min_size(), limit, option),
+            },
         }
     } else {
         let size = line::largest(&fonts, FontSize::AUTOMATIC);
