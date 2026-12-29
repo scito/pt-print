@@ -33,7 +33,7 @@ impl Overlay {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Job {
     /// A text block with any number of lines (FR-TXT-01, M11.1).
-    Text(Vec<String>),
+    Text(TextBlock),
     /// A PNG image; `scaled` shrinks it to the tape width (FR-IMG-01, FR-IMG-02).
     Image {
         /// Path of the image, `-` for stdin (FR-IMG-03).
@@ -63,6 +63,31 @@ pub enum Job {
     /// `--font`, `--code-font` or `--font-size` for the following text blocks until the next one of
     /// the same option (FR-CLI-03, Q-212); renders nothing.
     Font(FontSetting),
+}
+
+/// The lines of a text block (FR-TXT-01).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TextBlock {
+    /// The lines.
+    pub lines: Vec<String>,
+    /// `--font`, `--code-font` and `--font-size` between the block and its `-n`, in order: each
+    /// applies from the line with this index on (Q-214).
+    pub fonts: Vec<(usize, FontSetting)>,
+}
+
+impl From<Vec<String>> for TextBlock {
+    fn from(lines: Vec<String>) -> Self {
+        Self {
+            lines,
+            fonts: Vec::new(),
+        }
+    }
+}
+
+impl FromIterator<String> for TextBlock {
+    fn from_iter<I: IntoIterator<Item = String>>(lines: I) -> Self {
+        lines.into_iter().collect::<Vec<_>>().into()
+    }
 }
 
 /// One of the order-dependent options of the font (FR-CLI-03, Q-212).

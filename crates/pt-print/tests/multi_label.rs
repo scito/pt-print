@@ -135,6 +135,29 @@ fn v26_only_with_multi_label() {
 }
 
 #[test]
+fn q_214_fonts_from_a_line_on() {
+    let multi = |args: &[&str]| label(&[&["--multi-label"], args].concat());
+    // no error, and the first line keeps the automatic size
+    let title = multi(&["-t", "Title", "-s", "8", "-n", "Subtitle"]);
+    assert_ne!(title, multi(&["-s", "8", "-t", "Title", "-n", "Subtitle"]));
+    assert_ne!(title, multi(&["-t", "Title", "-n", "Subtitle"]));
+    // `\n` lines inherit it, and so do the following blocks
+    let lines = multi(&["-t", "Title", "-s", "8", "-n", "b", "-n", "c"]);
+    assert_eq!(lines, multi(&["-t", "Title", "-s", "8", "-n", r"b\nc"]));
+    assert_eq!(
+        multi(&["-t", "Title", "-s", "8", "-n", "b", "-t", "c"]),
+        multi(&["-t", "Title", "-s", "8", "-n", "b", "-s", "8", "-t", "c"])
+    );
+    let mono = ["-t", "Title", "--font", "Roboto Mono", "-n", "b"];
+    assert_ne!(multi(&mono), multi(&["-t", "Title", "-n", "b"]));
+    // without --multi-label the whole label
+    assert_eq!(
+        label(&["-t", "Title", "-s", "8", "-n", "b"]),
+        label(&["-s", "8", "-t", "Title", "-n", "b"])
+    );
+}
+
+#[test]
 fn q_194_files_keep_their_place() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("name.txt");

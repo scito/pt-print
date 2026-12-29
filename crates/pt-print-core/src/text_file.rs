@@ -113,7 +113,10 @@ pub fn prepare(
         file.lines = lines.len();
         if let Some(Job::Text(block)) = arguments.jobs.get_mut(file.job) {
             // the empty first line holds the place of the file
-            block.splice(..1, lines);
+            for (line, _) in &mut block.fonts {
+                *line = (*line + lines.len()).saturating_sub(1);
+            }
+            block.lines.splice(..1, lines);
         }
     }
     let stdin_image = image.map(|(job, bytes)| {
@@ -137,15 +140,18 @@ fn replace_with_image(arguments: &mut Arguments, job: usize) {
     let Some(place) = arguments.jobs.get_mut(job) else {
         return;
     };
-    let Job::Text(mut lines) = std::mem::replace(place, image) else {
+    let Job::Text(mut block) = std::mem::replace(place, image) else {
         return;
     };
     // the empty first line held the place of stdin
-    let appended = lines.split_off(lines.len().min(1));
-    if appended.is_empty() {
+    block.lines.drain(..block.lines.len().min(1));
+    for (line, _) in &mut block.fonts {
+        *line = line.saturating_sub(1);
+    }
+    if block.lines.is_empty() {
         return;
     }
-    arguments.jobs.insert(job + 1, Job::Text(appended));
+    arguments.jobs.insert(job + 1, Job::Text(block));
     let later = arguments.text_files.iter_mut().map(|file| &mut file.job);
     for index in arguments.cuts.iter_mut().chain(later) {
         if *index > job {
@@ -193,6 +199,43 @@ mod tests {
         assert_eq!(lines(b"\na").unwrap(), ["", "a"]);
         assert_eq!(lines(b"\xef\xbb\xbfa").unwrap(), ["a"]);
         assert_eq!(lines(br"C:\new").unwrap(), [r"C:\new"]);
+    }
+
+    #[test]
+    fn q_214_fonts_after_a_file() {
+        use crate::{FontSetting, JobListBuilder};
+
+        let resolved = |stdin: &[u8]| {
+            let mut builder = JobListBuilder::new();
+            builder.text_file("-", TextFileKind::Detect);
+            builder.font(FontSetting::Font("X".into()));
+            builder.newline("c");
+            let arguments = Arguments {
+                multi_label: Some(true),
+                text_files: builder.text_files().to_vec(),
+                jobs: builder.build(),
+                force_tape_width: Some(76),
+                write_png: Some("a.png".into()),
+                ..Arguments::default()
+            };
+            let mut source = pt_print_render::FileImageSource::new(std::io::Cursor::new(stdin));
+            let prepared = prepare(&arguments, &ConfigValues::default(), &mut source).unwrap();
+            let blocks =
+                prepared
+                    .request
+                    .sections
+                    .concat()
+                    .into_iter()
+                    .filter_map(|job| match job {
+                        Job::Text(block) => Some((block.lines, block.fonts)),
+                        _ => None,
+                    });
+            blocks.collect::<Vec<_>>()
+        };
+        let font = |line| vec![(line, FontSetting::Font("X".into()))];
+        let lines = |lines: &[&str]| lines.iter().map(ToString::to_string).collect::<Vec<_>>();
+        assert_eq!(resolved(b"a\nb\n"), [(lines(&["a", "b", "c"]), font(2))]);
+        assert_eq!(resolved(b"\x89PNG\r\n\x1a\n"), [(lines(&["c"]), font(0))]);
     }
 
     #[test]

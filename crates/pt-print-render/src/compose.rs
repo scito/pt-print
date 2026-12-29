@@ -12,12 +12,13 @@ use crate::font_size::FontSize;
 use crate::frame::{Frame, FrameTooSmall};
 use crate::image::{ImageError, ImageSource};
 use crate::job::{FontSetting, Job, Overlay, overlay_group};
+use crate::line::{Line, lines_of};
 use crate::markdown::{self, MarkdownError};
 use crate::math::{self, Formula, FormulaFonts, MathError};
 use crate::qr::{self, Across, Neighbours, QrEcc, QrError};
 use crate::resolution::Resolution;
 use crate::text::{
-    Align, Face, Ligatures, TextEngine, TextError, TextEvent, TextStyle, render_text,
+    Align, Face, Ligatures, Row, TextEngine, TextError, TextEvent, TextStyle, render_text,
 };
 use crate::vertical::{Vertical, VerticalSetting};
 use crate::{flag, image, marks, max_len, rotate, upright, wrap};
@@ -522,7 +523,7 @@ fn between_margins(
     {
         return flag::render_flag(
             context,
-            lines,
+            &lines_of(lines, &inner),
             &inner,
             style.print_width,
             top,
@@ -532,14 +533,17 @@ fn between_margins(
     }
     let part = match job {
         Job::Text(lines) if inner.vertical.upright => {
-            upright::render_upright(context, lines, &inner)?
+            upright::render_upright(context, &lines_of(lines, &inner), &inner)?
         }
         Job::Text(lines) if inner.vertical.rotated() => {
-            rotate::render_rotated(context, lines, &inner, text_block)?
+            rotate::render_rotated(context, &lines_of(lines, &inner), &inner, text_block)?
         }
-        Job::Text(lines) => max_len::within_length(context, lines, &inner, |context, style| {
-            text_block(context, lines, style, false)
-        })?,
+        Job::Text(lines) => {
+            let lines = lines_of(lines, &inner);
+            max_len::within_length(context, &lines, &inner, |context, style| {
+                text_block(context, &lines, style, false)
+            })?
+        }
         // Images and QR codes keep their size on the tape (FR-PRN-07).
         Job::Image { path, scaled } => {
             let image = image::load(context.images, path, scaled.then_some(space))?;
@@ -598,39 +602,55 @@ fn between_margins(
 /// `compact`: as high as the block ([`TextStyle::compact`], FR-LAY-06).
 fn text_block(
     context: &mut Context<'_>,
-    lines: &[String],
+    lines: &[Line],
     style: &LabelStyle,
     compact: bool,
 ) -> Result<Bitmap, RenderError> {
-    if style.markdown || (style.latex && lines.iter().any(|line| math::has_formula(line))) {
+    if style.markdown || (style.latex && lines.iter().any(|line| math::has_formula(&line.text))) {
         return markdown::render_sections(context, lines, style, compact);
     }
     // a block without formulas is the same with and without `--latex` (FR-TEX-01)
-    let unescaped: Vec<String>;
+    let unescaped: Vec<Line>;
     let lines = if style.latex {
-        unescaped = lines.iter().map(|line| line.replace("\\$", "$")).collect();
+        let unescape = |line: &Line| Line {
+            text: line.text.replace("\\$", "$"),
+            font: Rc::clone(&line.font),
+        };
+        unescaped = lines.iter().map(unescape).collect();
         &unescaped
     } else {
         lines
     };
-    let face = context.face(&style.font, style.vertical.ligatures)?;
     if style.vertical.wrap {
-        return wrap::render_wrapped(context, lines, style, &face);
+        return wrap::render_wrapped(context, lines, style);
     }
-    let mut text_events = Vec::new();
-    let result = render_text(
-        context.engine,
-        &face,
-        lines,
-        &TextStyle {
-            compact,
-            ..style.text_style()
-        },
-        &mut text_events,
-    );
+    plain_text(context, lines, style, compact)
+}
+
+/// A text block without Markdown, formulas and `-W` (FR-TXT-04, FR-TXT-05, FR-TXT-07).
+pub(crate) fn plain_text(
+    context: &mut Context<'_>,
+    lines: &[Line],
+    style: &LabelStyle,
+    compact: bool,
+) -> Result<Bitmap, RenderError> {
+    let mut rows = Vec::with_capacity(lines.len());
+    for line in lines {
+        rows.push(Row {
+            text: line.text.clone(),
+            font: Rc::clone(&line.font),
+            face: context.face(&line.font.font, style.vertical.ligatures)?,
+        });
+    }
+    let mut events = Vec::new();
+    let style = TextStyle {
+        compact,
+        ..style.text_style()
+    };
+    let result = render_text(context.engine, &rows, &style, &mut events);
     context
         .events
-        .extend(text_events.into_iter().map(RenderEvent::Text));
+        .extend(events.into_iter().map(RenderEvent::Text));
     Ok(result?)
 }
 
@@ -983,7 +1003,6 @@ impl LabelStyle {
         TextStyle {
             print_width: self.print_width,
             resolution: self.resolution,
-            font_size: self.font_size,
             align: self.align,
             vertical: self.vertical,
             measure_extra: &self.measure_extra,
@@ -1032,14 +1051,10 @@ pub fn join(parts: &[Bitmap]) -> Option<Bitmap> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::Length;
-    use crate::font::SystemFonts;
-    use crate::image::FileImageSource;
-
-    fn style() -> LabelStyle {
-        LabelStyle {
+impl LabelStyle {
+    /// The style of a small label in Roboto.
+    pub(crate) fn default_for_tests() -> Self {
+        Self {
             print_width: 20,
             overlap: 0,
             edge: 0,
@@ -1059,6 +1074,18 @@ mod tests {
             qr_ecc: QrEcc::M,
             force: false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Length;
+    use crate::font::SystemFonts;
+    use crate::image::FileImageSource;
+
+    fn style() -> LabelStyle {
+        LabelStyle::default_for_tests()
     }
 
     fn render(jobs: &[Job], style: &LabelStyle) -> Result<Option<Bitmap>, RenderError> {
@@ -1380,7 +1407,7 @@ mod tests {
     fn fr_txt_03_fonts_only_loaded_for_text() {
         // no fonts available, but no text job either
         assert!(render(&[Job::Pad(Length::Px(5))], &style()).is_ok());
-        let error = render(&[Job::Text(vec!["x".into()])], &style()).unwrap_err();
+        let error = render(&[Job::Text(vec!["x".into()].into())], &style()).unwrap_err();
         assert_eq!(error.to_string(), "font 'Roboto' not found");
     }
 
@@ -1854,7 +1881,7 @@ mod tests {
             let aligned = [
                 Job::QrCode("x".into()),
                 Job::Align(Align::Center),
-                Job::Text(vec!["y".into()]),
+                Job::Text(vec!["y".into()].into()),
                 Job::Align(Align::Right),
             ];
             assert_eq!(qr_neighbours(&aligned, 0, false, None), n(false, true));
@@ -1974,6 +2001,116 @@ mod tests {
             let twice = label(&[formula(), mono(), formula()], &latex);
             let same = label(&[formula(), formula()], &latex);
             assert_ne!(twice, same);
+        }
+
+        /// A block of lines, each with the size that applies from it on.
+        fn sized(lines: &[(&str, u32)]) -> Job {
+            let size = |&(_, size): &(&str, u32)| FontSetting::Size(FontSize::points(size));
+            Job::Text(crate::TextBlock {
+                lines: lines.iter().map(|(line, _)| (*line).to_owned()).collect(),
+                fonts: lines.iter().map(size).enumerate().collect(),
+            })
+        }
+
+        #[test]
+        fn q_214_golden_fonts_of_lines() {
+            use crate::vertical::LineDistribution;
+            let wide = LabelStyle {
+                print_width: 128,
+                ..tape_12mm()
+            };
+            let title = || sized(&[("Title", 0), ("Subtitle", 8)]);
+            let with = |settings: &[VerticalSetting], job: Job| {
+                let settings = settings.iter().copied().map(Job::Vertical);
+                label(&settings.chain([job]).collect::<Vec<_>>(), &wide)
+            };
+            assert_golden("q-214-title", &with(&[], title()));
+            let stack = VerticalSetting::Distribution(LineDistribution::Stack);
+            assert_golden("q-214-stack", &with(&[stack], title()));
+            let length = VerticalSetting::MaxLen(Some(Length::Px(200)));
+            let long = sized(&[
+                ("A long title here", 0),
+                ("and a small subtitle below it", 8),
+            ]);
+            assert_golden(
+                "q-214-wrap",
+                &with(&[length, VerticalSetting::Wrap(true)], long),
+            );
+            assert_golden(
+                "q-214-rotate",
+                &with(&[VerticalSetting::Rotate(true)], title()),
+            );
+            assert_golden(
+                "q-214-vertical",
+                &with(
+                    &[VerticalSetting::Upright(true)],
+                    sized(&[("ABC", 0), ("DEF", 8)]),
+                ),
+            );
+            let markdown = LabelStyle {
+                markdown: true,
+                ..wide.clone()
+            };
+            let block = Job::Text(crate::TextBlock {
+                lines: ["**Title**", "---", "small `code`"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                fonts: vec![(2, FontSetting::Size(FontSize::points(8)))],
+            });
+            assert_golden("q-214-markdown", &label(&[block], &markdown));
+        }
+
+        #[test]
+        fn q_214_equal_fonts_print_as_one() {
+            // a setting that changes nothing gives the same pixels
+            let wide = LabelStyle {
+                print_width: 128,
+                ..tape_12mm()
+            };
+            for markdown in [false, true] {
+                let style = LabelStyle {
+                    markdown,
+                    ..wide.clone()
+                };
+                let fixed = LabelStyle {
+                    font_size: FontSize::points(12),
+                    ..style.clone()
+                };
+                let plain = [text(&["Title", "Subtitle"])];
+                let auto = sized(&[("Title", 0), ("Subtitle", 0)]);
+                assert_eq!(label(&[auto], &style), label(&plain, &style));
+                let twelve = sized(&[("Title", 12), ("Subtitle", 12)]);
+                assert_eq!(label(&[twelve], &style), label(&plain, &fixed));
+            }
+        }
+
+        #[test]
+        fn q_214_fixed_lines_keep_their_size() {
+            // the small line leaves more room for the others
+            let wide = LabelStyle {
+                print_width: 128,
+                ..tape_12mm()
+            };
+            let sizes = |job: Job| {
+                let mut events = Vec::new();
+                let mut fonts = SystemFonts::from_paths([concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../tests/fonts"
+                )]);
+                let mut images = FileImageSource::new(std::io::empty());
+                render_label(&[job], &wide, &mut fonts, &mut images, &mut events).unwrap();
+                let size = |event: &RenderEvent| match event {
+                    RenderEvent::Text(TextEvent::ChoosingFontSize(size)) => Some((true, *size)),
+                    RenderEvent::Text(TextEvent::SettingFontSize(size)) => Some((false, *size)),
+                    _ => None,
+                };
+                events.iter().filter_map(size).collect::<Vec<_>>()
+            };
+            let both = sizes(text(&["Title", "Subtitle"]));
+            let mixed = sizes(sized(&[("Title", 0), ("Subtitle", 8)]));
+            assert_eq!(mixed.len(), 2);
+            assert_eq!(mixed[1], (false, FontSize::points(8)));
+            assert!(mixed[0].0 && mixed[0].1 > both[0].1, "{mixed:?} {both:?}");
         }
 
         #[test]

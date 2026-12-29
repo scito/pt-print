@@ -8,6 +8,7 @@ use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError, RenderEvent};
 use crate::frame::Frame;
 use crate::length::Length;
+use crate::line::{Line, first_text};
 use crate::max_len;
 use crate::rotate;
 use crate::text::{Align, TextError, TextEvent};
@@ -85,7 +86,7 @@ fn wrap_area(diameter: Option<Length>, length: u32, dpi: u32) -> u32 {
 /// errors of `render`.
 pub(crate) fn render_flag<R>(
     context: &mut Context<'_>,
-    lines: &[String],
+    lines: &[Line],
     style: &LabelStyle,
     print_width: u32,
     top: u32,
@@ -93,7 +94,7 @@ pub(crate) fn render_flag<R>(
     mut render: R,
 ) -> Result<Bitmap, RenderError>
 where
-    R: FnMut(&mut Context<'_>, &[String], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
+    R: FnMut(&mut Context<'_>, &[Line], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
 {
     let vertical = style.vertical;
     let dpi = style.resolution.along;
@@ -136,13 +137,13 @@ where
 /// respect to the cable (`left` at the outer ends, Q-130).
 fn copies<R>(
     context: &mut Context<'_>,
-    lines: &[String],
+    lines: &[Line],
     style: &LabelStyle,
     geometry: Geometry,
     render: &mut R,
 ) -> Result<(Bitmap, Bitmap), RenderError>
 where
-    R: FnMut(&mut Context<'_>, &[String], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
+    R: FnMut(&mut Context<'_>, &[Line], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
 {
     let text = geometry.text;
     let half = copy_style(style, Length::Px(text), Vertical::default().angle);
@@ -153,7 +154,7 @@ where
         Err((copy, events)) => {
             context.events.extend(events);
             let error = TextError::LongerThanHalf {
-                line: lines.first().cloned().unwrap_or_default(),
+                line: first_text(lines),
                 length: copy.width(),
                 half: text,
                 dpi: style.resolution.along,
@@ -183,13 +184,13 @@ where
 /// along the tape by `--valign` (`bottom` at the outer ends, Q-148 (4)).
 fn rotated_copies<R>(
     context: &mut Context<'_>,
-    lines: &[String],
+    lines: &[Line],
     style: &LabelStyle,
     geometry: Geometry,
     render: &mut R,
 ) -> Result<(Bitmap, Bitmap), RenderError>
 where
-    R: FnMut(&mut Context<'_>, &[String], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
+    R: FnMut(&mut Context<'_>, &[Line], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
 {
     let text = geometry.text;
     let stretch = style.resolution.stretch();

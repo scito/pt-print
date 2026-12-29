@@ -35,10 +35,10 @@ pub struct Cut {
 }
 
 /// A size of an element of the label.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Size {
-    /// The font size of a text block.
-    Font(FontSize),
+    /// The font sizes of a text block in the order of its lines, each once (Q-214).
+    Font(Vec<FontSize>),
     /// Dots per module of a QR code, across the tape.
     QrModule(u32),
 }
@@ -117,13 +117,12 @@ pub(crate) fn of_job(
         ..Contents::default()
     };
     let mut sides = notes.sides;
+    let mut font_sizes: Vec<FontSize> = Vec::new();
     for event in events {
         match event {
             RenderEvent::Text(
                 TextEvent::ChoosingFontSize(size) | TextEvent::SettingFontSize(size),
-            ) if !contents.sizes.contains(&(columns, Size::Font(*size))) => {
-                contents.sizes.push((columns, Size::Font(*size)));
-            }
+            ) if !font_sizes.contains(size) => font_sizes.push(*size),
             RenderEvent::Text(TextEvent::Forced(error)) => {
                 if let Some(cut) = text_sides(error, vertical, align) {
                     contents.clipped = true;
@@ -132,6 +131,9 @@ pub(crate) fn of_job(
             }
             _ => {}
         }
+    }
+    if !font_sizes.is_empty() {
+        contents.sizes.push((columns, Size::Font(font_sizes)));
     }
     sides.sort_unstable();
     sides.dedup();

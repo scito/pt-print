@@ -7,6 +7,7 @@ use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError, RenderEvent};
 use crate::font_size::FontSize;
 use crate::length::Length;
+use crate::line::{Line, first_text};
 use crate::text::{Align, TextError, TextEvent};
 use crate::vertical::Vertical;
 
@@ -47,7 +48,7 @@ struct Limit {
 /// As [`fit`].
 pub(crate) fn within_length(
     context: &mut Context<'_>,
-    lines: &[String],
+    lines: &[Line],
     style: &LabelStyle,
     mut render: impl FnMut(&mut Context<'_>, &LabelStyle) -> Result<Bitmap, RenderError>,
 ) -> Result<Bitmap, RenderError> {
@@ -128,7 +129,8 @@ pub(crate) fn fit(
     if fits(&first) {
         return Ok(Ok(keep(context, first)));
     }
-    let Some(chosen) = chosen_size(&first.1).filter(|_| style.font_size.is_automatic()) else {
+    // no chosen size: every line has a fixed one
+    let Some(chosen) = chosen_size(&first.1) else {
         return Ok(Err(first));
     };
     let min = style.vertical.min_size().as_centi_points();
@@ -177,7 +179,7 @@ pub(crate) fn keep(context: &mut Context<'_>, attempt: Attempt) -> Bitmap {
 fn too_long(
     context: &mut Context<'_>,
     attempt: Attempt,
-    lines: &[String],
+    lines: &[Line],
     style: &LabelStyle,
     limit: Limit,
 ) -> Result<Bitmap, RenderError> {
@@ -185,7 +187,7 @@ fn too_long(
     let (bitmap, events) = attempt;
     context.events.extend(events);
     let error = TextError::TooLong {
-        line: lines.first().cloned().unwrap_or_default(),
+        line: first_text(lines),
         option: limit.option,
         length: bitmap.width(),
         max_len: limit.length,

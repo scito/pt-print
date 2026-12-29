@@ -1192,10 +1192,11 @@ fn v26_vertical_options_inside_a_text_block() {
         (&["-t", "a", "--no-vertical", "-n", "b"], "no-vertical"),
         (&["-t", "a", "--column-gap", "1", "-n", "b"], "column-gap"),
         (&["-t", "a", "--ligatures", "all", "-n", "b"], "ligatures"),
-        // until they apply per line (Q-214)
-        (&["-t", "a", "--font", "Roboto", "-n", "b"], "font"),
-        (&["-t", "a", "-s", "8", "-n", "b"], "font-size"),
-        (&["-t", "a", "--code-font", "X", "-n", "b"], "code-font"),
+        // the options of the font apply from this line on (Q-214), but do not hide another one
+        (
+            &["-t", "a", "-s", "8", "--font", "X", "-a", "c", "-n", "b"],
+            "align",
+        ),
         (&["-t", "a", "--fold-marks", "-n", "b"], "fold-marks"),
         (&["-t", "a", "--no-fold-marks", "-n", "b"], "no-fold-marks"),
         (

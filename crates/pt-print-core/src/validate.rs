@@ -493,9 +493,14 @@ fn one_or_more_labels(
     let mut label = args.clone();
     label.jobs = label_settings(&args.jobs).map_err(ValidationError::DifferentValues)?;
     let settings = label.jobs.len();
+    let visible_jobs = args.jobs.iter().filter(|job| job.is_visible());
     label
         .jobs
-        .extend(args.jobs.iter().filter(|job| job.is_visible()).cloned());
+        .extend(visible_jobs.cloned().map(|job| match job {
+            // the settings apply to the whole label, not from a line on
+            Job::Text(block) => Job::Text(block.lines.into()),
+            job => job,
+        }));
     // the places among the print commands stay the same
     let moved = |index: usize| {
         let before = args.jobs.iter().take(index);
@@ -1121,7 +1126,7 @@ mod tests {
             font: Some("x.ttf".into()),
             ..ConfigValues::default()
         };
-        let text = || Job::Text(vec!["x".into()]);
+        let text = || Job::Text(vec!["x".into()].into());
         let font = || Job::Font(FontSetting::Font("Roboto".into()));
         let resolved = |jobs: Vec<Job>, multi_label| {
             let args = Arguments {
@@ -1142,7 +1147,12 @@ mod tests {
     #[test]
     fn v5_dropped_any_number_of_lines() {
         // M11.1, Q-135: more than 4 lines are no error any more, with and without Markdown
-        let five = Job::Text(["a", "---", "b", "c", "d"].map(String::from).to_vec());
+        let five = Job::Text(
+            ["a", "---", "b", "c", "d"]
+                .map(String::from)
+                .into_iter()
+                .collect(),
+        );
         let mut args = Arguments {
             jobs: vec![five],
             ..linux()

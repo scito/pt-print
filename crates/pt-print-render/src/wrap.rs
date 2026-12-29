@@ -4,14 +4,16 @@
 //! balanced line breaks.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use crate::bitmap::Bitmap;
-use crate::compose::{Context, LabelStyle, RenderError, RenderEvent};
+use crate::compose::{Context, LabelStyle, RenderError, RenderEvent, plain_text};
 use crate::font_size::FontSize;
 use crate::length::Length;
+use crate::line::{self, Line, LineFont};
 use crate::max_len;
-use crate::text::{Face, MEASURE_SUFFIX, TextEngine, TextError, TextEvent, render_text};
-use crate::vertical::Vertical;
+use crate::text::{Face, MEASURE_SUFFIX, TextEngine, TextError, TextEvent};
+use crate::vertical::{Measures, Vertical};
 
 /// The words of the hard lines of a block (FR-LAY-05): every line split at whitespace.
 type HardLines = Vec<Vec<String>>;
@@ -23,10 +25,10 @@ type Widths = Vec<Vec<Vec<Option<i64>>>>;
 
 /// The hard lines of `lines` (`-t`, `-n`, `\n`) as words; leading, trailing and repeated
 /// whitespace is dropped (Q-132).
-pub(crate) fn hard_lines(lines: &[String]) -> HardLines {
+pub(crate) fn hard_lines(lines: &[Line]) -> HardLines {
     lines
         .iter()
-        .flat_map(|line| line.split('\n'))
+        .flat_map(|line| line.text.split('\n'))
         .map(|line| line.split_whitespace().map(str::to_owned).collect())
         .collect()
 }
@@ -38,9 +40,8 @@ pub(crate) fn hard_lines(lines: &[String]) -> HardLines {
 /// at `--min-font-size` or at `--font-size`; with `-f` a warning and the block clipped.
 pub(crate) fn render_wrapped(
     context: &mut Context<'_>,
-    lines: &[String],
+    lines: &[Line],
     style: &LabelStyle,
-    face: &Face,
 ) -> Result<Bitmap, RenderError> {
     let vertical = &style.vertical;
     let Some((option, limit)) = vertical
@@ -49,24 +50,35 @@ pub(crate) fn render_wrapped(
         .or_else(|| vertical.fixed_len.map(|length| ("fixed-length", length)))
     else {
         // V16 prevents this
-        return render(context, face, &plain(lines), style);
+        return plain_text(context, &plain(lines), style, false);
     };
     let hard = hard_lines(lines);
+    let fonts = line::fonts(&plain(lines));
+    let mut faces = Vec::with_capacity(fonts.len());
+    for font in &fonts {
+        faces.push(context.face(&font.font, vertical.ligatures)?);
+    }
     let limit_px = i64::from(limit.to_px(style.resolution.along));
-    let mut search = Wrapper::new(&hard, face, style);
-    let (size, broken) = if style.font_size.is_automatic() {
+    let mut search = Wrapper::new(&hard, &fonts, &faces, style);
+    let (size, broken) = if line::is_automatic(&fonts) {
         match search.automatic(context.engine, limit_px) {
             Some(found) => found,
-            None if !search.height_fits(context.engine, hard.len(), vertical.min_size()) => {
+            None if !search.height_fits(
+                context.engine,
+                &vec![1; hard.len()],
+                vertical.min_size(),
+            ) =>
+            {
                 // the height first (Q-144 (5)): the message of FR-TXT-04
-                return render(context, face, &plain(lines), style);
+                return plain_text(context, &plain(lines), style, false);
             }
             None => return search.word_too_long(context, vertical.min_size(), limit, option),
         }
     } else {
-        match search.fixed(context.engine, style.font_size, limit_px) {
-            Some(lines) => (style.font_size, lines),
-            None => return search.word_too_long(context, style.font_size, limit, option),
+        let size = line::largest(&fonts, FontSize::AUTOMATIC);
+        match search.fixed(context.engine, size, limit_px) {
+            Some(lines) => (size, lines),
+            None => return search.word_too_long(context, size, limit, option),
         }
     };
     let limited = LabelStyle {
@@ -76,63 +88,56 @@ pub(crate) fn render_wrapped(
         },
         ..style.clone()
     };
-    render(context, face, &broken, &limited)
+    plain_text(context, &broken, &limited, false)
 }
 
 /// The hard lines without wrapping, with whitespace as in the block.
-fn plain(lines: &[String]) -> Vec<String> {
-    lines
-        .iter()
-        .flat_map(|line| line.split('\n'))
-        .map(str::to_owned)
-        .collect()
-}
-
-/// Renders `lines` as a text block (FR-TXT-05, FR-TXT-07).
-fn render(
-    context: &mut Context<'_>,
-    face: &Face,
-    lines: &[String],
-    style: &LabelStyle,
-) -> Result<Bitmap, RenderError> {
-    let mut events = Vec::new();
-    let result = render_text(
-        context.engine,
-        face,
-        lines,
-        &style.text_style(),
-        &mut events,
-    );
-    context
-        .events
-        .extend(events.into_iter().map(RenderEvent::Text));
-    Ok(result?)
+fn plain(lines: &[Line]) -> Vec<Line> {
+    let split = |line: &Line| -> Vec<Line> {
+        let part = |text: &str| Line {
+            text: text.to_owned(),
+            font: Rc::clone(&line.font),
+        };
+        line.text.split('\n').map(part).collect()
+    };
+    lines.iter().flat_map(split).collect()
 }
 
 /// The search for the line breaks and the font size of one block.
 struct Wrapper<'a> {
     hard: &'a HardLines,
-    face: &'a Face,
+    /// The font and the face of every hard line.
+    fonts: &'a [Rc<LineFont>],
+    faces: &'a [Face],
+    /// Whether the hard lines have different fonts or sizes (Q-214).
+    mixed: bool,
     style: &'a LabelStyle,
-    /// The measuring text of the whole block (FR-TXT-04), for the height of any breaks.
+    /// The measuring text of every hard line, for the height of any breaks: all words of the
+    /// block in its font and size (FR-TXT-04).
     measuring: Vec<String>,
     widths: HashMap<(FontSize, i64), Widths>,
 }
 
 impl<'a> Wrapper<'a> {
-    fn new(hard: &'a HardLines, face: &'a Face, style: &'a LabelStyle) -> Self {
-        let all = hard
-            .iter()
-            .flatten()
-            .map(String::as_str)
-            .collect::<Vec<_>>()
-            .join(" ");
+    fn new(
+        hard: &'a HardLines,
+        fonts: &'a [Rc<LineFont>],
+        faces: &'a [Face],
+        style: &'a LabelStyle,
+    ) -> Self {
         let extra = style.vertical.measuring_extra(&style.measure_extra);
+        let measuring = line::by_font(fonts, |same| {
+            let words = same.iter().flat_map(|&index| &hard[index]);
+            let all = words.map(String::as_str).collect::<Vec<_>>().join(" ");
+            format!("{all}{MEASURE_SUFFIX}{extra}")
+        });
         Self {
             hard,
-            face,
+            fonts,
+            faces,
+            mixed: line::is_mixed(fonts),
             style,
-            measuring: vec![format!("{all}{MEASURE_SUFFIX}{extra}")],
+            measuring,
             widths: HashMap::new(),
         }
     }
@@ -142,30 +147,113 @@ impl<'a> Wrapper<'a> {
         self.hard.iter().map(|words| words.len().max(1)).sum()
     }
 
-    /// Whether `lines` lines fit across the tape at `size` (FR-TXT-07).
-    fn height_fits(&self, engine: &mut TextEngine, lines: usize, size: FontSize) -> bool {
-        self.height(engine, lines, size) <= i64::from(self.style.print_width)
+    /// Whether the hard lines, broken into `counts` lines each, fit across the tape at `size`
+    /// (FR-TXT-07).
+    fn height_fits(&self, engine: &mut TextEngine, counts: &[usize], size: FontSize) -> bool {
+        self.height(engine, counts, size) <= i64::from(self.style.print_width)
     }
 
-    fn height(&self, engine: &mut TextEngine, lines: usize, size: FontSize) -> i64 {
+    /// The height of the block; in one font and size only the sum of `counts` matters.
+    fn height(&self, engine: &mut TextEngine, counts: &[usize], size: FontSize) -> i64 {
         let resolution = self.style.resolution;
-        let measures = engine
-            .font_measures(self.face, size, resolution)
-            .with_measuring_texts(self.measuring.iter().map(|text| {
-                let bounds = engine.measure(self.face, text, size, resolution);
-                (i64::from(bounds.top), i64::from(bounds.bottom))
-            }));
-        self.style
-            .vertical
-            .block_height(lines, &measures, resolution.across)
+        let measures = line::by_font(self.fonts, |same| {
+            let index = same[0];
+            let (face, size) = (&self.faces[index], self.fonts[index].size_at(size));
+            let bounds = engine.measure(face, &self.measuring[index], size, resolution);
+            engine
+                .font_measures(face, size, resolution)
+                .with_measuring_texts([(i64::from(bounds.top), i64::from(bounds.bottom))])
+        });
+        let lines: Vec<Measures> = measures
+            .iter()
+            .zip(counts)
+            .flat_map(|(measures, &count)| std::iter::repeat_n(*measures, count))
+            .collect();
+        self.style.vertical.block_height(&lines, resolution.across)
+    }
+
+    /// The smallest number of lines of every hard line whose words fit `limit` at `size`.
+    fn fewest(
+        &mut self,
+        engine: &mut TextEngine,
+        size: FontSize,
+        limit: i64,
+    ) -> Option<Vec<usize>> {
+        let fewest = |ranges: &Vec<Vec<Option<i64>>>| {
+            partitions(ranges, i64::max, Some)
+                .iter()
+                .position(|widest| widest.is_some_and(|widest| widest <= limit))
+                .map(|index| index + 1)
+        };
+        self.widths(engine, size, limit)
+            .iter()
+            .map(fewest)
+            .collect()
+    }
+
+    /// [`automatic`](Self::automatic) for hard lines in different fonts or sizes (Q-214): every
+    /// one is broken into as few lines as possible.
+    fn automatic_mixed(
+        &mut self,
+        engine: &mut TextEngine,
+        limit: i64,
+    ) -> Option<(FontSize, Vec<Line>)> {
+        let vertical = self.style.vertical;
+        let size = engine.find_size(
+            i64::from(self.style.print_width),
+            vertical.min_size(),
+            vertical.max_font_size,
+            |engine, size| match self.fewest(engine, size, limit) {
+                Some(counts) => self.height(engine, &counts, size),
+                None => i64::MAX,
+            },
+        )?;
+        Some((size, self.wrap_mixed(engine, size, limit)?))
+    }
+
+    /// The balanced breaks of every hard line on its own into as few lines as possible.
+    fn wrap_mixed(
+        &mut self,
+        engine: &mut TextEngine,
+        size: FontSize,
+        limit: i64,
+    ) -> Option<Vec<Line>> {
+        let counts = self.fewest(engine, size, limit)?;
+        let widths = self.widths(engine, size, limit).clone();
+        let mut lines = Vec::new();
+        for (index, (ranges, count)) in widths.into_iter().zip(counts).enumerate() {
+            let one = vec![ranges];
+            let most = widest(&one, count)?;
+            let breaks = even(&one, count, most, limit)?;
+            lines.extend(
+                breaks
+                    .into_iter()
+                    .map(|(_, start, end)| self.line(index, start, end)),
+            );
+        }
+        Some(lines)
+    }
+
+    /// The words `start..end` of the hard line `index` as a line.
+    fn line(&self, index: usize, start: usize, end: usize) -> Line {
+        Line {
+            text: self.hard[index]
+                .get(start..end)
+                .unwrap_or_default()
+                .join(" "),
+            font: Rc::clone(&self.fonts[index]),
+        }
     }
 
     /// The widths of the word ranges at `size` up to `limit`.
     fn widths(&mut self, engine: &mut TextEngine, size: FontSize, limit: i64) -> &Widths {
-        let (hard, face, resolution) = (self.hard, self.face, self.style.resolution);
+        let (hard, resolution) = (self.hard, self.style.resolution);
+        let (faces, fonts) = (self.faces, self.fonts);
         self.widths.entry((size, limit)).or_insert_with(|| {
             hard.iter()
-                .map(|words| {
+                .zip(faces.iter().zip(fonts))
+                .map(|(words, (face, font))| {
+                    let size = font.size_at(size);
                     (0..words.len())
                         .map(|start| {
                             let mut row = vec![None; words.len()];
@@ -188,16 +276,15 @@ impl<'a> Wrapper<'a> {
     }
 
     /// The largest size and its lines over all numbers of lines (Q-132 (5)(a), (c)).
-    fn automatic(
-        &mut self,
-        engine: &mut TextEngine,
-        limit: i64,
-    ) -> Option<(FontSize, Vec<String>)> {
+    fn automatic(&mut self, engine: &mut TextEngine, limit: i64) -> Option<(FontSize, Vec<Line>)> {
+        if self.mixed {
+            return self.automatic_mixed(engine, limit);
+        }
         let vertical = self.style.vertical;
         let want = i64::from(self.style.print_width);
         let mut best: Option<(FontSize, usize)> = None;
         for lines in self.hard.len()..=self.most_lines() {
-            if !self.height_fits(engine, lines, vertical.min_size()) {
+            if !self.height_fits(engine, &[lines], vertical.min_size()) {
                 break;
             }
             let size = engine.find_size(
@@ -208,7 +295,7 @@ impl<'a> Wrapper<'a> {
                     let fits = widest(self.widths(engine, size, limit), lines)
                         .is_some_and(|widest| widest <= limit);
                     if fits {
-                        self.height(engine, lines, size)
+                        self.height(engine, &[lines], size)
                     } else {
                         i64::MAX
                     }
@@ -226,12 +313,10 @@ impl<'a> Wrapper<'a> {
     }
 
     /// The lines at a fixed size: the smallest number of lines that fits (Q-146 (3)).
-    fn fixed(
-        &mut self,
-        engine: &mut TextEngine,
-        size: FontSize,
-        limit: i64,
-    ) -> Option<Vec<String>> {
+    fn fixed(&mut self, engine: &mut TextEngine, size: FontSize, limit: i64) -> Option<Vec<Line>> {
+        if self.mixed {
+            return self.wrap_mixed(engine, size, limit);
+        }
         let lines = (self.hard.len()..=self.most_lines()).find(|&lines| {
             widest(self.widths(engine, size, limit), lines).is_some_and(|widest| widest <= limit)
         })?;
@@ -245,15 +330,14 @@ impl<'a> Wrapper<'a> {
         size: FontSize,
         lines: usize,
         limit: i64,
-    ) -> Option<Vec<String>> {
-        let hard = self.hard;
+    ) -> Option<Vec<Line>> {
         let widths = self.widths(engine, size, limit);
         let most = widest(widths, lines)?;
         let ranges = even(widths, lines, most, limit)?;
         Some(
             ranges
                 .into_iter()
-                .map(|(h, start, end)| hard[h].get(start..end).unwrap_or_default().join(" "))
+                .map(|(h, start, end)| self.line(h, start, end))
                 .collect(),
         )
     }
@@ -271,14 +355,14 @@ impl<'a> Wrapper<'a> {
         let limit_px = limit.to_px(resolution.along);
         let mut longest = None;
         let mut first = None;
-        for word in self.hard.iter().flatten() {
-            let width = u32::try_from(
-                context
-                    .engine
-                    .measure(self.face, word, size, resolution)
-                    .width(),
-            )
-            .unwrap_or(0);
+        let lines = self.hard.iter().zip(self.faces.iter().zip(self.fonts));
+        for (word, (face, font)) in
+            lines.flat_map(|(words, font)| words.iter().map(move |word| (word, font)))
+        {
+            let bounds = context
+                .engine
+                .measure(face, word, font.size_at(size), resolution);
+            let width = u32::try_from(bounds.width()).unwrap_or(0);
             if width > limit_px && first.is_none() {
                 first = Some((word.clone(), width));
             }
@@ -297,17 +381,12 @@ impl<'a> Wrapper<'a> {
             return Err(error.into());
         }
         let wide = i64::from(longest.unwrap_or(limit_px).max(limit_px));
-        let lines = (self.hard.len()..=self.most_lines())
-            .find(|&lines| {
-                widest(self.widths(context.engine, size, wide), lines)
-                    .is_some_and(|widest| widest <= wide)
-            })
-            .unwrap_or_else(|| self.most_lines());
-        let wrapped = self
-            .wrap(context.engine, size, lines, wide)
-            .unwrap_or_else(|| plain(&self.hard.iter().map(|w| w.join(" ")).collect::<Vec<_>>()));
+        let wrapped = self.fixed(context.engine, size, wide).unwrap_or_else(|| {
+            let whole = |(index, words): (usize, &Vec<String>)| self.line(index, 0, words.len());
+            self.hard.iter().enumerate().map(whole).collect()
+        });
         // at `--min-font-size` (automatic) or at `--font-size`
-        let at_size = if self.style.font_size.is_automatic() {
+        let at_size = if line::is_automatic(self.fonts) {
             LabelStyle {
                 vertical: Vertical {
                     max_font_size: Some(size),
@@ -318,7 +397,7 @@ impl<'a> Wrapper<'a> {
         } else {
             self.style.clone()
         };
-        let bitmap = render(context, self.face, &wrapped, &at_size)?;
+        let bitmap = plain_text(context, &wrapped, &at_size, false)?;
         context
             .events
             .push(RenderEvent::Text(TextEvent::Forced(error)));
@@ -503,7 +582,9 @@ mod tests {
 
     #[test]
     fn fr_lay_05_hard_lines() {
-        let lines = ["  Server   Rack\nRoom 3 ".to_owned(), String::new()];
+        let block = ["  Server   Rack\nRoom 3 ".to_owned(), String::new()];
+        let style = LabelStyle::default_for_tests();
+        let lines = line::lines_of(&block.into_iter().collect(), &style);
         assert_eq!(
             hard_lines(&lines),
             vec![

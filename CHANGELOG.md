@@ -10,7 +10,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Changed
 
-- `--font`, `--code-font` and `--font-size` are settings like `-a` (FR-CLI-03, Q-212): with `--multi-label` they apply to the following texts, so one label can have several fonts and sizes. Without it, different values are an error; before, the last one won.
+- `--font`, `--code-font` and `--font-size` are settings like `-a` (FR-CLI-03, Q-212): with `--multi-label` they apply to the following texts, so one label can have several fonts and sizes. Before an `-n` they apply from this line on: `pt-print --multi-label -t Title -s 8 -n Subtitle` (Q-214). Without `--multi-label`, different values are an error; before, the last one won.
 
 ## [0.3.1] - 2026-12-28
 

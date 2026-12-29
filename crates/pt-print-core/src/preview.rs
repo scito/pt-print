@@ -484,7 +484,10 @@ fn notes(label: &Label, resolution: Resolution) -> Vec<Note> {
     let mut notes: Vec<Note> = Vec::new();
     for (columns, size) in sizes {
         let text = match size {
-            Size::Font(size) => format!("{size} pt"),
+            Size::Font(sizes) => {
+                let sizes: Vec<String> = sizes.iter().map(ToString::to_string).collect();
+                format!("{} pt", sizes.join("/"))
+            }
             Size::QrModule(px) => {
                 let mm = f64::from(px) * 25.4 / f64::from(resolution.across.max(1));
                 format!("module {mm:.2} mm ({px} px)")
@@ -734,7 +737,7 @@ mod tests {
 
     #[test]
     fn fr_prv_01_notes_above_the_elements() {
-        let font = |from, to, points| ((from, to), Size::Font(FontSize::points(points)));
+        let font = |from, to, points| ((from, to), Size::Font(vec![FontSize::points(points)]));
         let notes = |sizes: Vec<((u32, u32), Size)>| -> Vec<((u32, u32), String)> {
             let contents = Contents {
                 sizes,
@@ -764,6 +767,12 @@ mod tests {
         assert_eq!(
             notes(overlay),
             [is((0, 100), "12 pt, 29 pt"), is((100, 120), "9 pt")]
+        );
+        // lines in different sizes (Q-214)
+        let lines = vec![14, 8].into_iter().map(FontSize::points).collect();
+        assert_eq!(
+            notes(vec![((0, 80), Size::Font(lines))]),
+            [is((0, 80), "14/8 pt")]
         );
     }
 

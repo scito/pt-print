@@ -6,6 +6,7 @@
 //! [`TextBox`] is the bounding rectangle of the inked pixels of a string drawn at the origin.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use skrifa::instance::{Location, Size};
 use skrifa::outline::{
@@ -23,8 +24,9 @@ use crate::bitmap::Bitmap;
 use crate::font::FontData;
 use crate::font_size::FontSize;
 use crate::length::Length;
+use crate::line::{self, LineFont};
 use crate::resolution::Resolution;
-use crate::vertical::{self, Frame, LineInk, Measures, Problems, Vertical};
+use crate::vertical::{self, Frame, LineInk, Measures, Problems, VBox, Vertical};
 
 /// Appended to each line for the font size search, so that every line gets the same ascenders
 /// and descenders (FR-TXT-04).
@@ -672,24 +674,29 @@ impl TextEngine {
         }
     }
 
-    /// The measures of a block: those of the font and of the measuring texts `texts`
-    /// (FR-TXT-04, FR-TXT-07).
+    /// The measures of the lines of a block at the automatic size `size`: those of their font and
+    /// of the measuring texts `texts` of all lines with the same font and size (FR-TXT-04,
+    /// FR-TXT-07, Q-214).
     fn measures(
         &mut self,
-        face: &Face,
+        rows: &[Row],
         texts: &[String],
         size: FontSize,
         resolution: Resolution,
-    ) -> Measures {
-        let boxes: Vec<(i64, i64)> = texts
-            .iter()
-            .map(|text| {
-                let bounds = self.measure(face, text, size, resolution);
-                (i64::from(bounds.top), i64::from(bounds.bottom))
-            })
-            .collect();
-        self.font_measures(face, size, resolution)
-            .with_measuring_texts(boxes)
+    ) -> Vec<Measures> {
+        line::by_font(&fonts_of(rows), |same| {
+            let row = &rows[same[0]];
+            let size = row.font.size_at(size);
+            let boxes: Vec<(i64, i64)> = same
+                .iter()
+                .map(|&index| {
+                    let bounds = self.measure(&row.face, &texts[index], size, resolution);
+                    (i64::from(bounds.top), i64::from(bounds.bottom))
+                })
+                .collect();
+            self.font_measures(&row.face, size, resolution)
+                .with_measuring_texts(boxes)
+        })
     }
 
     /// Advance of `text` including trailing spaces: width of `text + "|"` minus width of `"|"`
@@ -790,8 +797,6 @@ pub struct TextStyle<'a> {
     pub print_width: u32,
     /// Render resolution (FR-PRN-07).
     pub resolution: Resolution,
-    /// `--font-size`; [`FontSize::AUTOMATIC`] = automatic.
-    pub font_size: FontSize,
     /// `-a`.
     pub align: Align,
     /// `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap` (FR-TXT-07).
@@ -972,35 +977,48 @@ impl TextError {
     }
 }
 
+/// A line of a text block without Markdown and its face.
+pub(crate) struct Row {
+    pub text: String,
+    pub font: Rc<LineFont>,
+    pub face: Face,
+}
+
+fn fonts_of(rows: &[Row]) -> Vec<Rc<LineFont>> {
+    rows.iter().map(|row| Rc::clone(&row.font)).collect()
+}
+
 /// Renders a text block to an image of height `print_width` (FR-TXT-04, FR-TXT-05, FR-TXT-07).
 ///
 /// # Errors
 /// [`TextError`] if no font size fits, the block is too high or lines overlap.
-pub fn render_text(
+pub(crate) fn render_text(
     engine: &mut TextEngine,
-    face: &Face,
-    lines: &[String],
+    rows: &[Row],
     style: &TextStyle,
     events: &mut Vec<TextEvent>,
 ) -> Result<Bitmap, TextError> {
-    let count = lines.len().max(1);
+    let count = rows.len().max(1);
+    let fonts = fonts_of(rows);
     let print_width = i64::from(style.print_width);
     let across = style.resolution.across;
-    let texts: Vec<String> = lines
+    let texts: Vec<String> = rows
         .iter()
-        .map(|line| {
+        .map(|row| {
             format!(
-                "{line}{MEASURE_SUFFIX}{}",
+                "{}{MEASURE_SUFFIX}{}",
+                row.text,
                 style.vertical.measuring_extra(style.measure_extra)
             )
         })
         .collect();
     let not_found = || TextError::not_found(count, style.print_width);
-    if !style.font_size.is_automatic() {
-        events.push(TextEvent::SettingFontSize(style.font_size));
-        return render_forced(engine, face, lines, &texts, style, style.font_size, events);
+    if !line::is_automatic(&fonts) {
+        let size = line::largest(&fonts, FontSize::AUTOMATIC);
+        events.extend(line::size_events(&fonts, size));
+        return render_forced(engine, rows, &texts, style, size, events);
     }
-    if lines.is_empty() {
+    if rows.is_empty() {
         return Err(not_found());
     }
     // FR-TXT-07: the largest size at which all lines fit with the minimum distance; with the
@@ -1011,32 +1029,25 @@ pub fn render_text(
             style.vertical.min_size(),
             style.vertical.max_font_size,
             |engine, size| {
-                let measures = engine.measures(face, &texts, size, style.resolution);
-                style.vertical.block_height(lines.len(), &measures, across)
+                let measures = engine.measures(rows, &texts, size, style.resolution);
+                style.vertical.block_height(&measures, across)
             },
         )
         .ok_or_else(not_found)?;
-    let shrinks = style.vertical.shrinks();
+    let shrinks = style.vertical.shrinks() || line::is_mixed(&fonts);
     if !shrinks {
-        events.push(TextEvent::ChoosingFontSize(size));
+        events.extend(line::size_events(&fonts, size));
     }
     loop {
-        match render_lines(
-            engine,
-            face,
-            lines,
-            &texts,
-            style,
-            size,
-            &mut Problems::strict(),
-        ) {
+        match render_lines(engine, rows, &texts, style, size, &mut Problems::strict()) {
             Ok(bitmap) => {
                 if shrinks {
-                    events.push(TextEvent::ChoosingFontSize(size));
+                    events.extend(line::size_events(&fonts, size));
                 }
                 return Ok(bitmap);
             }
-            // `font`, `cap`: smaller until the ink fits (Q-128, Q-139)
+            // `font`, `cap`, lines of different sizes: smaller until the ink fits (Q-128, Q-139,
+            // Q-214)
             Err(error) if shrinks && style.vertical.shrinkable(&error) => {
                 match smaller(size, style.vertical.min_size()) {
                     Some(next) => size = next,
@@ -1050,24 +1061,23 @@ pub fn render_text(
         }
     }
     if shrinks {
-        events.push(TextEvent::ChoosingFontSize(size));
+        events.extend(line::size_events(&fonts, size));
     }
-    render_forced(engine, face, lines, &texts, style, size, events)
+    render_forced(engine, rows, &texts, style, size, events)
 }
 
 /// [`render_lines`] at `size`, with `-f` turning the errors of FR-CLI-14 into
 /// [`TextEvent::Forced`].
 fn render_forced(
     engine: &mut TextEngine,
-    face: &Face,
-    lines: &[String],
+    rows: &[Row],
     texts: &[String],
     style: &TextStyle,
     size: FontSize,
     events: &mut Vec<TextEvent>,
 ) -> Result<Bitmap, TextError> {
     let mut problems = Problems::new(style.force);
-    let bitmap = render_lines(engine, face, lines, texts, style, size, &mut problems)?;
+    let bitmap = render_lines(engine, rows, texts, style, size, &mut problems)?;
     events.extend(problems.into_found().into_iter().map(TextEvent::Forced));
     Ok(bitmap)
 }
@@ -1079,19 +1089,19 @@ pub(crate) fn smaller(size: FontSize, min: FontSize) -> Option<FontSize> {
     (next >= min.as_centi_points()).then_some(FontSize::centi_points(next))
 }
 
-/// The height of the image of a block of `lines` lines: `print_width`, with
-/// [`TextStyle::compact`] the height of the block at these measures (at least 1).
-pub(crate) fn frame_height(style: &TextStyle, lines: usize, measures: &Measures) -> u32 {
+/// The height of the image of a block: `print_width`, with [`TextStyle::compact`] the height of
+/// the block at the measures of its lines (at least 1).
+fn frame_height(style: &TextStyle, measures: &[Measures]) -> u32 {
     if !style.compact {
         return style.print_width;
     }
     let height = style
         .vertical
-        .block_height(lines.max(1), measures, style.resolution.across);
+        .block_height(measures, style.resolution.across);
     u32::try_from(height.max(1)).unwrap_or(u32::MAX)
 }
 
-/// Lays out and draws the lines at `size` (FR-TXT-05, FR-TXT-07).
+/// Lays out and draws the lines at the automatic size `size` (FR-TXT-05, FR-TXT-07).
 #[allow(
     clippy::cast_possible_wrap,
     clippy::cast_sign_loss,
@@ -1099,32 +1109,40 @@ pub(crate) fn frame_height(style: &TextStyle, lines: usize, measures: &Measures)
 )]
 fn render_lines(
     engine: &mut TextEngine,
-    face: &Face,
-    lines: &[String],
+    rows: &[Row],
     texts: &[String],
     style: &TextStyle,
     size: FontSize,
     problems: &mut Problems,
 ) -> Result<Bitmap, TextError> {
-    let count = lines.len().max(1);
+    let fonts = fonts_of(rows);
     let across = style.resolution.across;
-    let boxes: Vec<TextBox> = lines
+    let boxes: Vec<TextBox> = rows
         .iter()
-        .map(|line| engine.measure(face, line, size, style.resolution))
+        .map(|row| {
+            engine.measure(
+                &row.face,
+                &row.text,
+                row.font.size_at(size),
+                style.resolution,
+            )
+        })
         .collect();
     let length = boxes.iter().map(TextBox::width).max().unwrap_or(0).max(0);
-    let max_height = i64::from(boxes.iter().map(TextBox::height).max().unwrap_or(0));
-    let measures = engine.measures(face, texts, size, style.resolution);
-    let frame = frame_height(style, lines.len(), &measures);
-    let print_width = i64::from(frame);
-    let explicit = style.vertical.distance(&measures, across);
-    let edges = style.vertical.box_edges(&measures);
+    let heights = line::by_font(&fonts, |same| {
+        let heights = same.iter().map(|&index| boxes[index].height());
+        i64::from(heights.max().unwrap_or(0))
+    });
+    let measures = engine.measures(rows, texts, size, style.resolution);
+    let height = frame_height(style, &measures);
+    let print_width = i64::from(height);
     let inks: Vec<LineInk> = boxes
         .iter()
-        .map(|bounds| {
+        .zip(measures.iter().zip(&heights))
+        .map(|(bounds, (measures, max_height))| {
             let (top, bottom) = (i64::from(bounds.top), i64::from(bounds.bottom));
-            match edges {
-                None => LineInk::ink(top, bottom, bottom - measures.z_bottom, max_height),
+            match style.vertical.box_edges(measures) {
+                None => LineInk::ink(top, bottom, bottom - measures.z_bottom, *max_height),
                 Some((box_top, _)) => LineInk {
                     top,
                     bottom,
@@ -1133,46 +1151,43 @@ fn render_lines(
             }
         })
         .collect();
-    let too_large = || TextError::TooLarge { size, lines: count };
+    let too_large = || TextError::TooLarge {
+        size: line::largest(&fonts, size),
+        lines: rows.len().max(1),
+    };
     let placement = vertical::place_with(
         &style.vertical,
         &inks,
-        &Frame {
-            print_width,
-            box_height: edges.map_or(max_height, |(top, bottom)| bottom - top),
-            edges,
-            explicit,
-            stack: style.vertical.box_height(&measures).max(measures.normal),
-        },
+        &Frame::new(&style.vertical, print_width, &measures, &heights, across),
         too_large(),
         problems,
     )?;
-    if edges.is_some() && !vertical::ink_fits(&placement, &inks, print_width) {
+    if style.vertical.vbox != VBox::Ink && !vertical::ink_fits(&placement, &inks, print_width) {
         problems.report(too_large())?;
     }
 
-    let mut bitmap = Bitmap::new(length as u32, frame);
-    let overlap = style.vertical.may_overlap(&measures, across, lines.len());
+    let mut bitmap = Bitmap::new(length as u32, height);
+    let overlap = style.vertical.may_overlap(&measures, across);
     let mut separate = Vec::new();
-    for ((line, bounds), baseline) in lines.iter().zip(&boxes).zip(&placement.baselines) {
+    for ((row, bounds), baseline) in rows.iter().zip(&boxes).zip(&placement.baselines) {
         let align_offset = match style.align {
             Align::Left => 0,
             Align::Center => (length - bounds.width()) / 2,
             Align::Right => length - bounds.width(),
         };
         let target = if overlap {
-            separate.push(Bitmap::new(length as u32, frame));
+            separate.push(Bitmap::new(length as u32, height));
             separate.last_mut().unwrap_or(&mut bitmap)
         } else {
             &mut bitmap
         };
         engine.draw(
-            face,
+            &row.face,
             target,
             -bounds.left + align_offset,
             *baseline as i32,
-            line,
-            size,
+            &row.text,
+            row.font.size_at(size),
             style.resolution,
         );
     }
@@ -1197,13 +1212,27 @@ mod tests {
         TextStyle {
             print_width,
             resolution: Resolution::square(180),
-            font_size: FontSize::AUTOMATIC,
             align: Align::Left,
             vertical: Vertical::default(),
             measure_extra: "",
             force: false,
             compact: false,
         }
+    }
+
+    /// Lines in Roboto at `size`.
+    fn rows(lines: &[&str], size: FontSize) -> Vec<Row> {
+        let font = Rc::new(LineFont {
+            font: "Roboto".into(),
+            code_font: "Roboto Mono".into(),
+            size,
+        });
+        let row = |line: &&str| Row {
+            text: (*line).to_owned(),
+            font: Rc::clone(&font),
+            face: roboto(),
+        };
+        lines.iter().map(row).collect()
     }
 
     #[test]
@@ -1243,13 +1272,10 @@ mod tests {
 
     #[test]
     fn fr_txt_04_minimum_over_lines_and_events() {
-        let face = roboto();
         let mut events = Vec::new();
-        let lines = vec!["a".to_owned(), "b".to_owned()];
         let image = render_text(
             &mut TextEngine::new(),
-            &face,
-            &lines,
+            &rows(&["a", "b"], FontSize::AUTOMATIC),
             &style(76),
             &mut events,
         )
@@ -1276,16 +1302,10 @@ mod tests {
 
     #[test]
     fn fr_txt_05_too_large() {
-        let face = roboto();
-        let fixed = TextStyle {
-            font_size: FontSize::points(40),
-            ..style(76)
-        };
         let error = render_text(
             &mut TextEngine::new(),
-            &face,
-            &["Hg".into(), "Hg".into()],
-            &fixed,
+            &rows(&["Hg", "Hg"], FontSize::points(40)),
+            &style(76),
             &mut Vec::new(),
         )
         .unwrap_err();
@@ -1294,13 +1314,11 @@ mod tests {
 
     #[test]
     fn fr_txt_05_length_is_widest_line_and_alignment() {
-        let face = roboto();
         let mut engine = TextEngine::new();
-        let lines = vec!["i".to_owned(), "WWWW".to_owned()];
+        let lines = rows(&["i", "WWWW"], FontSize::AUTOMATIC);
         for align in [Align::Left, Align::Center, Align::Right] {
             let image = render_text(
                 &mut engine,
-                &face,
                 &lines,
                 &TextStyle { align, ..style(76) },
                 &mut Vec::new(),

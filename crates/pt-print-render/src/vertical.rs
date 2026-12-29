@@ -541,16 +541,46 @@ impl Vertical {
         self.tight_lines && (self.line_spacing.is_some() || self.line_gap.is_some())
     }
 
-    /// The fixed baseline distance: the explicit `L`, otherwise with `--tight-lines`
-    /// `min(h, C + D)` (cap height plus descender, Q-143); used like `L` for the size, the box
+    /// The fixed baseline distance of two lines: the explicit `L` with the mean of their normal
+    /// line spacings (Q-214), otherwise with `--tight-lines` `min(h, C + D)` (cap height of the
+    /// lower plus descender of the upper line, Q-143); used like `L` for the size, the box
     /// distance and `stack`.
-    pub(crate) fn distance(&self, measures: &Measures, across: u32) -> Option<i64> {
-        self.explicit(measures.normal, across).or_else(|| {
-            self.tight_lines.then(|| {
-                self.box_height(measures)
-                    .min(measures.measure_bottom - measures.cap_top)
+    fn distance(&self, upper: &Measures, lower: &Measures, across: u32) -> Option<i64> {
+        self.explicit(i64::midpoint(upper.normal, lower.normal), across)
+            .or_else(|| {
+                self.tight_lines.then(|| {
+                    self.touching(upper, lower)
+                        .min(upper.measure_bottom - lower.cap_top)
+                })
             })
-        })
+    }
+
+    /// The fixed baseline distances between `lines`, if any.
+    pub(crate) fn distances(&self, lines: &[Measures], across: u32) -> Option<Vec<i64>> {
+        if self.line_spacing.is_none() && self.line_gap.is_none() && !self.tight_lines {
+            return None;
+        }
+        lines
+            .windows(2)
+            .map(|pair| self.distance(&pair[0], &pair[1], across))
+            .collect()
+    }
+
+    /// The baseline distance at which the boxes of two lines touch: `h` for equal lines.
+    fn touching(&self, upper: &Measures, lower: &Measures) -> i64 {
+        self.box_height(upper) - self.rise(upper) + self.rise(lower)
+    }
+
+    /// How far the box of a line reaches above its baseline for the automatic font size. With
+    /// `ink` the boxes of `around`, `evenly` and `between` end at the ink of their line.
+    fn rise(&self, measures: &Measures) -> i64 {
+        match self.box_edges(measures) {
+            Some((top, _)) => -top,
+            None if self.distribution == LineDistribution::Stack => {
+                measures.measure_height - measures.measure_bottom
+            }
+            None => measures.measure_height,
+        }
     }
 
     /// The line box `T..B` relative to the baseline; `None` with `ink`, whose boxes follow the
@@ -571,33 +601,50 @@ impl Vertical {
             .map_or(measures.measure_height, |(top, bottom)| bottom - top)
     }
 
-    /// The minimum baseline distance `P`: explicit `L` or that of `--tight-lines`, otherwise `h`,
-    /// with `stack` `max(h, N)`.
-    pub(crate) fn minimum(&self, measures: &Measures, across: u32) -> i64 {
-        let height = self.box_height(measures);
-        self.distance(measures, across)
+    /// The minimum baseline distance `P` of two lines: explicit `L` or that of `--tight-lines`,
+    /// otherwise their boxes touch (`h`), with `stack` `max(h, N)`.
+    pub(crate) fn minimum(&self, upper: &Measures, lower: &Measures, across: u32) -> i64 {
+        self.distance(upper, lower, across)
             .unwrap_or(match self.distribution {
-                LineDistribution::Stack => height.max(measures.normal),
-                _ => height,
+                LineDistribution::Stack => self.stacked(upper, lower),
+                _ => self.touching(upper, lower),
             })
     }
 
-    /// Height of a block of `lines` lines for the automatic font size: `(lines − 1) · P + h`.
-    pub(crate) fn block_height(&self, lines: usize, measures: &Measures, across: u32) -> i64 {
-        let gaps = i64::try_from(lines.saturating_sub(1)).unwrap_or(i64::MAX);
-        gaps.saturating_mul(self.minimum(measures, across))
-            .saturating_add(self.box_height(measures))
+    /// The baseline distance of `stack` without a fixed one: `max(h, N)`.
+    pub(crate) fn stacked(&self, upper: &Measures, lower: &Measures) -> i64 {
+        self.touching(upper, lower)
+            .max(i64::midpoint(upper.normal, lower.normal))
+    }
+
+    /// Height of the block of `lines` for the automatic font size, from the highest to the lowest
+    /// edge of its boxes: `(lines − 1) · P + h` for equal lines.
+    pub(crate) fn block_height(&self, lines: &[Measures], across: u32) -> i64 {
+        let mut baseline = 0;
+        let mut edges: Option<(i64, i64)> = None;
+        for (index, line) in lines.iter().enumerate() {
+            if let Some(upper) = index.checked_sub(1).and_then(|index| lines.get(index)) {
+                baseline += self.minimum(upper, line, across);
+            }
+            let top = baseline - self.rise(line);
+            let bottom = top + self.box_height(line);
+            edges = Some(edges.map_or((top, bottom), |(highest, lowest)| {
+                (highest.min(top), lowest.max(bottom))
+            }));
+        }
+        edges.map_or(0, |(top, bottom)| bottom - top)
     }
 
     /// Whether lines may overlap: an explicit distance below `h`, `cap`, whose descenders reach
     /// out of the box (Q-139 (2)), or `--tight-lines` (Q-143).
-    pub(crate) fn may_overlap(&self, measures: &Measures, across: u32, lines: usize) -> bool {
-        lines > 1
-            && (self.vbox == VBox::Cap
+    pub(crate) fn may_overlap(&self, lines: &[Measures], across: u32) -> bool {
+        lines.windows(2).any(|pair| {
+            self.vbox == VBox::Cap
                 || self.tight_lines
                 || self
-                    .explicit(measures.normal, across)
-                    .is_some_and(|distance| distance < self.box_height(measures)))
+                    .explicit(i64::midpoint(pair[0].normal, pair[1].normal), across)
+                    .is_some_and(|distance| distance < self.touching(&pair[0], &pair[1]))
+        })
     }
 
     /// Whether the automatic font size is reduced while the ink does not fit (Q-128, Q-139), or
@@ -651,6 +698,21 @@ pub(crate) struct Measures {
 }
 
 impl Measures {
+    /// The measures of a row of letters with these and the `other` measures side by side
+    /// (`--vertical` with columns in different fonts or sizes, Q-214).
+    pub(crate) fn beside(self, other: Self) -> Self {
+        Self {
+            measure_top: self.measure_top.min(other.measure_top),
+            measure_bottom: self.measure_bottom.max(other.measure_bottom),
+            measure_height: self.measure_height.max(other.measure_height),
+            normal: self.normal.max(other.normal),
+            ascent: self.ascent.max(other.ascent),
+            descent: self.descent.max(other.descent),
+            cap_top: self.cap_top.min(other.cap_top),
+            z_bottom: self.z_bottom.max(other.z_bottom),
+        }
+    }
+
     /// The measures with the ink boxes `top..bottom` of the measuring texts of the lines.
     pub(crate) fn with_measuring_texts(self, boxes: impl IntoIterator<Item = (i64, i64)>) -> Self {
         let boxes: Vec<(i64, i64)> = boxes.into_iter().collect();
@@ -687,14 +749,57 @@ impl LineInk {
 pub(crate) struct Frame {
     /// Tape width in px.
     pub print_width: i64,
-    /// The height of the line boxes: `max_height` of FR-TXT-05 with `ink`, else the box.
-    pub box_height: i64,
+    /// The boxes of the lines.
+    pub boxes: Vec<LineBox>,
+    /// The explicit distances `L` between the lines, if any.
+    pub explicit: Option<Vec<i64>>,
+    /// The baseline distances of `stack` without explicit ones: `max(h, N)`.
+    pub stack: Vec<i64>,
+}
+
+impl Frame {
+    /// The frame of lines with the measures `lines`; `heights` are the `max_height` of FR-TXT-05,
+    /// the heights of the boxes with `ink`.
+    pub(crate) fn new(
+        vertical: &Vertical,
+        print_width: i64,
+        lines: &[Measures],
+        heights: &[i64],
+        across: u32,
+    ) -> Self {
+        let line_box = |(measures, height): (&Measures, &i64)| {
+            let edges = vertical.box_edges(measures);
+            LineBox {
+                height: edges.map_or(*height, |(top, bottom)| bottom - top),
+                edges,
+            }
+        };
+        Self {
+            print_width,
+            boxes: lines.iter().zip(heights).map(line_box).collect(),
+            explicit: vertical.distances(lines, across),
+            stack: lines
+                .windows(2)
+                .map(|pair| vertical.stacked(&pair[0], &pair[1]))
+                .collect(),
+        }
+    }
+}
+
+/// The box of a line for its position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LineBox {
+    /// `max_height` of FR-TXT-05 with `ink`, else the height of the box.
+    pub height: i64,
     /// The box `T..B` of `measure`, `font` and `cap`; `None` with `ink`.
     pub edges: Option<(i64, i64)>,
-    /// The explicit distance `L`, if any.
-    pub explicit: Option<i64>,
-    /// The baseline distance of `stack` without an explicit one: `max(h, N)`.
-    pub stack: i64,
+}
+
+impl LineBox {
+    /// How far the box reaches above the baseline, with `ink` without the descender correction.
+    fn rise(&self) -> i64 {
+        self.edges.map_or(self.height, |(top, _)| -top)
+    }
 }
 
 /// Where the lines go: their baselines, and the rows they occupy (`start..end`) for the
@@ -792,9 +897,22 @@ pub(crate) fn place_with(
         return stack(vertical, lines, frame, too_large, problems);
     }
     let count = i64::try_from(lines.len().max(1)).unwrap_or(i64::MAX);
-    let height = frame.box_height;
-    let pitch = frame.explicit.unwrap_or(height);
-    let content = (count - 1) * pitch + height;
+    // the tops of the boxes without extra space: touching, or their baselines `L` apart
+    let mut tops = Vec::with_capacity(lines.len());
+    let mut next = 0;
+    for (index, line_box) in frame.boxes.iter().take(lines.len()).enumerate() {
+        tops.push(next);
+        next += match (&frame.explicit, frame.boxes.get(index + 1)) {
+            (Some(distances), Some(lower)) => {
+                distances.get(index).copied().unwrap_or(0) + line_box.rise() - lower.rise()
+            }
+            _ => line_box.height,
+        };
+    }
+    let boxes = || tops.iter().zip(&frame.boxes);
+    let highest = tops.iter().copied().min().unwrap_or(0);
+    let lowest = boxes().map(|(top, line_box)| top + line_box.height).max();
+    let content = lowest.unwrap_or(0) - highest;
     let free = frame.print_width - content;
     if free < 0 {
         problems.report(too_large)?;
@@ -818,10 +936,10 @@ pub(crate) fn place_with(
         baselines: Vec::with_capacity(lines.len()),
         spans: Vec::with_capacity(lines.len()),
     };
-    for (index, line) in (0i64..).zip(lines) {
-        let top = start + index * (pitch + extra);
+    for ((index, line), (top, line_box)) in (0i64..).zip(lines).zip(boxes()) {
+        let top = start + top - highest + index * extra;
         placement.baselines.push(top - line.box_top);
-        placement.spans.push((top, top + height));
+        placement.spans.push((top, top + line_box.height));
     }
     Ok(placement)
 }
@@ -835,24 +953,20 @@ fn stack(
     too_large: TextError,
     problems: &mut Problems,
 ) -> Result<Placement, TextError> {
-    let distance = frame.explicit.unwrap_or(frame.stack);
-    let edges = |line: &LineInk| frame.edges.unwrap_or((line.top, line.bottom));
-    let baselines: Vec<i64> = (0i64..)
-        .take(lines.len())
-        .map(|index| index * distance)
+    let distances = frame.explicit.as_ref().unwrap_or(&frame.stack);
+    let edges: Vec<(i64, i64)> = lines
+        .iter()
+        .zip(&frame.boxes)
+        .map(|(line, line_box)| line_box.edges.unwrap_or((line.top, line.bottom)))
         .collect();
-    let top = baselines
-        .iter()
-        .zip(lines)
-        .map(|(baseline, line)| baseline + edges(line).0)
-        .min()
-        .unwrap_or(0);
-    let bottom = baselines
-        .iter()
-        .zip(lines)
-        .map(|(baseline, line)| baseline + edges(line).1)
-        .max()
-        .unwrap_or(0);
+    let mut baselines = vec![0; lines.len()];
+    for index in 1..lines.len() {
+        baselines[index] = baselines[index - 1] + distances.get(index - 1).copied().unwrap_or(0);
+    }
+    let ends = || baselines.iter().zip(&edges);
+    let top = ends().map(|(baseline, edges)| baseline + edges.0).min();
+    let bottom = ends().map(|(baseline, edges)| baseline + edges.1).max();
+    let (top, bottom) = (top.unwrap_or(0), bottom.unwrap_or(0));
     let height = bottom - top;
     if height > frame.print_width {
         problems.report(too_large)?;
@@ -861,11 +975,8 @@ fn stack(
     let baselines: Vec<i64> = baselines.iter().map(|baseline| baseline + shift).collect();
     let spans = baselines
         .iter()
-        .zip(lines)
-        .map(|(baseline, line)| {
-            let (top, bottom) = edges(line);
-            (baseline + top, baseline + bottom)
-        })
+        .zip(&edges)
+        .map(|(baseline, (top, bottom))| (baseline + top, baseline + bottom))
         .collect();
     Ok(Placement { baselines, spans })
 }
@@ -946,10 +1057,15 @@ mod tests {
     fn frame(explicit: Option<i64>) -> Frame {
         Frame {
             print_width: 76,
-            box_height: 20,
-            edges: None,
-            explicit,
-            stack: 24,
+            boxes: vec![
+                LineBox {
+                    height: 20,
+                    edges: None,
+                };
+                3
+            ],
+            explicit: explicit.map(|distance| vec![distance; 2]),
+            stack: vec![24; 2],
         }
     }
 
@@ -962,6 +1078,44 @@ mod tests {
             normal,
             ..Measures::default()
         }
+    }
+
+    /// The minimum distance of two equal lines.
+    fn minimum(vertical: &Vertical, measures: &Measures) -> i64 {
+        vertical.minimum(measures, measures, 180)
+    }
+
+    #[test]
+    fn q_214_lines_of_different_heights() {
+        // a title of 40 rows above a line of 10: boxes of their own height
+        let heights = [40, 10];
+        let lines = [
+            LineInk::ink(-38, 0, 0, heights[0]),
+            LineInk::ink(-8, 2, 2, heights[1]),
+        ];
+        let measured = [measures(40, 48), measures(10, 12)];
+        let placed = |vertical: &Vertical| {
+            let frame = Frame::new(vertical, 76, &measured, &heights, 180);
+            place(vertical, &lines, &frame, too_large()).unwrap()
+        };
+        let around = Vertical::default();
+        assert_eq!(around.block_height(&measured, 180), 50);
+        // free 26, 13 per line
+        assert_eq!(placed(&around).spans, vec![(6, 46), (59, 69)]);
+        assert_eq!(placed(&around).baselines, vec![46, 67]);
+        let top = vertical(LineDistribution::Around, VAlign::Top);
+        assert_eq!(placed(&top).spans, vec![(0, 40), (40, 50)]);
+        // an explicit distance is the one of the baselines: the mean of N, (48 + 12) / 2, and 5
+        let gap = Vertical {
+            line_gap: Some(Length::Px(5)),
+            ..top
+        };
+        assert_eq!(gap.distances(&measured, 180), Some(vec![35]));
+        assert_eq!(placed(&gap).spans, vec![(0, 40), (65, 75)]);
+        assert_eq!(gap.block_height(&measured, 180), 75);
+        // `stack`: the boxes touch if the mean of N is smaller
+        let stack = vertical(LineDistribution::Stack, VAlign::Top);
+        assert_eq!(placed(&stack).baselines, vec![38, 68]);
     }
 
     #[test]
@@ -986,7 +1140,7 @@ mod tests {
         assert_eq!(with(VBox::Measure).box_edges(&m), Some((-30, 8)));
         assert_eq!(with(VBox::Font).box_edges(&m), Some((-32, 9)));
         assert_eq!(with(VBox::Cap).box_edges(&m), Some((-24, 1)));
-        assert_eq!(with(VBox::Cap).block_height(3, &m, 180), 3 * 25);
+        assert_eq!(with(VBox::Cap).block_height(&[m; 3], 180), 3 * 25);
         assert!(with(VBox::Cap).shrinks() && with(VBox::Font).shrinks());
         assert!(!with(VBox::Ink).shrinks() && !with(VBox::Measure).shrinks());
         let overlap = TextError::LinesOverlap {
@@ -1017,8 +1171,13 @@ mod tests {
             },
         ];
         let boxes = Frame {
-            box_height: 25,
-            edges: Some((-24, 1)),
+            boxes: vec![
+                LineBox {
+                    height: 25,
+                    edges: Some((-24, 1)),
+                };
+                2
+            ],
             ..frame(None)
         };
         let evenly = place(
@@ -1037,7 +1196,10 @@ mod tests {
         let stack = place(
             &vertical(LineDistribution::Stack, VAlign::Top),
             &lines,
-            &Frame { stack: 30, ..boxes },
+            &Frame {
+                stack: vec![30],
+                ..boxes
+            },
             too_large(),
         )
         .unwrap();
@@ -1090,16 +1252,16 @@ mod tests {
     fn fr_txt_07_explicit_distance() {
         let mut v = Vertical::default();
         assert_eq!(v.explicit(30, 180), None);
-        assert_eq!(v.minimum(&measures(25, 30), 180), 25);
+        assert_eq!(minimum(&v, &measures(25, 30)), 25);
         v.apply(VerticalSetting::Distribution(LineDistribution::Stack));
-        assert_eq!(v.minimum(&measures(25, 30), 180), 30);
-        assert_eq!(v.minimum(&measures(35, 30), 180), 35);
+        assert_eq!(minimum(&v, &measures(25, 30)), 30);
+        assert_eq!(minimum(&v, &measures(35, 30)), 35);
         v.apply(VerticalSetting::Spacing(Some(LineSpacing(150))));
         assert_eq!(v.explicit(30, 180), Some(45));
         v.apply(VerticalSetting::Gap(Some(Length::mm(1))));
         // 1 mm at 180 dpi = 7 px
         assert_eq!(v.explicit(30, 180), Some(52));
-        assert_eq!(v.block_height(3, &measures(25, 30), 180), 2 * 52 + 25);
+        assert_eq!(v.block_height(&[measures(25, 30); 3], 180), 2 * 52 + 25);
         let gap_only = Vertical {
             line_gap: Some(Length::Px(4)),
             ..Vertical::default()
@@ -1158,30 +1320,30 @@ mod tests {
             z_bottom: 0,
         };
         let mut v = Vertical::default();
-        assert_eq!(v.distance(&m, 180), None);
-        assert!(!v.may_overlap(&m, 180, 2) && !v.shrinks());
+        assert_eq!(v.distance(&m, &m, 180), None);
+        assert!(!v.may_overlap(&[m; 2], 180) && !v.shrinks());
         v.apply(VerticalSetting::TightLines(true));
-        assert_eq!(v.distance(&m, 180), Some(22));
-        assert_eq!(v.block_height(3, &m, 180), 2 * 22 + 25);
-        assert!(v.may_overlap(&m, 180, 2) && !v.may_overlap(&m, 180, 1) && v.shrinks());
+        assert_eq!(v.distance(&m, &m, 180), Some(22));
+        assert_eq!(v.block_height(&[m; 3], 180), 2 * 22 + 25);
+        assert!(v.may_overlap(&[m; 2], 180) && !v.may_overlap(&[m], 180) && v.shrinks());
         assert!(v.shrinkable(&TextError::LinesOverlap {
             first: 1,
             second: 2
         }));
         v.apply(VerticalSetting::Distribution(LineDistribution::Stack));
-        assert_eq!(v.minimum(&m, 180), 22);
+        assert_eq!(minimum(&v, &m), 22);
         v.apply(VerticalSetting::VBox(VBox::Cap));
-        assert_eq!(v.distance(&m, 180), Some(v.box_height(&m)));
+        assert_eq!(v.distance(&m, &m, 180), Some(v.box_height(&m)));
         v.apply(VerticalSetting::VBox(VBox::Font));
-        assert_eq!(v.distance(&m, 180), Some(22));
+        assert_eq!(v.distance(&m, &m, 180), Some(22));
         assert!(!v.tight_lines_conflict());
         v.apply(VerticalSetting::Gap(Some(Length::Px(4))));
         // V30; in the renderer the explicit L wins
         assert!(v.tight_lines_conflict());
-        assert_eq!(v.distance(&m, 180), Some(33));
+        assert_eq!(v.distance(&m, &m, 180), Some(33));
         v.apply(VerticalSetting::Gap(None));
         v.apply(VerticalSetting::TightLines(false));
-        assert_eq!(v.distance(&m, 180), None);
+        assert_eq!(v.distance(&m, &m, 180), None);
         assert_eq!(VerticalSetting::TightLines(true).option(), "tight-lines");
         assert_eq!(
             VerticalSetting::TightLines(false).option(),
@@ -1343,15 +1505,15 @@ mod tests {
             ..Vertical::default()
         };
         // N = 30, h = H = 30
-        assert!(!Vertical::default().may_overlap(&measures(30, 30), 180, 2));
-        assert!(!gap(0).may_overlap(&measures(30, 30), 180, 2));
-        assert!(gap(0).may_overlap(&measures(31, 30), 180, 2));
-        assert!(!gap(0).may_overlap(&measures(31, 30), 180, 1));
+        assert!(!Vertical::default().may_overlap(&[measures(30, 30); 2], 180));
+        assert!(!gap(0).may_overlap(&[measures(30, 30); 2], 180));
+        assert!(gap(0).may_overlap(&[measures(31, 30); 2], 180));
+        assert!(!gap(0).may_overlap(&[measures(31, 30)], 180));
         let cap = Vertical {
             vbox: VBox::Cap,
             ..Vertical::default()
         };
-        assert!(cap.may_overlap(&measures(30, 30), 180, 2));
+        assert!(cap.may_overlap(&[measures(30, 30); 2], 180));
         let mut a = Bitmap::new(10, 10);
         let mut b = Bitmap::new(10, 10);
         a.set(3, 3, true);

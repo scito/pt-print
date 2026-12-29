@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Builds the job list from the print commands in command-line order (FR-CLI-03, FR-TXT-01/02).
 
-use pt_print_render::{Align, FontSetting, Job, Length, Overlay, VerticalSetting, math};
+use pt_print_render::{Align, FontSetting, Job, Length, Overlay, TextBlock, VerticalSetting, math};
 
 use crate::{TextFile, TextFileKind};
 
@@ -19,9 +19,9 @@ use crate::{TextFile, TextFileKind};
 /// assert_eq!(
 ///     builder.build(),
 ///     vec![
-///         Job::Text(vec!["foo".into(), "bar".into()]),
+///         Job::Text(vec!["foo".into(), "bar".into()].into()),
 ///         Job::Cutmark,
-///         Job::Text(vec!["baz".into()]),
+///         Job::Text(vec!["baz".into()].into()),
 ///     ]
 /// );
 /// ```
@@ -66,20 +66,35 @@ impl JobListBuilder {
     }
 
     /// `-n`: appends to the last print command if it is a text block, else starts one
-    /// (FR-TXT-02). A setting between them is an error only with `--multi-label` (V26), so
-    /// [`crate::resolve`] reports it.
+    /// (FR-TXT-02). The options of the font between them apply from this line on (Q-214); another
+    /// setting is an error only with `--multi-label` (V26), so [`crate::resolve`] reports it.
     pub fn newline(&mut self, text: &str) {
         let Some(index) = self.open_block() else {
             return self.text(text);
         };
-        let setting = self.jobs.get(index + 1).and_then(Job::setting_option);
-        self.setting_inside_block = self.setting_inside_block.or(setting);
-        if let Some(Job::Text(block)) = self.jobs.get_mut(index) {
-            block.extend(lines(text));
+        let (before, settings) = self.jobs.split_at_mut(index + 1);
+        let other = settings
+            .iter()
+            .find(|job| !matches!(job, Job::Font(_)))
+            .and_then(Job::setting_option);
+        self.setting_inside_block = self.setting_inside_block.or(other);
+        if let Some(Job::Text(block)) = before.last_mut() {
+            let fonts = settings.iter().filter_map(|job| match job {
+                Job::Font(setting) => Some(setting.clone()),
+                _ => None,
+            });
+            // an earlier `-n` has taken over the first ones
+            let new: Vec<_> = fonts.skip(block.fonts.len()).collect();
+            let line = block.lines.len();
+            block
+                .fonts
+                .extend(new.into_iter().map(|setting| (line, setting)));
+            block.lines.extend(lines(text));
         }
     }
 
-    /// The long name of the first setting between a text block and an `-n` that continues it.
+    /// The long name of the first setting between a text block and an `-n` that continues it, other
+    /// than the options of the font.
     pub fn setting_inside_block(&self) -> Option<&'static str> {
         self.setting_inside_block
     }
@@ -213,14 +228,28 @@ pub(crate) fn split_escaped(
     jobs.iter()
         .enumerate()
         .map(|(index, job)| match job {
-            Job::Text(lines) => {
+            Job::Text(block) => {
                 let from_file = files
                     .iter()
                     .find(|file| file.job == index)
-                    .map_or(0, |file| file.lines.min(lines.len()));
-                let (verbatim, rest) = lines.split_at(from_file);
-                let rest = rest.iter().flat_map(split);
-                Job::Text(verbatim.iter().cloned().chain(rest).collect())
+                    .map_or(0, |file| file.lines);
+                let mut lines = Vec::with_capacity(block.lines.len());
+                // where each line starts after the split
+                let mut starts = Vec::with_capacity(block.lines.len());
+                for (index, line) in block.lines.iter().enumerate() {
+                    starts.push(lines.len());
+                    if index < from_file {
+                        lines.push(line.clone());
+                    } else {
+                        lines.extend(split(line));
+                    }
+                }
+                let moved = |(line, setting): &(usize, FontSetting)| {
+                    let start = starts.get(*line).copied().unwrap_or(lines.len());
+                    (start, setting.clone())
+                };
+                let fonts = block.fonts.iter().map(moved).collect();
+                Job::Text(TextBlock { lines, fonts })
             }
             job => job.clone(),
         })
@@ -240,7 +269,7 @@ mod tests {
         let mut builder = JobListBuilder::new();
         builder.text(input);
         match split_escaped(&builder.build(), &[], latex, false).swap_remove(0) {
-            Job::Text(lines) => lines,
+            Job::Text(block) => block.lines,
             other => panic!("{other:?}"),
         }
     }
@@ -307,7 +336,7 @@ mod tests {
             .build()
             .iter()
             .map(|job| match job {
-                Job::Text(lines) => lines.len(),
+                Job::Text(block) => block.lines.len(),
                 _ => 0,
             })
             .collect();
@@ -324,6 +353,50 @@ mod tests {
             builder.build(),
             vec![text(&["a", "b"]), Job::Align(Align::Right)]
         );
+    }
+
+    #[test]
+    fn q_214_fonts_from_a_line_on() {
+        let font = |name: &str| FontSetting::Font(name.into());
+        let size = FontSetting::Size(pt_print_render::FontSize::points(8));
+        let mut builder = JobListBuilder::new();
+        builder.text(r"a\nb");
+        builder.font(font("X"));
+        builder.newline(r"c\nd");
+        builder.font(size.clone());
+        builder.newline("e");
+        builder.newline("f");
+        builder.font(font("Y"));
+        assert_eq!(builder.setting_inside_block(), None);
+        let jobs = builder.build();
+        // they stay in the list for the following text blocks
+        assert_eq!(
+            jobs[1..],
+            [
+                Job::Font(font("X")),
+                Job::Font(size.clone()),
+                Job::Font(font("Y"))
+            ]
+        );
+        let block = |job: &Job| match job {
+            Job::Text(block) => block.clone(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(block(&jobs[0]).fonts, [(1, font("X")), (2, size.clone())]);
+        // `\n` lines inherit the font of their text
+        let split = block(&split_escaped(&jobs, &[], false, false)[0]);
+        assert_eq!(split.lines, ["a", "b", "c", "d", "e", "f"]);
+        assert_eq!(split.fonts, [(2, font("X")), (4, size)]);
+    }
+
+    #[test]
+    fn q_214_other_setting_among_fonts() {
+        let mut builder = JobListBuilder::new();
+        builder.text("a");
+        builder.font(FontSetting::Font("X".into()));
+        builder.align(Align::Right);
+        builder.newline("b");
+        assert_eq!(builder.setting_inside_block(), Some("align"));
     }
 
     #[test]
