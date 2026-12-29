@@ -41,7 +41,9 @@ fn strerror(error: &ValidationError) -> &'static str {
 /// `pt-print: <text>: <strerror>` (FR-CLI-06); invalid values as in FR-CLI-10 (Q-66).
 pub fn validation_error(error: &ValidationError) -> String {
     match error {
-        ValidationError::InvalidLpOptions(_) => format!("{PROGRAM}: {error}"),
+        ValidationError::InvalidLpOptions(_) | ValidationError::InvalidCharacter(_) => {
+            format!("{PROGRAM}: {error}")
+        }
         _ => format!("{PROGRAM}: {error}: {}", strerror(error)),
     }
 }

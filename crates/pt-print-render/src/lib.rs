@@ -13,6 +13,7 @@ mod compose;
 mod contents;
 mod drawing;
 mod embedded;
+mod escape;
 mod flag;
 pub mod font;
 mod font_size;
@@ -43,6 +44,7 @@ pub use compose::{
 };
 pub use contents::{Contents, Cut, Side, Size};
 pub use drawing::{DrawError, ViewBox, draw_stroke_in_range};
+pub use escape::{InvalidCharacter, unescape_unicode};
 pub use font::{FontProvider, SystemFonts, is_font_file};
 pub use font_size::FontSize;
 pub use frame::{FrameStyle, FrameTooSmall};

@@ -6,8 +6,8 @@
 mod inline;
 mod render;
 
-pub(crate) use inline::code_span_length;
 pub use inline::{Section, Style, parse_line, parse_line_with_formulas};
+pub(crate) use inline::{code_span_length, image_length};
 pub use render::MarkdownError;
 pub(crate) use render::render_sections;
 

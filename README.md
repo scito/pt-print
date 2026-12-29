@@ -87,6 +87,17 @@ pt-print -t foo -n bar -n baz    # single lines
 
 In `$'...'` the shell evaluates backslashes itself: double Markdown escapes (`$'a\\*b'` gives `a\*b`). Inside double quotes, `!` (Markdown images) is subject to bash history expansion and `$x` (LaTeX formulas) is replaced by a shell variable; use single quotes.
 
+#### Unicode characters (`\u`)
+
+`\u` with four hexadecimal digits, or one to six in braces, is replaced by the character with this code point. This works in every shell, also in `cmd.exe` (there with double quotes):
+
+```sh
+pt-print '10 k\u03a9'             # 10 kΩ
+pt-print '25 \u{b0}C'             # 25 °C
+```
+
+Everything else stays text, e.g. `C:\users`. The character is always text, never a Markdown marker. `\u` is not replaced in files, QR codes, Markdown code and formulas. `\u{5c}u03a9` prints `\u03a9` itself.
+
 #### Text from a file or a pipe (`--text-file`)
 
 A positional argument ending in `.txt` prints the text of this UTF-8 file; one ending in `.md` (or `.markdown`, `.mdown`, `.mdwn`, `.mkd`, `.mkdn`, `.mkdown`) too, and it switches on [Markdown](#markdown--m) for the whole print, unless `--no-markdown` is given. `-` reads standard input and recognizes text or a PNG image. `--text-file <file>` takes files with any ending and never switches on Markdown; `-` is standard input there too. Each line of the file is a line of the label. A line break at the end is ignored, and `\n` in the file stays as it is.
@@ -588,10 +599,10 @@ The options of all platforms; an option that exists only on some platforms names
 
 | Option | Description |
 |---|---|
-| `-t, --text <text>` | Print line of \<text\>. If the text contains spaces, use quotation marks around it. \\n will be replaced by a newline |
+| `-t, --text <text>` | Print line of \<text\>. If the text contains spaces, use quotation marks around it. \\n will be replaced by a newline, \\u03a9 or \\u{3a9} by this Unicode character |
 | `[TEXT]...` | Text, like --text at the same position; a file ending in .png is an image, like --image-scaled, one ending in .txt a text, like --text-file, one ending in .md too, with --markdown; - reads a text or a png image from stdin |
 | `--text-file <file>` | Print the text of a UTF-8 file, line by line, like --text; \\n stays as it is; - reads it from stdin |
-| `-n, --newline <text>` | Add text in a new line. \\n will be replaced by a newline |
+| `-n, --newline <text>` | Add text in a new line. \\n and \\u are replaced as in --text |
 | `-i, --image <file>` | Print the given png image (converted to black/white); - reads it from stdin |
 | `-I, --image-scaled <file>` | Print the given png image (converted to black/white), scaled down if higher than the tape width; - reads it from stdin |
 | `-Q, --qrcode <text>` | Print \<text\> as a QR code across the tape |
@@ -1077,7 +1088,7 @@ State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Tape width | read from the printer; without a printer `--tape-width` in mm or `--force-tape-width` in px | read from the printer | given with `-T` |
-| Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, sizes with decimals (`--font-size 8.5`), fonts and sizes per line (`--multi-label`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-length`, `--fixed-length`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
+| Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, Unicode characters by code point (`\u03a9`), sizes with decimals (`--font-size 8.5`), fonts and sizes per line (`--multi-label`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-length`, `--fixed-length`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown; higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Drawings | from SVG path data (`--draw-svg-path`), lines or filled; texts, images and drawings on top of each other, in black or cut out in white (`--overlay`) | no | no |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |

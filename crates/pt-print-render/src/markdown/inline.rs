@@ -407,6 +407,14 @@ fn image(text: &str) -> Option<(String, usize)> {
     (bytes.get(i) == Some(&b')')).then(|| (unescape(destination), i + 1))
 }
 
+/// The length of the image at the start of `text`, if there is one (FR-MD-05).
+pub(crate) fn image_length(text: &str) -> Option<usize> {
+    text.starts_with("![")
+        .then(|| image(text))
+        .flatten()
+        .map(|(_, length)| length)
+}
+
 fn skip_spaces(bytes: &[u8], mut i: usize) -> usize {
     while matches!(bytes.get(i), Some(b' ' | b'\t')) {
         i += 1;

@@ -187,7 +187,8 @@ fn definition(platform: Platform) -> Command {
         .args([
             appended(value("text", "text", "text").short('t')).help(
                 "Print line of <text>. If the text contains spaces, use quotation marks around \
-                 it. \\n will be replaced by a newline",
+                 it. \\n will be replaced by a newline, \\u03a9 or \\u{3a9} by this Unicode \
+                 character",
             ),
             Arg::new("positional")
                 .value_name("TEXT")
@@ -205,7 +206,7 @@ fn definition(platform: Platform) -> Command {
                  reads it from stdin",
             ),
             appended(value("newline", "newline", "text").short('n')).help(
-                "Add text in a new line. \\n will be replaced by a newline",
+                "Add text in a new line. \\n and \\u are replaced as in --text",
             ),
             appended(value("image", "image", "file").short('i'))
                 .help("Print the given png image (converted to black/white); - reads it from stdin"),

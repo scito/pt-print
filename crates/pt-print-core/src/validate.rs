@@ -7,8 +7,8 @@ use std::ops::RangeInclusive;
 
 use pt_print_protocol::{DeviceInfo, device};
 use pt_print_render::{
-    Align, Angle, Ends, FontSetting, FontSize, Job, Vertical, VerticalSetting, is_font_file,
-    overlay_group,
+    Align, Angle, Ends, FontSetting, FontSize, InvalidCharacter, Job, Vertical, VerticalSetting,
+    is_font_file, overlay_group,
 };
 
 use crate::arguments::{Arguments, OptionId, TransportKind};
@@ -196,6 +196,9 @@ pub enum ValidationError {
     /// FR-LP-02: unclosed quote or backslash at the end (Q-66).
     #[error("invalid value for --lp-options: '{0}'")]
     InvalidLpOptions(String),
+    /// V49 (FR-TXT-01b, Q-211): `\u` with a value that is no character for a label.
+    #[error(transparent)]
+    InvalidCharacter(#[from] InvalidCharacter),
 }
 
 impl ValidationError {
@@ -214,6 +217,7 @@ impl ValidationError {
             Self::NothingBelowOverlay => "V46",
             Self::NothingAfterOverlay => "V47",
             Self::OverlayWithFlag => "V48",
+            Self::InvalidCharacter(_) => "V49",
             Self::TransportsExclusive(_) => "V7",
             Self::RequiresBluetooth(..) => "V8",
             Self::RequiresLp(_) => "V9",
@@ -309,7 +313,7 @@ fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
 /// Applies all rules and merges the command line with the configuration (FR-CLI-06, FR-CFG-03).
 ///
 /// Checks run in this order: `--config`/`--no-config`, V25, V46, V47, V26 or V45 and V44, V42, V1, V2, V4, V27, V35, V5, V7, V8, V9, V10, V11,
-/// V12, V13, V43, V21, V22, V23; the first violation is returned.
+/// V12, V13, V43, V21, V22, V23, V49; the first violation is returned.
 ///
 /// # Errors
 /// The first violated rule as [`ValidationError`].
@@ -404,7 +408,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     check_blocks(&args.jobs, settings.vertical, markdown, latex)?;
     let action = action(args, config, transport)?;
     let (sections, cut_before, cut_after) = sections(
-        &split_escaped(&args.jobs, &args.text_files, latex, markdown),
+        &split_escaped(&args.jobs, &args.text_files, latex, markdown)?,
         &args.cuts,
     );
     Ok(LabelRequest {

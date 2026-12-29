@@ -158,6 +158,36 @@ fn q_214_fonts_from_a_line_on() {
 }
 
 #[test]
+fn fr_txt_01b_unicode_characters() {
+    let omega = label(&["10 k\u{3a9}", "-n", "b"]);
+    assert_eq!(label(&[r"10 k\u03a9", "-n", "b"]), omega);
+    assert_eq!(label(&["-t", r"10 k\u{3A9}\nb"]), omega);
+    assert_eq!(
+        label(&["-t", "a", "-n", r"\u00b5"]),
+        label(&["-t", "a", "-n", "µ"])
+    );
+    // -m: a character, no marker; not in code
+    assert_eq!(label(&["-m", r"\u002aa\u002a"]), label(&["-m", r"\*a\*"]));
+    assert_ne!(label(&["-m", r"`\u00b5`"]), label(&["-m", "`µ`"]));
+    assert_ne!(label(&["-m", r"\u002aa\u002a"]), label(&["-m", "*a*"]));
+    // --latex: no delimiter
+    assert_eq!(label(&["--latex", r"\u0024x$"]), label(&["$x$"]));
+    // not in files and QR codes
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("a.txt");
+    std::fs::write(&file, r"\u00b5").unwrap();
+    assert_eq!(label(&[file.to_str().unwrap()]), label(&[r"\u{5c}u00b5"]));
+    assert_ne!(label(&["-Q", r"\u00b5"]), label(&["-Q", "µ"]));
+}
+
+#[test]
+fn v49_invalid_character() {
+    let outcome = CliRunner::new().invoke(["--force-tape-width", "76", "-w", "x.png", r"a\ud800"]);
+    assert_eq!(outcome.code, 1);
+    assert_eq!(outcome.stderr, "pt-print: invalid character '\\ud800'\n");
+}
+
+#[test]
 fn q_194_files_keep_their_place() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("name.txt");

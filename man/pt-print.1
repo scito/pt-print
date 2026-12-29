@@ -19,13 +19,13 @@ pt\-print is a command line tool to print labels on Brother P\-Touch printers.
 .SS "CONTENT (PRINTED IN THE ORDER GIVEN)"
 .TP
 \fB\-t\fR, \fB\-\-text\fR \fI<text>\fR
-Print line of <text>. If the text contains spaces, use quotation marks around it. \\n will be replaced by a newline
+Print line of <text>. If the text contains spaces, use quotation marks around it. \\n will be replaced by a newline, \\u03a9 or \\u{3a9} by this Unicode character
 .TP
 \fB\-\-text\-file\fR \fI<file>\fR
 Print the text of a UTF\-8 file, line by line, like \-\-text; \\n stays as it is; \- reads it from stdin
 .TP
 \fB\-n\fR, \fB\-\-newline\fR \fI<text>\fR
-Add text in a new line. \\n will be replaced by a newline
+Add text in a new line. \\n and \\u are replaced as in \-\-text
 .TP
 \fB\-i\fR, \fB\-\-image\fR \fI<file>\fR
 Print the given png image (converted to black/white); \- reads it from stdin
@@ -379,6 +379,12 @@ pt\-print \-t foo \-n bar \-n baz
 .PP
 In \fB$'...'\fR the shell evaluates backslashes itself: double Markdown escapes.
 Texts starting with \fB\-\fR go after \fB\-\-\fR: \fBpt\-print \-\- \-5V\fR.
+.SH "UNICODE CHARACTERS"
+\fB\eu\fR with four hexadecimal digits, or one to six in braces, is replaced by the character
+with this code point: \fB\eu03a9\fR, \fB\eu{3a9}\fR.
+It is always text, never a Markdown marker.
+\fB\eu\fR is not replaced in files, QR codes, Markdown code and formulas;
+\fB\eu{5c}u03a9\fR prints \fB\eu03a9\fR itself.
 .SH "FILES AS ARGUMENTS"
 The ending of an argument without an option decides, in upper or lower case:
 \fB.png\fR is an image like \fB\-I\fR, \fB.txt\fR a text file like \fB\-\-text\-file\fR.
