@@ -4,10 +4,10 @@
 use std::fmt::Write as _;
 
 use pt_print_core::{
-    ConnectedPrinter, Event, FontFamily, InfoReport, LabelLengths, LongLabel, Platform, PngWritten,
-    PrinterError, RenderError, RenderEvent, SerialPortInfo, SerialPortKind, Strips, Symbol,
-    SymbolGroup, TextError, TextEvent, UseCaseError, ValidationError, error_names, escape_unicode,
-    media_type_name, raw_dump, tape_color_name, text_color_name,
+    ConnectedPrinter, Event, FontFamily, InfoReport, LabelLengths, LongLabel, PairedDevice,
+    Platform, PngWritten, PrinterError, RenderError, RenderEvent, SerialPortInfo, SerialPortKind,
+    Strips, Symbol, SymbolGroup, TextError, TextEvent, UseCaseError, ValidationError, error_names,
+    escape_unicode, media_type_name, raw_dump, tape_color_name, text_color_name,
 };
 
 use crate::args::PROGRAM;
@@ -342,6 +342,8 @@ fn printer_error(error: &PrinterError, platform: Platform) -> (String, u8) {
         | PrinterError::PLite
         | PrinterError::UnsupportedRaster
         | PrinterError::Enumerate(_)
+        | PrinterError::NoPairedPrinter
+        | PrinterError::ListPaired(_)
         | PrinterError::Open { .. }
         | PrinterError::Connect { .. }
         | PrinterError::OpenPort { .. } => exit::NO_PRINTER,
@@ -404,6 +406,14 @@ pub fn port_hint(ports: &[SerialPortInfo]) -> String {
     }
     let names: Vec<String> = ports.iter().map(port_name).collect();
     format!("available serial ports: {}\n", names.join(", "))
+}
+
+/// Output of `--list-bluetooth`: `<MAC>\t<name>` per printer (FR-EXT-14).
+pub fn paired_list(printers: &[PairedDevice]) -> String {
+    printers.iter().fold(String::new(), |mut text, printer| {
+        let _ = writeln!(text, "{}\t{}", printer.address, printer.name);
+        text
+    })
 }
 
 /// Output of `--list-ports`: one port per line (FR-PLT-02, Q-90).

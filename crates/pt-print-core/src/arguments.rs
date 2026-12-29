@@ -201,6 +201,8 @@ pub enum OptionId {
     NoConfig,
     /// `--list-ports` (Windows, macOS; FR-PLT-02, Q-90).
     ListPorts,
+    /// `--list-bluetooth` (Linux; FR-EXT-14).
+    ListBluetooth,
 }
 
 impl OptionId {
@@ -319,6 +321,7 @@ impl OptionId {
             Self::Config => "config",
             Self::NoConfig => "no-config",
             Self::ListPorts => "list-ports",
+            Self::ListBluetooth => "list-bluetooth",
         }
     }
 }

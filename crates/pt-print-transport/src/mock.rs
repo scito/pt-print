@@ -31,8 +31,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use crate::{
-    BluetoothConnector, DeviceDiscovery, MockClock, SerialPortInfo, Transport, TransportError,
-    UsbDeviceInfo,
+    BluetoothConnector, DeviceDiscovery, MockClock, PairedDevice, SerialPortInfo, Transport,
+    TransportError, UsbDeviceInfo,
 };
 
 /// One prepared reaction to a `read` call.
@@ -379,6 +379,7 @@ pub struct MockConnector {
     channels: Vec<(u8, Result<MockTransport, TransportError>)>,
     attempts: Rc<RefCell<Vec<(String, u8)>>>,
     ports: Result<Vec<SerialPortInfo>, TransportError>,
+    paired: Result<Vec<PairedDevice>, TransportError>,
 }
 
 impl MockConnector {
@@ -389,6 +390,7 @@ impl MockConnector {
             channels: Vec::new(),
             attempts: Rc::default(),
             ports: Ok(Vec::new()),
+            paired: Ok(Vec::new()),
         }
     }
 
@@ -399,6 +401,7 @@ impl MockConnector {
             channels: Vec::new(),
             attempts: Rc::default(),
             ports: Ok(Vec::new()),
+            paired: Ok(Vec::new()),
         }
     }
 
@@ -420,6 +423,13 @@ impl MockConnector {
         self
     }
 
+    /// The devices that [`BluetoothConnector::paired`] reports (default: none, FR-EXT-14).
+    #[must_use]
+    pub fn with_paired(mut self, paired: Result<Vec<PairedDevice>, TransportError>) -> Self {
+        self.paired = paired;
+        self
+    }
+
     /// The `(address, channel)` of every connection attempt; a serial port appears as
     /// `(port, 0)`.
     pub fn attempts(&self) -> Vec<(String, u8)> {
@@ -428,6 +438,10 @@ impl MockConnector {
 }
 
 impl BluetoothConnector for MockConnector {
+    fn paired(&mut self) -> Result<Vec<PairedDevice>, TransportError> {
+        self.paired.clone()
+    }
+
     fn connect(
         &mut self,
         address: &str,

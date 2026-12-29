@@ -81,6 +81,8 @@ pub enum Parsed {
     ListFonts(List),
     /// `--list-ports` (Windows, macOS; FR-PLT-02, Q-90).
     ListPorts,
+    /// `--list-bluetooth` (Linux; FR-EXT-14).
+    ListBluetooth,
     /// `--list-connected-usb` (FR-EXT-02).
     ListConnected,
     /// Normal run.
@@ -678,6 +680,8 @@ fn definition(platform: Platform) -> Command {
             flag("list-connected-usb", "list-connected-usb")
                 .alias("list-connected")
                 .help("Show the connected USB printers and their serial numbers"),
+            flag("list-bluetooth", "list-bluetooth")
+                .help("Show the paired Bluetooth printers and their addresses (for -B)"),
             flag("list-ports", "list-ports")
                 .help("Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port)"),
             flag("quiet", "quiet")
@@ -810,6 +814,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("config", OptionId::Config),
     ("no-config", OptionId::NoConfig),
     ("list-ports", OptionId::ListPorts),
+    ("list-bluetooth", OptionId::ListBluetooth),
 ];
 
 /// Parses the command line (including the program name in `args[0]`) with the option set of
@@ -845,15 +850,22 @@ where
     if matches.get_flag("list-connected-usb") {
         return Ok(Parsed::ListConnected);
     }
-    if matches.get_flag("list-ports") {
-        // V25: hidden on Linux, but parsed to name it.
-        return if platform.supports(OptionId::ListPorts) {
-            Ok(Parsed::ListPorts)
-        } else {
-            Err(ArgsError::Validation(ValidationError::NotSupported(
-                OptionId::ListPorts,
-            )))
-        };
+    for (id, option, parsed) in [
+        ("list-ports", OptionId::ListPorts, Parsed::ListPorts),
+        (
+            "list-bluetooth",
+            OptionId::ListBluetooth,
+            Parsed::ListBluetooth,
+        ),
+    ] {
+        if matches.get_flag(id) {
+            // V25: hidden on the other platforms, but parsed to name it.
+            return if platform.supports(option) {
+                Ok(parsed)
+            } else {
+                Err(ArgsError::Validation(ValidationError::NotSupported(option)))
+            };
+        }
     }
     if matches.get_flag("usage") {
         return Ok(Parsed::Usage);

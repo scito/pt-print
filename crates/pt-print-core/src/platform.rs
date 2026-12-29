@@ -43,7 +43,9 @@ impl Platform {
         match option {
             // Linux: RFCOMM with address and channel (FR-BT-01); elsewhere the OS manages them
             // and a serial port is used (FR-PLT-02).
-            OptionId::BtAddress | OptionId::BtChannel => matches!(self, Self::Linux),
+            OptionId::BtAddress | OptionId::BtChannel | OptionId::ListBluetooth => {
+                matches!(self, Self::Linux)
+            }
             OptionId::BtPort | OptionId::ListPorts => !matches!(self, Self::Linux),
             // No `lp` on Windows (FR-PLT-04, Q-33).
             OptionId::Lp | OptionId::LpDpi | OptionId::LpWidthPx | OptionId::LpOptions => {

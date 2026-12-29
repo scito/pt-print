@@ -312,6 +312,17 @@ pub fn find_by_name(name: &str) -> Option<&'static DeviceInfo> {
         .find(|device| device.is_supported() && device.name.eq_ignore_ascii_case(name))
 }
 
+/// The model of a Bluetooth name such as `PT-P710BT1234` (FR-EXT-14): the longest name of
+/// [`supported_names`] that it starts with, ignoring case.
+pub fn model_of_bluetooth_name(name: &str) -> Option<&'static str> {
+    supported_names()
+        .filter(|model| {
+            name.get(..model.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(model))
+        })
+        .max_by_key(|model| model.len())
+}
+
 /// Names for `--list-supported`: every entry except P-Lite entries, in table order (FR-INF-02).
 pub fn supported_names() -> impl Iterator<Item = &'static str> {
     DEVICES
@@ -363,6 +374,23 @@ mod tests {
         assert_eq!(names.len(), 28);
         assert!(names.iter().all(|name| !name.contains("PLite")));
         assert!(names.contains(&"PT-E550W"));
+    }
+
+    #[test]
+    fn fr_ext_14_model_of_bluetooth_name() {
+        for (name, model) in [
+            ("PT-P710BT1234", Some("PT-P710BT")),
+            ("pt-p710bt", Some("PT-P710BT")),
+            ("PT-P900Wc5678", Some("PT-P900Wc")),
+            ("PT-P900W5678", Some("PT-P900")),
+            ("PT-P9001234", Some("PT-P900")),
+            ("My PT-P710BT", None),
+            ("PT-P71", None),
+            ("Köpfhörer", None),
+            ("", None),
+        ] {
+            assert_eq!(model_of_bluetooth_name(name), model, "{name}");
+        }
     }
 
     #[test]

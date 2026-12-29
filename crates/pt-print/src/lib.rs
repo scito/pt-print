@@ -166,6 +166,20 @@ fn list_connected(env: &mut Env<'_>) -> std::io::Result<u8> {
     })
 }
 
+/// `--list-bluetooth`: the paired printers (FR-EXT-14).
+fn list_bluetooth(env: &mut Env<'_>) -> std::io::Result<u8> {
+    Ok(match pt_print_core::list_paired(&mut *env.bluetooth) {
+        Ok(printers) => {
+            write!(env.stdout, "{}", messages::paired_list(&printers))?;
+            exit::SUCCESS
+        }
+        Err(error) => {
+            writeln!(env.stderr, "{error}")?;
+            exit::NO_PRINTER
+        }
+    })
+}
+
 fn try_run<I, T>(args: I, env: &mut Env<'_>) -> std::io::Result<u8>
 where
     I: IntoIterator<Item = T>,
@@ -192,6 +206,7 @@ where
         Ok(Parsed::ListSymbols(list)) => return list_symbols(&list, env),
         Ok(Parsed::ListFonts(list)) => return list_fonts(&list, env),
         Ok(Parsed::ListConnected) => return list_connected(env),
+        Ok(Parsed::ListBluetooth) => return list_bluetooth(env),
         Ok(Parsed::ListPorts) => {
             return Ok(match env.bluetooth.ports() {
                 Ok(ports) => {

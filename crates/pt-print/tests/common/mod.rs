@@ -204,6 +204,20 @@ impl CliRunner {
         self
     }
 
+    /// The paired Bluetooth devices the system reports (FR-EXT-14).
+    #[must_use]
+    pub fn paired(
+        mut self,
+        devices: Result<Vec<pt_print_transport::PairedDevice>, TransportError>,
+    ) -> Self {
+        let connector = self
+            .bluetooth
+            .take()
+            .unwrap_or_else(|| MockConnector::failing(TransportError::NotFound));
+        self.bluetooth = Some(connector.with_paired(devices));
+        self
+    }
+
     /// The `(address, channel)` of every Bluetooth connection attempt.
     pub fn bluetooth_attempts(&self) -> Vec<(String, u8)> {
         self.bluetooth

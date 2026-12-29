@@ -381,3 +381,68 @@ fn fr_bt_03_invalid_values() {
         );
     }
 }
+
+fn paired(devices: &[(&str, &str)]) -> CliRunner {
+    let device = |&(address, name): &(&str, &str)| pt_print_transport::PairedDevice {
+        address: address.into(),
+        name: name.into(),
+    };
+    CliRunner::new().paired(Ok(devices.iter().map(device).collect()))
+}
+
+#[test]
+fn fr_ext_14_list_of_paired_printers() {
+    let phone = ("00:11:22:33:44:55", "My phone");
+    let runner = paired(&[
+        phone,
+        ("EC:79:49:00:11:22", "PT-P710BT1234"),
+        ("EC:79:49:00:11:23", "PT-P900W5678"),
+    ]);
+    // immediately, before all checks and without a connection
+    for args in [
+        &["--list-bluetooth"][..],
+        &["--copies", "-3", "-U", "-L", "--list-bluetooth", "text"],
+    ] {
+        let outcome = runner.invoke(args);
+        assert_eq!((outcome.code, outcome.stderr.as_str()), (0, ""), "{args:?}");
+        assert_eq!(
+            outcome.stdout,
+            "EC:79:49:00:11:22\tPT-P710BT1234\nEC:79:49:00:11:23\tPT-P900W5678\n"
+        );
+    }
+    assert_eq!(runner.bluetooth_attempts().len(), 0);
+    for devices in [&[][..], &[phone]] {
+        let outcome = paired(devices).invoke(["--list-bluetooth"]);
+        assert_eq!((outcome.code, outcome.stdout.as_str()), (5, ""));
+        assert_eq!(outcome.stderr, "No paired P-Touch printer found\n");
+    }
+}
+
+#[test]
+fn fr_ext_14_bluetooth_not_available() {
+    let error = TransportError::Io("bluetoothctl command not found".into());
+    let outcome = CliRunner::new()
+        .paired(Err(error))
+        .invoke(["--list-bluetooth"]);
+    assert_eq!((outcome.code, outcome.stdout.as_str()), (5, ""));
+    assert_eq!(
+        outcome.stderr,
+        "cannot list Bluetooth devices: bluetoothctl command not found\n"
+    );
+}
+
+#[test]
+fn fr_ext_14_linux_only() {
+    use pt_print_core::Platform;
+    for platform in [Platform::Windows, Platform::MacOs] {
+        let runner = CliRunner::new().platform(platform);
+        runner.invoke(["--list-bluetooth"]).assert_validation(
+            "Option --list-bluetooth is not supported on this platform",
+            "Invalid argument",
+        );
+        let help = runner.invoke(["--help"]).stdout;
+        assert!(!help.contains("--list-bluetooth"));
+    }
+    let help = CliRunner::new().invoke(["--help"]).stdout;
+    assert!(help.contains("--list-bluetooth"));
+}
