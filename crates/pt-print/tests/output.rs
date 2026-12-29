@@ -1041,6 +1041,105 @@ fn fr_txt_03_missing_characters() {
 }
 
 #[test]
+fn fr_txt_03_symbol_fonts() {
+    // Q-218
+    let color = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/fonts/TestColor.ttf"
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let label = |args: &[&str]| {
+        let outcome = write(&CliRunner::new(), dir.path(), args);
+        assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
+        read_label(dir.path())
+    };
+    let symbols = |fonts: &str, text: &str| label(&["-s", "12", "--symbol-fonts", fonts, text]);
+    let default = |text: &str| label(&["-s", "12", text]);
+    let own_and_auto = format!("{color},auto");
+    let auto_and_own = format!("auto, {color}");
+
+    // `auto` is the default; the first font with a character supplies it, a glyph only in color
+    // counts as missing
+    assert_eq!(symbols("auto", "✓🔋"), default("✓🔋"));
+    assert_eq!(symbols(&auto_and_own, "✓🔋"), default("✓🔋"));
+    assert_eq!(symbols(&own_and_auto, "🔋"), default("🔋"));
+    assert_ne!(symbols(&own_and_auto, "✓"), default("✓"));
+    assert_eq!(symbols(&own_and_auto, "✓"), symbols(color, "✓"));
+    // the font of the text comes first, and the styles of the given font count
+    assert_eq!(symbols(color, "aµ"), default("aµ"));
+    assert_ne!(symbols("Noto Emoji:bold", "🔋"), default("🔋"));
+    // composed emoji, also with the skin tone left out
+    let family = "👨\u{200d}👩\u{200d}👧";
+    assert_eq!(symbols("Noto Emoji", family), default(family));
+    assert_eq!(symbols("Noto Emoji", "👋🏽"), default("👋"));
+    // in Markdown, also from a file (no V4), and in formulas
+    let markdown = |fonts| label(&["-m", "-s", "12", "--symbol-fonts", fonts, "**✓**"]);
+    assert_ne!(markdown(color), markdown("auto"));
+    let formula = |fonts| {
+        label(&[
+            "--latex",
+            "-s",
+            "12",
+            "--symbol-fonts",
+            fonts,
+            r"$\text{🔋}$",
+        ])
+    };
+    assert_ne!(formula("Noto Emoji:bold"), formula("auto"));
+
+    // only the given fonts, so also no Roboto for Roboto Mono
+    for (args, message) in [
+        (
+            ["--symbol-fonts", color, "🔋"],
+            "no glyph for '🔋' (U+1F50B) in font 'Roboto'\ncould not render text\n",
+        ),
+        (
+            ["--symbol-fonts", "Nope,auto", "a"],
+            "font 'Nope' not found\n",
+        ),
+        (
+            ["--symbol-fonts", "Roboto:fat", "a"],
+            "unknown font style 'fat' in 'Roboto:fat'\n",
+        ),
+        (
+            ["--symbol-fonts", "Roboto,", "a"],
+            "pt-print: invalid value for --symbol-fonts: 'Roboto,'\n",
+        ),
+        (
+            ["--symbol-fonts", "", "a"],
+            "pt-print: invalid value for --symbol-fonts: ''\n",
+        ),
+    ] {
+        let outcome = write(&CliRunner::new(), dir.path(), &args);
+        assert_eq!(outcome.code, 1, "{outcome:?}");
+        assert!(outcome.stderr.starts_with(message), "{outcome:?}");
+    }
+    let mono = ["--font", "Roboto Mono", "--symbol-fonts", "Noto Emoji", "₂"];
+    assert_eq!(write(&CliRunner::new(), dir.path(), &mono).code, 1);
+}
+
+#[test]
+fn fr_cfg_02_symbol_fonts_of_the_configuration() {
+    // Q-218: until the first --symbol-fonts
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "symbol-fonts = [\"Noto Emoji:bold\", \"auto\"]\n").unwrap();
+    let label = |runner: CliRunner, args: &[&str]| {
+        let outcome = write(&runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        read_label(dir.path())
+    };
+    let configured = |args: &[&str]| label(CliRunner::new().config_path(&config), args);
+    let plain = |args: &[&str]| label(CliRunner::new(), args);
+    let bold = ["--symbol-fonts", "Noto Emoji:bold,auto", "🔋"];
+    assert_eq!(configured(&["🔋"]), plain(&bold));
+    assert_eq!(
+        configured(&["--symbol-fonts", "auto", "🔋"]),
+        plain(&["🔋"])
+    );
+}
+
+#[test]
 fn fr_cli_14_force_text() {
     // -f: the errors of text that does not fit become warnings on stdout, exit 0
     let dir = tempfile::tempdir().unwrap();

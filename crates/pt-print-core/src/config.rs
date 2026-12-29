@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use pt_print_protocol::device;
 use pt_print_render::{
     Align, Angle, Ends, FontSize, FrameStyle, Length, Ligatures, LineDistribution, LineSpacing,
-    MAX_TEXT_THRESHOLD, QrEcc, VAlign, VBox, cable_diameter_in_range, column_gap_in_range,
-    line_gap_in_range, max_len_in_range, measure_extra_valid,
+    MAX_TEXT_THRESHOLD, QrEcc, SymbolFonts, VAlign, VBox, cable_diameter_in_range,
+    column_gap_in_range, line_gap_in_range, max_len_in_range, measure_extra_valid,
 };
 use toml::{Table, Value};
 
@@ -313,6 +313,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
     let ok = match key {
         "font" => assign(&mut values.font, string(value)),
         "code-font" => assign(&mut values.code_font, string(value)),
+        "symbol-fonts" => assign(&mut values.symbol_fonts, symbol_fonts(value)),
         "font-size" => assign(&mut values.font_size, font_size(value)),
         "text-threshold" => assign(
             &mut values.text_threshold,
@@ -404,6 +405,18 @@ fn string(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
 }
 
+/// `symbol-fonts` (Q-218): a string as on the command line or an array of strings.
+fn symbol_fonts(value: &Value) -> Option<SymbolFonts> {
+    match value {
+        Value::String(text) => SymbolFonts::parse(text),
+        Value::Array(items) => {
+            let fonts: Option<Vec<&str>> = items.iter().map(Value::as_str).collect();
+            SymbolFonts::from_list(fonts?)
+        }
+        _ => None,
+    }
+}
+
 /// A length (Q-94): a number in mm (`2`, `2.5`) or a string like `"2.5mm"` or `"20px"`.
 /// One or two lengths (Q-142): a length, a string `"<length>:<length>"` or an array of two.
 fn ends(value: &Value) -> Option<Ends> {
@@ -486,6 +499,8 @@ pub struct ConfigValues {
     pub file: Option<PathBuf>,
     pub font: Option<String>,
     pub code_font: Option<String>,
+    /// `symbol-fonts` (FR-TXT-03, Q-218).
+    pub symbol_fonts: Option<SymbolFonts>,
     pub font_size: Option<FontSize>,
     /// `text-threshold` (FR-TXT-06).
     pub text_threshold: Option<u8>,
@@ -610,12 +625,27 @@ mod tests {
     }
 
     #[test]
+    fn fr_cfg_02_symbol_fonts() {
+        // Q-218
+        let fonts = |value: &str| parse(&format!("symbol-fonts = {value}")).map(|v| v.symbol_fonts);
+        assert_eq!(fonts("\"auto\"").unwrap(), Some(SymbolFonts::default()));
+        assert_eq!(
+            fonts("\"A:bold, auto\"").unwrap(),
+            SymbolFonts::from_list(["A:bold", "auto"])
+        );
+        for invalid in ["\"\"", "\"A,,B\"", "[]", "[\"\"]", "[1]", "true"] {
+            assert!(fonts(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
     #[allow(clippy::too_many_lines)]
     fn fr_cfg_02_all_keys() {
         let values = parse(
             r#"
             font = "Roboto:bold"
             code-font = "Noto Sans Mono"
+            symbol-fonts = ["a,b.ttf", "auto"]
             font-size = 0
             text-threshold = 40
             align = "center"
@@ -680,6 +710,7 @@ mod tests {
                 file: Some("c.toml".into()),
                 font: Some("Roboto:bold".into()),
                 code_font: Some("Noto Sans Mono".into()),
+                symbol_fonts: SymbolFonts::from_list(["a,b.ttf", "auto"]),
                 font_size: Some(FontSize::AUTOMATIC),
                 text_threshold: Some(40),
                 align: Some(Align::Center),

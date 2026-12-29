@@ -29,3 +29,7 @@ Option 2 (owner, Q-215): an unchanged file from its source, as for the other fon
 - Emoji have one weight only, although the font has more.
 - In formulas every character stands alone: composed emoji fall apart and a skin tone is a hatched box.
 - The packages ship one more license file, `LICENSE-NotoEmoji.txt`.
+
+## Addition 2026-12-29 (Q-218)
+
+`--symbol-fonts` replaces the embedded fonts by a list of fonts; `auto` in it stands for the embedded ones and is the default. With installed fonts in the list, a label may look different on another computer; that is the choice of the user. Without the option nothing changes.

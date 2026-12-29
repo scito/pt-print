@@ -17,6 +17,8 @@ use crate::markdown::{self, MarkdownError};
 use crate::math::{self, Formula, FormulaFonts, MathError};
 use crate::qr::{self, Across, Neighbours, QrEcc, QrError};
 use crate::resolution::Resolution;
+use crate::symbol_fonts::{SymbolFont, SymbolFonts};
+use crate::text::SymbolSource;
 use crate::text::{
     Align, Face, Ligatures, Row, TextEngine, TextError, TextEvent, TextStyle, render_text,
 };
@@ -44,6 +46,8 @@ pub struct LabelStyle {
     pub font: String,
     /// `--code-font` (FR-MD-07).
     pub code_font: String,
+    /// `--symbol-fonts` (FR-TXT-03).
+    pub symbol_fonts: SymbolFonts,
     /// `-m`: text blocks are Markdown (FR-MD).
     pub markdown: bool,
     /// `--latex`: `$…$` in text blocks is a formula (FR-TEX).
@@ -69,12 +73,13 @@ pub struct LabelStyle {
 }
 
 impl LabelStyle {
-    /// Applies `--font`, `--code-font` or `--font-size`; it replaces the earlier value of the
+    /// Applies `--font`, `--code-font`, `--symbol-fonts` or `--font-size`; it replaces the earlier value of the
     /// same option (Q-212).
     fn apply_font(&mut self, setting: &FontSetting) {
         match setting {
             FontSetting::Font(font) => self.font.clone_from(font),
             FontSetting::CodeFont(font) => self.code_font.clone_from(font),
+            FontSetting::SymbolFonts(fonts) => self.symbol_fonts.clone_from(fonts),
             FontSetting::Size(size) => self.font_size = *size,
         }
     }
@@ -227,22 +232,34 @@ pub(crate) struct Context<'a> {
 }
 
 impl Context<'_> {
-    /// The face for a font value, loaded on first use, with the ligatures of the text block
-    /// (FR-TXT-06).
-    pub fn face(&mut self, font: &str, ligatures: Ligatures) -> Result<Face, RenderError> {
-        let face = self.faces.get(font, self.fonts, self.events)?;
+    /// The face for a font value, loaded on first use, with the fonts for characters it lacks and
+    /// the ligatures of the text block (FR-TXT-03, FR-TXT-06).
+    pub fn face(
+        &mut self,
+        font: &str,
+        symbols: &SymbolFonts,
+        ligatures: Ligatures,
+    ) -> Result<Face, RenderError> {
+        let face = self
+            .faces
+            .with_symbols(font, symbols, self.fonts, self.events)?;
         Ok(face.with_ligatures(ligatures))
     }
 
     /// The formula `tex`, laid out on first use; characters missing in the fonts for formulas
-    /// come from `font` (`--font`, FR-TEX-03).
-    pub fn formula(&mut self, tex: &str, font: &str) -> Result<Rc<Formula>, RenderError> {
-        let key = (tex.to_owned(), font.to_owned());
+    /// come from `font` (`--font`), then from `symbols` (FR-TEX-03).
+    pub fn formula(
+        &mut self,
+        tex: &str,
+        font: &str,
+        symbols: &SymbolFonts,
+    ) -> Result<Rc<Formula>, RenderError> {
+        let key = (tex.to_owned(), font.to_owned(), symbols.clone());
         if let Some(formula) = self.faces.formulas.get(&key) {
             return Ok(Rc::clone(formula));
         }
         // single characters, no ligatures
-        let face = self.face(font, Ligatures::Standard)?;
+        let face = self.face(font, symbols, Ligatures::Standard)?;
         let formula = Rc::new(Formula::new(tex, &face, &mut self.faces.formula_fonts)?);
         self.faces.formulas.insert(key, Rc::clone(&formula));
         Ok(formula)
@@ -253,7 +270,9 @@ impl Context<'_> {
 #[derive(Default)]
 pub(crate) struct FaceCache {
     faces: HashMap<String, Face>,
-    formulas: HashMap<(String, String), Rc<Formula>>,
+    /// With the faces of `--symbol-fonts`.
+    with_symbols: HashMap<(String, SymbolFonts), Face>,
+    formulas: HashMap<(String, String, SymbolFonts), Rc<Formula>>,
     formula_fonts: FormulaFonts,
 }
 
@@ -269,6 +288,33 @@ impl FaceCache {
         }
         let face = load_face(font, fonts, events)?;
         self.faces.insert(font.to_owned(), face.clone());
+        Ok(face)
+    }
+
+    /// The face of `font` with those of `symbols`; each has to exist, also if no character needs
+    /// it (Q-218).
+    fn with_symbols(
+        &mut self,
+        font: &str,
+        symbols: &SymbolFonts,
+        fonts: &mut dyn FontProvider,
+        events: &mut Vec<RenderEvent>,
+    ) -> Result<Face, RenderError> {
+        let key = (font.to_owned(), symbols.clone());
+        if let Some(face) = self.with_symbols.get(&key) {
+            return Ok(face.clone());
+        }
+        let face = self.get(font, fonts, events)?;
+        let sources = symbols
+            .entries()
+            .iter()
+            .map(|entry| match entry {
+                SymbolFont::Embedded => Ok(SymbolSource::Embedded),
+                SymbolFont::Font(font) => self.get(font, fonts, events).map(SymbolSource::Face),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let face = face.with_symbols(sources);
+        self.with_symbols.insert(key, face.clone());
         Ok(face)
     }
 }
@@ -652,7 +698,11 @@ pub(crate) fn plain_text(
         rows.push(Row {
             text: line.text.clone(),
             font: Rc::clone(&line.font),
-            face: context.face(&line.font.font, style.vertical.ligatures)?,
+            face: context.face(
+                &line.font.font,
+                &line.font.symbol_fonts,
+                style.vertical.ligatures,
+            )?,
         });
     }
     let mut events = Vec::new();
@@ -1077,6 +1127,7 @@ impl LabelStyle {
             resolution: Resolution::square(180),
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),
+            symbol_fonts: SymbolFonts::default(),
             markdown: false,
             latex: false,
             font_size: FontSize::AUTOMATIC,

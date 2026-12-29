@@ -10,9 +10,9 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     Align, Angle, Arguments, BtChannel, Ends, FontSetting, FontSize, FrameStyle, JobListBuilder,
     Length, Ligatures, LineDistribution, LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId,
-    Overlay, Platform, QrEcc, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError,
-    VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range,
-    line_gap_in_range, max_len_in_range, measure_extra_valid, tape_of_width,
+    Overlay, Platform, QrEcc, SymbolFonts, TapeInfo, TextFileKind, TransportKind, VAlign, VBox,
+    ValidationError, VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range,
+    draw_stroke_in_range, line_gap_in_range, max_len_in_range, measure_extra_valid, tape_of_width,
 };
 
 /// Program name used in messages.
@@ -295,6 +295,10 @@ fn definition(platform: Platform) -> Command {
                 .help("Use font <file> or <name>[:<style>...] (default Roboto)"),
             appended(value("code-font", "code-font", "name"))
                 .help("Font for inline code with --markdown (default Roboto Mono)"),
+            appended(value("symbol-fonts", "symbol-fonts", "fonts")).help(
+                "Fonts for characters the font lacks, separated by commas and searched in this \
+                 order, e.g. 'Segoe UI Emoji,auto'; auto = the built-in ones (default)",
+            ),
             appended(value("font-size", "font-size", "size"))
                 .short('s')
                 .alias("fontsize")
@@ -651,6 +655,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("force", OptionId::Force),
     ("font", OptionId::Font),
     ("code-font", OptionId::CodeFont),
+    ("symbol-fonts", OptionId::SymbolFonts),
     ("font-size", OptionId::FontSize),
     ("font-margin", OptionId::FontMargin),
     ("text-threshold", OptionId::TextThreshold),
@@ -1180,6 +1185,7 @@ enum PrintCommand {
     Align(String),
     Font(String),
     CodeFont(String),
+    SymbolFonts(String),
     FontSize(String),
     /// An option of FR-TXT-07: its id and value.
     Vertical(&'static str, String),
@@ -1215,6 +1221,7 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
     values("align", &PrintCommand::Align);
     values("font", &PrintCommand::Font);
     values("code-font", &PrintCommand::CodeFont);
+    values("symbol-fonts", &PrintCommand::SymbolFonts);
     values("font-size", &PrintCommand::FontSize);
     for id in [
         "valign",
@@ -1315,6 +1322,13 @@ fn job_list(matches: &ArgMatches) -> Result<JobListBuilder, ArgsError> {
             }
             PrintCommand::Font(font) => builder.font(FontSetting::Font(font)),
             PrintCommand::CodeFont(font) => builder.font(FontSetting::CodeFont(font)),
+            PrintCommand::SymbolFonts(value) => {
+                let fonts = SymbolFonts::parse(&value).ok_or(ArgsError::InvalidValue {
+                    option: "symbol-fonts",
+                    value,
+                })?;
+                builder.font(FontSetting::SymbolFonts(fonts));
+            }
             PrintCommand::FontSize(value) => {
                 builder.font(FontSetting::Size(font_size(value)?));
             }

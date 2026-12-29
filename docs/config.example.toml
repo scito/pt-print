@@ -11,6 +11,9 @@
 # font = "Roboto:bold"
 # Font for inline code with markdown (default Roboto Mono); applies until the first --code-font.
 # code-font = "Roboto Mono"
+# Fonts for characters the font lacks, searched in this order: a string with commas or an array;
+# "auto" = the built-in fonts (default); applies until the first --symbol-fonts.
+# symbol-fonts = ["Segoe UI Emoji", "auto"]
 # Ligatures of the texts (--ligatures): "standard" (default) or "all", also the optional ones of
 # the font; applies until the first --ligatures.
 # ligatures = "all"

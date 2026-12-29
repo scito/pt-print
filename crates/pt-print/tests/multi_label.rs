@@ -83,6 +83,10 @@ fn v44_different_values() {
         (&["--font", "Roboto", "x", "--font", "Roboto Mono"], "font"),
         (&["--code-font", "A", "x", "--code-font", "B"], "code-font"),
         (&["-s", "10", "x", "--font-size", "20"], "font-size"),
+        (
+            &["--symbol-fonts", "A", "x", "--symbol-fonts", "auto"],
+            "symbol-fonts",
+        ),
         // also before a -C of its own
         (&["-a", "l", "-a", "r"], "align"),
     ] {
@@ -150,6 +154,14 @@ fn q_214_fonts_from_a_line_on() {
     );
     let mono = ["-t", "Title", "--font", "Roboto Mono", "-n", "b"];
     assert_ne!(multi(&mono), multi(&["-t", "Title", "-n", "b"]));
+    // Q-218
+    let bold = ["--symbol-fonts", "Noto Emoji:bold"];
+    let second = multi(&[&["-t", "🔋"], &bold[..], &["-n", "🔋"]].concat());
+    assert_ne!(second, multi(&["-t", "🔋", "-n", "🔋"]));
+    assert_ne!(
+        second,
+        multi(&[&bold[..], &["-t", "🔋", "-n", "🔋"]].concat())
+    );
     // without --multi-label the whole label
     assert_eq!(
         label(&["-t", "Title", "-s", "8", "-n", "b"]),

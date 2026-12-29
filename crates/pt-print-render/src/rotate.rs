@@ -58,7 +58,11 @@ where
 {
     // the faces first, so that their events stay whichever attempt is kept
     for line in lines {
-        context.face(&line.font.font, style.vertical.ligatures)?;
+        context.face(
+            &line.font.font,
+            &line.font.symbol_fonts,
+            style.vertical.ligatures,
+        )?;
     }
     let vertical = style.vertical;
     let limit = match (vertical.max_len, vertical.fixed_len) {
@@ -119,10 +123,14 @@ where
     .rotate_half();
     // the space of the first line
     let size = size_since(context, start).unwrap_or(FontSize::AUTOMATIC);
-    let (font, size) = lines.first().map_or((&style.font, size), |line| {
-        (&line.font.font, line.font.size_at(size))
-    });
-    let face = context.face(font, style.vertical.ligatures)?;
+    let (font, symbols, size) =
+        lines
+            .first()
+            .map_or((&style.font, &style.symbol_fonts, size), |line| {
+                let font = &line.font;
+                (&font.font, &font.symbol_fonts, font.size_at(size))
+            });
+    let face = context.face(font, symbols, style.vertical.ligatures)?;
     let space = context.engine.advance(&face, " ", size, style.resolution);
     let period = copy
         .width()

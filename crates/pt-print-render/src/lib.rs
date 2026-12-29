@@ -30,6 +30,7 @@ mod preview;
 pub mod qr;
 mod resolution;
 mod rotate;
+mod symbol_fonts;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod text;
@@ -55,6 +56,7 @@ pub use max_len::max_len_in_range;
 pub use preview::{LostLine, Note, Piece, TapePreview};
 pub use qr::{QrEcc, QrError};
 pub use resolution::Resolution;
+pub use symbol_fonts::SymbolFonts;
 pub use text::{
     Align, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, Ligatures,
     MAX_TEXT_THRESHOLD, TextError, TextEvent,

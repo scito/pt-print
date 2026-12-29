@@ -133,6 +133,17 @@ pub struct Face {
     roboto: Option<RobotoStyle>,
     /// Whether the font has glyphs in color, which may lack an outline.
     color: bool,
+    /// Where characters it lacks come from, in this order (Q-218).
+    symbols: Arc<[SymbolSource]>,
+}
+
+/// An entry of `--symbol-fonts` with its face (FR-TXT-03, Q-218).
+#[derive(Debug, Clone)]
+pub(crate) enum SymbolSource {
+    /// The embedded fonts.
+    Embedded,
+    /// A chosen font.
+    Face(Face),
 }
 
 /// Where the glyph of a character comes from (FR-TXT-03).
@@ -252,6 +263,7 @@ impl Face {
             name: "".into(),
             roboto,
             color,
+            symbols: Arc::new([SymbolSource::Embedded]),
         })
     }
 
@@ -268,6 +280,15 @@ impl Face {
     #[must_use]
     pub fn with_ligatures(self, ligatures: Ligatures) -> Self {
         Self { ligatures, ..self }
+    }
+
+    /// The same face with other fonts for characters it lacks (FR-TXT-03, Q-218).
+    #[must_use]
+    pub(crate) fn with_symbols(self, symbols: Vec<SymbolSource>) -> Self {
+        Self {
+            symbols: symbols.into(),
+            ..self
+        }
     }
 
     fn font_ref(&self) -> Option<FontRef<'_>> {
@@ -287,8 +308,9 @@ impl Face {
     }
 
     /// The face that supplies `character`: this one, or if it lacks a character beyond ASCII, the
-    /// embedded fonts for symbols, Roboto for Roboto Mono and Noto Emoji, in this order (FR-TXT-03,
-    /// Q-213, Q-215, Q-217); `None` if no font has it.
+    /// first of `--symbol-fonts`. The embedded fonts are those for symbols, Roboto for Roboto Mono
+    /// and Noto Emoji, in this order (FR-TXT-03, Q-213, Q-215, Q-217, Q-218); `None` if no font has
+    /// it.
     pub(crate) fn supplying(&self, character: char) -> Option<&Self> {
         if self.glyph_id(character).is_some() {
             Some(self)
@@ -296,16 +318,20 @@ impl Face {
             None
         } else {
             let has = |face: &&Self| face.glyph_id(character).is_some();
-            embedded::symbol_face(character)
-                .or_else(|| embedded::roboto_face(self.roboto?).filter(has))
-                .or_else(|| embedded::emoji_face().filter(has))
+            self.symbols.iter().find_map(|source| match source {
+                SymbolSource::Embedded => embedded::symbol_face(character)
+                    .or_else(|| embedded::roboto_face(self.roboto?).filter(has))
+                    .or_else(|| embedded::emoji_face().filter(has)),
+                SymbolSource::Face(face) => Some(face).filter(has),
+            })
         }
     }
 
     /// The length of the emoji sequence at the start of `text` (see [`joined_sequence`]) and the
-    /// embedded font for emoji, which has it as one glyph (Q-216); `None` if there is none, or if
-    /// this font has all its characters.
-    fn emoji_sequence(&self, text: &str) -> Option<(usize, &'static Self)> {
+    /// first of `--symbol-fonts` with all its characters, of the embedded ones Noto Emoji, which
+    /// has it as one glyph (Q-216, Q-218); `None` if there is none, or if this font has all its
+    /// characters.
+    fn emoji_sequence(&self, text: &str) -> Option<(usize, &Self)> {
         let length = joined_sequence(text)?;
         let has_all = |face: &Self| {
             text[..length]
@@ -315,7 +341,13 @@ impl Face {
         if has_all(self) {
             return None;
         }
-        let emoji = embedded::emoji_face().filter(|face| has_all(face))?;
+        let emoji = self.symbols.iter().find_map(|source| {
+            let face = match source {
+                SymbolSource::Embedded => embedded::emoji_face()?,
+                SymbolSource::Face(face) => face,
+            };
+            has_all(face).then_some(face)
+        })?;
         Some((length, emoji))
     }
 
@@ -1522,6 +1554,7 @@ mod tests {
         let font = Rc::new(LineFont {
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),
+            symbol_fonts: crate::SymbolFonts::default(),
             size,
         });
         let row = |line: &&str| Row {

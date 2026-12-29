@@ -117,6 +117,15 @@ Useful characters for labels, to copy; all of them print with the default fonts 
 
 Characters that the chosen font lacks come from the built-in Noto fonts for symbols and emoji, in one weight only; for Roboto Mono also from Roboto, e.g. `₂ ℃ ⅓`. Emoji print in black without skin tones: `👍🏽` as `👍`. A character that is missing there too, such as most box-drawing characters (`├`) or Chinese characters, is an error, with `-f` an empty box.
 
+`--symbol-fonts` takes these characters from other fonts, names with styles or files, separated by commas and searched in this order. Only the given fonts are used; `auto` stands for the built-in ones, so it usually comes last:
+
+```sh
+pt-print --symbol-fonts 'Segoe UI Emoji,auto' 'Battery 🔋'
+pt-print --symbol-fonts 'Noto Emoji:bold,auto' --font Roboto:bold 'Battery 🔋'
+```
+
+A character that a font has only in color, such as all emoji of Noto Color Emoji, counts as missing in it. In the configuration file the key is `symbol-fonts = ["Segoe UI Emoji", "auto"]`; an array also allows file names with a comma.
+
 #### Text from a file or a pipe (`--text-file`)
 
 A positional argument ending in `.txt` prints the text of this UTF-8 file; one ending in `.md` (or `.markdown`, `.mdown`, `.mdwn`, `.mkd`, `.mkdn`, `.mkdown`) too, and it switches on [Markdown](#markdown--m) for the whole print, unless `--no-markdown` is given. `-` reads standard input and recognizes text or a PNG image. `--text-file <file>` takes files with any ending and never switches on Markdown; `-` is standard input there too. Each line of the file is a line of the label. A line break at the end is ignored, and `\n` in the file stays as it is.
@@ -520,7 +529,7 @@ pt-print --multi-label --font Roboto:bold 'Router' -p 2 --font 'Roboto Mono' -s 
 pt-print --multi-label -t Router -s 8 -n 'Rack 3, 10.0.0.1'
 ```
 
-`--font`, `--code-font` and `--font-size` also work between the lines of one text: before `-n` they apply from this line on. Lines with a size keep it, the others get as large as the remaining height allows; `-s auto` returns to that. Other settings cannot stand between a text and its `-n`.
+`--font`, `--code-font`, `--symbol-fonts` and `--font-size` also work between the lines of one text: before `-n` they apply from this line on. Lines with a size keep it, the others get as large as the remaining height allows; `-s auto` returns to that. Other settings cannot stand between a text and its `-n`.
 
 Without `--multi-label` there is one label. The same setting with different values stops with `--align is given with different values, use --multi-label`, a `-C` between texts or other content with `--cut between print commands needs --multi-label`. `-C` before or after the label is allowed.
 
@@ -596,7 +605,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `ligatures`, `font-size`, `text-threshold`, `vmargin`, `invert`, `frame`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-length`, `fixed-length`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `cut-every`, `halfcut`, `high-resolution`, `compress`, `mirror`, `full-width`, `compensate-cut`, `multi-label`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Words are written in full here. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `symbol-fonts`, `ligatures`, `font-size`, `text-threshold`, `vmargin`, `invert`, `frame`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-length`, `fixed-length`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `cut-every`, `halfcut`, `high-resolution`, `compress`, `mirror`, `full-width`, `compensate-cut`, `multi-label`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Words are written in full here. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`, or with its short option, e.g. `--no-m` or `--no-8` for `--no-chain` (upper and lower case differ: `--no-M` is `--no-middlemark`); `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -645,6 +654,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--latex` | Set LaTeX formulas between $ in texts, also with --markdown, e.g. '$R\_1 = 10\\,\\mathrm{k}\\Omega$' (single quotes); \\$ is the character $ |
 | `--font <file>\|<name>` | Use font \<file\> or \<name\>\[:\<style\>...\] (default Roboto) |
 | `--code-font <name>` | Font for inline code with --markdown (default Roboto Mono) |
+| `--symbol-fonts <fonts>` | Fonts for characters the font lacks, separated by commas and searched in this order, e.g. 'Segoe UI Emoji,auto'; auto = the built-in ones (default) |
 | `-s, --font-size <size>` (alias `--fontsize`) | Font size in pt, e.g. 8.5; auto (default) or 0: as large as the tape allows |
 | `--min-font-size <pt>` | Smallest automatic font size of the texts (default 4) |
 | `--max-font-size <pt>` | Largest automatic font size of the texts (0.01-144); none: no limit |
@@ -995,7 +1005,7 @@ The result is `target/x86_64-pc-windows-gnu/release/pt-print.exe`; it needs only
 - **`no status reply on any bluetooth channel (1-30)`** (`-N auto`): the printer is busy printing, or another program or device is connected to it.
 - **`no media (no tape or cover open)`** or another printer error: insert a tape cassette and close the cover. The PT-P710BT reports an open cover as "no media" too. `pt-print --info` shows all errors that the printer reports.
 - **`no glyph for '…'`**: neither the font nor the built-in fonts for symbols and emoji have this character; choose a font that has it with `--font`, or print an empty box with `-f`.
-- **`font '…' not found`**: the font chosen with `--font`, `--code-font` or in the configuration file is not installed (`fc-list` shows the installed fonts on Linux). Roboto and Roboto Mono are always available.
+- **`font '…' not found`**: the font chosen with `--font`, `--code-font`, `--symbol-fonts` or in the configuration file is not installed (`fc-list` shows the installed fonts on Linux). Roboto and Roboto Mono are always available.
 - **`lp command not found`**: install `cups-client`. `lp command exited …` shows the message of `lp`, e.g. an unknown printer name in `--lp-options '-d …'` (`lpstat -p` lists the printers).
 - **`--preview requires a graphical environment`**: `-P` needs a desktop session; over SSH write a PNG with `-w` instead.
 
@@ -1119,7 +1129,7 @@ State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
 | Without printer | PNG (`-w`), preview (`-P`, also alone; from cut to cut with margins, blank tape, scales, tape used and font sizes), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
 | Configuration | file (`config.toml`), `--no-<switch>`, also with the short option (`--no-8`) | no | environment variable `PT_FONT_FILE` |
-| Fonts | system fonts; Roboto, Roboto Mono, the KaTeX fonts (formulas) and Noto fonts for symbols and emoji missing in the chosen font built in; ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
+| Fonts | system fonts; Roboto, Roboto Mono, the KaTeX fonts (formulas) and Noto fonts for symbols and emoji missing in the chosen font built in, or fonts of your choice for them (`--symbol-fonts`); ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
 | Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
 | Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
 | Installation | RPM (COPR), `.deb`, tarball (x86_64, aarch64), Windows ZIP, macOS tarball (arm64), Homebrew (finished program or from source); `scripts/build.sh --install`, `cargo install` | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |

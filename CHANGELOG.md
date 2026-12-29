@@ -10,6 +10,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Symbols such as `→`, `✓`, `⚠` or `🔒` print with every font: characters missing in the chosen font come from the built-in Noto Sans Symbols 2, Noto Sans Math and Noto Sans Symbols, before they were an empty box (FR-TXT-03, Q-213). The program grows by 0.9 MB.
 - Emoji such as `🔋`, `💡` or `✅` print in black with every font, from the built-in Noto Emoji (FR-TXT-03, Q-215). Composed emoji such as `👨‍👩‍👧` and flags are one character; skin tones are left out (Q-216). The program grows by 1.3 MB.
 - Characters such as `₂`, `℃` or `⅓`, which Roboto Mono lacks, come from Roboto, also in inline code (FR-TXT-03, Q-217).
+- `--symbol-fonts` chooses the fonts for characters the font lacks, in this order: `--symbol-fonts 'Segoe UI Emoji,auto'`; `auto` stands for the built-in fonts (default). Key `symbol-fonts` (FR-TXT-03, Q-218).
 - `--no-<switch>` also with the short option of the switch: `--no-8` is `--no-chain`; likewise `--no-A`, `--no-F`, `--no-H`, `--no-M`, `--no-m`, `--no-P`, `--no-q`, `--no-r` and `--no-W` (FR-CLI-01, Q-209).
 
 ### Changed

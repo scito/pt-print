@@ -56,7 +56,7 @@ pub(crate) fn render_wrapped(
     let fonts = line::fonts(&plain(lines));
     let mut faces = Vec::with_capacity(fonts.len());
     for font in &fonts {
-        faces.push(context.face(&font.font, vertical.ligatures)?);
+        faces.push(context.face(&font.font, &font.symbol_fonts, vertical.ligatures)?);
     }
     let limit_px = i64::from(limit.to_px(style.resolution.along));
     let mut search = Wrapper::new(&hard, &fonts, &faces, style);

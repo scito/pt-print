@@ -370,6 +370,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
             .as_deref()
             .unwrap_or(DEFAULT_CODE_FONT)
             .to_owned(),
+        symbol_fonts: config.symbol_fonts.clone().unwrap_or_default(),
         font_size: config.font_size.unwrap_or(FontSize::AUTOMATIC),
         // `None`: the default of the resolution in use (FR-TXT-06).
         text_threshold: text_threshold(args, config),

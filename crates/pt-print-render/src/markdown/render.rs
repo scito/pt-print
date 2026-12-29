@@ -166,7 +166,7 @@ pub(crate) fn render_sections(
     let (lines, rule_after, fonts) = parse_entries(entries, style.markdown, style.latex)?;
     let mut regular = Vec::with_capacity(fonts.len());
     for font in &fonts {
-        regular.push(context.face(&font.font, style.vertical.ligatures)?);
+        regular.push(context.face(&font.font, &font.symbol_fonts, style.vertical.ligatures)?);
     }
     let block = Block {
         measuring: measuring_runs(context, &lines, &fonts, style)?,
@@ -541,6 +541,7 @@ fn measuring_runs(
                     italic: false,
                 }
                 .font(font),
+                &font.symbol_fonts,
                 style.vertical.ligatures,
             )?;
             runs.push((
@@ -604,7 +605,9 @@ fn formulas(
     sections
         .iter()
         .filter_map(|section| match section {
-            Section::Formula { tex, .. } => Some(context.formula(tex, &font.font)),
+            Section::Formula { tex, .. } => {
+                Some(context.formula(tex, &font.font, &font.symbol_fonts))
+            }
             _ => None,
         })
         .collect()
@@ -629,7 +632,12 @@ fn runs(
         }
     }
     runs.into_iter()
-        .map(|(v, text)| Ok((context.face(&v.font(font), style.vertical.ligatures)?, text)))
+        .map(|(v, text)| {
+            Ok((
+                context.face(&v.font(font), &font.symbol_fonts, style.vertical.ligatures)?,
+                text,
+            ))
+        })
         .collect()
 }
 
@@ -659,15 +667,20 @@ fn lay_out(
                 (Part::Image(image), advance, advance)
             }
             Section::Formula { tex, style: s } => {
-                let drawn =
-                    context
-                        .formula(&tex, &font.font)?
-                        .draw(context.engine, size, style.resolution);
+                let drawn = context.formula(&tex, &font.font, &font.symbol_fonts)?.draw(
+                    context.engine,
+                    size,
+                    style.resolution,
+                );
                 let (advance, ink) = (drawn.advance, drawn.bounds().right);
                 (Part::Formula { drawn, style: s }, advance, ink)
             }
             Section::Text { text, style: s } => {
-                let face = context.face(&Variant::of(s).font(font), style.vertical.ligatures)?;
+                let face = context.face(
+                    &Variant::of(s).font(font),
+                    &font.symbol_fonts,
+                    style.vertical.ligatures,
+                )?;
                 let advance = context.engine.advance(&face, &text, size, style.resolution);
                 let ink = context
                     .engine
@@ -779,6 +792,7 @@ mod tests {
         let font = LineFont {
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),
+            symbol_fonts: crate::SymbolFonts::default(),
             size: FontSize::AUTOMATIC,
         };
         let name = |s: Style| Variant::of(s).font(&font);

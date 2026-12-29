@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use crate::Length;
 use crate::font_size::FontSize;
+use crate::symbol_fonts::SymbolFonts;
 use crate::text::Align;
 use crate::vertical::VerticalSetting;
 
@@ -60,7 +61,7 @@ pub enum Job {
     /// `--valign`, `--line-distribution`, `--line-spacing` or `--line-gap` for the following
     /// text blocks until the next one of the same option (FR-TXT-07, M11.2); renders nothing.
     Vertical(VerticalSetting),
-    /// `--font`, `--code-font` or `--font-size` for the following text blocks until the next one of
+    /// `--font`, `--code-font`, `--symbol-fonts` or `--font-size` for the following text blocks until the next one of
     /// the same option (FR-CLI-03, Q-212); renders nothing.
     Font(FontSetting),
 }
@@ -70,7 +71,7 @@ pub enum Job {
 pub struct TextBlock {
     /// The lines.
     pub lines: Vec<String>,
-    /// `--font`, `--code-font` and `--font-size` between the block and its `-n`, in order: each
+    /// `--font`, `--code-font`, `--symbol-fonts` and `--font-size` between the block and its `-n`, in order: each
     /// applies from the line with this index on (Q-214).
     pub fonts: Vec<(usize, FontSetting)>,
 }
@@ -97,6 +98,8 @@ pub enum FontSetting {
     Font(String),
     /// `--code-font` (FR-MD-07).
     CodeFont(String),
+    /// `--symbol-fonts` (FR-TXT-03, Q-218).
+    SymbolFonts(SymbolFonts),
     /// `--font-size` (FR-TXT-04).
     Size(FontSize),
 }
@@ -107,6 +110,7 @@ impl FontSetting {
         match self {
             Self::Font(_) => "font",
             Self::CodeFont(_) => "code-font",
+            Self::SymbolFonts(_) => "symbol-fonts",
             Self::Size(_) => "font-size",
         }
     }

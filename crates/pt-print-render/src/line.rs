@@ -7,15 +7,18 @@ use std::rc::Rc;
 use crate::compose::LabelStyle;
 use crate::font_size::FontSize;
 use crate::job::{FontSetting, TextBlock};
+use crate::symbol_fonts::SymbolFonts;
 use crate::text::TextEvent;
 
-/// `--font`, `--code-font` and `--font-size` of a line.
+/// `--font`, `--code-font`, `--symbol-fonts` and `--font-size` of a line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LineFont {
     /// `--font`.
     pub font: String,
     /// `--code-font`.
     pub code_font: String,
+    /// `--symbol-fonts`.
+    pub symbol_fonts: SymbolFonts,
     /// `--font-size`; [`FontSize::AUTOMATIC`]: the common size of all such lines.
     pub size: FontSize,
 }
@@ -43,6 +46,7 @@ pub(crate) fn lines_of(block: &TextBlock, style: &LabelStyle) -> Vec<Line> {
     let mut font = Rc::new(LineFont {
         font: style.font.clone(),
         code_font: style.code_font.clone(),
+        symbol_fonts: style.symbol_fonts.clone(),
         size: style.font_size,
     });
     let mut settings = block.fonts.iter().peekable();
@@ -53,6 +57,7 @@ pub(crate) fn lines_of(block: &TextBlock, style: &LabelStyle) -> Vec<Line> {
             match setting {
                 FontSetting::Font(font) => next.font.clone_from(font),
                 FontSetting::CodeFont(font) => next.code_font.clone_from(font),
+                FontSetting::SymbolFonts(fonts) => next.symbol_fonts.clone_from(fonts),
                 FontSetting::Size(size) => next.size = *size,
             }
         }
@@ -138,6 +143,7 @@ mod tests {
         Rc::new(LineFont {
             font: name.into(),
             code_font: String::new(),
+            symbol_fonts: SymbolFonts::default(),
             size: FontSize::points(points),
         })
     }

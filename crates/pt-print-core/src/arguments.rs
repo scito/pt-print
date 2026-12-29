@@ -36,6 +36,7 @@ pub enum OptionId {
     Force,
     Font,
     CodeFont,
+    SymbolFonts,
     FontSize,
     FontMargin,
     /// `--text-threshold` (FR-TXT-06).
@@ -212,6 +213,7 @@ impl OptionId {
             Self::Force => "force",
             Self::Font => "font",
             Self::CodeFont => "code-font",
+            Self::SymbolFonts => "symbol-fonts",
             Self::FontSize => "font-size",
             Self::FontMargin => "font-margin",
             Self::TextThreshold => "text-threshold",

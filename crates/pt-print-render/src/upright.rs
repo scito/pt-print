@@ -452,7 +452,11 @@ pub(crate) fn render_upright(
 ) -> Result<Bitmap, RenderError> {
     let mut faces = Vec::with_capacity(lines.len());
     for line in lines {
-        faces.push(context.face(&line.font.font, Ligatures::Standard)?);
+        faces.push(context.face(
+            &line.font.font,
+            &line.font.symbol_fonts,
+            Ligatures::Standard,
+        )?);
     }
     // rendered at the dpi across the tape and stretched after turning, like images (FR-PRN-07)
     let resolution = Resolution::square(style.resolution.across);

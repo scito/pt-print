@@ -370,6 +370,7 @@ fn label_style(settings: &Settings, across: Across, resolution: Resolution) -> L
         resolution,
         font: settings.font.clone(),
         code_font: settings.code_font.clone(),
+        symbol_fonts: settings.symbol_fonts.clone(),
         markdown: settings.markdown,
         latex: settings.latex,
         font_size: settings.font_size,
