@@ -545,3 +545,28 @@ G3 needs USB and the preparation above, because `pt-print` prints every column o
 | G1 | `pt-print --no-high-resolution -s 8 G1 -p 1 -i target/dither/label-12mm.png` | Are single dots clean (10 %)? From which area on do the white dots close up? Which method shows the image better? | 2026-12-29, photo: single dots clean and even; the white dots stay open in all areas (`F` up to 90 %, `A` up to 80 %, 90 % is black by design). The owner prefers `F` |
 | G2 | `pt-print -H -s 8 G2 -p 1 -i target/dither/label-12mm.png` | Pairs of dots: as G1, or darker? | 2026-12-29, photo: about as G1, slightly darker, no area closes up; correct (owner) |
 | G3 | `tools/device-test/pt_devtest.py --image target/dither/label-12mm-H.png run G3` | Every dot: sharper than G2, or do the tones close up? | 2026-12-29, photo: finer than G2, but the dark tones close up: `F` almost at 60 % and completely from 70 % on, `A` mostly from 70 % on; not used |
+
+## Checklist: series, tables, gray tones and paired printers (FR-EXT-08 to FR-EXT-11, FR-EXT-14, FR-EXT-16)
+
+12 mm tape, about 45 cm in total. The images, the bytes sent and the messages are covered by tests; this checks what only the printer shows. BT1–BT3 and RT1 print nothing. BT1–BT4 need Linux, a paired printer and no other program connected to it; all other tests also work over USB with `-U`.
+
+Create a table and use any photo as `photo.png`:
+
+```sh
+printf 'name\tip\turl\nweb*1\t10.0.0.1\thttps://example.com/w\ndb $2\t10.0.0.2\thttps://example.com/d\n' > devices.tsv
+printf 'transport = "bluetooth"\n' > bluetooth.toml
+```
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| BT1 | `pt-print --list-bluetooth` | one line with address and name of the PT-P710BT, no phones or headphones | open |
+| BT2 | `pt-print --no-config -B auto --info` | connects without an address, status with the tape in the printer, no warning about a missing model | open |
+| BT3 | `pt-print --config bluetooth.toml --info` | as BT2; `transport = "bluetooth"` without `bt-address` is no error | open |
+| BT4 | `pt-print --no-config -B auto --data devices.tsv '{name}\n{ip}' -p 1 -Q '{url}'` | two labels of about 3 cm, cut from each other, with `web*1` and `db $2` as in the table and the same font size; the phone reads both QR codes | open |
+| SQ1 | `pt-print --sequence 9:10 'Port {n}' -p 1 -Q 'https://example.com/{n}'` | two labels, `Port 9` and `Port 10`, cut from each other, with the same font size; the phone reads both QR codes with the right number | open |
+| SQ2 | `pt-print -s 12 --sequence 1:3 'Stop {n}'`, open the cover while the second label is printed | an error and `stopped at {n} = …`; is it the number that is missing or incomplete? Note the number and the labels that came out | open |
+| RT1 | with 12 mm tape: `pt-print --require-tape 24 Wrong` | `wrong tape: 12 mm in the printer, 24 mm required`, exit 1; the printer does not move the tape | open |
+| DI1 | `pt-print --multi-label -I photo.png -p 2 --dither -I photo.png -p 2 --image-threshold 35 -I photo.png` | the photo three times: without gray tones, with a pattern of dots, and the pattern lighter; the white areas have no dots | open |
+| DI2 | `pt-print -H --dither -I photo.png` | as the second photo of DI1 and as long as it, dark areas do not close up | open |
+
+For the test of `--require-tape` with the right tape see G1 and G2 above, which were printed with `--require-tape 12` (2026-12-29).
