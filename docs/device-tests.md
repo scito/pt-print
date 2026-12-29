@@ -548,7 +548,7 @@ G3 needs USB and the preparation above, because `pt-print` prints every column o
 
 ## Checklist: series, tables, gray tones and paired printers (FR-EXT-08 to FR-EXT-11, FR-EXT-14, FR-EXT-16)
 
-12 mm tape, about 45 cm in total. The images, the bytes sent and the messages are covered by tests; this checks what only the printer shows. BT1–BT3 and RT1 print nothing. BT1–BT4 need Linux, a paired printer and no other program connected to it; all other tests also work over USB with `-U`.
+12 mm tape, about 45 cm in total. The images, the bytes sent and the messages are covered by tests; this checks what only the printer shows. BT1–BT3 and RT1 print nothing. BT1–BT4 need Linux, a paired printer and no other program connected to it; for the other tests over USB use `-U` instead of `-B auto`. `--no-config` keeps the font size and the resolution of the configuration file out of the tests.
 
 Create a table and use any photo as `photo.png`:
 
@@ -562,11 +562,11 @@ printf 'transport = "bluetooth"\n' > bluetooth.toml
 | BT1 | `pt-print --list-bluetooth` | one line with address and name of the PT-P710BT, no phones or headphones | OK (2026-12-29): one line, the PT-P710BT |
 | BT2 | `pt-print --no-config -B auto --info` | connects without an address, status with the tape in the printer, no warning about a missing model | OK (2026-12-29): found on channel 2, 12 mm tape, no warning |
 | BT3 | `pt-print --config bluetooth.toml --info` | as BT2; `transport = "bluetooth"` without `bt-address` is no error | OK (2026-12-29): the same output as BT2 |
-| BT4 | `pt-print --no-config -B auto --data devices.tsv '{name}\n{ip}' -p 1 -Q '{url}'` | two labels of about 3 cm, cut from each other, with `web*1` and `db $2` as in the table and the same font size; the phone reads both QR codes | open |
-| SQ1 | `pt-print --sequence 9:10 'Port {n}' -p 1 -Q 'https://example.com/{n}'` | two labels, `Port 9` and `Port 10`, cut from each other, with the same font size; the phone reads both QR codes with the right number | open |
-| SQ2 | `pt-print -s 12 --sequence 1:3 'Stop {n}'`, open the cover while the second label is printed | an error and `stopped at {n} = …`; is it the number that is missing or incomplete? Note the number and the labels that came out | open |
-| RT1 | with 12 mm tape: `pt-print --require-tape 24 Wrong` | `wrong tape: 12 mm in the printer, 24 mm required`, exit 1; the printer does not move the tape | OK (2026-12-29, over Bluetooth): message and exit code correct, the tape stood still (owner) |
-| DI1 | `pt-print --multi-label -I photo.png -p 2 --dither -I photo.png -p 2 --image-threshold 35 -I photo.png` | the photo three times: without gray tones, with a pattern of dots, and the pattern lighter; the white areas have no dots | open |
-| DI2 | `pt-print -H --dither -I photo.png` | as the second photo of DI1 and as long as it, dark areas do not close up | open |
+| BT4 | `pt-print --no-config -B auto --data devices.tsv '{name}\n{ip}' -p 1 -Q '{url}'` | two labels of about 3 cm, cut from each other, with `web*1` and `db $2` as in the table and the same font size; the phone reads both QR codes | OK (2026-12-29, owner, photo): `web*1` and `db $2` as in the table, same size, cut from each other, both QR codes read |
+| SQ1 | `pt-print --no-config -B auto --sequence 9:10 'Port {n}' -p 1 -Q 'https://example.com/{n}'` | two labels, `Port 9` and `Port 10`, cut from each other, with the same font size; the phone reads both QR codes with the right number | OK (2026-12-29, owner): both labels at 29.2 pt; also with a fixed size of 8 pt and `-H` (photo, QR codes read) |
+| SQ2 | `pt-print --no-config -B auto -s 12 --sequence 1:3 'Stop {n}'`, open the cover while the second label is printed | an error and `stopped at {n} = …`; is it the number that is missing or incomplete? Note the number and the labels that came out | open |
+| RT1 | with 12 mm tape: `pt-print --no-config -B auto --require-tape 24 Wrong` | `wrong tape: 12 mm in the printer, 24 mm required`, exit 1; the printer does not move the tape | OK (2026-12-29, over Bluetooth): message and exit code correct, the tape stood still (owner) |
+| DI1 | `pt-print --no-config -B auto --multi-label -I photo.png -p 2 --dither -I photo.png -p 2 --image-threshold 35 -I photo.png` | the photo three times: without gray tones, with a pattern of dots, and the pattern lighter; the white areas have no dots | OK (2026-12-29, owner, photo), printed with `-H`; the pattern without `-H` see G1. The photo had no white areas, those are covered by tests |
+| DI2 | `pt-print --no-config -B auto -H --dither -I photo.png` | as the second photo of DI1 and as long as it, dark areas do not close up | OK (2026-12-29, owner, photo) |
 
 For the test of `--require-tape` with the right tape see G1 and G2 above, which were printed with `--require-tape 12` (2026-12-29).
