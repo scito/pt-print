@@ -6,7 +6,7 @@ use pt_print_protocol::{MaximumLength, TapeInfo};
 use pt_print_render::{Label, LostLine, Note, Piece, Resolution, Side, Size, TapePreview};
 
 use crate::output::{Ports, UseCaseError};
-use crate::request::Settings;
+use crate::request::{LabelRequest, Settings};
 
 /// Shows the image and asks whether to go on (port; the CLI implements it, NFR-14).
 pub trait Preview {
@@ -44,6 +44,8 @@ pub struct LabelLengths {
     pub maximum: MaximumLength,
     /// Strips of several copies when printing (FR-OUT-05); `None` if every copy is cut.
     pub strips: Option<Strips>,
+    /// The labels of a series (FR-EXT-08), of which there may be many.
+    pub series: bool,
 }
 
 /// Copies printed together without a cut between them (FR-OUT-05).
@@ -242,6 +244,17 @@ pub(crate) struct Pieces {
     pub lost: Option<LostLine>,
     /// `--compensate-cut` sends it twice.
     pub compensated: bool,
+    /// Only the first labels are shown (FR-EXT-08); `None`: all.
+    pub shown: Option<usize>,
+}
+
+/// Records of a series that the preview shows (FR-EXT-08).
+const RECORDS_SHOWN: usize = 5;
+
+/// How many labels of a series the preview shows, see [`Pieces::shown`].
+pub(crate) fn labels_shown(request: &LabelRequest) -> Option<usize> {
+    let records = request.records.as_ref()?;
+    Some(RECORDS_SHOWN * records.sections)
 }
 
 /// How much tape a print job uses besides its labels (Q-192 (6)).
@@ -336,16 +349,23 @@ pub(crate) fn image(
                 .filter(|lost| !pieces.compensated && in_label(*lost, before, label.image.width())),
         }
     };
-    let pieces_shown: Vec<Piece> = labels.iter().enumerate().map(piece).collect();
+    let mut all: Vec<Piece> = labels.iter().enumerate().map(piece).collect();
+    // the header counts all labels, also those that are not shown
+    let title = title(tape, used(&all, pieces), resolution);
+    let details = details(&all, pieces, resolution);
+    let contents = breakdown(used(&all, pieces), resolution.along).unwrap_or_default();
+    let shown = pieces.shown.unwrap_or(all.len()).min(all.len());
+    let is_part = shown < all.len();
+    all.truncate(shown);
     TapePreview {
-        title: title(tape, used(&pieces_shown, pieces), resolution),
-        details: details(&pieces_shown, pieces, resolution),
-        contents: breakdown(used(&pieces_shown, pieces), resolution.along).unwrap_or_default(),
+        title,
+        details,
+        contents,
         warning: warning(labels),
         resolution,
         edge: tape.edge,
-        pieces: pieces_shown,
-        open_end: pieces.open_end,
+        pieces: all,
+        open_end: pieces.open_end && !is_part,
     }
 }
 
@@ -437,12 +457,15 @@ fn details(shown: &[Piece], pieces: Pieces, resolution: Resolution) -> String {
     };
     let labels = match shown {
         [piece] => format!("label {}", length(piece)),
-        _ if shown.len() > MAX_NAMED_LABELS => format!("{} labels", shown.len()),
-        _ => (1..)
-            .zip(shown)
-            .map(|(number, piece)| format!("label {number}: {}", length(piece)))
-            .collect::<Vec<_>>()
-            .join(", "),
+        _ => match pieces.shown.filter(|&first| first < shown.len()) {
+            Some(first) => format!("{} labels, the first {first} shown", shown.len()),
+            None if shown.len() > MAX_NAMED_LABELS => format!("{} labels", shown.len()),
+            None => (1..)
+                .zip(shown)
+                .map(|(number, piece)| format!("label {number}: {}", length(piece)))
+                .collect::<Vec<_>>()
+                .join(", "),
+        },
     };
     let mut parts = vec![labels];
     let mut note = |given: bool, text: &str| {
@@ -466,7 +489,12 @@ fn details(shown: &[Piece], pieces: Pieces, resolution: Resolution) -> String {
         });
     note(pieces.auto_cut == Some(true) && !compensated, "auto cut");
     note(compensated, "auto cut, lost line compensated");
-    note(shown.len() > 1, "cut between them (-C)");
+    let cut = if pieces.shown.is_some() {
+        "cut between them"
+    } else {
+        "cut between them (-C)"
+    };
+    note(shown.len() > 1, cut);
     note(
         shown.iter().any(|piece| piece.blank_after > 0),
         "shorter than the minimum, blank tape after it",
@@ -633,6 +661,7 @@ mod tests {
             image: Bitmap::new(width, 76),
             margins: Vec::new(),
             contents,
+            font_sizes: Vec::new(),
         }
     }
 

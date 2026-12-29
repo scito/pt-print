@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use pt_print_protocol::{MaximumLength, tape};
 use pt_print_render::{
-    Bitmap, FontProvider, ImageSource, Label, LabelStyle, RenderError, RenderEvent, Resolution,
-    render_with_margins,
+    Bitmap, FontProvider, FontSize, ImageSource, Label, LabelStyle, RenderError, RenderEvent,
+    Resolution, render_with_margins,
 };
 
 use crate::lp::{SpoolError, Spooler};
@@ -14,7 +14,9 @@ use crate::preview::{
     self, LabelLengths, MinimumLength, Pieces, Preview, PreviewError, Strips, Tape,
 };
 use crate::printer::{Event, Reporter, forward, inserted_tape};
+use crate::records::{RecordPlace, Records};
 use crate::request::{Action, LabelRequest, Settings, WidthSource};
+use crate::text_file::STDIN;
 
 /// Render dpi with `--force-tape-width` (E2: 180 dpi, as the C version renders text).
 pub const FORCED_TAPE_DPI: u32 = 180;
@@ -85,6 +87,14 @@ pub enum UseCaseError {
     /// `lp` failed (FR-LP-01).
     #[error(transparent)]
     Spool(#[from] SpoolError),
+    /// An error at one record of a series (FR-EXT-08).
+    #[error("{error}")]
+    AtRecord {
+        /// The error.
+        error: Box<UseCaseError>,
+        /// The record.
+        place: RecordPlace,
+    },
     /// A part that follows in a later milestone.
     #[error("{0} is not implemented yet")]
     NotImplemented(&'static str),
@@ -132,16 +142,17 @@ pub(crate) fn show(
     let mut events = Vec::new();
     let labels = render(request, across, resolution, ports, &mut events);
     forward(reporter, events);
-    let labels = labels?;
+    let labels = labels?.labels;
     if labels.is_empty() {
         return Ok(());
     }
     let pieces = Pieces {
         margins: request.settings.margin.map(|m| m.to_px(resolution.along)),
+        shown: preview::labels_shown(request),
         ..Pieces::default()
     };
     let image = preview::image(&labels, &tape, pieces, resolution);
-    preview::show(&image, &lengths.of(&images(&labels)), ports)
+    preview::show(&image, &lengths.of(request, &images(&labels)), ports)
 }
 
 /// The images of `labels`.
@@ -217,7 +228,7 @@ pub(crate) fn write_labels(
     let mut events = Vec::new();
     let labels = render(request, across, resolution, ports, &mut events);
     forward(reporter, events);
-    let labels = labels?;
+    let labels = labels?.labels;
     if labels.is_empty() {
         return Ok(Vec::new());
     }
@@ -227,15 +238,16 @@ pub(crate) fn write_labels(
         .iter()
         .map(|label| with_columns(&label.image, before, after))
         .collect();
-    note_too_long(settings, &files, lengths, reporter);
+    note_too_long(request, &files, lengths, reporter);
     let pieces = Pieces {
         margins,
+        shown: preview::labels_shown(request),
         ..Pieces::default()
     };
     preview::confirm(
         settings,
         || preview::image(&labels, tape, pieces, resolution),
-        &lengths.of(&files),
+        &lengths.of(request, &files),
         ports,
     )?;
     let mut written = Vec::with_capacity(files.len());
@@ -298,9 +310,10 @@ impl Lengths {
         }
     }
 
-    /// The lengths of `labels` with these limits.
-    pub fn of(self, labels: &[Bitmap]) -> LabelLengths {
+    /// The lengths of the `labels` of `request` with these limits.
+    pub fn of(self, request: &LabelRequest, labels: &[Bitmap]) -> LabelLengths {
         LabelLengths {
+            series: request.records.is_some(),
             dpi: self.resolution.along,
             sections: labels.iter().map(Bitmap::width).collect(),
             minimum: self.minimum,
@@ -313,15 +326,15 @@ impl Lengths {
 /// `-w`, `-L` without `--preview`: a note for every label longer than a printer prints
 /// (FR-PRN-06); the preview shows it with the lengths.
 pub(crate) fn note_too_long(
-    settings: &Settings,
+    request: &LabelRequest,
     labels: &[Bitmap],
     lengths: Lengths,
     reporter: &mut dyn Reporter,
 ) {
-    if settings.preview {
+    if request.settings.preview {
         return;
     }
-    for label in lengths.of(labels).too_long() {
+    for label in lengths.of(request, labels).too_long() {
         reporter.report(Event::LongerThanMaximum(label));
     }
 }
@@ -338,27 +351,174 @@ pub(crate) fn section_path(path: &Path, number: usize) -> PathBuf {
 
 /// Renders every section of `request` into one label each (FR-OUT-01, FR-CUT); sections that
 /// render nothing are left out. With `--full-width` every label has `across.overlap` rows more
-/// beyond each edge of the tape (FR-OUT-08).
+/// beyond each edge of the tape (FR-OUT-08). The records of a series get the same automatic font
+/// sizes (FR-EXT-08).
 ///
 /// # Errors
-/// [`UseCaseError::Render`].
-pub fn render(
+/// [`UseCaseError::Render`], in a series in [`UseCaseError::AtRecord`].
+pub(crate) fn render(
     request: &LabelRequest,
     across: Across,
     resolution: Resolution,
     ports: &mut Ports<'_>,
     events: &mut Vec<RenderEvent>,
-) -> Result<Vec<Label>, UseCaseError> {
+) -> Result<Rendered, UseCaseError> {
     let style = label_style(&request.settings, across, resolution);
-    let mut labels = Vec::new();
-    for section in &request.sections {
-        if let Some(label) =
-            render_with_margins(section, &style, ports.fonts, ports.images, events)?
+    let mut rendered = Rendered::default();
+    if let Some(records) = &request.records {
+        for (section, (label, own)) in series(request, records, &style, ports)?
+            .into_iter()
+            .enumerate()
         {
-            labels.push(label);
+            // the records mostly say the same
+            for event in own {
+                if !events.contains(&event) {
+                    events.push(event);
+                }
+            }
+            rendered.push(section, label);
+        }
+        return Ok(rendered);
+    }
+    for (section, jobs) in request.sections.iter().enumerate() {
+        let label = render_with_margins(jobs, &style, ports.fonts, ports.images, events)?;
+        rendered.push(section, label);
+    }
+    Ok(rendered)
+}
+
+/// The labels of a request.
+#[derive(Debug, Default)]
+pub(crate) struct Rendered {
+    pub labels: Vec<Label>,
+    /// The section of each label; some may be left out.
+    sections: Vec<usize>,
+}
+
+impl Rendered {
+    fn push(&mut self, section: usize, label: Option<Label>) {
+        if let Some(label) = label {
+            self.labels.push(label);
+            self.sections.push(section);
         }
     }
-    Ok(labels)
+
+    /// `error` with the record of the label at `index` if `request` is a series (FR-EXT-08);
+    /// `copy`: its number and how many there are.
+    pub fn located(
+        &self,
+        request: &LabelRequest,
+        index: usize,
+        copy: Option<(u32, u32)>,
+        error: impl Into<UseCaseError>,
+    ) -> UseCaseError {
+        let section = self.sections.get(index).copied().unwrap_or_default();
+        let place = request.records.as_ref().and_then(|r| r.place(section));
+        at_record(
+            error.into(),
+            place.map(|place| RecordPlace { copy, ..place }),
+        )
+    }
+}
+
+fn at_record(error: UseCaseError, place: Option<RecordPlace>) -> UseCaseError {
+    match place {
+        Some(place) => UseCaseError::AtRecord {
+            error: Box::new(error),
+            place,
+        },
+        None => error,
+    }
+}
+
+/// A label, `None` if it is empty, and what happened while rendering it.
+type LabelEvents = (Option<Label>, Vec<RenderEvent>);
+
+/// The sections of all records. A text block with an automatic font size gets the same size in
+/// every record: the smallest one that a record needs (FR-EXT-08, Q-223 (6)).
+fn series(
+    request: &LabelRequest,
+    records: &Records,
+    style: &LabelStyle,
+    ports: &mut Ports<'_>,
+) -> Result<Vec<LabelEvents>, UseCaseError> {
+    let mut images = StdinOnce {
+        source: &mut *ports.images,
+        stdin: None,
+    };
+    let fonts = &mut *ports.fonts;
+    let mut render = |section: usize, limits: &[(usize, FontSize)]| {
+        let jobs = request.sections.get(section).map_or(&[][..], Vec::as_slice);
+        let style = LabelStyle {
+            size_limits: limits.to_vec(),
+            ..style.clone()
+        };
+        let mut events = Vec::new();
+        render_with_margins(jobs, &style, fonts, &mut images, &mut events)
+            .map(|label| (label, events))
+            .map_err(|error| at_record(error.into(), records.place(section)))
+    };
+    let mut labels: Vec<Option<LabelEvents>> = vec![None; request.sections.len()];
+    // the smallest size of each text block so far, by the section of its record; as the limit of
+    // the next labels it also saves them the search
+    let mut smallest: Vec<Vec<(usize, FontSize)>> = vec![Vec::new(); records.sections.max(1)];
+    loop {
+        let mut changed = false;
+        for (section, (rendered, limits)) in labels
+            .iter_mut()
+            .zip((0..smallest.len()).cycle())
+            .enumerate()
+        {
+            let Some(limits) = smallest.get_mut(limits) else {
+                continue;
+            };
+            if let Some((label, _)) = rendered
+                && !label.as_ref().is_some_and(|label| exceeds(label, limits))
+            {
+                continue;
+            }
+            let (label, events) = render(section, limits)?;
+            for &(job, size) in label.iter().flat_map(|label| &label.font_sizes) {
+                match limits.iter_mut().find(|(other, _)| *other == job) {
+                    Some((_, smallest)) => *smallest = size.min(*smallest),
+                    None => limits.push((job, size)),
+                }
+            }
+            *rendered = Some((label, events));
+            changed = true;
+        }
+        if !changed {
+            return Ok(labels.into_iter().flatten().collect());
+        }
+    }
+}
+
+/// Whether a text block of `label` is larger than its limit.
+fn exceeds(label: &Label, limits: &[(usize, FontSize)]) -> bool {
+    label.font_sizes.iter().any(|&(job, size)| {
+        let mut limits = limits.iter();
+        limits.any(|&(other, limit)| other == job && limit < size)
+    })
+}
+
+/// Reads stdin once for all records.
+struct StdinOnce<'a> {
+    source: &'a mut dyn ImageSource,
+    stdin: Option<Vec<u8>>,
+}
+
+impl ImageSource for StdinOnce<'_> {
+    fn read(&mut self, path: &Path) -> std::io::Result<Vec<u8>> {
+        if path != Path::new(STDIN) {
+            return self.source.read(path);
+        }
+        if let Some(bytes) = &self.stdin {
+            return Ok(bytes.clone());
+        }
+        let bytes = self.source.read(path)?;
+        self.stdin = Some(bytes.clone());
+        Ok(bytes)
+    }
 }
 
 fn label_style(settings: &Settings, across: Across, resolution: Resolution) -> LabelStyle {
@@ -382,6 +542,7 @@ fn label_style(settings: &Settings, across: Across, resolution: Resolution) -> L
         mirror: settings.mirror,
         qr_ecc: settings.qr_ecc,
         force: settings.force,
+        size_limits: Vec::new(),
     }
 }
 

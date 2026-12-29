@@ -66,18 +66,22 @@ pub(crate) fn print(
     );
     forward(reporter, events);
     let rendered = labels?;
-    if rendered.is_empty() {
+    if rendered.labels.is_empty() {
         return Ok(None);
     }
-    let labels = images(&rendered);
+    let labels = images(&rendered.labels);
     // Without a printer status: tape (FR-PRN-06).
     let lengths = Lengths::new(resolution, None, None);
-    note_too_long(&request.settings, &labels, lengths, reporter);
+    note_too_long(request, &labels, lengths, reporter);
     let tape = Tape::of_width(lp.width_px);
+    let pieces = Pieces {
+        shown: preview::labels_shown(request),
+        ..Pieces::default()
+    };
     preview::confirm(
         &request.settings,
-        || preview::image(&rendered, &tape, Pieces::default(), resolution),
-        &lengths.of(&labels),
+        || preview::image(&rendered.labels, &tape, pieces, resolution),
+        &lengths.of(request, &labels),
         ports,
     )?;
     let pngs = labels
@@ -93,9 +97,14 @@ pub(crate) fn print(
     if let [png] = pngs.as_slice() {
         output = ports.spooler.print(png, &arguments(request, lp))?;
     } else {
-        let copies = usize::try_from(request.settings.copies).unwrap_or(1).max(1);
-        for png in std::iter::repeat_n(&pngs, copies).flatten() {
-            output.extend(ports.spooler.print(png, &lp.options)?);
+        let copies = u32::try_from(request.settings.copies).unwrap_or(1).max(1);
+        for copy in 1..=copies {
+            for (index, png) in pngs.iter().enumerate() {
+                let result = ports.spooler.print(png, &lp.options);
+                let copy = (copies > 1).then_some((copy, copies));
+                output
+                    .extend(result.map_err(|error| rendered.located(request, index, copy, error))?);
+            }
         }
     }
     Ok(Some(Spooled { output }))

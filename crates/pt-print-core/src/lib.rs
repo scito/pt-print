@@ -18,6 +18,7 @@ mod output;
 mod platform;
 mod preview;
 mod printer;
+mod records;
 mod request;
 mod text_file;
 mod validate;
@@ -27,7 +28,7 @@ pub use config::{ConfigError, ConfigValues, parse_config};
 pub use jobs::JobListBuilder;
 pub use lists::{FONT_SAMPLE, check_symbol_picture, font_sample};
 pub use lp::{NoSpooler, SpoolError, Spooled, Spooler};
-pub use output::{FORCED_TAPE_DPI, PngWritten, Ports, UseCaseError, render, write_png};
+pub use output::{FORCED_TAPE_DPI, PngWritten, Ports, UseCaseError, write_png};
 pub use platform::Platform;
 pub use preview::{
     LabelLengths, LongLabel, MinimumLength, NoPreview, Preview, PreviewError, Strips,
@@ -56,6 +57,7 @@ pub use pt_print_render::{
     FileImageSource, FontFamily, FontProvider, ImageSource, RenderError, RenderEvent, SystemFonts,
     TextError, TextEvent,
 };
+pub use records::{RecordPlace, Records, Sequence, UnknownPlaceholder};
 pub use request::{
     AUTO_BT_ADDRESS, AUTO_BT_CHANNELS, Action, BtAddress, BtChannel, DEFAULT_BT_CHANNEL,
     DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_FONT, DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX,

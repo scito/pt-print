@@ -260,6 +260,22 @@ fn strips_note(strips: Strips) -> String {
 /// The lines shown with the preview before the question (FR-PRV-01, Q-97): the length of each
 /// label and a note for labels shorter than the minimum.
 pub fn label_lengths(lengths: &LabelLengths) -> String {
+    let mut text = if lengths.series && lengths.sections.len() > 1 {
+        series_lengths(lengths)
+    } else {
+        single_lengths(lengths)
+    };
+    for label in lengths.too_long() {
+        let _ = writeln!(text, "{}", longer_than_maximum(&label));
+    }
+    if let Some(strips) = lengths.strips {
+        let _ = writeln!(text, "{}", strips_note(strips));
+    }
+    text
+}
+
+/// One line per label, with a note for one shorter than the minimum.
+fn single_lengths(lengths: &LabelLengths) -> String {
     let mut text = String::new();
     let several = lengths.sections.len() > 1;
     for (index, &px) in lengths.sections.iter().enumerate() {
@@ -279,11 +295,32 @@ pub fn label_lengths(lengths: &LabelLengths) -> String {
             );
         }
     }
-    for label in lengths.too_long() {
-        let _ = writeln!(text, "{}", longer_than_maximum(&label));
+    text
+}
+
+/// The labels of a series in one line, and a note if some are shorter than the minimum
+/// (FR-EXT-08).
+fn series_lengths(lengths: &LabelLengths) -> String {
+    let sections = &lengths.sections;
+    let count = sections.len();
+    let shortest = sections.iter().copied().min().unwrap_or_default();
+    let longest = sections.iter().copied().max().unwrap_or_default();
+    let mut text = format!("{count} labels, length: {}", length(shortest, lengths.dpi));
+    if shortest < longest {
+        let _ = write!(text, " to {}", length(longest, lengths.dpi));
     }
-    if let Some(strips) = lengths.strips {
-        let _ = writeln!(text, "{}", strips_note(strips));
+    text.push('\n');
+    if let Some(minimum) = lengths.minimum {
+        let short = sections.iter().filter(|px| **px < minimum.px).count();
+        if short > 0 {
+            let _ = writeln!(
+                text,
+                "note: {short} of {count} labels are shorter than the minimum of {}; the printer \
+                 feeds at least {} of tape for each, margins included",
+                length(minimum.px, lengths.dpi),
+                tape_mm(minimum.tape_cmm)
+            );
+        }
     }
     text
 }
@@ -314,6 +351,11 @@ pub fn use_case_error(error: &UseCaseError, platform: Platform) -> (String, u8) 
     match error {
         UseCaseError::Render(RenderError::Text(text)) => {
             (format!("{text}\ncould not render text\n"), exit::FAILURE)
+        }
+        // FR-EXT-08: where to go on
+        UseCaseError::AtRecord { error, place } => {
+            let (text, code) = use_case_error(error, platform);
+            (format!("{text}{place}\n"), code)
         }
         UseCaseError::NotImplemented(_) => (format!("{PROGRAM}: {error}\n"), exit::FAILURE),
         UseCaseError::Printer(printer) => printer_error(printer, platform),

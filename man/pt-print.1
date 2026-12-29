@@ -226,6 +226,9 @@ Print with a warning instead of failing if an image or text does not fit (it is 
 \fB\-\-copies\fR \fI<number>\fR
 Sets the number of identical prints
 .TP
+\fB\-\-sequence\fR \fI<from:to[:step]>\fR
+Print one label for each number, which replaces {n} in texts, QR codes and image paths, e.g. 1:24, 01:24 (two digits) or 24:1; {{ and }} print braces
+.TP
 \fB\-\-require\-tape\fR \fI<mm>\fR
 Print only if a tape of this width in mm is in the printer, otherwise stop with an error: 3.5, 6, 9, 12, 18, 21, 24 or 36
 .TP
@@ -716,6 +719,9 @@ Show the label in the image viewer and ask before printing.
 .TP
 \fBpt\-print \-\-multi\-label 'Port 1' \-C 'Port 2' \-C 'Port 3'\fR
 Print three labels in one print and cut between them; with \fB\-w\fR one PNG file per label.
+.TP
+\fBpt\-print \-\-sequence 01:24 'Port {n}'\fR
+Print 24 labels, Port 01 to Port 24, with a cut between them.
 .TP
 \fBpt\-print \-\-chain 'Part 1' && pt\-print \-\-chain 'Part 2' && pt\-print \-C\fR
 Print two labels without feed between them, then cut.

@@ -2,11 +2,11 @@
 //! Builds the job list from the print commands in command-line order (FR-CLI-03, FR-TXT-01/02).
 
 use pt_print_render::{
-    Align, FontSetting, InvalidCharacter, Job, Length, Overlay, TextBlock, VerticalSetting, math,
-    unescape_unicode,
+    Align, FontSetting, Job, Length, Overlay, TextBlock, VerticalSetting, math, unescape_unicode,
 };
 
-use crate::{TextFile, TextFileKind};
+use crate::records::Filler;
+use crate::{TextFile, TextFileKind, ValidationError};
 
 /// Collects jobs in order; text is split at real line breaks while adding. The `\n` of the
 /// command line is split by [`crate::resolve`], because with `--latex` it may belong to a formula
@@ -211,17 +211,24 @@ pub(crate) fn label_settings(jobs: &[Job]) -> Result<Vec<Job>, &'static str> {
 
 /// Splits the lines of the text blocks at `\n` (backslash + n, FR-TXT-01); with `latex` not
 /// inside a formula, whose escapes depend on `markdown` (FR-TEX-01). Lines from `files` are not split
-/// (FR-TXT-08). Then replaces `\uHHHH` and `\u{H…}` in the same lines (Q-211). The number of jobs
+/// (FR-TXT-08). Then replaces the placeholders of `record` in all lines, QR codes and image paths
+/// (FR-EXT-08), and `\uHHHH` and `\u{H…}` in the lines that were split (Q-211). The number of jobs
 /// stays.
 ///
 /// # Errors
-/// [`InvalidCharacter`] for a `\u` that is no character for a label.
+/// [`ValidationError::InvalidCharacter`] for a `\u` that is no character for a label,
+/// [`ValidationError::UnknownPlaceholder`].
 pub(crate) fn split_escaped(
     jobs: &[Job],
     files: &[TextFile],
     latex: bool,
     markdown: bool,
-) -> Result<Vec<Job>, InvalidCharacter> {
+    record: Option<&Filler>,
+) -> Result<Vec<Job>, ValidationError> {
+    let fill = |line: String| match record {
+        Some(record) => record.fill(&line, markdown, latex),
+        None => Ok(line),
+    };
     let split = |line: &String| -> Vec<String> {
         if latex {
             math::split_lines(line, markdown)
@@ -246,10 +253,10 @@ pub(crate) fn split_escaped(
                 for (index, line) in block.lines.iter().enumerate() {
                     starts.push(lines.len());
                     if index < from_file {
-                        lines.push(line.clone());
+                        lines.push(fill(line.clone())?);
                     } else {
                         for line in split(line) {
-                            lines.push(unescape_unicode(&line, markdown, latex)?);
+                            lines.push(unescape_unicode(&fill(line)?, markdown, latex)?);
                         }
                     }
                 }
@@ -260,7 +267,10 @@ pub(crate) fn split_escaped(
                 let fonts = block.fonts.iter().map(moved).collect();
                 Ok(Job::Text(TextBlock { lines, fonts }))
             }
-            job => Ok(job.clone()),
+            job => Ok(match record {
+                Some(record) => record.fill_job(job)?,
+                None => job.clone(),
+            }),
         })
         .collect()
 }
@@ -277,7 +287,7 @@ mod tests {
     fn lines(input: &str, latex: bool) -> Vec<String> {
         let mut builder = JobListBuilder::new();
         builder.text(input);
-        match split_escaped(&builder.build(), &[], latex, false)
+        match split_escaped(&builder.build(), &[], latex, false, None)
             .unwrap()
             .swap_remove(0)
         {
@@ -396,7 +406,7 @@ mod tests {
         };
         assert_eq!(block(&jobs[0]).fonts, [(1, font("X")), (2, size.clone())]);
         // `\n` lines inherit the font of their text
-        let split = block(&split_escaped(&jobs, &[], false, false).unwrap()[0]);
+        let split = block(&split_escaped(&jobs, &[], false, false, None).unwrap()[0]);
         assert_eq!(split.lines, ["a", "b", "c", "d", "e", "f"]);
         assert_eq!(split.fonts, [(2, font("X")), (4, size)]);
     }

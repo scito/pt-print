@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use pt_print_protocol::{DeviceInfo, TapeInfo};
 use pt_print_render::{Align, Ends, FontSize, Job, QrEcc, SymbolFonts, Vertical};
 
+use crate::records::Records;
+
 /// Default font: the embedded Roboto (FR-TXT-03, Q-45, Q-222).
 pub const DEFAULT_FONT: &str = pt_print_render::AUTO_FONT;
 /// Default font for inline code: the embedded Roboto Mono (FR-MD-07, Q-222).
@@ -56,6 +58,8 @@ pub struct LabelRequest {
     /// The print commands in order, split at `-C` into sections; each section is a label of its
     /// own (FR-CUT, Q-92). Without `-C` between print commands there is one section.
     pub sections: Vec<Vec<Job>>,
+    /// The records whose labels the sections are (FR-EXT-08).
+    pub records: Option<Records>,
     /// `-C` before the first section: like `--auto-cut` (Q-92).
     pub cut_before: bool,
     /// `-C` after the last section: cut even with `--chain` (Q-92).

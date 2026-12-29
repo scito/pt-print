@@ -10,8 +10,8 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     Align, Angle, Arguments, BtChannel, Ends, FontSetting, FontSize, FrameStyle, JobListBuilder,
     Length, Ligatures, LineDistribution, LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId,
-    Overlay, Platform, QrEcc, SymbolFonts, TapeInfo, TextFileKind, TransportKind, VAlign, VBox,
-    ValidationError, VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range,
+    Overlay, Platform, QrEcc, Sequence, SymbolFonts, TapeInfo, TextFileKind, TransportKind, VAlign,
+    VBox, ValidationError, VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range,
     draw_stroke_in_range, line_gap_in_range, max_len_in_range, measure_extra_valid, tape_of_width,
 };
 
@@ -528,6 +528,10 @@ fn definition(platform: Platform) -> Command {
         .next_help_heading(PRINTING)
         .args([
             value("copies", "copies", "number").help("Sets the number of identical prints"),
+            value("sequence", "sequence", "from:to[:step]").help(
+                "Print one label for each number, which replaces {n} in texts, QR codes and image \
+                 paths, e.g. 1:24, 01:24 (two digits) or 24:1; {{ and }} print braces",
+            ),
             value("require-tape", "require-tape", "mm").help(
                 "Print only if a tape of this width in mm is in the printer, otherwise stop with \
                  an error: 3.5, 6, 9, 12, 18, 21, 24 or 36",
@@ -719,6 +723,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("tape-width", OptionId::TapeWidth),
     ("require-tape", OptionId::RequireTape),
     ("copies", OptionId::Copies),
+    ("sequence", OptionId::Sequence),
     ("timeout", OptionId::Timeout),
     ("text", OptionId::Text),
     ("positional", OptionId::Positional),
@@ -1071,6 +1076,18 @@ fn measure_extra(matches: &ArgMatches) -> Result<Option<String>, ArgsError> {
         }),
         value => Ok(value),
     }
+}
+
+/// `--sequence <from>:<to>[:<step>]` (FR-EXT-08).
+fn sequence(matches: &ArgMatches) -> Result<Option<Sequence>, ArgsError> {
+    string(matches, "sequence")
+        .map(|value| {
+            Sequence::parse(&value).ok_or(ArgsError::InvalidValue {
+                option: "sequence",
+                value,
+            })
+        })
+        .transpose()
 }
 
 /// `--tape-width <mm>`, `--require-tape <mm>`: a tape of the table (FR-OUT-02, FR-EXT-10, Q-190).
@@ -1461,6 +1478,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         tape_width: tape_width(matches, "tape-width")?,
         require_tape: tape_width(matches, "require-tape")?,
         copies: strict_at_least(matches, "copies", 1)?,
+        sequence: sequence(matches)?,
         timeout: timeout(matches)?,
         markdown: switch(matches, "markdown", "no-markdown"),
         latex: switch(matches, "latex", "no-latex"),
