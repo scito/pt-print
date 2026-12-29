@@ -648,7 +648,7 @@ fn between_margins(
                 context.images,
                 path,
                 scaled.then_some(space),
-                inner.vertical.image_threshold(),
+                inner.vertical.image_conversion(),
             )?;
             let margins = top > 0 || bottom > 0;
             fit_image(context, image, path, &inner, margins)?

@@ -674,9 +674,9 @@ fn lay_out(
             Section::Image { path } => {
                 let path = local_path(&path)?;
                 let height = u32::try_from(image_height).unwrap_or(1);
-                let threshold = style.vertical.image_threshold();
+                let conversion = style.vertical.image_conversion();
                 let image =
-                    image::load_with_height(context.images, Path::new(path), height, threshold)
+                    image::load_with_height(context.images, Path::new(path), height, conversion)
                         .map_err(|_| MarkdownError::Image(path.to_owned()))?
                         .stretch_along(style.resolution.stretch());
                 let advance = i32::try_from(image.width()).unwrap_or(i32::MAX);

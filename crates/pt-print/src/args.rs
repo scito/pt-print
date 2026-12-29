@@ -248,6 +248,11 @@ fn definition(platform: Platform) -> Command {
                 "Luminance in percent below which a dot of an image is black, 1-100 (default 50); \
                  larger is darker",
             ),
+            order_switch(
+                "dither",
+                "Print the gray tones of images as a pattern of dots, e.g. for photos",
+            ),
+            order_switch("no-dither", "Switch off --dither"),
             appended(value("qrcode", "qrcode", "text").short('Q'))
                 .help("Print <text> as a QR code across the tape"),
             appended(value("pad", "pad", "length").short('p')).help(
@@ -750,6 +755,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("draw-viewbox", OptionId::DrawViewBox),
     ("draw-stroke", OptionId::DrawStroke),
     ("image-threshold", OptionId::ImageThreshold),
+    ("dither", OptionId::Dither),
+    ("no-dither", OptionId::NoDither),
     ("draw-fill", OptionId::DrawFill),
     ("no-draw-fill", OptionId::NoDrawFill),
     ("qr-ecc", OptionId::QrEcc),
@@ -1260,6 +1267,8 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "image-threshold" => {
             percent(&value, MAX_IMAGE_THRESHOLD).map(VerticalSetting::ImageThreshold)
         }
+        "dither" => Some(VerticalSetting::Dither(true)),
+        "no-dither" => Some(VerticalSetting::Dither(false)),
         "draw-fill" => Some(VerticalSetting::DrawFill(true)),
         "no-draw-fill" => Some(VerticalSetting::DrawFill(false)),
         // `auto`: not given (Q-138, Q-187)
@@ -1400,6 +1409,8 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "draw-viewbox",
         "draw-stroke",
         "image-threshold",
+        "dither",
+        "no-dither",
         "draw-fill",
         "no-draw-fill",
     ] {

@@ -841,6 +841,7 @@ fn vertical(config: &ConfigValues) -> Vertical {
         draw_stroke: None,
         draw_fill: false,
         image_threshold: config.image_threshold,
+        dither: config.dither.unwrap_or(false),
         frame: config.frame,
         // no configuration key (FR-OUT-09)
         frame_stroke: None,
