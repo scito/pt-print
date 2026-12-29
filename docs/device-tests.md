@@ -559,13 +559,13 @@ printf 'transport = "bluetooth"\n' > bluetooth.toml
 
 | Test | Command | Expected | Result |
 |---|---|---|---|
-| BT1 | `pt-print --list-bluetooth` | one line with address and name of the PT-P710BT, no phones or headphones | open |
-| BT2 | `pt-print --no-config -B auto --info` | connects without an address, status with the tape in the printer, no warning about a missing model | open |
-| BT3 | `pt-print --config bluetooth.toml --info` | as BT2; `transport = "bluetooth"` without `bt-address` is no error | open |
+| BT1 | `pt-print --list-bluetooth` | one line with address and name of the PT-P710BT, no phones or headphones | OK (2026-12-29): one line, the PT-P710BT |
+| BT2 | `pt-print --no-config -B auto --info` | connects without an address, status with the tape in the printer, no warning about a missing model | OK (2026-12-29): found on channel 2, 12 mm tape, no warning |
+| BT3 | `pt-print --config bluetooth.toml --info` | as BT2; `transport = "bluetooth"` without `bt-address` is no error | OK (2026-12-29): the same output as BT2 |
 | BT4 | `pt-print --no-config -B auto --data devices.tsv '{name}\n{ip}' -p 1 -Q '{url}'` | two labels of about 3 cm, cut from each other, with `web*1` and `db $2` as in the table and the same font size; the phone reads both QR codes | open |
 | SQ1 | `pt-print --sequence 9:10 'Port {n}' -p 1 -Q 'https://example.com/{n}'` | two labels, `Port 9` and `Port 10`, cut from each other, with the same font size; the phone reads both QR codes with the right number | open |
 | SQ2 | `pt-print -s 12 --sequence 1:3 'Stop {n}'`, open the cover while the second label is printed | an error and `stopped at {n} = …`; is it the number that is missing or incomplete? Note the number and the labels that came out | open |
-| RT1 | with 12 mm tape: `pt-print --require-tape 24 Wrong` | `wrong tape: 12 mm in the printer, 24 mm required`, exit 1; the printer does not move the tape | open |
+| RT1 | with 12 mm tape: `pt-print --require-tape 24 Wrong` | `wrong tape: 12 mm in the printer, 24 mm required`, exit 1; the printer does not move the tape | OK (2026-12-29, over Bluetooth): message and exit code correct, the tape stood still (owner) |
 | DI1 | `pt-print --multi-label -I photo.png -p 2 --dither -I photo.png -p 2 --image-threshold 35 -I photo.png` | the photo three times: without gray tones, with a pattern of dots, and the pattern lighter; the white areas have no dots | open |
 | DI2 | `pt-print -H --dither -I photo.png` | as the second photo of DI1 and as long as it, dark areas do not close up | open |
 
