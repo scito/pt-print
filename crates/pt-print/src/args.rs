@@ -294,9 +294,9 @@ fn definition(platform: Platform) -> Command {
                  '$R_1 = 10\\,\\mathrm{k}\\Omega$' (single quotes); \\$ is the character $",
             ),
             appended(value("font", "font", "file>|<name"))
-                .help("Use font <file> or <name>[:<style>...] (default Roboto)"),
+                .help("Use font <file> or <name>[:<style>...]; auto = the built-in Roboto (default), also with styles, e.g. auto:bold"),
             appended(value("code-font", "code-font", "name"))
-                .help("Font for inline code with --markdown (default Roboto Mono)"),
+                .help("Font for inline code with --markdown; auto = the built-in Roboto Mono (default)"),
             appended(value("symbol-fonts", "symbol-fonts", "fonts")).help(
                 "Fonts for characters the font lacks, separated by commas and searched in this \
                  order, e.g. 'Segoe UI Emoji,auto'; auto = the built-in ones (default)",

@@ -6,10 +6,10 @@ use std::path::PathBuf;
 use pt_print_protocol::{DeviceInfo, TapeInfo};
 use pt_print_render::{Align, Ends, FontSize, Job, QrEcc, SymbolFonts, Vertical};
 
-/// Default font (FR-TXT-03, Q-45).
-pub const DEFAULT_FONT: &str = "Roboto";
-/// Default font for inline code (FR-MD-07).
-pub const DEFAULT_CODE_FONT: &str = "Roboto Mono";
+/// Default font: the embedded Roboto (FR-TXT-03, Q-45, Q-222).
+pub const DEFAULT_FONT: &str = pt_print_render::AUTO_FONT;
+/// Default font for inline code: the embedded Roboto Mono (FR-MD-07, Q-222).
+pub const DEFAULT_CODE_FONT: &str = pt_print_render::AUTO_FONT;
 /// Default number of copies (FR-CLI-02).
 pub const DEFAULT_COPIES: i64 = 1;
 

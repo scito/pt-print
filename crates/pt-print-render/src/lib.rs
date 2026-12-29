@@ -47,7 +47,7 @@ pub use compose::{
 pub use contents::{Contents, Cut, Side, Size};
 pub use drawing::{DrawError, ViewBox, draw_stroke_in_range};
 pub use escape::{InvalidCharacter, escape_unicode, unescape_unicode};
-pub use font::{FontProvider, SystemFonts, is_font_file};
+pub use font::{AUTO_FONT, FontProvider, SystemFonts, is_font_file};
 pub use font_size::FontSize;
 pub use frame::{FrameStyle, FrameTooSmall};
 pub use image::{FileImageSource, ImageSource};

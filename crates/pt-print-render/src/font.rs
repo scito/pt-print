@@ -4,7 +4,8 @@
 //! The style syntax `<family>[:<style>]…` is parsed here, not by fontconfig, so it is the same on
 //! every platform (ADR 0005). Families are found with `fontique` (Linux: fontconfig via dlopen);
 //! the face within a family is chosen by the CSS Fonts Level 4 matching rules of `fontique`.
-//! Roboto and Roboto Mono are embedded and used when they are not installed (FR-PLT-03, Q-34).
+//! Roboto and Roboto Mono are embedded: the default `auto`, and used when they are chosen by name
+//! but not installed (FR-PLT-03, Q-34, Q-222).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -24,6 +25,73 @@ const WEIGHTS: &[(&str, u16)] = &[
     ("extrabold", 800),
     ("black", 900),
 ];
+
+/// The value of `--font` and `--code-font` for the embedded Roboto or Roboto Mono (Q-222).
+pub const AUTO_FONT: &str = "auto";
+
+/// [`AUTO_FONT`] of `--code-font` within the renderer, so that a value names one font.
+const AUTO_CODE_FONT: &str = "auto code";
+
+/// An embedded family that `auto` stands for (FR-PLT-03).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EmbeddedFamily {
+    /// `--font auto`.
+    Roboto,
+    /// `--code-font auto`.
+    RobotoMono,
+}
+
+impl EmbeddedFamily {
+    /// The name of the family.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Roboto => "Roboto",
+            Self::RobotoMono => "Roboto Mono",
+        }
+    }
+
+    fn of(family: &str) -> Option<Self> {
+        if family.eq_ignore_ascii_case(AUTO_FONT) {
+            Some(Self::Roboto)
+        } else if family == AUTO_CODE_FONT {
+            Some(Self::RobotoMono)
+        } else {
+            None
+        }
+    }
+}
+
+/// Family and styles of a font value; the styles start with `:` or are empty.
+fn split_styles(font: &str) -> (&str, &str) {
+    font.split_at(font.find(':').unwrap_or(font.len()))
+}
+
+/// The value of `--code-font` as the renderer looks it up: `auto` is Roboto Mono.
+pub(crate) fn code_font(font: &str) -> String {
+    match split_styles(font) {
+        (family, styles) if family.eq_ignore_ascii_case(AUTO_FONT) => {
+            format!("{AUTO_CODE_FONT}{styles}")
+        }
+        _ => font.to_owned(),
+    }
+}
+
+/// The font for messages: `Roboto:bold` for `auto:bold` (FR-TXT-03).
+pub(crate) fn display_name(font: &str) -> String {
+    let (family, styles) = split_styles(font);
+    match EmbeddedFamily::of(family) {
+        Some(embedded) => format!("{}{styles}", embedded.name()),
+        None => font.to_owned(),
+    }
+}
+
+/// The value as given by the user, for errors about it.
+fn display_value(font: &str) -> String {
+    match font.strip_prefix(AUTO_CODE_FONT) {
+        Some(styles) => format!("{AUTO_FONT}{styles}"),
+        None => font.to_owned(),
+    }
+}
 
 /// Weight of a name without weight style.
 pub const REGULAR_WEIGHT: u16 = 400;
@@ -49,6 +117,15 @@ pub enum FontSpec {
     Name {
         /// Family as given (compared without case and spaces).
         family: String,
+        /// CSS weight 100…900.
+        weight: u16,
+        /// Slant.
+        slant: Slant,
+    },
+    /// `auto`: an embedded font, never an installed one (Q-222).
+    Embedded {
+        /// The family.
+        family: EmbeddedFamily,
         /// CSS weight 100…900.
         weight: u16,
         /// Slant.
@@ -116,14 +193,21 @@ impl FontSpec {
             } else {
                 return Err(FontError::UnknownStyle {
                     style: style.to_owned(),
-                    font: value.to_owned(),
+                    font: display_value(value),
                 });
             }
         }
-        Ok(Self::Name {
-            family,
-            weight,
-            slant,
+        Ok(match EmbeddedFamily::of(&family) {
+            Some(family) => Self::Embedded {
+                family,
+                weight,
+                slant,
+            },
+            None => Self::Name {
+                family,
+                weight,
+                slant,
+            },
         })
     }
 }
@@ -299,6 +383,14 @@ impl FontProvider for SystemFonts {
     fn load(&mut self, spec: &FontSpec) -> Result<FontData, FontError> {
         let (family, weight, slant) = match spec {
             FontSpec::File(path) => return load_file(path, REGULAR_WEIGHT),
+            FontSpec::Embedded {
+                family,
+                weight,
+                slant,
+            } => {
+                return embedded_font(family.name(), *weight, *slant)
+                    .ok_or_else(|| FontError::NotFound(family.name().to_owned()));
+            }
             FontSpec::Name {
                 family,
                 weight,
@@ -306,7 +398,7 @@ impl FontProvider for SystemFonts {
             } => (family, *weight, *slant),
         };
         let found = find(self.collection(), family, weight, slant);
-        // An installed font wins; the embedded ones only stand in for missing families.
+        // Chosen by name: an installed font wins, the embedded ones stand in for missing families.
         let found = match found {
             None if self.embedded => embedded_font(family, weight, slant),
             found => found,
@@ -419,6 +511,47 @@ mod tests {
         assert!(is_font_file(r"C:\Windows\Fonts\arial"));
         assert!(is_font_file(r"fonts\label"));
         assert!(!is_font_file("Roboto:bold"));
+    }
+
+    #[test]
+    fn fr_txt_03_auto_is_the_embedded_font() {
+        // Q-222: also if Roboto is installed, and without any system font
+        for mut fonts in [test_fonts(), SystemFonts::from_paths(Vec::<PathBuf>::new())] {
+            for (value, name) in [
+                ("auto", "Roboto"),
+                ("Auto:bold", "Roboto:bold"),
+                ("auto:italic", "Roboto:italic"),
+                ("auto:bold:italic", "Roboto:bold:italic"),
+            ] {
+                for (value, name) in [
+                    (value.to_owned(), name.to_owned()),
+                    (code_font(value), name.replace("Roboto", "Roboto Mono")),
+                ] {
+                    let font = fonts.load(&FontSpec::parse(&value).unwrap()).unwrap();
+                    assert_eq!(font.path, None, "{value}");
+                    let file = test_fonts().load(&FontSpec::parse(&name).unwrap()).unwrap();
+                    assert!(font.bytes == file.bytes, "{value}");
+                    assert_eq!(display_name(&value), name);
+                }
+            }
+        }
+        // other values stay as they are, a file named auto is a file
+        for value in ["Roboto:bold", "./auto", "Automobile"] {
+            assert_eq!(
+                (code_font(value), display_name(value)),
+                (value.into(), value.into())
+            );
+            assert!(!matches!(
+                FontSpec::parse(value).unwrap(),
+                FontSpec::Embedded { .. }
+            ));
+        }
+        for value in ["auto:fat".to_owned(), code_font("auto:fat")] {
+            assert_eq!(
+                FontSpec::parse(&value).unwrap_err().to_string(),
+                "unknown font style 'fat' in 'auto:fat'"
+            );
+        }
     }
 
     /// The embedded faces are the files of `tests/fonts`, chosen as if these were installed.

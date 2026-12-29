@@ -8,6 +8,7 @@ use std::rc::Rc;
 use super::{Section, Style, is_rule, parse_line, parse_line_with_formulas};
 use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError};
+use crate::font;
 use crate::font_size::FontSize;
 use crate::line::{self, Line, LineFont};
 use crate::math::{Drawn, Formula, parse_plain};
@@ -59,9 +60,9 @@ impl Variant {
     /// `<font>`, `<font>:bold`, `<font>:italic`, `<font>:bold:italic` (FR-MD-06, FR-MD-07).
     fn font(self, font: &LineFont) -> String {
         let base = if self.code {
-            &font.code_font
+            font::code_font(&font.code_font)
         } else {
-            &font.font
+            font.font.clone()
         };
         let bold = if self.bold { ":bold" } else { "" };
         let italic = if self.italic { ":italic" } else { "" };
@@ -801,5 +802,14 @@ mod tests {
         assert_eq!(name(Style::ITALIC), "Roboto:italic");
         assert_eq!(name(Style::BOLD | Style::ITALIC), "Roboto:bold:italic");
         assert_eq!(name(Style::CODE | Style::BOLD), "Roboto Mono:bold");
+        // Q-222: `auto` is another font for code
+        let font = LineFont {
+            font: "auto".into(),
+            code_font: "auto".into(),
+            ..font
+        };
+        let name = |s: Style| font::display_name(&Variant::of(s).font(&font));
+        assert_eq!(name(Style::BOLD), "Roboto:bold");
+        assert_eq!(name(Style::CODE | Style::ITALIC), "Roboto Mono:italic");
     }
 }

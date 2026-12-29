@@ -24,3 +24,5 @@ Roboto 2.138 of the Fedora package (2017) is replaced by 3.016 of the project `g
 - The files with instructions demand whole pixel sizes (`head` flags bit 3, FR-TXT-06): 11 pt becomes 28 instead of 27.5 px, and the automatic font size uses the tape less well (598 instead of 615 px in one example). At 6 pt their stems are uneven.
 
 `scripts/deps.sh status` reports new versions.
+
+The default is `auto`: the embedded Roboto and Roboto Mono, also if they are installed (Q-222). Before, an installed font took precedence, so labels depended on the version of the distribution. `--font Roboto` still chooses the installed one, with all its weights; `auto` returns to the default. Rejected: the embedded fonts always first, as installed weights such as `Roboto:light` could not be chosen then.

@@ -25,7 +25,7 @@ impl Default for SymbolFonts {
 }
 
 impl SymbolFonts {
-    /// Parses fonts separated by commas; `None` if one is empty.
+    /// Parses fonts separated by commas; `None` if one is empty or `auto` has a style.
     ///
     /// ```
     /// use pt_print_render::SymbolFonts;
@@ -47,6 +47,8 @@ impl SymbolFonts {
             .into_iter()
             .map(|font| match font.trim() {
                 "" => None,
+                // `auto` stands for several fonts, so it has no styles
+                font if font.starts_with("auto:") => None,
                 AUTO => Some(SymbolFont::Embedded),
                 font => Some(SymbolFont::Font(font.to_owned())),
             })

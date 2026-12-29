@@ -191,9 +191,81 @@ fn fr_txt_03_unknown_font() {
 }
 
 #[test]
+fn fr_txt_03_auto_returns_to_the_built_in_font() {
+    // Q-222: `auto` is the default, replaces the configuration file and an earlier --font
+    let dir = tempfile::tempdir().unwrap();
+    let label = |runner: &CliRunner, args: &[&str]| {
+        let outcome = write(runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        // no installed font is used
+        assert!(!outcome.stdout.contains("using font file"), "{outcome:?}");
+        read_label(dir.path())
+    };
+    let plain = CliRunner::new();
+    let default = label(&plain, &["--debug", "-t", "Hg"]);
+    assert_eq!(
+        label(&plain, &["--debug", "--font", "auto", "-t", "Hg"]),
+        default
+    );
+    let bold = label(&plain, &["--debug", "--font", "auto:bold", "-t", "Hg"]);
+    assert_ne!(bold, default);
+    // Markdown: the faces are those of Roboto and Roboto Mono, the same files in the test fonts
+    for text in ["**Hg**", "`Hg`", "**`Hg`**"] {
+        let auto = label(&plain, &["--debug", "-m", "-t", text]);
+        let by_name = ["--font", "Roboto", "--code-font", "Roboto Mono"];
+        let named = write(
+            &plain,
+            dir.path(),
+            &[&by_name[..], &["-m", "-t", text]].concat(),
+        );
+        assert_eq!(named.code, 0, "{named:?}");
+        assert_eq!(read_label(dir.path()), auto, "{text}");
+        let given = ["--debug", "-m", "--code-font", "auto", "-t", text];
+        assert_eq!(label(&plain, &given), auto, "{text}");
+    }
+
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "font = \"/no/such.ttf\"\n").unwrap();
+    let file = config.to_str().unwrap();
+    assert_eq!(
+        label(
+            &plain,
+            &["--debug", "--config", file, "--font", "auto", "-t", "Hg"]
+        ),
+        default
+    );
+    std::fs::write(&config, "font = \"auto:bold\"\n").unwrap();
+    assert_eq!(
+        label(&plain, &["--debug", "--config", file, "-t", "Hg"]),
+        bold
+    );
+
+    let several = CliRunner::new().multi_label();
+    assert_eq!(
+        label(
+            &several,
+            &[
+                "--debug",
+                "--font",
+                "auto:bold",
+                "--font",
+                "auto",
+                "-t",
+                "Hg"
+            ]
+        ),
+        default
+    );
+}
+
+#[test]
 fn fr_txt_03_debug_names_the_font_file() {
     let dir = tempfile::tempdir().unwrap();
-    let outcome = write(&CliRunner::new(), dir.path(), &["--debug", "-t", "x"]);
+    let outcome = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["--debug", "--font", "Roboto", "-t", "x"],
+    );
     assert!(
         outcome
             .stdout
@@ -1100,6 +1172,10 @@ fn fr_txt_03_symbol_fonts() {
         (
             ["--symbol-fonts", "Roboto:fat", "a"],
             "unknown font style 'fat' in 'Roboto:fat'\n",
+        ),
+        (
+            ["--symbol-fonts", "auto:bold", "a"],
+            "pt-print: invalid value for --symbol-fonts: 'auto:bold'\n",
         ),
         (
             ["--symbol-fonts", "Roboto,", "a"],

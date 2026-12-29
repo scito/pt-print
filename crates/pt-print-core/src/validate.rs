@@ -1041,8 +1041,8 @@ mod tests {
             request.action,
             Action::Print(OutputTarget::Printer(PrinterTarget::Usb))
         );
-        assert_eq!(request.settings.font, "Roboto");
-        assert_eq!(request.settings.code_font, "Roboto Mono");
+        assert_eq!(request.settings.font, "auto");
+        assert_eq!(request.settings.code_font, "auto");
         assert_eq!(
             (request.settings.copies, request.settings.timeout),
             (1, None)

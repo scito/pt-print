@@ -7,7 +7,7 @@ use std::rc::Rc;
 use crate::bitmap::Bitmap;
 use crate::contents::{self, Contents, Notes, Side};
 use crate::drawing::{self, DrawError, DrawStyle};
-use crate::font::{FontError, FontProvider, FontSpec};
+use crate::font::{FontError, FontProvider, FontSpec, display_name};
 use crate::font_size::FontSize;
 use crate::frame::{Frame, FrameTooSmall};
 use crate::image::{ImageError, ImageSource};
@@ -1089,7 +1089,7 @@ fn load_face(
         events.push(RenderEvent::UsingFontFile(path.clone()));
     }
     Face::new(data)
-        .map(|face| face.with_name(font))
+        .map(|face| face.with_name(&display_name(font)))
         .ok_or_else(|| RenderError::Font(FontError::NotFound(font.to_owned())))
 }
 

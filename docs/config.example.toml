@@ -6,10 +6,11 @@
 # options on the command line win. Switches turned on here are turned off with
 # --no-<switch> (e.g. --no-markdown); --no-config ignores this file.
 
-# Font: a name with optional styles, or a font file (default Roboto); applies until the first
-# --font.
+# Font: a name with optional styles, a font file, or "auto" = the built-in Roboto (default), also
+# with styles ("auto:bold"); applies until the first --font.
 # font = "Roboto:bold"
-# Font for inline code with markdown (default Roboto Mono); applies until the first --code-font.
+# Font for inline code with markdown; "auto" = the built-in Roboto Mono (default); applies until the
+# first --code-font.
 # code-font = "Roboto Mono"
 # Fonts for characters the font lacks, searched in this order: a string with commas or an array;
 # "auto" = the built-in fonts (default); applies until the first --symbol-fonts.

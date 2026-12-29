@@ -270,6 +270,24 @@ pt-print --force-tape-width 76 -w label.png --font-size 24 --draw-fill --draw-sv
 
 ### Font, Markdown and LaTeX
 
+#### Font (`--font`, `--code-font`)
+
+Without `--font`, texts are set in the built-in Roboto, inline code of Markdown in the built-in Roboto Mono. `--font` chooses another font: an installed one by its name, with styles after `:`, or a font file:
+
+```sh
+pt-print --font 'DejaVu Sans:bold:italic' 'Hello'
+pt-print --font ~/fonts/Label.ttf 'Hello'
+```
+
+`auto` stands for the built-in font, also with styles. It overrides a font of the configuration file:
+
+```sh
+pt-print --font auto 'Hello'
+pt-print --font auto:bold 'Hello'
+```
+
+The built-in fonts have the styles regular, `bold`, `italic` and `bold:italic`. `--font Roboto` is the installed Roboto, which can be another version and have more weights, e.g. `Roboto:light`; the built-in one stands in if it is not installed.
+
 #### Font size (`-s`, `--font-size`)
 
 `-s`/`--font-size` (configuration key `font-size`) takes points with up to two decimal places, with `.` or `,`, from 0.01 to 144; `auto` (the default) or `0` chooses the size automatically. The automatic size is searched in whole points as in `ptouch-print`, then to a tenth of a point, so it is never smaller than there and less than 1 pt larger.
@@ -660,8 +678,8 @@ The options of all platforms; an option that exists only on some platforms names
 |---|---|
 | `-m, --markdown` | Interpret texts as Markdown: \*\*bold\*\*, \*italic\*, ++underline++, \~\~strikethrough\~\~, \`code\`, --- (rule between lines), \!\[alt\](file.png) |
 | `--latex` | Set LaTeX formulas between $ in texts, also with --markdown, e.g. '$R\_1 = 10\\,\\mathrm{k}\\Omega$' (single quotes); \\$ is the character $ |
-| `--font <file>\|<name>` | Use font \<file\> or \<name\>\[:\<style\>...\] (default Roboto) |
-| `--code-font <name>` | Font for inline code with --markdown (default Roboto Mono) |
+| `--font <file>\|<name>` | Use font \<file\> or \<name\>\[:\<style\>...\]; auto = the built-in Roboto (default), also with styles, e.g. auto:bold |
+| `--code-font <name>` | Font for inline code with --markdown; auto = the built-in Roboto Mono (default) |
 | `--symbol-fonts <fonts>` | Fonts for characters the font lacks, separated by commas and searched in this order, e.g. 'Segoe UI Emoji,auto'; auto = the built-in ones (default) |
 | `-s, --font-size <size>` (alias `--fontsize`) | Font size in pt, e.g. 8.5; auto (default) or 0: as large as the tape allows |
 | `--min-font-size <pt>` | Smallest automatic font size of the texts (default 4) |
@@ -838,7 +856,7 @@ Packages for x86_64 and aarch64 are attached to every GitHub release; the binary
   sudo udevadm trigger --subsystem-match=usb --attr-match=idVendor=04f9
   ```
 
-The RPM and the `.deb` install the udev rule (see [USB access](#usb-access)) and recommend `bluez` (Bluetooth, preinstalled on Fedora Workstation) and `cups-client` (`-L`). For `-P` you need `xdg-utils` and an image viewer. The default fonts Roboto and Roboto Mono are built in; installed ones (`google-roboto-fonts`, `google-roboto-mono-fonts`) take precedence. `pt-print` and the C version `ptouch-print` can be installed side by side.
+The RPM and the `.deb` install the udev rule (see [USB access](#usb-access)) and recommend `bluez` (Bluetooth, preinstalled on Fedora Workstation) and `cups-client` (`-L`). For `-P` you need `xdg-utils` and an image viewer. The default fonts Roboto and Roboto Mono are built in. `pt-print` and the C version `ptouch-print` can be installed side by side.
 
 ### Windows
 
@@ -948,7 +966,7 @@ In the desktop settings, remove the printer and add it again. If it still fails,
 Linux (Fedora 45; Windows and macOS see [Building on Windows](#building-on-windows) and [Building on macOS](#building-on-macos)):
 
 - Build: `cargo` and `rust` from Fedora 45 (`sudo dnf install cargo rust`; the minimum version is `rust-version` in `Cargo.toml`, it follows Fedora's Rust updates). No `-devel` packages are needed. Without Bluetooth: `cargo build --release --no-default-features`.
-- Runtime: as for the [packages](#linux): `bluez` for Bluetooth (preinstalled on Fedora Workstation); `cups-client` for `-L`; `xdg-utils` and an image viewer for `-P`. The default fonts Roboto and Roboto Mono are built in; installed ones (`google-roboto-fonts`, `google-roboto-mono-fonts`) take precedence.
+- Runtime: as for the [packages](#linux): `bluez` for Bluetooth (preinstalled on Fedora Workstation); `cups-client` for `-L`; `xdg-utils` and an image viewer for `-P`. The default fonts Roboto and Roboto Mono are built in.
 - Debian/Ubuntu (untested): `bluez`, `cups-client`, `xdg-utils`.
 
 The simplest way is the build script for your platform. It updates the dependencies (`cargo update`), runs all checks (formatting, lints, tests, `cargo deny`), builds the release binary and, if asked, installs it:
@@ -1014,7 +1032,7 @@ The result is `target/x86_64-pc-windows-gnu/release/pt-print.exe`; it needs only
 - **`no status reply on any bluetooth channel (1-30)`** (`-N auto`): the printer is busy printing, or another program or device is connected to it.
 - **`no media (no tape or cover open)`** or another printer error: insert a tape cassette and close the cover. The PT-P710BT reports an open cover as "no media" too. `pt-print --info` shows all errors that the printer reports.
 - **`no glyph for '…'`**: neither the font nor the built-in fonts for symbols and emoji have this character; choose a font that has it with `--font`, or print an empty box with `-f`.
-- **`font '…' not found`**: the font chosen with `--font`, `--code-font`, `--symbol-fonts` or in the configuration file is not installed (`fc-list` shows the installed fonts on Linux). Roboto and Roboto Mono are always available.
+- **`font '…' not found`**: the font chosen with `--font`, `--code-font`, `--symbol-fonts` or in the configuration file is not installed (`fc-list` shows the installed fonts on Linux). `auto`, Roboto and Roboto Mono are always available.
 - **`lp command not found`**: install `cups-client`. `lp command exited …` shows the message of `lp`, e.g. an unknown printer name in `--lp-options '-d …'` (`lpstat -p` lists the printers).
 - **`--preview requires a graphical environment`**: `-P` needs a desktop session; over SSH write a PNG with `-w` instead.
 
