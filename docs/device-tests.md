@@ -527,3 +527,21 @@ V8 was printed with `font-size = 8` from the configuration file (label 29.9 mm).
 | QM2 | the label of QM1 on a dark surface | the phone reads it | OK (2026-12-25) |
 | QM3 | `pt-print --frame -Q HELLO` | code of about 8.9 mm, about 0.6 mm between it and the lines at the top and bottom; the phone reads it | OK (2026-12-25) |
 | QM4 | `pt-print -f --vmargin 3 -Q https://example.ch` | warning about modules of 1 px; note whether the phone reads it | OK, read (2026-12-25) |
+
+## Q-227 checklist: gray tones of images (FR-EXT-11)
+
+12 mm tape, three labels of about 6.5 cm, about 25 cm in total with the margins; with 24 mm tape (`label-24mm.png`, `label-24mm-H.png`) labels of about 9 cm. The prints decide the method of `--dither` and how it works with `--high-resolution`. Every label shows Floyd–Steinberg (`F`) and then Atkinson (`A`), each with areas of 10–50 % (top) and 60–100 % black (bottom) and an image.
+
+Create the images first, with any photo; this prints nothing:
+
+```sh
+python3 tools/device-test/dither_prototype.py target/dither photo.png
+```
+
+G3 needs USB and the preparation above, because `pt-print` prints every column of an image twice with `-H`.
+
+| Test | Command | What to look for | Result |
+|---|---|---|---|
+| G1 | `pt-print --no-high-resolution -s 8 G1 -p 1 -i target/dither/label-12mm.png` | Are single dots clean (10 %)? From which area on do the white dots close up? Which method shows the image better? | open |
+| G2 | `pt-print -H -s 8 G2 -p 1 -i target/dither/label-12mm.png` | Pairs of dots: as G1, or darker? | open |
+| G3 | `tools/device-test/pt_devtest.py --image target/dither/label-12mm-H.png run G3` | Every dot: sharper than G2, or do the tones close up? | open |
