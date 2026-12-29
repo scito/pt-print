@@ -364,6 +364,9 @@ Show the label in the image viewer and ask before printing.
 \fBpt\-print \-\-multi\-label 'Port 1' \-C 'Port 2' \-C 'Port 3'\fR
 Print three labels in one print and cut between them; with \fB\-w\fR one PNG file per label.
 .TP
+\fBpt\-print \-\-sequence 01:24 'Port {n}'\fR
+Print 24 labels, Port 01 to Port 24, with a cut between them.
+.TP
 \fBpt\-print \-\-chain 'Part 1' && pt\-print \-\-chain 'Part 2' && pt\-print \-C\fR
 Print two labels without feed between them, then cut.
 .TP

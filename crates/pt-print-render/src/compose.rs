@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Rendering a whole label: jobs in order, joined horizontally (FR-OUT-01), middle mark.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -70,9 +71,24 @@ pub struct LabelStyle {
     pub qr_ecc: QrEcc,
     /// `-f`: an image or text that does not fit is clipped with a warning (FR-CLI-14).
     pub force: bool,
+    /// The largest automatic font size of single text blocks, by the index of their job, below
+    /// that of `--max-font-size` (FR-EXT-08); see [`Label::font_sizes`].
+    pub size_limits: Vec<(usize, FontSize)>,
 }
 
 impl LabelStyle {
+    /// The style of the job at `index` with its limit of [`LabelStyle::size_limits`].
+    fn limited(&self, index: usize) -> Cow<'_, Self> {
+        let limit = self.size_limits.iter().find(|(job, _)| *job == index);
+        let Some(&(_, limit)) = limit else {
+            return Cow::Borrowed(self);
+        };
+        let mut style = self.clone();
+        let max = style.vertical.max_font_size;
+        style.vertical.max_font_size = Some(max.map_or(limit, |max| max.min(limit)));
+        Cow::Owned(style)
+    }
+
     /// Applies `--font`, `--code-font`, `--symbol-fonts` or `--font-size`; it replaces the earlier value of the
     /// same option (Q-212).
     fn apply_font(&mut self, setting: &FontSetting) {
@@ -347,6 +363,8 @@ pub struct Label {
     pub margins: Vec<Margins>,
     /// What it contains, for the preview.
     pub contents: Contents,
+    /// The automatic font size of the text blocks that have one, by the index of their job.
+    pub font_sizes: Vec<(usize, FontSize)>,
 }
 
 /// Renders all jobs into one image; `None` if there is nothing to render (FR-OUT-01, FR-OUT-02).
@@ -398,6 +416,7 @@ pub fn render_with_margins(
     let mut frame_changed = false;
     let mut overlay = None;
     let mut element: Option<Element> = None;
+    let mut font_sizes = Vec::new();
     for (index, job) in jobs.iter().enumerate() {
         match job {
             Job::Align(next) => {
@@ -420,16 +439,7 @@ pub fn render_with_margins(
             }
             _ => {}
         }
-        if let (Job::Text(_), Some((distribution, valign))) =
-            (job, current.vertical.ignored_distribution())
-        {
-            context
-                .events
-                .push(RenderEvent::Text(TextEvent::DistributionIgnored {
-                    distribution,
-                    valign,
-                }));
-        }
+        context.events.extend(ignored_distribution(job, &current));
         // An overlay belongs to the element before it, which has the ground and the frame.
         let below = match (overlay.take(), element.take()) {
             (Some(ink), Some(below)) => Some((ink, below)),
@@ -448,13 +458,16 @@ pub fn render_with_margins(
         if vmargin_given && !matches!(job, Job::Cutmark | Job::Pad(_)) {
             current.check_margins(context.events)?;
         }
+        let events = context.events.len();
         let (image, contents) = render_job(
             &mut context,
             job,
-            &current,
+            &current.limited(index),
             frame.as_ref(),
             qr_neighbours(jobs, index, style.vertical.invert, frame.as_ref()),
         )?;
+        let of_job = context.events.get(events..).unwrap_or_default();
+        font_sizes.extend(max_len::chosen_size(of_job).map(|size| (index, size)));
         let (image, contents) = match below {
             Some((ink, below)) => {
                 let both = below.image.overlaid(&image, ink == Overlay::White);
@@ -475,7 +488,20 @@ pub fn render_with_margins(
     }
     parts.push_element(element);
     check_glyphs(&mut context, style.force)?;
-    Ok(finish(parts, style))
+    Ok(finish(parts, style, font_sizes))
+}
+
+/// The warning about a `--line-distribution` that `--valign` overrides for a text block
+/// (FR-TXT-07, Q-138).
+fn ignored_distribution(job: &Job, style: &LabelStyle) -> Option<RenderEvent> {
+    let (distribution, valign) = style
+        .vertical
+        .ignored_distribution()
+        .filter(|_| matches!(job, Job::Text(_)))?;
+    Some(RenderEvent::Text(TextEvent::DistributionIgnored {
+        distribution,
+        valign,
+    }))
 }
 
 /// Characters no font has are an error, with `-f` a warning each (FR-TXT-03, FR-CLI-14, Q-210).
@@ -537,7 +563,11 @@ fn render_job(
 }
 
 /// The label of all parts, with middle mark and mirrored.
-fn finish(mut parts: Parts, style: &LabelStyle) -> Option<Label> {
+fn finish(
+    mut parts: Parts,
+    style: &LabelStyle,
+    font_sizes: Vec<(usize, FontSize)>,
+) -> Option<Label> {
     let label = parts.label();
     let label = if style.middlemark {
         Some(marks::middlemark(
@@ -563,6 +593,7 @@ fn finish(mut parts: Parts, style: &LabelStyle) -> Option<Label> {
             image,
             margins,
             contents,
+            font_sizes,
         }
     })
 }
@@ -1152,6 +1183,7 @@ impl LabelStyle {
             mirror: false,
             qr_ecc: QrEcc::M,
             force: false,
+            size_limits: Vec::new(),
         }
     }
 }

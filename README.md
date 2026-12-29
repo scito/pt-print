@@ -578,6 +578,30 @@ pt-print --multi-label -t Router -s 8 -n 'Rack 3, 10.0.0.1'
 
 Without `--multi-label` there is one label. The same setting with different values stops with `--align is given with different values, use --multi-label`, a `-C` between texts or other content with `--cut between print commands needs --multi-label`. `-C` before or after the label is allowed.
 
+#### Series of numbers (`--sequence`)
+
+`--sequence <from>:<to>` prints one label per number, with a cut between them. The number replaces `{n}` in texts, text files, QR codes and paths of images:
+
+```sh
+pt-print --sequence 1:24 'Port {n}'
+pt-print --sequence 01:24 'Port {n}'                          # 01, 02 … 24
+pt-print --sequence 100:500:100 'Box {n}' -Q 'https://example.com/box/{n}'
+```
+
+- `24:1` counts down; a third number is the step.
+- An automatic font size is the same on all labels: the smallest one that a label needs.
+- `{{` and `}}` print braces. In formulas (`--latex`) and in `\u{…}` nothing is replaced. Without `--sequence`, braces are ordinary text.
+- `--copies 2` prints the whole series twice. With `--multi-label`, a number can have several labels: `--multi-label --sequence 1:3 'Port {n}' -C 'Cable {n}'`.
+- `-P` shows the first 5 labels, `-w label.png` writes `label-1.png`, `label-2.png` ….
+- If the series stops with an error, e.g. because the tape is used up, a message says where: `stopped at {n} = 17 (17 of 24)`. Print the rest with `--sequence 17:24`.
+- More than 1000 numbers need `-f`.
+
+This example is run by the tests:
+
+```sh test
+pt-print --tape-width 12 --sequence 08:10 'Port {n}' -w port.png
+```
+
 #### Narrower stroke about 23 mm after the cut (`--compensate-cut`)
 
 With automatic cutting (`--auto-cut`, `--copies`, `-C`) one vertical stroke of a longer label can come out thinner than the others, or a thin line can be missing, always about 22.7 mm after the left edge of the label. The image is correct; the printer causes it: there its cutter reaches the start of the label, so it stops printing, cuts off the blank tape or the previous label, and goes on about one dot short. This was measured on the PT-P710BT and happens there with `ptouch-print` and Brother's Design&Print too.
@@ -770,6 +794,7 @@ The options of all platforms; an option that exists only on some platforms names
 | Option | Description |
 |---|---|
 | `--copies <number>` | Sets the number of identical prints |
+| `--sequence <from:to[:step]>` | Print one label for each number, which replaces {n} in texts, QR codes and image paths, e.g. 1:24, 01:24 (two digits) or 24:1; {{ and }} print braces |
 | `--require-tape <mm>` | Print only if a tape of this width in mm is in the printer, otherwise stop with an error: 3.5, 6, 9, 12, 18, 21, 24 or 36 |
 | `-A, --auto-cut` (alias `--precut`) | Add a cut before the label (useful in chain mode for cuts with minimal waste) |
 | `-8, --chain` | Skip final feed of label and any automatic cut |
@@ -1208,7 +1233,7 @@ State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Drawings | from SVG path data (`--draw-svg-path`), lines or filled; texts, images and drawings on top of each other, in black or cut out in white (`--overlay`) | no | no |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, vertical line or bar (`--vline`), white on black (`--invert`), frame in nine styles (`--frame`), up to the edges of the tape (`--full-width`), padding in mm or px, margin in mm or px, the same or different at both ends (`--margin`, `--feed` in dots), margin at the top and bottom edge (`--vmargin`) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
-| Several labels | `--copies`, `--cut-every`, `--multi-label` with `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT); `--compensate-cut` replaces the raster line that the PT-P710BT loses with automatic cutting | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
+| Several labels | series of numbers (`--sequence`), `--copies`, `--cut-every`, `--multi-label` with `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT); `--compensate-cut` replaces the raster line that the PT-P710BT loses with automatic cutting | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
 | High resolution | `-H`/`--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
 | Raster compression | opt-in `--compress` (PackBits, `Z` for empty lines; PT-P710BT, PT-P750W), otherwise uncompressed PackBits runs as `ptouch-print` | uncompressed PackBits runs | always (PackBits, `Z` for empty lines) |
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |

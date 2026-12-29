@@ -609,7 +609,7 @@ fn print(
     forward(reporter, events);
     let rendered = labels?;
     let labels = with_margin_lines(
-        images(&rendered),
+        images(&rendered.labels),
         settings.margin,
         profile,
         resolution.along,
@@ -619,8 +619,9 @@ fn print(
     }
     let maximum = lengths.maximum.dots;
     // FR-PRN-06: before the preview and before anything is sent.
-    if let Some(label) = lengths.of(&labels).too_long().next() {
-        return Err(PrinterError::TooLong(label).into());
+    if let Some(label) = lengths.of(request, &labels).too_long().next() {
+        let index = label.number.map_or(0, |number| number - 1);
+        return Err(rendered.located(request, index, None, PrinterError::TooLong(label)));
     }
     let margin = margin_dots(settings.margin, device, profile, resolution, reporter);
     let cutting = Cutting::new(request, device, &labels, margin, maximum);
@@ -633,8 +634,8 @@ fn print(
     };
     preview::confirm(
         settings,
-        || shown.image(request, &rendered, &cutting),
-        &lengths.of(&labels),
+        || shown.image(request, &rendered.labels, &cutting),
+        &lengths.of(request, &labels),
         ports,
     )?;
     let Cutting {
@@ -646,7 +647,7 @@ fn print(
     } = cutting;
     let job = pages.compensated(job, precut, margin, maximum);
     if !settings.preview {
-        reporter.report(Event::LabelLengths(lengths.of(&labels)));
+        reporter.report(Event::LabelLengths(lengths.of(request, &labels)));
     }
     if cut_first {
         // FR-OUT-05, Q-123 (2): a cut of its own as the standalone -C, then the strips.
@@ -671,7 +672,10 @@ fn print(
         reference,
         bluetooth: *bluetooth,
     };
-    print_pages(session, &plan, reporter, debug, settings.debug)
+    let located = |section: u32, copy, error: PrinterError| {
+        rendered.located(request, section as usize, copy, error)
+    };
+    print_pages(session, &plan, reporter, debug, settings.debug, &located)
 }
 
 /// Where the tape is cut (FR-OUT-05, FR-CUT).
@@ -752,6 +756,7 @@ impl Shown<'_> {
                 image: label.image.without_overlap(self.across.overlap),
                 margins: label.margins.clone(),
                 contents: label.contents.clone(),
+                font_sizes: label.font_sizes.clone(),
             })
             .collect();
         let along = self.resolution.along;
@@ -780,6 +785,7 @@ impl Shown<'_> {
             }),
             lost: loses_line.then_some(LostLine { at, count }),
             compensated: settings.compensate_cut,
+            shown: preview::labels_shown(request),
         };
         preview::image(&labels, &self.tape(), pieces, self.resolution)
     }
@@ -813,7 +819,7 @@ fn show_inserted(
     let mut events = Vec::new();
     let labels = render(request, across, resolution, ports, &mut events);
     forward(reporter, events);
-    let rendered = labels?;
+    let rendered = labels?.labels;
     if rendered.is_empty() {
         return Ok(());
     }
@@ -834,7 +840,7 @@ fn show_inserted(
         resolution,
     };
     let image = shown.image(request, &rendered, &cutting);
-    preview::show(&image, &lengths.of(&labels), ports)
+    preview::show(&image, &lengths.of(request, &labels), ports)
 }
 
 /// The margins before and after a label in dots along the tape: `--margin` on reference models,
@@ -952,13 +958,14 @@ struct Plan<'p> {
 }
 
 /// Sends every copy of every section (FR-OUT-03), cut as `-C` and `--cut-every` say (FR-CUT,
-/// FR-OUT-05).
+/// FR-OUT-05). `located` adds the record to an error, from its section and copy (FR-EXT-08).
 fn print_pages(
     session: &mut Session<'_>,
     plan: &Plan<'_>,
     reporter: &mut dyn Reporter,
     debug: &RefCell<Vec<String>>,
     debug_on: bool,
+    located: &dyn Fn(u32, Option<(u32, u32)>, PrinterError) -> UseCaseError,
 ) -> Result<Outcome, UseCaseError> {
     let Plan {
         pages,
@@ -991,8 +998,11 @@ fn print_pages(
             // ESC i A cuts by itself; otherwise 1A ends a strip (FR-CUT).
             cut_each.is_some() || !cut_after
         };
+        let several = (job.copies > 1).then_some((copy + 1, job.copies));
+        let located = |error| located(section, several, error);
         if new_job {
-            session.next_job().map_err(PrinterError::Print)?;
+            let next = session.next_job().map_err(PrinterError::Print);
+            next.map_err(located)?;
         }
         let page = Page {
             first: index == 0 || new_job,
@@ -1004,7 +1014,7 @@ fn print_pages(
         // Q-118); over Bluetooth the others wait after the last one, except with --chain
         // (FR-STS-02).
         let wait = reference || (bluetooth && last && !chain);
-        print_page(session, &page, reporter, debug, wait, debug_on)?;
+        print_page(session, &page, reporter, debug, wait, debug_on).map_err(located)?;
         new_job = reference && strips.several() && cut_after;
     }
     Ok(Outcome::Printed { pages: total })

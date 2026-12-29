@@ -8,6 +8,7 @@ use pt_print_protocol::{TAPES, TapeInfo};
 use pt_print_render::{Ends, Job, Length, QrEcc};
 
 use crate::platform::Platform;
+use crate::records::Sequence;
 use crate::request::BtChannel;
 use crate::text_file::TextFile;
 
@@ -56,6 +57,8 @@ pub enum OptionId {
     /// `--require-tape` (FR-EXT-10).
     RequireTape,
     Copies,
+    /// `--sequence` (FR-EXT-08).
+    Sequence,
     Timeout,
     Text,
     /// A positional argument (text, image or text file, FR-CLI-01).
@@ -234,6 +237,7 @@ impl OptionId {
             Self::TapeWidth => "tape-width",
             Self::RequireTape => "require-tape",
             Self::Copies => "copies",
+            Self::Sequence => "sequence",
             Self::Timeout => "timeout",
             Self::Text | Self::Positional => "text",
             Self::TextFile => "text-file",
@@ -375,6 +379,8 @@ pub struct Arguments {
     pub require_tape: Option<&'static TapeInfo>,
     /// `--copies`, ≥ 1 (Q-96).
     pub copies: Option<i64>,
+    /// `--sequence` (FR-EXT-08).
+    pub sequence: Option<Sequence>,
     /// `--timeout`, ≥ 0 (Q-96).
     pub timeout: Option<i64>,
     /// `-m` / `--no-markdown`.

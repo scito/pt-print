@@ -84,6 +84,46 @@ pub fn escape_unicode(character: char) -> String {
     }
 }
 
+/// A part of a text in which braces are no placeholders (FR-EXT-08).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Special {
+    /// A formula, a `\u{…}` or a character behind a backslash that has no meaning there.
+    Verbatim,
+    /// A code span: neither formulas nor backslashes have a meaning in it.
+    Code,
+}
+
+/// The special part at the start of `text` and its length, with the same rules as
+/// [`unescape_unicode`]; `None` if the first character is plain text.
+///
+/// ```
+/// use pt_print_render::{Special, special_part};
+///
+/// assert_eq!(special_part(r"\u{2192} {n}", false, false), Some((Special::Verbatim, 8)));
+/// assert_eq!(special_part("$x_{n}$", false, true), Some((Special::Verbatim, 7)));
+/// assert_eq!(special_part("`{n}`", true, false), Some((Special::Code, 5)));
+/// assert_eq!(special_part("{n}", true, true), None);
+/// ```
+pub fn special_part(text: &str, markdown: bool, latex: bool) -> Option<(Special, usize)> {
+    if let Some((_, length)) = unicode_escape(text) {
+        return Some((Special::Verbatim, length));
+    }
+    match text.chars().next()? {
+        '`' if markdown => {
+            let run = text.len() - text.trim_start_matches('`').len();
+            Some((Special::Code, code_span_length(text).unwrap_or(run)))
+        }
+        '$' if latex => formula_length(text).map(|length| (Special::Verbatim, length)),
+        '\\' => {
+            let next = text[1..].chars().next()?;
+            let escapes = markdown && next.is_ascii_punctuation() || latex && next == '$';
+            // a `\u` behind a backslash is still replaced
+            (escapes && unicode_escape(&text[1..]).is_none()).then_some((Special::Verbatim, 2))
+        }
+        _ => None,
+    }
+}
+
 /// The hexadecimal digits of the `\uHHHH` or `\u{H…}` (1 to 6 digits) at the start of `text` and
 /// its length; `None` if it is text.
 fn unicode_escape(text: &str) -> Option<(&str, usize)> {

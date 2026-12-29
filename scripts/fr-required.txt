@@ -200,3 +200,8 @@ V52
 FR-EXT-14
 FR-EXT-16
 FR-EXT-12
+# --sequence
+FR-EXT-08
+V53
+V54
+V55

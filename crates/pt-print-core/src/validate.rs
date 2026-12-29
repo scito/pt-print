@@ -15,6 +15,7 @@ use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
 use crate::jobs::{label_settings, split_escaped};
 use crate::platform::Platform;
+use crate::records::{Filler, MAX_RECORDS, Records, UnknownPlaceholder};
 use crate::request::{
     AUTO_BT_ADDRESS, Action, BtAddress, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES,
     DEFAULT_FONT, DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, LabelRequest, LpTarget,
@@ -202,6 +203,15 @@ pub enum ValidationError {
     /// V49 (FR-TXT-01b, Q-211): `\u` with a value that is no character for a label.
     #[error(transparent)]
     InvalidCharacter(#[from] InvalidCharacter),
+    /// V53 (FR-EXT-08).
+    #[error("Option --sequence requires {{n}} in a text, a QR code or the path of an image")]
+    NoPlaceholder,
+    /// V54 (FR-EXT-08).
+    #[error(transparent)]
+    UnknownPlaceholder(#[from] UnknownPlaceholder),
+    /// V55 (FR-EXT-08).
+    #[error("--sequence has {0} numbers, more than {MAX_RECORDS} only with --force")]
+    TooManyRecords(u64),
     /// V50 (FR-EXT-15): the sample of the picture of `--list-fonts` is not one line.
     #[error("Option --text must be given once, with one line, for --list-fonts with --preview")]
     FontSample,
@@ -227,6 +237,9 @@ impl ValidationError {
             Self::NothingAfterOverlay => "V47",
             Self::OverlayWithFlag => "V48",
             Self::InvalidCharacter(_) => "V49",
+            Self::NoPlaceholder => "V53",
+            Self::UnknownPlaceholder(_) => "V54",
+            Self::TooManyRecords(_) => "V55",
             Self::FontSample => "V50",
             Self::PictureWithoutWord => "V51",
             Self::TransportsExclusive(_) => "V7",
@@ -330,7 +343,7 @@ fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
 /// Applies all rules and merges the command line with the configuration (FR-CLI-06, FR-CFG-03).
 ///
 /// Checks run in this order: `--config`/`--no-config`, V25, V46, V47, V26 or V45 and V44, V42, V1, V2, V4, V27, V35, V5, V7, V8, V9, V10, V11,
-/// V12, V13, V43, V21, V22, V23, V49; the first violation is returned.
+/// V12, V13, V43, V21, V22, V23, V55, V54, V49, V53; the first violation is returned.
 ///
 /// # Errors
 /// The first violated rule as [`ValidationError`].
@@ -426,17 +439,65 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     };
     check_blocks(&args.jobs, settings.vertical, markdown, latex)?;
     let action = action(args, config, transport)?;
-    let (sections, cut_before, cut_after) = sections(
-        &split_escaped(&args.jobs, &args.text_files, latex, markdown)?,
-        &args.cuts,
-    );
-    Ok(LabelRequest {
-        sections,
-        cut_before,
-        cut_after,
+    labels(args, settings, action)
+}
+
+/// The request with its sections, with `--sequence` those of every number (FR-EXT-08; V49,
+/// V53–V55). Without a label (`--info`, only `-C`) the series has no effect.
+fn labels(
+    args: &Arguments,
+    settings: Settings,
+    action: Action,
+) -> Result<LabelRequest, ValidationError> {
+    let (latex, markdown) = (settings.latex, settings.markdown);
+    let split = |record: Option<&Filler>| {
+        let jobs = split_escaped(&args.jobs, &args.text_files, latex, markdown, record)?;
+        Ok::<_, ValidationError>(sections(&jobs, &args.cuts))
+    };
+    let renders = !matches!(action, Action::Info(_) | Action::Cut(_));
+    let Some(sequence) = args.sequence.filter(|_| renders) else {
+        let (sections, cut_before, cut_after) = split(None)?;
+        return Ok(LabelRequest {
+            sections,
+            records: None,
+            cut_before,
+            cut_after,
+            settings,
+            action,
+        });
+    };
+    let count = sequence.count();
+    if count > MAX_RECORDS && !args.force {
+        return Err(ValidationError::TooManyRecords(count));
+    }
+    let mut request = LabelRequest {
+        sections: Vec::new(),
+        records: None,
+        cut_before: false,
+        cut_after: false,
         settings,
         action,
-    })
+    };
+    let mut records = Records {
+        values: Vec::new(),
+        sections: 1,
+    };
+    // the first pass of `prepare` does not know yet what the files contain
+    let unread = args.text_files.iter().any(|file| file.lines == 0);
+    for number in sequence.numbers() {
+        let filler = Filler::number(number.clone());
+        let (sections, cut_before, cut_after) = split(Some(&filler))?;
+        if !filler.used() && !unread {
+            return Err(ValidationError::NoPlaceholder);
+        }
+        records.values.push(number);
+        // every record has the same print commands
+        records.sections = sections.len();
+        request.sections.extend(sections);
+        (request.cut_before, request.cut_after) = (cut_before, cut_after);
+    }
+    request.records = Some(records);
+    Ok(request)
 }
 
 /// V4: whether `--font`, `--code-font` or their configuration keys name a font file. A key counts

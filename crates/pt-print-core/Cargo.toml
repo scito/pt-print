@@ -19,5 +19,8 @@ thiserror.workspace = true
 shlex.workspace = true
 toml.workspace = true
 
+[dev-dependencies]
+proptest.workspace = true
+
 [lints]
 workspace = true

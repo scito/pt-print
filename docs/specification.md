@@ -162,6 +162,7 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 | `-A` | `--auto-cut` (alias `--precut`, the C name, Q-124) | – | Cut before the label | FR-PRN-03 |
 | | `--margin` | `<length>`, `<before>:<after>` or `auto` | Margin before and after the label in mm (default) or px, one value for both ends or two for each end (M11.5, Q-142), 2–127 mm or 14–900 px, with `--high-resolution` 28–1800 px (Q-39, Q-94, Q-111); if not given or `auto`, the printer's default, also if the configuration file has a margin (M13.1, Q-187); with `-w` white columns in the PNG (M13.3, Q-191) | FR-PRN-05 |
 | | `--feed` | `<px>` | Alias of `--margin <px>px` (the C name, Q-106, Q-107; M9.2): an integer without unit, the same limits and checks (V21, V22); of `--margin` and `--feed` the last one wins | FR-PRN-05 |
+| | `--sequence` | `<from>:<to>[:<step>]` | One label per number, which replaces `{n}` (Q-223, Q-224) | FR-EXT-08 |
 | | `--require-tape` | `<mm>` | Print only if a tape of this width is in the printer (Q-226) | FR-EXT-10 |
 | | `--cut-every` | `<n>` or `none` | Cut after every n copies, 0–99, default 1; `none` or 0 = never between copies (M9.4, Q-114) | FR-OUT-05 |
 | | `--mirror` | – | Mirror the label along the tape (M9.3, Q-117) | FR-OUT-04 |
@@ -216,7 +217,7 @@ Help text header: `pt-print is a command line tool to print labels on Brother P-
 | text format | `-m`, `--latex`, `--font`, `--code-font`, `--symbol-fonts`, `--font-size`, `--min-font-size`, `--max-font-size`, `--text-threshold`, `--ligatures` |
 | text layout (for all texts, with `--multi-label` for the following ones) | `-a`, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`, `--tight-lines`, `--vbox`, `--measure-extra` (global, its help text says so), `--max-length`, `--fixed-length`, `-W`, `-r`, `--rotate-repeat`, `--angle`, `--vertical`, `--column-gap`, `-F`, `--cable-diameter`, `--fold-marks` |
 | label | `--margin`, `--feed`, `--vmargin`, `--invert`, `--frame`, `--frame-stroke`, `--mirror`, `--full-width`, `-M`, `--qr-ecc`, `-f` |
-| printing and cutting | `--copies`, `--require-tape`, `-A`, `-8`, `--cut-every`, `--halfcut`, `--compensate-cut`, `-H` |
+| printing and cutting | `--copies`, `--sequence`, `--require-tape`, `-A`, `-8`, `--cut-every`, `--halfcut`, `--compensate-cut`, `-H` |
 | output and preview | `-w`, `--tape-width`, `--force-tape-width`, `-P` |
 | printer connection | `-U`, `--usb-serial`, `-B`/`--bt-address`, `-N`, `--bt-port`, `--model`, `--timeout`, `--compress`, `-L`, `--lp-dpi`, `--lp-width-px`, `--lp-options` |
 | configuration | `--config`, `--no-config`, the `--no-…` switches of FR-CFG-03 in the order of the groups above |
@@ -379,6 +380,9 @@ All checks run after reading all options and merging with the configuration file
 | V50 | `--list-fonts` with `-P` and several `-t`, an `-n`, a line break or an empty text in `-t` (FR-EXT-15, Q-231) | `Option --text must be given once, with one line, for --list-fonts with --preview` |
 | V51 | `--list-symbols` without a word with `-P` (FR-EXT-15, Q-231) | `Option --preview requires a word or a group with --list-symbols` |
 | V52 | `--require-tape` with `--tape-width` or `--force-tape-width` (FR-EXT-10, Q-226) | `Option --require-tape can't be used with --<option>` |
+| V53 | `--sequence` without a placeholder `{n}` that is replaced (FR-EXT-08, Q-224) | `Option --sequence requires {n} in a text, a QR code or the path of an image` |
+| V54 | `--sequence` with another placeholder than `{n}` (FR-EXT-08, Q-223) | `unknown placeholder '{x}', use {n}, or {{ and }} for braces` |
+| V55 | `--sequence` with more than 1000 numbers without `-f` (FR-EXT-08, Q-223) | `--sequence has 2000 numbers, more than 1000 only with --force` |
 
 V14–V20 concern the layout options (FR-CLI-08, chapter 5) and come with them, not in version 1. V21 and V22 belong to version 1, V25 to M7, V23 to M8.3, V28 to M9.7.
 
@@ -2046,17 +2050,18 @@ Possible extension for a later version, without a milestone (owner, 2026-12-24, 
 - **Tests**: golden images with `-i` and `-I`; errors for an invalid file, text and an external reference; properties: no panic for any input.
 
 ### FR-EXT-08 Series of numbers `--sequence` (Q-223, Q-224)
-Possible extension for a later version, without a milestone (owner, 2026-12-29). Prints one label per number, e.g. for ports, boxes or inventory; `--copies` only repeats the same label. All questions are answered.
-- **Option** `--sequence <from>:<to>[:<step>]`, global, not order-dependent: `pt-print --sequence 1:24 'Port {n}'` prints `Port 1` to `Port 24`. Leading zeros give the minimum number of digits: `01:24` prints `01`, `02` … `24`. `24:1` counts down, the step has no sign; no negative numbers. Letters (`A:F`) and grids may follow later, until then a table serves (FR-EXT-09).
-- **Placeholder** `{n}`, replaced in texts (`-t`, `-n`, positional), in the content of `--text-file`, in the values of QR codes and in the paths of images (`-I 'logos/{name}.png'`), not in SVG path data. Without `--sequence` and `--data` (FR-EXT-09) braces stay text as today, so no existing call changes. With them `{{` and `}}` print a brace; in formulas (FR-TEX) and in `\u{…}` (FR-TXT-01b) nothing is replaced (Q-223).
-- **Records**: the print commands describe the label of one number. `--multi-label` is not needed; with it a record may have several labels. Every record is a section as with `-C` (FR-CUT), also for `--chain`, `--halfcut` and `--cut-every`: an image of its own, cut from the next one, one file per record with `-w`, the maximum length per label (FR-PRN-06). `--copies 2` prints 1, 2, 3, 1, 2, 3, as the sections of FR-CUT (Q-223).
-- **Font size**: an automatic size is the same in all records, the smallest one that a record needs, for each text block of the label on its own, so that a title stays larger than the text next to it (Q-223); this needs a pass over all records to measure them before rendering.
-- **Preview**: the first records and the number of the others; how many is decided after a trial.
-- **Limit**: at most 1000 records, more only with `-f`.
-- **Error while printing**: the message names the record, so that the rest can be printed.
-- **Errors**, exit 1, before the printer is opened: invalid range, step 0, a series without a placeholder in the label, an unknown placeholder, too many records, `--sequence` together with `--data`.
-- **Layers** (NFR-12): creating the records, replacing the placeholders and choosing the common font size in `pt-print-core`, shared with FR-EXT-09; the sizes are measured by `pt-print-render`, the protocol stays unchanged.
-- **Tests**: `CliRunner` with `-w` and `MockTransport` (cuts, order with `--copies`); properties: no panic for any range or text.
+Implemented 2026-12-29, without a milestone. Prints one label per number, e.g. for ports, boxes or inventory; `--copies` only repeats the same label.
+- **Option** `--sequence <from>:<to>[:<step>]`, global, not order-dependent, no configuration key: `pt-print --sequence 1:24 'Port {n}'` prints `Port 1` to `Port 24`. Leading zeros give the minimum number of digits: `01:24` prints `01`, `02` … `24`. `24:1` counts down, the step has no sign; no negative numbers, at most 18 digits. Letters (`A:F`) and grids may follow later, until then a table serves (FR-EXT-09). Without a label (`--info`, only `-C`) the option has no effect.
+- **Placeholder** `{n}`, replaced in texts (`-t`, `-n`, positional), in the content of `--text-file`, in the values of QR codes and in the paths of images (`-I 'logos/{n}.png'`), not in SVG path data. Without `--sequence` and `--data` (FR-EXT-09) braces stay text, so no existing call changes. With them `{{` and `}}` print a brace, and a brace without a partner is text; in formulas (FR-TEX) and in `\u{…}` (FR-TXT-01b) nothing is replaced (Q-223). With `-m`, `\{` is a brace too (FR-MD-03), and `{n}` is also replaced in code spans. The number is read like a typed one.
+- **Records**: the print commands describe the label of one number. `--multi-label` is not needed; with it a record may have several labels. Every record is a section as with `-C` (FR-CUT), also for `--chain`, `--halfcut` and `--cut-every`: an image of its own, cut from the next one, one file per record with `-w`, the maximum length per label (FR-PRN-06). `--copies 2` prints 1, 2, 3, 1, 2, 3, as the sections of FR-CUT (Q-223). An image from stdin is read once for all records.
+- **Font size**: an automatic size is the same in all records, the smallest one that a record needs, for each text block of the label on its own, so that a title stays larger than the text next to it (Q-223). Every record is rendered with the smallest size so far as the limit, and those with a larger one again, until all are equal.
+- **Messages**: what several records say in the same words, such as `choosing font size=<n>`, is shown once. The lengths before printing (FR-PRV-01) take one line: `<n> labels, length: <mm> mm (<px> px) to <mm> mm (<px> px)`, and one note says how many are shorter than the minimum: `note: <k> of <n> labels are shorter than the minimum of …`.
+- **Preview**: the first 5 records; the second line of the header names the number of all labels: `90 labels, the first 5 shown`. The tape used counts all of them.
+- **Limit**: at most 1000 records, more only with `-f` (V55).
+- **Error at a record**, while rendering or printing: a line after the message says where the series stopped, so that the rest can be printed: `stopped at {n} = 07 (7 of 24)`, with several copies `(7 of 24, copy 2 of 3)`. The exit code is that of the error. A printer that is not waited for (FR-STS-02) can report an error only later.
+- **Errors**, exit 1, before the printer is opened: `invalid value for --sequence: '<value>'` for an invalid range or step 0, V53, V54, V55; `--sequence` together with `--data` (FR-EXT-09).
+- **Layers** (NFR-12): creating the records, replacing the placeholders and choosing the common font size in `pt-print-core`, shared with FR-EXT-09; `pt-print-render` measures the sizes and knows where braces are no placeholders, the protocol stays unchanged.
+- **Tests**: `CliRunner` with `-w` and `MockTransport` (the same bytes as sections with `-C`, order with `--copies`); properties: no panic for any range or text.
 
 ### FR-EXT-09 Labels from a table `--data` (Q-223, Q-225)
 Possible extension for a later version, without a milestone (owner, 2026-12-29). Prints one label per row of a table. Builds on the records and placeholders of FR-EXT-08. All questions are answered.
