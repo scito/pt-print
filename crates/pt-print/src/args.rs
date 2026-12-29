@@ -75,16 +75,34 @@ pub enum Parsed {
     Usage,
     /// `--list-supported`.
     ListSupported,
-    /// `--list-symbols` with the words to search for, if any (FR-INF-03).
-    ListSymbols(String),
-    /// `--list-fonts` with the words to search for, if any (FR-EXT-13).
-    ListFonts(String),
+    /// `--list-symbols` (FR-INF-03).
+    ListSymbols(List),
+    /// `--list-fonts` (FR-EXT-13).
+    ListFonts(List),
     /// `--list-ports` (Windows, macOS; FR-PLT-02, Q-90).
     ListPorts,
     /// `--list-connected-usb` (FR-EXT-02).
     ListConnected,
     /// Normal run.
     Run(Box<Arguments>),
+}
+
+/// A list to search, with a picture if `--preview` is given (FR-EXT-15).
+#[derive(Debug)]
+pub struct List {
+    /// The words to search for; may be empty.
+    pub words: String,
+    /// What the picture shows; `None` without `--preview`.
+    pub picture: Option<Picture>,
+}
+
+/// The picture of a [`List`].
+#[derive(Debug)]
+pub struct Picture {
+    /// `--font-size`.
+    pub size: FontSize,
+    /// The sample for fonts.
+    pub sample: String,
 }
 
 /// Errors of the command-line layer.
@@ -637,7 +655,7 @@ fn definition(platform: Platform) -> Command {
                 .allow_hyphen_values(false)
                 .help(
                     "Find built-in symbols by English words, e.g. battery, or list the group \
-                     <word>; without <word>: show the groups",
+                     <word>; without <word>: show the groups; with --preview also as a picture",
                 ),
             // as `--list-symbols` (Q-229)
             value("list-fonts", "list-fonts", "word")
@@ -645,7 +663,8 @@ fn definition(platform: Platform) -> Command {
                 .allow_hyphen_values(false)
                 .help(
                     "List the fonts for --font, --code-font and --symbol-fonts, with <word> only \
-                     those with it in the name, e.g. mono",
+                     those with it in the name, e.g. mono; with --preview also as a picture with \
+                     the text of -t in the size of -s",
                 ),
             flag("list-connected-usb", "list-connected-usb")
                 .alias("list-connected")
@@ -807,17 +826,11 @@ where
     if matches.get_flag("list-supported") {
         return Ok(Parsed::ListSupported);
     }
-    let words = |id: &str| {
-        matches.contains_id(id).then(|| {
-            let words = matches.get_many::<String>(id).unwrap_or_default();
-            words.map(String::as_str).collect::<Vec<_>>().join(" ")
-        })
-    };
-    if let Some(words) = words("list-symbols") {
-        return Ok(Parsed::ListSymbols(words));
+    if matches.contains_id("list-symbols") {
+        return list(&matches, "list-symbols").map(Parsed::ListSymbols);
     }
-    if let Some(words) = words("list-fonts") {
-        return Ok(Parsed::ListFonts(words));
+    if matches.contains_id("list-fonts") {
+        return list(&matches, "list-fonts").map(Parsed::ListFonts);
     }
     if matches.get_flag("list-connected-usb") {
         return Ok(Parsed::ListConnected);
@@ -836,6 +849,35 @@ where
         return Ok(Parsed::Usage);
     }
     to_arguments(&matches, platform).map(|args| Parsed::Run(Box::new(args)))
+}
+
+/// The words of the list `id` and its picture. Other options are ignored, `-t` and `-s` too
+/// without `--preview` (FR-EXT-15, Q-231 (8)).
+fn list(matches: &ArgMatches, id: &str) -> Result<List, ArgsError> {
+    let values = |id: &str| -> Vec<&str> {
+        let values = matches.get_many::<String>(id).unwrap_or_default();
+        values.map(String::as_str).collect()
+    };
+    let words = values(id).join(" ").trim().to_owned();
+    if !matches.get_flag("preview") {
+        return Ok(List {
+            words,
+            picture: None,
+        });
+    }
+    let sample = if id == "list-fonts" {
+        pt_print_core::font_sample(&values("text"), matches.contains_id("newline"))
+    } else {
+        pt_print_core::check_symbol_picture(&words).map(|()| String::new())
+    };
+    let size = values("font-size").pop().map(str::to_owned);
+    Ok(List {
+        picture: Some(Picture {
+            sample: sample.map_err(ArgsError::Validation)?,
+            size: size.map(font_size).transpose()?.unwrap_or_default(),
+        }),
+        words,
+    })
 }
 
 /// The usage line for `--usage`.

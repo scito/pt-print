@@ -65,21 +65,27 @@ impl Preview for ConsolePreview<'_, '_> {
     fn confirm(&mut self, png: &[u8], lengths: &LabelLengths) -> Result<bool, PreviewError> {
         // EOF without any input is no answer, not the default.
         Ok(self
-            .ask(png, lengths, QUESTION)?
+            .ask(png, &messages::label_lengths(lengths), QUESTION)?
             .is_some_and(|answer| matches!(answer.trim(), "" | "y" | "Y")))
     }
 
     fn show(&mut self, png: &[u8], lengths: &LabelLengths) -> Result<(), PreviewError> {
-        self.ask(png, lengths, CLOSE).map(|_| ())
+        self.ask(png, &messages::label_lengths(lengths), CLOSE)
+            .map(|_| ())
     }
 }
 
 impl ConsolePreview<'_, '_> {
-    /// Shows the image, the lengths and `prompt` and reads one line; `None` without an answer.
+    /// Shows the picture of a list, then `list` itself, until the user closes it (FR-EXT-15).
+    pub fn show_list(&mut self, png: &[u8], list: &str) -> Result<(), PreviewError> {
+        self.ask(png, list, CLOSE).map(|_| ())
+    }
+
+    /// Shows the image, `text` and `prompt` and reads one line; `None` without an answer.
     fn ask(
         &mut self,
         png: &[u8],
-        lengths: &LabelLengths,
+        text: &str,
         prompt: &str,
     ) -> Result<Option<String>, PreviewError> {
         let viewer = |error: std::io::Error| PreviewError::Viewer(error.to_string());
@@ -94,7 +100,7 @@ impl ConsolePreview<'_, '_> {
         {
             let mut stdout = self.stdout.borrow_mut();
             // An unwritable stdout or stdin is no answer.
-            if write!(stdout, "{}{prompt}", messages::label_lengths(lengths))
+            if write!(stdout, "{text}{prompt}")
                 .and_then(|()| stdout.flush())
                 .is_err()
             {

@@ -110,6 +110,8 @@ $ pt-print --list-symbols battery
 🪫  \u{1FAAB}  low battery
 ```
 
+With `-P` a picture also shows how they print: `pt-print --list-symbols battery -P`, larger with `-s 24`.
+
 A selection of useful characters for labels, to copy; all of them print with the default fonts Roboto and Roboto Mono:
 
 - **Units and mathematics:** `° µ Ω ± × ÷ ≈ ≠ ≤ ≥ ∞ √ ² ³ ½ ¼ ¾ ‰`
@@ -293,6 +295,15 @@ $ pt-print --list-fonts mono
 DejaVu Sans Mono
 Roboto Mono	(built-in)
 ```
+
+With `-P` a picture shows the same fonts with an example text as it prints, or with the text of `-t` in the size of `-s` (default 12 pt). A font that lacks a character of the text gets a note:
+
+```sh
+pt-print --list-fonts mono -P
+pt-print --list-fonts mono -P -s 20 -t 'Rack 3'
+```
+
+A picture has at most 300 entries; use a word to choose the fonts.
 
 The built-in fonts have the styles regular, `bold`, `italic` and `bold:italic`. `--font Roboto` is the installed Roboto, which can be another version and have more weights, e.g. `Roboto:light`; the built-in one stands in if it is not installed.
 
@@ -810,8 +821,8 @@ The options of all platforms; an option that exists only on some platforms names
 |---|---|
 | `--info` | Show info about detected tape |
 | `--list-supported` | Show printers supported by this version |
-| `--list-symbols [<word>...]` | Find built-in symbols by English words, e.g. battery, or list the group \<word\>; without \<word\>: show the groups |
-| `--list-fonts [<word>...]` | List the fonts for --font, --code-font and --symbol-fonts, with \<word\> only those with it in the name, e.g. mono |
+| `--list-symbols [<word>...]` | Find built-in symbols by English words, e.g. battery, or list the group \<word\>; without \<word\>: show the groups; with --preview also as a picture |
+| `--list-fonts [<word>...]` | List the fonts for --font, --code-font and --symbol-fonts, with \<word\> only those with it in the name, e.g. mono; with --preview also as a picture with the text of -t in the size of -s |
 | `--list-connected-usb` (alias `--list-connected`) | Show the connected USB printers and their serial numbers |
 | `--list-ports` | Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port) *(Windows and macOS only)* |
 | `-q, --quiet` | Print nothing but errors and the requested output |
@@ -1166,7 +1177,7 @@ State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
 | Without printer | PNG (`-w`), preview (`-P`, also alone; from cut to cut with margins, blank tape, scales, tape used and font sizes), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
 | Configuration | file (`config.toml`), `--no-<switch>`, also with the short option (`--no-8`) | no | environment variable `PT_FONT_FILE` |
-| Fonts | system fonts; Roboto, Roboto Mono, the KaTeX fonts (formulas) and Noto fonts for symbols and emoji missing in the chosen font built in, or fonts of your choice for them (`--symbol-fonts`); list of the available fonts (`--list-fonts`); ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
+| Fonts | system fonts; Roboto, Roboto Mono, the KaTeX fonts (formulas) and Noto fonts for symbols and emoji missing in the chosen font built in, or fonts of your choice for them (`--symbol-fonts`); list of the available fonts (`--list-fonts`, with `-P` as a picture); ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
 | Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
 | Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
 | Installation | RPM (COPR), `.deb`, tarball (x86_64, aarch64), Windows ZIP, macOS tarball (arm64), Homebrew (finished program or from source); `scripts/build.sh --install`, `cargo install` | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |
