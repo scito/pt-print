@@ -389,6 +389,12 @@ Printer not found or not accessible; Bluetooth connection failed.
 .TP
 64
 Unknown option or syntax error.
+.SH ENVIRONMENT
+.TP
+\fBCOMPLETE\fR
+\fBbash\fR, \fBfish\fR or \fBzsh\fR: print the script for the completion with the Tab key in this
+shell and end. Bash: \fBeval "$(COMPLETE=bash pt\-print)"\fR in \fI~/.bashrc\fR; the packages
+install it. Empty or 0: no effect.
 .SH FILES
 .TP
 .\" {linux}

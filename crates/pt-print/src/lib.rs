@@ -6,6 +6,7 @@
 //! All effects go through [`Env`], so tests run [`run`] in-process (NFR-14, `CliRunner`).
 
 pub mod args;
+pub mod completion;
 pub mod lp;
 mod messages;
 pub mod preview;

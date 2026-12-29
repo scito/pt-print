@@ -56,6 +56,9 @@ install -Dm755 target/release/pt-print %{buildroot}%{_bindir}/pt-print
 install -Dm644 man/pt-print.1 %{buildroot}%{_mandir}/man1/pt-print.1
 install -Dm644 udev/20-usb-pt-print-permissions.rules \
     %{buildroot}%{_udevrulesdir}/20-usb-pt-print-permissions.rules
+install -Dm644 packaging/completions/pt-print.bash %{buildroot}%{bash_completions_dir}/pt-print
+install -Dm644 packaging/completions/_pt-print %{buildroot}%{zsh_completions_dir}/_pt-print
+install -Dm644 packaging/completions/pt-print.fish %{buildroot}%{fish_completions_dir}/pt-print.fish
 
 %post
 %udev_rules_update
@@ -68,4 +71,7 @@ install -Dm644 udev/20-usb-pt-print-permissions.rules \
 %doc README.md CHANGELOG.md docs/config.example.toml
 %{_bindir}/pt-print
 %{_mandir}/man1/pt-print.1*
+%{bash_completions_dir}/pt-print
+%{zsh_completions_dir}/_pt-print
+%{fish_completions_dir}/pt-print.fish
 %{_udevrulesdir}/20-usb-pt-print-permissions.rules

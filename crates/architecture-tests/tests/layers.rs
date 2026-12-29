@@ -33,6 +33,7 @@ const LAYERS: &[&str] = &[
 const RESTRICTED: &[(&str, &[&str])] = &[
     ("clap", &["pt-print"]),
     ("clap_mangen", &["pt-print"]),
+    ("clap_complete", &["pt-print"]),
     // Config directory, image viewer: effects of the CLI (FR-CFG-01, FR-PRV-01).
     ("etcetera", &["pt-print"]),
     ("opener", &["pt-print"]),

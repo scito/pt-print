@@ -80,6 +80,7 @@ if [ -n "$install" ]; then
     fi
     $sudo install -m 755 target/release/pt-print "$prefix/bin/pt-print"
     $sudo install -m 644 man/macos/pt-print.1 "$prefix/share/man/man1/pt-print.1"
+    echo "Shell completion: see README 'Shell completion'."
 fi
 
 step "Done"

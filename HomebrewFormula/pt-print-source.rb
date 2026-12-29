@@ -20,6 +20,12 @@ class PtPrintSource < Formula
     system "cargo", "install", *std_cargo_args(path: "crates/pt-print")
     man1.install "man/macos/pt-print.1"
     pkgshare.install "docs/config.example.toml"
+    # releases up to v0.3.1 have no shell completion (FR-EXT-12)
+    if File.exist?("packaging/completions")
+      bash_completion.install "packaging/completions/pt-print.bash" => "pt-print"
+      zsh_completion.install "packaging/completions/_pt-print"
+      fish_completion.install "packaging/completions/pt-print.fish"
+    end
   end
 
   test do

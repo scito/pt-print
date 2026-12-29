@@ -22,9 +22,11 @@ dir="pt-print-$name-macos-$(uname -m)"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-mkdir -p "$work/$dir/licenses" dist
+mkdir -p "$work/$dir/licenses" "$work/$dir/completions" dist
 install -m 755 "$binary" "$work/$dir/pt-print"
 install -m 644 man/macos/pt-print.1 docs/config.example.toml README.md CHANGELOG.md "$work/$dir/"
+install -m 644 packaging/completions/pt-print.bash packaging/completions/_pt-print \
+    packaging/completions/pt-print.fish "$work/$dir/completions/"
 install -m 644 LICENSE "$work/$dir/licenses/LICENSE-pt-print.txt"
 # the embedded fonts (FR-PLT-03, FR-TEX-03)
 install -m 644 tests/fonts/LICENSE-Roboto.txt tests/fonts/LICENSE-RobotoMono.txt \

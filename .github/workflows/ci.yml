@@ -77,6 +77,13 @@ jobs:
       - if: matrix.os != 'ubuntu-latest' # there the job "lint" runs it
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+      # FR-EXT-12: the tests of the shell completion fail if one of the shells is missing
+      - name: Install Zsh and Fish
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh fish
+          echo "PT_PRINT_TEST_SHELLS=1" >> "$GITHUB_ENV"
       # no second run without --all-features: it has the same test binaries; the feature "testing"
       # also enables the doc tests of the mocks and fixtures
       - run: cargo test --workspace --all-features

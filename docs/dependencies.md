@@ -25,6 +25,7 @@ Legend: ✓ met, ✗ not met, ⚠ met, but narrowly or with a caveat.
 |---|---|---|---|---|---|---|---|---|---|---|
 | `clap` | CLI parsing | 4.6.10 | MIT OR Apache-2.0 | 16,990 | 1.42 bn | 2026-11-24 | 50 | 2026-12-01 | 1.85 | ✓ |
 | `clap_mangen` | Man page | 0.3.4 | MIT OR Apache-2.0 | 16,990 | 21.0 M | 2026-11-16 | 14 | 2026-12-01 | 1.85 | ✓ |
+| `clap_complete` | Shell completion (FR-EXT-12; review 2026-12-29) | 4.6.12 | MIT OR Apache-2.0 | 17,084 (`clap-rs/clap`) | 166 M | 2026-11-16 | 40 | 2026-12-27 | 1.85 | ✓; the feature `unstable-dynamic` has no stability promise, so the version is fixed, ADR 0025. New transitive crate: `is_executable` 1.0.6 (MIT OR Apache-2.0, 47.3 M downloads, 2 releases in 24 months, last 2026-06-15) |
 | `rusb` | USB | 0.9.4 | MIT | 500 | 10.7 M | 2024-04-27 | 0 | 2025-12-29 | – | ✗ release, releases, commit |
 | `nusb` | USB (alternative) | 0.2.9 | Apache-2.0 OR MIT | 552 | 2.6 M | 2026-10-24 | 14 | 2026-11-15 | 1.85 | ✓ |
 | `bluer` | Bluetooth RFCOMM | 0.17.4 | BSD-2-Clause | 455 | 4.1 M | 2025-06-06 | 1 | 2026-08-17 | 1.75 | ✗ release, releases |
@@ -151,6 +152,7 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | Crate | Version | Used in | Kind |
 |---|---|---|---|
 | `clap` | 4.6.10 | `pt-print` | normal (`std`, `help`, `usage`, `error-context`; no derive, no colour) |
+| `clap_complete` | 4.6.12 | `pt-print` | normal (`unstable-dynamic`; no default features; shell completion, FR-EXT-12, ADR 0025); fixed version |
 | `image` | 0.25.10 | `pt-print-render` | normal (PNG only) |
 | `png` | 0.18.1 | `pt-print-render` | normal (1-bit palette PNG with `pHYs`; already in the build via `image`, ADR 0011) |
 | `swash` | 0.2.11 | `pt-print-render` | normal (`std`, `scale`, `render`); shaping; its `zeno` rasterizes text (FR-TXT-06) and reads SVG path data (FR-EXT-06) |

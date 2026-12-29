@@ -23,8 +23,10 @@ Options:
   --no-update     keep Cargo.lock as it is
   --no-test       skip scripts/check.sh (fmt, clippy, tests, cargo deny, ...)
   --no-windows    skip the Windows build
-  --install       install system-wide with sudo: /usr/bin/pt-print, man page, udev rule
-  --install-user  install for the current user: ~/.local/bin/pt-print and the man page
+  --install       install system-wide with sudo: /usr/bin/pt-print, man page, udev rule,
+                  shell completion
+  --install-user  install for the current user: ~/.local/bin/pt-print, man page,
+                  completion for Bash and Fish
   --outdated      only show outdated dependencies and the MSRV (scripts/deps.sh status)
   --upgrade [CRATE...]
                   only upgrade to new major versions on a new branch (scripts/deps.sh upgrade,
@@ -96,6 +98,11 @@ case "$install" in
         step "Installing system-wide"
         sudo install -Dm755 target/release/pt-print /usr/bin/pt-print
         sudo install -Dm644 man/pt-print.1 /usr/share/man/man1/pt-print.1
+        sudo install -Dm644 packaging/completions/pt-print.bash \
+            /usr/share/bash-completion/completions/pt-print
+        sudo install -Dm644 packaging/completions/_pt-print /usr/share/zsh/site-functions/_pt-print
+        sudo install -Dm644 packaging/completions/pt-print.fish \
+            /usr/share/fish/vendor_completions.d/pt-print.fish
         sudo install -Dm644 udev/20-usb-pt-print-permissions.rules \
             /etc/udev/rules.d/20-usb-pt-print-permissions.rules
         sudo udevadm control --reload-rules
@@ -105,6 +112,11 @@ case "$install" in
         step "Installing for $USER"
         install -Dm755 target/release/pt-print "$HOME/.local/bin/pt-print"
         install -Dm644 man/pt-print.1 "$HOME/.local/share/man/man1/pt-print.1"
+        install -Dm644 packaging/completions/pt-print.bash \
+            "$HOME/.local/share/bash-completion/completions/pt-print"
+        install -Dm644 packaging/completions/pt-print.fish \
+            "$HOME/.local/share/fish/vendor_completions.d/pt-print.fish"
+        echo "Zsh completion: see README 'Shell completion'."
         echo "The udev rule needs root, see README 'USB access'."
         ;;
 esac

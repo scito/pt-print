@@ -10,14 +10,12 @@ use crate::{PairedDevice, TransportError};
 
 const PROGRAM: &str = "bluetoothctl";
 
-/// Without the BlueZ service `bluetoothctl` waits without end (Q-230 (6)).
-const LIMIT: Duration = Duration::from_secs(2);
-
-/// The devices paired with this computer.
-pub(crate) fn paired_devices() -> Result<Vec<PairedDevice>, TransportError> {
+/// The devices paired with this computer. Without the BlueZ service `bluetoothctl` waits without
+/// end, so it is stopped after `limit` (Q-230 (6)).
+pub(crate) fn paired_devices(limit: Duration) -> Result<Vec<PairedDevice>, TransportError> {
     let mut command = Command::new(PROGRAM);
     command.args(["devices", "Paired"]);
-    query(command, LIMIT)
+    query(command, limit)
 }
 
 /// Runs `command` for at most `limit` and reads the devices from its output.
@@ -132,7 +130,10 @@ mod tests {
             "bluetoothctl failed: exit status: 3"
         );
         assert_eq!(
-            reason(query(Command::new("/no/such/bluetoothctl"), LIMIT)),
+            reason(query(
+                Command::new("/no/such/bluetoothctl"),
+                Duration::from_secs(2)
+            )),
             "bluetoothctl command not found"
         );
     }

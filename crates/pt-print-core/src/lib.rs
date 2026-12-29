@@ -22,7 +22,7 @@ mod request;
 mod text_file;
 mod validate;
 
-pub use arguments::{Arguments, OptionId, TransportKind, tape_of_width};
+pub use arguments::{Arguments, OptionId, TransportKind, tape_of_width, tape_widths};
 pub use config::{ConfigError, ConfigValues, parse_config};
 pub use jobs::JobListBuilder;
 pub use lists::{FONT_SAMPLE, check_symbol_picture, font_sample};
@@ -34,7 +34,7 @@ pub use preview::{
 };
 pub use printer::{
     ConnectedPrinter, Devices, Event, InfoReport, Outcome, PrinterError, Reporter, execute,
-    list_connected, list_paired, raster_image,
+    list_connected, list_paired, list_paired_within, raster_image,
 };
 pub use pt_print_protocol::session::{PrintError, StatusReadError};
 pub use pt_print_protocol::status::{

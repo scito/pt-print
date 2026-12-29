@@ -18,6 +18,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `--require-tape <mm>` prints only if a tape of this width is in the printer, e.g. in scripts: `pt-print --require-tape 12 'Rack 3'`; with another tape or heat shrink tube it stops with exit code 1 before anything is printed (FR-EXT-10, Q-226).
 - `--list-bluetooth` shows the paired Bluetooth printers with their addresses for `-B` (Linux; FR-EXT-14, Q-230).
 - `-B auto` prints to the only paired Bluetooth printer and takes the model from its name; the same with `transport = "bluetooth"` without `bt-address` in the configuration file, until now an error (Linux; FR-EXT-16, Q-230).
+- The Tab key completes options, values and file names in Bash, Zsh and Fish, also fonts, paired Bluetooth printers and serial numbers; the packages install it, for `cargo install` see "Shell completion" in the README (FR-EXT-12, Q-228).
 - `--no-<switch>` also with the short option of the switch: `--no-8` is `--no-chain`; likewise `--no-A`, `--no-F`, `--no-H`, `--no-M`, `--no-m`, `--no-P`, `--no-q`, `--no-r` and `--no-W` (FR-CLI-01, Q-209).
 - `scripts/deps.sh status` also shows built-in fonts with a newer release (NFR-11).
 

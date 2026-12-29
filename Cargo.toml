@@ -46,6 +46,9 @@ etcetera = "0.11"
 opener = { version = "0.9", default-features = false }
 shlex = "2.0"
 clap_mangen = "0.3"
+# Shell completion (FR-EXT-12, ADR 0025): exactly this version, `unstable-dynamic` may change in
+# every release.
+clap_complete = { version = "=4.6.12", default-features = false, features = ["unstable-dynamic"] }
 tokio = { version = "1", default-features = false, features = ["rt", "time", "io-util"] }
 # Serial ports without libudev (NFR-15); only on Windows and macOS (ADR 0014).
 serialport = { version = "4.10", default-features = false }

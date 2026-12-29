@@ -22,6 +22,12 @@ class PtPrint < Formula
     bin.install "pt-print"
     man1.install "pt-print.1"
     pkgshare.install "config.example.toml", "licenses"
+    # releases up to v0.3.1 have no shell completion (FR-EXT-12)
+    if File.exist?("completions")
+      bash_completion.install "completions/pt-print.bash" => "pt-print"
+      zsh_completion.install "completions/_pt-print"
+      fish_completion.install "completions/pt-print.fish"
+    end
   end
 
   test do
