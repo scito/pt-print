@@ -12,3 +12,11 @@ Fonts for system-independent rendering tests and golden images (NFR-02, ADR 0010
 | `NotoEmoji.ttf` | Noto Emoji 3.002, variable (weights 300–700), used in weight 400 (emoji missing in the chosen font, Q-215) | [Google Fonts](https://github.com/google/fonts/tree/main/ofl/notoemoji) `NotoEmoji[wght].ttf`, retrieved 2026-12-29, unchanged, SHA-256 `de6c18832938afc99caf132b39d6a30a19bac7f2e812e28db2535b4608d27551` | OFL-1.1, see `LICENSE-NotoEmoji.txt` |
 
 The fonts for LaTeX formulas (KaTeX fonts, OFL-1.1, FR-TEX-03) come from the crate `ratex-katex-fonts` and are not stored here; only their license `LICENSE-KaTeX.txt` is, because the packages ship it.
+
+## Updating
+
+`scripts/deps.sh status` compares the versions in the table with the newest releases. For a new version:
+
+1. Replace the files with the static ones of the release, unchanged. Note the version, source and SHA-256 in the table (`deps.sh` reads the version from it) and update the license file, if it changed.
+2. `UPDATE_GOLDEN=1 cargo test --workspace --all-features` regenerates the golden images and `docs/symbols/`; review them.
+3. Run `tools/symbols/make_symbols.py` if the font has new symbols (NFR-07).

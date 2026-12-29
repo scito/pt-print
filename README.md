@@ -1043,7 +1043,7 @@ Dependabot opens a pull request every day for new versions of the Cargo dependen
 `scripts/deps.sh` does the rest (`cargo-edit` is needed for major versions: `cargo install --locked cargo-edit`):
 
 ```sh
-scripts/deps.sh status           # what is outdated? (also: scripts/build.sh --outdated)
+scripts/deps.sh status           # what is outdated, also the built-in fonts? (also: scripts/build.sh --outdated)
 scripts/deps.sh update           # compatible updates: cargo update, docs/dependencies.md, checks
 scripts/deps.sh upgrade          # new major versions in Cargo.toml, on a branch deps/upgrade-<date>
 scripts/deps.sh upgrade nusb     # only some crates (also: scripts/build.sh --upgrade nusb)
@@ -1055,6 +1055,7 @@ scripts/deps.sh msrv --set       # raise rust-version to the Rust of Fedora 45
 - **Major versions** (`cargo upgrade --incompatible`) change `Cargo.toml` and often the code. Some crates are held back on purpose to avoid two versions in the build (e.g. `windows-sys` at the version `etcetera`, `opener` and `tempfile` use); `cargo deny check` reports such duplicates. Every new major version and every new crate is reviewed per NFR-11.
 - **Commit**: when the checks passed, `update` and `upgrade` ask whether to commit: `update` only `Cargo.lock` and `docs/dependencies.md`, `upgrade` all changes. If a check failed, with `--no-commit` or without a terminal, there is no question and no commit. Nothing is pushed.
 - **Documentation**: the test `nfr_11_dependencies_documented` compares the table "In use" of [`docs/dependencies.md`](docs/dependencies.md) with `Cargo.lock`. Compatible versions are written with `UPDATE_GOLDEN=1 cargo test -p architecture-tests --test dependencies` (`deps.sh update` does it); a new crate, a removed one or a new major version fails until its row is updated by hand after the review. Dependabot major PRs therefore need a commit with the updated row.
+- **Built-in fonts**: `deps.sh status` compares them with their newest releases; how to update them: [`tests/fonts/README.md`](tests/fonts/README.md#updating).
 - **MSRV**: `rust-version` is the Rust version Fedora 45 ships (NFR-03), so the build with `dnf install cargo rust` always works. Fedora updates Rust about every 6 weeks; `deps.sh status` shows when the MSRV can follow, `deps.sh msrv --set` raises it (the CI job MSRV reads it from `Cargo.toml`). Cargo picks only dependency versions that support the MSRV.
 
 `scripts/build.sh` (Linux and Windows), `scripts/build-windows.ps1` and `scripts/build-macos.sh` run `cargo update` before the checks and the build.

@@ -18,6 +18,7 @@ Commands:
                     - compatible updates (cargo update --dry-run)
                     - new major versions (cargo upgrade --dry-run, needs cargo-edit)
                     - docs/dependencies.md against Cargo.lock
+                    - embedded fonts (tests/fonts/README.md) against their newest releases
   update            cargo update (compatible versions), versions in docs/dependencies.md,
                     scripts/check.sh; then the question whether to commit Cargo.lock and
                     docs/dependencies.md (other changes are left alone)
@@ -35,7 +36,7 @@ The question [Yn] comes only if the checks passed and something changed; without
 not asked and nothing is committed. Nothing is ever pushed.
 
 Tools: cargo-edit (cargo install --locked cargo-edit) for "upgrade" and the major versions in
-"status"; curl or dnf for the Fedora Rust version.
+"status"; curl or dnf for the Fedora Rust version; curl for the version of Noto Emoji.
 EOF
 }
 
@@ -113,6 +114,62 @@ docs_sync() {
         grep -E '^- |test result' || true
 }
 
+# The embedded fonts with version tags: name in tests/fonts/README.md|GitHub repository|tag prefix.
+# The KaTeX fonts are a crate; Noto Emoji: noto_emoji_status
+FONTS='Roboto|googlefonts/roboto-3-classic|v
+Roboto Mono|googlefonts/RobotoMono|v
+Noto Sans Symbols 2|notofonts/symbols|NotoSansSymbols2-v
+Noto Sans Math|notofonts/math|NotoSansMath-v
+Noto Sans Symbols|notofonts/symbols|NotoSansSymbols-v'
+
+# embedded version of the font NAME: the first "| NAME <version>" in the table of the README
+font_version() { sed -n "s/.*| $1 \([0-9][0-9]*\.[0-9][0-9]*\)[ ,].*/\1/p" tests/fonts/README.md | head -n 1; }
+
+# without network a warning after 20 s at the latest; git must not ask for a password
+font_status() {
+    local name=$1 repository=$2 prefix=$3 current newest
+    current=$(font_version "$name")
+    newest=$(GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=20 \
+        ls-remote --tags --refs "https://github.com/$repository" "refs/tags/$prefix*" 2>/dev/null |
+        sed "s|.*refs/tags/$prefix||" | grep -E '^[0-9]+(\.[0-9]+)+$' | sort -V | tail -n 1) || true
+    if [ -z "$current" ]; then
+        warn "$name: no version in tests/fonts/README.md"
+    elif [ -z "$newest" ]; then
+        warn "$name $current: newest version unknown (no network?)"
+    elif newer "$newest" "$current"; then
+        echo "$name $current -> $newest: https://github.com/$repository/releases"
+    else
+        echo "$name $current is up to date"
+    fi
+}
+
+# Google Fonts has no version tags: compares the Git hash of the file
+noto_emoji_status() {
+    local current newest
+    current=$(git hash-object tests/fonts/NotoEmoji.ttf)
+    newest=$(curl -fsS -m 20 -A "pt-print-deps-script" \
+        "https://api.github.com/repos/google/fonts/contents/ofl/notoemoji" 2>/dev/null |
+        tr -d ' \n' | grep -o '"name":"NotoEmoji\[wght\]\.ttf"[^}]*' |
+        sed -n 's/.*"sha":"\([0-9a-f]*\)".*/\1/p') || true
+    if [ -z "$newest" ]; then
+        warn "Noto Emoji $(font_version "Noto Emoji"): newest version unknown (no network?)"
+    elif [ "$newest" != "$current" ]; then
+        echo "Noto Emoji $(font_version "Noto Emoji") -> new file: https://github.com/google/fonts/tree/main/ofl/notoemoji"
+    else
+        echo "Noto Emoji $(font_version "Noto Emoji") is up to date"
+    fi
+}
+
+# all at the same time, every line is written at once
+fonts_check() {
+    local name repository prefix
+    while IFS='|' read -r name repository prefix; do
+        font_status "$name" "$repository" "$prefix" &
+    done <<<"$FONTS"
+    noto_emoji_status &
+    wait
+}
+
 cmd_status() {
     step "MSRV (NFR-03)"
     cmd_msrv || true
@@ -129,6 +186,8 @@ cmd_status() {
     fi
     step "docs/dependencies.md against Cargo.lock"
     docs_check
+    step "Embedded fonts (update: tests/fonts/README.md)"
+    fonts_check
 }
 
 # finish COMMIT MESSAGE [FILE...]: docs, checks, and the question whether to commit the FILEs
