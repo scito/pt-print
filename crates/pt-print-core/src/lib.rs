@@ -34,15 +34,15 @@ pub use preview::{
 };
 pub use printer::{
     ConnectedPrinter, Devices, Event, InfoReport, Outcome, PrinterError, Reporter, execute,
-    list_connected, raster_image,
+    list_connected, list_paired, raster_image,
 };
 pub use pt_print_protocol::session::{PrintError, StatusReadError};
 pub use pt_print_protocol::status::{
     Status, error_names, media_type_name, raw_dump, tape_color_name, text_color_name,
 };
 pub use pt_print_protocol::{
-    BluetoothConnector, Clock, DeviceDiscovery, SerialPortInfo, SerialPortKind, SystemClock,
-    TapeInfo, TransportError, UsbDiscovery, bluetooth_connector,
+    BluetoothConnector, Clock, DeviceDiscovery, PairedDevice, SerialPortInfo, SerialPortKind,
+    SystemClock, TapeInfo, TransportError, UsbDiscovery, bluetooth_connector,
 };
 pub use pt_print_render::{
     Align, Angle, Bitmap, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, Ends,

@@ -17,7 +17,7 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::runtime::{Builder, Runtime};
 
 use crate::stream::{ByteStream, StreamTransport};
-use crate::{BluetoothConnector, Transport, TransportError};
+use crate::{BluetoothConnector, PairedDevice, Transport, TransportError};
 
 /// Connects to paired printers over RFCOMM (FR-BT-01).
 #[derive(Debug, Default)]
@@ -47,6 +47,10 @@ impl BluetoothConnector for RfcommConnector {
             .block_on(Stream::connect(SocketAddr::new(address, channel)))
             .map_err(|error| io_error(&error))?;
         Ok(Box::new(StreamTransport::new(Rfcomm { runtime, stream })))
+    }
+
+    fn paired(&mut self) -> Result<Vec<PairedDevice>, TransportError> {
+        crate::bluetoothctl::paired_devices()
     }
 }
 

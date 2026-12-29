@@ -835,6 +835,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--list-symbols [<word>...]` | Find built-in symbols by English words, e.g. battery, or list the group \<word\>; without \<word\>: show the groups; with --preview also as a picture |
 | `--list-fonts [<word>...]` | List the fonts for --font, --code-font and --symbol-fonts, with \<word\> only those with it in the name, e.g. mono; with --preview also as a picture with the text of -t in the size of -s |
 | `--list-connected-usb` (alias `--list-connected`) | Show the connected USB printers and their serial numbers |
+| `--list-bluetooth` | Show the paired Bluetooth printers and their addresses (for -B) *(Linux only)* |
 | `--list-ports` | Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port) *(Windows and macOS only)* |
 | `-q, --quiet` | Print nothing but errors and the requested output |
 | `--debug` | Enable debug output |
@@ -965,6 +966,15 @@ bluetoothctl
 ```
 
 Instead of `bluetoothctl` you can pair the printer in the Bluetooth settings of your desktop, e.g. KDE Plasma (System Settings → Bluetooth → Add New Device) or GNOME (Settings → Bluetooth). The printer does not need to be shown as *connected* there: `pt-print` opens its own RFCOMM connection for every print, so it is enough that the printer is listed as a paired device.
+
+`--list-bluetooth` shows the paired printers with their addresses (needs `bluetoothctl` of the package `bluez`):
+
+```console
+$ pt-print --list-bluetooth
+EC:79:49:00:11:22	PT-P710BT1234
+```
+
+It recognizes them by their name, so a renamed printer is missing; `bluetoothctl devices Paired` shows all paired devices.
 
 Then print with the address; without `-N` the RFCOMM channel is searched (channels 1-30), `-N <n>` skips the search:
 
@@ -1174,7 +1184,7 @@ State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Platforms | Linux, Windows 11, macOS | Linux | Linux |
 | Printers | 33 entries: those of `ptouch-print` plus PT-P900, PT-P950NW, PT-P910BT; tested: PT-P710BT | 30 entries | PT-P710BT (PT-E550W, PT-P750W untested) |
 | USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected-usb`, alias `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
-| Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
+| Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default, list of the paired printers (`--list-bluetooth`, Linux) | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Tape width | read from the printer, on request only a certain one (`--require-tape`); without a printer `--tape-width` in mm or `--force-tape-width` in px | read from the printer | given with `-T` |
 | Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, Unicode characters by code point (`\u03a9`), sizes with decimals (`--font-size 8.5`), fonts and sizes per line (`--multi-label`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-length`, `--fixed-length`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |

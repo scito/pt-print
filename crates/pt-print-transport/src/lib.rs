@@ -10,6 +10,8 @@
 
 #[cfg(all(feature = "bluetooth", target_os = "linux"))]
 mod bluetooth;
+#[cfg(all(feature = "bluetooth", target_os = "linux"))]
+mod bluetoothctl;
 mod clock;
 mod device_path;
 #[cfg(any(test, feature = "testing"))]
@@ -147,6 +149,17 @@ pub trait BluetoothConnector {
         ))
     }
 
+    /// The paired devices of any kind, for `--list-bluetooth` (Linux, FR-EXT-14); does not connect
+    /// to them.
+    ///
+    /// # Errors
+    /// [`TransportError`] if the devices cannot be listed or this build cannot do it.
+    fn paired(&mut self) -> Result<Vec<PairedDevice>, TransportError> {
+        Err(TransportError::Io(
+            "bluetooth support is not available in this build".to_owned(),
+        ))
+    }
+
     /// The serial ports of the system, for `--list-ports` and the hints of FR-PLT-02 (Q-90).
     ///
     /// # Errors
@@ -156,6 +169,15 @@ pub trait BluetoothConnector {
             "bluetooth serial ports are not available in this build".to_owned(),
         ))
     }
+}
+
+/// A device paired with this computer (FR-EXT-14).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PairedDevice {
+    /// Bluetooth address (`XX:XX:XX:XX:XX:XX`).
+    pub address: String,
+    /// The name of the device, without control characters.
+    pub name: String,
 }
 
 /// A serial port of the system (FR-PLT-02, Q-90).

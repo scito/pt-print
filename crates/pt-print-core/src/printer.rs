@@ -8,12 +8,13 @@
 
 use std::cell::RefCell;
 
-use pt_print_protocol::device::{DeviceFlags, find_by_usb_id};
+use pt_print_protocol::device::{DeviceFlags, find_by_usb_id, model_of_bluetooth_name};
 use pt_print_protocol::session::{Observer, Page, PrintError, Profile, Session, StatusReadError};
 use pt_print_protocol::status::{MEDIA_TYPE_LAMINATED, error_bit};
 use pt_print_protocol::{
-    BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, RasterImage, SerialPortKind, Status,
-    StatusKind, TapeInfo, Transport, TransportError, UsbDeviceInfo, raster, tape,
+    BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, PairedDevice, RasterImage,
+    SerialPortKind, Status, StatusKind, TapeInfo, Transport, TransportError, UsbDeviceInfo, raster,
+    tape,
 };
 use pt_print_render::{
     Bitmap, Ends, Label, Length, LostLine, RenderEvent, Resolution, TapePreview, join,
@@ -220,6 +221,12 @@ pub enum PrinterError {
     /// Enumerating USB devices failed, exit 5.
     #[error("cannot list USB devices: {0}")]
     Enumerate(TransportError),
+    /// `--list-bluetooth`: no paired printer (FR-EXT-14), exit 5.
+    #[error("No paired P-Touch printer found")]
+    NoPairedPrinter,
+    /// The paired devices cannot be listed (FR-EXT-14), exit 5.
+    #[error("cannot list Bluetooth devices: {0}")]
+    ListPaired(TransportError),
     /// Opening or claiming the device failed, exit 5 (Q-57).
     #[error("cannot open {name}: {error}")]
     Open {
@@ -1219,6 +1226,23 @@ pub fn list_connected(
                 .map(|device| ConnectedPrinter::new(device, usb))
         })
         .collect())
+}
+
+/// The paired printers (`--list-bluetooth`, FR-EXT-14): the devices whose name starts with a model
+/// of the device table; does not connect to them.
+///
+/// # Errors
+/// [`PrinterError::ListPaired`] if the devices cannot be listed, [`PrinterError::NoPairedPrinter`]
+/// if there is no printer among them.
+pub fn list_paired(
+    connector: &mut dyn BluetoothConnector,
+) -> Result<Vec<PairedDevice>, PrinterError> {
+    let mut devices = connector.paired().map_err(PrinterError::ListPaired)?;
+    devices.retain(|device| model_of_bluetooth_name(&device.name).is_some());
+    if devices.is_empty() {
+        return Err(PrinterError::NoPairedPrinter);
+    }
+    Ok(devices)
 }
 
 /// Whether `serial` matches the device; ASCII case is ignored (Windows writes the instance ID
