@@ -20,6 +20,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ### Fixed
 
 - `-W` with a text whose lines do not fit across the tape: `<n> lines do not fit on a tape of <px> px` instead of `word '' is longer than …` (FR-LAY-05).
+- A font in color such as Noto Color Emoji no longer prints empty spaces: characters it has only in color count as missing and come from the built-in fonts (FR-TXT-03, Q-218).
+- `--font 'Noto Emoji'` is found although Noto Color Emoji is installed too; the built-in font stands in, also with weights such as `:bold` (FR-PLT-03, Q-218).
 
 ## [0.3.1] - 2026-12-28
 

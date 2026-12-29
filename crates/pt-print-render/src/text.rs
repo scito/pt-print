@@ -18,7 +18,7 @@ use skrifa::outline::{
 use skrifa::raw::TableProvider;
 use skrifa::raw::tables::head;
 use skrifa::string::StringId;
-use skrifa::{GlyphId, MetadataProvider};
+use skrifa::{GlyphId, MetadataProvider, Tag};
 use swash::FontRef;
 use swash::shape::ShapeContext;
 use swash::text::Codepoint;
@@ -131,6 +131,8 @@ pub struct Face {
     name: Arc<str>,
     /// If this is Roboto Mono: the face of Roboto for characters it lacks (FR-TXT-03, Q-217).
     roboto: Option<RobotoStyle>,
+    /// Whether the font has glyphs in color, which may lack an outline.
+    color: bool,
 }
 
 /// Where the glyph of a character comes from (FR-TXT-03).
@@ -155,6 +157,32 @@ fn is_ignorable(character: char) -> bool {
             | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}'
     )
 }
+
+/// The tables with glyphs in color.
+const COLOR_TABLES: [Tag; 4] = [
+    Tag::new(b"COLR"),
+    Tag::new(b"CBDT"),
+    Tag::new(b"sbix"),
+    Tag::new(b"SVG "),
+];
+
+/// Whether glyph `id` has a picture in color and no outline.
+fn is_only_color(font: &skrifa::FontRef<'_>, id: GlyphId) -> bool {
+    let location = Location::default();
+    let has_outline = font.outline_glyphs().get(id).is_some_and(|outline| {
+        outline_commands(&outline, None, OUTLINE_TEST_PX, &location, 1.0).is_some()
+    });
+    !has_outline
+        && (font.color_glyphs().get(id).is_some()
+            || font
+                .bitmap_strikes()
+                .glyph_for_size(Size::unscaled(), id)
+                .is_some()
+            || font.svg().is_ok_and(|svg| svg.glyph_data(id).is_some()))
+}
+
+/// Size at which [`is_only_color`] looks for an outline; any size will do.
+const OUTLINE_TEST_PX: f32 = 100.0;
 
 /// Skin tones of emoji (Fitzpatrick modifiers).
 fn is_skin_tone(character: char) -> bool {
@@ -213,11 +241,17 @@ impl Face {
                 let weight = attributes.weight.value().max(f32::from(data.weight));
                 RobotoStyle::new(weight, attributes.style != Style::Normal)
             });
+        let color = skrifa::FontRef::from_index(&data.bytes, data.index).is_ok_and(|font| {
+            COLOR_TABLES
+                .iter()
+                .any(|tag| font.table_data(*tag).is_some())
+        });
         Some(Self {
             data,
             ligatures: Ligatures::default(),
             name: "".into(),
             roboto,
+            color,
         })
     }
 
@@ -244,10 +278,12 @@ impl Face {
         skrifa::FontRef::from_index(&self.data.bytes, self.data.index).ok()
     }
 
-    /// The glyph of `character`; `None` if the font lacks it.
+    /// The glyph of `character`; `None` if the font lacks it or has it only in color, which would
+    /// print as an empty space (FR-TXT-03, Q-218).
     pub(crate) fn glyph_id(&self, character: char) -> Option<u32> {
-        let id = self.outline_font()?.charmap().map(character)?.to_u32();
-        (id != 0).then_some(id)
+        let font = self.outline_font()?;
+        let id = font.charmap().map(character)?;
+        (id != GlyphId::NOTDEF && !(self.color && is_only_color(&font, id))).then_some(id.to_u32())
     }
 
     /// The face that supplies `character`: this one, or if it lacks a character beyond ASCII, the
@@ -1543,6 +1579,23 @@ mod tests {
         for character in ['🔒', '⚠', '✔', '→'] {
             assert!(!std::ptr::eq(roboto.supplying(character).unwrap(), emoji));
         }
+    }
+
+    #[test]
+    fn fr_txt_03_glyphs_only_in_color() {
+        // Q-218: they have no outline, so they count as missing; a space has neither
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/fonts/TestColor.ttf"
+        );
+        let mut fonts = SystemFonts::from_paths([] as [&str; 0]);
+        let color = Face::new(fonts.load(&FontSpec::parse(file).unwrap()).unwrap()).unwrap();
+        assert!(color.glyph_id('🔋').is_none());
+        assert!(color.glyph_id('✓').is_some() && color.glyph_id(' ').is_some());
+        assert!(std::ptr::eq(
+            color.supplying('🔋').unwrap(),
+            embedded::emoji_face().unwrap()
+        ));
     }
 
     #[test]

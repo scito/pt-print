@@ -450,6 +450,9 @@ mod tests {
             ("Roboto", 400),
             ("roboto:bold:italic", 700),
             ("Roboto Mono:bold", 700),
+            // Q-218: all weights in one file
+            ("Noto Emoji", 400),
+            ("NotoEmoji:bold", 700),
         ] {
             let font = fonts.load(&FontSpec::parse(value).unwrap()).unwrap();
             assert_eq!((font.weight, font.path), (weight, None), "{value}");

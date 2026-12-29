@@ -39,11 +39,14 @@ const ROBOTO_MONO: Family = [
 ];
 
 /// The font file of the embedded `family` (lower case, without spaces) that matches best; `None`
-/// for any other family.
+/// for any other family. Noto Emoji has its weights in one file; it is needed although it is
+/// always embedded for missing characters, as fontconfig may hide an installed one behind Noto
+/// Color Emoji.
 pub(crate) fn font(family: &str, weight: u16, italic: bool) -> Option<Vec<u8>> {
     let [regular, bold, regular_italic, bold_italic] = match family {
         "roboto" => ROBOTO,
         "robotomono" => ROBOTO_MONO,
+        "notoemoji" => return decompress(EMOJI),
         _ => return None,
     };
     let compressed = match (weight > LAST_REGULAR_WEIGHT, italic) {
