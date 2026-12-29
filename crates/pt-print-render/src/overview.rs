@@ -32,13 +32,13 @@ const GRID_SIZE: FontSize = FontSize::points(18);
 /// Why there is no picture of a list (FR-EXT-15).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum OverviewError {
-    /// More than [`MAX_OVERVIEW_ENTRIES`].
+    /// More than `MAX_OVERVIEW_ENTRIES`.
     #[error(
         "too many entries for a picture: {0}, the maximum is {MAX_OVERVIEW_ENTRIES}; \
          add a word to the search"
     )]
     TooMany(usize),
-    /// Larger than [`MAX_OVERVIEW_PX`].
+    /// Larger than `MAX_OVERVIEW_PX`.
     #[error(
         "the picture of {entries} entries is too large: {width} x {height} px, the maximum is \
          {MAX_OVERVIEW_PX} px; add a word to the search or use a smaller --font-size"
