@@ -421,7 +421,20 @@ pub fn render_with_margins(
         });
     }
     parts.push_element(element);
+    check_glyphs(&mut context, style.force)?;
     Ok(finish(parts, style))
+}
+
+/// Characters no font has are an error, with `-f` a warning each (FR-TXT-03, FR-CLI-14, Q-210).
+fn check_glyphs(context: &mut Context<'_>, force: bool) -> Result<(), RenderError> {
+    for error in context.engine.take_missing() {
+        if !force {
+            return Err(error.into());
+        }
+        let warning = RenderEvent::Text(TextEvent::Forced(error));
+        context.events.push(warning);
+    }
+    Ok(())
 }
 
 /// An element of the label: a print command with those that `--overlay` draws on top of it
@@ -1025,7 +1038,9 @@ fn load_face(
     if let Some(path) = &data.path {
         events.push(RenderEvent::UsingFontFile(path.clone()));
     }
-    Face::new(data).ok_or_else(|| RenderError::Font(FontError::NotFound(font.to_owned())))
+    Face::new(data)
+        .map(|face| face.with_name(font))
+        .ok_or_else(|| RenderError::Font(FontError::NotFound(font.to_owned())))
 }
 
 /// Joins images horizontally; height = highest part, top-aligned (FR-OUT-01).
@@ -2061,6 +2076,25 @@ mod tests {
         }
 
         #[test]
+        fn fr_txt_03_invisible_characters_and_accents() {
+            // Q-210: left out if no font has them; an accent joins its letter
+            let mono = LabelStyle {
+                font: "Roboto Mono".into(),
+                ..tape_12mm()
+            };
+            for style in [tape_12mm(), mono] {
+                for (given, same) in [
+                    ("⚠\u{fe0f}a", "⚠a"),
+                    ("a\u{2060}b", "ab"),
+                    ("a\u{308}b", "äb"),
+                ] {
+                    let (given, same) = (text(&[given]), text(&[same]));
+                    assert_eq!(label(&[given], &style), label(&[same], &style));
+                }
+            }
+        }
+
+        #[test]
         fn fr_plt_03_symbols() {
             // Q-213: characters the font lacks come from the embedded Noto fonts
             assert_golden(
@@ -2090,13 +2124,6 @@ mod tests {
                     ..roboto.clone()
                 };
                 let upright = Job::Vertical(VerticalSetting::Upright(upright));
-                let boxes = line.replace(['→', '✓', '⚙'], "\u{4e00}");
-                if !latex {
-                    assert_ne!(
-                        label(&[upright.clone(), text(&[line])], &style),
-                        label(&[upright.clone(), text(&[&boxes])], &style)
-                    );
-                }
                 label(&[upright, text(&[line])], &style);
             }
         }

@@ -483,7 +483,7 @@ pt-print --force-tape-width 76 -w label.png --multi-label --full-width --vmargin
 
 #### Forcing output (`-f`)
 
-An image (`-i`) higher than the tape, a text block higher than the tape (with `--font-size`), overlapping lines, a Markdown rule over a line, a drawing outside `--draw-viewbox`, a `--vmargin` smaller than the strip that is not printed and a QR code with modules of 1 dot are errors. `-f`/`--force` turns them into warnings and prints anyway: images are cut evenly at the top and bottom, text is placed by `--valign` and cut. `-f` does not change the automatic font size and has no configuration key. `--force` is `-f`; `--force-tape-width` needs at least `--force-`.
+An image (`-i`) higher than the tape, a text block higher than the tape (with `--font-size`), overlapping lines, a Markdown rule over a line, a drawing outside `--draw-viewbox`, a `--vmargin` smaller than the strip that is not printed a QR code with modules of 1 dot and a character that neither the font nor the built-in symbol fonts have (e.g. most emoji) are errors. `-f`/`--force` turns them into warnings and prints anyway: images are cut evenly at the top and bottom, text is placed by `--valign` and cut, a missing character is an empty box. `-f` does not change the automatic font size and has no configuration key. `--force` is `-f`; `--force-tape-width` needs at least `--force-`.
 
 ```sh
 pt-print -f --font-size 30 'Hg\nHg'
@@ -976,6 +976,7 @@ The result is `target/x86_64-pc-windows-gnu/release/pt-print.exe`; it needs only
 - **`no status reply on bluetooth channel N`**: the printer uses another RFCOMM channel than the one given with `-N` (leave `-N` out to search it), or another program or device is connected to it.
 - **`no status reply on any bluetooth channel (1-30)`** (`-N auto`): the printer is busy printing, or another program or device is connected to it.
 - **`no media (no tape or cover open)`** or another printer error: insert a tape cassette and close the cover. The PT-P710BT reports an open cover as "no media" too. `pt-print --info` shows all errors that the printer reports.
+- **`no glyph for '…'`**: neither the font nor the built-in symbol fonts have this character; choose a font that has it with `--font`, or print an empty box with `-f`.
 - **`font '…' not found`**: the font chosen with `--font`, `--code-font` or in the configuration file is not installed (`fc-list` shows the installed fonts on Linux). Roboto and Roboto Mono are always available.
 - **`lp command not found`**: install `cups-client`. `lp command exited …` shows the message of `lp`, e.g. an unknown printer name in `--lp-options '-d …'` (`lpstat -p` lists the printers).
 - **`--preview requires a graphical environment`**: `-P` needs a desktop session; over SSH write a PNG with `-w` instead.

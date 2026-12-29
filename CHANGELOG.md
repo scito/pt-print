@@ -13,6 +13,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ### Changed
 
 - `--font`, `--code-font` and `--font-size` are settings like `-a` (FR-CLI-03, Q-212): with `--multi-label` they apply to the following texts, so one label can have several fonts and sizes. Before an `-n` they apply from this line on: `pt-print --multi-label -t Title -s 8 -n Subtitle` (Q-214). Without `--multi-label`, different values are an error; before, the last one won.
+- A character that neither the font nor the built-in symbol fonts have is an error, `no glyph for '🙂' (U+1F642) in font 'Roboto'`, instead of an empty box without a message; with `-f` a warning (FR-TXT-03, FR-CLI-14, Q-210). Invisible characters such as the variation selector in `⚠️` are left out.
 
 ### Fixed
 

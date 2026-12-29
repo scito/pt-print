@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use skrifa::instance::{Location, Size};
 use skrifa::outline::{
@@ -18,6 +19,7 @@ use skrifa::raw::tables::head;
 use skrifa::{GlyphId, MetadataProvider};
 use swash::FontRef;
 use swash::shape::ShapeContext;
+use swash::text::Codepoint;
 use swash::zeno::{Command, Fill, Format, Mask, Placement, Stroke, Transform, Vector};
 
 use crate::bitmap::Bitmap;
@@ -123,6 +125,31 @@ impl Ligatures {
 pub struct Face {
     data: FontData,
     ligatures: Ligatures,
+    /// The font as chosen, for messages (FR-TXT-03).
+    name: Arc<str>,
+}
+
+/// Where the glyph of a character comes from (FR-TXT-03).
+enum Supply<'a> {
+    /// The font, or an embedded font for symbols.
+    Face(&'a Face),
+    /// No font has it, and it is invisible: left out.
+    Invisible,
+    /// No font has it.
+    Missing,
+}
+
+/// Characters without ink and width that only affect others (`Default_Ignorable_Code_Point` of
+/// Unicode), e.g. the variation selector in `⚠️`.
+fn is_ignorable(character: char) -> bool {
+    matches!(
+        character,
+        '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}'
+            | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}'
+            | '\u{ffa0}' | '\u{fff0}'..='\u{fff8}' | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}'
+    )
 }
 
 impl Face {
@@ -135,7 +162,17 @@ impl Face {
         Some(Self {
             data,
             ligatures: Ligatures::default(),
+            name: "".into(),
         })
+    }
+
+    /// The same face with the font as chosen, for messages.
+    #[must_use]
+    pub fn with_name(self, name: &str) -> Self {
+        Self {
+            name: name.into(),
+            ..self
+        }
     }
 
     /// The same face with these ligatures.
@@ -170,24 +207,66 @@ impl Face {
         }
     }
 
+    /// The characters of `text` with their places and where their glyphs come from.
+    fn supplies<'a>(
+        &'a self,
+        text: &'a str,
+    ) -> impl Iterator<Item = (usize, char, Supply<'a>)> + 'a {
+        let mut before = None;
+        text.char_indices().map(move |(at, character)| {
+            // shaping joins a letter and its accent if the font has them as one character
+            let joined = before
+                .and_then(|before| char::compose(before, character))
+                .filter(|&joined| self.glyph_id(joined).is_some());
+            let variant = || {
+                let font = self.outline_font()?;
+                font.charmap().map_variant(before?, character)
+            };
+            let supply = if joined.is_some() || self.glyph_id(character).is_some() {
+                Supply::Face(self)
+            } else if is_ignorable(character) {
+                if variant().is_some() {
+                    Supply::Face(self)
+                } else {
+                    Supply::Invisible
+                }
+            } else {
+                self.supplying(character)
+                    .map_or(Supply::Missing, Supply::Face)
+            };
+            before = joined.or(Some(character));
+            (at, character, supply)
+        })
+    }
+
+    /// The characters of `text` that no font has (FR-TXT-03, Q-210).
+    fn missing<'a>(&'a self, text: &'a str) -> impl Iterator<Item = char> + 'a {
+        self.supplies(text)
+            .filter(|(_, _, supply)| matches!(supply, Supply::Missing))
+            .map(|(_, character, _)| character)
+    }
+
     /// `text` in parts set in one face each: this one, also for characters no font has, or an
-    /// embedded font for symbols.
+    /// embedded font for symbols. Invisible characters no font has are left out.
     fn parts<'a>(&'a self, text: &'a str) -> Vec<(&'a Self, &'a str)> {
         if text.is_ascii() {
             return vec![(self, text)];
         }
-        let mut parts = Vec::new();
+        let mut parts: Vec<(&Self, &str)> = Vec::new();
         let (mut current, mut start) = (self, 0);
-        for (at, character) in text.char_indices() {
-            let face = self.supplying(character).unwrap_or(self);
-            if !std::ptr::eq(face, current) {
-                if at > start {
-                    parts.push((current, &text[start..at]));
-                }
-                (current, start) = (face, at);
-            }
+        for (at, character, supply) in self.supplies(text) {
+            let (face, next) = match supply {
+                Supply::Face(face) if std::ptr::eq(face, current) => continue,
+                Supply::Missing if std::ptr::eq(self, current) => continue,
+                Supply::Face(face) => (face, at),
+                Supply::Missing => (self, at),
+                Supply::Invisible => (current, at + character.len_utf8()),
+            };
+            parts.push((current, &text[start..at]));
+            (current, start) = (face, next);
         }
         parts.push((current, &text[start..]));
+        parts.retain(|(_, part)| !part.is_empty());
         parts
     }
 
@@ -227,6 +306,8 @@ pub struct TextEngine {
     threshold: Option<u8>,
     /// Hinting instances by face, weight and pixel size (the font size search measures often).
     hinting: HashMap<HintingKey, Option<HintingInstance>>,
+    /// Characters no font has in the texts drawn so far, with the font as chosen, each once.
+    missing: Vec<(char, Arc<str>)>,
 }
 
 /// Face (data address, index, weight) and pixel size in 1/64 px.
@@ -443,7 +524,20 @@ impl TextEngine {
             shape: ShapeContext::new(),
             threshold,
             hinting: HashMap::new(),
+            missing: Vec::new(),
         }
+    }
+
+    /// The characters no font has in the texts drawn since the last call, each once per font
+    /// (FR-TXT-03, Q-210): [`TextError::NoGlyph`].
+    pub(crate) fn take_missing(&mut self) -> Vec<TextError> {
+        let missing = std::mem::take(&mut self.missing).into_iter();
+        missing
+            .map(|(character, font)| TextError::NoGlyph {
+                character,
+                font: font.to_string(),
+            })
+            .collect()
     }
 
     /// Calls `f` with the mask and the pixel origin of every glyph of `text` (FR-TXT-06): lines
@@ -625,6 +719,12 @@ impl TextEngine {
         size: FontSize,
         resolution: Resolution,
     ) {
+        for character in face.missing(text) {
+            let entry = (character, Arc::clone(&face.name));
+            if !self.missing.contains(&entry) {
+                self.missing.push(entry);
+            }
+        }
         self.for_each_dot(face, text, size, resolution, |dx, dy| {
             let (px, py) = (x + dx, y + dy);
             if px >= 0 && py >= 0 {
@@ -884,6 +984,14 @@ pub enum TextEvent {
 /// Errors when rendering a text block.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum TextError {
+    /// FR-TXT-03 (Q-210): neither the font nor the embedded fonts for symbols have a character.
+    #[error("no glyph for '{}' (U+{:04X}) in font '{font}'", shown(*character), u32::from(*character))]
+    NoGlyph {
+        /// The character.
+        character: char,
+        /// The font as chosen, with its style.
+        font: String,
+    },
     /// FR-TXT-04.
     #[error("could not estimate needed font size")]
     FontSizeNotFound,
@@ -1012,6 +1120,15 @@ fn max_len_mm(max_len: Length, dpi: u32) -> String {
     match max_len {
         Length::CentiMm(centi) => format!("{:.1}", f64::from(centi) / 100.0),
         Length::Px(px) => mm(px, dpi),
+    }
+}
+
+/// `character` for a message; a control character as an escape, e.g. `\t`.
+fn shown(character: char) -> String {
+    if character.is_control() {
+        character.escape_default().to_string()
+    } else {
+        character.to_string()
     }
 }
 

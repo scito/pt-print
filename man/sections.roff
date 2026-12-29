@@ -113,8 +113,9 @@ Text and formulas of a text block have the same size, so a high formula makes th
 Not with \fB\-W\fR and \fB\-\-vertical\fR.
 .SH "FORCING OUTPUT"
 An image (\fB\-i\fR) higher than the tape, a text block higher than the tape (with
-\fB\-\-font\-size\fR), overlapping lines, a Markdown rule over a line and a
-\fB\-\-vmargin\fR smaller than the strip that is not printed are errors.
+\fB\-\-font\-size\fR), overlapping lines, a Markdown rule over a line, a
+\fB\-\-vmargin\fR smaller than the strip that is not printed and a character that neither the font
+nor the built\-in symbol fonts have are errors.
 \fB\-f\fR/\fB\-\-force\fR turns them into warnings and prints anyway: images are cut evenly
 at the top and bottom, text is placed by \fB\-\-valign\fR and cut.
 \fB\-f\fR does not change the automatic font size.

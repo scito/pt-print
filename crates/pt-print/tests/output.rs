@@ -1013,6 +1013,34 @@ fn v29_font_margin_config_key() {
 }
 
 #[test]
+fn fr_txt_03_missing_characters() {
+    // Q-210: an error, the first one; with -f one warning per character and font
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = write(&CliRunner::new(), dir.path(), &["a🙂一", "-n", "🙂"]);
+    assert_eq!(outcome.code, 1);
+    assert_eq!(
+        outcome.stderr,
+        "no glyph for '🙂' (U+1F642) in font 'Roboto'\ncould not render text\n"
+    );
+    let args = ["-f", "-m", "a🙂一", "-n", "🙂 `🙂` a\u{fe0f}"];
+    let outcome = write(&CliRunner::new(), dir.path(), &args);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    let warnings: Vec<&str> = outcome
+        .stdout
+        .lines()
+        .filter(|line| line.starts_with("warning"))
+        .collect();
+    assert_eq!(
+        warnings,
+        [
+            "warning: no glyph for '🙂' (U+1F642) in font 'Roboto'",
+            "warning: no glyph for '一' (U+4E00) in font 'Roboto'",
+            "warning: no glyph for '🙂' (U+1F642) in font 'Roboto Mono'",
+        ]
+    );
+}
+
+#[test]
 fn fr_cli_14_force_text() {
     // -f: the errors of text that does not fit become warnings on stdout, exit 0
     let dir = tempfile::tempdir().unwrap();
@@ -1028,6 +1056,11 @@ fn fr_cli_14_force_text() {
         (
             vec!["--vbox", "cap", "-m", "--font-size", "16", r"Hg\n---\nÄb"],
             "warning: horizontal rule overlaps line 1\n",
+        ),
+        // Q-210
+        (
+            vec!["Hi 🙂"],
+            "warning: no glyph for '🙂' (U+1F642) in font 'Roboto'\n",
         ),
     ] {
         let outcome = write(&CliRunner::new(), dir.path(), &args);
