@@ -481,11 +481,12 @@ pt-print -f --font-size 30 'Hg\nHg'
 
 Every print starts with about 20–30 mm of blank tape (the distance between cutter and print head). Put several labels into one print instead of printing them one by one: with `--multi-label` (configuration key `multi-label`) `-C` between them cuts the tape there, and each part is a label of its own. `--pad` and cut marks (`-c`) leave them on one strip to cut by hand; `--copies` repeats the same label.
 
-With `--multi-label`, settings such as `-a`, `--invert`, `--frame` or `--max-length` apply from their position on, up to their next occurrence. This is also the way to change them within a label, e.g. a frame around only a part of it:
+With `--multi-label`, settings such as `-a`, `--font`, `--font-size`, `--invert`, `--frame` or `--max-length` apply from their position on, up to their next occurrence. This is also the way to change them within a label, e.g. a frame around only a part of it:
 
 ```sh
 pt-print --multi-label 'Port 1' -C 'Port 2' -C 'Port 3'
 pt-print --multi-label --invert -p 2 230V -p 2 --no-invert -p 2 'Panel 3'
+pt-print --multi-label --font Roboto:bold 'Router' -p 2 --font 'Roboto Mono' -s 9 '10.0.0.1'
 ```
 
 Without `--multi-label` there is one label. The same setting with different values stops with `--align is given with different values, use --multi-label`, a `-C` between texts or other content with `--cut between print commands needs --multi-label`. `-C` before or after the label is allowed.

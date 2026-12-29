@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use crate::Length;
+use crate::font_size::FontSize;
 use crate::text::Align;
 use crate::vertical::VerticalSetting;
 
@@ -59,6 +60,31 @@ pub enum Job {
     /// `--valign`, `--line-distribution`, `--line-spacing` or `--line-gap` for the following
     /// text blocks until the next one of the same option (FR-TXT-07, M11.2); renders nothing.
     Vertical(VerticalSetting),
+    /// `--font`, `--code-font` or `--font-size` for the following text blocks until the next one of
+    /// the same option (FR-CLI-03, Q-212); renders nothing.
+    Font(FontSetting),
+}
+
+/// One of the order-dependent options of the font (FR-CLI-03, Q-212).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FontSetting {
+    /// `--font` (FR-TXT-03).
+    Font(String),
+    /// `--code-font` (FR-MD-07).
+    CodeFont(String),
+    /// `--font-size` (FR-TXT-04).
+    Size(FontSize),
+}
+
+impl FontSetting {
+    /// The long name of the option, for messages (V26, V44).
+    pub fn option(&self) -> &'static str {
+        match self {
+            Self::Font(_) => "font",
+            Self::CodeFont(_) => "code-font",
+            Self::Size(_) => "font-size",
+        }
+    }
 }
 
 impl Job {
@@ -68,6 +94,7 @@ impl Job {
         match self {
             Self::Align(_) => Some("align"),
             Self::Vertical(setting) => Some(setting.option()),
+            Self::Font(setting) => Some(setting.option()),
             _ => None,
         }
     }

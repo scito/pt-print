@@ -6,14 +6,16 @@
 # options on the command line win. Switches turned on here are turned off with
 # --no-<switch> (e.g. --no-markdown); --no-config ignores this file.
 
-# Font: a name with optional styles, or a font file (default Roboto).
+# Font: a name with optional styles, or a font file (default Roboto); applies until the first
+# --font.
 # font = "Roboto:bold"
-# Font for inline code with markdown (default Roboto Mono).
+# Font for inline code with markdown (default Roboto Mono); applies until the first --code-font.
 # code-font = "Roboto Mono"
 # Ligatures of the texts (--ligatures): "standard" (default) or "all", also the optional ones of
 # the font; applies until the first --ligatures.
 # ligatures = "all"
-# Font size in points (-s), e.g. 8.5; 0 or "auto" = automatic (default).
+# Font size in points (-s), e.g. 8.5; 0 or "auto" = automatic (default); applies until the first
+# --font-size.
 # font-size = 0
 # Coverage in percent from which a dot of text is black (--text-threshold): 1-100 or "auto"
 # (default: 44, 36 with high-resolution); smaller is heavier.

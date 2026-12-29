@@ -8,9 +8,9 @@ use std::ffi::OsString;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
-    Align, Angle, Arguments, BtChannel, Ends, FontSize, FrameStyle, JobListBuilder, Length,
-    Ligatures, LineDistribution, LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId, Overlay,
-    Platform, QrEcc, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError,
+    Align, Angle, Arguments, BtChannel, Ends, FontSetting, FontSize, FrameStyle, JobListBuilder,
+    Length, Ligatures, LineDistribution, LineSpacing, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, OptionId,
+    Overlay, Platform, QrEcc, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError,
     VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range,
     line_gap_in_range, max_len_in_range, measure_extra_valid, tape_of_width,
 };
@@ -290,11 +290,11 @@ fn definition(platform: Platform) -> Command {
                 "Set LaTeX formulas between $ in texts, also with --markdown, e.g. \
                  '$R_1 = 10\\,\\mathrm{k}\\Omega$' (single quotes); \\$ is the character $",
             ),
-            value("font", "font", "file>|<name")
+            appended(value("font", "font", "file>|<name"))
                 .help("Use font <file> or <name>[:<style>...] (default Roboto)"),
-            value("code-font", "code-font", "name")
+            appended(value("code-font", "code-font", "name"))
                 .help("Font for inline code with --markdown (default Roboto Mono)"),
-            value("font-size", "font-size", "size")
+            appended(value("font-size", "font-size", "size"))
                 .short('s')
                 .alias("fontsize")
                 .help("Font size in pt, e.g. 8.5; auto (default) or 0: as large as the tape allows"),
@@ -881,20 +881,16 @@ fn strict_at_least(
 }
 
 /// `--font-size`: `auto` or 0 (automatic) or 0.01–144 with up to two decimal places (FR-CLI-02, Q-129).
-fn font_size(matches: &ArgMatches) -> Result<Option<FontSize>, ArgsError> {
-    string(matches, "font-size")
-        .map(|value| {
-            let size = if full_word("font-size", &value) == AUTO {
-                Some(FontSize::AUTOMATIC)
-            } else {
-                FontSize::parse(&value)
-            };
-            size.ok_or(ArgsError::InvalidValue {
-                option: "font-size",
-                value,
-            })
-        })
-        .transpose()
+fn font_size(value: String) -> Result<FontSize, ArgsError> {
+    let size = if full_word("font-size", &value) == AUTO {
+        Some(FontSize::AUTOMATIC)
+    } else {
+        FontSize::parse(&value)
+    };
+    size.ok_or(ArgsError::InvalidValue {
+        option: "font-size",
+        value,
+    })
 }
 
 /// `--qr-ecc`: `low`, `medium`, `quartile` or `high` in any case, also abbreviated (FR-QR-01).
@@ -1181,6 +1177,9 @@ enum PrintCommand {
     SvgPath(String),
     Overlay(String),
     Align(String),
+    Font(String),
+    CodeFont(String),
+    FontSize(String),
     /// An option of FR-TXT-07: its id and value.
     Vertical(&'static str, String),
     Cut,
@@ -1213,6 +1212,9 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
     values("draw-svg-path", &PrintCommand::SvgPath);
     values("overlay", &PrintCommand::Overlay);
     values("align", &PrintCommand::Align);
+    values("font", &PrintCommand::Font);
+    values("code-font", &PrintCommand::CodeFont);
+    values("font-size", &PrintCommand::FontSize);
     for id in [
         "valign",
         "line-distribution",
@@ -1310,6 +1312,11 @@ fn job_list(matches: &ArgMatches) -> Result<JobListBuilder, ArgsError> {
                     })?;
                 builder.align(align);
             }
+            PrintCommand::Font(font) => builder.font(FontSetting::Font(font)),
+            PrintCommand::CodeFont(font) => builder.font(FontSetting::CodeFont(font)),
+            PrintCommand::FontSize(value) => {
+                builder.font(FontSetting::Size(font_size(value)?));
+            }
             PrintCommand::Vertical(option, value) => {
                 builder.vertical(vertical_setting(option, value)?);
             }
@@ -1330,9 +1337,6 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         text_files: builder.text_files().to_vec(),
         // set by the caller, who knows stdin
         stdin_is_terminal: false,
-        font: string(matches, "font"),
-        code_font: string(matches, "code-font"),
-        font_size: font_size(matches)?,
         measure_extra: measure_extra(matches)?,
         text_threshold: text_threshold(matches)?,
         write_png: string(matches, "write-png").map(Into::into),
@@ -1473,16 +1477,27 @@ mod tests {
 
     #[test]
     fn q_208_short_option_of_the_font_size() {
-        let size = |args: &[&str]| run(args, Platform::Linux).font_size;
-        let points = |value| FontSize::parse(value);
-        assert_eq!(size(&["-s", "8.5", "x"]), points("8.5"));
-        assert_eq!(size(&["-s8.5", "x"]), points("8.5"));
-        assert_eq!(size(&["-ms", "12", "x"]), points("12"));
+        let sizes = |args: &[&str]| -> Vec<FontSize> {
+            let jobs = run(args, Platform::Linux).jobs;
+            jobs.into_iter()
+                .filter_map(|job| match job {
+                    pt_print_core::Job::Font(FontSetting::Size(size)) => Some(size),
+                    _ => None,
+                })
+                .collect()
+        };
+        let points = |value| vec![FontSize::parse(value).unwrap()];
+        assert_eq!(sizes(&["-s", "8.5", "x"]), points("8.5"));
+        assert_eq!(sizes(&["-s8.5", "x"]), points("8.5"));
+        assert_eq!(sizes(&["-ms", "12", "x"]), points("12"));
         for automatic in ["auto", "0"] {
-            assert_eq!(size(&["-s", automatic, "x"]), Some(FontSize::AUTOMATIC));
+            assert_eq!(sizes(&["-s", automatic, "x"]), [FontSize::AUTOMATIC]);
         }
-        // the last one wins
-        assert_eq!(size(&["--font-size", "8", "-s", "9", "x"]), points("9"));
+        // a setting like -a (Q-212): both count
+        assert_eq!(
+            sizes(&["--font-size", "8", "-s", "9", "x"]),
+            [points("8"), points("9")].concat()
+        );
     }
 
     #[test]

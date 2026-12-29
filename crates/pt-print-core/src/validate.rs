@@ -7,7 +7,8 @@ use std::ops::RangeInclusive;
 
 use pt_print_protocol::{DeviceInfo, device};
 use pt_print_render::{
-    Align, Angle, Ends, FontSize, Job, Vertical, VerticalSetting, is_font_file, overlay_group,
+    Align, Angle, Ends, FontSetting, FontSize, Job, Vertical, VerticalSetting, is_font_file,
+    overlay_group,
 };
 
 use crate::arguments::{Arguments, OptionId, TransportKind};
@@ -315,8 +316,6 @@ fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
 pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, ValidationError> {
     let markdown = markdown(args, config);
     let latex = args.latex.or(config.latex).unwrap_or(false);
-    let font = args.font.clone().or_else(|| config.font.clone());
-    let code_font = args.code_font.clone().or_else(|| config.code_font.clone());
     // A transport from the configuration counts for the checks unless the command line names one
     // (FR-CFG-04). Without a printer it has no effect (Q-190).
     let forced = tape_width_option(args);
@@ -343,12 +342,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     let args = &one_or_more_labels(args, multi_label)?;
     check_tape_width(args, preview)?;
     // V4
-    if markdown
-        && [&font, &code_font]
-            .into_iter()
-            .flatten()
-            .any(|f| is_font_file(f))
-    {
+    if markdown && has_font_file(&args.jobs, config) {
         return Err(ValidationError::MarkdownFontFile);
     }
     check_job_lengths(&args.jobs)?;
@@ -365,12 +359,14 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     let (debug, quiet) = debug_and_quiet(args, config);
 
     let settings = Settings {
-        font: font.unwrap_or_else(|| DEFAULT_FONT.to_owned()),
-        code_font: code_font.unwrap_or_else(|| DEFAULT_CODE_FONT.to_owned()),
-        font_size: args
-            .font_size
-            .or(config.font_size)
-            .unwrap_or(FontSize::AUTOMATIC),
+        // The font before the first of its options (FR-CLI-03, Q-212).
+        font: config.font.as_deref().unwrap_or(DEFAULT_FONT).to_owned(),
+        code_font: config
+            .code_font
+            .as_deref()
+            .unwrap_or(DEFAULT_CODE_FONT)
+            .to_owned(),
+        font_size: config.font_size.unwrap_or(FontSize::AUTOMATIC),
         // `None`: the default of the resolution in use (FR-TXT-06).
         text_threshold: text_threshold(args, config),
         // Alignment before the first `-a` (Q-91).
@@ -418,6 +414,31 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         settings,
         action,
     })
+}
+
+/// V4: whether `--font`, `--code-font` or their configuration keys name a font file. A key counts
+/// unless its option stands before the first text block and so replaces it (Q-212).
+fn has_font_file(jobs: &[Job], config: &ConfigValues) -> bool {
+    let first_text = jobs
+        .iter()
+        .position(|job| matches!(job, Job::Text(_)))
+        .unwrap_or(jobs.len());
+    let replaced = |option: &str| {
+        jobs.iter()
+            .take(first_text)
+            .any(|job| job.setting_option() == Some(option))
+    };
+    let from_file = [("font", &config.font), ("code-font", &config.code_font)]
+        .into_iter()
+        .filter(|(option, _)| !replaced(option))
+        .filter_map(|(_, font)| font.as_ref());
+    jobs.iter()
+        .filter_map(|job| match job {
+            Job::Font(FontSetting::Font(font) | FontSetting::CodeFont(font)) => Some(font),
+            _ => None,
+        })
+        .chain(from_file)
+        .any(|font| is_font_file(font))
 }
 
 /// V46, V47: `--overlay` stands between two print commands of the same label (FR-OUT-10).
@@ -1075,22 +1096,47 @@ mod tests {
         for font in ["/usr/share/fonts/x.ttf", "Foo.TTF", "x.otf", "x.TTC", "./x"] {
             let args = Arguments {
                 markdown: Some(true),
-                font: Some(font.into()),
+                jobs: vec![Job::Font(FontSetting::Font(font.into()))],
                 ..linux()
             };
             assert_eq!(err(&args), ValidationError::MarkdownFontFile, "{font}");
         }
         let args = Arguments {
             markdown: Some(true),
-            code_font: Some("mono.ttf".into()),
+            jobs: vec![Job::Font(FontSetting::CodeFont("mono.ttf".into()))],
             ..linux()
         };
         assert_eq!(err(&args), ValidationError::MarkdownFontFile);
         let args = Arguments {
-            font: Some("x.ttf".into()),
+            jobs: vec![Job::Font(FontSetting::Font("x.ttf".into()))],
             ..linux()
         };
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
+    }
+
+    #[test]
+    fn v4_font_file_of_the_configuration() {
+        // Q-212: the key counts unless --font replaces it for every text block
+        let config = ConfigValues {
+            font: Some("x.ttf".into()),
+            ..ConfigValues::default()
+        };
+        let text = || Job::Text(vec!["x".into()]);
+        let font = || Job::Font(FontSetting::Font("Roboto".into()));
+        let resolved = |jobs: Vec<Job>, multi_label| {
+            let args = Arguments {
+                markdown: Some(true),
+                multi_label: Some(multi_label),
+                jobs,
+                ..linux()
+            };
+            resolve(&args, &config).map(|_| ())
+        };
+        let error = Err(ValidationError::MarkdownFontFile);
+        assert_eq!(resolved(vec![text()], false), error);
+        assert_eq!(resolved(vec![text(), font()], false), Ok(()));
+        assert_eq!(resolved(vec![font(), text()], true), Ok(()));
+        assert_eq!(resolved(vec![text(), font(), text()], true), error);
     }
 
     #[test]

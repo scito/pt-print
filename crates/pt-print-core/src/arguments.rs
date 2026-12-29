@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use pt_print_protocol::{TAPES, TapeInfo};
-use pt_print_render::{Ends, FontSize, Job, Length, QrEcc};
+use pt_print_render::{Ends, Job, Length, QrEcc};
 
 use crate::platform::Platform;
 use crate::request::BtChannel;
@@ -345,12 +345,6 @@ pub struct Arguments {
     pub text_files: Vec<TextFile>,
     /// Whether stdin is a terminal (V41).
     pub stdin_is_terminal: bool,
-    /// `--font`.
-    pub font: Option<String>,
-    /// `--code-font`.
-    pub code_font: Option<String>,
-    /// `--font-size`, 0 or 0.01–144 (FR-CLI-02, Q-129).
-    pub font_size: Option<FontSize>,
     /// `--measure-extra` (Q-141).
     pub measure_extra: Option<String>,
     /// `--text-threshold`, 1–100 (FR-TXT-06).

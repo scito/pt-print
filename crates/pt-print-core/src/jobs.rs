@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Builds the job list from the print commands in command-line order (FR-CLI-03, FR-TXT-01/02).
 
-use pt_print_render::{Align, Job, Length, Overlay, VerticalSetting, math};
+use pt_print_render::{Align, FontSetting, Job, Length, Overlay, VerticalSetting, math};
 
 use crate::{TextFile, TextFileKind};
 
@@ -103,6 +103,12 @@ impl JobListBuilder {
     /// blocks until the next one of the same option (FR-TXT-07, M11.2).
     pub fn vertical(&mut self, setting: VerticalSetting) {
         self.jobs.push(Job::Vertical(setting));
+    }
+
+    /// `--font`, `--code-font`, `--font-size`: for the following text blocks until the next one of
+    /// the same option (FR-CLI-03, Q-212).
+    pub fn font(&mut self, setting: FontSetting) {
+        self.jobs.push(Job::Font(setting));
     }
 
     /// `-i` / `-I`.

@@ -43,6 +43,12 @@ fn q_194_settings_apply_to_the_whole_label() {
         (&[text, "-a", "c"][..], &["-a", "c", text][..]),
         (&["a", "-p", "2", "--invert"], &["--invert", "a", "-p", "2"]),
         (&["a", "--frame", "b"], &["--frame", "a", "b"]),
+        // Q-212
+        (&["a", "-s", "8", "b"], &["-s", "8", "a", "b"]),
+        (
+            &["a", "--font", "Roboto Mono"],
+            &["--font", "Roboto Mono", "a"],
+        ),
         (
             &["a", "--vmargin", "2", "-c", "b"],
             &["--vmargin", "2", "a", "-c", "b"],
@@ -74,6 +80,9 @@ fn v44_different_values() {
             &["--draw-stroke", "2px", "x", "--draw-stroke", "3px"],
             "draw-stroke",
         ),
+        (&["--font", "Roboto", "x", "--font", "Roboto Mono"], "font"),
+        (&["--code-font", "A", "x", "--code-font", "B"], "code-font"),
+        (&["-s", "10", "x", "--font-size", "20"], "font-size"),
         // also before a -C of its own
         (&["-a", "l", "-a", "r"], "align"),
     ] {
@@ -95,8 +104,8 @@ fn v44_different_values() {
     assert_eq!(args(&twice), args(&once));
     // global options: the last one wins
     assert_eq!(
-        label(&["--font-size", "10", "x", "--font-size", "20"]),
-        label(&["--font-size", "20", "x"])
+        label(&["--text-threshold", "10", "x", "--text-threshold", "80"]),
+        label(&["--text-threshold", "80", "x"])
     );
 }
 

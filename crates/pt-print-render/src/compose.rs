@@ -11,7 +11,7 @@ use crate::font::{FontError, FontProvider, FontSpec};
 use crate::font_size::FontSize;
 use crate::frame::{Frame, FrameTooSmall};
 use crate::image::{ImageError, ImageSource};
-use crate::job::{Job, Overlay, overlay_group};
+use crate::job::{FontSetting, Job, Overlay, overlay_group};
 use crate::markdown::{self, MarkdownError};
 use crate::math::{self, Formula, FormulaFonts, MathError};
 use crate::qr::{self, Across, Neighbours, QrEcc, QrError};
@@ -65,6 +65,18 @@ pub struct LabelStyle {
     pub qr_ecc: QrEcc,
     /// `-f`: an image or text that does not fit is clipped with a warning (FR-CLI-14).
     pub force: bool,
+}
+
+impl LabelStyle {
+    /// Applies `--font`, `--code-font` or `--font-size`; it replaces the earlier value of the
+    /// same option (Q-212).
+    fn apply_font(&mut self, setting: &FontSetting) {
+        match setting {
+            FontSetting::Font(font) => self.font.clone_from(font),
+            FontSetting::CodeFont(font) => self.code_font.clone_from(font),
+            FontSetting::Size(size) => self.font_size = *size,
+        }
+    }
 }
 
 /// What happened while rendering; the CLI turns events into output.
@@ -224,24 +236,23 @@ impl Context<'_> {
     /// The formula `tex`, laid out on first use; characters missing in the fonts for formulas
     /// come from `font` (`--font`, FR-TEX-03).
     pub fn formula(&mut self, tex: &str, font: &str) -> Result<Rc<Formula>, RenderError> {
-        if let Some(formula) = self.faces.formulas.get(tex) {
+        let key = (tex.to_owned(), font.to_owned());
+        if let Some(formula) = self.faces.formulas.get(&key) {
             return Ok(Rc::clone(formula));
         }
         // single characters, no ligatures
         let face = self.face(font, Ligatures::Standard)?;
         let formula = Rc::new(Formula::new(tex, &face, &mut self.faces.formula_fonts)?);
-        self.faces
-            .formulas
-            .insert(tex.to_owned(), Rc::clone(&formula));
+        self.faces.formulas.insert(key, Rc::clone(&formula));
         Ok(formula)
     }
 }
 
-/// Faces by font value and formulas; each value is looked up once per label.
+/// Faces by font value and formulas by their text and font; each value is looked up once per label.
 #[derive(Default)]
 pub(crate) struct FaceCache {
     faces: HashMap<String, Face>,
-    formulas: HashMap<String, Rc<Formula>>,
+    formulas: HashMap<(String, String), Rc<Formula>>,
     formula_fonts: FormulaFonts,
 }
 
@@ -325,9 +336,8 @@ pub fn render_with_margins(
         overlap: style.overlap,
         ..Parts::default()
     };
-    // `style.align` is the alignment before the first `-a` (Q-91).
-    let mut align = style.align;
-    let mut vertical = style.vertical;
+    // `style` has the settings before the first of their options (Q-91, Q-212).
+    let mut current = style.clone();
     // `--vmargin` was given, not only the configuration key (Q-168)
     let mut vmargin_given = false;
     // `--frame` or `--no-frame` since the start of the last element
@@ -337,13 +347,17 @@ pub fn render_with_margins(
     for (index, job) in jobs.iter().enumerate() {
         match job {
             Job::Align(next) => {
-                align = *next;
+                current.align = *next;
                 continue;
             }
             Job::Vertical(setting) => {
                 frame_changed |= matches!(setting, VerticalSetting::Frame(_));
-                vertical.apply(*setting);
+                current.vertical.apply(*setting);
                 vmargin_given |= matches!(setting, VerticalSetting::VMargin(_));
+                continue;
+            }
+            Job::Font(setting) => {
+                current.apply_font(setting);
                 continue;
             }
             Job::Overlay(ink) => {
@@ -352,7 +366,8 @@ pub fn render_with_margins(
             }
             _ => {}
         }
-        if let (Job::Text(_), Some((distribution, valign))) = (job, vertical.ignored_distribution())
+        if let (Job::Text(_), Some((distribution, valign))) =
+            (job, current.vertical.ignored_distribution())
         {
             context
                 .events
@@ -374,20 +389,15 @@ pub fn render_with_margins(
         };
         let (invert, frame) = match &below {
             Some((_, below)) => (below.invert, below.frame),
-            None => parts.start_element(jobs, index, &vertical, style)?,
-        };
-        let inner = LabelStyle {
-            align,
-            vertical,
-            ..style.clone()
+            None => parts.start_element(jobs, index, &current.vertical, style)?,
         };
         if vmargin_given && !matches!(job, Job::Cutmark | Job::Pad(_)) {
-            inner.check_margins(context.events)?;
+            current.check_margins(context.events)?;
         }
         let (image, contents) = render_job(
             &mut context,
             job,
-            &inner,
+            &current,
             frame.as_ref(),
             qr_neighbours(jobs, index, style.vertical.invert, frame.as_ref()),
         )?;
@@ -1911,6 +1921,59 @@ mod tests {
                 vertical,
                 ..tape_12mm()
             }
+        }
+
+        #[test]
+        fn q_212_fonts_of_blocks() {
+            let mono = || Job::Font(FontSetting::Font("Roboto Mono".into()));
+            let size = |points| Job::Font(FontSetting::Size(FontSize::points(points)));
+            let styled = |font: &str, font_size| LabelStyle {
+                font: font.into(),
+                font_size,
+                ..tape_12mm()
+            };
+            let auto = FontSize::AUTOMATIC;
+            let one = |line: &str, font: &str, font_size| {
+                label(&[text(&[line])], &styled(font, font_size))
+            };
+            let side_by_side = |parts: &[Bitmap]| crate::join(parts).unwrap();
+            // --font and --font-size apply to the following text blocks up to the next one
+            let jobs = [
+                text(&["A1"]),
+                mono(),
+                text(&["B2"]),
+                size(9),
+                text(&["C3"]),
+                Job::Font(FontSetting::Font("Roboto".into())),
+                size(0),
+                text(&["D4"]),
+            ];
+            let parts = [
+                one("A1", "Roboto", auto),
+                one("B2", "Roboto Mono", auto),
+                one("C3", "Roboto Mono", FontSize::points(9)),
+                one("D4", "Roboto", auto),
+            ];
+            assert_eq!(label(&jobs, &tape_12mm()), side_by_side(&parts));
+            // --code-font, with -m
+            let markdown = LabelStyle {
+                markdown: true,
+                ..tape_12mm()
+            };
+            let code = Job::Font(FontSetting::CodeFont("Roboto".into()));
+            let plain = label(&[text(&["`x1`"])], &markdown);
+            let jobs = [text(&["`x1`"]), code, text(&["`x1`"])];
+            let both = label(&jobs, &markdown);
+            assert_ne!(both, side_by_side(&[plain.clone(), plain]));
+            // a character missing in the fonts for formulas comes from the font of its block
+            let latex = LabelStyle {
+                latex: true,
+                ..tape_12mm()
+            };
+            let formula = || text(&["$²$"]);
+            let twice = label(&[formula(), mono(), formula()], &latex);
+            let same = label(&[formula(), formula()], &latex);
+            assert_ne!(twice, same);
         }
 
         #[test]

@@ -46,7 +46,7 @@ pub use font::{FontProvider, SystemFonts, is_font_file};
 pub use font_size::FontSize;
 pub use frame::{FrameStyle, FrameTooSmall};
 pub use image::{FileImageSource, ImageSource};
-pub use job::{Job, Overlay, overlay_group};
+pub use job::{FontSetting, Job, Overlay, overlay_group};
 pub use length::{Ends, Length};
 pub use max_len::max_len_in_range;
 pub use preview::{LostLine, Note, Piece, TapePreview};

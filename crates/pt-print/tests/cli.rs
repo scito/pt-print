@@ -9,7 +9,7 @@ mod common;
 
 use common::CliRunner;
 use pt_print::args::{Parsed, parse};
-use pt_print_core::{Arguments, Ends, FontSize, Job, Length};
+use pt_print_core::{Arguments, Ends, FontSetting, FontSize, Job, Length};
 
 fn run(args: &[&str]) -> common::Outcome {
     CliRunner::new().invoke(args.iter().copied())
@@ -344,9 +344,14 @@ fn fr_cli_01_abbreviations_and_aliases() {
         "F",
     ]);
     assert_eq!(args.middlemark, Some(true));
-    assert_eq!(args.font_size, Some(FontSize::points(12)));
+    assert_eq!(
+        args.jobs,
+        [
+            Job::Font(FontSetting::Size(FontSize::points(12))),
+            Job::Font(FontSetting::Font("F".into())),
+        ]
+    );
     assert_eq!(args.write_png, Some("x.png".into()));
-    assert_eq!(args.font.as_deref(), Some("F"));
 }
 
 #[test]
@@ -382,6 +387,40 @@ fn q_91_align_applies_from_its_position() {
     assert_eq!(
         arguments(&["-a", "c", "-n", "x"]).jobs,
         vec![Job::Align(Align::Center), text(&["x"])]
+    );
+}
+
+#[test]
+fn q_212_fonts_apply_from_their_position() {
+    let args = arguments(&[
+        "--font",
+        "A",
+        "a",
+        "--code-font",
+        "M",
+        "-s",
+        "8",
+        "b",
+        "--font",
+        "B",
+        "--font-size",
+        "auto",
+        "c",
+    ]);
+    let font = |name: &str| Job::Font(FontSetting::Font(name.into()));
+    let size = |size| Job::Font(FontSetting::Size(size));
+    assert_eq!(
+        args.jobs,
+        [
+            font("A"),
+            text(&["a"]),
+            Job::Font(FontSetting::CodeFont("M".into())),
+            size(FontSize::points(8)),
+            text(&["b"]),
+            font("B"),
+            size(FontSize::AUTOMATIC),
+            text(&["c"]),
+        ]
     );
 }
 
@@ -1153,6 +1192,10 @@ fn v26_vertical_options_inside_a_text_block() {
         (&["-t", "a", "--no-vertical", "-n", "b"], "no-vertical"),
         (&["-t", "a", "--column-gap", "1", "-n", "b"], "column-gap"),
         (&["-t", "a", "--ligatures", "all", "-n", "b"], "ligatures"),
+        // until they apply per line (Q-214)
+        (&["-t", "a", "--font", "Roboto", "-n", "b"], "font"),
+        (&["-t", "a", "-s", "8", "-n", "b"], "font-size"),
+        (&["-t", "a", "--code-font", "X", "-n", "b"], "code-font"),
         (&["-t", "a", "--fold-marks", "-n", "b"], "fold-marks"),
         (&["-t", "a", "--no-fold-marks", "-n", "b"], "no-fold-marks"),
         (
@@ -1201,7 +1244,11 @@ fn fr_cli_02_font_size_with_decimals() {
         ("144", FontSize::MAX),
     ] {
         let args = arguments(&["--font-size", value, "-t", "x"]);
-        assert_eq!(args.font_size, Some(size), "{value}");
+        assert_eq!(
+            args.jobs.first(),
+            Some(&Job::Font(FontSetting::Size(size))),
+            "{value}"
+        );
     }
 }
 
@@ -1242,8 +1289,12 @@ fn fr_cli_02_strict_numbers() {
         "x",
     ]);
     assert_eq!(
-        (args.font_size, args.copies, args.timeout),
-        (Some(FontSize::AUTOMATIC), Some(2), Some(0))
+        (args.jobs.first(), args.copies, args.timeout),
+        (
+            Some(&Job::Font(FontSetting::Size(FontSize::AUTOMATIC))),
+            Some(2),
+            Some(0)
+        )
     );
 }
 
@@ -1316,14 +1367,21 @@ fn q_187_auto_and_none_replace_the_configuration() {
     assert_eq!((file.text_threshold, file.timeout), (Some(60), Some(7)));
     assert_eq!(file.margin, config.margin);
     let own = settings(&[
-        "--font-size=a",
         "--text-threshold=auto",
         "--margin=a",
         "--timeout=auto",
         "--cut-every=none",
         "x",
     ]);
-    assert_eq!(own.font_size, FontSize::AUTOMATIC);
+    // --font-size stands before the text and so replaces the value of the file (Q-212)
+    let request = resolve(&arguments(&["x", "--font-size=a"]), &config).unwrap();
+    assert_eq!(
+        request.sections,
+        [vec![
+            Job::Font(FontSetting::Size(FontSize::AUTOMATIC)),
+            text(&["x"])
+        ]]
+    );
     assert_eq!(
         (own.text_threshold, own.margin, own.timeout),
         (None, None, None)
