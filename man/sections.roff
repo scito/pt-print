@@ -367,6 +367,9 @@ Print three labels in one print and cut between them; with \fB\-w\fR one PNG fil
 \fBpt\-print \-\-sequence 01:24 'Port {n}'\fR
 Print 24 labels, Port 01 to Port 24, with a cut between them.
 .TP
+\fBpt\-print \-\-data devices.tsv '{name}\en{ip}'\fR
+Print one label per row of a table with tab-separated values; its first line names the columns.
+.TP
 \fBpt\-print \-\-chain 'Part 1' && pt\-print \-\-chain 'Part 2' && pt\-print \-C\fR
 Print two labels without feed between them, then cut.
 .TP

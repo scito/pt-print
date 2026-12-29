@@ -10,6 +10,7 @@ use pt_print_render::{ImageSource, Job};
 use crate::arguments::Arguments;
 use crate::config::ConfigValues;
 use crate::request::{Action, LabelRequest};
+use crate::table::{DataError, Table};
 use crate::validate::{ValidationError, resolve};
 
 /// The file name that stands for stdin (FR-IMG-03, FR-TXT-08).
@@ -66,6 +67,9 @@ pub enum PrepareError {
     /// A text file that cannot be used.
     #[error(transparent)]
     TextFile(#[from] TextFileError),
+    /// A table that cannot be used.
+    #[error(transparent)]
+    Data(#[from] DataError),
 }
 
 /// The result of [`prepare`].
@@ -78,11 +82,11 @@ pub struct Prepared {
     pub stdin_image: Option<Vec<u8>>,
 }
 
-/// [`resolve`] including the text files: they are read from `source` only if all rules are met and
+/// [`resolve`] including the text files and the table of `--data`: they are read from `source` only if all rules are met and
 /// a label is rendered.
 ///
 /// # Errors
-/// [`PrepareError`] for a violated rule or a text file that cannot be used.
+/// [`PrepareError`] for a violated rule or a file that cannot be used.
 pub fn prepare(
     arguments: &Arguments,
     config: &ConfigValues,
@@ -93,7 +97,7 @@ pub fn prepare(
         request.action,
         Action::WritePng { .. } | Action::Preview(_) | Action::Print(_)
     );
-    if arguments.text_files.is_empty() || !renders {
+    if (arguments.text_files.is_empty() && arguments.data.is_none()) || !renders {
         return Ok(Prepared {
             request,
             stdin_image: None,
@@ -118,6 +122,11 @@ pub fn prepare(
             }
             block.lines.splice(..1, lines);
         }
+    }
+    if let Some(data) = &mut arguments.data {
+        let bytes = source.read(&data.path);
+        let bytes = bytes.map_err(|_| DataError::Read(data.path.clone()))?;
+        data.table = Some(Table::parse(&data.path, bytes)?);
     }
     let stdin_image = image.map(|(job, bytes)| {
         replace_with_image(&mut arguments, job);

@@ -20,6 +20,7 @@ mod preview;
 mod printer;
 mod records;
 mod request;
+mod table;
 mod text_file;
 mod validate;
 
@@ -57,13 +58,14 @@ pub use pt_print_render::{
     FileImageSource, FontFamily, FontProvider, ImageSource, RenderError, RenderEvent, SystemFonts,
     TextError, TextEvent,
 };
-pub use records::{RecordPlace, Records, Sequence, UnknownPlaceholder};
+pub use records::{RecordName, RecordPlace, Records, Sequence, UnknownPlaceholder};
 pub use request::{
     AUTO_BT_ADDRESS, AUTO_BT_CHANNELS, Action, BtAddress, BtChannel, DEFAULT_BT_CHANNEL,
     DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_FONT, DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX,
     DEFAULT_MODEL, DEFAULT_TIMEOUT_S, LabelRequest, LpTarget, MAX_CUT_EVERY, OutputTarget,
     PrinterTarget, Settings, WidthSource,
 };
+pub use table::{DataError, DataFile, Row, Table};
 pub use text_file::{PrepareError, Prepared, TextFile, TextFileError, TextFileKind, prepare};
 pub use validate::{ValidationError, debug_and_quiet, is_valid_bluetooth_address, resolve};
 

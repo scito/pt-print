@@ -14,6 +14,7 @@ use crate::frame::{Frame, FrameTooSmall};
 use crate::image::{ImageError, ImageSource};
 use crate::job::{FontSetting, Job, Overlay, overlay_group};
 use crate::line::{Line, lines_of};
+use crate::literal::plain;
 use crate::markdown::{self, MarkdownError};
 use crate::math::{self, Formula, FormulaFonts, MathError};
 use crate::qr::{self, Across, Neighbours, QrEcc, QrError};
@@ -710,7 +711,7 @@ fn text_block(
     let unescaped: Vec<Line>;
     let lines = if style.latex {
         let unescape = |line: &Line| Line {
-            text: line.text.replace("\\$", "$"),
+            text: plain(&line.text.replace("\\$", "$")),
             font: Rc::clone(&line.font),
         };
         unescaped = lines.iter().map(unescape).collect();

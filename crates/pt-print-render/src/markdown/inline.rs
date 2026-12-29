@@ -8,6 +8,7 @@
 //! list of sections with style bits, a matched pair adds its style to all nodes between opener
 //! and closer.
 
+use crate::literal::is_literal;
 use std::ops::{BitOr, BitOrAssign};
 
 use crate::math::formula_length;
@@ -241,7 +242,7 @@ impl Parser<'_> {
         if matches!(ch, b'~' | b'+') && len != 2 {
             return;
         }
-        let boundary = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+        let boundary = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric() && !is_literal(c));
         let can_open = boundary(before) && after.is_some_and(|c| !c.is_whitespace());
         let can_close = before.is_some_and(|c| !c.is_whitespace()) && boundary(after);
         if can_open || can_close {

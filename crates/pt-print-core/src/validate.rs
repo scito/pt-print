@@ -15,7 +15,7 @@ use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
 use crate::jobs::{label_settings, split_escaped};
 use crate::platform::Platform;
-use crate::records::{Filler, MAX_RECORDS, Records, UnknownPlaceholder};
+use crate::records::{Filler, MAX_RECORDS, Records, Source, UnknownPlaceholder};
 use crate::request::{
     AUTO_BT_ADDRESS, Action, BtAddress, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES,
     DEFAULT_FONT, DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, LabelRequest, LpTarget,
@@ -204,14 +204,17 @@ pub enum ValidationError {
     #[error(transparent)]
     InvalidCharacter(#[from] InvalidCharacter),
     /// V53 (FR-EXT-08).
-    #[error("Option --sequence requires {{n}} in a text, a QR code or the path of an image")]
-    NoPlaceholder,
+    #[error("Option --{} requires {what} in a text, a QR code or the path of an image", .0.long(), what = placeholder(*.0, .1))]
+    NoPlaceholder(OptionId, String),
     /// V54 (FR-EXT-08).
     #[error(transparent)]
     UnknownPlaceholder(#[from] UnknownPlaceholder),
     /// V55 (FR-EXT-08).
-    #[error("--sequence has {0} numbers, more than {MAX_RECORDS} only with --force")]
-    TooManyRecords(u64),
+    #[error("--{} has {count} {what}, more than {MAX_RECORDS} only with --force", .0.long(), count = .1, what = records_of(*.0))]
+    TooManyRecords(OptionId, u64),
+    /// V56 (FR-EXT-09).
+    #[error("Options --sequence and --data can't be used together")]
+    SequenceWithData,
     /// V50 (FR-EXT-15): the sample of the picture of `--list-fonts` is not one line.
     #[error("Option --text must be given once, with one line, for --list-fonts with --preview")]
     FontSample,
@@ -237,9 +240,10 @@ impl ValidationError {
             Self::NothingAfterOverlay => "V47",
             Self::OverlayWithFlag => "V48",
             Self::InvalidCharacter(_) => "V49",
-            Self::NoPlaceholder => "V53",
+            Self::NoPlaceholder(..) => "V53",
             Self::UnknownPlaceholder(_) => "V54",
-            Self::TooManyRecords(_) => "V55",
+            Self::TooManyRecords(..) => "V55",
+            Self::SequenceWithData => "V56",
             Self::FontSample => "V50",
             Self::PictureWithoutWord => "V51",
             Self::TransportsExclusive(_) => "V7",
@@ -281,6 +285,24 @@ impl ValidationError {
     }
 }
 
+/// The missing placeholder, for V53; `name`: the first one there is.
+fn placeholder(option: OptionId, name: &str) -> String {
+    if option == OptionId::Data {
+        format!("a placeholder such as {{{name}}}")
+    } else {
+        format!("{{{name}}}")
+    }
+}
+
+/// The records of `--data` or `--sequence`, for V55.
+fn records_of(option: OptionId) -> &'static str {
+    if option == OptionId::Data {
+        "rows"
+    } else {
+        "numbers"
+    }
+}
+
 /// Whether `address` has the form `XX:XX:XX:XX:XX:XX` with hex digits (V12).
 pub fn is_valid_bluetooth_address(address: &str) -> bool {
     let groups: Vec<&str> = address.split(':').collect();
@@ -295,7 +317,7 @@ pub(crate) fn is_bluetooth_value(value: &str) -> bool {
     value == AUTO_BT_ADDRESS || is_valid_bluetooth_address(value)
 }
 
-/// V40: stdin is read by one `-i`, `-I`, `--text-file` or positional `-` at most. V41: the
+/// V40: stdin is read by one `-i`, `-I`, `--text-file`, `--data` or positional `-` at most. V41: the
 /// positional `-` does not wait for input from a terminal.
 fn check_stdin(args: &Arguments) -> Result<(), ValidationError> {
     let images = args.jobs.iter().filter_map(|job| match job {
@@ -303,8 +325,10 @@ fn check_stdin(args: &Arguments) -> Result<(), ValidationError> {
         _ => None,
     });
     let files = args.text_files.iter().map(|file| &file.path);
+    let data = args.data.iter().map(|data| &data.path);
     if images
         .chain(files)
+        .chain(data)
         .filter(|path| path.as_os_str() == STDIN)
         .count()
         > 1
@@ -342,7 +366,7 @@ fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
 
 /// Applies all rules and merges the command line with the configuration (FR-CLI-06, FR-CFG-03).
 ///
-/// Checks run in this order: `--config`/`--no-config`, V25, V46, V47, V26 or V45 and V44, V42, V1, V2, V4, V27, V35, V5, V7, V8, V9, V10, V11,
+/// Checks run in this order: `--config`/`--no-config`, V25, V46, V47, V26 or V45 and V44, V42, V1, V2, V4, V27, V35, V56, V5, V7, V8, V9, V10, V11,
 /// V12, V13, V43, V21, V22, V23, V55, V54, V49, V53; the first violation is returned.
 ///
 /// # Errors
@@ -380,6 +404,9 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         return Err(ValidationError::MarkdownFontFile);
     }
     check_job_lengths(&args.jobs)?;
+    if args.sequence.is_some() && args.data.is_some() {
+        return Err(ValidationError::SequenceWithData);
+    }
     check_stdin(args)?;
     check_transport_options(args, transport)?;
     let high_resolution = args
@@ -442,8 +469,9 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     labels(args, settings, action)
 }
 
-/// The request with its sections, with `--sequence` those of every number (FR-EXT-08; V49,
-/// V53–V55). Without a label (`--info`, only `-C`) the series has no effect.
+/// The request with its sections, with `--sequence` or `--data` those of every record (FR-EXT-08,
+/// FR-EXT-09; V49, V53–V55). Without a label (`--info`, only `-C`) the series has no effect, and
+/// before [`crate::prepare`] has read the table there is none.
 fn labels(
     args: &Arguments,
     settings: Settings,
@@ -455,7 +483,10 @@ fn labels(
         Ok::<_, ValidationError>(sections(&jobs, &args.cuts))
     };
     let renders = !matches!(action, Action::Info(_) | Action::Cut(_));
-    let Some(sequence) = args.sequence.filter(|_| renders) else {
+    let table = args.data.as_ref().and_then(|data| data.table.as_ref());
+    let source = args.sequence.map(Source::Sequence);
+    let source = source.or(table.map(Source::Table));
+    let Some(source) = source.filter(|_| renders) else {
         let (sections, cut_before, cut_after) = split(None)?;
         return Ok(LabelRequest {
             sections,
@@ -466,9 +497,9 @@ fn labels(
             action,
         });
     };
-    let count = sequence.count();
+    let count = source.count();
     if count > MAX_RECORDS && !args.force {
-        return Err(ValidationError::TooManyRecords(count));
+        return Err(ValidationError::TooManyRecords(source.option(), count));
     }
     let mut request = LabelRequest {
         sections: Vec::new(),
@@ -479,18 +510,20 @@ fn labels(
         action,
     };
     let mut records = Records {
-        values: Vec::new(),
+        names: Vec::new(),
         sections: 1,
     };
     // the first pass of `prepare` does not know yet what the files contain
     let unread = args.text_files.iter().any(|file| file.lines == 0);
-    for number in sequence.numbers() {
-        let filler = Filler::number(number.clone());
+    for filler in source.records() {
         let (sections, cut_before, cut_after) = split(Some(&filler))?;
         if !filler.used() && !unread {
-            return Err(ValidationError::NoPlaceholder);
+            return Err(ValidationError::NoPlaceholder(
+                source.option(),
+                filler.first(),
+            ));
         }
-        records.values.push(number);
+        records.names.push(filler.record);
         // every record has the same print commands
         records.sections = sections.len();
         request.sections.extend(sections);

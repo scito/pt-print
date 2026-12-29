@@ -602,6 +602,27 @@ This example is run by the tests:
 pt-print --tape-width 12 --sequence 08:10 'Port {n}' -w port.png
 ```
 
+#### Labels from a table (`--data`)
+
+`--data <file>` prints one label per row of a table, with a cut between them. The file contains tab-separated values (TSV); its first line names the columns, and `{name}` stands for the value of a column, in the same places as `{n}` of `--sequence`. For a table `devices.tsv`:
+
+```text
+name	ip	url
+web	10.0.0.1	https://web.example.com
+db	10.0.0.2	https://db.example.com
+```
+
+```sh
+pt-print --data devices.tsv '{name}\n{ip}' -Q '{url}'
+wl-paste | pt-print --data - '{name}'                         # cells copied in a spreadsheet
+```
+
+- LibreOffice exports TSV as "Text CSV" with `{Tab}` as field delimiter and without string delimiter; copied cells are tab-separated too.
+- Values print as they are: `*`, `$`, `\n` or braces in a cell have no meaning, also with `-m` and `--latex`. An empty cell is an empty text.
+- The names of the columns can be any text without braces; upper and lower case matter. Empty lines are skipped, every row needs as many cells as there are columns.
+- Font size, copies, preview, files of `-w` and the limit of 1000 are those of `--sequence`, which cannot be combined with `--data`.
+- If printing stops with an error, a message names the line of the file: `stopped at line 5 (4 of 10)`. Print the rest with `(head -n 1 devices.tsv; tail -n +5 devices.tsv) | pt-print --data - …`.
+
 #### Narrower stroke about 23 mm after the cut (`--compensate-cut`)
 
 With automatic cutting (`--auto-cut`, `--copies`, `-C`) one vertical stroke of a longer label can come out thinner than the others, or a thin line can be missing, always about 22.7 mm after the left edge of the label. The image is correct; the printer causes it: there its cutter reaches the start of the label, so it stops printing, cuts off the blank tape or the previous label, and goes on about one dot short. This was measured on the PT-P710BT and happens there with `ptouch-print` and Brother's Design&Print too.
@@ -795,6 +816,7 @@ The options of all platforms; an option that exists only on some platforms names
 |---|---|
 | `--copies <number>` | Sets the number of identical prints |
 | `--sequence <from:to[:step]>` | Print one label for each number, which replaces {n} in texts, QR codes and image paths, e.g. 1:24, 01:24 (two digits) or 24:1; {{ and }} print braces |
+| `--data <file>` | Print one label for each row of a table with tab-separated values (- for stdin); its first line names the columns, whose values replace {name} as with --sequence |
 | `--require-tape <mm>` | Print only if a tape of this width in mm is in the printer, otherwise stop with an error: 3.5, 6, 9, 12, 18, 21, 24 or 36 |
 | `-A, --auto-cut` (alias `--precut`) | Add a cut before the label (useful in chain mode for cuts with minimal waste) |
 | `-8, --chain` | Skip final feed of label and any automatic cut |
@@ -1233,7 +1255,7 @@ State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Drawings | from SVG path data (`--draw-svg-path`), lines or filled; texts, images and drawings on top of each other, in black or cut out in white (`--overlay`) | no | no |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, vertical line or bar (`--vline`), white on black (`--invert`), frame in nine styles (`--frame`), up to the edges of the tape (`--full-width`), padding in mm or px, margin in mm or px, the same or different at both ends (`--margin`, `--feed` in dots), margin at the top and bottom edge (`--vmargin`) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
-| Several labels | series of numbers (`--sequence`), `--copies`, `--cut-every`, `--multi-label` with `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT); `--compensate-cut` replaces the raster line that the PT-P710BT loses with automatic cutting | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
+| Several labels | series of numbers (`--sequence`), one per row of a table (`--data`, TSV), `--copies`, `--cut-every`, `--multi-label` with `-C` (cut between labels in one print), `-8`/`--chain`, `-A`/`--auto-cut` (alias `--precut`), `--halfcut` (models with a half cutter in their Brother reference, e.g. PT-P750W, PT-P900, PT-E560BT); `--compensate-cut` replaces the raster line that the PT-P710BT loses with automatic cutting | `--copies`, `--cut-every`, `--chain`, `--precut`, `--halfcut` (printers with a half cutter) | `--copies`, one label per text argument |
 | High resolution | `-H`/`--high-resolution` (alias `--hires`): 2× along the tape, the label keeps its length; models with high resolution in their Brother reference | `--hires` (2× along the tape, the image must be twice as long) | no |
 | Raster compression | opt-in `--compress` (PackBits, `Z` for empty lines; PT-P710BT, PT-P750W), otherwise uncompressed PackBits runs as `ptouch-print` | uncompressed PackBits runs | always (PackBits, `Z` for empty lines) |
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
