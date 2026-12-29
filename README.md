@@ -102,7 +102,7 @@ There are several ways to enter characters that are not on the keyboard:
 
 Everything else after a backslash stays text, e.g. `C:\users`. The character of `\u` is always text, never a Markdown marker. `\u` is not replaced in files, QR codes, Markdown code and formulas. `\u{5c}u03a9` prints `\u03a9` itself.
 
-Useful characters for labels, to copy; all of them print with the default fonts Roboto and Roboto Mono:
+The page [Built-in symbols](docs/symbols.md) shows about 2,300 symbols and emoji as they print, with names to search for. A selection of useful characters for labels, to copy; all of them print with the default fonts Roboto and Roboto Mono:
 
 - **Units and mathematics:** `° µ Ω ± × ÷ ≈ ≠ ≤ ≥ ∞ √ ² ³ ½ ¼ ¾ ‰`
 - **Greek:** `α β γ δ λ π φ Δ Σ Φ`
@@ -1137,12 +1137,13 @@ State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt
 
 ## License and credits
 
-GPL-3.0-only, see [`LICENSE`](LICENSE). The repository follows [REUSE](https://reuse.software): source files start with an SPDX license identifier line for `GPL-3.0-only`, [`REUSE.toml`](REUSE.toml) covers the other files (fonts: Apache-2.0 and OFL-1.1), and the license texts are in [`LICENSES/`](LICENSES/). `reuse lint` checks it (also in CI).
+GPL-3.0-only, see [`LICENSE`](LICENSE). The repository follows [REUSE](https://reuse.software): source files start with an SPDX license identifier line for `GPL-3.0-only`, [`REUSE.toml`](REUSE.toml) covers the other files (fonts: Apache-2.0 and OFL-1.1, names of symbols: Unicode-3.0), and the license texts are in [`LICENSES/`](LICENSES/). `reuse lint` checks it (also in CI).
 
 - `ptouch-print` by Dominic Radermacher, GPL-3.0.
 - `pt-p710bt-label-maker` by Jason Antman and contributors, CC BY 4.0 (attribution required).
 - Built-in fonts Roboto (Apache-2.0) and Roboto Mono (OFL-1.1) by Google, see [`tests/fonts/`](tests/fonts/README.md).
 - Built-in fonts Noto Sans Symbols, Noto Sans Symbols 2 and Noto Sans Math by the Noto project and Google (OFL-1.1, [license](tests/fonts/LICENSE-NotoSymbols.txt)), Noto Emoji by Google (OFL-1.1, [license](tests/fonts/LICENSE-NotoEmoji.txt)).
+- Names and search words in [Built-in symbols](docs/symbols.md) from the Unicode Character Database and CLDR by Unicode, Inc. ([Unicode-3.0](LICENSES/Unicode-3.0.txt)).
 - LaTeX formulas with [RaTeX](https://crates.io/crates/ratex-layout) (MIT) and the KaTeX fonts (OFL-1.1, [license](tests/fonts/LICENSE-KaTeX.txt)).
 - Brother "Software Developer's Manual – Raster Command Reference PT-E550W/P750W/P710BT" 1.02 as protocol reference (not redistributed).
 

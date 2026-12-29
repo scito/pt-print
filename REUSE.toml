@@ -39,3 +39,10 @@ path = ["tests/fonts/NotoEmoji.ttf", "tests/fonts/LICENSE-NotoEmoji.txt"]
 precedence = "override"
 SPDX-FileCopyrightText = "2013 Google LLC"
 SPDX-License-Identifier = "OFL-1.1"
+
+# Names, groups and search words of Unicode and CLDR (NFR-07, tools/symbols/make_symbols.py)
+[[annotations]]
+path = ["data/symbols.tsv", "docs/symbols.md"]
+precedence = "override"
+SPDX-FileCopyrightText = ["1991-2025 Unicode, Inc.", "The pt-print contributors"]
+SPDX-License-Identifier = "GPL-3.0-only AND Unicode-3.0"
