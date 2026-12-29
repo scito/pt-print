@@ -92,6 +92,13 @@ pub enum RenderEvent {
     FontLookupUnavailable,
     /// The font file used (FR-TXT-03, `--debug`).
     UsingFontFile(std::path::PathBuf),
+    /// No face has the name of the font, the closest one of its family is used (FR-TXT-03, Q-232).
+    ClosestFont {
+        /// The font as given.
+        font: String,
+        /// The family.
+        family: String,
+    },
     /// Font size events of a text block (FR-TXT-04).
     Text(TextEvent),
     /// `-f`: an image higher than the tape was clipped (FR-IMG-01, FR-CLI-14).
@@ -1085,6 +1092,12 @@ fn load_face(
         events.push(RenderEvent::FontLookupUnavailable);
     }
     let data = fonts.load(&spec)?;
+    if let Some(family) = &data.closest_in {
+        events.push(RenderEvent::ClosestFont {
+            font: font.to_owned(),
+            family: family.clone(),
+        });
+    }
     if let Some(path) = &data.path {
         events.push(RenderEvent::UsingFontFile(path.clone()));
     }
@@ -1163,6 +1176,39 @@ mod tests {
             &mut FileImageSource::new(std::io::empty()),
             &mut Vec::new(),
         )
+    }
+
+    #[test]
+    fn fr_txt_03_event_for_the_closest_font() {
+        /// Finds every name only as another name of the family Roboto.
+        struct Closest(SystemFonts);
+        impl FontProvider for Closest {
+            fn load(&mut self, _: &FontSpec) -> Result<crate::font::FontData, FontError> {
+                let mut data = self.0.load(&FontSpec::parse("auto")?)?;
+                data.closest_in = Some("Roboto".into());
+                Ok(data)
+            }
+            fn lookup_available(&mut self) -> bool {
+                true
+            }
+            fn families(&mut self, _: &dyn Fn(&str) -> bool) -> Vec<crate::FontFamily> {
+                Vec::new()
+            }
+        }
+        let mut events = Vec::new();
+        load_face(
+            "Robot:bold",
+            &mut Closest(SystemFonts::default()),
+            &mut events,
+        )
+        .unwrap();
+        assert_eq!(
+            events,
+            [RenderEvent::ClosestFont {
+                font: "Robot:bold".into(),
+                family: "Roboto".into(),
+            }]
+        );
     }
 
     #[test]

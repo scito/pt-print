@@ -11,7 +11,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::embedded;
-use fontique::{Collection, CollectionOptions, FontStyle, FontWeight, FontWidth, SourceKind};
+use fontique::{
+    Collection, CollectionOptions, FamilyInfo, FontInfo, FontStyle, FontWeight, FontWidth,
+    SourceKind,
+};
+use skrifa::string::StringId;
+use skrifa::{FontRef, MetadataProvider};
 
 /// Weight names of the style syntax (FR-TXT-03).
 const WEIGHTS: &[(&str, u16)] = &[
@@ -223,6 +228,9 @@ pub struct FontData {
     pub path: Option<PathBuf>,
     /// Requested weight, applied to variable fonts.
     pub weight: u16,
+    /// The family, if none of its faces has the name asked for and the closest one was taken
+    /// (Q-232).
+    pub closest_in: Option<String>,
 }
 
 /// Finds fonts (NFR-14: injectable, tests use fonts from the repository).
@@ -236,8 +244,9 @@ pub trait FontProvider {
     /// Whether the platform font lookup works (FR-TXT-03: else warning, only files work).
     fn lookup_available(&mut self) -> bool;
 
-    /// The families that can be chosen by name, sorted without regard to case (FR-EXT-13).
-    fn families(&mut self) -> Vec<FontFamily>;
+    /// The families that can be loaded by a name for which `wanted` is true, sorted without
+    /// regard to case (FR-EXT-13).
+    fn families(&mut self, wanted: &dyn Fn(&str) -> bool) -> Vec<FontFamily>;
 }
 
 /// A family that `--font` finds by its name (FR-EXT-13).
@@ -253,12 +262,10 @@ pub struct FontFamily {
 /// them without a word (FR-EXT-13, Q-229).
 pub fn find_fonts(fonts: &mut dyn FontProvider, query: &str) -> Vec<FontFamily> {
     let query = query.to_lowercase();
-    let mut families = fonts.families();
-    families.retain(|family| {
-        let name = family.name.to_lowercase();
+    fonts.families(&|name| {
+        let name = name.to_lowercase();
         query.split_whitespace().all(|word| name.contains(word))
-    });
-    families
+    })
 }
 
 /// Font lookup with `fontique`: system fonts, or only the given files (tests); then the embedded
@@ -353,6 +360,7 @@ fn embedded_font(family: &str, weight: u16, slant: Slant) -> Option<FontData> {
         index: 0,
         path: None,
         weight,
+        closest_in: None,
     })
 }
 
@@ -366,6 +374,7 @@ fn load_file(path: &Path, weight: u16) -> Result<FontData, FontError> {
         index: 0,
         path: Some(path.to_owned()),
         weight,
+        closest_in: None,
     })
 }
 
@@ -383,13 +392,14 @@ fn find(collection: &mut Collection, family: &str, weight: u16, slant: Slant) ->
         Slant::Italic => FontStyle::Italic,
         Slant::Oblique => FontStyle::Oblique(None),
     };
-    // No synthetic bold or italic (FR-TXT-03).
-    let font = info.match_font(
-        FontWidth::NORMAL,
-        style,
-        FontWeight::new(f32::from(weight)),
-        false,
-    )?;
+    let (font, weight, closest) = if normalize(info.name()) == wanted {
+        (closest_face(&info, style, weight)?, weight, false)
+    } else {
+        match named_face(&info, &wanted, slant, weight) {
+            Some((font, weight)) => (font, weight, false),
+            None => (closest_face(&info, style, weight)?, weight, true),
+        }
+    };
     let path = match font.source().kind() {
         SourceKind::Path(path) => Some(path.to_path_buf()),
         SourceKind::Memory(_) => None,
@@ -400,7 +410,83 @@ fn find(collection: &mut Collection, family: &str, weight: u16, slant: Slant) ->
         index: font.index(),
         path,
         weight,
+        closest_in: closest.then(|| info.name().to_owned()),
     })
+}
+
+/// The face of the family that matches best; no synthetic bold or italic (FR-TXT-03).
+fn closest_face(info: &FamilyInfo, style: FontStyle, weight: u16) -> Option<&FontInfo> {
+    let weight = FontWeight::new(f32::from(weight));
+    info.match_font(FontWidth::NORMAL, style, weight, false)
+}
+
+/// The best face among those that have the normalized name `wanted` themselves, with the weight
+/// to apply: `Noto Sans Mono Black` is one face of the family `Noto Sans Mono`, but `fontique`
+/// only knows it as another name of the whole family (Q-232).
+fn named_face<'a>(
+    info: &'a FamilyInfo,
+    wanted: &str,
+    slant: Slant,
+    weight: u16,
+) -> Option<(&'a FontInfo, u16)> {
+    let named = info.fonts().iter().filter_map(|font| {
+        let of_family = names_family(font, wanted)?;
+        // The name of a variable font for old programs is that of its default weight.
+        let default = font.axes().iter().find(|axis| axis.tag == *b"wght");
+        let applied = match default {
+            Some(axis) if !of_family && weight == REGULAR_WEIGHT => css_weight(axis.default),
+            _ => weight,
+        };
+        let has = match default {
+            Some(_) => applied,
+            None => css_weight(font.weight().value()),
+        };
+        let upright = font.style() == FontStyle::Normal;
+        let key = (
+            upright != (slant == Slant::Normal),
+            css_weight((font.width().ratio() - 1.0).abs() * 100.0),
+            weight_order(weight, has),
+        );
+        Some((key, font, applied))
+    });
+    let (_, font, weight) = named.min_by_key(|(key, ..)| *key)?;
+    Some((font, weight))
+}
+
+/// Whether the face has the normalized family name `wanted`: `Some(true)` as the name of the whole
+/// family (`name` IDs 16 and 21), `Some(false)` only as the name for programs that know no more
+/// than four styles (ID 1).
+fn names_family(font: &FontInfo, wanted: &str) -> Option<bool> {
+    let blob = font.load(None)?;
+    let face = FontRef::from_index(blob.as_ref(), font.index()).ok()?;
+    let has = |id: StringId| {
+        face.localized_strings(id)
+            .any(|name| normalize(&name.chars().collect::<String>()) == wanted)
+    };
+    if has(StringId::TYPOGRAPHIC_FAMILY_NAME) || has(StringId::WWS_FAMILY_NAME) {
+        Some(true)
+    } else {
+        has(StringId::FAMILY_NAME).then_some(false)
+    }
+}
+
+/// A weight or another small number of a font as a whole number.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn css_weight(value: f32) -> u16 {
+    value.round().clamp(0.0, 1000.0) as u16
+}
+
+/// Order of the weights a face `has` for `wanted`, the best first (CSS Fonts Level 4, 5.2).
+fn weight_order(wanted: u16, has: u16) -> (u8, u16) {
+    let distance = has.abs_diff(wanted);
+    let group = match wanted {
+        400..=500 if (wanted..=500).contains(&has) => 0,
+        400..=500 if has < wanted => 1,
+        400..=500 => 2,
+        ..400 => u8::from(has > wanted),
+        _ => u8::from(has < wanted),
+    };
+    (group, distance)
 }
 
 impl FontProvider for SystemFonts {
@@ -436,12 +522,16 @@ impl FontProvider for SystemFonts {
         self.collection().family_names().next().is_some()
     }
 
-    fn families(&mut self) -> Vec<FontFamily> {
-        let mut families: Vec<FontFamily> = self
-            .collection()
-            .family_names()
+    fn families(&mut self, wanted: &dyn Fn(&str) -> bool) -> Vec<FontFamily> {
+        let collection = self.collection();
+        let names = collection.family_names().filter(|name| wanted(name));
+        let mut names: Vec<String> = names.map(str::to_owned).collect();
+        // Not those that `load` does not find, e.g. Type 1 fonts (Q-232).
+        names.retain(|name| collection.family_by_name(name).is_some());
+        let mut families: Vec<FontFamily> = names
+            .into_iter()
             .map(|name| FontFamily {
-                name: name.to_owned(),
+                name,
                 built_in: false,
             })
             .collect();
@@ -449,6 +539,7 @@ impl FontProvider for SystemFonts {
             // An installed font wins (Q-222): its name does not lead to the embedded one.
             let stand_in: Vec<FontFamily> = embedded::FAMILIES
                 .iter()
+                .filter(|name| wanted(name))
                 .filter(|name| {
                     let wanted = normalize(name);
                     !families.iter().any(|f| normalize(&f.name) == wanted)
@@ -470,8 +561,10 @@ impl FontProvider for SystemFonts {
 mod tests {
     use super::*;
 
+    const FONTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fonts");
+
     fn test_fonts() -> SystemFonts {
-        SystemFonts::from_paths([concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fonts")])
+        SystemFonts::from_paths([FONTS])
     }
 
     #[test]
@@ -582,7 +675,7 @@ mod tests {
     #[test]
     fn fr_ext_13_built_in_only_where_the_name_leads_to_it() {
         let mut embedded = SystemFonts::from_paths(Vec::<PathBuf>::new()).with_embedded();
-        let families = embedded.families();
+        let families = find_fonts(&mut embedded, "");
         assert_eq!(names(&families), ["Noto Emoji", "Roboto", "Roboto Mono"]);
         for family in &families {
             assert!(family.built_in, "{family:?}");
@@ -591,8 +684,61 @@ mod tests {
         }
         // Q-229 (5): installed fonts are chosen by name, one line each
         let mut installed = test_fonts().with_embedded();
-        assert_eq!(installed.families(), test_fonts().families());
-        assert!(installed.families().iter().all(|family| !family.built_in));
+        let families = find_fonts(&mut installed, "");
+        assert_eq!(families, find_fonts(&mut test_fonts(), ""));
+        assert!(families.iter().all(|family| !family.built_in));
+    }
+
+    /// All test fonts in one family, as fontconfig lists the styles of a family.
+    fn one_family() -> FamilyInfo {
+        let mut collection = Collection::new(CollectionOptions {
+            shared: false,
+            system_fonts: false,
+        });
+        for file in std::fs::read_dir(FONTS).unwrap() {
+            let path = file.unwrap().path();
+            if path.extension().is_some_and(|extension| extension == "ttf") {
+                let family = fontique::FontInfoOverride {
+                    family_name: Some("Family"),
+                    ..Default::default()
+                };
+                let bytes = std::fs::read(path).unwrap();
+                collection.register_fonts(bytes.into(), Some(family));
+            }
+        }
+        collection.family_by_name("Family").unwrap()
+    }
+
+    #[test]
+    fn fr_txt_03_name_of_a_face() {
+        // Q-232: only the faces with the name itself, not the closest one of the family
+        let info = one_family();
+        for (name, weight, slant, file) in [
+            ("Roboto Mono", 400, Slant::Normal, "RobotoMono-Regular"),
+            ("Roboto Mono", 900, Slant::Normal, "RobotoMono-Bold"),
+            ("Roboto Mono", 100, Slant::Italic, "RobotoMono-Italic"),
+            ("Roboto", 600, Slant::Oblique, "Roboto-BoldItalic"),
+            ("noto sans MATH", 700, Slant::Italic, "NotoSansMath-Regular"),
+        ] {
+            let (font, applied) = named_face(&info, &normalize(name), slant, weight).unwrap();
+            let bytes = std::fs::read(format!("{FONTS}/{file}.ttf")).unwrap();
+            assert!(font.load(None).unwrap().as_ref() == bytes, "{name} {file}");
+            assert_eq!(applied, weight);
+        }
+        assert!(named_face(&info, "family", Slant::Normal, 400).is_none());
+    }
+
+    #[test]
+    fn fr_txt_03_weight_order() {
+        let order = |wanted: u16| {
+            let mut weights = [100, 300, 400, 500, 700, 900];
+            weights.sort_by_key(|&has| weight_order(wanted, has));
+            weights
+        };
+        assert_eq!(order(400), [400, 500, 300, 100, 700, 900]);
+        assert_eq!(order(500), [500, 400, 300, 100, 700, 900]);
+        assert_eq!(order(300), [300, 100, 400, 500, 700, 900]);
+        assert_eq!(order(600), [700, 900, 500, 400, 300, 100]);
     }
 
     #[test]

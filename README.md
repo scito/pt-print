@@ -1052,7 +1052,7 @@ The result is `target/x86_64-pc-windows-gnu/release/pt-print.exe`; it needs only
 - **`no status reply on any bluetooth channel (1-30)`** (`-N auto`): the printer is busy printing, or another program or device is connected to it.
 - **`no media (no tape or cover open)`** or another printer error: insert a tape cassette and close the cover. The PT-P710BT reports an open cover as "no media" too. `pt-print --info` shows all errors that the printer reports.
 - **`no glyph for '…'`**: neither the font nor the built-in fonts for symbols and emoji have this character; choose a font that has it with `--font`, or print an empty box with `-f`.
-- **`font '…' not found`**: the font chosen with `--font`, `--code-font`, `--symbol-fonts` or in the configuration file is not installed (`pt-print --list-fonts` shows the available fonts). `auto`, Roboto and Roboto Mono are always available.
+- **`font '…' not found`**: the font chosen with `--font`, `--code-font`, `--symbol-fonts` or in the configuration file is not installed (`pt-print --list-fonts` shows the available fonts). A font that the settings of fontconfig replace by another one, on Fedora `Nimbus Mono PS`, works with its file: `--font /usr/share/fonts/urw-base35/NimbusMonoPS-Regular.otf`. `auto`, Roboto and Roboto Mono are always available.
 - **`lp command not found`**: install `cups-client`. `lp command exited …` shows the message of `lp`, e.g. an unknown printer name in `--lp-options '-d …'` (`lpstat -p` lists the printers).
 - **`--preview requires a graphical environment`**: `-P` needs a desktop session; over SSH write a PNG with `-w` instead.
 

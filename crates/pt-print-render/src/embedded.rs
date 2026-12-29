@@ -88,6 +88,7 @@ fn lazy(face: &'static LazyFace, compressed: &[u8]) -> Option<&'static Face> {
             index: 0,
             path: None,
             weight: 400,
+            closest_in: None,
         })
     })
     .as_ref()
