@@ -305,3 +305,107 @@ fn q_98_lengths_once_when_printing_after_the_preview() {
         "label length: 21.2 mm (150 px)\nPrint this image? [Y|n] image size (150px x 76px)\n"
     );
 }
+
+/// The list, then the prompt; the picture is shown first (FR-EXT-15).
+const CLOSE: &str = "Press Enter to close the preview ";
+
+#[test]
+fn fr_ext_15_picture_of_symbols() {
+    let runner = CliRunner::new().interactive().stdin("\n");
+    let list = CliRunner::new().invoke(["--list-symbols", "lock"]);
+    for args in [
+        &["--list-symbols", "lock", "-P"][..],
+        &["-P", "-t", "ignored", "-t", "too", "--list-symbols", "lock"],
+    ] {
+        let outcome = runner.invoke(args);
+        assert_eq!((outcome.code, outcome.stderr.as_str()), (0, ""), "{args:?}");
+        assert_eq!(outcome.stdout, format!("{}{CLOSE}", list.stdout));
+    }
+    let large = runner.invoke(["--list-symbols", "lock", "-P", "-s", "8", "-s", "40"]);
+    assert_eq!(large.code, 0);
+    let heights: Vec<u32> = runner
+        .viewer()
+        .opened()
+        .iter()
+        .map(|png| Bitmap::from_png(png).unwrap().height())
+        .collect();
+    assert_eq!(heights.len(), 3);
+    assert!(
+        heights[0] == heights[1] && heights[2] > heights[0],
+        "{heights:?}"
+    );
+}
+
+#[test]
+fn fr_ext_15_picture_of_fonts() {
+    let runner = CliRunner::new().interactive().stdin("\n");
+    for args in [
+        &["--list-fonts", "roboto", "-P"][..],
+        &["--list-fonts", "roboto", "-P", "-t", r"Rack 3 \u03a9"],
+        &["--list-fonts", "roboto", "-P", "-s", "auto"],
+    ] {
+        let outcome = runner.invoke(args);
+        assert_eq!((outcome.code, outcome.stderr.as_str()), (0, ""), "{args:?}");
+        assert_eq!(outcome.stdout, format!("Roboto\nRoboto Mono\n{CLOSE}"));
+    }
+    let shown = runner.viewer().opened();
+    assert!(shown[0] != shown[1] && shown[0] == shown[2]);
+}
+
+#[test]
+fn fr_ext_15_errors_before_the_list() {
+    let runner = CliRunner::new().interactive().stdin("\n");
+    let error = |runner: &CliRunner, args: &[&str]| {
+        let outcome = runner.invoke(args);
+        assert_eq!((outcome.code, outcome.stdout.as_str()), (1, ""), "{args:?}");
+        outcome.stderr
+    };
+    for args in [&["--list-symbols", "-P"][..], &["--list-symbols", "", "-P"]] {
+        assert_eq!(
+            error(&runner, args),
+            "pt-print: Option --preview requires a word or a group with --list-symbols: \
+             Invalid argument\n"
+        );
+    }
+    for extra in [&["-t", "a", "-t", "b"][..], &["-n", "a"], &["-t", r"a\nb"]] {
+        let args = [&["--list-fonts", "roboto", "-P"], extra].concat();
+        assert_eq!(
+            error(&runner, &args),
+            "pt-print: Option --text must be given once, with one line, for --list-fonts with \
+             --preview: Invalid argument\n"
+        );
+    }
+    let fonts = ["--list-fonts", "roboto", "-P"];
+    assert_eq!(
+        error(&runner, &[&fonts[..], &["-s", "200"]].concat()),
+        "pt-print: invalid value for --font-size: '200'\n"
+    );
+    assert_eq!(
+        error(&runner, &[&fonts[..], &["-t", r"\ud800"]].concat()),
+        "pt-print: invalid character '\\ud800'\n"
+    );
+    assert_eq!(
+        error(&runner, &["--list-symbols", "a", "-P"]),
+        "too many entries for a picture: 575, the maximum is 300; add a word to the search\n"
+    );
+    assert_eq!(runner.viewer().opened().len(), 0);
+
+    let viewer = CliRunner::new().interactive();
+    assert_eq!(
+        error(
+            &viewer.var("DISPLAY", "").var("WAYLAND_DISPLAY", ""),
+            &fonts
+        ),
+        "--preview requires a graphical environment\n"
+    );
+    assert_eq!(
+        error(&CliRunner::new().var("DISPLAY", ":0"), &fonts),
+        "--preview requires an interactive terminal\n"
+    );
+    // without -P these options have no effect
+    let ignored = runner.invoke(["--list-fonts", "roboto", "-t", "a", "-n", "b", "-s", "200"]);
+    assert_eq!(
+        (ignored.code, ignored.stdout.as_str()),
+        (0, "Roboto\nRoboto Mono\n")
+    );
+}

@@ -188,5 +188,8 @@ V47
 V48
 V49
 FR-INF-03
-# --list-fonts
+# --list-fonts, pictures of the lists
 FR-EXT-13
+FR-EXT-15
+V50
+V51

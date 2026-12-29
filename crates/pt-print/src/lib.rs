@@ -16,14 +16,14 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use pt_print_core::{
-    BluetoothConnector, Clock, ConfigError, ConfigValues, DeviceDiscovery, Devices, Event,
-    FileImageSource, FontProvider, Outcome, Platform, Ports, PrepareError, Prepared, Reporter,
-    Spooler, debug_and_quiet, execute, parse_config, prepare,
+    Bitmap, BluetoothConnector, Clock, ConfigError, ConfigValues, DeviceDiscovery, Devices, Event,
+    FileImageSource, FontProvider, Outcome, OverviewError, Platform, Ports, PrepareError, Prepared,
+    Preview, Reporter, Spooler, debug_and_quiet, execute, parse_config, prepare,
 };
 
 pub use messages::exit;
 
-use crate::args::{ArgsError, Parsed};
+use crate::args::{ArgsError, List, Parsed};
 use crate::preview::{ConsolePreview, ImageViewer, is_graphical};
 
 /// Everything the CLI touches outside the process (NFR-14).
@@ -70,8 +70,9 @@ where
     }
 }
 
-/// `--list-symbols`: the symbols for `words`, without words the groups (FR-INF-03).
-fn list_symbols(words: &str, env: &mut Env<'_>) -> std::io::Result<u8> {
+/// `--list-symbols`: the symbols for the words, without words the groups (FR-INF-03).
+fn list_symbols(list: &List, env: &mut Env<'_>) -> std::io::Result<u8> {
+    let words = &list.words;
     if words.is_empty() {
         let groups = pt_print_core::symbol_groups();
         write!(env.stdout, "{}", messages::symbol_groups(groups))?;
@@ -82,19 +83,69 @@ fn list_symbols(words: &str, env: &mut Env<'_>) -> std::io::Result<u8> {
         writeln!(env.stderr, "no symbol found for '{words}'")?;
         return Ok(exit::FAILURE);
     }
-    write!(env.stdout, "{}", messages::symbol_list(&found))?;
-    Ok(exit::SUCCESS)
+    let text = messages::symbol_list(&found);
+    match &list.picture {
+        Some(picture) => show_list(&text, env, |_| {
+            pt_print_core::symbol_overview(&found, picture.size)
+        }),
+        None => write!(env.stdout, "{text}").map(|()| exit::SUCCESS),
+    }
 }
 
-/// `--list-fonts`: the fonts with all `words` in their name, without words all (FR-EXT-13).
-fn list_fonts(words: &str, env: &mut Env<'_>) -> std::io::Result<u8> {
-    let found = pt_print_core::find_fonts(&mut *env.fonts, words);
+/// `--list-fonts`: the fonts with all words in their name, without words all (FR-EXT-13).
+fn list_fonts(list: &List, env: &mut Env<'_>) -> std::io::Result<u8> {
+    let found = pt_print_core::find_fonts(&mut *env.fonts, &list.words);
     if found.is_empty() {
-        writeln!(env.stderr, "no font found for '{words}'")?;
+        writeln!(env.stderr, "no font found for '{}'", list.words)?;
         return Ok(exit::FAILURE);
     }
-    write!(env.stdout, "{}", messages::font_list(&found))?;
-    Ok(exit::SUCCESS)
+    let text = messages::font_list(&found);
+    match &list.picture {
+        Some(picture) => show_list(&text, env, |fonts| {
+            pt_print_core::font_overview(&found, &picture.sample, picture.size, fonts)
+        }),
+        None => write!(env.stdout, "{text}").map(|()| exit::SUCCESS),
+    }
+}
+
+/// Shows a list with its picture and waits for Enter (FR-EXT-15); errors come before the list.
+fn show_list(
+    text: &str,
+    env: &mut Env<'_>,
+    draw: impl FnOnce(&mut dyn FontProvider) -> Result<Bitmap, OverviewError>,
+) -> std::io::Result<u8> {
+    let graphical = is_graphical_on(env);
+    let shown = {
+        let mut preview = ConsolePreview {
+            stdout: &RefCell::new(&mut *env.stdout),
+            stdin: &RefCell::new(&mut *env.stdin),
+            viewer: &mut *env.viewer,
+            terminal: env.stdin_is_terminal,
+            graphical,
+        };
+        preview
+            .check()
+            .map_err(|error| error.to_string())
+            .and_then(|()| {
+                let picture = draw(&mut *env.fonts).map_err(|error| error.to_string())?;
+                let png = picture.to_png().map_err(|error| error.to_string())?;
+                preview
+                    .show_list(&png, text)
+                    .map_err(|error| error.to_string())
+            })
+    };
+    match shown {
+        Ok(()) => Ok(exit::SUCCESS),
+        Err(error) => {
+            writeln!(env.stderr, "{error}")?;
+            Ok(exit::FAILURE)
+        }
+    }
+}
+
+/// Whether an image viewer can open a window; only Linux checks it (FR-PLT-05).
+fn is_graphical_on(env: &Env<'_>) -> bool {
+    !env.platform.checks_graphical_environment() || is_graphical(env.vars)
 }
 
 fn try_run<I, T>(args: I, env: &mut Env<'_>) -> std::io::Result<u8>
@@ -120,8 +171,8 @@ where
             )?;
             return Ok(exit::SUCCESS);
         }
-        Ok(Parsed::ListSymbols(words)) => return list_symbols(words.trim(), env),
-        Ok(Parsed::ListFonts(words)) => return list_fonts(words.trim(), env),
+        Ok(Parsed::ListSymbols(list)) => return list_symbols(&list, env),
+        Ok(Parsed::ListFonts(list)) => return list_fonts(&list, env),
         Ok(Parsed::ListConnected) => {
             return Ok(match pt_print_core::list_connected(&mut *env.discovery) {
                 Ok(printers) if printers.is_empty() => {
@@ -279,6 +330,7 @@ fn run_request(prepared: &Prepared, env: &mut Env<'_>) -> std::io::Result<u8> {
     let request = &prepared.request;
     let debug = request.settings.debug;
     let quiet = request.settings.quiet;
+    let graphical = is_graphical_on(env);
     let stdout: RefCell<&mut dyn Write> = RefCell::new(&mut *env.stdout);
     // FR-CLI-01: an image that the positional `-` already read comes again from stdin.
     let mut replayed = prepared
@@ -301,8 +353,7 @@ fn run_request(prepared: &Prepared, env: &mut Env<'_>) -> std::io::Result<u8> {
             stdin: &stdin,
             viewer: &mut *env.viewer,
             terminal: env.stdin_is_terminal,
-            // FR-PLT-05: only Linux checks for a graphical environment.
-            graphical: !env.platform.checks_graphical_environment() || is_graphical(env.vars),
+            graphical,
         };
         let mut ports = Ports {
             fonts: &mut *env.fonts,

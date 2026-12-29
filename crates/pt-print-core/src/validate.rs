@@ -199,6 +199,12 @@ pub enum ValidationError {
     /// V49 (FR-TXT-01b, Q-211): `\u` with a value that is no character for a label.
     #[error(transparent)]
     InvalidCharacter(#[from] InvalidCharacter),
+    /// V50 (FR-EXT-15): the sample of the picture of `--list-fonts` is not one line.
+    #[error("Option --text must be given once, with one line, for --list-fonts with --preview")]
+    FontSample,
+    /// V51 (FR-EXT-15): the picture of `--list-symbols` without a word.
+    #[error("Option --preview requires a word or a group with --list-symbols")]
+    PictureWithoutWord,
 }
 
 impl ValidationError {
@@ -218,6 +224,8 @@ impl ValidationError {
             Self::NothingAfterOverlay => "V47",
             Self::OverlayWithFlag => "V48",
             Self::InvalidCharacter(_) => "V49",
+            Self::FontSample => "V50",
+            Self::PictureWithoutWord => "V51",
             Self::TransportsExclusive(_) => "V7",
             Self::RequiresBluetooth(..) => "V8",
             Self::RequiresLp(_) => "V9",

@@ -402,7 +402,7 @@ impl Face {
     }
 
     /// The characters of `text` that no font has (FR-TXT-03, Q-210).
-    fn missing<'a>(&'a self, text: &'a str) -> impl Iterator<Item = char> + 'a {
+    pub(crate) fn missing<'a>(&'a self, text: &'a str) -> impl Iterator<Item = char> + 'a {
         self.supplies(text)
             .filter(|(_, _, supply)| matches!(supply, Supply::Missing))
             .map(|(_, character, _)| character)

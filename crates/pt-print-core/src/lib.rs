@@ -12,6 +12,7 @@
 mod arguments;
 mod config;
 mod jobs;
+mod lists;
 mod lp;
 mod output;
 mod platform;
@@ -24,6 +25,7 @@ mod validate;
 pub use arguments::{Arguments, OptionId, TransportKind, tape_of_width};
 pub use config::{ConfigError, ConfigValues, parse_config};
 pub use jobs::JobListBuilder;
+pub use lists::{FONT_SAMPLE, check_symbol_picture, font_sample};
 pub use lp::{NoSpooler, SpoolError, Spooled, Spooler};
 pub use output::{FORCED_TAPE_DPI, PngWritten, Ports, UseCaseError, render, write_png};
 pub use platform::Platform;
@@ -43,12 +45,12 @@ pub use pt_print_protocol::{
     TapeInfo, TransportError, UsbDiscovery, bluetooth_connector,
 };
 pub use pt_print_render::{
-    Align, Angle, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, Ends,
+    Align, Angle, Bitmap, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, Ends,
     FontSetting, FontSize, FrameStyle, Job, Length, Ligatures, LineDistribution, LineSpacing,
-    MAX_TEXT_THRESHOLD, Overlay, QrEcc, Symbol, SymbolFonts, SymbolGroup, VAlign, VBox, Vertical,
-    VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range,
-    escape_unicode, find_fonts, find_symbols, is_font_file, line_gap_in_range, max_len_in_range,
-    measure_extra_valid, symbol_groups,
+    MAX_TEXT_THRESHOLD, Overlay, OverviewError, QrEcc, Symbol, SymbolFonts, SymbolGroup, VAlign,
+    VBox, Vertical, VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range,
+    draw_stroke_in_range, escape_unicode, find_fonts, find_symbols, font_overview, is_font_file,
+    line_gap_in_range, max_len_in_range, measure_extra_valid, symbol_groups, symbol_overview,
 };
 pub use pt_print_render::{
     FileImageSource, FontFamily, FontProvider, ImageSource, RenderError, RenderEvent, SystemFonts,
