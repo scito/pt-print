@@ -583,10 +583,13 @@ fn definition(platform: Platform) -> Command {
                 .alias("serial")
                 .help("Use the USB printer with this serial number (see --list-connected-usb), or auto (default) for the first one found"),
             appended(bluetooth_short(
-                value("bt-address", "bt-address", "MAC"),
+                value("bt-address", "bt-address", "MAC|auto"),
                 platform == Platform::Linux,
             ))
-            .help("Print via Bluetooth (RFCOMM) to the paired printer <MAC>"),
+            .help(
+                "Print via Bluetooth (RFCOMM) to the paired printer <MAC> (see --list-bluetooth), or \
+                 auto for the only paired one",
+            ),
             value("bt-channel", "bt-channel", "n|auto")
                 .short('N')
                 .help("RFCOMM channel, or auto (default) to search channels 1-30"),
@@ -1132,8 +1135,8 @@ fn words(option: &str) -> &'static [&'static str] {
         ],
         "overlay" => &["black", "white"],
         "qr-ecc" => &["low", "medium", "quartile", "high"],
-        "font-size" | "text-threshold" | "margin" | "bt-channel" | "line-spacing" | "line-gap"
-        | "column-gap" => &[AUTO],
+        "font-size" | "text-threshold" | "margin" | "bt-address" | "bt-channel"
+        | "line-spacing" | "line-gap" | "column-gap" => &[AUTO],
         "timeout" => &[AUTO, NONE],
         "cut-every" | "max-length" | "fixed-length" | "max-font-size" | "cable-diameter"
         | "draw-viewbox" => &[NONE],
@@ -1486,7 +1489,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         bt_address: matches
             .get_many::<String>("bt-address")
             .and_then(Iterator::last)
-            .cloned(),
+            .map(|value| full_word("bt-address", value).to_owned()),
         bt_channel: bt_channel(matches)?,
         bt_port: matches
             .get_many::<String>("bt-port")

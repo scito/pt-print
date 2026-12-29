@@ -343,6 +343,7 @@ fn printer_error(error: &PrinterError, platform: Platform) -> (String, u8) {
         | PrinterError::UnsupportedRaster
         | PrinterError::Enumerate(_)
         | PrinterError::NoPairedPrinter
+        | PrinterError::SeveralPairedPrinters(_)
         | PrinterError::ListPaired(_)
         | PrinterError::Open { .. }
         | PrinterError::Connect { .. }
@@ -362,6 +363,9 @@ fn printer_error(error: &PrinterError, platform: Platform) -> (String, u8) {
     };
     let text = match error {
         PrinterError::Status(_) => format!("{error}\nptouch_getstatus() failed\n"),
+        PrinterError::SeveralPairedPrinters(printers) => {
+            format!("{error}:\n{}", paired_list(printers))
+        }
         PrinterError::BluetoothPortNoStatus { port, .. } => format!(
             "{error}\nptouch_getstatus() failed\n\
              no status reply on bluetooth port {port}: the port may belong to another device or \

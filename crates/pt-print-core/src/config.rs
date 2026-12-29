@@ -18,7 +18,7 @@ use toml::{Table, Value};
 use crate::arguments::{OptionId, TransportKind};
 use crate::platform::Platform;
 use crate::request::{BtChannel, MAX_CUT_EVERY};
-use crate::validate::is_valid_bluetooth_address;
+use crate::validate::is_bluetooth_value;
 
 /// Errors of a configuration file (FR-CFG-01, FR-CFG-04); the `Display` text is the message.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -71,7 +71,7 @@ pub enum ConfigError {
         /// The file.
         file: PathBuf,
     },
-    /// `transport = "bluetooth"` without `bt-address` (Windows, macOS: `bt-port`).
+    /// Windows, macOS: `transport = "bluetooth"` without `bt-port`.
     #[error("config file '{}': transport 'bluetooth' requires '{key}'", .file.display())]
     BluetoothWithoutAddress {
         /// The file.
@@ -158,11 +158,11 @@ pub fn parse_config(
     if values.transport == Some(TransportKind::Lp) && !platform.supports(OptionId::Lp) {
         values.transport = None;
     }
-    let target = match platform {
-        Platform::Linux => &values.bt_address,
-        Platform::Windows | Platform::MacOs => &values.bt_port,
-    };
-    if values.transport == Some(TransportKind::Bluetooth) && target.is_none() {
+    // On Linux the paired printer is used (FR-EXT-16).
+    if values.transport == Some(TransportKind::Bluetooth)
+        && platform != Platform::Linux
+        && values.bt_port.is_none()
+    {
         return Err(ConfigError::BluetoothWithoutAddress {
             file: file.to_owned(),
             key: platform.bluetooth_key(),
@@ -358,7 +358,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         ),
         "bt-address" => assign(
             &mut values.bt_address,
-            string(value).filter(|address| is_valid_bluetooth_address(address)),
+            string(value).filter(|address| is_bluetooth_value(address)),
         ),
         // FR-BT-03: a number or "auto"
         "bt-channel" => assign(
@@ -1017,12 +1017,19 @@ mod tests {
     }
 
     #[test]
-    fn fr_cfg_04_bluetooth_without_address() {
+    fn fr_ext_16_bluetooth_without_address() {
+        let values = parse("transport = \"bluetooth\"").unwrap();
+        assert_eq!(values.transport, Some(TransportKind::Bluetooth));
+        assert_eq!(values.bt_address, None);
+        for address in ["auto", "EC:79:49:12:34:56"] {
+            let values = parse(&format!("bt-address = \"{address}\"")).unwrap();
+            assert_eq!(values.bt_address.as_deref(), Some(address));
+        }
+        // only the whole word (FR-CLI-10)
         assert_eq!(
-            error("transport = \"bluetooth\""),
-            "config file 'c.toml': transport 'bluetooth' requires 'bt-address'"
+            error("bt-address = \"a\""),
+            "config file 'c.toml': invalid value for 'bt-address'"
         );
-        assert!(parse("bt-address = \"EC:79:49:12:34:56\"").is_ok());
     }
 
     #[test]

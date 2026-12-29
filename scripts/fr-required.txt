@@ -196,5 +196,6 @@ V51
 # --require-tape
 FR-EXT-10
 V52
-# --list-bluetooth
+# --list-bluetooth, -B auto
 FR-EXT-14
+FR-EXT-16
