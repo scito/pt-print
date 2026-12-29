@@ -33,7 +33,7 @@ Legend: ✓ met, ✗ not met, ⚠ met, but narrowly or with a caveat.
 | `shlex` | Split `lp` options | 2.0.1 | MIT OR Apache-2.0 | 161 | 1.21 bn | 2026-05-17 | 2 | 2026-06-12 | 1.46 | ⚠ commit borderline (exceeds the threshold from 2026-12-12) |
 | `opener` | Open preview | 0.9.0 | MIT OR Apache-2.0 | 75 | 47.7 M | 2026-09-29 | 7 | 2026-11-01 | 1.77 | ✓ |
 | `tempfile` | Temporary files | 3.27.0 | MIT OR Apache-2.0 | 1,479 | 1.08 bn | 2026-03-11 | 15 | 2026-12-04 | 1.63 | ✓ |
-| `image` | Read/write PNG | 0.25.10 | MIT OR Apache-2.0 | 5,929 | 278 M | 2026-03-10 | 4 | 2026-11-11 | 1.88 | ✓ |
+| `image` | Read/write PNG, scale, dither (FR-EXT-11) | 0.25.10 | MIT OR Apache-2.0 | 5,929 | 278 M | 2026-03-10 | 4 | 2026-11-11 | 1.88 | ✓ |
 | `fontconfig` | Find fonts (Linux only) | 0.11.0 | MIT | 26 | 0.54 M | 2026-06-17 | 5 | 2026-11-26 | 1.77 | ✓ (adoption via downloads) |
 | `font-kit` | Find fonts | 0.14.3 | MIT OR Apache-2.0 | 847 | 19.1 M | 2025-05-26 | 1 | 2026-11-01 | 1.77 | ✗ release, releases |
 | `fontdb` | Find fonts | 0.24.0 | MIT | 182 | 53.2 M | 2026-07-29 | 1 | 2026-07-29 | 1.71 | ✗ releases; no fontconfig patterns |

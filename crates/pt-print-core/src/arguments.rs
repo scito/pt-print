@@ -86,6 +86,10 @@ pub enum OptionId {
     DrawStroke,
     /// `--image-threshold` (FR-EXT-11).
     ImageThreshold,
+    /// `--dither` (FR-EXT-11).
+    Dither,
+    /// `--no-dither` (FR-EXT-11).
+    NoDither,
     /// `--draw-fill` (FR-EXT-06, M12.6).
     DrawFill,
     /// `--no-draw-fill` (FR-EXT-06, M12.6).
@@ -259,6 +263,8 @@ impl OptionId {
             Self::DrawViewBox => "draw-viewbox",
             Self::DrawStroke => "draw-stroke",
             Self::ImageThreshold => "image-threshold",
+            Self::Dither => "dither",
+            Self::NoDither => "no-dither",
             Self::DrawFill => "draw-fill",
             Self::NoDrawFill => "no-draw-fill",
             Self::QrEcc => "qr-ecc",

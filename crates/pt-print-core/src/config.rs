@@ -324,6 +324,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
             &mut values.image_threshold,
             int(value, 1, i64::from(MAX_IMAGE_THRESHOLD)),
         ),
+        "dither" => assign(&mut values.dither, value.as_bool()),
         "align" => assign(&mut values.align, value.as_str().and_then(Align::parse)),
         "valign" | "vbox" | "tight-lines" | "vmargin" | "measure-extra" | "line-distribution"
         | "line-spacing" | "line-gap" | "max-length" | "max-font-size" | "min-font-size"
@@ -511,6 +512,8 @@ pub struct ConfigValues {
     pub text_threshold: Option<u8>,
     /// `image-threshold` (FR-EXT-11).
     pub image_threshold: Option<u8>,
+    /// `dither` (FR-EXT-11).
+    pub dither: Option<bool>,
     pub align: Option<Align>,
     /// `valign` (FR-TXT-07).
     pub valign: Option<VAlign>,
@@ -656,6 +659,7 @@ mod tests {
             font-size = 0
             text-threshold = 40
             image-threshold = 70
+            dither = true
             align = "center"
             valign = "top"
             line-distribution = "stack"
@@ -722,6 +726,7 @@ mod tests {
                 font_size: Some(FontSize::AUTOMATIC),
                 text_threshold: Some(40),
                 image_threshold: Some(70),
+                dither: Some(true),
                 align: Some(Align::Center),
                 valign: Some(VAlign::Top),
                 line_distribution: Some(LineDistribution::Stack),

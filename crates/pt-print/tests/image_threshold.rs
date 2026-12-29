@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! `--image-threshold` and the configuration key `image-threshold` (FR-EXT-11, Q-227).
+//! `--image-threshold`, `--dither` and their configuration keys (FR-EXT-11, Q-227).
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
@@ -131,4 +131,88 @@ fn fr_cfg_02_image_threshold_key() {
             "{outcome:?}"
         );
     }
+}
+
+/// The 256 columns from `start`.
+fn columns(label: &Bitmap, start: u32) -> Bitmap {
+    let mut part = Bitmap::new(256, label.height());
+    for y in 0..label.height() {
+        for x in 0..256 {
+            part.set(x, y, label.get(start + x, y));
+        }
+    }
+    part
+}
+
+#[test]
+fn fr_ext_11_dither() {
+    let dir = tempfile::tempdir().unwrap();
+    let ramp = ramp(dir.path());
+    let runner = CliRunner::new();
+    let label = |args: &[&str]| {
+        let (outcome, label) = write(&runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
+        label.unwrap()
+    };
+    let plain = label(&["-i", &ramp]);
+    let dithered = label(&["-i", &ramp, "--dither"]);
+    assert_ne!(dithered, plain);
+    assert_eq!(
+        label(&["--multi-label", "--dither", "--no-dither", "-i", &ramp]),
+        plain
+    );
+    // darker with a larger threshold
+    let count =
+        |percent| label(&["--dither", "--image-threshold", percent, "-i", &ramp]).count_black();
+    assert!(count("25") < count("50") && count("50") < count("75"));
+    // for the following images
+    let several = label(&["--multi-label", "-i", &ramp, "--dither", "-i", &ramp]);
+    assert_eq!(columns(&several, 0), plain);
+    assert_eq!(columns(&several, 256), dithered);
+    // pairs of dots (Q-227 (3))
+    assert_eq!(
+        label(&["-H", "--dither", "-i", &ramp]),
+        dithered.stretch_along(2)
+    );
+    // Markdown images
+    let markdown = format!("![]({ramp})");
+    assert_ne!(
+        label(&["-m", &markdown]),
+        label(&["-m", &markdown, "--dither"])
+    );
+    // V26
+    for option in ["--dither", "--no-dither"] {
+        CliRunner::new()
+            .multi_label()
+            .invoke(["-t", "a", option, "-n", "b"])
+            .assert_einval(&format!(
+                "Option {option} can't be used between --text and --newline"
+            ));
+    }
+}
+
+#[test]
+fn fr_cfg_02_dither_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let ramp = ramp(dir.path());
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "dither = true\n").unwrap();
+    let plain = CliRunner::new();
+    let runner = CliRunner::new().config_path(&config);
+    let label = |runner: &CliRunner, args: &[&str]| write(runner, dir.path(), args).1.unwrap();
+    assert_eq!(
+        label(&runner, &["-i", &ramp]),
+        label(&plain, &["--dither", "-i", &ramp])
+    );
+    assert_eq!(
+        label(&runner, &["--no-dither", "-i", &ramp]),
+        label(&plain, &["-i", &ramp])
+    );
+    std::fs::write(&config, "dither = 1\n").unwrap();
+    let (outcome, _) = write(&runner, dir.path(), &["-i", &ramp]);
+    assert_eq!(outcome.code, 1);
+    assert!(
+        outcome.stderr.ends_with(": invalid value for 'dither'\n"),
+        "{outcome:?}"
+    );
 }

@@ -155,6 +155,8 @@ Standard input can be read only once per call: by `-`, `-i -`, `-I -` or `--text
 
 `-i <file>` prints a PNG image in its own size, one pixel per dot; `-I <file>`, like a positional argument ending in `.png`, scales it down if it is higher than the tape. Images are converted to black and white: pixels darker than medium gray become black. `--image-threshold <percent>` (1–100, default 50, configuration key `image-threshold`) moves this limit: larger values print darker, so that a light logo does not disappear, smaller ones lighter, e.g. to drop a gray background. It also applies to images in Markdown.
 
+`--dither` prints the gray tones of photos as a pattern of dots (Floyd–Steinberg) instead; `--no-dither` switches back, the configuration key is `dither`. With it, `--image-threshold` makes the image darker or lighter, while white and black stay as they are. A photo needs wide tape to be recognizable; logos and text are sharper without `--dither`.
+
 `-Q <text>` prints a QR code as large as the tape allows; put a readable text next to it with `-t`. `--qr-ecc` (`low`, `medium`, `quartile` or `high`, default `medium`) sets the error correction of all QR codes: more correction needs more modules, so they get smaller.
 
 The modules of a QR code are whole dots, so its size changes in steps: `--vmargin`, `--frame`, a longer text or a higher `--qr-ecc` can make it much smaller at once, `--full-width` larger. If the modules are only 1 dot (0.14 mm), `pt-print` stops with `QR code modules are only 1 px (0.14 mm), may be hard to scan`; shorten the text, use less margin or wider tape, or print it anyway with `-f`. On 3.5 and 6 mm tape this applies to every QR code. At least 1 module stays white above and below the code, counted up to the edge of the tape or the line of a frame.
@@ -162,6 +164,8 @@ The modules of a QR code are whole dots, so its size changes in steps: `--vmargi
 ```sh
 pt-print -I logo.png -p 2 'Panel 3'
 pt-print --image-threshold 80 -I light-logo.png
+pt-print --dither -I photo.png
+pt-print --dither --image-threshold 35 -I dark-photo.png     # lighter
 pt-print --qr-ecc quartile -Q https://example.ch -t example.ch
 ```
 
@@ -184,8 +188,7 @@ magick -background none -density 1200 icon.svg png:- | pt-print -I - -p 2 'Panel
 magick photo.jpg png:- | pt-print -I -                   # also .webp, .heic, .avif
 magick logo.png -trim +repage png:- | pt-print -I -      # without the white border
 magick photo.jpg -threshold 70% png:- | pt-print -I -    # more black (less: 30%)
-# gray as a pattern of dots; 76 = height of the 12 mm tape in px
-magick photo.jpg -resize x76 -colorspace Gray -dither FloydSteinberg -remap pattern:gray50 png:- | pt-print -i -
+magick photo.jpg png:- | pt-print --dither -I -          # gray as a pattern of dots
 ```
 
 **librsvg, resvg, Inkscape** (SVG):
@@ -706,7 +709,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `symbol-fonts`, `ligatures`, `font-size`, `text-threshold`, `image-threshold`, `vmargin`, `invert`, `frame`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-length`, `fixed-length`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `cut-every`, `halfcut`, `high-resolution`, `compress`, `mirror`, `full-width`, `compensate-cut`, `multi-label`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Words are written in full here. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `symbol-fonts`, `ligatures`, `font-size`, `text-threshold`, `image-threshold`, `dither`, `vmargin`, `invert`, `frame`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-length`, `fixed-length`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `cut-every`, `halfcut`, `high-resolution`, `compress`, `mirror`, `full-width`, `compensate-cut`, `multi-label`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Words are written in full here. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`, or with its short option, e.g. `--no-m` or `--no-8` for `--no-chain` (upper and lower case differ: `--no-M` is `--no-middlemark`); `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -735,6 +738,8 @@ The options of all platforms; an option that exists only on some platforms names
 | `-i, --image <file>` | Print the given png image (converted to black/white); - reads it from stdin |
 | `-I, --image-scaled <file>` | Print the given png image (converted to black/white), scaled down if higher than the tape width; - reads it from stdin |
 | `--image-threshold <percent>` | Luminance in percent below which a dot of an image is black, 1-100 (default 50); larger is darker |
+| `--dither` | Print the gray tones of images as a pattern of dots, e.g. for photos |
+| `--no-dither` | Switch off --dither |
 | `-Q, --qrcode <text>` | Print \<text\> as a QR code across the tape |
 | `-p, --pad <length>` | Add blank tape: mm (default, e.g. 5 or 2.5), cm or px (e.g. 30px); 0.1-100 mm or 1-1000 px |
 | `--vline[=<length>]` | Print a vertical line over the width of the tape, 1 px thick or \<length\>: mm (default), cm or px, 0.1-100 mm or 1-1000 px; repeat it for a thicker line |
@@ -1253,7 +1258,7 @@ State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Shell completion | Bash, Zsh and Fish, also fonts and connected printers | no | no |
 | Tape width | read from the printer, on request only a certain one (`--require-tape`); without a printer `--tape-width` in mm or `--force-tape-width` in px | read from the printer | given with `-T` |
 | Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, Unicode characters by code point (`\u03a9`), sizes with decimals (`--font-size 8.5`), fonts and sizes per line (`--multi-label`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-length`, `--fixed-length`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
-| Images | PNG, optionally scaled down (`-I`), inline in Markdown, adjustable threshold for black (`--image-threshold`); higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
+| Images | PNG, optionally scaled down (`-I`), inline in Markdown, adjustable threshold for black (`--image-threshold`), gray tones as a pattern of dots (`--dither`); higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Drawings | from SVG path data (`--draw-svg-path`), lines or filled; texts, images and drawings on top of each other, in black or cut out in white (`--overlay`) | no | no |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, vertical line or bar (`--vline`), white on black (`--invert`), frame in nine styles (`--frame`), up to the edges of the tape (`--full-width`), padding in mm or px, margin in mm or px, the same or different at both ends (`--margin`, `--feed` in dots), margin at the top and bottom edge (`--vmargin`) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
