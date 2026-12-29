@@ -20,6 +20,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 - `--font`, `--code-font` and `--font-size` are settings like `-a` (FR-CLI-03, Q-212): with `--multi-label` they apply to the following texts, so one label can have several fonts and sizes. Before an `-n` they apply from this line on: `pt-print --multi-label -t Title -s 8 -n Subtitle` (Q-214). Without `--multi-label`, different values are an error; before, the last one won.
 - A character that neither the font nor the built-in fonts have is an error, `no glyph for '字' (U+5B57) in font 'Roboto'`, instead of an empty box without a message; with `-f` a warning (FR-TXT-03, FR-CLI-14, Q-210). Invisible characters such as the variation selector in `⚠️` are left out.
+- The built-in Roboto is version 3.016 instead of 2.138 (FR-PLT-03, ADR 0010); its license is OFL-1.1 instead of Apache-2.0. Letters differ by single dots; `● ○ ■` now come from Roboto and are smaller than before.
 
 ### Fixed
 

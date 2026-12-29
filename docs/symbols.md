@@ -1,7 +1,7 @@
 <!-- Generated from data/symbols.tsv by crates/pt-print/tests/symbols.rs, do not edit. -->
 # Built-in symbols
 
-2337 symbols and emoji that `pt-print` prints without an installed font. The pictures show them as they print with the default font; the lines below them have the same symbols in the same order, to copy. They work with every font, but one that has a symbol itself prints its own. More symbols are built in, e.g. for mathematics, games and Braille.
+2338 symbols and emoji that `pt-print` prints without an installed font. The pictures show them as they print with the default font; the lines below them have the same symbols in the same order, to copy. They work with every font, but one that has a symbol itself prints its own. More symbols are built in, e.g. for mathematics, games and Braille.
 
 To find a symbol, open the names of a group and search the page (Ctrl+F), e.g. for `water` or `tool`, or let `pt-print --list-symbols water` find it. The code works in every shell:
 
@@ -16,7 +16,7 @@ Flags are written with the two letters of their country code as regional indicat
 - [Arrows](#arrows) (163)
 - [Shapes and stars](#shapes-and-stars) (122)
 - [Mathematics and units](#mathematics-and-units) (171)
-- [Punctuation and currency](#punctuation-and-currency) (58)
+- [Punctuation and currency](#punctuation-and-currency) (59)
 - [Technology and keys](#technology-and-keys) (77)
 - [Signs](#signs) (141)
 - [Objects](#objects) (261)
@@ -597,7 +597,7 @@ Flags are written with the two letters of their country code as regional indicat
 ¡ ¢ £ ¥ § ¨ « ´ ¶ · » ¿ ، ‐ – —
 ― ‘ ’ ‚ “ ” „ † ‡ • … ‧ ‰ ‸ ※ ‽
 ‾ ⁂ ₢ ₣ ₤ ₥ ₨ ₩ € ₰ ₱ ₳ ₶ ₷ ₹ ₽
-℗ ‼ ⁉ ❓ ❔ ❕ ❗ 〰 💱 💲
+₿ ℗ ‼ ⁉ ❓ ❔ ❕ ❗ 〰 💱 💲
 ```
 
 <details>
@@ -653,6 +653,7 @@ Flags are written with the two letters of their country code as regional indicat
 | ₷ | `\u20B7` | spesmilo | currency |
 | ₹ | `\u20B9` | indian rupee | currency, indian, rupee |
 | ₽ | `\u20BD` | ruble | currency |
+| ₿ | `\u20BF` | bitcoin | BTC |
 | ℗ | `\u2117` | sound recording copyright | copyright, recording, sound |
 | ‼ | `\u203C` | double exclamation mark | !, !!, bangbang, double, exclamation, mark, punctuation |
 | ⁉ | `\u2049` | exclamation question mark | !, !?, ?, exclamation, interrobang, mark, punctuation, question |

@@ -4,7 +4,7 @@ Fonts for system-independent rendering tests and golden images (NFR-02, ADR 0010
 
 | File | Font | Source | License |
 |---|---|---|---|
-| `Roboto-Regular.ttf`, `Roboto-Bold.ttf`, `Roboto-Italic.ttf`, `Roboto-BoldItalic.ttf` | Roboto 2.138 | Fedora 45 package `google-roboto-fonts` 2.138-22 | Apache-2.0, see `LICENSE-Roboto.txt` |
+| `Roboto-Regular.ttf`, `Roboto-Bold.ttf`, `Roboto-Italic.ttf`, `Roboto-BoldItalic.ttf` | Roboto 3.016, without hinting instructions (ADR 0010) | [Release 3.016](https://github.com/googlefonts/roboto-3-classic/releases/tag/v3.016), `unhinted/static/` in `Roboto_v3.016.zip`, SHA-256 of the ZIP `1653dbe12f248da8fb0b9920db7b9496cd677ed3981154f6f15285c8bd4e334f` | OFL-1.1, see `LICENSE-Roboto.txt` |
 | `RobotoMono-Regular.ttf`, `RobotoMono-Bold.ttf`, `RobotoMono-Italic.ttf`, `RobotoMono-BoldItalic.ttf` | Roboto Mono 3.001 (inline code, FR-MD-07) | Fedora 45 package `google-roboto-mono-fonts` 3.001-3 | OFL-1.1, see `LICENSE-RobotoMono.txt` |
 | `NotoSansSymbols2-Regular.ttf` | Noto Sans Symbols 2 2.008 (characters missing in the chosen font, Q-213) | Fedora 45 package `google-noto-sans-symbols-2-fonts` 20260601-3 | OFL-1.1, see `LICENSE-NotoSymbols.txt` |
 | `NotoSansMath-Regular.ttf` | Noto Sans Math 3.000 (as above) | Fedora 45 package `google-noto-sans-math-fonts` 20260601-3 | OFL-1.1, see `LICENSE-NotoSymbols.txt` |
@@ -17,6 +17,6 @@ The fonts for LaTeX formulas (KaTeX fonts, OFL-1.1, FR-TEX-03) come from the cra
 
 `scripts/deps.sh status` compares the versions in the table with the newest releases. For a new version:
 
-1. Replace the files with the static ones of the release, unchanged. Note the version, source and SHA-256 in the table (`deps.sh` reads the version from it) and update the license file, if it changed.
+1. Replace the files with the static ones of the release, unchanged; Roboto from `unhinted/static/`. Note the version, source and SHA-256 in the table (`deps.sh` reads the version from it) and update the license file, if it changed.
 2. `UPDATE_GOLDEN=1 cargo test --workspace --all-features` regenerates the golden images and `docs/symbols/`; review them.
 3. Run `tools/symbols/make_symbols.py` if the font has new symbols (NFR-07).

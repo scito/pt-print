@@ -1151,7 +1151,7 @@ GPL-3.0-only, see [`LICENSE`](LICENSE). The repository follows [REUSE](https://r
 
 - `ptouch-print` by Dominic Radermacher, GPL-3.0.
 - `pt-p710bt-label-maker` by Jason Antman and contributors, CC BY 4.0 (attribution required).
-- Built-in fonts Roboto (Apache-2.0) and Roboto Mono (OFL-1.1) by Google, see [`tests/fonts/`](tests/fonts/README.md).
+- Built-in fonts Roboto and Roboto Mono (OFL-1.1) by Google, see [`tests/fonts/`](tests/fonts/README.md).
 - Built-in fonts Noto Sans Symbols, Noto Sans Symbols 2 and Noto Sans Math by the Noto project and Google (OFL-1.1, [license](tests/fonts/LICENSE-NotoSymbols.txt)), Noto Emoji by Google (OFL-1.1, [license](tests/fonts/LICENSE-NotoEmoji.txt)).
 - Names and search words in [Built-in symbols](docs/symbols.md) from the Unicode Character Database and CLDR by Unicode, Inc. ([Unicode-3.0](LICENSES/Unicode-3.0.txt)).
 - LaTeX formulas with [RaTeX](https://crates.io/crates/ratex-layout) (MIT) and the KaTeX fonts (OFL-1.1, [license](tests/fonts/LICENSE-KaTeX.txt)).

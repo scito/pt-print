@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Roboto, Roboto Mono and the Noto fonts for symbols and emoji, embedded in the program
-//! (FR-PLT-03, Q-34, Q-213, Q-215): the files of `tests/fonts` (Apache-2.0 and OFL-1.1, licenses there), compressed by
+//! (FR-PLT-03, Q-34, Q-213, Q-215): the files of `tests/fonts` (OFL-1.1, licenses there), compressed by
 //! `build.rs` (Q-189, ADR 0021, ADR 0022). Only the face that is needed is decompressed.
 
 use std::io::Read;

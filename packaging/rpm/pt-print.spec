@@ -11,10 +11,10 @@ Version:        0.4.0
 Release:        1%{?dist}
 Summary:        Print labels on Brother P-Touch printers via USB, Bluetooth or lp
 
-# pt-print: GPL-3.0-only; embedded fonts: Roboto (Apache-2.0), Roboto Mono and
-# the KaTeX fonts (OFL-1.1), names of the symbols (Unicode-3.0);
+# pt-print: GPL-3.0-only; embedded fonts: Roboto, Roboto Mono, the Noto
+# fonts and the KaTeX fonts (OFL-1.1), names of the symbols (Unicode-3.0);
 # the statically linked crates are under GPL-3.0-compatible licenses (NFR-11, SBOM of the release)
-License:        GPL-3.0-only AND Apache-2.0 AND OFL-1.1 AND Unicode-3.0
+License:        GPL-3.0-only AND OFL-1.1 AND Unicode-3.0
 URL:            https://github.com/scito/pt-print
 Source0:        pt-print-%{version}.tar.gz
 Source1:        pt-print-%{version}-vendor.tar.gz

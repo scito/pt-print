@@ -22,7 +22,7 @@ use pt_print_transport::MockClock;
 use pt_print_transport::mock::{MockConnector, MockDiscovery, MockTransport};
 use pt_print_transport::{NoBluetooth, TransportError};
 
-/// Directory of the test fonts (Roboto, Apache-2.0).
+/// Directory of the test fonts (Roboto, OFL-1.1).
 pub fn fonts_dir() -> PathBuf {
     PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fonts"))
 }
