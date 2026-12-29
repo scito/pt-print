@@ -38,6 +38,9 @@ const ROBOTO_MONO: Family = [
     face!("RobotoMono-BoldItalic"),
 ];
 
+/// The families of [`font`], as they are chosen by name.
+pub(crate) const FAMILIES: [&str; 3] = ["Noto Emoji", "Roboto", "Roboto Mono"];
+
 /// The font file of the embedded `family` (lower case, without spaces) that matches best; `None`
 /// for any other family. Noto Emoji has its weights in one file; it is needed although it is
 /// always embedded for missing characters, as fontconfig may hide an installed one behind Noto

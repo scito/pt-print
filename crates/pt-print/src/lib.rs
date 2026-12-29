@@ -86,6 +86,17 @@ fn list_symbols(words: &str, env: &mut Env<'_>) -> std::io::Result<u8> {
     Ok(exit::SUCCESS)
 }
 
+/// `--list-fonts`: the fonts with all `words` in their name, without words all (FR-EXT-13).
+fn list_fonts(words: &str, env: &mut Env<'_>) -> std::io::Result<u8> {
+    let found = pt_print_core::find_fonts(&mut *env.fonts, words);
+    if found.is_empty() {
+        writeln!(env.stderr, "no font found for '{words}'")?;
+        return Ok(exit::FAILURE);
+    }
+    write!(env.stdout, "{}", messages::font_list(&found))?;
+    Ok(exit::SUCCESS)
+}
+
 fn try_run<I, T>(args: I, env: &mut Env<'_>) -> std::io::Result<u8>
 where
     I: IntoIterator<Item = T>,
@@ -110,6 +121,7 @@ where
             return Ok(exit::SUCCESS);
         }
         Ok(Parsed::ListSymbols(words)) => return list_symbols(words.trim(), env),
+        Ok(Parsed::ListFonts(words)) => return list_fonts(words.trim(), env),
         Ok(Parsed::ListConnected) => {
             return Ok(match pt_print_core::list_connected(&mut *env.discovery) {
                 Ok(printers) if printers.is_empty() => {

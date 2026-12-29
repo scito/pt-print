@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 
 use pt_print_core::{
-    ConnectedPrinter, Event, InfoReport, LabelLengths, LongLabel, Platform, PngWritten,
+    ConnectedPrinter, Event, FontFamily, InfoReport, LabelLengths, LongLabel, Platform, PngWritten,
     PrinterError, RenderError, RenderEvent, SerialPortInfo, SerialPortKind, Strips, Symbol,
     SymbolGroup, TextError, TextEvent, UseCaseError, ValidationError, error_names, escape_unicode,
     media_type_name, raw_dump, tape_color_name, text_color_name,
@@ -495,9 +495,31 @@ pub fn symbol_list(symbols: &[Symbol]) -> String {
     })
 }
 
+/// Output of `--list-fonts` (FR-EXT-13): one name per line; a tab before the mark, so that the
+/// name can be cut out.
+pub fn font_list(families: &[FontFamily]) -> String {
+    families.iter().fold(String::new(), |mut text, family| {
+        let mark = if family.built_in { "\t(built-in)" } else { "" };
+        let _ = writeln!(text, "{}{mark}", family.name);
+        text
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fr_ext_13_mark_of_built_in_fonts() {
+        let family = |name: &str, built_in| FontFamily {
+            name: name.into(),
+            built_in,
+        };
+        assert_eq!(
+            font_list(&[family("DejaVu Sans", false), family("Roboto", true)]),
+            "DejaVu Sans\nRoboto\t(built-in)\n"
+        );
+    }
 
     #[test]
     fn fr_inf_02_layout() {

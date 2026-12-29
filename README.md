@@ -286,6 +286,14 @@ pt-print --font auto 'Hello'
 pt-print --font auto:bold 'Hello'
 ```
 
+`--list-fonts` shows the names of the available fonts, with words only those with all of them in the name; `(built-in)` marks the built-in fonts that are not installed:
+
+```sh
+$ pt-print --list-fonts mono
+DejaVu Sans Mono
+Roboto Mono	(built-in)
+```
+
 The built-in fonts have the styles regular, `bold`, `italic` and `bold:italic`. `--font Roboto` is the installed Roboto, which can be another version and have more weights, e.g. `Roboto:light`; the built-in one stands in if it is not installed.
 
 #### Font size (`-s`, `--font-size`)
@@ -803,6 +811,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--info` | Show info about detected tape |
 | `--list-supported` | Show printers supported by this version |
 | `--list-symbols [<word>...]` | Find built-in symbols by English words, e.g. battery, or list the group \<word\>; without \<word\>: show the groups |
+| `--list-fonts [<word>...]` | List the fonts for --font, --code-font and --symbol-fonts, with \<word\> only those with it in the name, e.g. mono |
 | `--list-connected-usb` (alias `--list-connected`) | Show the connected USB printers and their serial numbers |
 | `--list-ports` | Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port) *(Windows and macOS only)* |
 | `-q, --quiet` | Print nothing but errors and the requested output |
@@ -1032,7 +1041,7 @@ The result is `target/x86_64-pc-windows-gnu/release/pt-print.exe`; it needs only
 - **`no status reply on any bluetooth channel (1-30)`** (`-N auto`): the printer is busy printing, or another program or device is connected to it.
 - **`no media (no tape or cover open)`** or another printer error: insert a tape cassette and close the cover. The PT-P710BT reports an open cover as "no media" too. `pt-print --info` shows all errors that the printer reports.
 - **`no glyph for '…'`**: neither the font nor the built-in fonts for symbols and emoji have this character; choose a font that has it with `--font`, or print an empty box with `-f`.
-- **`font '…' not found`**: the font chosen with `--font`, `--code-font`, `--symbol-fonts` or in the configuration file is not installed (`fc-list` shows the installed fonts on Linux). `auto`, Roboto and Roboto Mono are always available.
+- **`font '…' not found`**: the font chosen with `--font`, `--code-font`, `--symbol-fonts` or in the configuration file is not installed (`pt-print --list-fonts` shows the available fonts). `auto`, Roboto and Roboto Mono are always available.
 - **`lp command not found`**: install `cups-client`. `lp command exited …` shows the message of `lp`, e.g. an unknown printer name in `--lp-options '-d …'` (`lpstat -p` lists the printers).
 - **`--preview requires a graphical environment`**: `-P` needs a desktop session; over SSH write a PNG with `-w` instead.
 
@@ -1157,7 +1166,7 @@ State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
 | Without printer | PNG (`-w`), preview (`-P`, also alone; from cut to cut with margins, blank tape, scales, tape used and font sizes), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
 | Configuration | file (`config.toml`), `--no-<switch>`, also with the short option (`--no-8`) | no | environment variable `PT_FONT_FILE` |
-| Fonts | system fonts; Roboto, Roboto Mono, the KaTeX fonts (formulas) and Noto fonts for symbols and emoji missing in the chosen font built in, or fonts of your choice for them (`--symbol-fonts`); ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
+| Fonts | system fonts; Roboto, Roboto Mono, the KaTeX fonts (formulas) and Noto fonts for symbols and emoji missing in the chosen font built in, or fonts of your choice for them (`--symbol-fonts`); list of the available fonts (`--list-fonts`); ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
 | Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
 | Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
 | Installation | RPM (COPR), `.deb`, tarball (x86_64, aarch64), Windows ZIP, macOS tarball (arm64), Homebrew (finished program or from source); `scripts/build.sh --install`, `cargo install` | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |
