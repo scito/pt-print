@@ -235,6 +235,30 @@ pub trait FontProvider {
 
     /// Whether the platform font lookup works (FR-TXT-03: else warning, only files work).
     fn lookup_available(&mut self) -> bool;
+
+    /// The families that can be chosen by name, sorted without regard to case (FR-EXT-13).
+    fn families(&mut self) -> Vec<FontFamily>;
+}
+
+/// A family that `--font` finds by its name (FR-EXT-13).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FontFamily {
+    /// The name.
+    pub name: String,
+    /// Whether the name leads to the embedded font, as no such font is installed (FR-PLT-03).
+    pub built_in: bool,
+}
+
+/// The families of `fonts` whose name contains every word of `query`, regardless of case; all of
+/// them without a word (FR-EXT-13, Q-229).
+pub fn find_fonts(fonts: &mut dyn FontProvider, query: &str) -> Vec<FontFamily> {
+    let query = query.to_lowercase();
+    let mut families = fonts.families();
+    families.retain(|family| {
+        let name = family.name.to_lowercase();
+        query.split_whitespace().all(|word| name.contains(word))
+    });
+    families
 }
 
 /// Font lookup with `fontique`: system fonts, or only the given files (tests); then the embedded
@@ -411,6 +435,35 @@ impl FontProvider for SystemFonts {
     fn lookup_available(&mut self) -> bool {
         self.collection().family_names().next().is_some()
     }
+
+    fn families(&mut self) -> Vec<FontFamily> {
+        let mut families: Vec<FontFamily> = self
+            .collection()
+            .family_names()
+            .map(|name| FontFamily {
+                name: name.to_owned(),
+                built_in: false,
+            })
+            .collect();
+        if self.embedded {
+            // An installed font wins (Q-222): its name does not lead to the embedded one.
+            let stand_in: Vec<FontFamily> = embedded::FAMILIES
+                .iter()
+                .filter(|name| {
+                    let wanted = normalize(name);
+                    !families.iter().any(|f| normalize(&f.name) == wanted)
+                })
+                .map(|&name| FontFamily {
+                    name: name.to_owned(),
+                    built_in: true,
+                })
+                .collect();
+            families.extend(stand_in);
+        }
+        families.sort_by_cached_key(|family| (family.name.to_lowercase(), family.name.clone()));
+        families.dedup();
+        families
+    }
 }
 
 #[cfg(test)]
@@ -497,6 +550,49 @@ mod tests {
             fonts.load(&FontSpec::parse("/no/such.ttf").unwrap()),
             Err(FontError::NotFound(_))
         ));
+    }
+
+    fn names(families: &[FontFamily]) -> Vec<&str> {
+        families.iter().map(|family| family.name.as_str()).collect()
+    }
+
+    #[test]
+    fn fr_ext_13_families_that_can_be_chosen() {
+        let mut fonts = test_fonts();
+        let all = find_fonts(&mut fonts, "");
+        let mut sorted = names(&all);
+        sorted.sort_by_key(|name| name.to_lowercase());
+        assert_eq!(names(&all), sorted);
+        for family in &all {
+            let spec = FontSpec::parse(&family.name).unwrap();
+            assert!(fonts.load(&spec).is_ok(), "{family:?}");
+        }
+        // every word anywhere in the name, regardless of case
+        assert_eq!(
+            names(&find_fonts(&mut fonts, "OBOT")),
+            ["Roboto", "Roboto Mono"]
+        );
+        assert_eq!(
+            names(&find_fonts(&mut fonts, " mono  rob ")),
+            ["Roboto Mono"]
+        );
+        assert_eq!(names(&find_fonts(&mut fonts, "roboto comic")), [""; 0]);
+    }
+
+    #[test]
+    fn fr_ext_13_built_in_only_where_the_name_leads_to_it() {
+        let mut embedded = SystemFonts::from_paths(Vec::<PathBuf>::new()).with_embedded();
+        let families = embedded.families();
+        assert_eq!(names(&families), ["Noto Emoji", "Roboto", "Roboto Mono"]);
+        for family in &families {
+            assert!(family.built_in, "{family:?}");
+            let font = embedded.load(&FontSpec::parse(&family.name).unwrap());
+            assert_eq!(font.unwrap().path, None, "{family:?}");
+        }
+        // Q-229 (5): installed fonts are chosen by name, one line each
+        let mut installed = test_fonts().with_embedded();
+        assert_eq!(installed.families(), test_fonts().families());
+        assert!(installed.families().iter().all(|family| !family.built_in));
     }
 
     #[test]

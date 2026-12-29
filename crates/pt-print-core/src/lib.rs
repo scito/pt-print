@@ -47,12 +47,12 @@ pub use pt_print_render::{
     FontSetting, FontSize, FrameStyle, Job, Length, Ligatures, LineDistribution, LineSpacing,
     MAX_TEXT_THRESHOLD, Overlay, QrEcc, Symbol, SymbolFonts, SymbolGroup, VAlign, VBox, Vertical,
     VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range,
-    escape_unicode, find_symbols, is_font_file, line_gap_in_range, max_len_in_range,
+    escape_unicode, find_fonts, find_symbols, is_font_file, line_gap_in_range, max_len_in_range,
     measure_extra_valid, symbol_groups,
 };
 pub use pt_print_render::{
-    FileImageSource, FontProvider, ImageSource, RenderError, RenderEvent, SystemFonts, TextError,
-    TextEvent,
+    FileImageSource, FontFamily, FontProvider, ImageSource, RenderError, RenderEvent, SystemFonts,
+    TextError, TextEvent,
 };
 pub use request::{
     AUTO_BT_CHANNELS, Action, BtChannel, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES,

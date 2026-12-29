@@ -77,6 +77,8 @@ pub enum Parsed {
     ListSupported,
     /// `--list-symbols` with the words to search for, if any (FR-INF-03).
     ListSymbols(String),
+    /// `--list-fonts` with the words to search for, if any (FR-EXT-13).
+    ListFonts(String),
     /// `--list-ports` (Windows, macOS; FR-PLT-02, Q-90).
     ListPorts,
     /// `--list-connected-usb` (FR-EXT-02).
@@ -637,6 +639,14 @@ fn definition(platform: Platform) -> Command {
                     "Find built-in symbols by English words, e.g. battery, or list the group \
                      <word>; without <word>: show the groups",
                 ),
+            // as `--list-symbols` (Q-229)
+            value("list-fonts", "list-fonts", "word")
+                .num_args(0..)
+                .allow_hyphen_values(false)
+                .help(
+                    "List the fonts for --font, --code-font and --symbol-fonts, with <word> only \
+                     those with it in the name, e.g. mono",
+                ),
             flag("list-connected-usb", "list-connected-usb")
                 .alias("list-connected")
                 .help("Show the connected USB printers and their serial numbers"),
@@ -797,13 +807,17 @@ where
     if matches.get_flag("list-supported") {
         return Ok(Parsed::ListSupported);
     }
-    if matches.contains_id("list-symbols") {
-        let words: Vec<&str> = matches
-            .get_many::<String>("list-symbols")
-            .unwrap_or_default()
-            .map(String::as_str)
-            .collect();
-        return Ok(Parsed::ListSymbols(words.join(" ")));
+    let words = |id: &str| {
+        matches.contains_id(id).then(|| {
+            let words = matches.get_many::<String>(id).unwrap_or_default();
+            words.map(String::as_str).collect::<Vec<_>>().join(" ")
+        })
+    };
+    if let Some(words) = words("list-symbols") {
+        return Ok(Parsed::ListSymbols(words));
+    }
+    if let Some(words) = words("list-fonts") {
+        return Ok(Parsed::ListFonts(words));
     }
     if matches.get_flag("list-connected-usb") {
         return Ok(Parsed::ListConnected);
@@ -1460,6 +1474,7 @@ mod tests {
                 [
                     "help",
                     "list-connected-usb",
+                    "list-fonts",
                     "list-supported",
                     "list-symbols",
                     "usage",

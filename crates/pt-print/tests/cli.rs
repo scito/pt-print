@@ -1518,6 +1518,29 @@ fn fr_inf_03_list_symbols() {
 }
 
 #[test]
+fn fr_ext_13_list_fonts() {
+    // Q-229: before all validations; every word anywhere in the name
+    let outcome = run(&["-U", "-L", "--list-fonts", "ROBOTO"]);
+    assert_eq!(outcome.code, 0);
+    assert_eq!(outcome.stdout, "Roboto\nRoboto Mono\n");
+    assert_eq!(outcome.stderr, "");
+    for args in [
+        &["--list-fonts", "mono", "robo", "-q"][..],
+        &["--list-fonts=boto mono"],
+    ] {
+        assert_eq!(run(args).stdout, "Roboto Mono\n", "{args:?}");
+    }
+    let all = run(&["--list-fonts"]);
+    assert_eq!(all.code, 0);
+    assert!(all.stdout.contains("\nRoboto\nRoboto Mono\n"), "{all:?}");
+
+    let nothing = run(&["--list-fonts", "Comic", "x"]);
+    assert_eq!(nothing.code, 1);
+    assert_eq!(nothing.stderr, "no font found for 'Comic x'\n");
+    assert_eq!(nothing.stdout, "");
+}
+
+#[test]
 fn fr_cli_05_help_usage_version() {
     let help = run(&["--help", "--bogus-is-ignored-after-help"]);
     assert_eq!(help.code, 0);

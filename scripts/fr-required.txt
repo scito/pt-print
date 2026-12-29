@@ -188,3 +188,5 @@ V47
 V48
 V49
 FR-INF-03
+# --list-fonts
+FR-EXT-13
