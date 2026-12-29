@@ -122,7 +122,7 @@ impl FormulaFonts {
 
 impl Formula {
     /// Lays out `tex` (without `$`); characters the fonts for formulas lack come from
-    /// `text_face` (`--font`, FR-TEX-03).
+    /// `text_face` (`--font`) or the embedded fonts for symbols (FR-TEX-03, Q-213).
     ///
     /// # Errors
     /// [`MathError`].
@@ -151,13 +151,13 @@ impl Formula {
             if known || character.is_whitespace() || fallback.contains_key(character) {
                 continue;
             }
-            let (width, height, depth) =
-                text_face
-                    .char_measures(*character)
-                    .ok_or_else(|| MathError::NoGlyph {
-                        character: *character,
-                        formula: tex.to_owned(),
-                    })?;
+            let (width, height, depth) = text_face
+                .supplying(*character)
+                .and_then(|face| face.char_measures(*character))
+                .ok_or_else(|| MathError::NoGlyph {
+                    character: *character,
+                    formula: tex.to_owned(),
+                })?;
             fallback.insert(
                 *character,
                 CharMeasures {
@@ -184,8 +184,10 @@ impl Formula {
                     let own = fonts
                         .get(&font)
                         .and_then(|face| Some((face, face.glyph_id(character)?, HAIRLINE_EM)));
-                    let glyph =
-                        own.or_else(|| Some((text_face, text_face.glyph_id(character)?, 0.0)));
+                    let glyph = own.or_else(|| {
+                        let face = text_face.supplying(character)?;
+                        Some((face, face.glyph_id(character)?, 0.0))
+                    });
                     if let Some((face, id, hairline)) = glyph {
                         parts.push(Part::Glyph {
                             face: face.clone(),

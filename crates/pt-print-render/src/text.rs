@@ -21,6 +21,7 @@ use swash::shape::ShapeContext;
 use swash::zeno::{Command, Fill, Format, Mask, Placement, Stroke, Transform, Vector};
 
 use crate::bitmap::Bitmap;
+use crate::embedded;
 use crate::font::FontData;
 use crate::font_size::FontSize;
 use crate::length::Length;
@@ -155,6 +156,39 @@ impl Face {
     pub(crate) fn glyph_id(&self, character: char) -> Option<u32> {
         let id = self.outline_font()?.charmap().map(character)?.to_u32();
         (id != 0).then_some(id)
+    }
+
+    /// The face that supplies `character`: this one, or the embedded fonts for symbols if it lacks
+    /// a character beyond ASCII (FR-TXT-03, Q-213); `None` if no font has it.
+    pub(crate) fn supplying(&self, character: char) -> Option<&Self> {
+        if self.glyph_id(character).is_some() {
+            Some(self)
+        } else if character.is_ascii() {
+            None
+        } else {
+            embedded::symbol_face(character)
+        }
+    }
+
+    /// `text` in parts set in one face each: this one, also for characters no font has, or an
+    /// embedded font for symbols.
+    fn parts<'a>(&'a self, text: &'a str) -> Vec<(&'a Self, &'a str)> {
+        if text.is_ascii() {
+            return vec![(self, text)];
+        }
+        let mut parts = Vec::new();
+        let (mut current, mut start) = (self, 0);
+        for (at, character) in text.char_indices() {
+            let face = self.supplying(character).unwrap_or(self);
+            if !std::ptr::eq(face, current) {
+                if at > start {
+                    parts.push((current, &text[start..at]));
+                }
+                (current, start) = (face, at);
+            }
+        }
+        parts.push((current, &text[start..]));
+        parts
     }
 
     /// Width, height above and depth below the baseline of `character` in em (FR-TEX-03);
@@ -414,8 +448,8 @@ impl TextEngine {
 
     /// Calls `f` with the mask and the pixel origin of every glyph of `text` (FR-TXT-06): lines
     /// are shaped by `swash`, every glyph origin is rounded to a whole dot, the outline is hinted
-    /// across the tape and stretched along it.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    /// across the tape and stretched along it. Characters the font lacks come from the embedded
+    /// fonts for symbols (Q-213).
     fn for_each_glyph(
         &mut self,
         face: &Face,
@@ -423,6 +457,23 @@ impl TextEngine {
         size: FontSize,
         resolution: Resolution,
         mut f: impl FnMut(&GlyphMask, i32, i32),
+    ) {
+        let mut pen = 0.0f32;
+        for (face, text) in face.parts(text) {
+            self.for_each_glyph_of_part(face, text, size, resolution, &mut pen, &mut f);
+        }
+    }
+
+    /// The glyphs of a part of a line in one face from `pen` on, which moves to its end.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn for_each_glyph_of_part(
+        &mut self,
+        face: &Face,
+        text: &str,
+        size: FontSize,
+        resolution: Resolution,
+        pen: &mut f32,
+        f: &mut impl FnMut(&GlyphMask, i32, i32),
     ) {
         let (Some(font), Some(outline_font)) = (face.font_ref(), face.outline_font()) else {
             return;
@@ -440,11 +491,10 @@ impl TextEngine {
             .features((face.ligatures == Ligatures::All).then_some(("dlig", 1)))
             .build();
         shaper.add_str(text);
-        let mut pen = 0.0f32;
         shaper.shape_with(|cluster| {
             for glyph in cluster.glyphs {
-                glyphs.push((glyph.id, (pen + glyph.x) * along, glyph.y));
-                pen += glyph.advance;
+                glyphs.push((glyph.id, (*pen + glyph.x) * along, glyph.y));
+                *pen += glyph.advance;
             }
         });
         let location = outline_font.axes().location(variations.iter().copied());
@@ -1233,6 +1283,25 @@ mod tests {
             face: roboto(),
         };
         lines.iter().map(row).collect()
+    }
+
+    #[test]
+    fn fr_plt_03_symbols_of_the_readme() {
+        // Q-213: Roboto and the embedded fonts have all characters the README shows
+        let roboto = roboto();
+        let symbols = "°µΩ±×÷≈≠≤≥∞√²³½¼¾‰αβγδλπφΔΣΦ€£¥§©®™•·…–—„“«»←↑→↓↔↕↗↘↙↖⇄↻↺➜▲▼◀▶●○■□◆◇★☆\
+                       ✓✔✗✘☐☑☒⚠⚡☢☣☠⚙⌂⌀∿☎✉♻♥❄☀✂♀♂⌘⌥⇧⏎⏻⏼🔒⏚⎓";
+        for symbol in symbols.chars() {
+            assert!(roboto.supplying(symbol).is_some(), "{symbol}");
+        }
+        // the font itself comes first; ASCII and unknown characters are not replaced
+        assert!(std::ptr::eq(
+            roboto.supplying('µ').unwrap(),
+            &raw const roboto
+        ));
+        assert!(roboto.supplying('\u{7}').is_none() && roboto.supplying('一').is_none());
+        let parts: Vec<&str> = roboto.parts("a→⇄ 一b✓").iter().map(|part| part.1).collect();
+        assert_eq!(parts, ["a", "→⇄", " 一b", "✓"]);
     }
 
     #[test]

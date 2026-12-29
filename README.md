@@ -30,6 +30,7 @@ If `pt-print` is useful to you too, great; if not, it was still fun to build. Fe
 - PNG output (`-w`) and preview (`-P`) without a printer for any tape width (`--tape-width 12`), preview in the image viewer before printing
 - Configuration file for defaults such as font, transport and Bluetooth address
 - Roboto and Roboto Mono built in: labels with the default fonts look the same everywhere
+- Symbols such as `→ ✓ ⚠ 🔒` with every font: characters missing in it come from built-in Noto fonts
 
 ## Supported printers
 
@@ -1099,7 +1100,7 @@ State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
 | Without printer | PNG (`-w`), preview (`-P`, also alone; from cut to cut with margins, blank tape, scales, tape used and font sizes), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
 | Configuration | file (`config.toml`), `--no-<switch>`, also with the short option (`--no-8`) | no | environment variable `PT_FONT_FILE` |
-| Fonts | system fonts; Roboto, Roboto Mono and the KaTeX fonts (formulas) built in; ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
+| Fonts | system fonts; Roboto, Roboto Mono, the KaTeX fonts (formulas) and Noto fonts for symbols missing in the chosen font built in; ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
 | Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
 | Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
 | Installation | RPM (COPR), `.deb`, tarball (x86_64, aarch64), Windows ZIP, macOS tarball (arm64), Homebrew (finished program or from source); `scripts/build.sh --install`, `cargo install` | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |
@@ -1112,6 +1113,7 @@ GPL-3.0-only, see [`LICENSE`](LICENSE). The repository follows [REUSE](https://r
 - `ptouch-print` by Dominic Radermacher, GPL-3.0.
 - `pt-p710bt-label-maker` by Jason Antman and contributors, CC BY 4.0 (attribution required).
 - Built-in fonts Roboto (Apache-2.0) and Roboto Mono (OFL-1.1) by Google, see [`tests/fonts/`](tests/fonts/README.md).
+- Built-in fonts Noto Sans Symbols, Noto Sans Symbols 2 and Noto Sans Math by the Noto project and Google (OFL-1.1, [license](tests/fonts/LICENSE-NotoSymbols.txt)).
 - LaTeX formulas with [RaTeX](https://crates.io/crates/ratex-layout) (MIT) and the KaTeX fonts (OFL-1.1, [license](tests/fonts/LICENSE-KaTeX.txt)).
 - Brother "Software Developer's Manual – Raster Command Reference PT-E550W/P750W/P710BT" 1.02 as protocol reference (not redistributed).
 

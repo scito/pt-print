@@ -2061,6 +2061,47 @@ mod tests {
         }
 
         #[test]
+        fn fr_plt_03_symbols() {
+            // Q-213: characters the font lacks come from the embedded Noto fonts
+            assert_golden(
+                "q-213-symbols",
+                &label(&[text(&["A → B ⇄ C", "✓ ⚠ ⚙ 🔒"])], &tape_12mm()),
+            );
+            // the same with every font, also with -m, --vertical and in formulas
+            let mono = LabelStyle {
+                font: "Roboto Mono".into(),
+                font_size: FontSize::points(12),
+                ..tape_12mm()
+            };
+            let roboto = LabelStyle {
+                font: "Roboto".into(),
+                ..mono.clone()
+            };
+            let symbols = || text(&["✓⚠"]);
+            assert_eq!(label(&[symbols()], &mono), label(&[symbols()], &roboto));
+            for (markdown, latex, upright, line) in [
+                (true, false, false, "**→** `✓`"),
+                (false, true, false, r"$\text{⚙}$ →"),
+                (false, false, true, "A→"),
+            ] {
+                let style = LabelStyle {
+                    markdown,
+                    latex,
+                    ..roboto.clone()
+                };
+                let upright = Job::Vertical(VerticalSetting::Upright(upright));
+                let boxes = line.replace(['→', '✓', '⚙'], "\u{4e00}");
+                if !latex {
+                    assert_ne!(
+                        label(&[upright.clone(), text(&[line])], &style),
+                        label(&[upright.clone(), text(&[&boxes])], &style)
+                    );
+                }
+                label(&[upright, text(&[line])], &style);
+            }
+        }
+
+        #[test]
         fn q_214_equal_fonts_print_as_one() {
             // a setting that changes nothing gives the same pixels
             let wide = LabelStyle {

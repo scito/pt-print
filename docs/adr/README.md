@@ -25,3 +25,4 @@ Format: [MADR](https://adr.github.io/madr/) (context, options, decision, consequ
 | [0019](0019-latex-formulas-ratex.md) | LaTeX formulas with RaTeX, drawn by `pt-print` |
 | [0020](0020-windows-static-crt.md) | Windows: C runtime linked statically |
 | [0021](0021-program-size.md) | Program size: release profile for size, embedded fonts compressed with `flate2` |
+| [0022](0022-embedded-symbol-fonts.md) | Embedded Noto fonts for symbols, used for single missing characters |

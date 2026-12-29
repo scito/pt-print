@@ -9,7 +9,7 @@ use std::path::Path;
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 
-const FONTS: [&str; 8] = [
+const FONTS: [&str; 11] = [
     "Roboto-Regular",
     "Roboto-Bold",
     "Roboto-Italic",
@@ -18,6 +18,9 @@ const FONTS: [&str; 8] = [
     "RobotoMono-Bold",
     "RobotoMono-Italic",
     "RobotoMono-BoldItalic",
+    "NotoSansSymbols2-Regular",
+    "NotoSansSymbols-Regular",
+    "NotoSansMath-Regular",
 ];
 
 fn main() -> Result<(), Box<dyn Error>> {

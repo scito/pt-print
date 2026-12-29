@@ -7,6 +7,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ### Added
 
 - `\uHHHH` and `\u{H…}` in texts are replaced by the Unicode character with this code point, in every shell: `pt-print '10 k\u03a9'` (FR-TXT-01b, Q-211). In `ptouch-print` they stay text.
+- Symbols such as `→`, `✓`, `⚠` or `🔒` print with every font: characters missing in the chosen font come from the built-in Noto Sans Symbols 2, Noto Sans Math and Noto Sans Symbols, before they were an empty box (FR-TXT-03, Q-213). The program grows by 0.9 MB.
 - `--no-<switch>` also with the short option of the switch: `--no-8` is `--no-chain`; likewise `--no-A`, `--no-F`, `--no-H`, `--no-M`, `--no-m`, `--no-P`, `--no-q`, `--no-r` and `--no-W` (FR-CLI-01, Q-209).
 
 ### Changed

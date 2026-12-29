@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Roboto and Roboto Mono, embedded in the program (FR-PLT-03, Q-34): the files of `tests/fonts`
-//! (Apache-2.0 and OFL-1.1, licenses there), compressed by `build.rs` (Q-189, ADR 0021). Only the
-//! face that is needed is decompressed.
+//! Roboto, Roboto Mono and the Noto fonts for symbols, embedded in the program (FR-PLT-03, Q-34,
+//! Q-213): the files of `tests/fonts` (Apache-2.0 and OFL-1.1, licenses there), compressed by
+//! `build.rs` (Q-189, ADR 0021, ADR 0022). Only the face that is needed is decompressed.
 
 use std::io::Read;
+use std::sync::OnceLock;
 
 use flate2::read::ZlibDecoder;
+
+use crate::font::FontData;
+use crate::text::Face;
 
 /// Heaviest weight for which the regular face is chosen, as in the font matching of CSS with the
 /// weights 400 and 700.
@@ -48,7 +52,37 @@ pub(crate) fn font(family: &str, weight: u16, italic: bool) -> Option<Vec<u8>> {
         (false, true) => regular_italic,
         (true, true) => bold_italic,
     };
+    decompress(compressed)
+}
+
+fn decompress(compressed: &[u8]) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     ZlibDecoder::new(compressed).read_to_end(&mut bytes).ok()?;
     Some(bytes)
+}
+
+/// The fonts for symbols in the order in which they are searched: the arrows of Noto Sans Math are
+/// larger and heavier than those of Noto Sans Symbols and include `⇄` and `↻`.
+const SYMBOLS: [&[u8]; 3] = [
+    face!("NotoSansSymbols2-Regular"),
+    face!("NotoSansMath-Regular"),
+    face!("NotoSansSymbols-Regular"),
+];
+
+/// The first embedded font for symbols that has `character` (FR-TXT-03, Q-213); each is
+/// decompressed on first use.
+pub(crate) fn symbol_face(character: char) -> Option<&'static Face> {
+    static FACES: [OnceLock<Option<Face>>; 3] = [const { OnceLock::new() }; 3];
+    SYMBOLS.iter().zip(&FACES).find_map(|(compressed, face)| {
+        face.get_or_init(|| {
+            Face::new(FontData {
+                bytes: decompress(compressed)?.into(),
+                index: 0,
+                path: None,
+                weight: 400,
+            })
+        })
+        .as_ref()
+        .filter(|face| face.glyph_id(character).is_some())
+    })
 }
