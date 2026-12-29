@@ -208,3 +208,5 @@ V55
 # --data
 FR-EXT-09
 V56
+# --image-threshold (--dither is a draft)
+FR-EXT-11

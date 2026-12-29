@@ -134,6 +134,7 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 | | `--draw-svg-path` | `<data>` | Drawing from SVG path data (M12.6, Q-172) | FR-EXT-06 |
 | | `--draw-viewbox` | `<min-x> <min-y> <width> <height>` or `none` | Area of the following drawings in the coordinates of their path, scaled to the height of the tape; `none` (default) = bounding box of the path (M12.6, Q-172) | FR-EXT-06 |
 | | `--draw-stroke` | `<length>` | Thickness of the lines of the following drawings on the tape, 0.1–10 mm or 1–100 px, default 2 px (M12.6, Q-173) | FR-EXT-06 |
+| | `--image-threshold` | `<percent>` | Luminance below which a dot of the following images is black, 1–100, default 50 (Q-227) | FR-EXT-11 |
 | | `--draw-fill` / `--no-draw-fill` | – | Fill the following drawings instead of drawing their lines (M12.6, Q-173) | FR-EXT-06 |
 | | `--overlay` | `[=<color>]`: `black`, `white` | The next print command is drawn on top of the previous one, `black` without a value, `white` cuts it out (M13.6, Q-196, Q-197) | FR-OUT-10 |
 | `-C` | `--cut` | – | Between print commands, only with `--multi-label` (V45): cut at this position, the label is split into sections (Q-92); without print commands: cut immediately (Q-93) | FR-CUT |
@@ -174,7 +175,7 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 | | `--compensate-cut` | – | With auto cut, send the raster line twice that the printer loses when it stops to cut (PT-P710BT; M9.12, Q-150) | FR-PRN-10 |
 | | `--qr-ecc` | `low`, `medium`, `quartile`, `high` | Error correction of the QR codes, in any case, `L`, `M`, `Q`, `H` as abbreviations, default `medium` (M8.4, Q-187) | FR-QR-01 |
 
-**One label or several** (M13.5, Q-194, Q-195): the settings are `-a`, `--font`, `--code-font`, `--symbol-fonts` (Q-218), `--font-size` (Q-212), the options from `--valign` to `--frame-stroke` in the table above, the layout options of FR-CLI-08, `--draw-viewbox`, `--draw-stroke` and `--draw-fill`.
+**One label or several** (M13.5, Q-194, Q-195): the settings are `-a`, `--font`, `--code-font`, `--symbol-fonts` (Q-218), `--font-size` (Q-212), the options from `--valign` to `--frame-stroke` in the table above, the layout options of FR-CLI-08, `--draw-viewbox`, `--draw-stroke`, `--draw-fill` and `--image-threshold` (FR-EXT-11).
 - **Without `--multi-label`** all print commands form one label, also from several parts (`-I icon.png Text`), and every setting applies to the whole label, wherever it stands: `pt-print 'A\nBBBB' -a c` centers the text. A setting on the command line replaces the configuration key of the same name for the whole label.
   - The same setting with different values is an error (V44), also a switch in both forms (`--invert … --no-invert`); the same value twice is none.
   - `-C` between print commands is an error (V45); before the first and after the last one it is allowed, as it does not separate labels (FR-CUT).
@@ -214,7 +215,7 @@ Help text header: `pt-print is a command line tool to print labels on Brother P-
 
 | Group | Options |
 |---|---|
-| content (printed in the order given) | `-t`, positional argument, `--text-file`, `-n`, `-i`, `-I`, `-Q`, `-p`, `--vline`, `--draw-svg-path`, `--draw-viewbox`, `--draw-stroke`, `--draw-fill`, `--overlay`, `-c`, `-C`, `--multi-label` |
+| content (printed in the order given) | `-t`, positional argument, `--text-file`, `-n`, `-i`, `-I`, `--image-threshold`, `-Q`, `-p`, `--vline`, `--draw-svg-path`, `--draw-viewbox`, `--draw-stroke`, `--draw-fill`, `--overlay`, `-c`, `-C`, `--multi-label` |
 | text format | `-m`, `--latex`, `--font`, `--code-font`, `--symbol-fonts`, `--font-size`, `--min-font-size`, `--max-font-size`, `--text-threshold`, `--ligatures` |
 | text layout (for all texts, with `--multi-label` for the following ones) | `-a`, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`, `--tight-lines`, `--vbox`, `--measure-extra` (global, its help text says so), `--max-length`, `--fixed-length`, `-W`, `-r`, `--rotate-repeat`, `--angle`, `--vertical`, `--column-gap`, `-F`, `--cable-diameter`, `--fold-marks` |
 | label | `--margin`, `--feed`, `--vmargin`, `--invert`, `--frame`, `--frame-stroke`, `--mirror`, `--full-width`, `-M`, `--qr-ecc`, `-f` |
@@ -352,7 +353,7 @@ All checks run after reading all options and merging with the configuration file
 | V28 | `--usb-serial` with `-B`, `--bt-port`, `-L`, `--force-tape-width` or `--tape-width`, or with `transport = "bluetooth"` or `"lp"` from the configuration file (M9.7, Q-112 (5)) | `Option --usb-serial can only be used with --usb` |
 | V25 | Option that is hidden on the platform (M7, chapter 18) | `Option --<option> is not supported on this platform` |
 | V23 | `--quiet` with `--debug` (M8.3, Q-71) | `Options --quiet and --debug can't be used together` |
-| V26 | Only with `--multi-label` (M13.5, Q-195 (5)): `-a`, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap` (M11.2) or `--vbox` (M11.3) or `--vmargin` (M11.5) or `--invert`/`--no-invert` (M12.2) or `--tight-lines`/`--no-tight-lines` (M11.6) or `--max-length`, `--max-font-size`, `--min-font-size` (M11.7) or `--fixed-length` (M11.8) or `--wrap`/`--no-wrap` (M11.9) or `-r`/`--no-rotate`, `--rotate-repeat`/`--no-rotate-repeat`, `--angle` (M11.10) or `-F`/`--no-flag`, `--cable-diameter`, `--fold-marks`/`--no-fold-marks` (M11.11) or `--vertical`/`--no-vertical`, `--column-gap` (M12.4) or `--draw-viewbox`, `--draw-stroke`, `--draw-fill`/`--no-draw-fill` (M12.6) or `--frame`/`--no-frame`, `--frame-stroke` (M12.7) or `--ligatures` (M13.8) between a text block and an `-n` that continues it (`-t a -a c -n b`; Q-91, already during parsing); the first such option after the block is named; `--font`, `--code-font` and `--font-size` are allowed there (Q-214) | `Option --<option> can't be used between --text and --newline` |
+| V26 | Only with `--multi-label` (M13.5, Q-195 (5)): `-a`, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap` (M11.2) or `--vbox` (M11.3) or `--vmargin` (M11.5) or `--invert`/`--no-invert` (M12.2) or `--tight-lines`/`--no-tight-lines` (M11.6) or `--max-length`, `--max-font-size`, `--min-font-size` (M11.7) or `--fixed-length` (M11.8) or `--wrap`/`--no-wrap` (M11.9) or `-r`/`--no-rotate`, `--rotate-repeat`/`--no-rotate-repeat`, `--angle` (M11.10) or `-F`/`--no-flag`, `--cable-diameter`, `--fold-marks`/`--no-fold-marks` (M11.11) or `--vertical`/`--no-vertical`, `--column-gap` (M12.4) or `--draw-viewbox`, `--draw-stroke`, `--draw-fill`/`--no-draw-fill` (M12.6) or `--frame`/`--no-frame`, `--frame-stroke` (M12.7) or `--ligatures` (M13.8) or `--image-threshold` (FR-EXT-11) between a text block and an `-n` that continues it (`-t a -a c -n b`; Q-91, already during parsing); the first such option after the block is named; `--font`, `--code-font` and `--font-size` are allowed there (Q-214) | `Option --<option> can't be used between --text and --newline` |
 | V27 | `-p` less than 0.1 mm or greater than 100 mm, or less than 1 px or greater than 1000 px (Q-94) | `Option --pad must be between 0.1 and 100 mm or 1 and 1000 px` |
 | V35 | `--vline` less than 0.1 mm or greater than 100 mm, or less than 1 px or greater than 1000 px (M12.1, Q-152) | `Option --vline must be between 0.1 and 100 mm or 1 and 1000 px` |
 | V36 | A text block for which `--vertical` and `-r`, `--rotate-repeat`, `-W`, `-F` or `-m` (with M12.5 also `--latex`) apply, after the order-dependent options and the configuration keys (M12.4, Q-155); the first of them in this order is named | `Option --vertical can't be combined with --<option>` |
@@ -426,6 +427,7 @@ Default values for global options can be stored in a configuration file. Values 
 | `invert` | `true`, `false` | `--invert`/`--no-invert` before their first occurrence (M12.2) |
 | `frame` | `square`, `round`, `double`, `dashed`, `lines`, `thick-thin`, `thin-thick`, `thick-thin-round`, `thin-thick-round` | `--frame` before the first `--frame` or `--no-frame` (M12.7) |
 | `text-threshold` | integer 1–100 or `"auto"` | `--text-threshold` (M9.10) |
+| `image-threshold` | integer 1–100 | `--image-threshold` before its first occurrence (FR-EXT-11) |
 | `ligatures` | `"standard"`, `"all"` | `--ligatures` before its first occurrence (M13.8) |
 | `align` | `left`, `center`, `right` | `-a` before the first `-a` of the command line (Q-91) |
 | `valign` | `center`, `top`, `bottom` | `--valign` before its first occurrence on the command line (M11.2) |
@@ -832,7 +834,7 @@ Like `-i`, but if the image is taller than `print_width` (the space between the 
 ### FR-IMG-04 Black-and-white conversion
 - Every PNG (palette, grayscale, RGB, with/without alpha) is accepted.
 - When scaling, first high-quality resampling (bilinear/bicubic) in true color.
-- Per pixel: transparent palette color → white; otherwise `lum = (299·R + 587·G + 114·B) / 1000`, alpha blended onto white `lum = (lum·(127−a) + 255·a) / 127` (gd alpha 0 = opaque … 127 = transparent); `lum < 128` → black.
+- Per pixel: transparent palette color → white; otherwise `lum = (299·R + 587·G + 114·B) / 1000`, alpha blended onto white `lum = (lum·(127−a) + 255·a) / 127` (gd alpha 0 = opaque … 127 = transparent); `lum < 128` → black; `--image-threshold` changes this limit (FR-EXT-11).
 - Result: 1-bit image (index 0 white, 1 black).
 
 ---
@@ -2085,15 +2087,15 @@ Implemented 2026-12-29, without a milestone. Prevents printing on the wrong tape
 - **Without a status**, nothing can be checked: error, V10 with `-L`, V52 with `--tape-width` and `--force-tape-width`.
 - **Tests**: `MockTransport` with the status fixtures of several widths and of heat shrink tube; no raster data is sent after an error. No new protocol commands, no device test needed.
 
-### FR-EXT-11 Black and white of images: `--image-threshold`, `--dither` (draft, Q-227)
-Possible extension for a later version, without a milestone (owner, 2026-12-29). Today every pixel with a luminance below 128 becomes black (FR-IMG-04), so photos lose their gray tones and light logos disappear. Open are only the method and `--high-resolution`, which the device test decides (Q-227).
-- **`--image-threshold <percent>`**: luminance below which a pixel becomes black, 1–100, larger = darker; the default stays the 128 of FR-IMG-04, so existing labels do not change.
+### FR-EXT-11 Black and white of images: `--image-threshold`, `--dither` (Q-227)
+`--image-threshold` implemented 2026-12-29, without a milestone; `--dither` is a draft for a later version. By default every pixel with a luminance below 128 becomes black (FR-IMG-04), so light logos disappear and photos lose their gray tones. Open are only the method of `--dither` and `--high-resolution`, which the device test decides (Q-227).
+- **`--image-threshold <percent>`**: luminance in percent of white (255) below which a pixel becomes black, a whole number 1–100, larger = darker, the opposite of `--text-threshold`. The default 50 is the 128 of FR-IMG-04 dot for dot, so existing labels do not change; with 100 only white stays white. Transparent pixels are white with every value. Other values: `invalid value for --image-threshold: '<value>'`, exit 1.
 - **`--dither`** / `--no-dither`: gray tones as a pattern of black dots, off by default. The method is chosen after a prototype and a device test that compares several of them (Q-227).
 - **Order**: scaling (FR-IMG-02) and blending transparency onto white first, then the conversion at the final size in dots, so that the pattern is not scaled.
-- **Settings** as `--draw-stroke` (FR-CLI-03): with `--multi-label` for the following images, otherwise for all; configuration keys `image-threshold` and `dither`. With `--dither`, `--image-threshold` shifts the brightness.
+- **Settings** as `--draw-stroke` (FR-CLI-03): with `--multi-label` for the following images, otherwise for all; between `--text` and `--newline` V26; configuration keys `image-threshold` and `dither`. With `--dither`, `--image-threshold` shifts the brightness.
 - **Scope**: `-i`, `-I` and Markdown images (FR-MD-05). Texts (`--text-threshold`), QR codes, marks and drawings stay unchanged. SVG files (FR-EXT-07) follow the same rules.
 - **Layers** (NFR-12): in `pt-print-render`, next to the present conversion.
-- **Tests**: golden images of a gray ramp and a photo, also with `--high-resolution`; a purely black and white image is the same with and without `--dither`.
+- **Tests**: `--image-threshold` with a ramp of all gray values. For `--dither` golden images of a gray ramp and a photo, also with `--high-resolution`; a purely black and white image is the same with and without `--dither`.
 
 ### FR-EXT-12 Shell completion (Q-228)
 Implemented 2026-12-29 for Bash, Zsh and Fish, without a milestone; PowerShell follows later (owner, 2026-12-29). The Tab key completes the options, their fixed values, file names and values known only at run time.

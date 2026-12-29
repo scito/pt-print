@@ -10,10 +10,10 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     Align, Angle, Arguments, BtChannel, DataFile, Ends, FontSetting, FontSize, FrameStyle,
     JobListBuilder, Length, Ligatures, LineDistribution, LineSpacing, MAX_CUT_EVERY,
-    MAX_TEXT_THRESHOLD, OptionId, Overlay, Platform, QrEcc, Sequence, SymbolFonts, TapeInfo,
-    TextFileKind, TransportKind, VAlign, VBox, ValidationError, VerticalSetting, ViewBox,
-    cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range, line_gap_in_range,
-    max_len_in_range, measure_extra_valid, tape_of_width,
+    MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, OptionId, Overlay, Platform, QrEcc, Sequence,
+    SymbolFonts, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError,
+    VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range,
+    line_gap_in_range, max_len_in_range, measure_extra_valid, tape_of_width,
 };
 
 /// Program name used in messages.
@@ -243,6 +243,10 @@ fn definition(platform: Platform) -> Command {
             appended(value("image-scaled", "image-scaled", "file").short('I')).help(
                 "Print the given png image (converted to black/white), scaled down if higher \
                  than the tape width; - reads it from stdin",
+            ),
+            appended(value("image-threshold", "image-threshold", "percent")).help(
+                "Luminance in percent below which a dot of an image is black, 1-100 (default 50); \
+                 larger is darker",
             ),
             appended(value("qrcode", "qrcode", "text").short('Q'))
                 .help("Print <text> as a QR code across the tape"),
@@ -745,6 +749,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("draw-svg-path", OptionId::DrawSvgPath),
     ("draw-viewbox", OptionId::DrawViewBox),
     ("draw-stroke", OptionId::DrawStroke),
+    ("image-threshold", OptionId::ImageThreshold),
     ("draw-fill", OptionId::DrawFill),
     ("no-draw-fill", OptionId::NoDrawFill),
     ("qr-ecc", OptionId::QrEcc),
@@ -1186,6 +1191,13 @@ fn size_limit(value: &str) -> Option<FontSize> {
     FontSize::parse(value).filter(|size| !size.is_automatic())
 }
 
+/// A whole number from 1 to `max`: digits only (FR-CLI-10).
+fn percent(value: &str, max: u8) -> Option<u8> {
+    let digits = value.bytes().all(|byte| byte.is_ascii_digit());
+    let number = digits.then(|| value.parse().ok()).flatten();
+    number.filter(|number| (1..=max).contains(number))
+}
+
 /// An option of the vertical placement (FR-TXT-07): unknown or out-of-range values are invalid.
 fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetting, ArgsError> {
     let word = full_word(option, &value);
@@ -1245,6 +1257,9 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "draw-stroke" => Length::parse(&value)
             .filter(|stroke| draw_stroke_in_range(*stroke))
             .map(VerticalSetting::DrawStroke),
+        "image-threshold" => {
+            percent(&value, MAX_IMAGE_THRESHOLD).map(VerticalSetting::ImageThreshold)
+        }
         "draw-fill" => Some(VerticalSetting::DrawFill(true)),
         "no-draw-fill" => Some(VerticalSetting::DrawFill(false)),
         // `auto`: not given (Q-138, Q-187)
@@ -1384,6 +1399,7 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "column-gap",
         "draw-viewbox",
         "draw-stroke",
+        "image-threshold",
         "draw-fill",
         "no-draw-fill",
     ] {

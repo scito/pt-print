@@ -840,6 +840,7 @@ fn vertical(config: &ConfigValues) -> Vertical {
         draw_viewbox: None,
         draw_stroke: None,
         draw_fill: false,
+        image_threshold: config.image_threshold,
         frame: config.frame,
         // no configuration key (FR-OUT-09)
         frame_stroke: None,
