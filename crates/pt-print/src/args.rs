@@ -388,12 +388,13 @@ fn definition(platform: Platform) -> Command {
                 ),
             Arg::new("no-wrap")
                 .long("no-wrap")
+                .alias("no-W")
                 .action(ArgAction::Append)
                 .num_args(0)
                 .default_missing_value("")
                 .help("Switch off --wrap"),
             order_switch("rotate", "Rotate the texts by --angle").short('r'),
-            order_switch("no-rotate", "Switch off --rotate"),
+            order_switch("no-rotate", "Switch off --rotate").alias("no-r"),
             order_switch(
                 "rotate-repeat",
                 "Rotate the texts by --angle and repeat them along --max-length or \
@@ -425,7 +426,7 @@ fn definition(platform: Platform) -> Command {
                  long, the text in each half",
             )
             .short('F'),
-            order_switch("no-flag", "Switch off --flag"),
+            order_switch("no-flag", "Switch off --flag").alias("no-F"),
             appended(value("cable-diameter", "cable-diameter", "length")).help(
                 "Cable diameter of the flag labels for the wrap area: mm (default), cm or \
                  px, 1-50 mm; none: a tenth of the length",
@@ -586,24 +587,35 @@ fn definition(platform: Platform) -> Command {
             flag("no-config", "no-config").help("Do not read a configuration file"),
             flag("no-multi-label", "no-multi-label")
                 .help("Switch off multi-label from the configuration"),
-            flag("no-markdown", "no-markdown").help("Switch off markdown from the configuration"),
+            flag("no-markdown", "no-markdown")
+                .alias("no-m")
+                .help("Switch off markdown from the configuration"),
             flag("no-latex", "no-latex").help("Switch off latex from the configuration"),
             flag("no-mirror", "no-mirror").help("Switch off mirror from the configuration"),
             flag("no-full-width", "no-full-width")
                 .help("Switch off full-width from the configuration"),
             flag("no-middlemark", "no-middlemark")
+                .alias("no-M")
                 .help("Switch off middlemark from the configuration"),
             flag("no-auto-cut", "no-auto-cut")
+                .alias("no-A")
                 .help("Switch off auto-cut from the configuration"),
-            flag("no-chain", "no-chain").help("Switch off chain from the configuration"),
+            flag("no-chain", "no-chain")
+                .alias("no-8")
+                .help("Switch off chain from the configuration"),
             flag("no-halfcut", "no-halfcut").help("Switch off halfcut from the configuration"),
             flag("no-compensate-cut", "no-compensate-cut")
                 .help("Switch off compensate-cut from the configuration"),
             flag("no-high-resolution", "no-high-resolution")
+                .alias("no-H")
                 .help("Switch off high-resolution from the configuration"),
-            flag("no-preview", "no-preview").help("Switch off preview from the configuration"),
+            flag("no-preview", "no-preview")
+                .alias("no-P")
+                .help("Switch off preview from the configuration"),
             flag("no-compress", "no-compress").help("Switch off compress from the configuration"),
-            flag("no-quiet", "no-quiet").help("Switch off quiet from the configuration"),
+            flag("no-quiet", "no-quiet")
+                .alias("no-q")
+                .help("Switch off quiet from the configuration"),
             flag("no-debug", "no-debug").help("Switch off debug from the configuration"),
         ])
         .next_help_heading(INFORMATION)
@@ -1512,6 +1524,65 @@ mod tests {
                 ["pt-print", "--bluetooth-address", "EC:79:49:00:11:22"],
                 Platform::Linux
             ),
+            Err(ArgsError::Syntax(_))
+        ));
+    }
+
+    /// FR-CLI-01, Q-209: every switch with a short option `-x` and a `--no-…` has `--no-x`.
+    #[test]
+    fn q_209_no_with_the_short_option() {
+        for platform in Platform::ALL {
+            let command = command_for(platform);
+            let mut found = Vec::new();
+            for arg in command.get_arguments() {
+                let (Some(short), Some(long)) = (arg.get_short(), arg.get_long()) else {
+                    continue;
+                };
+                let negative = format!("no-{long}");
+                let Some(negative) = command
+                    .get_arguments()
+                    .find(|other| other.get_long() == Some(negative.as_str()))
+                else {
+                    continue;
+                };
+                let alias = format!("no-{short}");
+                let aliases = negative.get_all_aliases().unwrap_or_default();
+                assert!(aliases.contains(&alias.as_str()), "--{alias}");
+                found.push(short);
+            }
+            found.sort_unstable();
+            assert_eq!(found, ['8', 'A', 'F', 'H', 'M', 'P', 'W', 'm', 'q', 'r']);
+        }
+    }
+
+    #[test]
+    fn q_209_no_with_the_short_option_switches_off() {
+        let args = run(
+            &["--no-8", "--no-A", "--no-H", "--no-P", "--no-q", "x"],
+            Platform::Linux,
+        );
+        assert_eq!(args.chain, Some(false));
+        assert_eq!(args.auto_cut, Some(false));
+        assert_eq!(args.high_resolution, Some(false));
+        assert_eq!(args.preview, Some(false));
+        assert_eq!(args.quiet, Some(false));
+        // Case matters: -m is --markdown, -M is --middlemark.
+        let args = run(&["--no-m", "x"], Platform::Linux);
+        assert_eq!((args.markdown, args.middlemark), (Some(false), None));
+        let args = run(&["--no-M", "x"], Platform::Linux);
+        assert_eq!((args.markdown, args.middlemark), (None, Some(false)));
+        // Order-dependent switches count at their position like the long form.
+        for (short, option) in [
+            ("--no-W", OptionId::NoWrap),
+            ("--no-r", OptionId::NoRotate),
+            ("--no-F", OptionId::NoFlag),
+        ] {
+            let args = run(&[short, "x"], Platform::Linux);
+            assert!(args.given.contains(&option), "{short}");
+        }
+        // No short option, no such form; -C has no --no-cut.
+        assert!(matches!(
+            parse(["pt-print", "--no-C", "x"], Platform::Linux),
             Err(ArgsError::Syntax(_))
         ));
     }

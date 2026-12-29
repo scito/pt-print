@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+
+- `--no-<switch>` also with the short option of the switch: `--no-8` is `--no-chain`; likewise `--no-A`, `--no-F`, `--no-H`, `--no-M`, `--no-m`, `--no-P`, `--no-q`, `--no-r` and `--no-W` (FR-CLI-01, Q-209).
+
 ## [0.3.1] - 2026-12-28
 
 ### Added

@@ -564,7 +564,7 @@ A missing file is ignored; `--config <file>` reads another file, `--no-config` n
 
 The keys are the long option names without `--`: `font`, `code-font`, `ligatures`, `font-size`, `text-threshold`, `vmargin`, `invert`, `frame`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-length`, `fixed-length`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `cut-every`, `halfcut`, `high-resolution`, `compress`, `mirror`, `full-width`, `compensate-cut`, `multi-label`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Words are written in full here. Unknown keys and invalid values stop with an error naming the key.
 
-The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`; `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
+The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`, or with its short option, e.g. `--no-m` or `--no-8` for `--no-chain` (upper and lower case differ: `--no-M` is `--no-middlemark`); `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
 ```toml
 font = "Roboto:bold"
@@ -633,9 +633,9 @@ The options of all platforms; an option that exists only on some platforms names
 | `--max-length <length>` | Maximum length of the texts, the font gets smaller: mm (default), cm or px, e.g. 60 or 300px; 1-1000 mm; none: no limit |
 | `--fixed-length <length>` | Fixed length of the texts, padded by -a, the font gets smaller: mm (default), cm or px, e.g. 60 or 300px; 1-1000 mm; none: off |
 | `-W, --wrap` | Wrap the lines of the texts into --max-length or --fixed-length, as large as possible |
-| `--no-wrap` | Switch off --wrap |
+| `--no-wrap` (alias `--no-W`) | Switch off --wrap |
 | `-r, --rotate` | Rotate the texts by --angle |
-| `--no-rotate` | Switch off --rotate |
+| `--no-rotate` (alias `--no-r`) | Switch off --rotate |
 | `--rotate-repeat` | Rotate the texts by --angle and repeat them along --max-length or --fixed-length |
 | `--no-rotate-repeat` | Switch off --rotate-repeat |
 | `--angle <90\|180\|270\|-90>` | Angle of --rotate, --rotate-repeat and --vertical for the texts, counterclockwise (default 90) |
@@ -643,7 +643,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--no-vertical` | Switch off --vertical |
 | `--column-gap <length>` | Space between the columns of --vertical for the texts: mm (default), cm or px, 0-20 mm or 0-300 px; auto: half the font size |
 | `-F, --flag` | Print the texts as flag labels for cables, --max-length or --fixed-length long, the text in each half |
-| `--no-flag` | Switch off --flag |
+| `--no-flag` (alias `--no-F`) | Switch off --flag |
 | `--cable-diameter <length>` | Cable diameter of the flag labels for the wrap area: mm (default), cm or px, 1-50 mm; none: a tenth of the length |
 | `--fold-marks` | Fold marks on the flag labels (default) |
 | `--no-fold-marks` | No fold marks on the flag labels |
@@ -711,19 +711,19 @@ The options of all platforms; an option that exists only on some platforms names
 | `--config <file>` | Read this configuration file |
 | `--no-config` | Do not read a configuration file |
 | `--no-multi-label` | Switch off multi-label from the configuration |
-| `--no-markdown` | Switch off markdown from the configuration |
+| `--no-markdown` (alias `--no-m`) | Switch off markdown from the configuration |
 | `--no-latex` | Switch off latex from the configuration |
 | `--no-mirror` | Switch off mirror from the configuration |
 | `--no-full-width` | Switch off full-width from the configuration |
-| `--no-middlemark` | Switch off middlemark from the configuration |
-| `--no-auto-cut` | Switch off auto-cut from the configuration |
-| `--no-chain` | Switch off chain from the configuration |
+| `--no-middlemark` (alias `--no-M`) | Switch off middlemark from the configuration |
+| `--no-auto-cut` (alias `--no-A`) | Switch off auto-cut from the configuration |
+| `--no-chain` (alias `--no-8`) | Switch off chain from the configuration |
 | `--no-halfcut` | Switch off halfcut from the configuration |
 | `--no-compensate-cut` | Switch off compensate-cut from the configuration |
-| `--no-high-resolution` | Switch off high-resolution from the configuration |
-| `--no-preview` | Switch off preview from the configuration |
+| `--no-high-resolution` (alias `--no-H`) | Switch off high-resolution from the configuration |
+| `--no-preview` (alias `--no-P`) | Switch off preview from the configuration |
 | `--no-compress` | Switch off compress from the configuration |
-| `--no-quiet` | Switch off quiet from the configuration |
+| `--no-quiet` (alias `--no-q`) | Switch off quiet from the configuration |
 | `--no-debug` | Switch off debug from the configuration |
 
 **Information and messages**
@@ -1060,7 +1060,7 @@ Fedora 45 stays the reference version of the project (MSRV, CI) until its end of
 - **`ptouch-print`** (C) by Dominic Radermacher: repository <https://git.familie-radermacher.ch/linux/ptouch-print.git>, project page <https://dominic.familie-radermacher.ch/projekte/ptouch-print/>. Usage notes for it (PT-D450 on Linux, USB, examples): <https://github.com/HenrikBengtsson/brother-ptouch-label-printer-on-linux> by Henrik Bengtsson (documentation, not a program).
 - **`pt-p710bt-label-maker`** (Python) by Jason Antman: <https://github.com/jantman/pt-p710bt-label-maker>.
 
-State of the comparison: 2026-12-28 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
+State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
 
 **Main differences.** `pt-print` keeps the command line of `ptouch-print` and adds Bluetooth, `lp`, preview, Markdown, LaTeX formulas, QR codes, a configuration file, Windows and macOS. `ptouch-print` is the small original for Linux and USB. `pt-p710bt-label-maker` is built around the PT-P710BT and has layout modes for cable flags, rotated and repeated text and patch panels, and 1D barcodes; it does not read the tape width from the printer. `pt-print` has these layout modes too, except patch panels.
 
@@ -1083,7 +1083,7 @@ State of the comparison: 2026-12-28 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Raster compression | opt-in `--compress` (PackBits, `Z` for empty lines; PT-P710BT, PT-P750W), otherwise uncompressed PackBits runs as `ptouch-print` | uncompressed PackBits runs | always (PackBits, `Z` for empty lines) |
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
 | Without printer | PNG (`-w`), preview (`-P`, also alone; from cut to cut with margins, blank tape, scales, tape used and font sizes), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
-| Configuration | file (`config.toml`), `--no-<switch>` | no | environment variable `PT_FONT_FILE` |
+| Configuration | file (`config.toml`), `--no-<switch>`, also with the short option (`--no-8`) | no | environment variable `PT_FONT_FILE` |
 | Fonts | system fonts; Roboto, Roboto Mono and the KaTeX fonts (formulas) built in; ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
 | Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
 | Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
