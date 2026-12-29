@@ -597,7 +597,7 @@ pt-print --sequence 100:500:100 'Box {n}' -Q 'https://example.com/box/{n}'
 - `{{` and `}}` print braces. In formulas (`--latex`) and in `\u{…}` nothing is replaced. Without `--sequence`, braces are ordinary text.
 - `--copies 2` prints the whole series twice. With `--multi-label`, a number can have several labels: `--multi-label --sequence 1:3 'Port {n}' -C 'Cable {n}'`.
 - `-P` shows the first 5 labels, `-w label.png` writes `label-1.png`, `label-2.png` ….
-- If the series stops with an error, e.g. because the tape is used up, a message says where: `stopped at {n} = 17 (17 of 24)`. Print the rest with `--sequence 17:24`.
+- If the series stops with an error, e.g. because the tape is used up, a message says where: `stopped at {n} = 17 (17 of 24)`. Print the rest with `--sequence 17:24`. Label 16 can still be in the printer, printed but not cut: it comes out with the next label, perhaps together with a first print of label 17. If only one label is left, add `--auto-cut`, otherwise the new label is not cut off from them.
 - More than 1000 numbers need `-f`.
 
 This example is run by the tests:
@@ -625,7 +625,7 @@ wl-paste | pt-print --data - '{name}'                         # cells copied in 
 - Values print as they are: `*`, `$`, `\n` or braces in a cell have no meaning, also with `-m` and `--latex`. An empty cell is an empty text.
 - The names of the columns can be any text without braces; upper and lower case matter. Empty lines are skipped, every row needs as many cells as there are columns.
 - Font size, copies, preview, files of `-w` and the limit of 1000 are those of `--sequence`, which cannot be combined with `--data`.
-- If printing stops with an error, a message names the line of the file: `stopped at line 5 (4 of 10)`. Print the rest with `(head -n 1 devices.tsv; tail -n +5 devices.tsv) | pt-print --data - …`.
+- If printing stops with an error, a message names the line of the file: `stopped at line 5 (4 of 10)`. Print the rest with `(head -n 1 devices.tsv; tail -n +5 devices.tsv) | pt-print --data - …`; what the series of numbers says about the label before it applies here too.
 
 #### Narrower stroke about 23 mm after the cut (`--compensate-cut`)
 
