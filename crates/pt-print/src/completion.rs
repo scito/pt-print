@@ -72,7 +72,9 @@ fn with_values(arg: Arg) -> Arg {
     let words = args::words(&id);
     let find: fn() -> Vec<CompletionCandidate> = match id.as_str() {
         "font" => return arg.add(ArgValueCompleter::new(font_or_file)),
-        "text-file" | "config" => return arg.add(ArgValueCompleter::new(PathCompleter::file())),
+        "text-file" | "config" | "data" => {
+            return arg.add(ArgValueCompleter::new(PathCompleter::file()));
+        }
         "image" | "image-scaled" | "write-png" => return arg.add(files(&["png"])),
         "positional" => return arg.add(files(&["png", "txt", "md"])),
         "code-font" => || with_auto(system_fonts()),

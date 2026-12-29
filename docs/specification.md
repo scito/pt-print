@@ -163,6 +163,7 @@ Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and 
 | | `--margin` | `<length>`, `<before>:<after>` or `auto` | Margin before and after the label in mm (default) or px, one value for both ends or two for each end (M11.5, Q-142), 2–127 mm or 14–900 px, with `--high-resolution` 28–1800 px (Q-39, Q-94, Q-111); if not given or `auto`, the printer's default, also if the configuration file has a margin (M13.1, Q-187); with `-w` white columns in the PNG (M13.3, Q-191) | FR-PRN-05 |
 | | `--feed` | `<px>` | Alias of `--margin <px>px` (the C name, Q-106, Q-107; M9.2): an integer without unit, the same limits and checks (V21, V22); of `--margin` and `--feed` the last one wins | FR-PRN-05 |
 | | `--sequence` | `<from>:<to>[:<step>]` | One label per number, which replaces `{n}` (Q-223, Q-224) | FR-EXT-08 |
+| | `--data` | `<file>` | One label per row of a table (TSV), whose columns replace `{name}`; `-` reads stdin (Q-223, Q-225) | FR-EXT-09 |
 | | `--require-tape` | `<mm>` | Print only if a tape of this width is in the printer (Q-226) | FR-EXT-10 |
 | | `--cut-every` | `<n>` or `none` | Cut after every n copies, 0–99, default 1; `none` or 0 = never between copies (M9.4, Q-114) | FR-OUT-05 |
 | | `--mirror` | – | Mirror the label along the tape (M9.3, Q-117) | FR-OUT-04 |
@@ -217,7 +218,7 @@ Help text header: `pt-print is a command line tool to print labels on Brother P-
 | text format | `-m`, `--latex`, `--font`, `--code-font`, `--symbol-fonts`, `--font-size`, `--min-font-size`, `--max-font-size`, `--text-threshold`, `--ligatures` |
 | text layout (for all texts, with `--multi-label` for the following ones) | `-a`, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`, `--tight-lines`, `--vbox`, `--measure-extra` (global, its help text says so), `--max-length`, `--fixed-length`, `-W`, `-r`, `--rotate-repeat`, `--angle`, `--vertical`, `--column-gap`, `-F`, `--cable-diameter`, `--fold-marks` |
 | label | `--margin`, `--feed`, `--vmargin`, `--invert`, `--frame`, `--frame-stroke`, `--mirror`, `--full-width`, `-M`, `--qr-ecc`, `-f` |
-| printing and cutting | `--copies`, `--sequence`, `--require-tape`, `-A`, `-8`, `--cut-every`, `--halfcut`, `--compensate-cut`, `-H` |
+| printing and cutting | `--copies`, `--sequence`, `--data`, `--require-tape`, `-A`, `-8`, `--cut-every`, `--halfcut`, `--compensate-cut`, `-H` |
 | output and preview | `-w`, `--tape-width`, `--force-tape-width`, `-P` |
 | printer connection | `-U`, `--usb-serial`, `-B`/`--bt-address`, `-N`, `--bt-port`, `--model`, `--timeout`, `--compress`, `-L`, `--lp-dpi`, `--lp-width-px`, `--lp-options` |
 | configuration | `--config`, `--no-config`, the `--no-…` switches of FR-CFG-03 in the order of the groups above |
@@ -367,7 +368,7 @@ All checks run after reading all options and merging with the configuration file
 | V19 | `--cable-diameter`, `--fold-marks` or `--no-fold-marks` on the command line, but no text block for which `-F` applies (M11.11, Q-148 (1)); the configuration keys alone are no error; the first such option is named | `Option --<option> can only be used with --flag` |
 | V20 | A text block for which `-m` and `-W` apply (checked as V16, Q-146 (1); Q-15: Markdown works with the other layout modes; `-W` with Markdown is a possible extension, FR-EXT-04) | `Option --markdown can't be combined with --wrap` |
 | V39 | A text block for which `--latex` and `-W` apply (checked as V16; with `-m` too, V20 is reported; M12.5, FR-TEX-03) | `Option --latex can't be combined with --wrap` |
-| V40 | `-` (stdin) given more than once as the file of `-i`, `-I` or `--text-file` or as positional argument (FR-TXT-08, Q-177, Q-178) | `standard input can only be read once` |
+| V40 | `-` (stdin) given more than once as the file of `-i`, `-I`, `--text-file` or `--data` (FR-EXT-09) or as positional argument (FR-TXT-08, Q-177, Q-178) | `standard input can only be read once` |
 | V41 | The positional argument `-` while stdin is a terminal (FR-CLI-01, Q-178); `-i -`, `-I -` and `--text-file -` still read from the terminal | `standard input is a terminal, use -t - to print a dash` |
 | V42 | `--force-tape-width` with `--tape-width` (M13.3, Q-190) | `Options --force-tape-width and --tape-width can't be used together` |
 | V43 | `--tape-width 36` with a model whose print head is narrower than the printable width of this tape, also with the default PT-P710BT (192 px, print head 128 px; M13.3, Q-190, Q-191 (8)) | `a tape of 36 mm does not fit <name>, use --model` |
@@ -380,9 +381,10 @@ All checks run after reading all options and merging with the configuration file
 | V50 | `--list-fonts` with `-P` and several `-t`, an `-n`, a line break or an empty text in `-t` (FR-EXT-15, Q-231) | `Option --text must be given once, with one line, for --list-fonts with --preview` |
 | V51 | `--list-symbols` without a word with `-P` (FR-EXT-15, Q-231) | `Option --preview requires a word or a group with --list-symbols` |
 | V52 | `--require-tape` with `--tape-width` or `--force-tape-width` (FR-EXT-10, Q-226) | `Option --require-tape can't be used with --<option>` |
-| V53 | `--sequence` without a placeholder `{n}` that is replaced (FR-EXT-08, Q-224) | `Option --sequence requires {n} in a text, a QR code or the path of an image` |
-| V54 | `--sequence` with another placeholder than `{n}` (FR-EXT-08, Q-223) | `unknown placeholder '{x}', use {n}, or {{ and }} for braces` |
-| V55 | `--sequence` with more than 1000 numbers without `-f` (FR-EXT-08, Q-223) | `--sequence has 2000 numbers, more than 1000 only with --force` |
+| V53 | `--sequence` or `--data` without a placeholder that is replaced (FR-EXT-08, FR-EXT-09, Q-224) | `Option --sequence requires {n} in a text, a QR code or the path of an image`; `Option --data requires a placeholder such as {name} in …` with the first column |
+| V54 | `--sequence` with another placeholder than `{n}`, `--data` with one that is no column (FR-EXT-08, FR-EXT-09, Q-223) | `unknown placeholder '{x}', use {n}, or {{ and }} for braces`, with `--data` all columns: `use {name}, {ip}, or …` |
+| V55 | `--sequence` or `--data` with more than 1000 records without `-f` (FR-EXT-08, FR-EXT-09, Q-223) | `--sequence has 2000 numbers, more than 1000 only with --force`, `--data has 2000 rows, …` |
+| V56 | `--sequence` with `--data` (FR-EXT-09) | `Options --sequence and --data can't be used together` |
 
 V14–V20 concern the layout options (FR-CLI-08, chapter 5) and come with them, not in version 1. V21 and V22 belong to version 1, V25 to M7, V23 to M8.3, V28 to M9.7.
 
@@ -2052,24 +2054,26 @@ Possible extension for a later version, without a milestone (owner, 2026-12-24, 
 ### FR-EXT-08 Series of numbers `--sequence` (Q-223, Q-224)
 Implemented 2026-12-29, without a milestone. Prints one label per number, e.g. for ports, boxes or inventory; `--copies` only repeats the same label.
 - **Option** `--sequence <from>:<to>[:<step>]`, global, not order-dependent, no configuration key: `pt-print --sequence 1:24 'Port {n}'` prints `Port 1` to `Port 24`. Leading zeros give the minimum number of digits: `01:24` prints `01`, `02` … `24`. `24:1` counts down, the step has no sign; no negative numbers, at most 18 digits. Letters (`A:F`) and grids may follow later, until then a table serves (FR-EXT-09). Without a label (`--info`, only `-C`) the option has no effect.
-- **Placeholder** `{n}`, replaced in texts (`-t`, `-n`, positional), in the content of `--text-file`, in the values of QR codes and in the paths of images (`-I 'logos/{n}.png'`), not in SVG path data. Without `--sequence` and `--data` (FR-EXT-09) braces stay text, so no existing call changes. With them `{{` and `}}` print a brace, and a brace without a partner is text; in formulas (FR-TEX) and in `\u{…}` (FR-TXT-01b) nothing is replaced (Q-223). With `-m`, `\{` is a brace too (FR-MD-03), and `{n}` is also replaced in code spans. The number is read like a typed one.
+- **Placeholder** `{n}`, replaced in texts (`-t`, `-n`, positional), in the content of `--text-file`, in the values of QR codes and in the paths of images (`-I 'logos/{n}.png'`), not in SVG path data. Without `--sequence` and `--data` (FR-EXT-09) braces stay text, so no existing call changes. With them `{{` and `}}` print a brace, and a brace without a partner is text; in formulas (FR-TEX) and in `\u{…}` (FR-TXT-01b) nothing is replaced (Q-223). With `-m`, `\{` is a brace too (FR-MD-03), and `{n}` is also replaced in code spans. The value is a word of the text and never a marker of Markdown or of a formula (FR-EXT-09).
 - **Records**: the print commands describe the label of one number. `--multi-label` is not needed; with it a record may have several labels. Every record is a section as with `-C` (FR-CUT), also for `--chain`, `--halfcut` and `--cut-every`: an image of its own, cut from the next one, one file per record with `-w`, the maximum length per label (FR-PRN-06). `--copies 2` prints 1, 2, 3, 1, 2, 3, as the sections of FR-CUT (Q-223). An image from stdin is read once for all records.
 - **Font size**: an automatic size is the same in all records, the smallest one that a record needs, for each text block of the label on its own, so that a title stays larger than the text next to it (Q-223). Every record is rendered with the smallest size so far as the limit, and those with a larger one again, until all are equal.
 - **Messages**: what several records say in the same words, such as `choosing font size=<n>`, is shown once. The lengths before printing (FR-PRV-01) take one line: `<n> labels, length: <mm> mm (<px> px) to <mm> mm (<px> px)`, and one note says how many are shorter than the minimum: `note: <k> of <n> labels are shorter than the minimum of …`.
 - **Preview**: the first 5 records; the second line of the header names the number of all labels: `90 labels, the first 5 shown`. The tape used counts all of them.
 - **Limit**: at most 1000 records, more only with `-f` (V55).
 - **Error at a record**, while rendering or printing: a line after the message says where the series stopped, so that the rest can be printed: `stopped at {n} = 07 (7 of 24)`, with several copies `(7 of 24, copy 2 of 3)`. The exit code is that of the error. A printer that is not waited for (FR-STS-02) can report an error only later.
-- **Errors**, exit 1, before the printer is opened: `invalid value for --sequence: '<value>'` for an invalid range or step 0, V53, V54, V55; `--sequence` together with `--data` (FR-EXT-09).
+- **Errors**, exit 1, before the printer is opened: `invalid value for --sequence: '<value>'` for an invalid range or step 0, V53, V54, V55, V56.
 - **Layers** (NFR-12): creating the records, replacing the placeholders and choosing the common font size in `pt-print-core`, shared with FR-EXT-09; `pt-print-render` measures the sizes and knows where braces are no placeholders, the protocol stays unchanged.
 - **Tests**: `CliRunner` with `-w` and `MockTransport` (the same bytes as sections with `-C`, order with `--copies`); properties: no panic for any range or text.
 
 ### FR-EXT-09 Labels from a table `--data` (Q-223, Q-225)
-Possible extension for a later version, without a milestone (owner, 2026-12-29). Prints one label per row of a table. Builds on the records and placeholders of FR-EXT-08. All questions are answered.
-- **Option** `--data <file>`, global, not order-dependent; `-` reads stdin (V40 applies): `pt-print --data devices.tsv '{name}\n{ip}' -Q '{url}'`.
-- **Format**: UTF-8 with tab-separated values (TSV), without quotes; a byte order mark is removed, lines end with LF or CRLF as in FR-TXT-08. The first line is mandatory and names the columns, which are the placeholders: any text without braces, compared exactly (case matters). Empty lines are skipped.
-- **Values** are always text: `*`, `$`, `\n` or `{…}` in a cell are printed as they are, also with `-m` and `--latex`. An empty cell is an empty text; a QR code that becomes empty is an error with the line number.
-- **Errors**, exit 1, before the printer is opened: file not readable or not UTF-8, no rows, an empty or repeated column name, a row with another number of cells (with its line number), an unknown placeholder (with the names of the columns).
+Implemented 2026-12-29, without a milestone. Prints one label per row of a table. Records, placeholders, font size, preview, limit and messages are those of FR-EXT-08.
+- **Option** `--data <file>`, global, not order-dependent, no configuration key; `-` reads stdin (V40 applies): `pt-print --data devices.tsv '{name}\n{ip}' -Q '{url}'`. The file is only read if a label is rendered.
+- **Format**: UTF-8 with tab-separated values (TSV), without quotes; a byte order mark is removed, lines end with LF or CRLF as in FR-TXT-08. The first line is mandatory and names the columns, which are the placeholders: any text without braces, compared exactly (case matters). Empty lines are skipped, in a table with one column so are empty cells.
+- **Values** are always text: `*`, `$`, `\n`, `\u0041` or `{…}` in a cell are printed as they are, also with `-m` and `--latex` and in code spans. For the word-boundary rule (FR-MD-02) a value is a word. An empty cell is an empty text, and markers around it print nothing; a QR code that becomes empty is an error with the line number.
+- **Errors**, exit 1, before the printer is opened: `could not read data file '<file>'`; `data file '<file>' is not valid UTF-8`; `data file '<file>' has no rows; its first line names the columns`; `data file '<file>': column <n> has no name`, `… column '<name>' is repeated`, `… column name '<name>' contains a brace`; `data file '<file>', line <l>: number of cells is <a> instead of <b>`; V53–V56.
+- **Error at a record**: `stopped at line 5 (4 of 10)` with the line of the file, as FR-EXT-08.
 - **Not included**: CSV, a selection of rows; they may follow later.
+- **Layers** (NFR-12): the table in `pt-print-core` (`table`); `pt-print-render` puts the values into the text after parsing it (`literal`).
 - **Tests**: as FR-EXT-08; properties: no panic for any content of the file.
 
 ### FR-EXT-10 Check of the tape before printing `--require-tape` (Q-226)
@@ -2096,7 +2100,7 @@ Implemented 2026-12-29 for Bash, Zsh and Fish, without a milestone; PowerShell f
 - **The program answers the shell** (Q-228): if the environment variable `COMPLETE` is set, the program prints the script for this shell or the suggestions for a command line and ends, before the arguments are parsed. No option of its own; nothing is printed on tape and no configuration file is read. Empty or `0`: no effect; another shell than `bash`, `fish` or `zsh`: `pt-print: unknown shell …`, exit 64.
 - **Files**: RPM, `.deb`, Homebrew and the tarballs contain a short file per shell (`packaging/completions/`) that loads the script from the program at the first Tab, so that script and program always match; for `cargo install` the README names the line for the profile of the shell.
 - **Fixed values** (`left`, `center`, `right`, printer models, tape widths …) come from the tables that the program checks them with. Exit codes and messages for invalid values do not change. `--frame`, `--overlay` and `--vline` take their value only after `=`; the next word is a text and gets no such suggestions.
-- **File names**: `-i`, `-I` and `-w` suggest `.png`, a text argument `.png`, `.txt` and `.md`, `--font` font files once a path is typed, `--text-file` and `--config` all files; folders always.
+- **File names**: `-i`, `-I` and `-w` suggest `.png`, a text argument `.png`, `.txt` and `.md`, `--font` font files once a path is typed, `--text-file`, `--data` and `--config` all files; folders always.
 - **Values at run time**: fonts (FR-EXT-13), paired printers (FR-EXT-14), serial numbers of USB printers (FR-EXT-02), serial ports (`--list-ports`). An error while finding them, or more than 0.5 s, gives no suggestions and no message.
 - **Fonts without the check of Q-232**: checking 2,300 names takes 0.7–1.3 s, more than the limit. So the few names that `--list-fonts` leaves out, such as Type 1 fonts, are suggested as well.
 - **Not suggested**: hidden aliases, `--no-…` with a short option, removed options (`--font-margin`).

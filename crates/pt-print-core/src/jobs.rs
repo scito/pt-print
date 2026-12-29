@@ -2,7 +2,8 @@
 //! Builds the job list from the print commands in command-line order (FR-CLI-03, FR-TXT-01/02).
 
 use pt_print_render::{
-    Align, FontSetting, Job, Length, Overlay, TextBlock, VerticalSetting, math, unescape_unicode,
+    Align, FontSetting, Job, Length, Overlay, TextBlock, VerticalSetting, math, plain,
+    unescape_unicode,
 };
 
 use crate::records::Filler;
@@ -229,6 +230,14 @@ pub(crate) fn split_escaped(
         Some(record) => record.fill(&line, markdown, latex),
         None => Ok(line),
     };
+    // only the parsers of Markdown and formulas could change the values
+    let finish = |line: String| {
+        if record.is_some() && !markdown && !latex {
+            plain(&line)
+        } else {
+            line
+        }
+    };
     let split = |line: &String| -> Vec<String> {
         if latex {
             math::split_lines(line, markdown)
@@ -253,10 +262,10 @@ pub(crate) fn split_escaped(
                 for (index, line) in block.lines.iter().enumerate() {
                     starts.push(lines.len());
                     if index < from_file {
-                        lines.push(fill(line.clone())?);
+                        lines.push(finish(fill(line.clone())?));
                     } else {
                         for line in split(line) {
-                            lines.push(unescape_unicode(&fill(line)?, markdown, latex)?);
+                            lines.push(finish(unescape_unicode(&fill(line)?, markdown, latex)?));
                         }
                     }
                 }

@@ -229,6 +229,9 @@ Sets the number of identical prints
 \fB\-\-sequence\fR \fI<from:to[:step]>\fR
 Print one label for each number, which replaces {n} in texts, QR codes and image paths, e.g. 1:24, 01:24 (two digits) or 24:1; {{ and }} print braces
 .TP
+\fB\-\-data\fR \fI<file>\fR
+Print one label for each row of a table with tab\-separated values (\- for stdin); its first line names the columns, whose values replace {name} as with \-\-sequence
+.TP
 \fB\-\-require\-tape\fR \fI<mm>\fR
 Print only if a tape of this width in mm is in the printer, otherwise stop with an error: 3.5, 6, 9, 12, 18, 21, 24 or 36
 .TP
@@ -722,6 +725,9 @@ Print three labels in one print and cut between them; with \fB\-w\fR one PNG fil
 .TP
 \fBpt\-print \-\-sequence 01:24 'Port {n}'\fR
 Print 24 labels, Port 01 to Port 24, with a cut between them.
+.TP
+\fBpt\-print \-\-data devices.tsv '{name}\en{ip}'\fR
+Print one label per row of a table with tab-separated values; its first line names the columns.
 .TP
 \fBpt\-print \-\-chain 'Part 1' && pt\-print \-\-chain 'Part 2' && pt\-print \-C\fR
 Print two labels without feed between them, then cut.

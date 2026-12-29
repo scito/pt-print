@@ -11,6 +11,7 @@ use crate::compose::{Context, LabelStyle, RenderError};
 use crate::font;
 use crate::font_size::FontSize;
 use crate::line::{self, Line, LineFont};
+use crate::literal::plain;
 use crate::math::{Drawn, Formula, parse_plain};
 use crate::resolution::Resolution;
 use crate::text::{Align, Face, MEASURE_SUFFIX, TextEngine, TextError, TextEvent, smaller};
@@ -493,6 +494,7 @@ fn parse_entries(
             (true, false) => parse_line(entry),
             (true, true) => parse_line_with_formulas(entry),
         };
+        let sections: Vec<Section> = sections.into_iter().filter_map(with_values).collect();
         for section in &sections {
             if let Section::Image { path } = section {
                 local_path(path)?;
@@ -503,6 +505,17 @@ fn parse_entries(
         fonts.push(Rc::clone(&line.font));
     }
     Ok((lines, rule_after, fonts))
+}
+
+/// `section` with the values of its literals (FR-EXT-09); `None` if only empty ones remain.
+fn with_values(mut section: Section) -> Option<Section> {
+    let (Section::Text { text, .. }
+    | Section::Image { path: text }
+    | Section::Formula { tex: text, .. }) = &mut section;
+    let value = plain(text);
+    let empty = value.is_empty() && !text.is_empty();
+    *text = value;
+    (!empty).then_some(section)
 }
 
 /// The local path of an image destination: without `file://`; other URLs are refused

@@ -270,6 +270,7 @@ where
             let text = match &error {
                 PrepareError::Validation(error) => messages::validation_error(error),
                 PrepareError::TextFile(error) => error.to_string(),
+                PrepareError::Data(error) => error.to_string(),
             };
             writeln!(env.stderr, "{text}")?;
             return Ok(exit::FAILURE);

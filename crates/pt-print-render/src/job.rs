@@ -69,7 +69,7 @@ pub enum Job {
 /// The lines of a text block (FR-TXT-01).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TextBlock {
-    /// The lines.
+    /// The lines; with Markdown or formulas they can contain values of [`crate::literal`].
     pub lines: Vec<String>,
     /// `--font`, `--code-font`, `--symbol-fonts` and `--font-size` between the block and its `-n`, in order: each
     /// applies from the line with this index on (Q-214).

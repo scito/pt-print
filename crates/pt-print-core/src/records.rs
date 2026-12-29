@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Series of labels: one label per record, with the values of the record in place of the
-//! placeholders `{name}` (FR-EXT-08, Q-223, Q-224).
+//! placeholders `{name}` (FR-EXT-08, FR-EXT-09, Q-223, Q-224).
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::path::PathBuf;
 
-use pt_print_render::{Job, Special, special_part};
+use pt_print_render::{Job, Special, literal, special_part};
+
+use crate::arguments::OptionId;
+use crate::table::Table;
 
 /// The placeholder for the number of `--sequence`.
 const NUMBER: &str = "n";
@@ -67,35 +71,104 @@ impl Sequence {
 
     /// The numbers as printed, in order.
     pub fn numbers(&self) -> impl Iterator<Item = String> + '_ {
-        (0..self.count()).map(|index| {
-            let distance = index * self.step;
-            let number = if self.from <= self.to {
-                self.from + distance
-            } else {
-                self.from - distance
-            };
-            format!("{number:0digits$}", digits = self.digits)
-        })
+        (0..self.count()).map(|index| self.at(index))
+    }
+
+    /// The number at `index`, which is less than [`Sequence::count`].
+    fn at(&self, index: u64) -> String {
+        let distance = index * self.step;
+        let number = if self.from <= self.to {
+            self.from + distance
+        } else {
+            self.from - distance
+        };
+        format!("{number:0digits$}", digits = self.digits)
     }
 }
 
 /// `{…}` that is no placeholder of the series.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown placeholder '{{{0}}}', use {{n}}, or {{{{ and }}}} for braces")]
-pub struct UnknownPlaceholder(pub String);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnknownPlaceholder {
+    /// What stands between the braces.
+    pub name: String,
+    /// The placeholders there are.
+    pub known: Vec<String>,
+}
+
+impl std::error::Error for UnknownPlaceholder {}
+
+impl std::fmt::Display for UnknownPlaceholder {
+    /// `unknown placeholder '{x}', use {name}, {ip}, or {{ and }} for braces`.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "unknown placeholder '{{{}}}', use ", self.name)?;
+        for name in &self.known {
+            write!(f, "{{{name}}}, ")?;
+        }
+        f.write_str("or {{ and }} for braces")
+    }
+}
+
+/// What the labels of a series are made from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Source<'a> {
+    /// `--sequence`.
+    Sequence(Sequence),
+    /// `--data`.
+    Table(&'a Table),
+}
+
+impl<'a> Source<'a> {
+    /// The option.
+    pub fn option(self) -> OptionId {
+        match self {
+            Self::Sequence(_) => OptionId::Sequence,
+            Self::Table(_) => OptionId::Data,
+        }
+    }
+
+    /// How many records there are.
+    pub fn count(self) -> u64 {
+        match self {
+            Self::Sequence(sequence) => sequence.count(),
+            Self::Table(table) => u64::try_from(table.rows.len()).unwrap_or(u64::MAX),
+        }
+    }
+
+    /// The records in order.
+    pub fn records(self) -> Box<dyn Iterator<Item = Filler<'a>> + 'a> {
+        match self {
+            Self::Sequence(sequence) => {
+                Box::new((0..sequence.count()).map(move |index| Filler::number(sequence.at(index))))
+            }
+            Self::Table(table) => Box::new(table.rows.iter().map(|row| {
+                let values = table.columns.iter().zip(&row.cells);
+                Filler {
+                    record: RecordName::Line(row.line),
+                    values: values
+                        .map(|(name, cell)| (name.as_str(), Cow::Borrowed(cell.as_str())))
+                        .collect(),
+                    used: Cell::new(false),
+                }
+            })),
+        }
+    }
+}
 
 /// Replaces the placeholders by the values of one record.
 #[derive(Debug)]
-pub(crate) struct Filler {
-    number: String,
+pub(crate) struct Filler<'a> {
+    pub record: RecordName,
+    /// The placeholders with their values.
+    values: Vec<(&'a str, Cow<'a, str>)>,
     used: Cell<bool>,
 }
 
-impl Filler {
+impl Filler<'_> {
     /// The record of `--sequence` with this number.
-    pub fn number(number: String) -> Self {
+    fn number(number: String) -> Self {
         Self {
-            number,
+            values: vec![(NUMBER, Cow::Owned(number.clone()))],
+            record: RecordName::Number(number),
             used: Cell::new(false),
         }
     }
@@ -105,32 +178,48 @@ impl Filler {
         self.used.get()
     }
 
-    /// `text` with `{n}` replaced and `{{`, `}}` as braces; formulas (with `latex`), `\u{…}` and
-    /// characters behind a backslash (with `markdown`) stay. A brace without a partner is text.
+    /// The first placeholder, for messages.
+    pub fn first(&self) -> String {
+        let first = self.values.first();
+        first.map_or_else(String::new, |(name, _)| (*name).to_owned())
+    }
+
+    /// A line of a text with the values as [`literal`], so that nothing in them is read as
+    /// Markdown, a formula or `\u`. Formulas (with `latex`), `\u{…}` and characters behind a
+    /// backslash (with `markdown`) stay.
     pub fn fill(
         &self,
         text: &str,
         markdown: bool,
         latex: bool,
     ) -> Result<String, UnknownPlaceholder> {
+        self.replace(text, markdown, latex, &literal)
+    }
+
+    /// `text` with the placeholders replaced and `{{`, `}}` as braces. A brace without a partner is
+    /// text.
+    fn replace(
+        &self,
+        text: &str,
+        markdown: bool,
+        latex: bool,
+        shown: &dyn Fn(&str) -> String,
+    ) -> Result<String, UnknownPlaceholder> {
         let mut out = String::with_capacity(text.len());
         let mut rest = text;
         while let Some(c) = rest.chars().next() {
             let length = if let Some((special, length)) = special_part(rest, markdown, latex) {
+                let part = &rest[..length];
                 match special {
-                    Special::Verbatim => out.push_str(&rest[..length]),
-                    Special::Code => out.push_str(&self.fill(&rest[..length], false, false)?),
+                    Special::Verbatim => out.push_str(part),
+                    Special::Code => out.push_str(&self.replace(part, false, false, shown)?),
                 }
                 length
             } else if rest.starts_with("{{") || rest.starts_with("}}") {
                 out.push(c);
                 2
             } else if let Some(name) = placeholder(rest) {
-                if name != NUMBER {
-                    return Err(UnknownPlaceholder(name.to_owned()));
-                }
-                self.used.set(true);
-                out.push_str(&self.number);
+                out.push_str(&shown(self.value(name)?));
                 name.len() + 2
             } else {
                 out.push(c);
@@ -141,14 +230,29 @@ impl Filler {
         Ok(out)
     }
 
+    fn value(&self, name: &str) -> Result<&str, UnknownPlaceholder> {
+        let found = self.values.iter().find(|(known, _)| *known == name);
+        let (_, value) = found.ok_or_else(|| UnknownPlaceholder {
+            name: name.to_owned(),
+            known: self
+                .values
+                .iter()
+                .map(|(name, _)| (*name).to_owned())
+                .collect(),
+        })?;
+        self.used.set(true);
+        Ok(value)
+    }
+
     /// `job` with the placeholders of a QR code or an image path replaced; texts are filled line
     /// by line where they are split.
     pub fn fill_job(&self, job: &Job) -> Result<Job, UnknownPlaceholder> {
+        let fill = |text: &str| self.replace(text, false, false, &str::to_owned);
         Ok(match job {
-            Job::QrCode(text) => Job::QrCode(self.fill(text, false, false)?),
+            Job::QrCode(text) => Job::QrCode(fill(text)?),
             Job::Image { path, scaled } => Job::Image {
                 path: match path.to_str() {
-                    Some(path) => PathBuf::from(self.fill(path, false, false)?),
+                    Some(path) => PathBuf::from(fill(path)?),
                     None => path.clone(),
                 },
                 scaled: *scaled,
@@ -168,8 +272,8 @@ fn placeholder(text: &str) -> Option<&str> {
 /// record, then those of the second one, and so on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Records {
-    /// The value of each record.
-    pub values: Vec<String>,
+    /// The records in order.
+    pub names: Vec<RecordName>,
     /// Sections per record, at least 1.
     pub sections: usize,
 }
@@ -179,19 +283,38 @@ impl Records {
     pub(crate) fn place(&self, section: usize) -> Option<RecordPlace> {
         let index = section / self.sections.max(1);
         Some(RecordPlace {
-            value: self.values.get(index)?.clone(),
+            record: self.names.get(index)?.clone(),
             number: index + 1,
-            records: self.values.len(),
+            records: self.names.len(),
             copy: None,
         })
+    }
+}
+
+/// How messages name a record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecordName {
+    /// The number of `--sequence` as printed.
+    Number(String),
+    /// The line of a row in the file of `--data`.
+    Line(usize),
+}
+
+impl std::fmt::Display for RecordName {
+    /// `{n} = 07` or `line 5`.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Number(number) => write!(f, "{{{NUMBER}}} = {number}"),
+            Self::Line(line) => write!(f, "line {line}"),
+        }
     }
 }
 
 /// Where a series stopped, so that the rest can be printed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordPlace {
-    /// The number of `--sequence`.
-    pub value: String,
+    /// The record.
+    pub record: RecordName,
     /// Number of the record, from 1.
     pub number: usize,
     /// How many records there are.
@@ -201,12 +324,12 @@ pub struct RecordPlace {
 }
 
 impl std::fmt::Display for RecordPlace {
-    /// `stopped at {n} = 07 (7 of 24, copy 2 of 3)`.
+    /// `stopped at {n} = 07 (7 of 24, copy 2 of 3)`, `stopped at line 5 (4 of 9)`.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "stopped at {{{NUMBER}}} = {} ({} of {}",
-            self.value, self.number, self.records
+            "stopped at {} ({} of {}",
+            self.record, self.number, self.records
         )?;
         if let Some((copy, copies)) = self.copy {
             write!(f, ", copy {copy} of {copies}")?;
@@ -225,7 +348,8 @@ mod tests {
     }
 
     fn fill(text: &str, markdown: bool, latex: bool) -> Result<String, UnknownPlaceholder> {
-        Filler::number("7".into()).fill(text, markdown, latex)
+        let filled = Filler::number("7".into()).fill(text, markdown, latex);
+        filled.map(|text| pt_print_render::plain(&text))
     }
 
     #[test]
@@ -290,7 +414,10 @@ mod tests {
         // a pair of braces is a placeholder, whatever is in it
         assert_eq!(
             fill("{}", false, false),
-            Err(UnknownPlaceholder(String::new()))
+            Err(UnknownPlaceholder {
+                name: String::new(),
+                known: vec!["n".into()],
+            })
         );
         assert_eq!(
             fill("{N}", false, false).unwrap_err().to_string(),

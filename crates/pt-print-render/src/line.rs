@@ -7,6 +7,7 @@ use std::rc::Rc;
 use crate::compose::LabelStyle;
 use crate::font_size::FontSize;
 use crate::job::{FontSetting, TextBlock};
+use crate::literal::plain;
 use crate::symbol_fonts::SymbolFonts;
 use crate::text::TextEvent;
 
@@ -73,7 +74,7 @@ pub(crate) fn lines_of(block: &TextBlock, style: &LabelStyle) -> Vec<Line> {
 pub(crate) fn first_text(lines: &[Line]) -> String {
     lines
         .first()
-        .map_or_else(String::new, |line| line.text.clone())
+        .map_or_else(String::new, |line| plain(&line.text))
 }
 
 /// The fonts of `lines`.
