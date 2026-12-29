@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Compresses the embedded fonts (FR-PLT-03, NFR-15, ADR 0021): `tests/fonts/<name>.ttf` →
-//! `$OUT_DIR/<name>.ttf.zz` (zlib), included by `src/embedded.rs`.
+//! Compresses the embedded files with zlib (NFR-15, ADR 0021): the fonts (FR-PLT-03)
+//! `tests/fonts/<name>.ttf` → `$OUT_DIR/<name>.ttf.zz`, included by `src/embedded.rs`, and the
+//! names of the symbols (FR-INF-03) `data/symbols.tsv` → `$OUT_DIR/symbols.tsv.zz`, included by
+//! `src/symbols.rs`.
 
 use std::error::Error;
 use std::io::Write;
@@ -25,18 +27,21 @@ const FONTS: [&str; 12] = [
 ];
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fonts");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let target = std::env::var_os("OUT_DIR").ok_or("OUT_DIR is not set")?;
+    let target = Path::new(&target);
     for name in FONTS {
-        let font = source.join(format!("{name}.ttf"));
-        println!("cargo:rerun-if-changed={}", font.display());
-        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::best());
-        encoder.write_all(&std::fs::read(&font)?)?;
-        let compressed = encoder.finish()?;
-        std::fs::write(
-            Path::new(&target).join(format!("{name}.ttf.zz")),
-            compressed,
-        )?;
+        let file = format!("{name}.ttf");
+        compress(&root.join("tests/fonts").join(&file), target, &file)?;
     }
+    compress(&root.join("data/symbols.tsv"), target, "symbols.tsv")
+}
+
+/// Writes `source` compressed to `<target>/<name>.zz`.
+fn compress(source: &Path, target: &Path, name: &str) -> Result<(), Box<dyn Error>> {
+    println!("cargo:rerun-if-changed={}", source.display());
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::best());
+    encoder.write_all(&std::fs::read(source)?)?;
+    std::fs::write(target.join(format!("{name}.zz")), encoder.finish()?)?;
     Ok(())
 }

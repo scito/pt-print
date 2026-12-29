@@ -29,7 +29,7 @@ install -m 644 LICENSE "$work/$dir/licenses/LICENSE-pt-print.txt"
 # the embedded fonts (FR-PLT-03, FR-TEX-03)
 install -m 644 tests/fonts/LICENSE-Roboto.txt tests/fonts/LICENSE-RobotoMono.txt \
     tests/fonts/LICENSE-NotoSymbols.txt tests/fonts/LICENSE-NotoEmoji.txt \
-    tests/fonts/LICENSE-KaTeX.txt "$work/$dir/licenses/"
+    tests/fonts/LICENSE-KaTeX.txt LICENSES/Unicode-3.0.txt "$work/$dir/licenses/"
 # COPYFILE_DISABLE: no "._*" files with extended attributes
 COPYFILE_DISABLE=1 tar -C "$work" --uid 0 --gid 0 --uname root --gname wheel \
     -czf "dist/$dir.tar.gz" "$dir"

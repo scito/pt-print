@@ -70,6 +70,22 @@ where
     }
 }
 
+/// `--list-symbols`: the symbols for `words`, without words the groups (FR-INF-03).
+fn list_symbols(words: &str, env: &mut Env<'_>) -> std::io::Result<u8> {
+    if words.is_empty() {
+        let groups = pt_print_core::symbol_groups();
+        write!(env.stdout, "{}", messages::symbol_groups(groups))?;
+        return Ok(exit::SUCCESS);
+    }
+    let found = pt_print_core::find_symbols(words);
+    if found.is_empty() {
+        writeln!(env.stderr, "no symbol found for '{words}'")?;
+        return Ok(exit::FAILURE);
+    }
+    write!(env.stdout, "{}", messages::symbol_list(&found))?;
+    Ok(exit::SUCCESS)
+}
+
 fn try_run<I, T>(args: I, env: &mut Env<'_>) -> std::io::Result<u8>
 where
     I: IntoIterator<Item = T>,
@@ -93,6 +109,7 @@ where
             )?;
             return Ok(exit::SUCCESS);
         }
+        Ok(Parsed::ListSymbols(words)) => return list_symbols(words.trim(), env),
         Ok(Parsed::ListConnected) => {
             return Ok(match pt_print_core::list_connected(&mut *env.discovery) {
                 Ok(printers) if printers.is_empty() => {

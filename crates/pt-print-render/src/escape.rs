@@ -69,6 +69,21 @@ pub fn unescape_unicode(
     Ok(out)
 }
 
+/// The notation of `character` that [`unescape_unicode`] reads (FR-TXT-01b).
+///
+/// ```
+/// use pt_print_render::escape_unicode;
+///
+/// assert_eq!(escape_unicode('✓'), r"\u2713");
+/// assert_eq!(escape_unicode('🔋'), r"\u{1F50B}");
+/// ```
+pub fn escape_unicode(character: char) -> String {
+    match u32::from(character) {
+        point @ ..=0xffff => format!("\\u{point:04X}"),
+        point => format!("\\u{{{point:X}}}"),
+    }
+}
+
 /// The hexadecimal digits of the `\uHHHH` or `\u{H…}` (1 to 6 digits) at the start of `text` and
 /// its length; `None` if it is text.
 fn unicode_escape(text: &str) -> Option<(&str, usize)> {

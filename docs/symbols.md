@@ -3,7 +3,7 @@
 
 2337 symbols and emoji that `pt-print` prints without an installed font. The pictures show them as they print with the default font; the lines below them have the same symbols in the same order, to copy. They work with every font, but one that has a symbol itself prints its own. More symbols are built in, e.g. for mathematics, games and Braille.
 
-To find a symbol, open the names of a group and search the page (Ctrl+F), e.g. for `water` or `tool`. The code works in every shell:
+To find a symbol, open the names of a group and search the page (Ctrl+F), e.g. for `water` or `tool`, or let `pt-print --list-symbols water` find it. The code works in every shell:
 
 ```sh
 pt-print '🔋 Battery'

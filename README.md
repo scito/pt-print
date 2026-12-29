@@ -102,7 +102,15 @@ There are several ways to enter characters that are not on the keyboard:
 
 Everything else after a backslash stays text, e.g. `C:\users`. The character of `\u` is always text, never a Markdown marker. `\u` is not replaced in files, QR codes, Markdown code and formulas. `\u{5c}u03a9` prints `\u03a9` itself.
 
-The page [Built-in symbols](docs/symbols.md) shows about 2,300 symbols and emoji as they print, with names to search for. A selection of useful characters for labels, to copy; all of them print with the default fonts Roboto and Roboto Mono:
+The page [Built-in symbols](docs/symbols.md) shows about 2,300 symbols and emoji as they print, with names to search for. `--list-symbols` finds them by English words and shows the code for `\u`; with the name of a group it lists the group, without a word it shows the groups:
+
+```sh
+$ pt-print --list-symbols battery
+🔋  \u{1F50B}  battery
+🪫  \u{1FAAB}  low battery
+```
+
+A selection of useful characters for labels, to copy; all of them print with the default fonts Roboto and Roboto Mono:
 
 - **Units and mathematics:** `° µ Ω ± × ÷ ≈ ≠ ≤ ≥ ∞ √ ² ³ ½ ¼ ¾ ‰`
 - **Greek:** `α β γ δ λ π φ Δ Σ Φ`
@@ -776,6 +784,7 @@ The options of all platforms; an option that exists only on some platforms names
 |---|---|
 | `--info` | Show info about detected tape |
 | `--list-supported` | Show printers supported by this version |
+| `--list-symbols [<word>...]` | Find built-in symbols by English words, e.g. battery, or list the group \<word\>; without \<word\>: show the groups |
 | `--list-connected-usb` (alias `--list-connected`) | Show the connected USB printers and their serial numbers |
 | `--list-ports` | Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port) *(Windows and macOS only)* |
 | `-q, --quiet` | Print nothing but errors and the requested output |

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use pt_print_render::{
     Align, Bitmap, FileImageSource, FontSize, Job, LabelStyle, QrEcc, Resolution, SymbolFonts,
-    SystemFonts, Vertical, render_label,
+    SymbolGroup, SystemFonts, Vertical, escape_unicode, render_label, symbol_groups,
 };
 
 /// Symbols per row, in the pictures and in the lines to copy.
@@ -22,51 +22,13 @@ const FIELD: (u32, u32) = (64, 72);
 /// Font size of the pictures in pt: 45 dots.
 const SIZE: u32 = 18;
 
-struct Symbol {
-    character: char,
-    name: &'static str,
-    words: &'static str,
-}
-
-struct Group {
-    name: &'static str,
-    symbols: Vec<Symbol>,
-}
-
-impl Group {
-    /// File name and anchor of the group.
-    fn slug(&self) -> String {
-        self.name.to_lowercase().replace(' ', "-")
-    }
+/// File name and anchor of a group.
+fn slug(group: &SymbolGroup) -> String {
+    group.name.to_lowercase().replace(' ', "-")
 }
 
 fn root() -> PathBuf {
     PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
-}
-
-fn groups() -> Vec<Group> {
-    let mut groups: Vec<Group> = Vec::new();
-    for line in include_str!("../../../data/symbols.tsv").lines() {
-        if let Some(name) = line.strip_prefix("## ") {
-            groups.push(Group {
-                name,
-                symbols: Vec::new(),
-            });
-        } else if !line.starts_with("# ") {
-            let fields: Vec<&str> = line.split('\t').collect();
-            let [character, name, words] = fields[..] else {
-                panic!("{line}");
-            };
-            let mut characters = character.chars();
-            groups.last_mut().unwrap().symbols.push(Symbol {
-                character: characters.next().unwrap(),
-                name,
-                words,
-            });
-            assert_eq!(characters.next(), None, "{line}");
-        }
-    }
-    groups
 }
 
 /// A single symbol on a tape as high as its field; an error if no built-in font has it.
@@ -100,7 +62,7 @@ fn draw(character: char, fonts: &mut SystemFonts) -> Bitmap {
 }
 
 /// All symbols of a group in rows, each in the middle of its field.
-fn picture(group: &Group, fonts: &mut SystemFonts) -> Bitmap {
+fn picture(group: &SymbolGroup, fonts: &mut SystemFonts) -> Bitmap {
     let rows = u32::try_from(group.symbols.len())
         .unwrap()
         .div_ceil(COLUMNS);
@@ -127,7 +89,7 @@ fn picture(group: &Group, fonts: &mut SystemFonts) -> Bitmap {
     picture
 }
 
-fn page(groups: &[Group]) -> String {
+fn page(groups: &[SymbolGroup]) -> String {
     let count: usize = groups.iter().map(|group| group.symbols.len()).sum();
     let mut page = format!(
         "<!-- Generated from data/symbols.tsv by crates/pt-print/tests/symbols.rs, do not edit. -->\n\
@@ -137,7 +99,7 @@ fn page(groups: &[Group]) -> String {
          in the same order, to copy. They work with every font, but one that has a symbol itself \
          prints its own. More symbols are built in, e.g. for mathematics, games and Braille.\n\n\
          To find a symbol, open the names of a group and search the page (Ctrl+F), e.g. for \
-         `water` or `tool`. The code works in every shell:\n\n\
+         `water` or `tool`, or let `pt-print --list-symbols water` find it. The code works in every shell:\n\n\
          ```sh\npt-print '🔋 Battery'\npt-print '\\u{{1F50B}} Battery'\n```\n\n\
          Flags are written with the two letters of their country code as regional indicators, \
          e.g. 🇨🇭 as `\\u{{1F1E8}}\\u{{1F1ED}}`.\n\n"
@@ -147,7 +109,7 @@ fn page(groups: &[Group]) -> String {
             page,
             "- [{}](#{}) ({})",
             group.name,
-            group.slug(),
+            slug(group),
             group.symbols.len()
         );
     }
@@ -157,7 +119,7 @@ fn page(groups: &[Group]) -> String {
             "\n## {}\n\n![{}](symbols/{}.png)\n\n```text\n",
             group.name,
             group.name,
-            group.slug()
+            slug(group)
         );
         for row in group.symbols.chunks(COLUMNS as usize) {
             let row: Vec<String> = row.iter().map(|s| s.character.to_string()).collect();
@@ -172,7 +134,7 @@ fn page(groups: &[Group]) -> String {
                 page,
                 "| {} | `{}` | {} | {} |",
                 symbol.character,
-                code(symbol.character),
+                escape_unicode(symbol.character),
                 symbol.name,
                 symbol.words
             );
@@ -180,14 +142,6 @@ fn page(groups: &[Group]) -> String {
         page.push_str("\n</details>\n");
     }
     page
-}
-
-/// The notation of FR-TXT-01b.
-fn code(character: char) -> String {
-    match u32::from(character) {
-        point @ ..=0xffff => format!("\\u{point:04X}"),
-        point => format!("\\u{{{point:X}}}"),
-    }
 }
 
 fn assert_same(same: bool, path: &Path) {
@@ -202,7 +156,7 @@ fn assert_same(same: bool, path: &Path) {
 fn nfr_07_overview_of_the_built_in_symbols() {
     let update = std::env::var_os("UPDATE_GOLDEN").is_some();
     let docs = root().join("docs");
-    let groups = groups();
+    let groups = symbol_groups();
     let mut seen = HashSet::new();
     for symbol in groups.iter().flat_map(|group| &group.symbols) {
         assert!(seen.insert(symbol.character), "{} twice", symbol.character);
@@ -211,8 +165,8 @@ fn nfr_07_overview_of_the_built_in_symbols() {
 
     let mut fonts = SystemFonts::from_paths([root().join("tests/fonts")]);
     let mut files = HashSet::new();
-    for group in &groups {
-        let path = docs.join(format!("symbols/{}.png", group.slug()));
+    for group in groups {
+        let path = docs.join(format!("symbols/{}.png", slug(group)));
         let picture = picture(group, &mut fonts);
         if update {
             std::fs::create_dir_all(docs.join("symbols")).unwrap();
@@ -235,7 +189,7 @@ fn nfr_07_overview_of_the_built_in_symbols() {
     }
 
     let path = docs.join("symbols.md");
-    let page = page(&groups);
+    let page = page(groups);
     if update {
         std::fs::write(&path, &page).unwrap();
     }

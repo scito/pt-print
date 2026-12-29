@@ -31,6 +31,7 @@ pub mod qr;
 mod resolution;
 mod rotate;
 mod symbol_fonts;
+mod symbols;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod text;
@@ -45,7 +46,7 @@ pub use compose::{
 };
 pub use contents::{Contents, Cut, Side, Size};
 pub use drawing::{DrawError, ViewBox, draw_stroke_in_range};
-pub use escape::{InvalidCharacter, unescape_unicode};
+pub use escape::{InvalidCharacter, escape_unicode, unescape_unicode};
 pub use font::{FontProvider, SystemFonts, is_font_file};
 pub use font_size::FontSize;
 pub use frame::{FrameStyle, FrameTooSmall};
@@ -57,6 +58,7 @@ pub use preview::{LostLine, Note, Piece, TapePreview};
 pub use qr::{QrEcc, QrError};
 pub use resolution::Resolution;
 pub use symbol_fonts::SymbolFonts;
+pub use symbols::{Symbol, SymbolGroup, find_symbols, symbol_groups};
 pub use text::{
     Align, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, Ligatures,
     MAX_TEXT_THRESHOLD, TextError, TextEvent,

@@ -12,6 +12,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Characters such as `₂`, `℃` or `⅓`, which Roboto Mono lacks, come from Roboto, also in inline code (FR-TXT-03, Q-217).
 - `--symbol-fonts` chooses the fonts for characters the font lacks, in this order: `--symbol-fonts 'Segoe UI Emoji,auto'`; `auto` stands for the built-in fonts (default). Key `symbol-fonts` (FR-TXT-03, Q-218).
 - Overview of about 2,300 built-in symbols and emoji as they print, with names to search for: [docs/symbols.md](docs/symbols.md) (NFR-07, Q-220).
+- `--list-symbols <word>` finds built-in symbols by English words and shows them with their `\u` code: `pt-print --list-symbols battery`; without a word it shows the groups, with the name of a group its symbols (FR-INF-03, Q-221).
 - `--no-<switch>` also with the short option of the switch: `--no-8` is `--no-chain`; likewise `--no-A`, `--no-F`, `--no-H`, `--no-M`, `--no-m`, `--no-P`, `--no-q`, `--no-r` and `--no-W` (FR-CLI-01, Q-209).
 
 ### Changed

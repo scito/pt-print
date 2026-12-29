@@ -40,6 +40,7 @@ assets = [
     ["../../tests/fonts/LICENSE-RobotoMono.txt", "usr/share/doc/pt-print/", "644"],
     ["../../tests/fonts/LICENSE-NotoSymbols.txt", "usr/share/doc/pt-print/", "644"],
     ["../../tests/fonts/LICENSE-NotoEmoji.txt", "usr/share/doc/pt-print/", "644"],
+    ["../../LICENSES/Unicode-3.0.txt", "usr/share/doc/pt-print/", "644"],
     ["../../tests/fonts/LICENSE-KaTeX.txt", "usr/share/doc/pt-print/", "644"],
 ]
 

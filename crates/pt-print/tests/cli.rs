@@ -1480,6 +1480,44 @@ fn fr_cli_05_list_supported_has_precedence() {
 }
 
 #[test]
+fn fr_inf_03_list_symbols() {
+    // Q-221: before all validations; every word has to match
+    let outcome = run(&["-U", "-L", "--list-symbols", "battery"]);
+    assert_eq!(outcome.code, 0);
+    assert_eq!(
+        outcome.stdout,
+        "🔋  \\u{1F50B}  battery\n🪫  \\u{1FAAB}  low battery\n"
+    );
+    let low = "🪫  \\u{1FAAB}  low battery\n";
+    for args in [
+        &["--list-symbols", "low", "battery", "-q"][..],
+        &["--list-symbols", "low battery"],
+        &["--list-symbols=Low Batt"],
+    ] {
+        assert_eq!(run(args).stdout, low, "{args:?}");
+    }
+    let marks = run(&["--list-symbols", "check marks and crosses"]).stdout;
+    assert!(marks.starts_with("☐  \\u2610     ballot box\n"), "{marks}");
+    assert_eq!(marks.lines().count(), 12);
+
+    for args in [&["--list-symbols"][..], &["--list-symbols", ""]] {
+        let groups = run(args);
+        assert_eq!(groups.code, 0);
+        assert!(
+            groups
+                .stdout
+                .starts_with("Groups of built-in symbols\n   12  Check marks and crosses\n"),
+            "{groups:?}"
+        );
+    }
+
+    let nothing = run(&["--list-symbols", "Strom", "x"]);
+    assert_eq!(nothing.code, 1);
+    assert_eq!(nothing.stderr, "no symbol found for 'Strom x'\n");
+    assert_eq!(nothing.stdout, "");
+}
+
+#[test]
 fn fr_cli_05_help_usage_version() {
     let help = run(&["--help", "--bogus-is-ignored-after-help"]);
     assert_eq!(help.code, 0);

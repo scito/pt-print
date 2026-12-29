@@ -139,6 +139,9 @@ fn option_cell(arg: &clap::Arg) -> String {
         // an optional value only with `=` (FR-MRK-04)
         if arg.is_require_equals_set() {
             format!("{name}[={values}]")
+        } else if arg.get_num_args().is_some_and(|n| n.min_values() == 0) {
+            // optional and repeatable (FR-INF-03)
+            format!("{name} [{values}...]")
         } else {
             format!("{name} {values}")
         }
@@ -300,6 +303,7 @@ fn fr_plt_06_packaging_files_exist() {
         "tests/fonts/LICENSE-RobotoMono.txt",
         "tests/fonts/LICENSE-NotoSymbols.txt",
         "tests/fonts/LICENSE-NotoEmoji.txt",
+        "LICENSES/Unicode-3.0.txt",
         "tests/fonts/LICENSE-KaTeX.txt",
     ] {
         assert!(release.contains(file), "release.yml: {file}");

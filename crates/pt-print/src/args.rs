@@ -75,6 +75,8 @@ pub enum Parsed {
     Usage,
     /// `--list-supported`.
     ListSupported,
+    /// `--list-symbols` with the words to search for, if any (FR-INF-03).
+    ListSymbols(String),
     /// `--list-ports` (Windows, macOS; FR-PLT-02, Q-90).
     ListPorts,
     /// `--list-connected-usb` (FR-EXT-02).
@@ -627,6 +629,14 @@ fn definition(platform: Platform) -> Command {
         .args([
             flag("info", "info").help("Show info about detected tape"),
             flag("list-supported", "list-supported").help("Show printers supported by this version"),
+            // Nothing is printed, so all words after it belong to it (Q-221).
+            value("list-symbols", "list-symbols", "word")
+                .num_args(0..)
+                .allow_hyphen_values(false)
+                .help(
+                    "Find built-in symbols by English words, e.g. battery, or list the group \
+                     <word>; without <word>: show the groups",
+                ),
             flag("list-connected-usb", "list-connected-usb")
                 .alias("list-connected")
                 .help("Show the connected USB printers and their serial numbers"),
@@ -786,6 +796,14 @@ where
     };
     if matches.get_flag("list-supported") {
         return Ok(Parsed::ListSupported);
+    }
+    if matches.contains_id("list-symbols") {
+        let words: Vec<&str> = matches
+            .get_many::<String>("list-symbols")
+            .unwrap_or_default()
+            .map(String::as_str)
+            .collect();
+        return Ok(Parsed::ListSymbols(words.join(" ")));
     }
     if matches.get_flag("list-connected-usb") {
         return Ok(Parsed::ListConnected);
@@ -1443,6 +1461,7 @@ mod tests {
                     "help",
                     "list-connected-usb",
                     "list-supported",
+                    "list-symbols",
                     "usage",
                     "version"
                 ]

@@ -35,7 +35,7 @@ tarball() {
     # the embedded fonts (FR-PLT-03, FR-TEX-03)
     install -m644 tests/fonts/LICENSE-Roboto.txt tests/fonts/LICENSE-RobotoMono.txt \
         tests/fonts/LICENSE-NotoSymbols.txt tests/fonts/LICENSE-NotoEmoji.txt \
-        tests/fonts/LICENSE-KaTeX.txt "$work/$dir/licenses/"
+        tests/fonts/LICENSE-KaTeX.txt LICENSES/Unicode-3.0.txt "$work/$dir/licenses/"
     tar -C "$work" --owner=0 --group=0 --sort=name -czf "$dist/$dir.tar.gz" "$dir"
     echo "$dist/$dir.tar.gz"
 }

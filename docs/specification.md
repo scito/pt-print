@@ -198,9 +198,10 @@ Where this document says that a setting applies to the "following" text blocks, 
 | | `--info` | Print printer and tape info, exit 0 (FR-INF) |
 | | `--list-supported` | List supported printers, immediately exit 0 (FR-INF-02) |
 | | `--list-ports` | Windows and macOS only: list serial ports, immediately exit 0 (FR-PLT-02, Q-90) |
+| | `--list-symbols [<word>...]` | Find built-in symbols, list a group or show the groups, immediately; exit 0, nothing found 1 (FR-INF-03, Q-221) |
 | | `--list-connected-usb` (alias `--list-connected`, the C name, Q-124) | List the connected USB printers with their serial numbers, immediately; exit 0, without printers 5 (FR-EXT-02, M9.7) |
 
-Help, usage, version, `--list-supported`, `--list-ports` and `--list-connected-usb` are executed immediately during parsing and thus take precedence over all validations.
+Help, usage, version, `--list-supported`, `--list-symbols`, `--list-ports` and `--list-connected-usb` are executed immediately during parsing and thus take precedence over all validations.
 
 Help text header: `pt-print is a command line tool to print labels on Brother P-Touch printers on Linux.`; from M7 on all platforms without platform name: `pt-print is a command line tool to print labels on Brother P-Touch printers.` (Q-74).
 
@@ -216,7 +217,7 @@ Help text header: `pt-print is a command line tool to print labels on Brother P-
 | output and preview | `-w`, `--tape-width`, `--force-tape-width`, `-P` |
 | printer connection | `-U`, `--usb-serial`, `-B`/`--bt-address`, `-N`, `--bt-port`, `--model`, `--timeout`, `--compress`, `-L`, `--lp-dpi`, `--lp-width-px`, `--lp-options` |
 | configuration | `--config`, `--no-config`, the `--no-…` switches of FR-CFG-03 in the order of the groups above |
-| information and messages | `--info`, `--list-supported`, `--list-connected-usb`, `--list-ports`, `-q`, `--debug`, `-h`, `--usage`, `-V` |
+| information and messages | `--info`, `--list-supported`, `--list-symbols`, `--list-connected-usb`, `--list-ports`, `-q`, `--debug`, `-h`, `--usage`, `-V` |
 
 An order-dependent `--no-…` switch (e.g. `--no-wrap`) stands after its positive form. A new option is added to the group it belongs to, next to related options.
 
@@ -279,7 +280,7 @@ All options of this table are order-dependent like `-a` (Q-133 (1)): they apply 
 
 ### FR-CLI-12 Quiet mode `-q` / `--quiet` (M8.3)
 - With `--quiet`, the program writes nothing to stdout and stderr on success. All notices are suppressed, among others `<Name> found on USB bus …`, `connecting to …`, `choosing font size=…`, `image size (…)`, `printing '<file>' requires X.X mm of tape` and the output of `lp` (Q-65, Q-71).
-- Output unchanged: error messages (stderr) with exit code according to chapter 10, the requested output of `--info`, `--list-supported`, `--help`, `--usage`, `--version` and the preview question with the lengths before it (FR-PRV-01, Q-97).
+- Output unchanged: error messages (stderr) with exit code according to chapter 10, the requested output of `--info`, `--list-supported`, `--list-symbols`, `--help`, `--usage`, `--version` and the preview question with the lengths before it (FR-PRV-01, Q-97).
 - Warnings without abort (`bluetooth support for <name> is untested`, `--margin`, `--high-resolution`, `--compress`, `--halfcut`, `--compensate-cut` and `--full-width` without effect, warnings of the font configuration) are also suppressed (Q-71).
 - Likewise suppressed are the remaining messages without abort on stderr (`ptouch_init() failed`, `unknown tape width of <n>mm, please report this.`, `printer with <n> dpi not supported`): `--quiet` suppresses everything that is not an error with exit code ≠ 0 or requested output.
 - `--quiet` with `--debug` on the command line → V23 (`Options --quiet and --debug can't be used together`, Q-71).
@@ -384,7 +385,7 @@ Default values for global options can be stored in a configuration file. Values 
 - `--config <file>` reads this file instead; if it is missing or not readable → `could not read config file '<file>': <reason>`, exit 1.
 - `--no-config` reads no file.
 - With `--debug`: `using config file '<file>'` or `no config file found`.
-- `--help`, `--usage`, `--version` and `--list-supported` read no configuration file (FR-CLI-05).
+- `--help`, `--usage`, `--version`, `--list-supported` and `--list-symbols` read no configuration file (FR-CLI-05).
 
 #### FR-CFG-02 Format and keys
 - TOML (UTF-8). Keys are the long names of the options without `--`; values have the matching TOML type (string, integer, boolean). Example:
@@ -1188,6 +1189,12 @@ If error bits are set, their names follow in bit order in parentheses (Q-95), e.
 ### FR-INF-02 `--list-supported`
 Header line `Supported printers (some might have quirks)`, then all device names except P-Lite entries, 5 columns tab-separated (names < 8 characters get an additional tab), trailing empty line.
 
+### FR-INF-03 `--list-symbols` (Q-220, Q-221)
+Finds symbols in the selection of the overview `docs/symbols.md` (NFR-07), which is embedded compressed. All words up to the next option belong to it.
+- **With words**: the symbols with, for each word given, a word in their English name or search words that starts with it, regardless of case; first those with all of them as whole words, then the others, both in the order of the overview. If the words are the name of a group (`Arrows`), all its symbols instead. One line per symbol: symbol, code (`\u`, FR-TXT-01b, padded to 9 characters) and name, separated by two spaces.
+- **Without a word**: `Groups of built-in symbols`, one line per group with its number of symbols, a line on how to search and list a group, and the address of the overview.
+- **Nothing found**: `no symbol found for '<words>'` on stderr, exit 1.
+
 ---
 
 ## 10. Exit codes
@@ -1195,7 +1202,7 @@ Header line `Supported printers (some might have quirks)`, then all device names
 | Code | Meaning |
 |---|---|
 | 0 | Success (also: nothing to do, help, info) |
-| 1 | Validation error; configuration file invalid or not readable (FR-CFG); status not readable or printer error before printing; image/text not renderable; label too long for the printer (FR-PRN-06); preview declined; `lp` error |
+| 1 | Validation error; configuration file invalid or not readable (FR-CFG); status not readable or printer error before printing; image/text not renderable; label too long for the printer (FR-PRN-06); no symbol found (FR-INF-03); preview declined; `lp` error |
 | 2 | Finalizing, cutting or printing failed (incl. printer error during printing) |
 | 5 | Printer not found/openable, Bluetooth connection failed |
 | 64 | Unknown option / syntax error (EX_USAGE) |
@@ -1821,7 +1828,8 @@ Initial list from the creation of this specification; extended during the challe
 | Q-217 | 3 | FR-TXT-03, Q-213 (owner's decision, 2026-12-29): characters that Roboto Mono and the embedded fonts for symbols lack, but Roboto has, e.g. `₂`, `℃`, `⅓`, are taken from the embedded Roboto; no larger program. Open: for which fonts? (a) only for Roboto Mono, in the weight and slant of the text; the characters do not have the fixed width; (b) for every chosen font; then letters missing in it (e.g. Cyrillic) come from Roboto without a message too, against Q-34. Proposal: (a). | answered (owner, 2026-12-29): as proposed, (a). Implemented 2026-12-29 (FR-TXT-03) |
 | Q-218 | 2, 3, 4, 12, 14 | FR-CLI-02, FR-CLI-03, FR-TXT-03, FR-CFG-02, V4, V26, V44, ADR 0023: the fonts for missing characters as an option (owner's idea, 2026-12-29). Found in a trial: a font in color such as Noto Color Emoji has the characters, but no outlines, and prints empty spaces without a message; `--font 'Noto Emoji'` is not found although installed, because fontconfig puts Noto Color Emoji before it. (1) `--symbol-fonts <font>[,<font>...]`: fonts searched in this order for characters the font of the text lacks, each a name with styles or a file; only the given ones. (2) `auto` stands for the embedded fonts, including Roboto for Roboto Mono (Q-217), and is the default; `'Segoe UI Emoji,auto'` searches them last. (3) Key `symbol-fonts`: a string as on the command line or an array of strings, also for file names with a comma. (4) A setting like `--code-font`, also from a line on; not restricted by V4, as no styles are derived. (5) The style of the text does not change these fonts; composed emoji come from the first font with all their characters; skin tones and ASCII as before; also in formulas. (6) A font that is not found is an error, also before `auto`. (7) First step: glyphs only in color count as missing, and the embedded font stands in for the name `Noto Emoji`. | answered (owner, 2026-12-29): as described. Implemented 2026-12-29 in two steps (FR-CLI-02, FR-TXT-03, FR-CFG-02) |
 | Q-219 | 3 | FR-TXT-03, FR-TXT-06, Q-216, Q-218: with Segoe UI Emoji as `--font` or in `--symbol-fonts` before `auto`, `👨‍👩‍👧` prints only one head, without a message. Cause (examined 2026-12-29, Segoe UI Emoji 1.60, `swash` 0.2.11): the font composes families and couples of several glyphs and merges the invisible joiner U+200D with the person after it; `swash` marks the joiner as ignorable, the merged glyph keeps the mark, and `shape_with` drops all marked glyphs. HarfBuzz returns all glyphs, and so does `swash` with `retain_ignorables(true)`, at the same positions. 327 of 2,835 tested sequences with joiners lose glyphs, all of them families and couples; none with the embedded Noto Emoji. (a) Set `retain_ignorables(true)` and leave out only the invisible characters that the font has not replaced by another glyph, as Segoe draws the joiner itself as a vertical line (`👍‍🔋`); only `text.rs`, this filter is not tried yet; (b) only report it to `swash`; (c) leave it, with `'auto,Segoe UI Emoji'` as a way around, but then the embedded fonts come first everywhere; (d) shape with HarfBuzz: a new dependency and an ADR. Proposal: (a), and also report it to `swash`. | open |
-| Q-220 | 2, 3, 12 | NFR-07, FR-TXT-03, FR-CLI-02: how does a user who looks for a symbol get an overview of the built-in ones (owner's idea, 2026-12-29)? The embedded fonts have about 5,700 symbols, too many for one list; without special blocks (Braille, games, alchemy, most of mathematics) about 3,500. CLDR has search words for 1,703 of them, which find more than the names: `water` also finds `💧` and `🚿`, `lock` 7 symbols instead of 221 such as `clockwise`; `⏻`, `⏚` or `⌀` only have names. A terminal shows its own fonts, often in color, so only a picture shows the print. (a) A generated page `docs/symbols.md` with a picture per group and the symbols to copy; (b) `--list-symbols <word>`: finds symbols by name and search word and prints symbol, `\u` code and name; approx. 65 kB; (c) (b) with a picture of the results; (d) an HTML page with a search field, which has to be hosted; (e) only a link to a page on Unicode. Search words only in English, as there are no translations. Proposal: (a), then (b) with the same selection. | answered (owner, 2026-12-29): as proposed. (a) implemented 2026-12-29 (NFR-07); (b) is a later step, its details (output, matching, exit code without a result) are asked before |
+| Q-220 | 2, 3, 12 | NFR-07, FR-TXT-03, FR-CLI-02: how does a user who looks for a symbol get an overview of the built-in ones (owner's idea, 2026-12-29)? The embedded fonts have about 5,700 symbols, too many for one list; without special blocks (Braille, games, alchemy, most of mathematics) about 3,500. CLDR has search words for 1,703 of them, which find more than the names: `water` also finds `💧` and `🚿`, `lock` 7 symbols instead of 221 such as `clockwise`; `⏻`, `⏚` or `⌀` only have names. A terminal shows its own fonts, often in color, so only a picture shows the print. (a) A generated page `docs/symbols.md` with a picture per group and the symbols to copy; (b) `--list-symbols <word>`: finds symbols by name and search word and prints symbol, `\u` code and name; approx. 65 kB; (c) (b) with a picture of the results; (d) an HTML page with a search field, which has to be hosted; (e) only a link to a page on Unicode. Search words only in English, as there are no translations. Proposal: (a), then (b) with the same selection. | answered (owner, 2026-12-29): as proposed. (a) implemented 2026-12-29 (NFR-07); (b) is a later step, its details: Q-221 |
+| Q-221 | 2, 3, 10 | FR-CLI-02, FR-CLI-05, NFR-07: details of `--list-symbols` (Q-220 (b)), with the selection of `data/symbols.tsv`, approx. 41 kB in the program. Executed immediately like `--list-supported`, without configuration file and printer. (1) Search: all words given have to stand at the start of a word in the name or the search words, regardless of case; symbols with the whole words first, otherwise in the order of the page. Measured: `lock` finds 7 symbols, anywhere in a word 50 (`clockwise`); `car` 54, of them 18 with the whole word. (2) Output: one line per symbol with symbol, `\u` code and name, no header, so that it can be filtered. (3) Without a word: (a) all symbols, with the names of the groups; (b) only the names of the groups with their number; (c) an error. A value only with `=` (`--list-symbols=lock`), as for `--frame`, or also separated by a space. (4) Nothing found: (a) `no symbol found for '<word>'` on stderr, exit 1; (b) the same with exit 0. Proposal: (1) and (2) as described, (3) (a), the word also after a space, as no text is printed with it, (4) (a). | answered (owner, 2026-12-29): (1), (2) and (4) (a) as proposed; (3) (b), only the groups. So that this leads on, the name of a group as the word lists its symbols. Implemented 2026-12-29 (FR-INF-03) |
 
 ---
 

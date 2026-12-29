@@ -5,9 +5,9 @@ use std::fmt::Write as _;
 
 use pt_print_core::{
     ConnectedPrinter, Event, InfoReport, LabelLengths, LongLabel, Platform, PngWritten,
-    PrinterError, RenderError, RenderEvent, SerialPortInfo, SerialPortKind, Strips, TextError,
-    TextEvent, UseCaseError, ValidationError, error_names, media_type_name, raw_dump,
-    tape_color_name, text_color_name,
+    PrinterError, RenderError, RenderEvent, SerialPortInfo, SerialPortKind, Strips, Symbol,
+    SymbolGroup, TextError, TextEvent, UseCaseError, ValidationError, error_names, escape_unicode,
+    media_type_name, raw_dump, tape_color_name, text_color_name,
 };
 
 use crate::args::PROGRAM;
@@ -467,6 +467,32 @@ pub fn list_supported<'a>(names: impl Iterator<Item = &'a str>) -> String {
     }
     text.push('\n');
     text
+}
+
+/// The page with pictures of the symbols (NFR-07).
+const SYMBOLS_PAGE: &str = "https://github.com/scito/pt-print/blob/master/docs/symbols.md";
+
+/// Output of `--list-symbols` without a word (FR-INF-03): the groups with their number of symbols.
+pub fn symbol_groups(groups: &[SymbolGroup]) -> String {
+    let mut text = String::from("Groups of built-in symbols\n");
+    for group in groups {
+        let _ = writeln!(text, "{:>5}  {}", group.symbols.len(), group.name);
+    }
+    let _ = write!(
+        text,
+        "\nSearch: --list-symbols <word>, list a group: --list-symbols Arrows\n\
+         As they print: {SYMBOLS_PAGE}\n"
+    );
+    text
+}
+
+/// Output of `--list-symbols <word>` (FR-INF-03): symbol, code and name per line.
+pub fn symbol_list(symbols: &[Symbol]) -> String {
+    symbols.iter().fold(String::new(), |mut text, symbol| {
+        let code = escape_unicode(symbol.character);
+        let _ = writeln!(text, "{}  {code:<9}  {}", symbol.character, symbol.name);
+        text
+    })
 }
 
 #[cfg(test)]
