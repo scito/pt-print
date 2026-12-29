@@ -32,6 +32,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - A character that neither the font nor the built-in fonts have is an error, `no glyph for '字' (U+5B57) in font 'Roboto'`, instead of an empty box without a message; with `-f` a warning (FR-TXT-03, FR-CLI-14, Q-210). Invisible characters such as the variation selector in `⚠️` are left out.
 - The built-in Roboto is version 3.016 instead of 2.138 (FR-PLT-03, ADR 0010); its license is OFL-1.1 instead of Apache-2.0. Letters differ by single dots; `● ○ ■` now come from Roboto and are smaller than before.
 - The built-in Roboto and Roboto Mono are the default also if these fonts are installed, so labels look the same everywhere (FR-TXT-03, FR-PLT-03, Q-222). `--font Roboto` chooses the installed font; `--font auto` and `--code-font auto` the built-in one, also with styles (`auto:bold`) and in the configuration file.
+- The error `no media (no tape or cover open)` also says what helps: close the cover, and if the error remains, switch the printer off and on (FR-STS-01, Q-233).
 
 ### Fixed
 

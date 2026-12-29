@@ -279,7 +279,7 @@ fn fr_sts_01_error_before_printing_exit_1() {
     assert!(
         outcome
             .stderr
-            .ends_with("\nno media (no tape or cover open)\n"),
+            .ends_with("\nno media (no tape or cover open); close the cover, and if the error remains, switch the printer off and on\n"),
         "{outcome:?}"
     );
 }
@@ -354,7 +354,7 @@ fn q_151_write_png_with_an_error_status() {
     assert!(
         outcome
             .stderr
-            .ends_with("\nno media (no tape or cover open)\n"),
+            .ends_with("\nno media (no tape or cover open); close the cover, and if the error remains, switch the printer off and on\n"),
         "{outcome:?}"
     );
     assert!(!path.exists());
@@ -536,7 +536,7 @@ fn fr_sts_02_error_while_printing_exit_2() {
             outcome.code,
             outcome
                 .stderr
-                .ends_with("\nno media (no tape or cover open)\n")
+                .ends_with("\nno media (no tape or cover open); close the cover, and if the error remains, switch the printer off and on\n")
         ),
         (2, true),
         "{outcome:?}"

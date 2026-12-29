@@ -367,7 +367,7 @@ fn fr_sts_02_error_while_printing() {
             .unwrap_err();
         assert_eq!(
             error,
-            PrintError::Printer("no media (no tape or cover open)".into())
+            PrintError::Printer("no media (no tape or cover open); close the cover, and if the error remains, switch the printer off and on".into())
         );
     });
 }
