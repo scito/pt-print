@@ -18,6 +18,11 @@ fn ramp(dir: &Path) -> String {
     file.to_str().unwrap().to_owned()
 }
 
+/// The image in Markdown, where `\\` in a path of Windows would escape the next character.
+fn markdown(path: &str) -> String {
+    format!("![](<{}>)", path.replace('\\', "/"))
+}
+
 fn write(runner: &CliRunner, dir: &Path, args: &[&str]) -> (Outcome, Option<Bitmap>) {
     let file = dir.join("label.png");
     let _ = std::fs::remove_file(&file);
@@ -72,7 +77,7 @@ fn fr_ext_11_image_threshold() {
     ];
     assert_eq!(black(&several), [128, 192]);
     // Markdown images, which are scaled to the height of the line
-    let markdown = format!("![]({ramp})");
+    let markdown = markdown(&ramp);
     let count = |percent| {
         let args = ["-m", &markdown, "--image-threshold", percent];
         write(&runner, dir.path(), &args).1.unwrap().count_black()
@@ -175,7 +180,7 @@ fn fr_ext_11_dither() {
         dithered.stretch_along(2)
     );
     // Markdown images
-    let markdown = format!("![]({ramp})");
+    let markdown = markdown(&ramp);
     assert_ne!(
         label(&["-m", &markdown]),
         label(&["-m", &markdown, "--dither"])
