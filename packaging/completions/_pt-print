@@ -1,0 +1,6 @@
+#compdef pt-print
+# SPDX-License-Identifier: GPL-3.0-only
+# Zsh completion of pt-print (FR-EXT-12): the program writes the script, so it always matches.
+eval "$(COMPLETE=zsh pt-print)"
+# Zsh loads this file at the first Tab, which is completed here.
+_clap_dynamic_completer_pt_print "$@"

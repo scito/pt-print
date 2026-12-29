@@ -150,11 +150,12 @@ pub trait BluetoothConnector {
     }
 
     /// The paired devices of any kind, for `--list-bluetooth` (Linux, FR-EXT-14); does not connect
-    /// to them.
+    /// to them and gives up after `limit`.
     ///
     /// # Errors
     /// [`TransportError`] if the devices cannot be listed or this build cannot do it.
-    fn paired(&mut self) -> Result<Vec<PairedDevice>, TransportError> {
+    fn paired(&mut self, limit: Duration) -> Result<Vec<PairedDevice>, TransportError> {
+        let _ = limit;
         Err(TransportError::Io(
             "bluetooth support is not available in this build".to_owned(),
         ))

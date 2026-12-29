@@ -1194,6 +1194,9 @@ mod tests {
             fn families(&mut self, _: &dyn Fn(&str) -> bool) -> Vec<crate::FontFamily> {
                 Vec::new()
             }
+            fn names(&mut self) -> Vec<String> {
+                Vec::new()
+            }
         }
         let mut events = Vec::new();
         load_face(

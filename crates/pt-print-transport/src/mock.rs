@@ -438,7 +438,7 @@ impl MockConnector {
 }
 
 impl BluetoothConnector for MockConnector {
-    fn paired(&mut self) -> Result<Vec<PairedDevice>, TransportError> {
+    fn paired(&mut self, _limit: Duration) -> Result<Vec<PairedDevice>, TransportError> {
         self.paired.clone()
     }
 

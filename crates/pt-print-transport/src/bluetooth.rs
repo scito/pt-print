@@ -49,8 +49,8 @@ impl BluetoothConnector for RfcommConnector {
         Ok(Box::new(StreamTransport::new(Rfcomm { runtime, stream })))
     }
 
-    fn paired(&mut self) -> Result<Vec<PairedDevice>, TransportError> {
-        crate::bluetoothctl::paired_devices()
+    fn paired(&mut self, limit: Duration) -> Result<Vec<PairedDevice>, TransportError> {
+        crate::bluetoothctl::paired_devices(limit)
     }
 }
 

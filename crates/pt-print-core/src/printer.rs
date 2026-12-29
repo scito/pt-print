@@ -7,6 +7,7 @@
 //! decides about wording and streams.
 
 use std::cell::RefCell;
+use std::time::Duration;
 
 use pt_print_protocol::device::{
     DeviceFlags, find_by_name, find_by_usb_id, model_of_bluetooth_name,
@@ -1220,6 +1221,9 @@ pub fn list_connected(
         .collect())
 }
 
+/// How long the list of the paired devices may take (Q-230 (6)).
+const PAIRED_LIMIT: Duration = Duration::from_secs(2);
+
 /// The paired printers (`--list-bluetooth`, FR-EXT-14): the devices whose name starts with a model
 /// of the device table; does not connect to them.
 ///
@@ -1229,7 +1233,18 @@ pub fn list_connected(
 pub fn list_paired(
     connector: &mut dyn BluetoothConnector,
 ) -> Result<Vec<PairedDevice>, PrinterError> {
-    let mut devices = connector.paired().map_err(PrinterError::ListPaired)?;
+    list_paired_within(connector, PAIRED_LIMIT)
+}
+
+/// [`list_paired`] that gives up after `limit`, for the shell completion (FR-EXT-12).
+///
+/// # Errors
+/// As [`list_paired`].
+pub fn list_paired_within(
+    connector: &mut dyn BluetoothConnector,
+    limit: Duration,
+) -> Result<Vec<PairedDevice>, PrinterError> {
+    let mut devices = connector.paired(limit).map_err(PrinterError::ListPaired)?;
     devices.retain(|device| model_of_bluetooth_name(&device.name).is_some());
     if devices.is_empty() {
         return Err(PrinterError::NoPairedPrinter);

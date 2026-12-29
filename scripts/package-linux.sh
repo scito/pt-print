@@ -27,10 +27,12 @@ tarball() {
     local dir="pt-print-$name-linux-$arch" work
     work=$(mktemp -d)
     trap 'rm -rf "$work"' RETURN
-    mkdir -p "$work/$dir/licenses" "$dist"
+    mkdir -p "$work/$dir/licenses" "$work/$dir/completions" "$dist"
     install -m755 "$binary" "$work/$dir/pt-print"
     install -m644 man/pt-print.1 udev/20-usb-pt-print-permissions.rules docs/config.example.toml \
         README.md CHANGELOG.md "$work/$dir/"
+    install -m644 packaging/completions/pt-print.bash packaging/completions/_pt-print \
+        packaging/completions/pt-print.fish "$work/$dir/completions/"
     install -m644 LICENSE "$work/$dir/licenses/LICENSE-pt-print.txt"
     # the embedded fonts (FR-PLT-03, FR-TEX-03)
     install -m644 tests/fonts/LICENSE-Roboto.txt tests/fonts/LICENSE-RobotoMono.txt \

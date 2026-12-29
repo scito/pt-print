@@ -23,6 +23,14 @@ pub fn tape_of_width(value: &str) -> Option<&'static TapeInfo> {
     })
 }
 
+/// The values of `--tape-width` and `--require-tape` in mm (FR-OUT-02, FR-EXT-12).
+pub fn tape_widths() -> impl Iterator<Item = String> {
+    TAPES.iter().map(|tape| match tape.status_mm {
+        4 => "3.5".to_owned(),
+        mm => mm.to_string(),
+    })
+}
+
 /// Every option (and the positional text) that can be given; used for the combination rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[allow(missing_docs)]

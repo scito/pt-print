@@ -17,8 +17,11 @@ fn read(path: &str) -> String {
 }
 
 /// Repository files the packages ship, besides the binary.
-const SHIPPED: [&str; 11] = [
+const SHIPPED: [&str; 14] = [
     "man/pt-print.1",
+    "packaging/completions/pt-print.bash",
+    "packaging/completions/_pt-print",
+    "packaging/completions/pt-print.fish",
     "udev/20-usb-pt-print-permissions.rules",
     "docs/config.example.toml",
     "README.md",
@@ -56,6 +59,9 @@ fn fr_ins_05_rpm_spec_ships_binary_man_page_udev_rule_and_docs() {
         "%{_bindir}/pt-print",
         "%{_mandir}/man1/pt-print.1",
         "%{_udevrulesdir}/20-usb-pt-print-permissions.rules",
+        "%{bash_completions_dir}/pt-print\n",
+        "%{zsh_completions_dir}/_pt-print\n",
+        "%{fish_completions_dir}/pt-print.fish\n",
         "%udev_rules_update",
     ] {
         assert!(spec.contains(installed), "the RPM spec misses {installed}");
@@ -97,6 +103,18 @@ fn fr_ins_05_deb_assets_exist_and_match_the_rpm() {
         (
             "udev/20-usb-pt-print-permissions.rules",
             "usr/lib/udev/rules.d/",
+        ),
+        (
+            "packaging/completions/pt-print.bash",
+            "usr/share/bash-completion/completions/pt-print",
+        ),
+        (
+            "packaging/completions/_pt-print",
+            "usr/share/zsh/vendor-completions/",
+        ),
+        (
+            "packaging/completions/pt-print.fish",
+            "usr/share/fish/vendor_completions.d/",
         ),
     ] {
         assert!(
@@ -172,6 +190,10 @@ fn fr_plt_06_homebrew_formulas_are_set_when_a_release_is_published() {
         let sha256 = value(formula, "sha256");
         assert!(sha256.len() == 64 && sha256.chars().all(|c| c.is_ascii_hexdigit()));
         let text = read(&format!("HomebrewFormula/{formula}.rb"));
+        for shell in ["bash", "zsh", "fish"] {
+            let install = format!("{shell}_completion.install");
+            assert!(text.contains(&install), "{formula}: {install} (FR-EXT-12)");
+        }
         let conflict = format!("conflicts_with \"scito/pt-print/{other}\"");
         assert!(text.contains(&conflict), "{formula}: {conflict}");
     }

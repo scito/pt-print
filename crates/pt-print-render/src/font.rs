@@ -247,6 +247,10 @@ pub trait FontProvider {
     /// The families that can be loaded by a name for which `wanted` is true, sorted without
     /// regard to case (FR-EXT-13).
     fn families(&mut self, wanted: &dyn Fn(&str) -> bool) -> Vec<FontFamily>;
+
+    /// All names of [`FontProvider::families`], sorted, at once: without the check whether `load`
+    /// finds them, which takes more than a second for thousands of fonts (FR-EXT-12).
+    fn names(&mut self) -> Vec<String>;
 }
 
 /// A family that `--font` finds by its name (FR-EXT-13).
@@ -554,6 +558,17 @@ impl FontProvider for SystemFonts {
         families.sort_by_cached_key(|family| (family.name.to_lowercase(), family.name.clone()));
         families.dedup();
         families
+    }
+
+    fn names(&mut self) -> Vec<String> {
+        let names = self.collection().family_names();
+        let mut names: Vec<String> = names.map(str::to_owned).collect();
+        if self.embedded {
+            names.extend(embedded::FAMILIES.iter().map(|&name| name.to_owned()));
+        }
+        names.sort_by_cached_key(|name| (name.to_lowercase(), name.clone()));
+        names.dedup();
+        names
     }
 }
 

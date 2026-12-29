@@ -191,7 +191,7 @@ pub fn command_for(platform: Platform) -> Command {
 /// [`command_for`] as the program runs it: `--help` leaves out `--feed`, the C name of
 /// `--margin <px>px`, like the aliases. The man pages and the README keep it, so they are
 /// generated from [`command_for`] (FR-CLI-05, Q-205).
-fn program_command(platform: Platform) -> Command {
+pub(crate) fn program_command(platform: Platform) -> Command {
     command_for(platform).mut_args(|arg| {
         if arg.get_id() == "feed" {
             arg.hide(true)
@@ -1115,7 +1115,7 @@ const AUTO: &str = "auto";
 const NONE: &str = "none";
 
 /// The fixed words an option takes besides numbers and lengths (FR-CLI-10, Q-187).
-fn words(option: &str) -> &'static [&'static str] {
+pub(crate) fn words(option: &str) -> &'static [&'static str] {
     match option {
         "align" => &["left", "center", "right"],
         "valign" => &["center", "top", "bottom"],

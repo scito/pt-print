@@ -947,6 +947,20 @@ macOS 27.2 or newer on Apple Silicon. USB and Bluetooth are tested with a PT-P71
 
 - `-L` works as on Linux (CUPS `lp` is part of macOS); `-P` opens the label in Preview.
 
+### Shell completion
+
+In Bash, Zsh and Fish the Tab key completes options, their values and file names, and also fonts, the paired Bluetooth printers and the serial numbers of the USB printers: `pt-print --font Dej<Tab>`, `pt-print -B <Tab>`. Without an answer within half a second there are no suggestions.
+
+The RPM, the `.deb` and Homebrew install it (Bash needs the package `bash-completion`); open a new terminal afterwards. For the tarball and `cargo install`, add one line to the profile of your shell; `pt-print` must be in `PATH`:
+
+| Shell | File | Line |
+|---|---|---|
+| Bash | `~/.bashrc` | `eval "$(COMPLETE=bash pt-print)"` |
+| Zsh | `~/.zshrc`, after `compinit` | `eval "$(COMPLETE=zsh pt-print)"` |
+| Fish | `~/.config/fish/completions/pt-print.fish` | `COMPLETE=fish pt-print \| source` |
+
+PowerShell is not supported yet.
+
 ### USB access
 
 `pt-print` opens the printer's USB device node `/dev/bus/usb/<bus>/<device>` directly, so your user needs write access to it. The bus number depends on the USB port; the device number changes every time the printer is plugged in or switched on. The udev rule [`udev/20-usb-pt-print-permissions.rules`](udev/20-usb-pt-print-permissions.rules) grants access (`MODE="0660", GROUP="lp", TAG+="uaccess"`) for every printer of the device table to the user at the local seat and to members of the group `lp`, e.g. a service such as a web interface or print server (`sudo usermod -aG lp <user>`); the packages install it, otherwise see [Linux](#linux) or [Building](#building); it is generated from the device table. Without the rule, a one-off ACL works until the printer is unplugged or switched off: `sudo setfacl -m u:$USER:rw /dev/bus/usb/001/007` (bus and device from `lsusb -d 04f9:`).
@@ -1015,8 +1029,8 @@ The simplest way is the build script for your platform. It updates the dependenc
 
 ```sh
 scripts/build.sh                     # Linux, plus Windows if the MinGW target is installed
-scripts/build.sh --install           # and install system-wide: /usr/bin/pt-print, man page, udev rule (sudo)
-scripts/build.sh --install-user      # or for your user: ~/.local/bin/pt-print and the man page
+scripts/build.sh --install           # and install system-wide: /usr/bin/pt-print, man page, udev rule, shell completion (sudo)
+scripts/build.sh --install-user      # or for your user: ~/.local/bin/pt-print, man page, completion for Bash and Fish
 scripts/build.sh --no-update --no-test   # keep Cargo.lock, skip the checks
 scripts/build.sh --clean-dev         # only delete the debug build (target/debug); --clean: all of target/
 scripts/build-macos.sh --install     # macOS: install to the Homebrew prefix or /usr/local
@@ -1187,6 +1201,7 @@ State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected-usb`, alias `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default, list of the paired printers (`--list-bluetooth`, Linux), the only paired one without its address (`-B auto`, Linux) | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
+| Shell completion | Bash, Zsh and Fish, also fonts and connected printers | no | no |
 | Tape width | read from the printer, on request only a certain one (`--require-tape`); without a printer `--tape-width` in mm or `--force-tape-width` in px | read from the printer | given with `-T` |
 | Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, Unicode characters by code point (`\u03a9`), sizes with decimals (`--font-size 8.5`), fonts and sizes per line (`--multi-label`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-length`, `--fixed-length`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown; higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |

@@ -28,3 +28,4 @@ Format: [MADR](https://adr.github.io/madr/) (context, options, decision, consequ
 | [0022](0022-embedded-symbol-fonts.md) | Embedded Noto fonts for symbols, used for single missing characters |
 | [0023](0023-embedded-emoji-font.md) | Embedded Noto Emoji for emoji, Roboto for Roboto Mono |
 | [0024](0024-paired-printers-bluetoothctl.md) | Paired Bluetooth printers from `bluetoothctl` |
+| [0025](0025-shell-completion-clap-complete.md) | Shell completion answered by the program with `clap_complete` |

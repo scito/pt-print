@@ -199,3 +199,4 @@ V52
 # --list-bluetooth, -B auto
 FR-EXT-14
 FR-EXT-16
+FR-EXT-12

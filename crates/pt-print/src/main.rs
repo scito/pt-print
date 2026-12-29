@@ -19,6 +19,10 @@ fn default_config_path() -> Option<PathBuf> {
 }
 
 fn main() -> ExitCode {
+    // FR-EXT-12: the shell asks for completions, before anything else runs.
+    if let Some(code) = pt_print::completion::answer(std::env::args_os()) {
+        return ExitCode::from(code);
+    }
     let mut stdout = std::io::stdout().lock();
     let mut stderr = std::io::stderr().lock();
     let stdin_is_terminal = std::io::stdin().is_terminal();
