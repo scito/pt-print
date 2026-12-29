@@ -299,6 +299,7 @@ fn fr_plt_06_packaging_files_exist() {
         "tests/fonts/LICENSE-Roboto.txt",
         "tests/fonts/LICENSE-RobotoMono.txt",
         "tests/fonts/LICENSE-NotoSymbols.txt",
+        "tests/fonts/LICENSE-NotoEmoji.txt",
         "tests/fonts/LICENSE-KaTeX.txt",
     ] {
         assert!(release.contains(file), "release.yml: {file}");

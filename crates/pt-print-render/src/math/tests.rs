@@ -67,7 +67,7 @@ fn fr_tex_02_errors() {
         ),
         (r"\color{red}x", "colors are not supported in formulas"),
         (r"\colorbox{red}{x}", "colors are not supported in formulas"),
-        (r"\text{🙂}", r"no glyph for '🙂' in formula '\text{🙂}'"),
+        (r"\text{字}", r"no glyph for '字' in formula '\text{字}'"),
     ] {
         assert_eq!(formula(tex).unwrap_err().to_string(), message);
     }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Roboto, Roboto Mono and the Noto fonts for symbols, embedded in the program (FR-PLT-03, Q-34,
-//! Q-213): the files of `tests/fonts` (Apache-2.0 and OFL-1.1, licenses there), compressed by
+//! Roboto, Roboto Mono and the Noto fonts for symbols and emoji, embedded in the program
+//! (FR-PLT-03, Q-34, Q-213, Q-215): the files of `tests/fonts` (Apache-2.0 and OFL-1.1, licenses there), compressed by
 //! `build.rs` (Q-189, ADR 0021, ADR 0022). Only the face that is needed is decompressed.
 
 use std::io::Read;
@@ -69,20 +69,57 @@ const SYMBOLS: [&[u8]; 3] = [
     face!("NotoSansSymbols-Regular"),
 ];
 
-/// The first embedded font for symbols that has `character` (FR-TXT-03, Q-213); each is
-/// decompressed on first use.
-pub(crate) fn symbol_face(character: char) -> Option<&'static Face> {
-    static FACES: [OnceLock<Option<Face>>; 3] = [const { OnceLock::new() }; 3];
-    SYMBOLS.iter().zip(&FACES).find_map(|(compressed, face)| {
-        face.get_or_init(|| {
-            Face::new(FontData {
-                bytes: decompress(compressed)?.into(),
-                index: 0,
-                path: None,
-                weight: 400,
-            })
+/// Noto Emoji, a variable font set in the weight 400 (Q-215).
+const EMOJI: &[u8] = face!("NotoEmoji");
+
+type LazyFace = OnceLock<Option<Face>>;
+
+/// The face of an embedded font, decompressed on first use.
+fn lazy(face: &'static LazyFace, compressed: &[u8]) -> Option<&'static Face> {
+    face.get_or_init(|| {
+        Face::new(FontData {
+            bytes: decompress(compressed)?.into(),
+            index: 0,
+            path: None,
+            weight: 400,
         })
-        .as_ref()
-        .filter(|face| face.glyph_id(character).is_some())
     })
+    .as_ref()
+}
+
+/// The first embedded font for symbols that has `character` (FR-TXT-03, Q-213).
+pub(crate) fn symbol_face(character: char) -> Option<&'static Face> {
+    static FACES: [LazyFace; 3] = [const { OnceLock::new() }; 3];
+    SYMBOLS.iter().zip(&FACES).find_map(|(compressed, face)| {
+        lazy(face, compressed).filter(|face| face.glyph_id(character).is_some())
+    })
+}
+
+/// The embedded font for emoji (FR-TXT-03, Q-215).
+pub(crate) fn emoji_face() -> Option<&'static Face> {
+    static FACE: LazyFace = OnceLock::new();
+    lazy(&FACE, EMOJI)
+}
+
+/// The embedded Roboto for characters missing in Roboto Mono (FR-TXT-03, Q-217).
+pub(crate) fn roboto_face(style: RobotoStyle) -> Option<&'static Face> {
+    static FACES: [LazyFace; 4] = [const { OnceLock::new() }; 4];
+    let index = usize::from(style.bold) + 2 * usize::from(style.italic);
+    lazy(&FACES[index], ROBOTO[index])
+}
+
+/// A face of [`ROBOTO`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RobotoStyle {
+    bold: bool,
+    italic: bool,
+}
+
+impl RobotoStyle {
+    pub(crate) fn new(weight: f32, italic: bool) -> Self {
+        Self {
+            bold: weight > f32::from(LAST_REGULAR_WEIGHT),
+            italic,
+        }
+    }
 }

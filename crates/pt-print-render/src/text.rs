@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use skrifa::attribute::Style;
 use skrifa::instance::{Location, Size};
 use skrifa::outline::{
     DrawSettings, Engine, HintingInstance, HintingOptions, OutlineGlyph, OutlineGlyphCollection,
@@ -16,6 +17,7 @@ use skrifa::outline::{
 };
 use skrifa::raw::TableProvider;
 use skrifa::raw::tables::head;
+use skrifa::string::StringId;
 use skrifa::{GlyphId, MetadataProvider};
 use swash::FontRef;
 use swash::shape::ShapeContext;
@@ -23,7 +25,7 @@ use swash::text::Codepoint;
 use swash::zeno::{Command, Fill, Format, Mask, Placement, Stroke, Transform, Vector};
 
 use crate::bitmap::Bitmap;
-use crate::embedded;
+use crate::embedded::{self, RobotoStyle};
 use crate::font::FontData;
 use crate::font_size::FontSize;
 use crate::length::Length;
@@ -127,13 +129,15 @@ pub struct Face {
     ligatures: Ligatures,
     /// The font as chosen, for messages (FR-TXT-03).
     name: Arc<str>,
+    /// If this is Roboto Mono: the face of Roboto for characters it lacks (FR-TXT-03, Q-217).
+    roboto: Option<RobotoStyle>,
 }
 
 /// Where the glyph of a character comes from (FR-TXT-03).
 enum Supply<'a> {
-    /// The font, or an embedded font for symbols.
+    /// The font, or an embedded one.
     Face(&'a Face),
-    /// No font has it, and it is invisible: left out.
+    /// Left out: no font has it and it is invisible, or it is the skin tone of an emoji (Q-216).
     Invisible,
     /// No font has it.
     Missing,
@@ -152,6 +156,45 @@ fn is_ignorable(character: char) -> bool {
     )
 }
 
+/// Skin tones of emoji (Fitzpatrick modifiers).
+fn is_skin_tone(character: char) -> bool {
+    matches!(character, '\u{1f3fb}'..='\u{1f3ff}')
+}
+
+/// Whether a skin tone after `character` belongs to it (Q-216).
+fn is_emoji(character: char) -> bool {
+    !character.is_ascii()
+        && !is_skin_tone(character)
+        && embedded::emoji_face().is_some_and(|face| face.glyph_id(character).is_some())
+}
+
+/// The length in bytes of the sequence at the start of `text` that is composed with joiners
+/// (`👨‍👩‍👧`) or tags (`🏴󠁧󠁢󠁷󠁬󠁳󠁿`), each part with an optional variation selector and skin tone; `None` if
+/// there is none. Whether the characters are emoji is not checked.
+fn joined_sequence(text: &str) -> Option<usize> {
+    let mut characters = text.char_indices().peekable();
+    let mut joined = false;
+    loop {
+        let (_, base) = characters.next()?;
+        if base.is_ascii() || is_ignorable(base) {
+            return None;
+        }
+        characters.next_if(|&(_, c)| c == '\u{fe0f}');
+        characters.next_if(|&(_, c)| is_skin_tone(c));
+        while characters
+            .next_if(|&(_, c)| matches!(c, '\u{e0020}'..='\u{e007f}'))
+            .is_some()
+        {
+            joined = true;
+        }
+        if characters.next_if(|&(_, c)| c == '\u{200d}').is_none() {
+            let end = characters.peek().map_or(text.len(), |&(at, _)| at);
+            return joined.then_some(end);
+        }
+        joined = true;
+    }
+}
+
 impl Face {
     /// Wraps loaded font data.
     ///
@@ -159,10 +202,22 @@ impl Face {
     /// `None` if the data is not a usable font.
     pub fn new(data: FontData) -> Option<Self> {
         FontRef::from_index(&data.bytes, usize::try_from(data.index).ok()?)?;
+        let roboto = skrifa::FontRef::from_index(&data.bytes, data.index)
+            .ok()
+            .filter(|font| {
+                font.localized_strings(StringId::FAMILY_NAME)
+                    .any(|name| name.chars().eq("Roboto Mono".chars()))
+            })
+            .map(|font| {
+                let attributes = font.attributes();
+                let weight = attributes.weight.value().max(f32::from(data.weight));
+                RobotoStyle::new(weight, attributes.style != Style::Normal)
+            });
         Some(Self {
             data,
             ligatures: Ligatures::default(),
             name: "".into(),
+            roboto,
         })
     }
 
@@ -195,16 +250,37 @@ impl Face {
         (id != 0).then_some(id)
     }
 
-    /// The face that supplies `character`: this one, or the embedded fonts for symbols if it lacks
-    /// a character beyond ASCII (FR-TXT-03, Q-213); `None` if no font has it.
+    /// The face that supplies `character`: this one, or if it lacks a character beyond ASCII, the
+    /// embedded fonts for symbols, Roboto for Roboto Mono and Noto Emoji, in this order (FR-TXT-03,
+    /// Q-213, Q-215, Q-217); `None` if no font has it.
     pub(crate) fn supplying(&self, character: char) -> Option<&Self> {
         if self.glyph_id(character).is_some() {
             Some(self)
         } else if character.is_ascii() {
             None
         } else {
+            let has = |face: &&Self| face.glyph_id(character).is_some();
             embedded::symbol_face(character)
+                .or_else(|| embedded::roboto_face(self.roboto?).filter(has))
+                .or_else(|| embedded::emoji_face().filter(has))
         }
+    }
+
+    /// The length of the emoji sequence at the start of `text` (see [`joined_sequence`]) and the
+    /// embedded font for emoji, which has it as one glyph (Q-216); `None` if there is none, or if
+    /// this font has all its characters.
+    fn emoji_sequence(&self, text: &str) -> Option<(usize, &'static Self)> {
+        let length = joined_sequence(text)?;
+        let has_all = |face: &Self| {
+            text[..length]
+                .chars()
+                .all(|c| is_ignorable(c) || face.glyph_id(c).is_some())
+        };
+        if has_all(self) {
+            return None;
+        }
+        let emoji = embedded::emoji_face().filter(|face| has_all(face))?;
+        Some((length, emoji))
     }
 
     /// The characters of `text` with their places and where their glyphs come from.
@@ -213,7 +289,20 @@ impl Face {
         text: &'a str,
     ) -> impl Iterator<Item = (usize, char, Supply<'a>)> + 'a {
         let mut before = None;
+        // the last visible character, for skin tones
+        let mut base = None;
+        let mut sequence: Option<(usize, &Self)> = None;
         text.char_indices().map(move |(at, character)| {
+            if sequence.is_none_or(|(end, _)| at >= end) {
+                sequence = self
+                    .emoji_sequence(&text[at..])
+                    .map(|(length, face)| (at + length, face));
+            }
+            if let Some((_, face)) = sequence {
+                before = Some(character);
+                base = None;
+                return (at, character, Supply::Face(face));
+            }
             // shaping joins a letter and its accent if the font has them as one character
             let joined = before
                 .and_then(|before| char::compose(before, character))
@@ -230,11 +319,16 @@ impl Face {
                 } else {
                     Supply::Invisible
                 }
+            } else if is_skin_tone(character) && base.is_some_and(is_emoji) {
+                Supply::Invisible
             } else {
                 self.supplying(character)
                     .map_or(Supply::Missing, Supply::Face)
             };
             before = joined.or(Some(character));
+            if !is_ignorable(character) {
+                base = Some(character);
+            }
             (at, character, supply)
         })
     }
@@ -247,7 +341,7 @@ impl Face {
     }
 
     /// `text` in parts set in one face each: this one, also for characters no font has, or an
-    /// embedded font for symbols. Invisible characters no font has are left out.
+    /// embedded font. Invisible characters no font has and skin tones are left out.
     fn parts<'a>(&'a self, text: &'a str) -> Vec<(&'a Self, &'a str)> {
         if text.is_ascii() {
             return vec![(self, text)];
@@ -1419,6 +1513,106 @@ mod tests {
         assert!(roboto.supplying('\u{7}').is_none() && roboto.supplying('一').is_none());
         let parts: Vec<&str> = roboto.parts("a→⇄ 一b✓").iter().map(|part| part.1).collect();
         assert_eq!(parts, ["a", "→⇄", " 一b", "✓"]);
+    }
+
+    /// The faces of `text` and the parts of it they set.
+    fn parts_of<'a>(face: &'a Face, text: &'a str) -> Vec<(*const Face, &'a str)> {
+        let parts = face.parts(text).into_iter();
+        parts.map(|(face, part)| (&raw const *face, part)).collect()
+    }
+
+    /// The number of glyphs of `text` with ink.
+    fn glyphs(face: &Face, text: &str) -> usize {
+        let mut count = 0;
+        let size = FontSize::points(20);
+        TextEngine::new().for_each_glyph(face, text, size, DPI_180, |_, _, _| count += 1);
+        count
+    }
+
+    #[test]
+    fn fr_txt_03_emoji() {
+        // Q-215: after the fonts for symbols, so that `🔒` stays as it was
+        let roboto = roboto();
+        let emoji: *const Face = embedded::emoji_face().unwrap();
+        for character in "✅❌➕🔋🔌💡🔧🔑📞🚫🚿🛒🔥💧😀🙂".chars() {
+            assert!(
+                std::ptr::eq(roboto.supplying(character).unwrap(), emoji),
+                "{character}"
+            );
+        }
+        for character in ['🔒', '⚠', '✔', '→'] {
+            assert!(!std::ptr::eq(roboto.supplying(character).unwrap(), emoji));
+        }
+    }
+
+    #[test]
+    fn fr_txt_03_composed_emoji() {
+        // Q-216: one glyph each, also with skin tones, tags and characters other fonts have
+        let roboto = roboto();
+        for sequence in [
+            "👨\u{200d}👩\u{200d}👧",
+            "👩🏽\u{200d}🔧",
+            "❤\u{fe0f}\u{200d}🔥",
+            "🏳\u{fe0f}\u{200d}🌈",
+            "🧑🏻\u{200d}🤝\u{200d}🧑🏿",
+            "🤷\u{200d}♂\u{fe0f}",
+            "🇨🇭",
+            "🏴\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f}",
+        ] {
+            assert_eq!(glyphs(&roboto, sequence), 1, "{sequence}");
+            let text = format!("a{sequence}b");
+            let parts = parts_of(&roboto, &text);
+            let emoji: *const Face = embedded::emoji_face().unwrap();
+            assert_eq!(parts[1], (emoji, sequence));
+            assert_eq!(parts.len(), 3, "{sequence}");
+            assert_eq!(roboto.missing(&text).count(), 0);
+        }
+        // a joiner between other characters does not put them in the font for emoji
+        assert_eq!(glyphs(&roboto, "→\u{200d}→"), 2);
+        assert_eq!(glyphs(&roboto, "一\u{200d}一"), 2);
+    }
+
+    #[test]
+    fn fr_txt_03_skin_tones() {
+        // Q-216: left out after an emoji, also after a variation selector
+        let roboto = roboto();
+        for (given, same) in [("👍🏽", "👍"), ("👋🏿", "👋"), ("☝\u{fe0f}🏻", "☝")]
+        {
+            assert_eq!(parts_of(&roboto, given), parts_of(&roboto, same));
+            assert_eq!(roboto.missing(given).count(), 0);
+        }
+        // on its own or after a letter it is a character
+        assert_eq!(glyphs(&roboto, "🏽"), 1);
+        assert_eq!(glyphs(&roboto, "a🏽"), 2);
+    }
+
+    #[test]
+    fn fr_txt_03_roboto_for_roboto_mono() {
+        // Q-217: in the weight and slant of the text, also for a file; only for Roboto Mono
+        let mut fonts =
+            SystemFonts::from_paths([concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fonts")]);
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fonts/RobotoMono-BoldItalic.ttf"
+        );
+        for (name, bold, italic) in [
+            ("Roboto Mono", false, false),
+            ("Roboto Mono:bold", true, false),
+            ("Roboto Mono:italic", false, true),
+            ("Roboto Mono:bold:italic", true, true),
+            (file, true, true),
+        ] {
+            let mono = Face::new(fonts.load(&FontSpec::parse(name).unwrap()).unwrap()).unwrap();
+            let style = RobotoStyle::new(if bold { 700.0 } else { 400.0 }, italic);
+            let expected: *const Face = embedded::roboto_face(style).unwrap();
+            for character in ['₂', '⁵', '℃', '⅓', '₹'] {
+                assert!(mono.glyph_id(character).is_none());
+                let supplying = mono.supplying(character).unwrap();
+                assert!(std::ptr::eq(supplying, expected), "{name} {character}");
+            }
+        }
+        assert_eq!(roboto().roboto, None);
+        assert_eq!(embedded::emoji_face().unwrap().roboto, None);
     }
 
     #[test]

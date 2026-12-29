@@ -1016,13 +1016,13 @@ fn v29_font_margin_config_key() {
 fn fr_txt_03_missing_characters() {
     // Q-210: an error, the first one; with -f one warning per character and font
     let dir = tempfile::tempdir().unwrap();
-    let outcome = write(&CliRunner::new(), dir.path(), &["a🙂一", "-n", "🙂"]);
+    let outcome = write(&CliRunner::new(), dir.path(), &["a字一", "-n", "字"]);
     assert_eq!(outcome.code, 1);
     assert_eq!(
         outcome.stderr,
-        "no glyph for '🙂' (U+1F642) in font 'Roboto'\ncould not render text\n"
+        "no glyph for '字' (U+5B57) in font 'Roboto'\ncould not render text\n"
     );
-    let args = ["-f", "-m", "a🙂一", "-n", "🙂 `🙂` a\u{fe0f}"];
+    let args = ["-f", "-m", "a字一", "-n", "字 `字` a\u{fe0f}"];
     let outcome = write(&CliRunner::new(), dir.path(), &args);
     assert_eq!(outcome.code, 0, "{outcome:?}");
     let warnings: Vec<&str> = outcome
@@ -1033,9 +1033,9 @@ fn fr_txt_03_missing_characters() {
     assert_eq!(
         warnings,
         [
-            "warning: no glyph for '🙂' (U+1F642) in font 'Roboto'",
+            "warning: no glyph for '字' (U+5B57) in font 'Roboto'",
             "warning: no glyph for '一' (U+4E00) in font 'Roboto'",
-            "warning: no glyph for '🙂' (U+1F642) in font 'Roboto Mono'",
+            "warning: no glyph for '字' (U+5B57) in font 'Roboto Mono'",
         ]
     );
 }
@@ -1059,8 +1059,8 @@ fn fr_cli_14_force_text() {
         ),
         // Q-210
         (
-            vec!["Hi 🙂"],
-            "warning: no glyph for '🙂' (U+1F642) in font 'Roboto'\n",
+            vec!["Hi 字"],
+            "warning: no glyph for '字' (U+5B57) in font 'Roboto'\n",
         ),
     ] {
         let outcome = write(&CliRunner::new(), dir.path(), &args);

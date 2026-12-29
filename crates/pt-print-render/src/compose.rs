@@ -2095,6 +2095,26 @@ mod tests {
         }
 
         #[test]
+        fn fr_txt_03_emoji_and_roboto_for_roboto_mono() {
+            // Q-215, Q-216, Q-217
+            assert_golden(
+                "q-215-emoji",
+                &label(
+                    &[text(&[
+                        "Akku 🔋 🔌 💡 ✅",
+                        "👨\u{200d}👩\u{200d}👧 🇨🇭 👍🏽 🔧",
+                    ])],
+                    &tape_12mm(),
+                ),
+            );
+            let mono = LabelStyle {
+                font: "Roboto Mono:bold".into(),
+                ..tape_12mm()
+            };
+            assert_golden("q-217-roboto-mono", &label(&[text(&["CO₂ 20 ℃ ⅓"])], &mono));
+        }
+
+        #[test]
         fn fr_plt_03_symbols() {
             // Q-213: characters the font lacks come from the embedded Noto fonts
             assert_golden(

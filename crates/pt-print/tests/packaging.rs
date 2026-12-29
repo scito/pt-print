@@ -17,7 +17,7 @@ fn read(path: &str) -> String {
 }
 
 /// Repository files the packages ship, besides the binary.
-const SHIPPED: [&str; 9] = [
+const SHIPPED: [&str; 10] = [
     "man/pt-print.1",
     "udev/20-usb-pt-print-permissions.rules",
     "docs/config.example.toml",
@@ -26,6 +26,7 @@ const SHIPPED: [&str; 9] = [
     "tests/fonts/LICENSE-Roboto.txt",
     "tests/fonts/LICENSE-RobotoMono.txt",
     "tests/fonts/LICENSE-NotoSymbols.txt",
+    "tests/fonts/LICENSE-NotoEmoji.txt",
     "tests/fonts/LICENSE-KaTeX.txt",
 ];
 

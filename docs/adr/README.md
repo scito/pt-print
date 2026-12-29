@@ -26,3 +26,4 @@ Format: [MADR](https://adr.github.io/madr/) (context, options, decision, consequ
 | [0020](0020-windows-static-crt.md) | Windows: C runtime linked statically |
 | [0021](0021-program-size.md) | Program size: release profile for size, embedded fonts compressed with `flate2` |
 | [0022](0022-embedded-symbol-fonts.md) | Embedded Noto fonts for symbols, used for single missing characters |
+| [0023](0023-embedded-emoji-font.md) | Embedded Noto Emoji for emoji, Roboto for Roboto Mono |

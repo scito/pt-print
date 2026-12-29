@@ -8,12 +8,14 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 - `\uHHHH` and `\u{H…}` in texts are replaced by the Unicode character with this code point, in every shell: `pt-print '10 k\u03a9'` (FR-TXT-01b, Q-211). In `ptouch-print` they stay text.
 - Symbols such as `→`, `✓`, `⚠` or `🔒` print with every font: characters missing in the chosen font come from the built-in Noto Sans Symbols 2, Noto Sans Math and Noto Sans Symbols, before they were an empty box (FR-TXT-03, Q-213). The program grows by 0.9 MB.
+- Emoji such as `🔋`, `💡` or `✅` print in black with every font, from the built-in Noto Emoji (FR-TXT-03, Q-215). Composed emoji such as `👨‍👩‍👧` and flags are one character; skin tones are left out (Q-216). The program grows by 1.3 MB.
+- Characters such as `₂`, `℃` or `⅓`, which Roboto Mono lacks, come from Roboto, also in inline code (FR-TXT-03, Q-217).
 - `--no-<switch>` also with the short option of the switch: `--no-8` is `--no-chain`; likewise `--no-A`, `--no-F`, `--no-H`, `--no-M`, `--no-m`, `--no-P`, `--no-q`, `--no-r` and `--no-W` (FR-CLI-01, Q-209).
 
 ### Changed
 
 - `--font`, `--code-font` and `--font-size` are settings like `-a` (FR-CLI-03, Q-212): with `--multi-label` they apply to the following texts, so one label can have several fonts and sizes. Before an `-n` they apply from this line on: `pt-print --multi-label -t Title -s 8 -n Subtitle` (Q-214). Without `--multi-label`, different values are an error; before, the last one won.
-- A character that neither the font nor the built-in symbol fonts have is an error, `no glyph for '🙂' (U+1F642) in font 'Roboto'`, instead of an empty box without a message; with `-f` a warning (FR-TXT-03, FR-CLI-14, Q-210). Invisible characters such as the variation selector in `⚠️` are left out.
+- A character that neither the font nor the built-in fonts have is an error, `no glyph for '字' (U+5B57) in font 'Roboto'`, instead of an empty box without a message; with `-f` a warning (FR-TXT-03, FR-CLI-14, Q-210). Invisible characters such as the variation selector in `⚠️` are left out.
 
 ### Fixed
 

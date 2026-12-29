@@ -30,7 +30,7 @@ If `pt-print` is useful to you too, great; if not, it was still fun to build. Fe
 - PNG output (`-w`) and preview (`-P`) without a printer for any tape width (`--tape-width 12`), preview in the image viewer before printing
 - Configuration file for defaults such as font, transport and Bluetooth address
 - Roboto and Roboto Mono built in: labels with the default fonts look the same everywhere
-- Symbols such as `→ ✓ ⚠ 🔒` with every font: characters missing in it come from built-in Noto fonts
+- Symbols and emoji such as `→ ✓ ⚠ 🔒 🔋 💡` with every font: characters missing in it come from built-in Noto fonts
 
 ## Supported printers
 
@@ -113,8 +113,9 @@ Useful characters for labels, to copy; all of them print with the default fonts 
 - **Warnings and technology:** `⚠ ⚡ ☢ ☣ ☠ ⚙ ⌂ ⌀ ∿`
 - **Everyday symbols and keys:** `☎ ✉ ♻ ♥ ❄ ☀ ✂ ♀ ♂ ⌘ ⌥ ⇧ ⏎`
 - **Power and lock:** `⏻ ⏼ 🔒 ⏚ ⎓`
+- **Emoji:** `✅ ❌ 🔋 🔌 💡 🔧 🔑 📞 🚫 🚿 🛒 🔥 💧`, and nearly all others
 
-Characters that the chosen font lacks come from the built-in Noto symbol fonts, in one weight only. A character that is missing there too, such as most emoji, is an error, with `-f` an empty box.
+Characters that the chosen font lacks come from the built-in Noto fonts for symbols and emoji, in one weight only; for Roboto Mono also from Roboto, e.g. `₂ ℃ ⅓`. Emoji print in black without skin tones: `👍🏽` as `👍`. A character that is missing there too, such as most box-drawing characters (`├`) or Chinese characters, is an error, with `-f` an empty box.
 
 #### Text from a file or a pipe (`--text-file`)
 
@@ -500,7 +501,7 @@ pt-print --force-tape-width 76 -w label.png --multi-label --full-width --vmargin
 
 #### Forcing output (`-f`)
 
-An image (`-i`) higher than the tape, a text block higher than the tape (with `--font-size`), overlapping lines, a Markdown rule over a line, a drawing outside `--draw-viewbox`, a `--vmargin` smaller than the strip that is not printed a QR code with modules of 1 dot and a character that neither the font nor the built-in symbol fonts have (e.g. most emoji) are errors. `-f`/`--force` turns them into warnings and prints anyway: images are cut evenly at the top and bottom, text is placed by `--valign` and cut, a missing character is an empty box. `-f` does not change the automatic font size and has no configuration key. `--force` is `-f`; `--force-tape-width` needs at least `--force-`.
+An image (`-i`) higher than the tape, a text block higher than the tape (with `--font-size`), overlapping lines, a Markdown rule over a line, a drawing outside `--draw-viewbox`, a `--vmargin` smaller than the strip that is not printed a QR code with modules of 1 dot and a character that neither the font nor the built-in fonts for symbols and emoji have (e.g. Chinese characters) are errors. `-f`/`--force` turns them into warnings and prints anyway: images are cut evenly at the top and bottom, text is placed by `--valign` and cut, a missing character is an empty box. `-f` does not change the automatic font size and has no configuration key. `--force` is `-f`; `--force-tape-width` needs at least `--force-`.
 
 ```sh
 pt-print -f --font-size 30 'Hg\nHg'
@@ -993,7 +994,7 @@ The result is `target/x86_64-pc-windows-gnu/release/pt-print.exe`; it needs only
 - **`no status reply on bluetooth channel N`**: the printer uses another RFCOMM channel than the one given with `-N` (leave `-N` out to search it), or another program or device is connected to it.
 - **`no status reply on any bluetooth channel (1-30)`** (`-N auto`): the printer is busy printing, or another program or device is connected to it.
 - **`no media (no tape or cover open)`** or another printer error: insert a tape cassette and close the cover. The PT-P710BT reports an open cover as "no media" too. `pt-print --info` shows all errors that the printer reports.
-- **`no glyph for '…'`**: neither the font nor the built-in symbol fonts have this character; choose a font that has it with `--font`, or print an empty box with `-f`.
+- **`no glyph for '…'`**: neither the font nor the built-in fonts for symbols and emoji have this character; choose a font that has it with `--font`, or print an empty box with `-f`.
 - **`font '…' not found`**: the font chosen with `--font`, `--code-font` or in the configuration file is not installed (`fc-list` shows the installed fonts on Linux). Roboto and Roboto Mono are always available.
 - **`lp command not found`**: install `cups-client`. `lp command exited …` shows the message of `lp`, e.g. an unknown printer name in `--lp-options '-d …'` (`lpstat -p` lists the printers).
 - **`--preview requires a graphical environment`**: `-P` needs a desktop session; over SSH write a PNG with `-w` instead.
@@ -1118,7 +1119,7 @@ State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
 | Without printer | PNG (`-w`), preview (`-P`, also alone; from cut to cut with margins, blank tape, scales, tape used and font sizes), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
 | Configuration | file (`config.toml`), `--no-<switch>`, also with the short option (`--no-8`) | no | environment variable `PT_FONT_FILE` |
-| Fonts | system fonts; Roboto, Roboto Mono, the KaTeX fonts (formulas) and Noto fonts for symbols missing in the chosen font built in; ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
+| Fonts | system fonts; Roboto, Roboto Mono, the KaTeX fonts (formulas) and Noto fonts for symbols and emoji missing in the chosen font built in; ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
 | Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
 | Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
 | Installation | RPM (COPR), `.deb`, tarball (x86_64, aarch64), Windows ZIP, macOS tarball (arm64), Homebrew (finished program or from source); `scripts/build.sh --install`, `cargo install` | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |
@@ -1131,7 +1132,7 @@ GPL-3.0-only, see [`LICENSE`](LICENSE). The repository follows [REUSE](https://r
 - `ptouch-print` by Dominic Radermacher, GPL-3.0.
 - `pt-p710bt-label-maker` by Jason Antman and contributors, CC BY 4.0 (attribution required).
 - Built-in fonts Roboto (Apache-2.0) and Roboto Mono (OFL-1.1) by Google, see [`tests/fonts/`](tests/fonts/README.md).
-- Built-in fonts Noto Sans Symbols, Noto Sans Symbols 2 and Noto Sans Math by the Noto project and Google (OFL-1.1, [license](tests/fonts/LICENSE-NotoSymbols.txt)).
+- Built-in fonts Noto Sans Symbols, Noto Sans Symbols 2 and Noto Sans Math by the Noto project and Google (OFL-1.1, [license](tests/fonts/LICENSE-NotoSymbols.txt)), Noto Emoji by Google (OFL-1.1, [license](tests/fonts/LICENSE-NotoEmoji.txt)).
 - LaTeX formulas with [RaTeX](https://crates.io/crates/ratex-layout) (MIT) and the KaTeX fonts (OFL-1.1, [license](tests/fonts/LICENSE-KaTeX.txt)).
 - Brother "Software Developer's Manual – Raster Command Reference PT-E550W/P750W/P710BT" 1.02 as protocol reference (not redistributed).
 

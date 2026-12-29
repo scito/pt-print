@@ -64,7 +64,7 @@ install -Dm644 udev/20-usb-pt-print-permissions.rules \
 %udev_rules_update
 
 %files
-%license LICENSE tests/fonts/LICENSE-Roboto.txt tests/fonts/LICENSE-RobotoMono.txt tests/fonts/LICENSE-NotoSymbols.txt tests/fonts/LICENSE-KaTeX.txt
+%license LICENSE tests/fonts/LICENSE-Roboto.txt tests/fonts/LICENSE-RobotoMono.txt tests/fonts/LICENSE-NotoSymbols.txt tests/fonts/LICENSE-NotoEmoji.txt tests/fonts/LICENSE-KaTeX.txt
 %doc README.md CHANGELOG.md docs/config.example.toml
 %{_bindir}/pt-print
 %{_mandir}/man1/pt-print.1*
