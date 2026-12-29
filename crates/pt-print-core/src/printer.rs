@@ -276,6 +276,16 @@ pub enum PrinterError {
     /// Status type `02` or error bits before printing (FR-STS-01, Ref. 1 (3)), exit 1.
     #[error("{0}")]
     NotReady(String),
+    /// `--require-tape`: another tape is in the printer (FR-EXT-10), exit 1; nothing was printed.
+    #[error("wrong tape: {}", wrong_tape(*.inserted_mm, *.heat_shrink, .required))]
+    WrongTape {
+        /// Media width of the status.
+        inserted_mm: u8,
+        /// Heat shrink tube instead of tape.
+        heat_shrink: bool,
+        /// Width of `--require-tape` in mm.
+        required: &'static str,
+    },
     /// Status type `04` (FR-STS-01), exit 2.
     #[error("printer turned off")]
     TurnedOff,
@@ -442,6 +452,33 @@ fn printer_status(
     }
 }
 
+fn wrong_tape(inserted_mm: u8, heat_shrink: bool, required: &str) -> String {
+    if heat_shrink {
+        return format!("heat shrink tube in the printer, {required} mm tape required");
+    }
+    let inserted = tape::find_by_mm(inserted_mm).map_or_else(
+        || inserted_mm.to_string(),
+        |tape| tape.width_mm().to_owned(),
+    );
+    format!("{inserted} mm in the printer, {required} mm required")
+}
+
+/// `--require-tape` (FR-EXT-10): the width of the tape in the printer; heat shrink tube is no tape.
+fn check_tape(request: &LabelRequest, status: &Status) -> Result<(), PrinterError> {
+    let Some(required) = request.settings.require_tape else {
+        return Ok(());
+    };
+    let heat_shrink = tape::is_heat_shrink(status.media_type());
+    if status.media_width_mm() == required.status_mm && !heat_shrink {
+        return Ok(());
+    }
+    Err(PrinterError::WrongTape {
+        inserted_mm: status.media_width_mm(),
+        heat_shrink,
+        required: required.width_mm(),
+    })
+}
+
 /// `--margin` for the printer; with `-w` it is a part of the image instead (Q-191 (4)).
 fn printer_margins(request: &LabelRequest) -> Option<Ends> {
     match request.action {
@@ -491,6 +528,7 @@ fn run_session(
             }));
         }
         Action::WritePng { path, .. } => {
+            check_tape(request, &status)?;
             let resolution = resolution(settings, &device, status.media_type(), reporter);
             let lengths = lengths_at(request, &device, &status, resolution);
             let across = across(settings, &device, Media::of(&status), tape_px, reporter);
@@ -525,6 +563,7 @@ fn run_session(
         cut(session, &pages, settings, reporter, debug, wait)?;
         return Ok(Outcome::Cut);
     }
+    check_tape(request, &status)?;
     let printer = Printer {
         device,
         status,

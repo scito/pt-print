@@ -590,6 +590,16 @@ With automatic cutting (`--auto-cut`, `--copies`, `-C`) one vertical stroke of a
 pt-print --auto-cut --compensate-cut -t 'Patch panel 0000000000'
 ```
 
+#### Only on the right tape (`--require-tape`)
+
+`--require-tape <mm>` (3.5, 6, 9, 12, 18, 21, 24 or 36) prints only if a tape of this width is in the printer, which helps in scripts:
+
+```sh
+pt-print --require-tape 12 'Rack 3'
+```
+
+With another tape it stops before the preview and before any tape is used, with exit code 1, also with `-f`: `wrong tape: 24 mm in the printer, 12 mm required`. Heat shrink tube is never the right tape. With `-w` it checks the tape as well if the width comes from the printer; it does not work with `-L`, `--tape-width` and `--force-tape-width`.
+
 ### PNG, preview and `lp` (`-w`, `-P`, `-L`)
 
 Without a printer: write a PNG for a 12 mm tape (`--tape-width 12`) and look at it, or send the label to a CUPS printer with `lp`, e.g. to check a layout on paper. These examples are run by the tests:
@@ -760,6 +770,7 @@ The options of all platforms; an option that exists only on some platforms names
 | Option | Description |
 |---|---|
 | `--copies <number>` | Sets the number of identical prints |
+| `--require-tape <mm>` | Print only if a tape of this width in mm is in the printer, otherwise stop with an error: 3.5, 6, 9, 12, 18, 21, 24 or 36 |
 | `-A, --auto-cut` (alias `--precut`) | Add a cut before the label (useful in chain mode for cuts with minimal waste) |
 | `-8, --chain` | Skip final feed of label and any automatic cut |
 | `--cut-every <n>` | With --copies, cut after every \<n\> labels (0-99, default 1; none or 0: only at the end) |
@@ -1165,7 +1176,7 @@ State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected-usb`, alias `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
-| Tape width | read from the printer; without a printer `--tape-width` in mm or `--force-tape-width` in px | read from the printer | given with `-T` |
+| Tape width | read from the printer, on request only a certain one (`--require-tape`); without a printer `--tape-width` in mm or `--force-tape-width` in px | read from the printer | given with `-T` |
 | Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, Unicode characters by code point (`\u03a9`), sizes with decimals (`--font-size 8.5`), fonts and sizes per line (`--multi-label`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-length`, `--fixed-length`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown; higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Drawings | from SVG path data (`--draw-svg-path`), lines or filled; texts, images and drawings on top of each other, in black or cut out in white (`--overlay`) | no | no |

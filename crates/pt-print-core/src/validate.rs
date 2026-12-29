@@ -101,6 +101,9 @@ pub enum ValidationError {
     /// V11.
     #[error("Option --{} can't be used with {}", .0.long(), .1.transport_options("or"))]
     TapeWidthWithTransport(OptionId, Platform),
+    /// V52 (FR-EXT-10): no printer, so no tape to check.
+    #[error("Option --require-tape can't be used with --{}", .0.long())]
+    RequireTapeWithoutPrinter(OptionId),
     /// V12.
     #[error("invalid bluetooth address '{0}'")]
     InvalidBluetoothAddress(String),
@@ -231,6 +234,7 @@ impl ValidationError {
             Self::RequiresLp(_) => "V9",
             Self::NotWithLp(_) => "V10",
             Self::TapeWidthWithTransport(..) => "V11",
+            Self::RequireTapeWithoutPrinter(_) => "V52",
             Self::InvalidBluetoothAddress(_) => "V12",
             Self::UnknownModel(_) => "V13",
             Self::MarginOutOfRange(_) => "V21",
@@ -397,6 +401,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         compress: args.compress.or(config.compress).unwrap_or(false),
         halfcut: args.halfcut.or(config.halfcut).unwrap_or(false),
         full_width: args.full_width.or(config.full_width).unwrap_or(false),
+        require_tape: args.require_tape,
         compensate_cut: args
             .compensate_cut
             .or(config.compensate_cut)
@@ -537,7 +542,7 @@ fn tape_width_option(args: &Arguments) -> Option<OptionId> {
     }
 }
 
-/// V42, V1, V2.
+/// V42, V1, V2, V52.
 fn check_tape_width(args: &Arguments, preview: bool) -> Result<(), ValidationError> {
     let Some(option) = tape_width_option(args) else {
         return Ok(());
@@ -550,6 +555,9 @@ fn check_tape_width(args: &Arguments, preview: bool) -> Result<(), ValidationErr
     }
     if args.info {
         return Err(ValidationError::TapeWidthWithInfo(option));
+    }
+    if args.require_tape.is_some() {
+        return Err(ValidationError::RequireTapeWithoutPrinter(option));
     }
     Ok(())
 }
@@ -664,6 +672,7 @@ fn check_transport_options(
             (args.has(OptionId::Halfcut), OptionId::Halfcut),
             (args.has(OptionId::CompensateCut), OptionId::CompensateCut),
             (args.has(OptionId::FullWidth), OptionId::FullWidth),
+            (args.require_tape.is_some(), OptionId::RequireTape),
         ];
         if let Some((_, option)) = lp_conflicts.into_iter().find(|(given, _)| *given) {
             return Err(ValidationError::NotWithLp(option));

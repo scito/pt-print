@@ -105,6 +105,8 @@ pub struct Settings {
     pub timeout: Option<i64>,
     /// `--margin` (2–127 mm or 14–900 px, Q-94); `None` = printer default (FR-PRN-05).
     pub margin: Option<Ends>,
+    /// `--require-tape`: the tape that must be in the printer (FR-EXT-10).
+    pub require_tape: Option<&'static TapeInfo>,
 }
 
 impl Settings {
@@ -235,6 +237,7 @@ mod tests {
             copies: 1,
             timeout,
             margin: None,
+            require_tape: None,
         }
     }
 

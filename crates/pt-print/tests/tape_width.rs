@@ -8,7 +8,8 @@
 mod common;
 
 use common::{CliRunner, Outcome};
-use pt_print_protocol::testing::{STATUS_REQUEST, fixtures};
+use pt_print_protocol::status::error_bit;
+use pt_print_protocol::testing::{STATUS_REQUEST, StatusBuilder, fixtures, scenario};
 use pt_print_render::Bitmap;
 use pt_print_transport::mock::MockTransport;
 
@@ -289,4 +290,161 @@ fn fr_prn_05_margin_in_the_preview_without_output() {
             "--margin is not supported for PT-D600, ignored\nlabel length: 14.1 mm (100 px)\n{CLOSE}"
         )
     );
+}
+
+/// A PT-P710BT that answers with `status` and gets no raster data.
+fn printer_with(status: Vec<u8>) -> (CliRunner, MockTransport) {
+    let mock = MockTransport::new();
+    mock.respond_after(STATUS_REQUEST, status);
+    (CliRunner::new().usb("PT-P710BT", &mock), mock)
+}
+
+/// The last line on stderr after an error of exit code 1, and what was sent to the printer.
+fn refused(status: Vec<u8>, args: &[&str]) -> (String, Vec<u8>) {
+    let (runner, mock) = printer_with(status);
+    let runner = runner.interactive().stdin("y\n");
+    let outcome = runner.invoke(args.iter().copied());
+    assert_eq!(
+        (outcome.code, outcome.stdout.as_str()),
+        (1, ""),
+        "{args:?}: {outcome:?}"
+    );
+    assert!(runner.viewer().opened().is_empty(), "{args:?}");
+    let error = outcome.stderr.lines().last().unwrap().to_owned();
+    (error, mock.written())
+}
+
+#[test]
+fn fr_ext_10_other_tape_is_not_printed() {
+    // only the initialization and the status request, as with an empty print job
+    let (_, before) = refused(
+        fixtures::error(error_bit::NO_MEDIA),
+        &["--require-tape", "12", "x"],
+    );
+    for (inserted, required, error) in [
+        (12, "24", "wrong tape: 12 mm in the printer, 24 mm required"),
+        (4, "6", "wrong tape: 3.5 mm in the printer, 6 mm required"),
+        (
+            24,
+            "3.5",
+            "wrong tape: 24 mm in the printer, 3.5 mm required",
+        ),
+    ] {
+        // before rendering (no such font) and the preview; -f does not change it
+        for more in [&[][..], &["-P"], &["-f"], &["--font", "Comic Sans"]] {
+            let args = [&["--require-tape", required, "x"], more].concat();
+            let (message, written) = refused(fixtures::ready(inserted), &args);
+            assert_eq!(message, error, "{args:?}");
+            assert_eq!(written, before, "{args:?}");
+        }
+    }
+}
+
+#[test]
+fn fr_ext_10_heat_shrink_tube_is_no_tape() {
+    for media_type in [0x11, 0x17] {
+        let status = StatusBuilder::ready()
+            .media_width_mm(12)
+            .media_type(media_type)
+            .build();
+        assert_eq!(
+            refused(status, &["--require-tape", "12", "x"]).0,
+            "wrong tape: heat shrink tube in the printer, 12 mm tape required"
+        );
+    }
+}
+
+#[test]
+fn fr_ext_10_errors_of_the_status_come_first() {
+    let status = StatusBuilder::ready()
+        .media_width_mm(12)
+        .errors(error_bit::COVER_OPEN)
+        .build();
+    assert_eq!(
+        refused(status, &["--require-tape", "24", "x"]).0,
+        "cover open"
+    );
+}
+
+#[test]
+fn fr_ext_10_required_tape_prints() {
+    let print = |args: &[&str]| {
+        let mock = MockTransport::new();
+        scenario::print_one_page(&mock, 12);
+        let outcome = CliRunner::new()
+            .usb("PT-P710BT", &mock)
+            .invoke(args.iter().copied());
+        assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
+        mock.written()
+    };
+    assert_eq!(print(&["--require-tape", "12", "x"]), print(&["x"]));
+}
+
+#[test]
+fn fr_ext_10_write_png_info_and_cut() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("x.png");
+    let png = ["-w", path.to_str().unwrap(), "x", "--require-tape"];
+    let wrong = [&png[..], &["24"]].concat();
+    assert_eq!(
+        refused(fixtures::ready(12), &wrong).0,
+        "wrong tape: 12 mm in the printer, 24 mm required"
+    );
+    assert!(!path.exists());
+    let (runner, _) = printer_with(fixtures::ready(12));
+    assert_eq!(runner.invoke([&png[..], &["12"]].concat()).code, 0);
+    assert!(path.exists());
+    // without effect, as nothing is printed
+    let (runner, _) = printer_with(fixtures::ready(12));
+    assert_eq!(runner.invoke(["--info", "--require-tape", "24"]).code, 0);
+    let mock = MockTransport::new();
+    scenario::print_one_page(&mock, 12);
+    let runner = CliRunner::new().usb("PT-P710BT", &mock);
+    let cut = runner.invoke(["-C", "--require-tape", "24"]);
+    assert_eq!(cut.code, 0, "{cut:?}");
+}
+
+#[test]
+fn v52_require_tape_needs_a_printer() {
+    for (option, value) in [("--tape-width", "12"), ("--force-tape-width", "76")] {
+        let outcome = run(&["--require-tape", "12", option, value, "-w", "x.png", "x"]);
+        assert_eq!(
+            (outcome.code, outcome.stderr),
+            (
+                1,
+                format!(
+                    "pt-print: Option --require-tape can't be used with {option}: Invalid argument\n"
+                )
+            )
+        );
+    }
+}
+
+#[test]
+fn v10_require_tape_with_lp() {
+    let outcome = run(&["-L", "--require-tape", "12", "x"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (
+            1,
+            "pt-print: Option --require-tape can't be used with --lp: Invalid argument\n"
+        )
+    );
+}
+
+#[test]
+fn fr_ext_10_invalid_width() {
+    for value in ["13", "12px", "", "4"] {
+        let outcome = run(&["--require-tape", value, "x"]);
+        assert_eq!(
+            (outcome.code, outcome.stderr),
+            (
+                1,
+                format!(
+                    "pt-print: invalid value for --require-tape: '{value}' (3.5, 6, 9, 12, 18, \
+                     21, 24 or 36)\n"
+                )
+            )
+        );
+    }
 }

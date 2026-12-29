@@ -148,6 +148,24 @@ fn is_graphical_on(env: &Env<'_>) -> bool {
     !env.platform.checks_graphical_environment() || is_graphical(env.vars)
 }
 
+/// `--list-connected-usb`: the connected printers (FR-EXT-02).
+fn list_connected(env: &mut Env<'_>) -> std::io::Result<u8> {
+    Ok(match pt_print_core::list_connected(&mut *env.discovery) {
+        Ok(printers) if printers.is_empty() => {
+            writeln!(env.stderr, "{}", pt_print_core::PrinterError::NotFound)?;
+            exit::NO_PRINTER
+        }
+        Ok(printers) => {
+            write!(env.stdout, "{}", messages::connected_list(&printers))?;
+            exit::SUCCESS
+        }
+        Err(error) => {
+            writeln!(env.stderr, "{error}")?;
+            exit::NO_PRINTER
+        }
+    })
+}
+
 fn try_run<I, T>(args: I, env: &mut Env<'_>) -> std::io::Result<u8>
 where
     I: IntoIterator<Item = T>,
@@ -173,22 +191,7 @@ where
         }
         Ok(Parsed::ListSymbols(list)) => return list_symbols(&list, env),
         Ok(Parsed::ListFonts(list)) => return list_fonts(&list, env),
-        Ok(Parsed::ListConnected) => {
-            return Ok(match pt_print_core::list_connected(&mut *env.discovery) {
-                Ok(printers) if printers.is_empty() => {
-                    writeln!(env.stderr, "{}", pt_print_core::PrinterError::NotFound)?;
-                    exit::NO_PRINTER
-                }
-                Ok(printers) => {
-                    write!(env.stdout, "{}", messages::connected_list(&printers))?;
-                    exit::SUCCESS
-                }
-                Err(error) => {
-                    writeln!(env.stderr, "{error}")?;
-                    exit::NO_PRINTER
-                }
-            });
-        }
+        Ok(Parsed::ListConnected) => return list_connected(env),
         Ok(Parsed::ListPorts) => {
             return Ok(match env.bluetooth.ports() {
                 Ok(ports) => {
@@ -214,8 +217,12 @@ where
             )?;
             return Ok(exit::FAILURE);
         }
-        Err(ArgsError::InvalidTapeWidth(value)) => {
-            writeln!(env.stderr, "{}", messages::invalid_tape_width(&value))?;
+        Err(ArgsError::InvalidTapeWidth { option, value }) => {
+            writeln!(
+                env.stderr,
+                "{}",
+                messages::invalid_tape_width(option, &value)
+            )?;
             return Ok(exit::FAILURE);
         }
         Err(ArgsError::Validation(error)) => {
