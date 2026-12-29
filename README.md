@@ -88,16 +88,33 @@ pt-print -t foo -n bar -n baz    # single lines
 
 In `$'...'` the shell evaluates backslashes itself: double Markdown escapes (`$'a\\*b'` gives `a\*b`). Inside double quotes, `!` (Markdown images) is subject to bash history expansion and `$x` (LaTeX formulas) is replaced by a shell variable; use single quotes.
 
-#### Unicode characters (`\u`)
+#### Unicode characters and symbols (`\u`)
 
-`\u` with four hexadecimal digits, or one to six in braces, is replaced by the character with this code point. This works in every shell, also in `cmd.exe` (there with double quotes):
+There are several ways to enter characters that are not on the keyboard:
 
-```sh
-pt-print '10 k\u03a9'             # 10 kΩ
-pt-print '25 \u{b0}C'             # 25 °C
-```
+| Way | Example |
+|---|---|
+| Directly: typed, pasted or from the character map of the system | `pt-print 'A → B'` |
+| `\u` with four hexadecimal digits, or one to six in braces; works in every shell, also in `cmd.exe` (there with double quotes) | `pt-print '10 k\u03a9 \u{1F512}'` |
+| By the shell (bash, zsh) | `pt-print $'10 k\u03a9'` |
+| From a UTF-8 file or a pipe | `pt-print label.txt` |
+| LaTeX formula, see [LaTeX formulas](#latex-formulas---latex) | `pt-print --latex '$10\,\mathrm{k}\Omega$'` |
 
-Everything else stays text, e.g. `C:\users`. The character is always text, never a Markdown marker. `\u` is not replaced in files, QR codes, Markdown code and formulas. `\u{5c}u03a9` prints `\u03a9` itself.
+Everything else after a backslash stays text, e.g. `C:\users`. The character of `\u` is always text, never a Markdown marker. `\u` is not replaced in files, QR codes, Markdown code and formulas. `\u{5c}u03a9` prints `\u03a9` itself.
+
+Useful characters for labels, to copy; all of them print with the default fonts Roboto and Roboto Mono:
+
+- **Units and mathematics:** `° µ Ω ± × ÷ ≈ ≠ ≤ ≥ ∞ √ ² ³ ½ ¼ ¾ ‰`
+- **Greek:** `α β γ δ λ π φ Δ Σ Φ`
+- **Punctuation and currency:** `€ £ ¥ § © ® ™ • · … – — „ “ « »`
+- **Arrows:** `← ↑ → ↓ ↔ ↕ ↗ ↘ ↙ ↖ ⇄ ↻ ↺ ➜`
+- **Shapes:** `▲ ▼ ◀ ▶ ● ○ ■ □ ◆ ◇ ★ ☆`
+- **Check marks and boxes:** `✓ ✔ ✗ ✘ ☐ ☑ ☒`
+- **Warnings and technology:** `⚠ ⚡ ☢ ☣ ☠ ⚙ ⌂ ⌀ ∿`
+- **Everyday symbols and keys:** `☎ ✉ ♻ ♥ ❄ ☀ ✂ ♀ ♂ ⌘ ⌥ ⇧ ⏎`
+- **Power and lock:** `⏻ ⏼ 🔒 ⏚ ⎓`
+
+Characters that the chosen font lacks come from the built-in Noto symbol fonts, in one weight only. A character that is missing there too, such as most emoji, is an error, with `-f` an empty box.
 
 #### Text from a file or a pipe (`--text-file`)
 
