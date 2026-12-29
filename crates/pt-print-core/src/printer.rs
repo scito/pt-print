@@ -8,7 +8,9 @@
 
 use std::cell::RefCell;
 
-use pt_print_protocol::device::{DeviceFlags, find_by_usb_id, model_of_bluetooth_name};
+use pt_print_protocol::device::{
+    DeviceFlags, find_by_name, find_by_usb_id, model_of_bluetooth_name,
+};
 use pt_print_protocol::session::{Observer, Page, PrintError, Profile, Session, StatusReadError};
 use pt_print_protocol::status::{MEDIA_TYPE_LAMINATED, error_bit};
 use pt_print_protocol::{
@@ -27,8 +29,8 @@ use crate::output::{
 };
 use crate::preview::{self, LabelLengths, LongLabel, MinimumLength, Pieces, Strips, Tape, Usage};
 use crate::request::{
-    AUTO_BT_CHANNELS, Action, BtChannel, LabelRequest, OutputTarget, PrinterTarget, Settings,
-    WidthSource,
+    AUTO_BT_CHANNELS, Action, BtAddress, BtChannel, DEFAULT_MODEL, LabelRequest, OutputTarget,
+    PrinterTarget, Settings, WidthSource,
 };
 
 /// The printer side of the environment (NFR-14).
@@ -224,6 +226,9 @@ pub enum PrinterError {
     /// `--list-bluetooth`: no paired printer (FR-EXT-14), exit 5.
     #[error("No paired P-Touch printer found")]
     NoPairedPrinter,
+    /// `-B auto` with several paired printers (FR-EXT-16), exit 5; the CLI lists them.
+    #[error("several paired P-Touch printers found, choose one with -B <MAC>")]
+    SeveralPairedPrinters(Vec<PairedDevice>),
     /// The paired devices cannot be listed (FR-EXT-14), exit 5.
     #[error("cannot list Bluetooth devices: {0}")]
     ListPaired(TransportError),
@@ -363,27 +368,14 @@ pub fn execute(
         }
         PrinterTarget::Bluetooth {
             address,
-            channel: BtChannel::Fixed(channel),
+            channel,
             model,
         } => {
-            let (device, transport) =
-                open_bluetooth(devices.bluetooth, address, *channel, model, reporter)?;
-            (device, transport, Some(*channel))
-        }
-        PrinterTarget::Bluetooth {
-            address,
-            channel: BtChannel::Auto,
-            model,
-        } => {
-            let probe = Probe {
-                clock: devices.clock,
-                debug: &debug,
-                enabled: request.settings.debug,
-                timeout_s: request.settings.status_timeout(model),
-            };
-            let (channel, transport) =
-                search_channel(devices.bluetooth, address, model, &probe, reporter)?;
-            (**model, transport, Some(channel))
+            let printer = bluetooth_printer(devices.bluetooth, address, *model)?;
+            let settings = &request.settings;
+            let (device, transport, channel) =
+                open_rfcomm(devices, printer, *channel, settings, &debug, reporter)?;
+            (device, transport, Some(channel))
         }
         PrinterTarget::BluetoothPort { port, model } => {
             let (device, transport) =
@@ -1243,6 +1235,59 @@ pub fn list_paired(
         return Err(PrinterError::NoPairedPrinter);
     }
     Ok(devices)
+}
+
+/// Connects to the printer on the given RFCOMM channel or searches it (FR-BT-01, FR-BT-03);
+/// returns the channel used as well.
+fn open_rfcomm(
+    devices: &mut Devices<'_>,
+    (address, model): (String, &'static DeviceInfo),
+    channel: BtChannel,
+    settings: &Settings,
+    debug: &RefCell<Vec<String>>,
+    reporter: &mut dyn Reporter,
+) -> Result<(DeviceInfo, Box<dyn Transport>, u32), PrinterError> {
+    match channel {
+        BtChannel::Fixed(channel) => {
+            let (device, transport) =
+                open_bluetooth(devices.bluetooth, &address, channel, model, reporter)?;
+            Ok((device, transport, channel))
+        }
+        BtChannel::Auto => {
+            let probe = Probe {
+                clock: devices.clock,
+                debug,
+                enabled: settings.debug,
+                timeout_s: settings.status_timeout(model),
+            };
+            let (channel, transport) =
+                search_channel(devices.bluetooth, &address, model, &probe, reporter)?;
+            Ok((*model, transport, channel))
+        }
+    }
+}
+
+/// Address and device profile of the Bluetooth printer (FR-BT-02); with `auto` those of the only
+/// paired printer, where a `model` given takes precedence over its name (FR-EXT-16).
+fn bluetooth_printer(
+    connector: &mut dyn BluetoothConnector,
+    address: &BtAddress,
+    model: Option<&'static DeviceInfo>,
+) -> Result<(String, &'static DeviceInfo), PrinterError> {
+    let (address, name) = match address {
+        BtAddress::Fixed(address) => (address.clone(), DEFAULT_MODEL),
+        BtAddress::Auto => {
+            let printers = list_paired(connector)?;
+            let [printer] = printers.as_slice() else {
+                return Err(PrinterError::SeveralPairedPrinters(printers));
+            };
+            let name = model_of_bluetooth_name(&printer.name).unwrap_or(DEFAULT_MODEL);
+            (printer.address.clone(), name)
+        }
+    };
+    // `None`: a model that cannot be printed with
+    let model = model.or_else(|| find_by_name(name));
+    Ok((address, model.ok_or(PrinterError::UnsupportedRaster)?))
 }
 
 /// Whether `serial` matches the device; ASCII case is ignored (Windows writes the instance ID

@@ -16,9 +16,9 @@ use crate::config::ConfigValues;
 use crate::jobs::{label_settings, split_escaped};
 use crate::platform::Platform;
 use crate::request::{
-    Action, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_FONT, DEFAULT_LP_DPI,
-    DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, LabelRequest, LpTarget, OutputTarget, PrinterTarget,
-    Settings, WidthSource,
+    AUTO_BT_ADDRESS, Action, BtAddress, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES,
+    DEFAULT_FONT, DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, LabelRequest, LpTarget,
+    OutputTarget, PrinterTarget, Settings, WidthSource,
 };
 use crate::text_file::{STDIN, TextFileKind};
 
@@ -275,6 +275,11 @@ pub fn is_valid_bluetooth_address(address: &str) -> bool {
         && groups
             .iter()
             .all(|group| group.len() == 2 && group.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+/// Whether `value` is allowed for `-B` and `bt-address`: a MAC address or `auto` (FR-EXT-16).
+pub(crate) fn is_bluetooth_value(value: &str) -> bool {
+    value == AUTO_BT_ADDRESS || is_valid_bluetooth_address(value)
 }
 
 /// V40: stdin is read by one `-i`, `-I`, `--text-file` or positional `-` at most. V41: the
@@ -692,7 +697,7 @@ fn check_transport_options(
         return Err(ValidationError::UsbSerialNotUsb);
     }
     if let Some(address) = &args.bt_address
-        && !is_valid_bluetooth_address(address)
+        && !is_bluetooth_value(address)
     {
         return Err(ValidationError::InvalidBluetoothAddress(address.clone()));
     }
@@ -943,6 +948,7 @@ fn printer_target(
     if transport != Some(TransportKind::Bluetooth) {
         return Ok(PrinterTarget::Usb);
     }
+    let given = args.model.is_some() || config.model.is_some();
     let model = model(args, config)?;
     let missing = ValidationError::BluetoothWithoutAddress(args.platform);
     if args.platform != Platform::Linux {
@@ -958,7 +964,9 @@ fn printer_target(
         .bt_address
         .clone()
         .or_else(|| config.bt_address.clone())
-        .ok_or(missing)?;
+        .filter(|address| address != AUTO_BT_ADDRESS)
+        .map_or(BtAddress::Auto, BtAddress::Fixed);
+    let model = (given || address != BtAddress::Auto).then_some(model);
     let channel = args
         .bt_channel
         .or(config.bt_channel)
@@ -1224,7 +1232,8 @@ mod tests {
         else {
             panic!("expected bluetooth: {:?}", request.action);
         };
-        assert_eq!((channel, model.name), (BtChannel::Fixed(3), "PT-P710BT"));
+        let model = model.map(|model| model.name);
+        assert_eq!((channel, model), (BtChannel::Fixed(3), Some("PT-P710BT")));
         // FR-BT-03, Q-63: without -N and bt-channel the channel is searched (auto)
         let channel_of = |config: &ConfigValues| {
             let request = resolve(&given(&[]), config).unwrap();
@@ -1388,6 +1397,56 @@ mod tests {
         args.transports = vec![TransportKind::Bluetooth];
         args.bt_address = Some("nope".into());
         assert_eq!(err(&args).to_string(), "invalid bluetooth address 'nope'");
+    }
+
+    #[test]
+    fn fr_ext_16_the_paired_printer() {
+        let target = |address: Option<&str>, model: Option<&str>, config: &ConfigValues| {
+            let mut args = given(&[OptionId::BtAddress]);
+            args.transports = vec![TransportKind::Bluetooth];
+            args.bt_address = address.map(Into::into);
+            args.model = model.map(Into::into);
+            match resolve(&args, config).unwrap().action {
+                Action::Print(OutputTarget::Printer(PrinterTarget::Bluetooth {
+                    address,
+                    model,
+                    ..
+                })) => (address, model.map(|model| model.name)),
+                other => panic!("expected bluetooth: {other:?}"),
+            }
+        };
+        let none = ConfigValues::default();
+        let file = ConfigValues {
+            bt_address: Some("EC:79:49:12:34:56".into()),
+            ..ConfigValues::default()
+        };
+        let fixed = |address: &str| BtAddress::Fixed(address.into());
+        assert_eq!(target(Some("auto"), None, &none), (BtAddress::Auto, None));
+        // `auto` replaces the address of the file, an address replaces `auto` of the file
+        assert_eq!(target(Some("auto"), None, &file), (BtAddress::Auto, None));
+        let auto = ConfigValues {
+            bt_address: Some("auto".into()),
+            model: Some("PT-P750W".into()),
+            ..ConfigValues::default()
+        };
+        assert_eq!(
+            target(Some("EC:79:49:00:00:01"), None, &auto),
+            (fixed("EC:79:49:00:00:01"), Some("PT-P750W"))
+        );
+        // a model given, also in the file, takes precedence over the device name
+        assert_eq!(
+            target(None, None, &auto),
+            (BtAddress::Auto, Some("PT-P750W"))
+        );
+        assert_eq!(
+            target(Some("auto"), Some("PT-P900"), &auto),
+            (BtAddress::Auto, Some("PT-P900"))
+        );
+        // without `auto` the model is as before (FR-BT-02)
+        assert_eq!(
+            target(None, None, &file),
+            (fixed("EC:79:49:12:34:56"), Some("PT-P710BT"))
+        );
     }
 
     #[test]

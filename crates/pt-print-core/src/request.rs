@@ -30,6 +30,19 @@ pub enum BtChannel {
     /// `auto`: search channels 1–30 ([`AUTO_BT_CHANNELS`]).
     Auto,
 }
+
+/// The printer of `-B`/`bt-address` (FR-BT-01, FR-EXT-16).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BtAddress {
+    /// A MAC address `XX:XX:XX:XX:XX:XX`.
+    Fixed(String),
+    /// `auto`: the only paired printer.
+    Auto,
+}
+
+/// The value of `-B` and `bt-address` for [`BtAddress::Auto`].
+pub const AUTO_BT_ADDRESS: &str = "auto";
+
 /// Default device profile for Bluetooth (FR-BT-02).
 pub const DEFAULT_MODEL: &str = "PT-P710BT";
 /// Default render dpi for `lp` (FR-LP-01).
@@ -128,12 +141,13 @@ pub enum PrinterTarget {
     Usb,
     /// Bluetooth RFCOMM (FR-BT-01).
     Bluetooth {
-        /// MAC address `XX:XX:XX:XX:XX:XX`.
-        address: String,
+        /// MAC address, or `auto` (FR-EXT-16).
+        address: BtAddress,
         /// RFCOMM channel, or `auto` (FR-BT-03).
         channel: BtChannel,
-        /// Device profile (FR-BT-02).
-        model: &'static DeviceInfo,
+        /// Device profile (FR-BT-02); `None` with [`BtAddress::Auto`] without a model given: that
+        /// of the device name.
+        model: Option<&'static DeviceInfo>,
     },
     /// Bluetooth via a serial port of the OS (Windows, macOS; FR-PLT-02).
     BluetoothPort {

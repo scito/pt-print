@@ -239,7 +239,7 @@ boolean
 "usb", "bluetooth" or "lp": the transport without \fB\-U\fR, \fB\-B\fR or \fB\-L\fR
 .TP
 \fBbt\-address\fR
-string (MAC address), required by transport "bluetooth"
+string (MAC address), or "auto" (default) for the only paired printer, with the model of its name
 .TP
 \fBbt\-channel\fR
 integer \(>= 1, or "auto" (search channels 1\(en30)
@@ -341,6 +341,9 @@ Print a QR code followed by its text; \fB\-\-qr\-ecc H\fR makes it more robust b
 .\" {linux}
 \fBpt\-print \-B EC:79:49:12:34:56 'Hello'\fR
 Print via Bluetooth (pair the printer with \fBbluetoothctl\fR first); the RFCOMM channel is searched (channels 1\(en30).
+.TP
+\fBpt\-print \-B auto 'Hello'\fR
+Print via Bluetooth to the only paired printer, see \fB\-\-list\-bluetooth\fR.
 .TP
 \fBpt\-print \-B EC:79:49:12:34:56 \-N 2 'Hello'\fR
 Print via Bluetooth on RFCOMM channel 2, without the search.

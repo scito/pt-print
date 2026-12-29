@@ -382,12 +382,16 @@ fn fr_bt_03_invalid_values() {
     }
 }
 
-fn paired(devices: &[(&str, &str)]) -> CliRunner {
+fn paired_devices(devices: &[(&str, &str)]) -> Vec<pt_print_transport::PairedDevice> {
     let device = |&(address, name): &(&str, &str)| pt_print_transport::PairedDevice {
         address: address.into(),
         name: name.into(),
     };
-    CliRunner::new().paired(Ok(devices.iter().map(device).collect()))
+    devices.iter().map(device).collect()
+}
+
+fn paired(devices: &[(&str, &str)]) -> CliRunner {
+    CliRunner::new().paired(Ok(paired_devices(devices)))
 }
 
 #[test]
@@ -445,4 +449,132 @@ fn fr_ext_14_linux_only() {
     }
     let help = CliRunner::new().invoke(["--help"]).stdout;
     assert!(help.contains("--list-bluetooth"));
+}
+
+/// `-B auto` with these paired devices; the printer answers `--info` through a mock.
+fn auto(devices: &[(&str, &str)], args: &[&str]) -> (CliRunner, Outcome) {
+    let mock = MockTransport::new();
+    // twice: the channel search asks for the status too
+    ready(&mock, 12);
+    ready(&mock, 12);
+    let runner = CliRunner::new()
+        .bluetooth(&mock)
+        .paired(Ok(paired_devices(devices)));
+    let outcome = runner.invoke(args.iter().copied());
+    (runner, outcome)
+}
+
+const PHONE: (&str, &str) = ("00:11:22:33:44:55", "My phone");
+
+#[test]
+fn fr_ext_16_the_only_paired_printer() {
+    let devices = [PHONE, (ADDRESS, "PT-P710BT1234")];
+    // `-N auto` works on the address found; `a` as every fixed word (FR-CLI-10)
+    for args in [
+        &["-B", "auto", "-N", "1", "--info"][..],
+        &["--bt-address", "auto", "--info"],
+        &["-B", "a", "--info"],
+    ] {
+        let (runner, outcome) = auto(&devices, args);
+        assert_ok(&outcome);
+        assert!(outcome.stderr.starts_with(CONNECTING), "{outcome:?}");
+        assert_eq!(runner.bluetooth_attempts(), [(ADDRESS.to_owned(), 1)]);
+    }
+}
+
+#[test]
+fn fr_ext_16_model_from_the_name() {
+    let devices = [(ADDRESS, "PT-P900Wc5678")];
+    let untested = |model: &str| format!("bluetooth support for {model} is untested\n");
+    let (_, outcome) = auto(&devices, &["-B", "auto", "-N", "1", "--info"]);
+    assert_ok(&outcome);
+    assert!(
+        outcome.stdout.contains("printer has 360 dpi"),
+        "{outcome:?}"
+    );
+    assert!(
+        outcome.stdout.contains(&untested("PT-P900Wc")),
+        "{outcome:?}"
+    );
+    // --model takes precedence
+    let args = ["-B", "auto", "-N", "1", "--model", "PT-P750W", "--info"];
+    let (_, outcome) = auto(&devices, &args);
+    assert_ok(&outcome);
+    assert!(
+        outcome.stdout.contains("printer has 180 dpi"),
+        "{outcome:?}"
+    );
+    assert!(
+        outcome.stdout.contains(&untested("PT-P750W")),
+        "{outcome:?}"
+    );
+    // an address does not look at the name
+    let (_, outcome) = auto(&devices, &["-B", ADDRESS, "-N", "1", "--info"]);
+    assert!(
+        outcome.stdout.contains("printer has 180 dpi"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn fr_ext_16_model_that_is_not_supported() {
+    let (runner, outcome) = auto(&[(ADDRESS, "PT-E550W1234")], &["-B", "auto", "x"]);
+    assert_eq!(outcome.code, 5);
+    assert_eq!(
+        outcome.stderr,
+        "Unfortunately, that printer currently is unsupported (it has a different raster data \
+         transfer)\n"
+    );
+    assert_eq!(runner.bluetooth_attempts().len(), 0);
+}
+
+#[test]
+fn fr_ext_16_none_or_several_printers() {
+    let several = [
+        (ADDRESS, "PT-P710BT1234"),
+        PHONE,
+        ("EC:79:49:00:11:23", "PT-P900W5678"),
+    ];
+    for (devices, error) in [
+        (&[PHONE][..], "No paired P-Touch printer found\n"),
+        (
+            &several,
+            "several paired P-Touch printers found, choose one with -B <MAC>:\n\
+             EC:79:49:00:11:22\tPT-P710BT1234\nEC:79:49:00:11:23\tPT-P900W5678\n",
+        ),
+    ] {
+        let (runner, outcome) = auto(devices, &["-B", "auto", "x"]);
+        assert_eq!(
+            (
+                outcome.code,
+                outcome.stdout.as_str(),
+                outcome.stderr.as_str()
+            ),
+            (5, "", error)
+        );
+        assert_eq!(runner.bluetooth_attempts().len(), 0);
+    }
+    let outcome = CliRunner::new()
+        .paired(Err(TransportError::Io("reason".into())))
+        .invoke(["-B", "auto", "x"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (5, "cannot list Bluetooth devices: reason\n")
+    );
+}
+
+#[test]
+fn fr_ext_16_configuration_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config.toml");
+    for text in [
+        "transport = \"bluetooth\"\n",
+        "transport = \"bluetooth\"\nbt-address = \"auto\"\n",
+    ] {
+        std::fs::write(&file, text).unwrap();
+        let args = ["--config", file.to_str().unwrap(), "--info"];
+        let (_, outcome) = auto(&[(ADDRESS, "PT-P710BT1234")], &args);
+        assert_ok(&outcome);
+        assert!(outcome.stderr.starts_with(CONNECTING), "{outcome:?}");
+    }
 }

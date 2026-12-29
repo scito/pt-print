@@ -218,7 +218,7 @@ fn options_tables() -> String {
 #[test]
 fn nfr_07_readme_options_of_all_platforms() {
     let tables = options_tables();
-    assert!(tables.contains("| `-B, --bt-address <MAC>` | Print via Bluetooth (RFCOMM) to the paired printer \\<MAC\\> *(Linux only)* |"), "{tables}");
+    assert!(tables.contains("| `-B, --bt-address <MAC\\|auto>` | Print via Bluetooth (RFCOMM) to the paired printer \\<MAC\\> (see --list-bluetooth), or auto for the only paired one *(Linux only)* |"), "{tables}");
     assert!(tables.contains("`-B, --bt-port <port>`"), "{tables}");
     assert!(tables.contains("*(Windows and macOS only)*"), "{tables}");
     assert!(tables.contains("*(Linux and macOS only)*"), "{tables}");

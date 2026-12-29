@@ -793,7 +793,7 @@ The options of all platforms; an option that exists only on some platforms names
 |---|---|
 | `-U, --usb` | Print via USB (default) |
 | `--usb-serial <serial\|auto>` (alias `--serial`) | Use the USB printer with this serial number (see --list-connected-usb), or auto (default) for the first one found |
-| `-B, --bt-address <MAC>` | Print via Bluetooth (RFCOMM) to the paired printer \<MAC\> *(Linux only)* |
+| `-B, --bt-address <MAC\|auto>` | Print via Bluetooth (RFCOMM) to the paired printer \<MAC\> (see --list-bluetooth), or auto for the only paired one *(Linux only)* |
 | `-N, --bt-channel <n\|auto>` | RFCOMM channel, or auto (default) to search channels 1-30 *(Linux only)* |
 | `-B, --bt-port <port>` | Windows: Print via Bluetooth to the paired printer on serial port \<port\> (e.g. COM5)<br>macOS: Print via Bluetooth to the paired printer on serial port \<port\> (e.g. /dev/cu.PT-P710BT) *(Windows and macOS only)* |
 | `--model <name>` | Printer model for Bluetooth and --tape-width (default PT-P710BT, see --list-supported) |
@@ -976,9 +976,10 @@ EC:79:49:00:11:22	PT-P710BT1234
 
 It recognizes them by their name, so a renamed printer is missing; `bluetoothctl devices Paired` shows all paired devices.
 
-Then print with the address; without `-N` the RFCOMM channel is searched (channels 1-30), `-N <n>` skips the search:
+With one paired printer `-B auto` finds it by itself and takes the model from its name (`--model` overrides it); with several it lists them and stops. Or print with the address. Without `-N` the RFCOMM channel is searched (channels 1-30), `-N <n>` skips the search:
 
 ```sh
+pt-print -B auto -t Hallo                                   # the only paired printer
 pt-print -B EC:79:49:00:11:22 --info
 pt-print -B EC:79:49:00:11:22 -N 2 -t Hallo                 # printer on RFCOMM channel 2
 pt-print -B EC:79:49:00:11:22 --model PT-P750W -t Hallo   # other model: device profile, untested
@@ -986,7 +987,7 @@ pt-print -B EC:79:49:00:11:22 --model PT-P750W -t Hallo   # other model: device 
 
 `-N auto` tries channels 1 to 30 and reports `found printer on channel <n>`; a channel that connects but does not answer costs `--timeout` seconds (at least 1 s). Put the channel it finds into `-N` or the configuration file to skip the search next time.
 
-Store address and channel in the [configuration file](#configuration) (`transport = "bluetooth"`) to print without `-B`. Over Bluetooth `pt-print` always waits until the printer reports "printing completed" (at most 30 s per message), except with `--chain` on models without a Brother reference. The PT-P710BT and PT-P750W wait over USB too, also with `--chain`, so commands can follow each other without a pause.
+Store address and channel in the [configuration file](#configuration) (`transport = "bluetooth"`) to print without `-B`; without `bt-address` it uses the only paired printer, as `-B auto`. Over Bluetooth `pt-print` always waits until the printer reports "printing completed" (at most 30 s per message), except with `--chain` on models without a Brother reference. The PT-P710BT and PT-P750W wait over USB too, also with `--chain`, so commands can follow each other without a pause.
 
 If the connection fails with `Permission denied` although the printer is paired, the printer has lost the pairing while the computer still keeps the old key, e.g. after the printer was paired with another device (a phone with the Brother app) or was reset; Linux reports the rejected authentication as "permission denied". It is not a problem with file permissions. `bluetoothctl info EC:79:49:00:11:22` still shows `Paired: yes` then. Remove the pairing and pair again (printer switched on):
 
@@ -1184,7 +1185,7 @@ State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Platforms | Linux, Windows 11, macOS | Linux | Linux |
 | Printers | 33 entries: those of `ptouch-print` plus PT-P900, PT-P950NW, PT-P910BT; tested: PT-P710BT | 30 entries | PT-P710BT (PT-E550W, PT-P750W untested) |
 | USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected-usb`, alias `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
-| Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default, list of the paired printers (`--list-bluetooth`, Linux) | no | yes (PyBluez, RFCOMM) |
+| Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default, list of the paired printers (`--list-bluetooth`, Linux), the only paired one without its address (`-B auto`, Linux) | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Tape width | read from the printer, on request only a certain one (`--require-tape`); without a printer `--tape-width` in mm or `--force-tape-width` in px | read from the printer | given with `-T` |
 | Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, Unicode characters by code point (`\u03a9`), sizes with decimals (`--font-size 8.5`), fonts and sizes per line (`--multi-label`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-length`, `--fixed-length`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
