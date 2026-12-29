@@ -5,7 +5,7 @@
 Sends hand-built raster jobs following the Brother reference
 ("Software Developer's Manual - Raster Command Reference
 PT-E550W/P750W/P710BT", version 1.02) to answer the open questions
-Q-03, Q-36, Q-37, Q-39, Q-40, Q-111, Q-115, Q-117, Q-118, Q-119 and Q-121 of the specification.
+Q-03, Q-36, Q-37, Q-39, Q-40, Q-111, Q-115, Q-117, Q-118, Q-119, Q-121 and Q-227 of the specification.
 
 This is a throwaway test helper, not part of pt-print. It needs Python 3
 and Pillow (only for the small text captions).
@@ -15,6 +15,7 @@ Usage:
     pt_devtest.py list                      # list all test cases
     pt_devtest.py run W1 C2 ...             # print test cases
     pt_devtest.py dump --tape 12 W1 OUTDIR  # write the jobs as .bin files
+    pt_devtest.py --image FILE.png run G3   # an image with 180 x 360 dpi
 """
 
 import argparse
@@ -224,6 +225,25 @@ def build_w2(mm):
                  + edge_lines(rc[0], rc[-1], 40))]
 
 
+IMAGE = None  # --image: black and white PNG, one pixel per dot (180 x 360 dpi)
+
+
+def image_label(text):
+    """Caption and the image of --image, centered on the head, one raster line per column."""
+    def build(mm):
+        from PIL import Image
+        if IMAGE is None:
+            sys.exit("this case needs --image FILE.png (see docs/device-tests.md)")
+        img = Image.open(IMAGE).convert("1")
+        if img.height != C_PX[mm]:
+            sys.exit(f"{IMAGE} is {img.height} px high, {mm} mm tape needs {C_PX[mm]} px")
+        start = PINS // 2 - img.height // 2
+        columns = [{start + img.height - 1 - y for y in range(img.height)
+                    if img.getpixel((x, y)) == 0} for x in range(img.width)]
+        return [Page(caption(text, REF_AREA[mm], 2) + blank(20) + columns)]
+    return build
+
+
 def text_label(text):
     return lambda mm: [Page(caption(text, REF_AREA[mm]) + blank(10))]
 
@@ -368,6 +388,10 @@ CASES = [
          "Block as long as in H1 (14.1 mm) = 360 dpi along the tape; caption and hairlines finer? "
          "Margins (ESC i d 14) as in H1 (2 mm) or half (1 mm)? Error status?",
          hires_label("H2 hires", 2), adv=0x48),
+    # Q-227: gray tones of images, every dot of the high resolution
+    Case("G3", "Q-227", "High resolution (ESC i K 48): the image of --image, 180 x 360 dpi",
+         "As long as G1 and G2; are the tones darker, is the image sharper?",
+         image_label("G3"), adv=0x48, margin=28),
     # Q-117: mirror printing (ESC i M bit 7); not needed since Q-117 chose (a)
     Case("X1", "Q-117", "Auto cut and mirror printing (ESC i M C0)",
          "Caption mirrored (readable from the back of the tape or in a mirror), cut as C2? "
@@ -513,6 +537,7 @@ def run_case(fd, case):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--device", default="/dev/usb/lp0")
+    ap.add_argument("--image", help="black and white PNG for G3, one pixel per dot")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
     sub.add_parser("list")
@@ -524,6 +549,8 @@ def main():
     d.add_argument("cases", nargs="+")
     d.add_argument("outdir")
     args = ap.parse_args()
+    global IMAGE
+    IMAGE = args.image
 
     if args.cmd == "list":
         for c in CASES:
