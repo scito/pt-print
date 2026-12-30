@@ -5,7 +5,7 @@
 use std::f64::consts::PI;
 
 use crate::bitmap::Bitmap;
-use crate::compose::{Context, LabelStyle, RenderError, RenderEvent};
+use crate::compose::{Context, LabelStyle, RenderError, RenderEvent, text_block};
 use crate::frame::Frame;
 use crate::length::Length;
 use crate::line::{Line, first_text};
@@ -67,26 +67,22 @@ fn wrap_area(diameter: Option<Length>, length: u32, dpi: u32) -> u32 {
     })
 }
 
-/// Renders a text block as a flag label with `render` (its lines, the style, whether compact).
+/// Renders a text block as a flag label.
 /// `style` is the space between the `--vmargin` margins, `top` the top margin; the fold marks
 /// use the whole `print_width`. With `frame` the text space of each half is framed and the copies
 /// go inside (FR-OUT-09).
 ///
 /// # Errors
 /// [`TextError::FlagTooShort`], [`TextError::LongerThanHalf`] (with `-f` a warning) and the
-/// errors of `render`.
-pub(crate) fn render_flag<R>(
+/// errors of the text block.
+pub(crate) fn render_flag(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
     print_width: u32,
     top: u32,
     frame: Option<&Frame>,
-    mut render: R,
-) -> Result<Bitmap, RenderError>
-where
-    R: FnMut(&mut Context<'_>, &[Line], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
-{
+) -> Result<Bitmap, RenderError> {
     let vertical = style.vertical;
     let dpi = style.resolution.along;
     // V16 keeps -F without a length out; then a tenth of nothing is no flag
@@ -106,9 +102,9 @@ where
         ..geometry
     };
     let (left, right) = if vertical.rotate {
-        rotated_copies(context, lines, style, inside, &mut render)?
+        rotated_copies(context, lines, style, inside)?
     } else {
-        copies(context, lines, style, inside, &mut render)?
+        copies(context, lines, style, inside)?
     };
     let mut flag = Bitmap::new(geometry.length, print_width);
     let second = geometry.length - geometry.text;
@@ -126,20 +122,16 @@ where
 
 /// The two copies without `-r`: the block as with `--max-length t`, placed by `-a` mirrored with
 /// respect to the cable (`left` at the outer ends, Q-130).
-fn copies<R>(
+fn copies(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
     geometry: Geometry,
-    render: &mut R,
-) -> Result<(Bitmap, Bitmap), RenderError>
-where
-    R: FnMut(&mut Context<'_>, &[Line], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
-{
+) -> Result<(Bitmap, Bitmap), RenderError> {
     let text = geometry.text;
     let half = copy_style(style, lines, Length::Px(text), Vertical::default().angle);
     let copy = match max_len::fit(context, &half, text, |context, style| {
-        render(context, lines, style, false)
+        text_block(context, lines, style, false)
     })? {
         Ok(copy) => copy,
         Err((copy, events)) => {
@@ -175,16 +167,12 @@ where
 /// The two copies with `-r`: the block as FR-LAY-06 with the length t, turned clockwise for the
 /// left half and counterclockwise for the right one (top edge towards the wrap area), placed
 /// along the tape by `--valign` (`bottom` at the outer ends, Q-148 (4)).
-fn rotated_copies<R>(
+fn rotated_copies(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
     geometry: Geometry,
-    render: &mut R,
-) -> Result<(Bitmap, Bitmap), RenderError>
-where
-    R: FnMut(&mut Context<'_>, &[Line], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
-{
+) -> Result<(Bitmap, Bitmap), RenderError> {
     let text = geometry.text;
     let stretch = style.resolution.stretch();
     // the unrotated block is rendered at the dpi across the tape (FR-LAY-06)
@@ -204,7 +192,7 @@ where
         },
         other => other,
     };
-    let copy = match rotate::render_rotated(context, lines, &half, &mut *render) {
+    let copy = match rotate::render_rotated(context, lines, &half) {
         Ok(copy) => copy,
         Err(RenderError::Text(error)) => return Err(as_half(error).into()),
         Err(error) => return Err(error),

@@ -3,7 +3,7 @@
 //! out unrotated, turned by `--angle` and, with `--rotate-repeat`, repeated along the label.
 
 use crate::bitmap::Bitmap;
-use crate::compose::{Context, LabelStyle, RenderError, RenderEvent};
+use crate::compose::{Context, LabelStyle, RenderError, RenderEvent, text_block};
 use crate::font_size::FontSize;
 use crate::length::{Ends, Length};
 use crate::line::{self, Line, first_text};
@@ -39,23 +39,18 @@ struct Block {
     cut: bool,
 }
 
-/// Renders a text block with `render` (its lines, the style, whether compact) and turns it by
-/// `--angle`; with `--rotate-repeat` it is repeated along `--max-length` or `--fixed-length`.
+/// Renders a text block and turns it by `--angle`; with `--rotate-repeat` it is repeated along `--max-length` or `--fixed-length`.
 /// `style.print_width` is the space between the `--vmargin` margins.
 ///
 /// # Errors
-/// The errors of `render`; [`TextError::FontSizeNotFound`] if the block does not fit across
+/// The errors of the text block; [`TextError::FontSizeNotFound`] if the block does not fit across
 /// the tape even at `--min-font-size`; [`TextError::TooLarge`] for that with `--font-size`;
 /// [`TextError::TooLong`] if it is longer than the length (with `-f` warnings, FR-CLI-14).
-pub(crate) fn render_rotated<R>(
+pub(crate) fn render_rotated(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
-    mut render: R,
-) -> Result<Bitmap, RenderError>
-where
-    R: FnMut(&mut Context<'_>, &[Line], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
-{
+) -> Result<Bitmap, RenderError> {
     // the faces first, so that their events stay whichever attempt is kept
     for line in lines {
         context.face(
@@ -77,23 +72,19 @@ where
         (None, None) => None,
     };
     if vertical.angle == Angle::Half {
-        return half_turn(context, lines, style, limit, &mut render);
+        return half_turn(context, lines, style, limit);
     }
-    quarter_turn(context, lines, style, limit, &mut render)
+    quarter_turn(context, lines, style, limit)
 }
 
 /// `180`: the block as a normal text block (FR-LAY-02, FR-LAY-04), upside down; with
 /// `--rotate-repeat` copies side by side, a space apart (FR-LAY-07).
-fn half_turn<R>(
+fn half_turn(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
     limit: Option<Limit>,
-    render: &mut R,
-) -> Result<Bitmap, RenderError>
-where
-    R: FnMut(&mut Context<'_>, &[Line], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
-{
+) -> Result<Bitmap, RenderError> {
     let normal = |vertical: Vertical| LabelStyle {
         vertical: Vertical {
             rotate: false,
@@ -102,9 +93,9 @@ where
         },
         ..style.clone()
     };
-    let mut block = |context: &mut Context<'_>, style: &LabelStyle| {
+    let block = |context: &mut Context<'_>, style: &LabelStyle| {
         max_len::within_length(context, lines, style, |context, style| {
-            render(context, lines, style, false)
+            text_block(context, lines, style, false)
         })
     };
     let (Some(limit), true) = (limit, style.vertical.rotate_repeat) else {
@@ -145,16 +136,12 @@ where
 
 /// `90` and `270` (FR-LAY-06, Q-147 (2)): the unrotated block on a "tape" along the label, as
 /// wide as the space across the tape, padded to it by `-a` and turned.
-fn quarter_turn<R>(
+fn quarter_turn(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
     limit: Option<Limit>,
-    render: &mut R,
-) -> Result<Bitmap, RenderError>
-where
-    R: FnMut(&mut Context<'_>, &[Line], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
-{
+) -> Result<Bitmap, RenderError> {
     // rendered at the dpi across the tape and stretched after turning, like images (FR-PRN-07)
     let resolution = Resolution::square(style.resolution.across);
     let length_px = limit.map(|limit| limit.length.to_px(resolution.along));
@@ -173,12 +160,12 @@ where
     };
     let space = style.print_width;
     let start = context.events.len();
-    let block = compact_block(context, lines, &unrotated, space, limit, render)?;
+    let block = compact_block(context, lines, &unrotated, space, limit)?;
     let repeat = style.vertical.rotate_repeat;
     let fixed = style.vertical.fixed_len.is_some();
     let bitmap = match length_px {
         Some(length) if !block.cut && repeat => {
-            repeated(context, lines, &unrotated, &block, length, start, render)?
+            repeated(context, lines, &unrotated, &block, length, start)?
         }
         // `--fixed-length`: the lines placed along exactly that length (Q-147 (2))
         Some(length) if !block.cut && fixed => {
@@ -187,7 +174,7 @@ where
                 print_width: length,
                 ..at_size(&unrotated, block.size)
             };
-            render(context, lines, &spread, false)?
+            text_block(context, lines, &spread, false)?
         }
         _ => block.bitmap,
     };
@@ -211,20 +198,16 @@ where
 
 /// The compact unrotated block at the largest size at which it fits across the tape (`space`)
 /// and, with a length, along it.
-fn compact_block<R>(
+fn compact_block(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
     space: u32,
     limit: Option<Limit>,
-    render: &mut R,
-) -> Result<Block, RenderError>
-where
-    R: FnMut(&mut Context<'_>, &[Line], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
-{
+) -> Result<Block, RenderError> {
     let start = context.events.len();
     let automatic = line::is_automatic(&line::fonts(lines));
-    let bitmap = match search(context, lines, style, space, render) {
+    let bitmap = match search(context, lines, style, space) {
         Ok(Ok(bitmap)) => bitmap,
         Ok(Err(attempt)) => too_wide(context, attempt, lines, style, space)?,
         // not even `--min-font-size` fits along the length: too long, unless too wide as well
@@ -235,7 +218,7 @@ where
                 print_width: UNLIMITED,
                 ..at_size(style, style.vertical.min_size())
             };
-            let bitmap = render(context, lines, &smallest, true)?;
+            let bitmap = text_block(context, lines, &smallest, true)?;
             if bitmap.width() > space {
                 return Err(TextError::FontSizeNotFound.into());
             }
@@ -262,16 +245,12 @@ where
 /// The search of [`max_len::fit`] for the width across the tape, compact. It only tries sizes up
 /// to a little above the one estimated from a render at `--min-font-size`, as the ink width
 /// grows almost in proportion to the size and large sizes are slow to measure.
-fn search<R>(
+fn search(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
     space: u32,
-    render: &mut R,
-) -> Result<Fitted, RenderError>
-where
-    R: FnMut(&mut Context<'_>, &[Line], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
-{
+) -> Result<Fitted, RenderError> {
     let fonts = line::fonts(lines);
     let growing: Vec<Line> = if line::is_mixed(&fonts) {
         // only the lines of the automatic size grow with it; no rules without their neighbours
@@ -286,14 +265,14 @@ where
     let min = style.vertical.min_size();
     let probe = if estimated {
         let saved = std::mem::take(context.events);
-        let probe = render(context, &growing, &at_size(style, min), true);
+        let probe = text_block(context, &growing, &at_size(style, min), true);
         *context.events = saved;
         Some(probe)
     } else {
         None
     };
     let compact =
-        |context: &mut Context<'_>, style: &LabelStyle| render(context, lines, style, true);
+        |context: &mut Context<'_>, style: &LabelStyle| text_block(context, lines, style, true);
     let Some(probe) = probe else {
         return max_len::fit(context, style, space, compact);
     };
@@ -379,18 +358,14 @@ fn too_long(
 /// `--rotate-repeat` (FR-LAY-07, Q-147 (3)): the lines repeated until the block covers `length`,
 /// so the copies continue the line grid (period = lines · P), cut at `length`. Only the events
 /// of that render are kept (from `start`).
-fn repeated<R>(
+fn repeated(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
     block: &Block,
     length: u32,
     start: usize,
-    render: &mut R,
-) -> Result<Bitmap, RenderError>
-where
-    R: FnMut(&mut Context<'_>, &[Line], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
-{
+) -> Result<Bitmap, RenderError> {
     let style = LabelStyle {
         print_width: UNLIMITED,
         ..at_size(style, block.size)
@@ -398,11 +373,11 @@ where
     let copies =
         |count: u32| -> Vec<Line> { (0..count).flat_map(|_| lines.iter().cloned()).collect() };
     let saved = std::mem::take(context.events);
-    let two = render(context, &copies(2), &style, true);
+    let two = text_block(context, &copies(2), &style, true);
     *context.events = saved;
     let period = two?.height().saturating_sub(block.bitmap.height()).max(1);
     drop_size_events(context, start);
-    let all = render(
+    let all = text_block(
         context,
         &copies(length.div_ceil(period).saturating_add(1)),
         &style,

@@ -692,7 +692,6 @@ fn between_margins(
             style.print_width,
             top,
             frame,
-            text_block,
         );
     }
     let part = match job {
@@ -700,7 +699,7 @@ fn between_margins(
             upright::render_upright(context, &lines_of(lines, &inner), &inner)?
         }
         Job::Text(lines) if inner.vertical.rotated() => {
-            rotate::render_rotated(context, &lines_of(lines, &inner), &inner, text_block)?
+            rotate::render_rotated(context, &lines_of(lines, &inner), &inner)?
         }
         Job::Text(lines) => {
             let lines = lines_of(lines, &inner);
@@ -769,7 +768,7 @@ fn between_margins(
 
 /// A text block, with `-m` as Markdown, with `--latex` with formulas (FR-TXT, FR-MD, FR-TEX);
 /// `compact`: as high as the block ([`TextStyle::compact`], FR-LAY-06).
-fn text_block(
+pub(crate) fn text_block(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
