@@ -574,3 +574,17 @@ printf 'transport = "bluetooth"\n' > bluetooth.toml
 | DI3 | `pt-print --no-config -B auto -H --dither=fine -I photo.png` | as long as DI2 and finer; dark areas close up as in G3 (Q-234) | open |
 
 For the test of `--require-tape` with the right tape see G1 and G2 above, which were printed with `--require-tape 12` (2026-12-29).
+
+## M14 checklist: printing after the simplification of the code (FR-USB, FR-BT, FR-OUT-05, FR-PRN-08, FR-EXT-19)
+
+12 mm tape, about 50 cm in total. M14 changed how the code for the connection, the session with the printer, the pages and the strips is arranged, not the bytes sent, which tests with a simulated printer compare. This checks that a real printer still agrees. `--no-config` keeps the configuration file out of the tests. S1 and S2 print nothing.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| S1 | `pt-print --no-config -U --info` | status with the tape in the printer | open |
+| S2 | `pt-print --no-config -B auto --info` | as S1, over Bluetooth | open |
+| S3 | `pt-print --no-config -U -v -s 12 --copies 2 M14` | two labels, cut from each other; `printed copy 1 of 2` and `printed copy 2 of 2`, each when its label is done | open |
+| S4 | `pt-print --no-config -B auto -v -s 12 --copies 3 --cut-every 2 M14` | a strip of two labels that are not cut from each other, then a single label; `printed copies 1-2 of 3` and `printed copy 3 of 3` | open |
+| S5 | `pt-print --no-config -B auto --debug --compress -s 12 --frame M14` | a complete label with a frame, no white or shifted columns; no error in the lines of `--debug` | open |
+| S6 | `pt-print --no-config -B auto -s 12 M14`, with the cover open | `no media (no tape or cover open)` with the advice, exit 1; the tape stands still | open |
+| S7 | on Windows: `pt-print --no-config -U -s 12 M14` | one label; an unused part of the USB code of Windows was removed (Q-245) | open |
