@@ -20,7 +20,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R36 | D8 | `chain`, `precut`, `auto_cut`, `cut_each` in `PageSettings` as one enum; after R35 | 2 | 2 | medium: protocol and core |
 | R43 | D1 | Global switches as a set by `OptionId` instead of fields in `GlobalOptions`, `switch_mut` and `Settings` | 2 | 2 | medium: core and CLI |
 | R45 | D8 | Lists and information options (`--list-...`) as one table with kind and `verbose` in `args.rs::parse` and `lib.rs` | 2 | 1 | low: CLI |
-| R46 | D3 | `WidthSource` split into a known width and a printer, so that `UseCaseError::NotImplemented` is not needed | 2 | 1 | medium: core and CLI |
 
 Not a finding, although above D13: `args.rs::definition` (list of the options for `clap`, Q-244), `command::describe` (92 lines, one entry per command), the cognitive complexity 17 of the parser in `markdown/inline.rs`, and ID and strerror of `ValidationError` (R44: `id()` is a complete `match` that only tests use).
 

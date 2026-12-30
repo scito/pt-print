@@ -26,7 +26,7 @@ use crate::OptionId;
 use crate::lp::Spooled;
 use crate::output::{PngWritten, Ports, UseCaseError, show, write_labels, write_png};
 use crate::preview::MinimumLength;
-use crate::request::{Action, LabelRequest, OutputTarget, PrinterTarget, WidthSource};
+use crate::request::{Action, KnownWidth, LabelRequest, OutputTarget, PrinterTarget, WidthSource};
 use crate::{lp, preview};
 use connect::{Connection, connect};
 use events::{DebugSink, Session, flush};
@@ -115,14 +115,17 @@ pub fn execute(
         | Action::Cut(target)
         | Action::Info(target)
         | Action::Print(OutputTarget::Printer(target)) => target,
-        Action::WritePng { .. } => {
+        Action::WritePng {
+            path,
+            width: WidthSource::Known(width),
+        } => {
             preview::check_question(&request.settings, ports)?;
-            return write_png(request, ports, reporter).map(Outcome::Png);
+            return write_png(request, path, width, ports, reporter).map(Outcome::Png);
         }
         Action::Preview(width) => {
             // no question, so no terminal needed (Q-238)
             ports.preview.check().map_err(UseCaseError::from)?;
-            if let WidthSource::Tape { tape, model } = width {
+            if let KnownWidth::Tape { tape, model } = width {
                 show_inserted(request, model, tape, ports, reporter)?;
             } else {
                 show(request, width, ports, reporter)?;

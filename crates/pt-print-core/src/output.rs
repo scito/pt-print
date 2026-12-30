@@ -16,7 +16,7 @@ use crate::preview::{
 };
 use crate::printer::{Event, Reporter, inserted_tape};
 use crate::records::{RecordPlace, Records};
-use crate::request::{Action, LabelRequest, LpTarget, Settings, WidthSource};
+use crate::request::{KnownWidth, LabelRequest, LpTarget, Settings};
 use crate::text_file::STDIN;
 
 /// Render dpi with `--force-tape-width` (E2: 180 dpi, as the C version renders text).
@@ -93,9 +93,6 @@ pub enum UseCaseError {
         /// The record.
         place: RecordPlace,
     },
-    /// A part that follows in a later milestone.
-    #[error("{0} is not implemented yet")]
-    NotImplemented(&'static str),
 }
 
 /// Result of writing a PNG.
@@ -107,7 +104,7 @@ pub struct PngWritten {
     pub length_mm: f64,
 }
 
-/// Renders the label of a [`Action::WritePng`] request and writes it (FR-OUT-02); one file per
+/// Renders the label for a tape of this width and writes it to `path` (FR-OUT-02); one file per
 /// section (FR-CUT, Q-92).
 ///
 /// Returns no file if there is nothing to render. Render events are reported before the preview
@@ -117,25 +114,24 @@ pub struct PngWritten {
 /// [`UseCaseError`] for render, preview or write errors.
 pub fn write_png(
     request: &LabelRequest,
+    path: &Path,
+    width: &KnownWidth,
     ports: &mut Ports<'_>,
     reporter: &mut dyn Reporter,
 ) -> Result<Vec<PngWritten>, UseCaseError> {
-    let Action::WritePng { path, width } = &request.action else {
-        return Err(UseCaseError::NotImplemented("this output"));
-    };
-    let surface = without_printer(width, request, reporter)?;
+    let surface = without_printer(width, request, reporter);
     write_labels(request, path, surface, ports, reporter)
 }
 
-/// Shows the label of a [`Action::Preview`] request with a tape width in pixels (FR-PRV-01,
+/// Shows the label for `--preview` without `-w` and with a tape width in pixels (FR-PRV-01,
 /// Q-190); nothing is known about the printer, so only `--margin` gives margins (Q-193 (6)).
 pub(crate) fn show(
     request: &LabelRequest,
-    width: &WidthSource,
+    width: &KnownWidth,
     ports: &mut Ports<'_>,
     reporter: &mut dyn Reporter,
 ) -> Result<(), UseCaseError> {
-    let surface = without_printer(width, request, reporter)?;
+    let surface = without_printer(width, request, reporter);
     let margins = margins(request, &surface);
     let Some(drawn) = Drawn::new(request, surface, margins, ports, reporter)? else {
         return Ok(());
@@ -226,15 +222,15 @@ pub(crate) fn images(labels: &[Label]) -> Vec<Bitmap> {
 
 /// The label across the tape and its limits for a width that needs no printer.
 fn without_printer(
-    width: &WidthSource,
+    width: &KnownWidth,
     request: &LabelRequest,
     reporter: &mut dyn Reporter,
-) -> Result<Surface, UseCaseError> {
+) -> Surface {
     let settings = &request.settings;
     // Without a printer status: tape (FR-PRN-06).
     let limits = |resolution| Lengths::new(resolution, None, None);
     match width {
-        WidthSource::Forced(px) => {
+        KnownWidth::Forced(px) => {
             // FR-OUT-08: the width of a tape stands for the whole tape, any other is taken as it
             // is.
             let known = tape::find_by_px_180(*px);
@@ -257,20 +253,14 @@ fn without_printer(
                 Some(known) => Tape::new(Some(known), false, edge),
                 None => Tape::of_width(*px),
             };
-            Ok(Surface {
+            Surface {
                 across,
                 lengths: limits(resolution),
                 tape,
-            })
+            }
         }
-        WidthSource::Tape { tape, model } => {
-            Ok(inserted_tape(request, model, tape, reporter).surface)
-        }
-        WidthSource::Lp(lp) => Ok(lp_surface(lp)),
-        // Needs the printer: handled by `crate::execute`.
-        WidthSource::Printer(_) => Err(UseCaseError::NotImplemented(
-            "the tape width without a printer",
-        )),
+        KnownWidth::Tape { tape, model } => inserted_tape(request, model, tape, reporter).surface,
+        KnownWidth::Lp(lp) => lp_surface(lp),
     }
 }
 
@@ -614,6 +604,7 @@ fn length_mm(label: &Bitmap, dpi: u32) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::request::{Action, WidthSource};
     use crate::{Arguments, ConfigValues, JobListBuilder, OptionId, TransportKind, resolve};
     use crate::{NoPreview, NoSpooler};
     use pt_print_render::{FileImageSource, SystemFonts};
@@ -650,7 +641,15 @@ mod tests {
             preview: &mut NoPreview,
             spooler: &mut NoSpooler,
         };
-        write_png(request, &mut ports, &mut Vec::new()).map(|written| written.into_iter().next())
+        let Action::WritePng {
+            path,
+            width: WidthSource::Known(width),
+        } = &request.action
+        else {
+            panic!("needs a printer: {:?}", request.action);
+        };
+        let written = write_png(request, path, width, &mut ports, &mut Vec::new());
+        written.map(|written| written.into_iter().next())
     }
 
     fn temp_png(name: &str) -> PathBuf {

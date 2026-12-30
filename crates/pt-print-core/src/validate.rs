@@ -20,8 +20,8 @@ use crate::platform::Platform;
 use crate::records::{Filler, MAX_RECORDS, Records, Source, UnknownPlaceholder};
 use crate::request::{
     AUTO_BT_ADDRESS, Action, BtAddress, DEFAULT_BT_CHANNEL, DEFAULT_COPIES, DEFAULT_CUT_EVERY,
-    DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, LabelRequest, LpTarget, OutputTarget,
-    PrinterTarget, Settings, WidthSource,
+    DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, KnownWidth, LabelRequest, LpTarget,
+    OutputTarget, PrinterTarget, Settings, WidthSource,
 };
 use crate::settings::setting_option;
 use crate::text_file::{STDIN, TextFileKind};
@@ -865,9 +865,9 @@ const WIDE_TAPE_MM: u8 = 36;
 fn width_without_printer(
     args: &Arguments,
     model: &'static DeviceInfo,
-) -> Result<Option<WidthSource>, ValidationError> {
+) -> Result<Option<KnownWidth>, ValidationError> {
     if let Some(px) = args.force_tape_width {
-        return Ok(Some(WidthSource::Forced(px)));
+        return Ok(Some(KnownWidth::Forced(px)));
     }
     let Some(tape) = args.tape_width else {
         return Ok(None);
@@ -875,7 +875,7 @@ fn width_without_printer(
     if tape.status_mm == WIDE_TAPE_MM && tape.px(model.dpi).is_none_or(|px| px > model.max_px) {
         return Err(ValidationError::TapeTooWide(tape.status_mm, model.name));
     }
-    Ok(Some(WidthSource::Tape { tape, model }))
+    Ok(Some(KnownWidth::Tape { tape, model }))
 }
 
 fn printer_target(
@@ -934,9 +934,9 @@ fn action(
     let without_printer = width_without_printer(args, model)?;
     if let Some(path) = &args.write_png {
         let width = if let Some(width) = without_printer {
-            width
+            WidthSource::Known(width)
         } else if lp {
-            WidthSource::Lp(lp_target(global)?)
+            WidthSource::Known(KnownWidth::Lp(lp_target(global)?))
         } else {
             WidthSource::Printer(printer_target(args, global, transport, model)?)
         };
@@ -1017,7 +1017,7 @@ mod tests {
             request.action,
             Action::WritePng {
                 path: "x.png".into(),
-                width: WidthSource::Forced(76)
+                width: WidthSource::Known(KnownWidth::Forced(76))
             }
         );
     }
@@ -1258,7 +1258,7 @@ mod tests {
     fn q_190_model_of_tape_width() {
         let name =
             |args: &Arguments, config: &ConfigValues| match resolve(args, config).unwrap().action {
-                Action::Preview(WidthSource::Tape { tape, model }) => (tape.status_mm, model.name),
+                Action::Preview(KnownWidth::Tape { tape, model }) => (tape.status_mm, model.name),
                 other => panic!("{other:?}"),
             };
         let mut args = tape("12");
@@ -1625,7 +1625,7 @@ mod tests {
             ..linux()
         };
         let Action::WritePng {
-            width: WidthSource::Lp(lp),
+            width: WidthSource::Known(KnownWidth::Lp(lp)),
             ..
         } = resolve(&args, &ConfigValues::default()).unwrap().action
         else {

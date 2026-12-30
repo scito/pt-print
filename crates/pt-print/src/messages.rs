@@ -377,7 +377,6 @@ pub fn use_case_error(error: &UseCaseError, platform: Platform) -> (String, u8) 
             let (text, code) = use_case_error(error, platform);
             (format!("{text}{place}\n"), code)
         }
-        UseCaseError::NotImplemented(_) => (format!("{PROGRAM}: {error}\n"), exit::FAILURE),
         UseCaseError::Printer(printer) => printer_error(printer, platform),
         _ => (format!("{error}\n"), exit::FAILURE),
     }

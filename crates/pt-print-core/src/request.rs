@@ -187,9 +187,9 @@ pub enum OutputTarget {
     Lp(LpTarget),
 }
 
-/// Where the tape width for PNG output comes from (FR-OUT-02).
+/// A tape width that is known without a printer (FR-OUT-02).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum WidthSource {
+pub enum KnownWidth {
     /// `--force-tape-width`.
     Forced(u32),
     /// `--tape-width`: as if this tape were inserted in this model (Q-190).
@@ -199,10 +199,17 @@ pub enum WidthSource {
         /// `--model` or the PT-P710BT.
         model: &'static DeviceInfo,
     },
-    /// Status of the printer (nothing is printed).
-    Printer(PrinterTarget),
     /// `--lp-width-px` and `--lp-dpi`.
     Lp(LpTarget),
+}
+
+/// Where the tape width for PNG output comes from (FR-OUT-02).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WidthSource {
+    /// The command line or the configuration file.
+    Known(KnownWidth),
+    /// Status of the printer (nothing is printed).
+    Printer(PrinterTarget),
 }
 
 /// What the request does.
@@ -220,7 +227,7 @@ pub enum Action {
         width: WidthSource,
     },
     /// Only show the label, without a printer (FR-PRV-01, Q-190).
-    Preview(WidthSource),
+    Preview(KnownWidth),
     /// Print (FR-OUT-03, FR-LP-01).
     Print(OutputTarget),
 }
