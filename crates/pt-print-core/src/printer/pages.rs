@@ -102,9 +102,10 @@ impl Cutting {
     }
 
     /// Whether the first page of `device` has auto cut, which cuts off the blank tape between
-    /// cutter and print head (E19).
+    /// cutter and print head (E19). Without the reference profile several pages have none, their
+    /// `1A` cuts (FR-OUT-05).
     pub(super) fn cuts_at_the_start(&self, device: &DeviceInfo) -> bool {
-        self.job.auto_cut()
+        (device.profile.is_reference() && self.job.auto_cut())
             || self.cut_each.is_some()
             || (self.precut && supports(device, OptionId::AutoCut))
     }
@@ -399,4 +400,53 @@ fn precut(
 /// Adapter render image → protocol raster image (NFR-12).
 pub fn raster_image(label: &Bitmap) -> RasterImage {
     RasterImage::from_fn(label.width(), label.height(), |x, y| label.get(x, y))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Arguments, ConfigValues, Platform, resolve};
+    use pt_print_protocol::device::find_by_name;
+
+    /// What `change` asks for, for a printer.
+    fn request(change: impl FnOnce(&mut Arguments)) -> LabelRequest {
+        let mut arguments = Arguments {
+            platform: Platform::Linux,
+            ..Arguments::default()
+        };
+        change(&mut arguments);
+        resolve(&arguments, &ConfigValues::default()).unwrap()
+    }
+
+    /// FR-PRV-01, FR-OUT-05 (E15): `auto cut` only if `ESC i M` is sent.
+    #[test]
+    fn fr_prv_01_auto_cut_only_where_it_is_sent() {
+        let cuts = |model: &str, labels: usize, copies: u32, precut: bool| {
+            let request = request(|arguments| {
+                arguments.global.copies = Some(copies);
+                if precut {
+                    arguments.global.switches.set(Switch::AutoCut, true);
+                }
+            });
+            let device = find_by_name(model).unwrap();
+            let labels = vec![Bitmap::new(10, 76); labels];
+            Cutting::new(&request, device, &labels, None, 1000).cuts_at_the_start(device)
+        };
+        for (model, copies, sections, precut) in [
+            // the reference profile: ESC i M in every page of several
+            ("PT-P710BT", true, true, true),
+            // no flag PC, so not with --auto-cut
+            ("PT-P750W", true, true, false),
+            // ESC i A between copies
+            ("PT-P900", true, false, true),
+            // 1A after every label
+            ("PT-P700", false, false, true),
+            ("PT-2730", false, false, false),
+        ] {
+            assert!(!cuts(model, 1, 1, false), "{model}");
+            assert_eq!(cuts(model, 1, 2, false), copies, "{model}");
+            assert_eq!(cuts(model, 2, 1, false), sections, "{model}");
+            assert_eq!(cuts(model, 1, 1, true), precut, "{model}");
+        }
+    }
 }
