@@ -1098,15 +1098,6 @@ fn strict_positive(matches: &ArgMatches, id: &'static str) -> Result<Option<u32>
     strict_number(matches, id, 1)
 }
 
-/// Strict integer `>= min` for the fields of [`Arguments`] (Q-96).
-fn strict_at_least(
-    matches: &ArgMatches,
-    id: &'static str,
-    min: u32,
-) -> Result<Option<i64>, ArgsError> {
-    Ok(strict_number(matches, id, min)?.map(i64::from))
-}
-
 /// `--font-size`: `auto` or 0 (automatic) or 0.01–144 with up to two decimal places (FR-CLI-02, Q-129).
 fn font_size(value: String) -> Result<FontSize, ArgsError> {
     let size = if full_word("font-size", &value) == AUTO {
@@ -1176,11 +1167,11 @@ fn text_threshold(matches: &ArgMatches) -> Result<Option<u8>, ArgsError> {
 }
 
 /// `--timeout`: seconds, `none` = 0 (no limit), `None` for `auto` (FR-CLI-02).
-fn timeout(matches: &ArgMatches) -> Result<Option<i64>, ArgsError> {
+fn timeout(matches: &ArgMatches) -> Result<Option<u32>, ArgsError> {
     match word_given(matches, "timeout") {
         Some(AUTO) => Ok(None),
         Some(NONE) => Ok(Some(0)),
-        _ => strict_at_least(matches, "timeout", 0),
+        _ => strict_number(matches, "timeout", 0),
     }
 }
 
@@ -1725,7 +1716,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         force_tape_width: strict_number(matches, "force-tape-width", 1)?,
         tape_width: tape_width(matches, "tape-width")?,
         require_tape: tape_width(matches, "require-tape")?,
-        copies: strict_at_least(matches, "copies", 1)?,
+        copies: strict_positive(matches, "copies")?,
         sequence: sequence(matches)?,
         data: string(matches, "data").map(|path| DataFile {
             path: path.into(),

@@ -6,8 +6,6 @@ State of 2026-12-30, commit db26092, from reading all production code. IDs are s
 
 | ID | What happens | Demanded | Place |
 |---|---|---|---|
-| E1 | `copies` above `u32::MAX` in the configuration file is accepted and prints 1 label; the command line rejects the value | FR-CFG-02, FR-CLI-10 | `printer.rs` and `lp.rs` in core, `try_from(copies).unwrap_or(1)`; `timeout` is accepted as well |
-| E2 | `-P --copies 4000000000 --cut-every 0`: multiplication overflow in the preview; panic in the dev profile, the release profile has no overflow check and calculates a wrong length | FR-PRV-01, NFR-03 | `image()` in `core/preview.rs` |
 | E3 | `--debug --compress` prints a line for each empty raster line (`5A`) | Q-59: without raster lines | `DebugSink::sent` in `core/printer.rs` |
 | E4 | `--cut-every 0100` reports `'100'` | FR-OUT-05: `'<value>'` | `cli/args.rs` |
 | E6 | `-v` with strips (`--cut-every` other than 1) prints no progress line | FR-EXT-19, Q-243: one line per strip | `done_label` in `core/printer.rs` |
@@ -18,7 +16,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 
 | ID | Rule | What | Benefit | Risk | Complexity |
 |---|---|---|---|---|---|
-| R1 | D2 | `copies` and `timeout` with their range from reading on; solves E1, E2 with a bounded product | 3 | 1 | medium |
 | R2 | D9 | One helper for mm, px, dpi, rounding and formatting | 2 | 1 | medium |
 | R3 | D10 | `Bitmap::draw`, `fill_rect`, `crop` instead of the loops outside `bitmap.rs` | 2 | 1 | low |
 | R4 | D1 | `OptionId::ALL`; derive `OPTION_IDS`, `ORDERED`, the configuration keys and the defaults shown from one table | 3 | 2 | medium |

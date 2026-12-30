@@ -13,12 +13,12 @@ pub const DEFAULT_FONT: &str = pt_print_render::AUTO_FONT;
 /// Default font for inline code: the embedded Roboto Mono (FR-MD-07, Q-222).
 pub const DEFAULT_CODE_FONT: &str = pt_print_render::AUTO_FONT;
 /// Default number of copies (FR-CLI-02).
-pub const DEFAULT_COPIES: i64 = 1;
+pub const DEFAULT_COPIES: u32 = 1;
 
 /// Largest `--cut-every` (FR-OUT-05, as C).
 pub const MAX_CUT_EVERY: u32 = 99;
 /// Default status timeout in seconds (FR-CLI-02); a device may need more (Q-110).
-pub const DEFAULT_TIMEOUT_S: i64 = 1;
+pub const DEFAULT_TIMEOUT_S: u32 = 1;
 /// Default RFCOMM channel (FR-CLI-07, Q-63): the search of `-N auto`.
 pub const DEFAULT_BT_CHANNEL: BtChannel = BtChannel::Auto;
 /// Channels tried by `-N auto`, in this order (FR-BT-03, Q-68).
@@ -119,9 +119,10 @@ pub struct Settings {
     pub verbose: bool,
     /// `-f`: an image or text that does not fit is clipped with a warning (FR-CLI-14).
     pub force: bool,
-    pub copies: i64,
+    /// At least 1.
+    pub copies: u32,
     /// Seconds; 0 = wait forever (FR-USB-03); `None` = not given, see [`Settings::status_timeout`].
-    pub timeout: Option<i64>,
+    pub timeout: Option<u32>,
     /// `--margin` (2–127 mm or 14–900 px, Q-94); `None` = printer default (FR-PRN-05).
     pub margin: Option<Ends>,
     /// `--require-tape`: the tape that must be in the printer (FR-EXT-10).
@@ -133,10 +134,9 @@ impl Settings {
     /// if given, otherwise the minimum of the device, otherwise [`DEFAULT_TIMEOUT_S`]
     /// (FR-USB-03, Q-110).
     pub fn status_timeout(&self, device: &DeviceInfo) -> u32 {
-        let seconds = self
-            .timeout
-            .unwrap_or_else(|| device.min_timeout_s.map_or(DEFAULT_TIMEOUT_S, i64::from));
-        u32::try_from(seconds).unwrap_or(u32::MAX)
+        self.timeout
+            .or(device.min_timeout_s)
+            .unwrap_or(DEFAULT_TIMEOUT_S)
     }
 }
 
@@ -226,7 +226,7 @@ pub enum Action {
 mod tests {
     use super::*;
 
-    fn settings(timeout: Option<i64>) -> Settings {
+    fn settings(timeout: Option<u32>) -> Settings {
         Settings {
             font: String::new(),
             code_font: String::new(),

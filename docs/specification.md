@@ -118,7 +118,7 @@ flowchart TD
 | `-f` | `--force` | – | off | Errors of an image or text that does not fit become warnings, the label is clipped (M11.4, Q-131, FR-CLI-14); also a `--vmargin` without effect (Q-168) and a QR code with modules of 1 px (Q-181); with `--list-symbols` all symbols instead of the groups (FR-INF-03), with `--list-fonts` also the members of families (FR-EXT-13); no configuration key |
 | `-v` | `--verbose` | – | off | More details in the requested output: with `--list-symbols` the search words (FR-INF-03, Q-235), with `--list-fonts` the files (FR-EXT-13), with `--list-supported` one line per model (FR-INF-02), with `--version` the build (FR-CLI-05), with `--show-config` all keys (FR-CFG-05), with `--list-connected-usb` the USB ID and the access (FR-EXT-02), with `--list-bluetooth` the state (FR-EXT-14), with `--list-ports` the USB device or the Bluetooth address (FR-PLT-02), when printing a line for every label of a series or copy (FR-EXT-08). Ignored without a message where there are none; no configuration key (Q-241 (7)); with `-q` error V58, and it turns off a `quiet = true` of the configuration file (FR-CLI-12, FR-EXT-19) |
 
-Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and spaces; `--font-size` is a decimal number (M9.11, Q-129): digits with an optional decimal separator `.` or `,` (independent of the locale) and up to 2 decimal places, no unit, 0 or `auto` = automatic, otherwise 0.01–144; `--font-margin` and `--timeout` ≥ 0, `--copies` and `--force-tape-width` ≥ 1, `--text-threshold` 1–100. Otherwise `invalid value for --<option>: '<value>'`, exit 1. Deviation from the C version, which uses `strtol` (invalid input silently yields 0 there, `12pt` yields 12, `--copies 0` prints 1 copy, `--timeout -1` waits infinitely). `-p` takes a length (FR-CLI-13, Q-94).
+Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and spaces; `--font-size` is a decimal number (M9.11, Q-129): digits with an optional decimal separator `.` or `,` (independent of the locale) and up to 2 decimal places, no unit, 0 or `auto` = automatic, otherwise 0.01–144; `--font-margin` and `--timeout` ≥ 0, `--copies` and `--force-tape-width` ≥ 1, all of them at most 4294967295, `--text-threshold` 1–100. Otherwise `invalid value for --<option>: '<value>'`, exit 1. Deviation from the C version, which uses `strtol` (invalid input silently yields 0 there, `12pt` yields 12, `--copies 0` prints 1 copy, `--timeout -1` waits infinitely). `-p` takes a length (FR-CLI-13, Q-94).
 
 ### FR-CLI-03 Print commands (order-dependent)
 
@@ -457,8 +457,8 @@ Default values for global options can be stored in a configuration file. Values 
 | `line-spacing` | number (TOML integer or float, up to 2 decimal places), 0.5–5, or `"auto"` (= not set) | `--line-spacing` before its first occurrence (M11.2) |
 | `line-gap` | number in mm (up to 2 decimal places, 0–20) or string with unit such as `"1.5mm"`, `"4px"` (0–300 px), or `"auto"` (= not set) | `--line-gap` before its first occurrence (M11.2) |
 | `measure-extra` | string, at most 100 characters, no line break; `""` = none | `--measure-extra` (Q-141) |
-| `copies` | integer ≥ 1 | `--copies` |
-| `timeout` | integer ≥ 0, `"auto"` or `"none"` | `--timeout` |
+| `copies` | integer 1–4294967295 | `--copies` |
+| `timeout` | integer 0–4294967295, `"auto"` or `"none"` | `--timeout` |
 | `markdown`, `middlemark`, `chain`, `auto-cut`, `preview`, `debug` | boolean | `-m`, `-M`, `--chain`, `--auto-cut`, `-P`, `--debug` |
 | `latex` | boolean | `--latex` (M12.5) |
 | `high-resolution` | boolean | `--high-resolution` (M9.8) |

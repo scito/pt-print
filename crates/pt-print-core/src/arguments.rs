@@ -394,13 +394,13 @@ pub struct Arguments {
     /// `--require-tape`.
     pub require_tape: Option<&'static TapeInfo>,
     /// `--copies`, ≥ 1 (Q-96).
-    pub copies: Option<i64>,
+    pub copies: Option<u32>,
     /// `--sequence` (FR-EXT-08).
     pub sequence: Option<Sequence>,
     /// `--data` (FR-EXT-09); read by [`crate::prepare`].
     pub data: Option<DataFile>,
     /// `--timeout`, ≥ 0 (Q-96).
-    pub timeout: Option<i64>,
+    pub timeout: Option<u32>,
     /// `-m` / `--no-markdown`.
     pub markdown: Option<bool>,
     /// `--latex` / `--no-latex` (FR-TEX).

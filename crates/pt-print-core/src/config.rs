@@ -352,8 +352,8 @@ pub(crate) fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option
         | "fixed-length" | "wrap" | "rotate" | "rotate-repeat" | "angle" | "flag"
         | "fold-marks" | "cable-diameter" | "invert" | "frame" | "vertical" | "column-gap"
         | "ligatures" | "direction" => set_vertical(values, key, value),
-        "copies" => assign(&mut values.copies, int(value, 1, i64::MAX)),
-        "timeout" => assign(&mut values.timeout, int(value, 0, i64::MAX)),
+        "copies" => assign(&mut values.copies, int(value, 1, i64::from(u32::MAX))),
+        "timeout" => assign(&mut values.timeout, int(value, 0, i64::from(u32::MAX))),
         "markdown" => assign(&mut values.markdown, value.as_bool()),
         "latex" => assign(&mut values.latex, value.as_bool()),
         "middlemark" => assign(&mut values.middlemark, value.as_bool()),
@@ -586,8 +586,8 @@ pub struct ConfigValues {
     pub vmargin: Option<Ends>,
     /// `measure-extra` (Q-141).
     pub measure_extra: Option<String>,
-    pub copies: Option<i64>,
-    pub timeout: Option<i64>,
+    pub copies: Option<u32>,
+    pub timeout: Option<u32>,
     pub markdown: Option<bool>,
     /// `latex` (FR-TEX).
     pub latex: Option<bool>,
@@ -983,7 +983,9 @@ mod tests {
             ("font-size = 145", "font-size"),
             ("align = \"c\"", "align"),
             ("copies = 0", "copies"),
+            ("copies = 4294967296", "copies"),
             ("timeout = -1", "timeout"),
+            ("timeout = 4294967296", "timeout"),
             ("markdown = \"yes\"", "markdown"),
             ("latex = 1", "latex"),
             ("transport = \"serial\"", "transport"),

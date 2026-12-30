@@ -474,3 +474,10 @@ fn fr_prv_01_original_size() {
     let box_height = rgb(&png).height() - 375;
     assert!((400..600).contains(&box_height), "{box_height}");
 }
+
+/// The length of a strip of all copies does not overflow.
+#[test]
+fn fr_prv_01_most_copies() {
+    let png = shown(&["--copies", "4294967295", "--cut-every", "0", "x"]);
+    assert!(rgb(&png).width() > 0);
+}

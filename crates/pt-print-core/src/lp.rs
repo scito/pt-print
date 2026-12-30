@@ -97,7 +97,7 @@ pub(crate) fn print(
     if let [png] = pngs.as_slice() {
         output = ports.spooler.print(png, &arguments(request, lp))?;
     } else {
-        let copies = u32::try_from(request.settings.copies).unwrap_or(1).max(1);
+        let copies = request.settings.copies;
         for copy in 1..=copies {
             for (index, png) in pngs.iter().enumerate() {
                 let result = ports.spooler.print(png, &lp.options);

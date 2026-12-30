@@ -804,13 +804,13 @@ impl Cutting {
     ) -> Self {
         let settings = &request.settings;
         let reference = Profile::of(device).is_reference();
-        let copies = u32::try_from(settings.copies).unwrap_or(1).max(1);
         let sections = u32::try_from(labels.len()).unwrap_or(u32::MAX);
-        let strips = Strips::new(copies, settings.cut_every, sections);
+        let strips = Strips::new(settings.copies, settings.cut_every, sections);
         let job = JobPages::new(labels, strips, reference, margin, maximum);
-        let cut_each =
-            (!reference && device.flags.contains(DeviceFlags::CUT_EACH) && strips.size < copies)
-                .then(|| u8::try_from(strips.size).unwrap_or(u8::MAX));
+        let cut_each = (!reference
+            && device.flags.contains(DeviceFlags::CUT_EACH)
+            && strips.size < strips.copies)
+            .then(|| u8::try_from(strips.size).unwrap_or(u8::MAX));
         let (precut, cut_first) = precut(settings, request, device, job.strips, cut_each);
         Self {
             copies: strips,

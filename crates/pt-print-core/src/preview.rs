@@ -336,7 +336,10 @@ pub(crate) fn image(
     let (before, after) = pieces.margins.unwrap_or_default();
     let piece = |(index, label): (usize, &Label)| {
         let blank_before = if index == 0 { pieces.blank_start } else { 0 };
-        let length = (before + label.image.width() + after) * pieces.copies.max(1);
+        let length = before
+            .saturating_add(label.image.width())
+            .saturating_add(after)
+            .saturating_mul(pieces.copies.max(1));
         // The blank tape at the start already counts for the minimum (Q-198).
         let cut = !pieces.open_end || index + 1 < labels.len();
         let blank_after = if blank_before == 0 && cut {

@@ -199,6 +199,33 @@ fn fr_cfg_04_errors_exit_1() {
     assert!(!dir.path().join("out.png").exists());
 }
 
+/// The file has the range of the command line; before, more copies than that printed one label.
+#[test]
+fn fr_cfg_02_range_of_copies_and_timeout() {
+    for key in ["copies", "timeout"] {
+        let (_dir, file) = config(&format!("{key} = 4294967295\n"));
+        let largest = CliRunner::new()
+            .config_path(&file)
+            .invoke(["--show-config"]);
+        assert_eq!(largest.code, 0, "{largest:?}");
+
+        let (_dir, file) = config(&format!("{key} = 4294967296\n"));
+        let runner = CliRunner::new().config_path(&file);
+        let outcome = runner.invoke(["-L", "A"]);
+        assert_eq!(outcome.code, 1, "{outcome:?}");
+        let message = format!("invalid value for '{key}'");
+        assert!(outcome.stderr.contains(&message), "{outcome:?}");
+        assert_eq!(runner.spooler().jobs().len(), 0);
+
+        let option = format!("--{key}");
+        let outcome = CliRunner::new().invoke([option.as_str(), "4294967296", "-L", "A"]);
+        assert_eq!(
+            outcome.stderr,
+            format!("pt-print: invalid value for --{key}: '4294967296'\n")
+        );
+    }
+}
+
 #[test]
 fn fr_cli_05_help_and_version_read_no_config() {
     let (_dir, path) = config("this is not toml");
