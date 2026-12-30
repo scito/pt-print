@@ -39,6 +39,7 @@ mod preview;
 pub mod qr;
 mod resolution;
 mod rotate;
+mod size_search;
 mod symbol_fonts;
 mod symbols;
 #[cfg(any(test, feature = "testing"))]

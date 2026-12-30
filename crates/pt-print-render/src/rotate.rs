@@ -5,31 +5,17 @@
 use crate::bitmap::Bitmap;
 use crate::compose::{Attempt, Context, LabelStyle, RenderError, RenderEvent, text_block};
 use crate::font_size::FontSize;
-use crate::layout_option::LayoutOption;
-use crate::length::{Ends, Length};
-use crate::line::{self, Line, first_text};
+use crate::length::Ends;
+use crate::line::{self, Line};
 use crate::markdown;
-use crate::max_len::{self, Fitted};
+use crate::max_len::{self, Fitted, Limit};
 use crate::resolution::Resolution;
+use crate::size_search;
 use crate::text::{Align, Rendered, TextError, TextEvent};
 use crate::vertical::{Angle, VAlign, Vertical};
 
 /// The "tape" of an unrotated block without a length: no limit along the label.
 const UNLIMITED: u32 = 1 << 20;
-
-/// One point in hundredths.
-const POINT: u32 = 100;
-
-/// How far above the estimated size the search starts (whole points): the ink width grows
-/// almost in proportion to the size.
-const ESTIMATE_MARGIN: u32 = 2 * POINT;
-
-/// The length of a text block: the option and its value.
-#[derive(Debug, Clone, Copy)]
-struct Limit {
-    option: LayoutOption,
-    length: Length,
-}
 
 /// The compact unrotated block.
 struct Block {
@@ -61,17 +47,7 @@ pub(crate) fn render_rotated(
         )?;
     }
     let vertical = style.vertical;
-    let limit = match (vertical.max_len, vertical.fixed_len) {
-        (Some(length), _) => Some(Limit {
-            option: LayoutOption::MaxLen,
-            length,
-        }),
-        (None, Some(length)) => Some(Limit {
-            option: LayoutOption::FixedLen,
-            length,
-        }),
-        (None, None) => None,
-    };
+    let limit = Limit::of(&vertical);
     if vertical.angle == Angle::Half {
         return half_turn(context, lines, style, limit);
     }
@@ -161,7 +137,7 @@ fn quarter_turn(
     let block =
         context.attempt(|context| compact_block(context, lines, &unrotated, space, limit))?;
     let repeat = style.vertical.rotate_repeat;
-    let fixed = style.vertical.fixed_len.is_some();
+    let fixed = limit.is_some_and(|limit| limit.fixed);
     let Rendered { bitmap, size } = match length_px {
         Some(length) if !block.value.cut && repeat => {
             repeated(context, lines, &unrotated, block, length)?
@@ -279,20 +255,13 @@ fn search(
     if width == 0 {
         return max_len::fit(context, style, space, compact);
     }
-    let min = min.as_centi_points();
-    let estimate = u64::from(min) * u64::from(space) / u64::from(width);
-    let estimate = u32::try_from(estimate).unwrap_or(u32::MAX);
-    let whole = min + estimate.saturating_sub(min) / POINT * POINT;
-    let mut cap = whole.saturating_add(ESTIMATE_MARGIN);
+    let estimate = u64::from(min.as_centi_points()) * u64::from(space) / u64::from(width);
+    let estimate = FontSize::centi_points(u32::try_from(estimate).unwrap_or(u32::MAX));
+    let mut cap = size_search::above(estimate, min);
     if let Some(max) = style.vertical.max_font_size {
-        cap = cap.min(max.as_centi_points());
+        cap = cap.min(max);
     }
-    max_len::fit(
-        context,
-        &at_size(style, Some(FontSize::centi_points(cap))),
-        space,
-        compact,
-    )
+    max_len::fit(context, &at_size(style, Some(cap)), space, compact)
 }
 
 /// A block wider than the tape even at `--min-font-size`: `could not estimate needed font size`
@@ -333,14 +302,7 @@ fn too_long(
     style: &LabelStyle,
     limit: Limit,
 ) -> Result<Bitmap, RenderError> {
-    let error = TextError::TooLong {
-        line: first_text(lines),
-        option: limit.option,
-        length: bitmap.height(),
-        max_len: limit.length,
-        max_px: limit.length.to_px(style.resolution.along),
-        dpi: style.resolution.along,
-    };
+    let error = limit.too_long(lines, bitmap.height(), style.resolution.along);
     if !style.force {
         return Err(error.into());
     }

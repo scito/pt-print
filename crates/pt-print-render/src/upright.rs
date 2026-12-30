@@ -10,25 +10,18 @@ use swash::text::{ClusterBreak, Codepoint};
 use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError, RenderEvent};
 use crate::font_size::FontSize;
-use crate::layout_option::LayoutOption;
-use crate::length::Length;
-use crate::line::{self, Line, LineFont, first_text};
-use crate::max_len;
+use crate::line::{self, Line, LineFont};
+use crate::max_len::{self, Limit};
 use crate::numeric::{extent, round_i64};
 use crate::resolution::Resolution;
 use crate::rotate::fit_rows;
+use crate::size_search::{self, smaller};
 use crate::text::{
-    Align, Face, Ligatures, MEASURE_SUFFIX, Rendered, TextBox, TextError, TextEvent, smaller,
+    Align, Face, Ligatures, MEASURE_SUFFIX, Rendered, TextBox, TextError, TextEvent,
 };
 use crate::vertical::{
     self, Angle, Frame, LineBox, LineDistribution, LineInk, Measures, Problems, VAlign, Vertical,
 };
-
-/// One point in hundredths.
-const POINT: u32 = 100;
-
-/// One step of the second stage of the search: 0.1 pt (FR-TXT-04).
-const TENTH: u32 = 10;
 
 /// A column: the letters of one line of the block.
 struct Column {
@@ -73,8 +66,8 @@ struct Block<'a> {
     rows: usize,
     /// `--vmargin` excluded: the space across the tape in px.
     space: i64,
-    /// `--max-length` or `--fixed-length`: the option, its value and px at the dpi across the tape.
-    limit: Option<(LayoutOption, Length, i64)>,
+    /// `--max-length` or `--fixed-length`.
+    limit: Option<Limit>,
     /// `evenly` and `between` spread the rows over `--fixed-length` (Q-155).
     spread: bool,
     /// The options that place the rows; `--valign` acts across the tape instead.
@@ -140,7 +133,7 @@ fn columns(lines: &[Line], align: Align) -> (Vec<Column>, usize) {
 impl Block<'_> {
     /// Lays the block out at `size`, the rows spread over the length if [`spread`](Self::spread).
     fn layout(&self, context: &mut Context<'_>, size: FontSize, extra: &str) -> Layout {
-        let length = self.limit.filter(|_| self.spread).map(|limit| limit.2);
+        let length = self.limit_px().filter(|_| self.spread);
         let Some(length) = length else {
             return self.layout_over(context, size, extra, None);
         };
@@ -302,50 +295,28 @@ impl Block<'_> {
             .map_or_else(|_| Vec::new(), |placement| placement.baselines)
     }
 
+    /// The limit in px at the dpi across the tape.
+    fn limit_px(&self) -> Option<i64> {
+        let px = |limit: Limit| i64::from(limit.length.to_px(self.resolution.along));
+        self.limit.map(px)
+    }
+
     fn fits(&self, layout: &Layout) -> bool {
-        layout.width <= self.space
-            && self
-                .limit
-                .is_none_or(|(_, _, length)| layout.length() <= length)
+        layout.width <= self.space && self.fits_along(layout)
+    }
+
+    fn fits_along(&self, layout: &Layout) -> bool {
+        let limit = self.limit_px();
+        limit.is_none_or(|length| layout.length() <= length)
     }
 
     /// The largest size of the search grid (FR-TXT-04, FR-LAY-03) at which the block fits, found
     /// by bisection, as large sizes are slow to measure; `None` if the smallest one does not fit.
     fn search(&self, context: &mut Context<'_>, extra: &str) -> Option<FontSize> {
-        let mut fits = |size: u32| {
-            let layout = self.layout(context, FontSize::centi_points(size), extra);
-            self.fits(&layout)
-        };
-        let min = self.vertical.min_size().as_centi_points();
-        let max = self
-            .vertical
-            .max_font_size
-            .map_or(u32::MAX / 2, FontSize::as_centi_points);
-        if min > max || !fits(min) {
-            return None;
-        }
-        // whole points above the minimum: `low` fits, `high` does not
-        let size = |points: u32| min.saturating_add(points.saturating_mul(POINT));
-        let (mut low, mut high) = (0, 8);
-        while size(high) <= max && fits(size(high)) {
-            (low, high) = (high, high * 2);
-        }
-        while high - low > 1 {
-            let middle = low.midpoint(high);
-            if size(middle) <= max && fits(size(middle)) {
-                low = middle;
-            } else {
-                high = middle;
-            }
-        }
-        let mut found = size(low);
-        for _ in 1..POINT / TENTH {
-            if found + TENTH > max || !fits(found + TENTH) {
-                break;
-            }
-            found += TENTH;
-        }
-        Some(FontSize::centi_points(found))
+        let fits = |size| self.fits(&self.layout(context, size, extra));
+        let max = FontSize::centi_points(u32::MAX / 2);
+        let max = self.vertical.max_font_size.unwrap_or(max);
+        size_search::by_bisection(self.vertical.min_size(), max, fits)
     }
 
     /// Draws the letters into an image of the whole block; letters of a column with a common dot
@@ -454,13 +425,8 @@ pub(crate) fn render_upright(
     }
     // rendered at the dpi across the tape and stretched after turning, like images (FR-PRN-07)
     let resolution = Resolution::square(style.resolution.across);
-    let limit = match (style.vertical.max_len, style.vertical.fixed_len) {
-        (Some(length), _) => Some((LayoutOption::MaxLen, length)),
-        (None, Some(length)) => Some((LayoutOption::FixedLen, length)),
-        (None, None) => None,
-    }
-    .map(|(option, length)| (option, length, i64::from(length.to_px(resolution.along))));
-    let fixed = style.vertical.max_len.is_none() && style.vertical.fixed_len.is_some();
+    let limit = Limit::of(&style.vertical);
+    let fixed = limit.filter(|limit| limit.fixed);
     let (columns, rows) = columns(lines, style.align());
     let block = Block {
         fonts: line::fonts(lines),
@@ -470,7 +436,7 @@ pub(crate) fn render_upright(
         rows,
         space: i64::from(style.print_width),
         limit,
-        spread: fixed
+        spread: fixed.is_some()
             && matches!(
                 style.vertical.distribution,
                 LineDistribution::Evenly | LineDistribution::Between
@@ -482,13 +448,13 @@ pub(crate) fn render_upright(
         resolution,
     };
     let Rendered { bitmap, size } = render_block(context, &block, style)?;
-    let bitmap = match limit {
-        Some((_, length, _)) if fixed => fit_rows(
+    let bitmap = match fixed {
+        Some(limit) => fit_rows(
             &bitmap,
-            length.to_px(resolution.along),
+            limit.length.to_px(resolution.along),
             along(style.align()),
         ),
-        _ => bitmap,
+        None => bitmap,
     };
     let turned = if style.vertical.angle == Angle::ThreeQuarters {
         bitmap.rotate_clockwise()
@@ -497,12 +463,13 @@ pub(crate) fn render_upright(
     };
     let label = fit_rows(&turned, style.print_width, style.vertical.valign)
         .stretch_along(style.resolution.stretch());
-    let bitmap = match limit {
+    let bitmap = match fixed {
         // exactly the length along the tape, also in high resolution
-        Some((_, length, _)) if fixed => {
-            max_len::fit_to(&label, length.to_px(style.resolution.along), Align::Left)
+        Some(limit) => {
+            let length = limit.length.to_px(style.resolution.along);
+            max_len::fit_to(&label, length, Align::Left)
         }
-        _ => label,
+        None => label,
     };
     Ok(Rendered::new(bitmap, size))
 }
@@ -565,19 +532,10 @@ fn render_block(
         })?;
     }
     let mut bitmap = block.draw(context, &layout, size, &mut problems)?;
-    if let Some((option, max_len, length)) = block.limit
-        && layout.length() > length
-    {
-        let px = max_len.to_px(block.resolution.along);
-        problems.report(TextError::TooLong {
-            line: first_text(block.lines),
-            option,
-            length: bitmap.height(),
-            max_len,
-            max_px: px,
-            dpi: block.resolution.along,
-        })?;
-        bitmap = fit_rows(&bitmap, px, along(style.align()));
+    if let Some(limit) = block.limit.filter(|_| !block.fits_along(&layout)) {
+        let dpi = block.resolution.along;
+        problems.report(limit.too_long(block.lines, bitmap.height(), dpi))?;
+        bitmap = fit_rows(&bitmap, limit.length.to_px(dpi), along(style.align()));
     }
     let found = problems.into_found().into_iter();
     context

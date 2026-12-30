@@ -9,14 +9,9 @@ use crate::font_size::FontSize;
 use crate::layout_option::LayoutOption;
 use crate::length::Length;
 use crate::line::{Line, first_text};
+use crate::size_search;
 use crate::text::{Align, Rendered, TextError, TextEvent};
 use crate::vertical::Vertical;
-
-/// One point in hundredths.
-const POINT: u32 = 100;
-
-/// One step of the second stage of the search: 0.1 pt (FR-TXT-04).
-const TENTH: u32 = 10;
 
 /// Range of `--max-length` and `--fixed-length` (FR-LAY-01, Q-130 (4), Q-145 (1)): 1–1000 mm in hundredths of a millimetre.
 const RANGE_CENTI_MM: std::ops::RangeInclusive<u32> = 100..=100_000;
@@ -32,11 +27,42 @@ pub fn max_len_in_range(length: Length) -> bool {
 /// The result of [`fit`]: the block, or the last attempt, which is still too long.
 pub(crate) type Fitted = Result<Rendered, Attempt<Rendered>>;
 
-/// The length limit of a text block: the option and its value.
+/// The length of a text block along the label (FR-LAY-02, FR-LAY-04).
 #[derive(Debug, Clone, Copy)]
-struct Limit {
-    option: LayoutOption,
-    length: Length,
+pub(crate) struct Limit {
+    pub length: Length,
+    /// `--fixed-length`: the block is exactly that long, not at most.
+    pub fixed: bool,
+}
+
+impl Limit {
+    /// `--max-length` or `--fixed-length`, which exclude each other (V32).
+    pub fn of(vertical: &Vertical) -> Option<Self> {
+        let limit = |length, fixed| Self { length, fixed };
+        let at_most = vertical.max_len.map(|length| limit(length, false));
+        at_most.or(vertical.fixed_len.map(|length| limit(length, true)))
+    }
+
+    /// The option it comes from, for messages.
+    pub fn option(self) -> LayoutOption {
+        if self.fixed {
+            LayoutOption::FixedLen
+        } else {
+            LayoutOption::MaxLen
+        }
+    }
+
+    /// The error for a block of `length` px at `dpi` along the label.
+    pub fn too_long(self, lines: &[Line], length: u32, dpi: u32) -> TextError {
+        TextError::TooLong {
+            line: first_text(lines),
+            option: self.option(),
+            length,
+            max_len: self.length,
+            max_px: self.length.to_px(dpi),
+            dpi,
+        }
+    }
 }
 
 /// Renders a text block with `render` and keeps it within `--max-length` (FR-LAY-02) or
@@ -50,30 +76,15 @@ pub(crate) fn within_length(
     style: &LabelStyle,
     mut render: impl FnMut(&mut Context<'_>, &LabelStyle) -> Result<Rendered, RenderError>,
 ) -> Result<Rendered, RenderError> {
-    let vertical = &style.vertical;
-    let (limit, fixed) = match (vertical.max_len, vertical.fixed_len) {
-        (Some(length), _) => (
-            Limit {
-                option: LayoutOption::MaxLen,
-                length,
-            },
-            false,
-        ),
-        (None, Some(length)) => (
-            Limit {
-                option: LayoutOption::FixedLen,
-                length,
-            },
-            true,
-        ),
-        (None, None) => return render(context, style),
+    let Some(limit) = Limit::of(&style.vertical) else {
+        return render(context, style);
     };
     let max_px = limit.length.to_px(style.resolution.along);
     let block = match fit(context, style, max_px, render)? {
         Ok(block) => block,
         Err(attempt) => too_long(context, attempt, lines, style, limit)?,
     };
-    Ok(if fixed {
+    Ok(if limit.fixed {
         block.map(|bitmap| fit_to(&bitmap, max_px, style.align()))
     } else {
         block
@@ -118,31 +129,10 @@ pub(crate) fn fit(
     let Some(chosen) = first.value.size else {
         return Ok(Err(first));
     };
-    let min = style.vertical.min_size().as_centi_points();
-    // whole points down from the size chosen without the limit
-    let mut too_large = chosen.as_centi_points();
-    let mut cap = too_large;
-    let (mut size, mut best) = loop {
-        cap = cap.saturating_sub(POINT).max(min);
-        let next = attempt(context, Some(FontSize::centi_points(cap)))?;
-        if fits(&next) {
-            break (cap, next);
-        }
-        if cap == min {
-            return Ok(Err(next));
-        }
-        too_large = cap;
-    };
-    // then tenths up, below the smallest size that was too long
-    while size + TENTH < too_large {
-        let next = attempt(context, Some(FontSize::centi_points(size + TENTH)))?;
-        if !fits(&next) {
-            break;
-        }
-        size += TENTH;
-        best = next;
-    }
-    Ok(Ok(context.keep(best)))
+    // down from the size chosen without the limit
+    let attempt = |size| attempt(context, Some(size));
+    let fitted = size_search::downwards(chosen, style.vertical.min_size(), attempt, fits)?;
+    Ok(fitted.map(|best| context.keep(best)))
 }
 
 /// [`TextError::TooLong`], with `-f` a warning and the block clipped (FR-LAY-02, FR-CLI-14).
@@ -155,14 +145,8 @@ fn too_long(
 ) -> Result<Rendered, RenderError> {
     let max_px = limit.length.to_px(style.resolution.along);
     let block = context.keep(attempt);
-    let error = TextError::TooLong {
-        line: first_text(lines),
-        option: limit.option,
-        length: block.bitmap.width(),
-        max_len: limit.length,
-        max_px,
-        dpi: style.resolution.along,
-    };
+    let dpi = style.resolution.along;
+    let error = limit.too_long(lines, block.bitmap.width(), dpi);
     if !style.force {
         return Err(error.into());
     }

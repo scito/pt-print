@@ -10,7 +10,7 @@ use crate::font_size::FontSize;
 use crate::frame::Frame;
 use crate::length::Length;
 use crate::line::{Line, first_text};
-use crate::max_len;
+use crate::max_len::{self, Limit};
 use crate::numeric::round_u32;
 use crate::rotate;
 use crate::text::{Align, Rendered, TextError, TextEvent};
@@ -87,10 +87,7 @@ pub(crate) fn render_flag(
     let vertical = style.vertical;
     let dpi = style.resolution.along;
     // V16 keeps -F without a length out; then a tenth of nothing is no flag
-    let length = vertical
-        .max_len
-        .or(vertical.fixed_len)
-        .map_or(0, |length| length.to_px(dpi));
+    let length = Limit::of(&vertical).map_or(0, |limit| limit.length.to_px(dpi));
     let wrap = wrap_area(vertical.cable_diameter, length, dpi);
     let geometry = Geometry::new(length, wrap, !vertical.no_fold_marks, dpi)?;
     let side = frame.map_or(0, Frame::side);

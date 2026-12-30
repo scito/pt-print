@@ -9,10 +9,8 @@ use std::rc::Rc;
 use crate::bidi::Direction;
 use crate::compose::{Context, LabelStyle, RenderError, RenderEvent, plain_text};
 use crate::font_size::FontSize;
-use crate::layout_option::LayoutOption;
-use crate::length::Length;
 use crate::line::{self, Line, LineFont};
-use crate::max_len;
+use crate::max_len::{self, Limit};
 use crate::text::{Face, MEASURE_SUFFIX, Rendered, TextEngine, TextError, TextEvent};
 use crate::vertical::{Measures, Vertical};
 
@@ -45,15 +43,7 @@ pub(crate) fn render_wrapped(
     style: &LabelStyle,
 ) -> Result<Rendered, RenderError> {
     let vertical = &style.vertical;
-    let Some((option, limit)) = vertical
-        .max_len
-        .map(|length| (LayoutOption::MaxLen, length))
-        .or_else(|| {
-            vertical
-                .fixed_len
-                .map(|length| (LayoutOption::FixedLen, length))
-        })
-    else {
+    let Some(limit) = Limit::of(vertical) else {
         // V16 prevents this
         return plain_text(context, &plain(lines), style, false);
     };
@@ -70,7 +60,7 @@ pub(crate) fn render_wrapped(
         let face = context.face(&font.font, &font.symbol_fonts, vertical.ligatures)?;
         faces.push(face.with_direction(*direction));
     }
-    let limit_px = i64::from(limit.to_px(style.resolution.along));
+    let limit_px = i64::from(limit.length.to_px(style.resolution.along));
     let mut search = Wrapper::new(&hard, (&fonts, &faces, &directions), style);
     let (size, broken) = if line::is_automatic(&fonts) {
         match search.automatic(context.engine, limit_px) {
@@ -87,14 +77,14 @@ pub(crate) fn render_wrapped(
             None => match search.fixed(context.engine, vertical.min_size(), limit_px) {
                 // every word fits, but not that many lines: the message of FR-TXT-04
                 Some(lines) => (vertical.min_size(), lines),
-                None => return search.word_too_long(context, vertical.min_size(), limit, option),
+                None => return search.word_too_long(context, vertical.min_size(), limit),
             },
         }
     } else {
         let size = line::largest(&fonts, FontSize::AUTOMATIC);
         match search.fixed(context.engine, size, limit_px) {
             Some(lines) => (size, lines),
-            None => return search.word_too_long(context, size, limit, option),
+            None => return search.word_too_long(context, size, limit),
         }
     };
     let limited = LabelStyle {
@@ -368,11 +358,10 @@ impl<'a> Wrapper<'a> {
         &mut self,
         context: &mut Context<'_>,
         size: FontSize,
-        limit: Length,
-        option: LayoutOption,
+        limit: Limit,
     ) -> Result<Rendered, RenderError> {
         let resolution = self.style.resolution;
-        let limit_px = limit.to_px(resolution.along);
+        let limit_px = limit.length.to_px(resolution.along);
         let mut longest = None;
         let mut first = None;
         let lines = self.hard.iter().zip(self.faces.iter().zip(self.fonts));
@@ -391,9 +380,9 @@ impl<'a> Wrapper<'a> {
         let (word, width) = first.unwrap_or_default();
         let error = TextError::WordTooLong {
             word,
-            option,
+            option: limit.option(),
             length: width,
-            max_len: limit,
+            max_len: limit.length,
             max_px: limit_px,
             dpi: resolution.along,
         };

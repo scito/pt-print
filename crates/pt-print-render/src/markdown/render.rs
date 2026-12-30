@@ -17,9 +17,8 @@ use crate::literal::plain;
 use crate::math::{Drawn, Formula, parse_plain};
 use crate::numeric::extent;
 use crate::resolution::Resolution;
-use crate::text::{
-    Align, Face, MEASURE_SUFFIX, Rendered, TextEngine, TextError, TextEvent, smaller,
-};
+use crate::size_search::smaller;
+use crate::text::{Align, Face, MEASURE_SUFFIX, Rendered, TextEngine, TextError, TextEvent};
 use crate::vertical::{self, Frame, LineDistribution, LineInk, Measures, Problems, VBox};
 use crate::{RenderEvent, image};
 

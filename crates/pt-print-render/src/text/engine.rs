@@ -25,7 +25,7 @@ use crate::font_size::FontSize;
 use crate::numeric::{round_i32, round_i64, round_u32, single};
 use crate::resolution::Resolution;
 use crate::vertical::Measures;
-use crate::{bidi, line};
+use crate::{bidi, line, size_search};
 
 /// Appended to each line for the font size search, so that every line gets the same ascenders
 /// and descenders (FR-TXT-04).
@@ -33,9 +33,6 @@ pub const MEASURE_SUFFIX: &str = "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLM
 
 /// Safety limit of the automatic search in whole points; far above any tape width.
 const MAX_FONT_SIZE: u32 = 1000;
-
-/// Step of the second stage of the automatic search: 0.1 pt (FR-TXT-04, M9.11).
-pub(super) const SEARCH_STEP: u32 = 10;
 
 /// Default of `--text-threshold`: coverage in percent from which a dot of text is black, as libgd
 /// (8 levels, black from level 4, FR-TXT-06).
@@ -411,28 +408,8 @@ impl TextEngine {
         max: Option<FontSize>,
         mut height: impl FnMut(&mut Self, FontSize) -> i64,
     ) -> Option<FontSize> {
-        let limit = max
-            .unwrap_or(FontSize::points(MAX_FONT_SIZE))
-            .as_centi_points();
-        let mut fits = |engine: &mut Self, size: u32| {
-            size <= limit && height(engine, FontSize::centi_points(size)) <= want_px
-        };
-        let point = FontSize::points(1).as_centi_points();
-        let mut found = None;
-        let mut size = min.as_centi_points();
-        while fits(self, size) {
-            found = Some(size);
-            size += point;
-        }
-        let whole = found?;
-        for step in 1..point / SEARCH_STEP {
-            let size = whole + step * SEARCH_STEP;
-            if !fits(self, size) {
-                break;
-            }
-            found = Some(size);
-        }
-        found.map(FontSize::centi_points)
+        let max = max.unwrap_or(FontSize::points(MAX_FONT_SIZE));
+        size_search::upwards(min, max, |size| height(self, size) <= want_px)
     }
 
     /// The measures of the font at `size` (FR-TXT-07): the normal line spacing N (ascender −

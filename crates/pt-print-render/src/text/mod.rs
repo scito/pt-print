@@ -16,10 +16,10 @@ use crate::bitmap::Bitmap;
 use crate::font_size::FontSize;
 use crate::line::LineFont;
 use crate::resolution::Resolution;
+use crate::size_search::smaller;
 use crate::vertical::{Frame, LineInk, Measures, Problems, VBox, Vertical};
 use crate::words::named;
 use crate::{line, vertical};
-use engine::SEARCH_STEP;
 
 pub use engine::{
     DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, MAX_TEXT_THRESHOLD,
@@ -198,13 +198,6 @@ fn render_forced(
     let bitmap = render_lines(engine, rows, texts, style, size, &mut problems)?;
     events.extend(problems.into_found().into_iter().map(TextEvent::Forced));
     Ok(bitmap)
-}
-
-/// The next smaller automatic size, 0.1 pt less; `None` below `min`, the smallest size
-/// (FR-TXT-04, `--min-font-size`).
-pub(crate) fn smaller(size: FontSize, min: FontSize) -> Option<FontSize> {
-    let next = size.as_centi_points().checked_sub(SEARCH_STEP)?;
-    (next >= min.as_centi_points()).then_some(FontSize::centi_points(next))
 }
 
 /// The height of the image of a block: `print_width`, with [`TextStyle::compact`] the height of
