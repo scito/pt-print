@@ -577,14 +577,14 @@ For the test of `--require-tape` with the right tape see G1 and G2 above, which 
 
 ## M14 checklist: printing after the simplification of the code (FR-USB, FR-BT, FR-OUT-05, FR-PRN-08, FR-EXT-19)
 
-12 mm tape, about 50 cm in total. M14 changed how the code for the connection, the session with the printer, the pages and the strips is arranged, not the bytes sent, which tests with a simulated printer compare. This checks that a real printer still agrees. `--no-config` keeps the configuration file out of the tests. S1 and S2 print nothing.
+12 mm tape, about 50 cm in total. M14 changed how the code for the connection, the session with the printer, the pages and the strips is arranged, not the bytes sent, which tests with a simulated printer compare. This checks that a real printer still agrees. `--no-config` keeps the configuration file out of the tests. S1 and S2 print nothing. First check with `pt-print --version` that the new version runs, not an installed older one. S1–S6 were run on Linux with v0.3.1-110-g55dd4f3.
 
 | Test | Command | Expected | Result |
 |---|---|---|---|
-| S1 | `pt-print --no-config -U --info` | status with the tape in the printer | open |
-| S2 | `pt-print --no-config -B auto --info` | as S1, over Bluetooth | open |
-| S3 | `pt-print --no-config -U -v -s 12 --copies 2 M14` | two labels, cut from each other; `printed copy 1 of 2` and `printed copy 2 of 2`, each when its label is done | open |
-| S4 | `pt-print --no-config -B auto -v -s 12 --copies 3 --cut-every 2 M14` | a strip of two labels that are not cut from each other, then a single label; `printed copies 1-2 of 3` and `printed copy 3 of 3` | open |
-| S5 | `pt-print --no-config -B auto --debug --compress -s 12 --frame M14` | a complete label with a frame, no white or shifted columns; no error in the lines of `--debug` | open |
-| S6 | `pt-print --no-config -B auto -s 12 M14`, with the cover open | `no media (no tape or cover open)` with the advice, exit 1; the tape stands still | open |
+| S1 | `pt-print --no-config -U --info` | status with the tape in the printer | OK (2026-12-30): 12 mm laminated tape, `error = 0x0000` |
+| S2 | `pt-print --no-config -B auto --info` | as S1, over Bluetooth | OK (2026-12-30): found on channel 2, the same status as S1 |
+| S3 | `pt-print --no-config -U -v -s 12 --copies 2 M14` | two labels, cut from each other; `printed copy 1 of 2` and `printed copy 2 of 2`, each when its label is done | OK (2026-12-30, owner): both labels and both lines |
+| S4 | `pt-print --no-config -B auto -v -s 12 --copies 3 --cut-every 2 M14` | a strip of two labels that are not cut from each other, then a single label; `printed copies 1-2 of 3` and `printed copy 3 of 3` | OK (2026-12-30, owner): strip and single label, both lines |
+| S5 | `pt-print --no-config -B auto --debug --compress -s 12 --frame M14` | a complete label with a frame, no white or shifted columns; no error in the lines of `--debug` | OK (2026-12-30, owner): complete label; no error in the status replies |
+| S6 | `pt-print --no-config -B auto -s 12 M14`, with the cover open | `no media (no tape or cover open)` with the advice, exit 1; the tape stands still | OK (2026-12-30, owner) with a deviation at the first try: the status before printing did not report the open cover yet, so the label was sent, and the message came after `image size …`. At the second try it came before anything was sent. Opened while printing: the same message. After closing the cover the printer had to be switched off and on (Q-233), then it printed. In a run before with the version before M14 (db26092) the message came at the first try, and closing the cover was enough |
 | S7 | on Windows: `pt-print --no-config -U -s 12 M14` | one label; an unused part of the USB code of Windows was removed (Q-245) | open |
