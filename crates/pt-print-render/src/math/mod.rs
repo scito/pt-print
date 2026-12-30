@@ -19,6 +19,11 @@ use crate::resolution::Resolution;
 use crate::text::{Face, TextBox, TextEngine};
 use ratex::{CharMeasures, Element, Rejected};
 
+/// The main `KaTeX` font, whose name table gives the version of the fonts of formulas (FR-EXT-19).
+pub(crate) fn katex_main_font() -> Option<std::sync::Arc<[u8]>> {
+    ratex::main_font()
+}
+
 /// Thickness in em of the thin strokes of the fonts for formulas; they are drawn at least 1 dot
 /// thick (FR-TEX-03, Q-157 (6)).
 const HAIRLINE_EM: f32 = 0.04;

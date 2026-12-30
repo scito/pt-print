@@ -1530,6 +1530,47 @@ fn fr_inf_03_list_symbols() {
 }
 
 #[test]
+fn fr_ext_19_version_verbose() {
+    // -v before or after -V, also in one cluster
+    let plain = run(&["-V"]).stdout;
+    assert_eq!(plain.lines().count(), 1, "{plain}");
+    for args in [&["-V", "-v"][..], &["-v", "--version"], &["-Vv"]] {
+        let outcome = CliRunner::new()
+            .config_path("/home/x/.config/pt-print/config.toml")
+            .invoke(args.iter().copied());
+        assert_eq!((outcome.code, outcome.stderr.as_str()), (0, ""), "{args:?}");
+        let lines: Vec<&str> = outcome.stdout.lines().collect();
+        assert_eq!(lines[0], plain.trim_end());
+        let keys: Vec<&str> = lines[1..]
+            .iter()
+            .map(|line| line.split(": ").next().unwrap())
+            .collect();
+        assert_eq!(keys, ["target", "rustc", "fonts", "unicode", "config file"]);
+        assert!(
+            lines[3].starts_with("fonts: Roboto 3.016, Roboto Mono "),
+            "{}",
+            lines[3]
+        );
+        assert_eq!(
+            lines[5],
+            "config file: /home/x/.config/pt-print/config.toml"
+        );
+    }
+    // without a home directory
+    let outcome = run(&["-V", "-v"]);
+    assert!(
+        outcome
+            .stdout
+            .ends_with("config file: unknown, no home directory\n"),
+        "{}",
+        outcome.stdout
+    );
+    // -h comes first, a syntax error too (-V is executed after parsing)
+    assert!(run(&["-V", "-h"]).stdout.contains("Usage:"));
+    assert_eq!(run(&["-V", "--bogus"]).code, 64);
+}
+
+#[test]
 fn fr_inf_02_verbose() {
     // FR-EXT-19: one line per model with its properties, no P-Lite entries
     let outcome = run(&["--list-supported", "-v"]);

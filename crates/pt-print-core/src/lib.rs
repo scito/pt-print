@@ -59,8 +59,8 @@ pub use pt_print_render::{
     is_font_file, line_gap_in_range, max_len_in_range, measure_extra_valid, widths_name,
 };
 pub use pt_print_render::{
-    FileImageSource, FontDetails, FontFamily, FontGroup, FontProvider, ImageSource, RenderError,
-    RenderEvent, SystemFonts, TextError, TextEvent,
+    EmbeddedFont, FileImageSource, FontDetails, FontFamily, FontGroup, FontProvider, ImageSource,
+    RenderError, RenderEvent, SystemFonts, TextError, TextEvent, UNICODE_VERSION, embedded_fonts,
 };
 pub use records::{RecordName, RecordPlace, Records, Sequence, UnknownPlaceholder};
 pub use request::{

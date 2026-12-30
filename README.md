@@ -20,7 +20,7 @@ Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bl
 
 I own a Brother PT-P710BT label printer and wanted to use it on Linux. I built `pt-print` to meet that need, and as a learning project for agentic software development: it is developed spec-driven with Claude Code, based on a written [specification](docs/specification.md). Only the PT-P710BT has been tested on a device; see [Supported printers](#supported-printers).
 
-If `pt-print` is useful to you too, great; if not, it was still fun to build. Feel free to use it. If you run into problems, please [open an issue](https://github.com/scito/pt-print/issues). The two original projects are proven alternatives; see [Comparison with related projects](#comparison-with-related-projects).
+If `pt-print` is useful to you too, great; if not, it was still fun to build. Feel free to use it. If you run into problems, please [open an issue](https://github.com/scito/pt-print/issues) with the output of `pt-print --version -v`. The two original projects are proven alternatives; see [Comparison with related projects](#comparison-with-related-projects).
 
 ## Features
 
@@ -751,7 +751,7 @@ Defaults for the global options can be stored in a configuration file:
 | Windows | `%APPDATA%\pt-print\config.toml` |
 | macOS | `~/Library/Application Support/pt-print/config.toml` |
 
-A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
+A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads; `pt-print --version -v` shows the path of the default file.
 
 The keys are the long option names without `--`: `font`, `code-font`, `symbol-fonts`, `ligatures`, `direction`, `font-size`, `text-threshold`, `image-threshold`, `dither`, `vmargin`, `invert`, `frame`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-length`, `fixed-length`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `cut-every`, `halfcut`, `high-resolution`, `compress`, `mirror`, `full-width`, `compensate-cut`, `multi-label`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Words are written in full here. Unknown keys and invalid values stop with an error naming the key.
 
@@ -937,11 +937,11 @@ The options of all platforms; an option that exists only on some platforms names
 | `--list-bluetooth` | Show the paired Bluetooth printers and their addresses (for -B) *(Linux only)* |
 | `--list-ports` | Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port) *(Windows and macOS only)* |
 | `-q, --quiet` | Print nothing but errors and the requested output |
-| `-v, --verbose` | Show more in lists: the properties of --list-supported, the search words of --list-symbols, the files of --list-fonts |
+| `-v, --verbose` | Show more: the properties of --list-supported, the search words of --list-symbols, the files of --list-fonts, the build with --version |
 | `--debug` | Enable debug output |
 | `-h, --help` | Give this help list |
 | `--usage` | Give a short usage message |
-| `-V, --version` | Print program version |
+| `-V, --version` | Print program version, with --verbose also the build |
 
 <!-- end of the generated options -->
 

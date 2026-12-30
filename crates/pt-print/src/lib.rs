@@ -200,6 +200,23 @@ fn list_bluetooth(env: &mut Env<'_>) -> std::io::Result<u8> {
     })
 }
 
+/// `--version`, with `-v` the build (FR-CLI-05, FR-EXT-19).
+fn version(verbose: bool, env: &mut Env<'_>) -> std::io::Result<u8> {
+    let build = verbose.then(|| messages::Build {
+        target: env!("PT_PRINT_TARGET"),
+        rustc: env!("PT_PRINT_RUSTC"),
+        fonts: pt_print_core::embedded_fonts(),
+        unicode: pt_print_core::UNICODE_VERSION,
+        config_path: env.config_path.clone(),
+    });
+    write!(
+        env.stdout,
+        "{}",
+        messages::version(env!("PT_PRINT_VERSION"), build.as_ref())
+    )?;
+    Ok(exit::SUCCESS)
+}
+
 fn try_run<I, T>(args: I, env: &mut Env<'_>) -> std::io::Result<u8>
 where
     I: IntoIterator<Item = T>,
@@ -211,6 +228,7 @@ where
             write!(env.stdout, "{text}")?;
             return Ok(exit::SUCCESS);
         }
+        Ok(Parsed::Version { verbose }) => return version(verbose, env),
         Ok(Parsed::Usage) => {
             write!(env.stdout, "{}", args::usage(env.platform))?;
             return Ok(exit::SUCCESS);

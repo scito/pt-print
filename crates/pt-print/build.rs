@@ -16,6 +16,17 @@ fn main() {
         .filter(|text| !text.is_empty());
     let version = describe.unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned());
     println!("cargo:rustc-env=PT_PRINT_VERSION={version}");
+    // `--version -v` (FR-EXT-19): the target and the compiler of this build
+    let target = std::env::var("TARGET").unwrap_or_default();
+    println!("cargo:rustc-env=PT_PRINT_TARGET={target}");
+    let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+    let rustc = Command::new(rustc)
+        .arg("--version")
+        .output()
+        .ok()
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map_or_default(|text| text.trim().trim_start_matches("rustc ").to_owned());
+    println!("cargo:rustc-env=PT_PRINT_RUSTC={rustc}");
     println!("cargo:rerun-if-changed=../../.git/HEAD");
     println!("cargo:rerun-if-changed=../../.git/refs");
     println!("cargo:rerun-if-changed=../../.git/index");

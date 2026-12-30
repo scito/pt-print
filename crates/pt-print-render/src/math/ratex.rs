@@ -63,6 +63,11 @@ pub(super) struct Layout {
     pub elements: Vec<Element>,
 }
 
+/// The main font of formulas, for its version (FR-EXT-19).
+pub(super) fn main_font() -> Option<Arc<[u8]>> {
+    font("Main-Regular")
+}
+
 /// The font file of a font name of [`Element::Glyph`].
 pub(super) fn font(name: &str) -> Option<Arc<[u8]>> {
     ratex_katex_fonts::ttf_bytes(&format!("KaTeX_{name}.ttf")).map(|bytes| bytes.as_ref().into())

@@ -4,9 +4,9 @@
 use std::fmt::Write as _;
 
 use pt_print_core::{
-    ConnectedPrinter, Event, FontFamily, InfoReport, LabelLengths, LongLabel, OptionId,
-    PairedDevice, Platform, PngWritten, PrinterError, PrinterModel, RenderError, RenderEvent,
-    SerialPortInfo, SerialPortKind, Strips, Symbol, SymbolGroup, TextError, TextEvent,
+    ConnectedPrinter, EmbeddedFont, Event, FontFamily, InfoReport, LabelLengths, LongLabel,
+    OptionId, PairedDevice, Platform, PngWritten, PrinterError, PrinterModel, RenderError,
+    RenderEvent, SerialPortInfo, SerialPortKind, Strips, Symbol, SymbolGroup, TextError, TextEvent,
     UseCaseError, ValidationError, error_names, escape_unicode, media_type_name, raw_dump,
     tape_color_name, text_color_name, widths_name,
 };
@@ -513,6 +513,47 @@ pub fn connected_list(printers: &[ConnectedPrinter]) -> String {
         );
         text
     })
+}
+
+/// What `--version -v` shows besides the version (FR-EXT-19).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Build {
+    /// The target triple, e.g. `x86_64-unknown-linux-gnu`.
+    pub target: &'static str,
+    /// `rustc --version` without `rustc `.
+    pub rustc: &'static str,
+    /// The embedded fonts.
+    pub fonts: Vec<EmbeddedFont>,
+    /// The Unicode version of the symbols.
+    pub unicode: &'static str,
+    /// The default configuration file; `None` if the home directory is unknown.
+    pub config_path: Option<std::path::PathBuf>,
+}
+
+/// Output of `--version` (FR-CLI-05), with `build` (`-v`, FR-EXT-19) one line `<what>: <value>`
+/// for each of its parts.
+pub fn version(version: &str, build: Option<&Build>) -> String {
+    let mut text = format!("{PROGRAM} {version}\n");
+    if let Some(build) = build {
+        let fonts: Vec<String> = build
+            .fonts
+            .iter()
+            .map(|font| format!("{} {}", font.family, font.version))
+            .collect();
+        let config = build.config_path.as_ref().map_or_else(
+            || "unknown, no home directory".to_owned(),
+            |path| path.display().to_string(),
+        );
+        let _ = write!(
+            text,
+            "target: {}\nrustc: {}\nfonts: {}\nunicode: {}\nconfig file: {config}\n",
+            build.target,
+            build.rustc,
+            fonts.join(", "),
+            build.unicode
+        );
+    }
+    text
 }
 
 /// Output of `--list-supported -v` (FR-INF-02, FR-EXT-19): the header, then one line per model,

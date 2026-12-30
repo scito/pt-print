@@ -53,6 +53,7 @@ pub use compose::{
 };
 pub use contents::{Contents, Cut, Side, Size};
 pub use drawing::{DrawError, ViewBox, draw_stroke_in_range};
+pub use embedded::{EmbeddedFont, UNICODE_VERSION, embedded_fonts};
 pub use escape::{InvalidCharacter, Special, escape_unicode, special_part, unescape_unicode};
 pub use font::{
     AUTO_FONT, FontData, FontError, FontFamily, FontProvider, FontSpec, SystemFonts, find_fonts,

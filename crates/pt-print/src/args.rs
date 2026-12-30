@@ -74,6 +74,11 @@ pub enum Parsed {
     Text(String),
     /// `--usage`.
     Usage,
+    /// `--version`, with `--verbose` the build (FR-CLI-05, FR-EXT-19).
+    Version {
+        /// `--verbose`.
+        verbose: bool,
+    },
     /// `--list-supported`, with `--verbose` one line per model (FR-INF-02, FR-EXT-19).
     ListSupported {
         /// `--verbose`.
@@ -735,8 +740,8 @@ fn definition(platform: Platform) -> Command {
             flag("verbose", "verbose")
                 .short('v')
                 .help(
-                    "Show more in lists: the properties of --list-supported, the search words of \
-                     --list-symbols, the files of --list-fonts",
+                    "Show more: the properties of --list-supported, the search words of \
+                     --list-symbols, the files of --list-fonts, the build with --version",
                 ),
             flag("debug", "debug").help("Enable debug output"),
             Arg::new("help").short('h').long("help").action(ArgAction::Help).help("Give this help list"),
@@ -744,8 +749,8 @@ fn definition(platform: Platform) -> Command {
             Arg::new("version")
                 .short('V')
                 .long("version")
-                .action(ArgAction::Version)
-                .help("Print program version"),
+                .action(ArgAction::SetTrue)
+                .help("Print program version, with --verbose also the build"),
         ])
 }
 
@@ -895,6 +900,12 @@ where
             };
         }
     };
+    // after parsing, so that -v counts after -V too (FR-EXT-19); the help comes first
+    if matches.get_flag("version") {
+        return Ok(Parsed::Version {
+            verbose: matches.get_flag("verbose"),
+        });
+    }
     let lists = [
         "list-supported",
         "list-symbols",

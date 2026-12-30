@@ -7,6 +7,8 @@ use std::io::Read;
 use std::sync::OnceLock;
 
 use flate2::read::ZlibDecoder;
+use skrifa::string::StringId;
+use skrifa::{FontRef, MetadataProvider};
 
 use crate::font::FontData;
 use crate::text::Face;
@@ -78,6 +80,64 @@ const SYMBOLS: [&[u8]; 3] = [
 /// Noto Emoji, a variable font set in the weight 400 (Q-215).
 const EMOJI: &[u8] = face!("NotoEmoji");
 
+/// The Unicode version of the built-in symbols (FR-INF-03), from `data/symbols.tsv`.
+pub const UNICODE_VERSION: &str = env!("PT_PRINT_UNICODE_VERSION");
+
+/// An embedded font family and its version, for `--version -v` (FR-EXT-19).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmbeddedFont {
+    /// Family name, e.g. `Roboto`.
+    pub family: String,
+    /// Version of the font file, e.g. `3.016`.
+    pub version: String,
+}
+
+/// The embedded font families with their versions, from the name table of one face each: Roboto,
+/// Roboto Mono, the fonts for symbols in the order they are searched, Noto Emoji and the `KaTeX`
+/// fonts of formulas (FR-PLT-03, FR-TEX-03).
+pub fn embedded_fonts() -> Vec<EmbeddedFont> {
+    let embedded = [
+        ROBOTO[0],
+        ROBOTO_MONO[0],
+        SYMBOLS[0],
+        SYMBOLS[1],
+        SYMBOLS[2],
+        EMOJI,
+    ];
+    let mut files: Vec<std::sync::Arc<[u8]>> = embedded
+        .iter()
+        .filter_map(|compressed| decompress(compressed))
+        .map(Into::into)
+        .collect();
+    files.extend(crate::math::katex_main_font());
+    files.iter().filter_map(|bytes| describe(bytes)).collect()
+}
+
+/// Family and version of a font file; `Version 3.016; 2023` and `Version 2.008` give `3.016` and
+/// `2.008`.
+fn describe(bytes: &[u8]) -> Option<EmbeddedFont> {
+    let face = FontRef::new(bytes).ok()?;
+    let name = |id: StringId| {
+        face.localized_strings(id)
+            .english_or_first()
+            .map(|name| name.chars().collect::<String>())
+    };
+    let family = name(StringId::TYPOGRAPHIC_FAMILY_NAME).or_else(|| name(StringId::FAMILY_NAME))?;
+    // the KaTeX fonts are named `KaTeX_Main`, `KaTeX_Math`, …
+    let family = if family.starts_with("KaTeX_") {
+        "KaTeX".to_owned()
+    } else {
+        family
+    };
+    let version = name(StringId::VERSION_STRING)?;
+    let version = version.trim_start_matches("Version").trim();
+    let version = version.split([';', ' ']).next().unwrap_or(version);
+    Some(EmbeddedFont {
+        family,
+        version: version.to_owned(),
+    })
+}
+
 type LazyFace = OnceLock<Option<Face>>;
 
 /// The face of an embedded font, decompressed on first use.
@@ -128,5 +188,42 @@ impl RobotoStyle {
             bold: weight > f32::from(LAST_REGULAR_WEIGHT),
             italic,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// FR-EXT-19: the families with the versions of their files (`tests/fonts/README.md`).
+    #[test]
+    fn fr_ext_19_embedded_fonts() {
+        let fonts: Vec<String> = embedded_fonts()
+            .iter()
+            .map(|font| format!("{} {}", font.family, font.version))
+            .collect();
+        assert_eq!(
+            fonts[..6],
+            [
+                "Roboto 3.016",
+                "Roboto Mono 3.001",
+                "Noto Sans Symbols 2 2.008",
+                "Noto Sans Math 3.000",
+                "Noto Sans Symbols 2.003",
+                "Noto Emoji 3.002",
+            ]
+        );
+        assert_eq!(fonts.len(), 7);
+        assert!(fonts[6].starts_with("KaTeX "), "{fonts:?}");
+    }
+
+    /// FR-EXT-19: the version of the header of `data/symbols.tsv`.
+    #[test]
+    fn fr_ext_19_unicode_version() {
+        let header = include_str!("../../../data/symbols.tsv");
+        assert!(
+            header.contains(&format!("from Unicode {UNICODE_VERSION} and")),
+            "{UNICODE_VERSION}"
+        );
     }
 }
