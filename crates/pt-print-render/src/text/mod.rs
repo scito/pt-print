@@ -157,7 +157,7 @@ impl Lines for Rows<'_> {
             .measures(self.lines, &self.texts, size, self.resolution)
     }
 
-    fn boxes(&mut self, size: FontSize) -> Result<Vec<TextBox>, RenderError> {
+    fn boxes(&mut self, size: FontSize) -> Result<Vec<Option<TextBox>>, RenderError> {
         let measure = |row: &Row| {
             let size = row.font.size_at(size);
             self.engine
@@ -170,12 +170,12 @@ impl Lines for Rows<'_> {
         &mut self,
         _index: usize,
         _size: FontSize,
-        text: &TextBox,
+        text: Option<TextBox>,
         _image_height: i64,
     ) -> Result<LaidOut<i32>, RenderError> {
         Ok(LaidOut {
-            content: text.left,
-            width: text.width(),
+            content: text.map_or(0, |ink| ink.left),
+            width: text.map_or(0, |ink| ink.width()),
             image_height: None,
         })
     }
@@ -380,23 +380,16 @@ mod tests {
     fn fr_txt_04_measure_grows_with_size() {
         let face = roboto();
         let mut engine = TextEngine::new();
-        let small = engine.measure(&face, "Hg", FontSize::points(10), DPI_180);
-        let large = engine.measure(&face, "Hg", FontSize::points(20), DPI_180);
+        let mut measure =
+            |text, points| engine.measure(&face, text, FontSize::points(points), DPI_180);
+        let (small, large) = (measure("Hg", 10).unwrap(), measure("Hg", 20).unwrap());
         assert!(small.height() > 0 && large.height() > small.height());
         assert!(
             small.top < 0 && small.bottom > 0,
             "descender below the baseline: {small:?}"
         );
-        assert_eq!(
-            engine.measure(&face, "", FontSize::points(10), DPI_180),
-            TextBox::default()
-        );
-        assert_eq!(
-            engine
-                .measure(&face, " ", FontSize::points(10), DPI_180)
-                .width(),
-            0
-        );
+        // D16: no ink is no box
+        assert_eq!((measure("", 10), measure(" ", 10)), (None, None));
     }
 
     #[test]
@@ -405,9 +398,21 @@ mod tests {
         let mut engine = TextEngine::new();
         let size = engine.find_font_size(&face, "Hallo", 76, DPI_180).unwrap();
         let text = format!("Hallo{MEASURE_SUFFIX}");
-        assert!(engine.measure(&face, &text, size, DPI_180).height() <= 76);
+        assert!(
+            engine
+                .measure(&face, &text, size, DPI_180)
+                .unwrap()
+                .height()
+                <= 76
+        );
         let next = FontSize::centi_points(size.as_centi_points() + 10);
-        assert!(engine.measure(&face, &text, next, DPI_180).height() > 76);
+        assert!(
+            engine
+                .measure(&face, &text, next, DPI_180)
+                .unwrap()
+                .height()
+                > 76
+        );
         assert_eq!(engine.find_font_size(&face, "Hallo", 3, DPI_180), None);
     }
 
@@ -605,7 +610,7 @@ mod tests {
                 right: right as i32 - 10,
                 bottom: bottom as i32 - 40,
             };
-            assert_eq!(bounds, drawn_box, "{resolution:?}");
+            assert_eq!(bounds, Some(drawn_box), "{resolution:?}");
         }
     }
 

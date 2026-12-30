@@ -34,7 +34,8 @@ struct Column {
 struct Letter {
     column: usize,
     index: usize,
-    ink: TextBox,
+    /// `None` for a space.
+    ink: Option<TextBox>,
     x: i64,
     baseline: i64,
 }
@@ -159,7 +160,7 @@ impl Block<'_> {
         spread: Option<i64>,
     ) -> Layout {
         let across = self.resolution.across;
-        let inks: Vec<Vec<TextBox>> = self
+        let inks: Vec<Vec<Option<TextBox>>> = self
             .columns
             .iter()
             .zip(self.faces.iter().zip(&self.fonts))
@@ -181,21 +182,23 @@ impl Block<'_> {
             if number > 0 {
                 x += gap;
             }
-            let width = inks.iter().map(TextBox::width).max().unwrap_or(0);
+            let width = inks.iter().flatten().map(TextBox::width).max().unwrap_or(0);
             for (index, ink) in inks.iter().enumerate() {
                 placed.push(Letter {
                     column: number,
                     index,
                     ink: *ink,
-                    x: x + i64::from((width - ink.width()) / 2 - ink.left),
+                    x: x + ink.map_or(0, |ink| i64::from((width - ink.width()) / 2 - ink.left)),
                     baseline: at(&baselines, column.start + 2 * index),
                 });
             }
             x += i64::from(width);
         }
-        let inked = || placed.iter().filter(|letter| letter.ink.height() > 0);
-        let top = inked().map(|l| l.baseline + i64::from(l.ink.top)).min();
-        let bottom = inked().map(|l| l.baseline + i64::from(l.ink.bottom)).max();
+        let inked = || placed.iter().filter_map(|l| Some((l.baseline, l.ink?)));
+        let top = inked().map(|(line, ink)| line + i64::from(ink.top)).min();
+        let bottom = inked()
+            .map(|(line, ink)| line + i64::from(ink.bottom))
+            .max();
         Layout {
             letters: placed,
             width: x,
@@ -210,27 +213,28 @@ impl Block<'_> {
         context: &mut Context<'_>,
         size: FontSize,
         extra: &str,
-        inks: &[Vec<TextBox>],
+        inks: &[Vec<Option<TextBox>>],
         spread: Option<i64>,
     ) -> Vec<i64> {
         let suffix = format!("{MEASURE_SUFFIX}{}", self.settings.measuring_extra(extra));
         // columns in different fonts or sizes share the rows (Q-214)
         let mut font_measures: Option<Measures> = None;
-        let mut suffix_ink = TextBox::default();
+        let mut suffix_ink = None;
         line::by_font(&self.fonts, |same| {
             let (face, size) = (&self.faces[same[0]], self.fonts[same[0]].size_at(size));
             let ink = context.engine.measure(face, &suffix, size, self.resolution);
-            suffix_ink = suffix_ink.union(ink);
+            suffix_ink = TextBox::join(suffix_ink, ink);
             let next = context.engine.font_measures(face, size, self.resolution);
             font_measures = Some(font_measures.map_or(next, |others| others.beside(next)));
         });
         // the ink of the letters on each row, those between two rows apart
         let mut on_row: Vec<Vec<TextBox>> = vec![Vec::new(); self.rows];
         let mut texts: Vec<(i64, i64)> = Vec::new();
-        let edges = |ink: &TextBox| (i64::from(ink.top), i64::from(ink.bottom));
-        let (suffix_top, suffix_bottom) = edges(&suffix_ink);
+        let edges = |ink: &TextBox| TextBox::rows(Some(*ink));
+        let (suffix_top, suffix_bottom) = TextBox::rows(suffix_ink);
         for (column, inks) in self.columns.iter().zip(inks) {
-            for (index, ink) in inks.iter().enumerate().filter(|(_, ink)| ink.height() > 0) {
+            let inked = inks.iter().enumerate();
+            for (index, ink) in inked.filter_map(|(index, ink)| Some((index, ink.as_ref()?))) {
                 let position = column.start + 2 * index;
                 if position % 2 == 0
                     && let Some(row) = on_row.get_mut(position / 2)
@@ -336,10 +340,9 @@ impl Block<'_> {
                 .columns
                 .get(letter.column)
                 .and_then(|column| column.letters.get(letter.index));
-            let Some(text) = text.filter(|_| letter.ink.height() > 0) else {
+            let (Some(text), Some(ink)) = (text, letter.ink) else {
                 continue;
             };
-            let ink = letter.ink;
             let mut dots = Bitmap::new(extent(ink.width()), extent(ink.height()));
             context.engine.draw(
                 &self.faces[letter.column],

@@ -10,6 +10,7 @@ mod common;
 use std::path::Path;
 
 use common::{CliRunner, Outcome};
+use pt_print_render::Bitmap;
 
 /// Renders with `args` into `dir/out.png` and returns the outcome and the PNG.
 fn png(runner: &CliRunner, dir: &Path, args: &[&str]) -> (Outcome, Option<Vec<u8>>) {
@@ -136,5 +137,27 @@ fn fr_tex_03_with_other_options() {
             image(&["--latex", "-t", r"$\frac{a}{b}$"]),
             "{option:?}"
         );
+    }
+}
+
+/// The first and the last row with a black dot.
+fn inked_rows(args: &[&str]) -> (u32, u32) {
+    let image = Bitmap::from_png(&image(args)).unwrap();
+    let rows = || image.black().map(|(_, y)| y);
+    (rows().min().unwrap(), rows().max().unwrap())
+}
+
+/// FR-TXT-07, D16: a formula that only consists of space has no ink, so it moves nothing.
+#[test]
+fn fr_tex_03_formula_without_ink() {
+    for mode in [&["--latex"][..], &["-m", "--latex"]] {
+        for size in ["auto", "20"] {
+            let rows = |text: &str| inked_rows(&[mode, &["-s", size, "-t", text]].concat());
+            for space in [r"$\,$", r"$\quad$"] {
+                assert_eq!(rows(&format!("-{space}")), rows("-"), "{mode:?} {space}");
+                let (alone, beside) = (rows(r"-\n="), rows(&format!(r"-{space}\n=")));
+                assert_eq!(beside, alone, "{mode:?} {space}, two lines");
+            }
+        }
     }
 }

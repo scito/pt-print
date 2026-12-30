@@ -91,18 +91,9 @@ pub(crate) struct Drawn {
 }
 
 impl Drawn {
-    /// Bounding rectangle of the dots.
-    pub fn bounds(&self) -> TextBox {
-        self.dots
-            .iter()
-            .fold(TextBox::default(), |bounds, &(x, y)| {
-                bounds.union(TextBox {
-                    left: x,
-                    top: y,
-                    right: x + 1,
-                    bottom: y + 1,
-                })
-            })
+    /// Bounding rectangle of the dots; `None` for a formula that is only space.
+    pub fn bounds(&self) -> Option<TextBox> {
+        TextBox::around(self.dots.iter().copied())
     }
 }
 
@@ -277,7 +268,7 @@ impl Formula {
             advance: round_i32(self.width * along),
         };
         // a slanted first letter may start before the origin
-        let before = -drawn.bounds().left.min(0);
+        let before = drawn.bounds().map_or(0, |ink| -ink.left.min(0));
         if before > 0 {
             for dot in &mut drawn.dots {
                 dot.0 += before;

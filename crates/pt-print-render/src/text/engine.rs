@@ -51,8 +51,9 @@ const CAP_REFERENCE: &str = "H";
 /// Character whose bottom edge defines the baseline (FR-TXT-05).
 const BASELINE_REFERENCE: &str = "z";
 
-/// Bounding rectangle of the inked pixels relative to the baseline origin (y down).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// Bounding rectangle of the inked pixels relative to the baseline origin (y down). Without ink
+/// there is none (D16).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextBox {
     /// Leftmost pixel column.
     pub left: i32,
@@ -75,16 +76,37 @@ impl TextBox {
         self.bottom - self.top
     }
 
-    pub(crate) fn union(self, other: Self) -> Self {
-        if self == Self::default() {
-            return other;
-        }
-        Self {
-            left: self.left.min(other.left),
-            top: self.top.min(other.top),
-            right: self.right.max(other.right),
-            bottom: self.bottom.max(other.bottom),
-        }
+    /// The rectangle of the dots `dots`.
+    pub(crate) fn around(dots: impl IntoIterator<Item = (i32, i32)>) -> Option<Self> {
+        dots.into_iter().fold(None, |bounds, (x, y)| {
+            Self::join(
+                bounds,
+                Some(Self {
+                    left: x,
+                    top: y,
+                    right: x + 1,
+                    bottom: y + 1,
+                }),
+            )
+        })
+    }
+
+    /// The rectangle around both, of which any may have no ink.
+    pub(crate) fn join(one: Option<Self>, other: Option<Self>) -> Option<Self> {
+        let (Some(a), Some(b)) = (one, other) else {
+            return one.or(other);
+        };
+        Some(Self {
+            left: a.left.min(b.left),
+            top: a.top.min(b.top),
+            right: a.right.max(b.right),
+            bottom: a.bottom.max(b.bottom),
+        })
+    }
+
+    /// Top and bottom of the ink of a line; a line without ink lies on its baseline.
+    pub(crate) fn rows(ink: Option<Self>) -> (i64, i64) {
+        ink.map_or((0, 0), |ink| (i64::from(ink.top), i64::from(ink.bottom)))
     }
 }
 
@@ -338,24 +360,32 @@ impl TextEngine {
     }
 
     /// Bounding rectangle of the black dots of `text` at `size` points at `resolution`
-    /// (libgd `brect`, FR-TXT-06: measured with the same rasterization as drawn).
+    /// (libgd `brect`, FR-TXT-06: measured with the same rasterization as drawn); `None` without
+    /// a black dot, e.g. for spaces.
     pub fn measure(
         &mut self,
         face: &Face,
         text: &str,
         size: FontSize,
         resolution: Resolution,
-    ) -> TextBox {
-        let mut bounds = TextBox::default();
+    ) -> Option<TextBox> {
+        let mut bounds = None;
         self.for_each_dot(face, text, size, resolution, |x, y| {
-            bounds = bounds.union(TextBox {
-                left: x,
-                top: y,
-                right: x + 1,
-                bottom: y + 1,
-            });
+            bounds = TextBox::join(bounds, TextBox::around([(x, y)]));
         });
         bounds
+    }
+
+    /// Right edge of the ink of `text`, 0 without ink.
+    pub(crate) fn right_edge(
+        &mut self,
+        face: &Face,
+        text: &str,
+        size: FontSize,
+        resolution: Resolution,
+    ) -> i32 {
+        self.measure(face, text, size, resolution)
+            .map_or(0, |ink| ink.right)
     }
 
     /// Draws `text` in black with the baseline origin at (`x`, `y`); no antialiasing.
@@ -395,7 +425,10 @@ impl TextEngine {
             want_px,
             FontSize::points(MIN_FONT_SIZE),
             LARGEST_FONT_SIZE,
-            |engine, size| i64::from(engine.measure(face, &text, size, resolution).height()),
+            |engine, size| {
+                let (top, bottom) = TextBox::rows(engine.measure(face, &text, size, resolution));
+                bottom - top
+            },
         )
     }
 
@@ -425,11 +458,8 @@ impl TextEngine {
         size: FontSize,
         resolution: Resolution,
     ) -> Measures {
-        let cap_top = i64::from(self.measure(face, CAP_REFERENCE, size, resolution).top);
-        let z_bottom = i64::from(
-            self.measure(face, BASELINE_REFERENCE, size, resolution)
-                .bottom,
-        );
+        let mut rows = |text| TextBox::rows(self.measure(face, text, size, resolution));
+        let (cap_top, z_bottom) = (rows(CAP_REFERENCE).0, rows(BASELINE_REFERENCE).1);
         let Some(font) = face.outline_font() else {
             return Measures {
                 cap_top,
@@ -466,8 +496,7 @@ impl TextEngine {
             let boxes: Vec<(i64, i64)> = same
                 .iter()
                 .map(|&index| {
-                    let bounds = self.measure(&row.face, &texts[index], size, resolution);
-                    (i64::from(bounds.top), i64::from(bounds.bottom))
+                    TextBox::rows(self.measure(&row.face, &texts[index], size, resolution))
                 })
                 .collect();
             self.font_measures(&row.face, size, resolution)
@@ -484,10 +513,8 @@ impl TextEngine {
         size: FontSize,
         resolution: Resolution,
     ) -> i32 {
-        let with_bar = self
-            .measure(face, &format!("{text}|"), size, resolution)
-            .right;
-        with_bar - self.measure(face, "|", size, resolution).right
+        let with_bar = self.right_edge(face, &format!("{text}|"), size, resolution);
+        with_bar - self.right_edge(face, "|", size, resolution)
     }
 
     /// Bounding rectangle of runs in different faces set one after the other; each run starts at
@@ -497,18 +524,17 @@ impl TextEngine {
         runs: &[(Face, String)],
         size: FontSize,
         resolution: Resolution,
-    ) -> TextBox {
-        let mut bounds = TextBox::default();
+    ) -> Option<TextBox> {
+        let mut bounds = None;
         let mut pen = 0;
         for (face, text) in runs {
             let run = self.measure(face, text, size, resolution);
-            if run != TextBox::default() {
-                bounds = bounds.union(TextBox {
-                    left: run.left + pen,
-                    right: run.right + pen,
-                    ..run
-                });
-            }
+            let moved = |run: TextBox| TextBox {
+                left: run.left + pen,
+                right: run.right + pen,
+                ..run
+            };
+            bounds = TextBox::join(bounds, run.map(moved));
             pen += self.advance(face, text, size, resolution);
         }
         bounds

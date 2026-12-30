@@ -11,8 +11,9 @@ use crate::compose::{Context, LabelStyle, RenderError, plain_text, tolerated};
 use crate::font_size::FontSize;
 use crate::line::{self, Line};
 use crate::max_len::{self, Limit};
+use crate::numeric::extent;
 use crate::settings::FontSettings;
-use crate::text::{Face, MEASURE_SUFFIX, Rendered, TextEngine, TextError};
+use crate::text::{Face, MEASURE_SUFFIX, Rendered, TextBox, TextEngine, TextError};
 use crate::vertical::Measures;
 
 /// The words of the hard lines of a block (FR-LAY-05): every line split at whitespace.
@@ -165,7 +166,7 @@ impl<'a> Wrapper<'a> {
             let bounds = engine.measure(face, &self.measuring[index], size, resolution);
             engine
                 .font_measures(face, size, resolution)
-                .with_measuring_texts([(i64::from(bounds.top), i64::from(bounds.bottom))])
+                .with_measuring_texts([TextBox::rows(bounds)])
         });
         let lines: Vec<Measures> = measures
             .iter()
@@ -264,9 +265,8 @@ impl<'a> Wrapper<'a> {
                             let mut row = vec![None; words.len()];
                             for end in start..words.len() {
                                 let text = words[start..=end].join(" ");
-                                let width = i64::from(
-                                    engine.measure(face, &text, size, resolution).width(),
-                                );
+                                let ink = engine.measure(face, &text, size, resolution);
+                                let width = ink.map_or(0, |ink| i64::from(ink.width()));
                                 row[end] = Some(width);
                                 if width > limit {
                                     break;
@@ -364,10 +364,10 @@ impl<'a> Wrapper<'a> {
         for (word, (face, font)) in
             lines.flat_map(|(words, font)| words.iter().map(move |word| (word, font)))
         {
-            let bounds = context
+            let ink = context
                 .engine
                 .measure(face, word, font.size_at(size), resolution);
-            let width = u32::try_from(bounds.width()).unwrap_or(0);
+            let width = ink.map_or(0, |ink| extent(i64::from(ink.width())));
             if width > limit_px && first.is_none() {
                 first = Some((word.clone(), width));
             }

@@ -39,7 +39,7 @@ fn fr_tex_02_supported_commands() {
     ] {
         let drawn = drawn(tex, FontSize::points(10));
         assert!(!drawn.dots.is_empty() && drawn.advance > 0, "{tex}");
-        assert!(drawn.bounds().left >= 0, "{tex}");
+        assert!(drawn.bounds().unwrap().left >= 0, "{tex}");
     }
 }
 
@@ -161,6 +161,7 @@ fn fr_tex_03_high_resolution() {
         let normal = formula.draw(&mut engine, size, Resolution::square(180));
         let high = formula.draw(&mut engine, size, Resolution::high(180));
         assert!((high.advance - 2 * normal.advance).abs() <= 1);
-        assert!((high.bounds().height() - normal.bounds().height()).abs() <= 1);
+        let height = |drawn: &Drawn| drawn.bounds().unwrap().height();
+        assert!((height(&high) - height(&normal)).abs() <= 1);
     }
 }

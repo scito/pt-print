@@ -30,11 +30,11 @@ pub(crate) trait Lines {
     /// The measures of the lines at `size`, with their measuring texts.
     fn measures(&mut self, size: FontSize) -> Vec<Measures>;
 
-    /// The ink of the text of the lines.
+    /// The ink of the text of the lines, `None` for a line without.
     ///
     /// # Errors
     /// [`RenderError`] for fonts.
-    fn boxes(&mut self, size: FontSize) -> Result<Vec<TextBox>, RenderError>;
+    fn boxes(&mut self, size: FontSize) -> Result<Vec<Option<TextBox>>, RenderError>;
 
     /// `max_height` of FR-TXT-05 for lines whose text has no ink.
     fn height_without_text(&self, _measures: &Measures, _print_width: i64) -> i64 {
@@ -49,7 +49,7 @@ pub(crate) trait Lines {
         &mut self,
         index: usize,
         size: FontSize,
-        text: &TextBox,
+        text: Option<TextBox>,
         image_height: i64,
     ) -> Result<LaidOut<Self::Content>, RenderError>;
 
@@ -199,14 +199,14 @@ fn render_at<L: Lines>(
     let boxes = lines.boxes(size)?;
     // `max_height` of the lines with the same font and size
     let heights = line::by_font(&fonts, |same| {
-        let heights = same.iter().map(|&index| boxes[index].height());
-        match heights.max().unwrap_or(0) {
-            0 => lines.height_without_text(&measures[same[0]], print_width),
-            height => i64::from(height),
+        let inked = same.iter().filter_map(|&index| boxes[index]);
+        match inked.map(|ink| ink.height()).max() {
+            None => lines.height_without_text(&measures[same[0]], print_width),
+            Some(height) => i64::from(height),
         }
     });
-    let ink = |(bounds, (measures, max_height)): (&TextBox, (&Measures, &i64))| {
-        let (top, bottom) = (i64::from(bounds.top), i64::from(bounds.bottom));
+    let ink = |(bounds, (measures, max_height)): (&Option<TextBox>, (&Measures, &i64))| {
+        let (top, bottom) = TextBox::rows(*bounds);
         match settings.box_edges(measures) {
             None => LineInk::ink(top, bottom, bottom - measures.z_bottom, *max_height),
             Some((box_top, _)) => LineInk {
@@ -236,7 +236,7 @@ fn render_at<L: Lines>(
         // images reach from the top of the line box to the baseline (FR-MD-05, Q-61): with
         // `ink` `max_height − ofs`
         let image_height = (-ink.box_top).clamp(1, space.boxes[index].height.max(1));
-        let line = lines.lay_out(index, size, bounds, image_height)?;
+        let line = lines.lay_out(index, size, *bounds, image_height)?;
         // with `stack` the ink of a line includes its images (FR-TXT-07)
         inks.push(match line.image_height {
             Some(height) => LineInk {

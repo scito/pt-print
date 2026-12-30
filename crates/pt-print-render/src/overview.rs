@@ -69,7 +69,18 @@ struct Cell {
     face: Option<Face>,
     text: String,
     size: FontSize,
-    ink: TextBox,
+    /// `None` for a cell without dots, e.g. an empty name.
+    ink: Option<TextBox>,
+}
+
+impl Cell {
+    fn width(&self) -> i32 {
+        self.ink.map_or(0, |ink| ink.width())
+    }
+
+    fn height(&self) -> i32 {
+        self.ink.map_or(0, |ink| ink.height())
+    }
 }
 
 /// A group of entries below a title, in as many columns of entries as fit into the picture.
@@ -103,11 +114,11 @@ impl<const N: usize> Block<N> {
         let number = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
         let entries = number(columns) * (self.entry_width() + ENTRY_GAP) - ENTRY_GAP;
         let height = self.title_height() + number(rows) * self.row_height;
-        (entries.max(self.title.ink.width()), height)
+        (entries.max(self.title.width()), height)
     }
 
     fn title_height(&self) -> i32 {
-        GROUP_GAP + self.title.ink.height() + ROW_GAP
+        GROUP_GAP + self.title.height() + ROW_GAP
     }
 }
 
@@ -150,7 +161,7 @@ fn column_widths<const N: usize>(rows: &[[Cell; N]]) -> [i32; N] {
     let mut widths = [0; N];
     for row in rows {
         for (width, cell) in widths.iter_mut().zip(row) {
-            *width = cell.ink.width().max(*width);
+            *width = cell.width().max(*width);
         }
     }
     widths
@@ -174,9 +185,9 @@ impl Painter {
     }
 
     fn cell(&mut self, face: Option<Face>, text: &str, size: FontSize) -> Cell {
-        let ink = face.as_ref().map_or_else(TextBox::default, |face| {
-            self.engine.measure(face, text, size, self.resolution)
-        });
+        let ink = face
+            .as_ref()
+            .and_then(|face| self.engine.measure(face, text, size, self.resolution));
         Cell {
             face,
             text: text.to_owned(),
@@ -198,15 +209,24 @@ impl Painter {
     fn line(&mut self, text: &str, size: FontSize) -> Cell {
         let height = self.roboto("Hg", size).ink;
         let mut cell = self.roboto(text, size);
-        cell.ink.top = cell.ink.top.min(height.top);
-        cell.ink.bottom = cell.ink.bottom.max(height.bottom);
+        cell.ink = height.map(|height| {
+            let (left, right) = cell.ink.map_or((0, 0), |ink| (ink.left, ink.right));
+            let top = cell.ink.map_or(0, |ink| ink.top).min(height.top);
+            let bottom = cell.ink.map_or(0, |ink| ink.bottom).max(height.bottom);
+            TextBox {
+                left,
+                top,
+                right,
+                bottom,
+            }
+        });
         cell
     }
 
     /// Draws the dots of `cell` with their upper left corner at (`x`, `y`).
     fn draw(&mut self, cell: &Cell, bitmap: &mut Bitmap, x: i32, y: i32) {
-        if let Some(face) = &cell.face {
-            let origin = (x - cell.ink.left, y - cell.ink.top);
+        if let (Some(face), Some(ink)) = (&cell.face, cell.ink) {
+            let origin = (x - ink.left, y - ink.top);
             self.engine.draw(
                 face,
                 bitmap,
@@ -227,7 +247,7 @@ impl Painter {
         centered: bool,
     ) -> Result<Bitmap, OverviewError> {
         let widths = column_widths(rows);
-        let caption = self.caption("").ink.height();
+        let caption = self.caption("").height();
         let gaps = i32::try_from(N).unwrap_or(1) - 1;
         let width = widths.iter().sum::<i32>() + gaps * COLUMN_GAP;
         let height = rows.iter().map(|row| row_height(row, caption)).sum();
@@ -252,11 +272,11 @@ impl Painter {
     ) {
         for (index, (cell, width)) in row.iter().zip(widths).enumerate() {
             let indent = if centered && index == 0 {
-                (width - cell.ink.width()) / 2
+                (width - cell.width()) / 2
             } else {
                 0
             };
-            let y = top + (height - cell.ink.height()) / 2;
+            let y = top + (height - cell.height()) / 2;
             self.draw(cell, bitmap, left + indent, y);
             left += width + COLUMN_GAP;
         }
@@ -269,7 +289,7 @@ impl Painter {
         groups: Vec<(&str, Vec<[Cell; N]>)>,
         centered: bool,
     ) -> Result<Bitmap, OverviewError> {
-        let caption = self.caption("").ink.height();
+        let caption = self.caption("").height();
         let blocks: Vec<Block<N>> = groups
             .into_iter()
             .map(|(title, rows)| Block {
@@ -323,7 +343,7 @@ impl Painter {
 
 /// The height of a row with the gap below it, at least that of a caption.
 fn row_height<const N: usize>(row: &[Cell; N], caption: i32) -> i32 {
-    let cells = row.iter().map(|cell| cell.ink.height());
+    let cells = row.iter().map(Cell::height);
     cells.fold(caption, i32::max) + ROW_GAP
 }
 
@@ -440,9 +460,9 @@ pub fn symbol_grid(symbols: &[Symbol]) -> Bitmap {
         let cell = painter.roboto(&symbol.character.to_string(), GRID_SIZE);
         let mut field = Bitmap::new(width, height);
         let size = |px: u32| i32::try_from(px).unwrap_or(0);
-        let x = size(width) / 2 - cell.ink.width() / 2;
+        let x = size(width) / 2 - cell.width() / 2;
         // rounded as a line in the middle of a tape
-        let y = (size(height) - cell.ink.height()) / 2;
+        let y = (size(height) - cell.height()) / 2;
         painter.draw(&cell, &mut field, x, y);
         let (left, top) = (index % GRID_COLUMNS * width, index / GRID_COLUMNS * height);
         grid.draw(&field, left, top);

@@ -99,10 +99,15 @@ struct Measuring {
 
 impl Measuring {
     /// The ink relative to the baseline.
-    fn bounds(&self, engine: &mut TextEngine, size: FontSize, resolution: Resolution) -> TextBox {
+    fn bounds(
+        &self,
+        engine: &mut TextEngine,
+        size: FontSize,
+        resolution: Resolution,
+    ) -> Option<TextBox> {
         let text = engine.measure_runs(&self.runs, size, resolution);
         self.formulas.iter().fold(text, |bounds, formula| {
-            bounds.union(formula.draw(engine, size, resolution).bounds())
+            TextBox::join(bounds, formula.draw(engine, size, resolution).bounds())
         })
     }
 }
@@ -201,11 +206,9 @@ impl Lines for Block<'_, '_> {
         line::by_font(&self.fonts, |same| {
             let first = same[0];
             let size = self.fonts[first].size_at(size);
-            let bounds = same
+            let boxes: Vec<(i64, i64)> = same
                 .iter()
-                .map(|&index| self.measuring[index].bounds(engine, size, resolution));
-            let boxes: Vec<(i64, i64)> = bounds
-                .map(|bounds| (i64::from(bounds.top), i64::from(bounds.bottom)))
+                .map(|&index| TextBox::rows(self.measuring[index].bounds(engine, size, resolution)))
                 .collect();
             engine
                 .font_measures(&self.regular[first], size, resolution)
@@ -214,7 +217,7 @@ impl Lines for Block<'_, '_> {
     }
 
     /// Measured on the plain text in the regular variants (FR-MD-06, FR-TXT-05).
-    fn boxes(&mut self, size: FontSize) -> Result<Vec<TextBox>, RenderError> {
+    fn boxes(&mut self, size: FontSize) -> Result<Vec<Option<TextBox>>, RenderError> {
         let mut boxes = Vec::with_capacity(self.lines.len());
         for (sections, font) in self.lines.iter().zip(&self.fonts) {
             let measuring = Measuring {
@@ -246,7 +249,7 @@ impl Lines for Block<'_, '_> {
         &mut self,
         index: usize,
         size: FontSize,
-        _text: &TextBox,
+        _text: Option<TextBox>,
         image_height: i64,
     ) -> Result<LaidOut<Parts>, RenderError> {
         let font = Rc::clone(&self.fonts[index]);
@@ -278,8 +281,9 @@ impl Lines for Block<'_, '_> {
         let baseline = place.baseline;
         let thick = (place.max_height / LINE_DIVISOR).max(1);
         let face = &self.regular[place.index];
-        let x_height = engine.measure(face, X_HEIGHT_REFERENCE, size, resolution);
-        let x_height = i64::from(x_height.height());
+        let (top, bottom) =
+            TextBox::rows(engine.measure(face, X_HEIGHT_REFERENCE, size, resolution));
+        let x_height = bottom - top;
         let mut x = i64::from(place.x);
         for (position, (part, advance, ink)) in parts.iter().enumerate() {
             let is_last = position + 1 == parts.len();
@@ -531,7 +535,7 @@ fn lay_out_section(
         Section::Formula { tex, style } => {
             let formula = context.formula(tex, &font.font, &font.symbol_fonts)?;
             let drawn = formula.draw(context.engine, size, resolution);
-            let (advance, ink) = (drawn.advance, drawn.bounds().right);
+            let (advance, ink) = (drawn.advance, drawn.bounds().map_or(0, |ink| ink.right));
             let style = *style;
             (Part::Formula { drawn, style }, advance, ink)
         }
@@ -539,7 +543,7 @@ fn lay_out_section(
             let name = Variant::of(*s).font(font);
             let face = context.face(&name, &font.symbol_fonts, style.settings.ligatures)?;
             let advance = context.engine.advance(&face, text, size, resolution);
-            let ink = context.engine.measure(&face, text, size, resolution).right;
+            let ink = context.engine.right_edge(&face, text, size, resolution);
             let part = Part::Text {
                 text: text.clone(),
                 style: *s,

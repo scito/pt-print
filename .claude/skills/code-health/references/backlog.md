@@ -7,7 +7,6 @@ State of 2026-12-30, after M14 and the full analysis of all crates. The entries 
 | ID | What happens | Demanded | Place |
 |---|---|---|---|
 | E7 | `--vertical --column-gap 1 ' ' -n ' '` (automatic size, also with `--fixed-length`) runs on: stopped after 15 s in the release build, overflow panic in `zeno` after 27 s in the debug build. The guard asks for `width == 0`, but the width is the gap | Nothing is printed, the smallest size (Q-251) | `upright.rs`, guard `smallest.width == 0` and `Block::search` |
-| E8 | A formula without ink moves the text: `--latex -s 30 -t '-$\,$'` has its ink in rows 25-30, `-t '-'` in rows 35-40. The empty box (0, 0, 0, 0) joins the ink box | Placement by the ink (FR-TXT-07, FR-TEX-03) | `TextBox::union`, `Measuring::bounds` in `markdown/render.rs` |
 | E9 | `--force-tape-width`, `--lp-width-px` and `--lp-dpi` up to 4294967295: `memory allocation of ... bytes failed`, exit 134 | `invalid value for …`, exit 1; limits 1000, 2400 and 2400 (Q-249) | `Bitmap::new`, `args.rs`, `config.rs` |
 | E10 | `--rotate-repeat --angle 180 --fixed-length 10 -s 30 LANGERTEXT`: the message names `--max-length` | The option given (FR-LAY-04, FR-LAY-07) | `rotate.rs::half_turn` |
 | E11 | A status with a wrong header while waiting for the end of printing: `read error: got 32 instead of 32 bytes` | A text that names the cause (FR-USB-03, FR-STS-02) | `PrintError::BadStatus` in `session.rs` |
@@ -27,7 +26,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R34 | D3 | Layout mode as an enum (normal, rotated, upright, flag) instead of independent fields that `text_job`, `for_job`, `half_turn`, `quarter_turn` and `copy_style` reset one by one; after R33 | 3 | 2 | low: render, golden images unchanged |
 | R35 | D8 | Print plan: a pure list of the planned pages (first, continued, wait, cut after) that `print_pages` only sends; now computed inside its loop and testable only through the bytes | 3 | 2 | low: core, byte stream unchanged |
 | R36 | D8 | `chain`, `precut`, `auto_cut`, `cut_each` in `PageSettings` as one enum; after R35 | 2 | 2 | medium: protocol and core |
-| R37 | D3 | No ink as `Option<TextBox>` instead of a box of zeros; solves E7 and E8, same cause as Q-248 | 3 | 1 | low: render |
 | R38 | D8 | One struct per line instead of parallel vectors: `Block` in `markdown/render.rs` and `upright.rs`, `Wrapper` in `wrap.rs`; structs for the tuples `Parts` and `drawn` | 3 | 1 | low: render |
 | R39 | D1 | Measures of the lines and `LineInk` computed in one place (`engine.rs`, `markdown/render.rs`, `wrap.rs`, `upright.rs`, `block.rs`) | 2 | 1 | low: render |
 | R40 | D5 | Fonts parsed once into `FontSpec` instead of strings such as `base:bold:italic` that are put together and parsed again | 2 | 2 | low: render |
