@@ -584,26 +584,27 @@ mod tests {
         )
     }
 
+    /// Finds every name only as another name of the family Roboto.
+    struct Closest(SystemFonts);
+    impl FontProvider for Closest {
+        fn load(&mut self, _: &FontSpec) -> Result<crate::font::FontData, FontError> {
+            let mut data = self.0.load(&FontSpec::parse("auto")?)?;
+            data.closest_in = Some("Roboto".into());
+            Ok(data)
+        }
+        fn lookup_available(&mut self) -> bool {
+            true
+        }
+        fn families(&mut self, _: &dyn Fn(&str) -> bool, _: bool) -> Vec<crate::FontFamily> {
+            Vec::new()
+        }
+        fn names(&mut self) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
     #[test]
     fn fr_txt_03_event_for_the_closest_font() {
-        /// Finds every name only as another name of the family Roboto.
-        struct Closest(SystemFonts);
-        impl FontProvider for Closest {
-            fn load(&mut self, _: &FontSpec) -> Result<crate::font::FontData, FontError> {
-                let mut data = self.0.load(&FontSpec::parse("auto")?)?;
-                data.closest_in = Some("Roboto".into());
-                Ok(data)
-            }
-            fn lookup_available(&mut self) -> bool {
-                true
-            }
-            fn families(&mut self, _: &dyn Fn(&str) -> bool, _: bool) -> Vec<crate::FontFamily> {
-                Vec::new()
-            }
-            fn names(&mut self) -> Vec<String> {
-                Vec::new()
-            }
-        }
         let mut events = Vec::new();
         load_face(
             "Robot:bold",
@@ -618,6 +619,44 @@ mod tests {
                 family: "Roboto".into(),
             }]
         );
+    }
+
+    /// The messages about a font stay if the block is rendered again in a smaller size.
+    #[test]
+    fn fr_txt_03_event_for_the_closest_font_with_a_length() {
+        let style = LabelStyle {
+            font: "Robot".into(),
+            print_width: 76,
+            ..style()
+        };
+        let closest = RenderEvent::ClosestFont {
+            font: "Robot".into(),
+            family: "Roboto".into(),
+        };
+        for (setting, sizes) in [
+            (VerticalSetting::MaxLen(Some(Length::mm(100))), 1),
+            (VerticalSetting::MaxLen(Some(Length::mm(5))), 1),
+            (VerticalSetting::Rotate(true), 1),
+        ] {
+            let mut events = Vec::new();
+            let jobs = [
+                Job::Vertical(setting),
+                Job::Text(vec!["Hello".into()].into()),
+            ];
+            render_label(
+                &jobs,
+                &style,
+                &mut Closest(SystemFonts::default()),
+                &mut FileImageSource::new(std::io::empty()),
+                &mut events,
+            )
+            .unwrap();
+            let count = |wanted: &dyn Fn(&RenderEvent) -> bool| {
+                events.iter().filter(|event| wanted(event)).count()
+            };
+            assert_eq!(count(&|event| *event == closest), 1, "{setting:?}");
+            assert_eq!(count(&RenderEvent::is_font_size), sizes, "{setting:?}");
+        }
     }
 
     #[test]

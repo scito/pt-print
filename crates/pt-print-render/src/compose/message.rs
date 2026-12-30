@@ -46,6 +46,14 @@ impl RenderEvent {
             Self::Text(TextEvent::ChoosingFontSize(_) | TextEvent::SettingFontSize(_))
         )
     }
+
+    /// Whether it is about loading a font (FR-TXT-03).
+    pub(super) fn is_font(&self) -> bool {
+        matches!(
+            self,
+            Self::FontLookupUnavailable | Self::UsingFontFile(_) | Self::ClosestFont { .. }
+        )
+    }
 }
 
 /// An image `-i` higher than the tape or than the space between the `--vmargin` margins

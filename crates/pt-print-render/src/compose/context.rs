@@ -46,7 +46,7 @@ impl Context<'_> {
         }
     }
 
-    /// Renders only to measure the result; nothing is reported.
+    /// Renders only to measure the result; nothing but its fonts is reported.
     pub fn probe<T>(
         &mut self,
         render: impl FnOnce(&mut Context<'_>) -> Result<T, RenderError>,
@@ -82,6 +82,9 @@ impl Context<'_> {
             events: &mut events,
             notes: Notes::default(),
         });
+        // a font is loaded and reported only once, so also for the attempts after this one
+        let (fonts, events) = events.into_iter().partition(RenderEvent::is_font);
+        self.events.extend::<Vec<_>>(fonts);
         (result, events)
     }
 
