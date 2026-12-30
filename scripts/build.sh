@@ -14,13 +14,14 @@ usage() {
     cat <<'EOF'
 Usage: scripts/build.sh [OPTION...]
 
-Updates the dependencies in Cargo.lock (cargo update, semver-compatible), runs fmt, clippy,
-tests and the other checks of scripts/check.sh, and builds the release binaries:
+Updates the dependencies in Cargo.lock (cargo update, semver-compatible) and their versions in
+docs/dependencies.md, runs fmt, clippy, tests and the other checks of scripts/check.sh, and
+builds the release binaries:
   target/release/pt-print                               Linux
   target/x86_64-pc-windows-gnu/release/pt-print.exe     Windows x86_64 (MinGW cross build)
 
 Options:
-  --no-update     keep Cargo.lock as it is
+  --no-update     keep Cargo.lock and docs/dependencies.md as they are
   --no-test       skip scripts/check.sh (fmt, clippy, tests, cargo deny, ...)
   --no-windows    skip the Windows build
   --install       install system-wide with sudo: /usr/bin/pt-print, man page, udev rule,
@@ -57,7 +58,22 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+current_step=start built=
+step() {
+    current_step=$*
+    printf '\n\033[1m==> %s\033[0m\n' "$*"
+}
+# last line of the output: a failure must not get lost in the output of cargo
+banner() {
+    local status=$? note=
+    if [ "$status" -eq 0 ]; then
+        printf '\n\033[1;97;42m ✓ BUILD OK \033[0m\n'
+    else
+        [ -n "$built" ] || note=' (release build not finished)'
+        printf '\n\033[1;97;41m ✗ BUILD FAILED: %s \033[0m%s\n' "$current_step" "$note"
+    fi
+}
+trap banner EXIT
 warn() { printf '\033[33mwarning:\033[0m %s\n' "$*" >&2; }
 
 windows_target=x86_64-pc-windows-gnu
@@ -73,10 +89,9 @@ if [ -n "$windows" ] && ! windows_available; then
 fi
 
 if [ -n "$update" ]; then
-    step "Updating dependencies (cargo update)"
+    step "Updating dependencies (scripts/deps.sh)"
     # Resolver 3 picks only versions whose rust-version fits the MSRV (NFR-03).
-    cargo update
-    git --no-pager diff --stat -- Cargo.lock || true
+    scripts/deps.sh update --no-check
 fi
 
 if [ -n "$test" ]; then
@@ -92,6 +107,7 @@ if [ -n "$windows" ]; then
     step "Building Windows release ($windows_target)"
     cargo build --release --locked --target "$windows_target" -p pt-print
 fi
+built=1
 
 case "$install" in
     system)

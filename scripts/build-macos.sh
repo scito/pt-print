@@ -12,11 +12,11 @@ usage() {
     cat <<'EOF'
 Usage: scripts/build-macos.sh [OPTION...]
 
-Updates the dependencies in Cargo.lock (cargo update, semver-compatible), runs fmt, clippy and
-the tests, and builds target/release/pt-print for this Mac.
+Updates the dependencies in Cargo.lock (cargo update, semver-compatible) and their versions in
+docs/dependencies.md, runs fmt, clippy and the tests, and builds target/release/pt-print for this Mac.
 
 Options:
-  --no-update        keep Cargo.lock as it is
+  --no-update        keep Cargo.lock and docs/dependencies.md as they are
   --no-test          skip fmt, clippy and tests
   --install [PREFIX] install PREFIX/bin/pt-print and PREFIX/share/man/man1/pt-print.1
                      (default PREFIX: the Homebrew prefix, else /usr/local; sudo if needed)
@@ -49,9 +49,8 @@ cd "$(dirname "$0")/.."
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
 if [ -n "$update" ]; then
-    step "Updating dependencies (cargo update)"
-    cargo update
-    git --no-pager diff --stat -- Cargo.lock || true
+    step "Updating dependencies (scripts/deps.sh)"
+    scripts/deps.sh update --no-check
 fi
 
 if [ -n "$test" ]; then

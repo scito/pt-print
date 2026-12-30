@@ -5,7 +5,8 @@
 # default features, Windows if the MinGW target is installed), tests, rustdoc, requirement
 # coverage, design rules, runtime libraries of the release binary, Linux packages, cargo deny,
 # reuse lint.
-# Runs every check and prints a summary; the exit code is 1 if one failed.
+# Runs every check and prints a summary, which repeats the errors of the failed checks; the full
+# output of every check is in target/check/. The exit code is 1 if one failed.
 #
 # Usage: scripts/check.sh [--quick] [--no-windows]
 
@@ -15,7 +16,8 @@ usage() {
     cat <<'EOF'
 Usage: scripts/check.sh [OPTION...]
 
-Runs the checks of the CI locally and prints a summary.
+Runs the checks of the CI locally and prints a summary with the errors of the failed checks and
+the commands to repeat them. The full output of every check is in target/check/.
 
 Options:
   --quick       only fmt, clippy, the tests and the design rules
@@ -45,17 +47,51 @@ cd "$(dirname "$0")/.."
 export INSTA_UPDATE=no
 
 passed=() failed=() skipped=()
+# of the failed checks, same index as in failed
+failed_logs=() failed_commands=()
+
+log_dir=target/check
+rm -rf "$log_dir"
+mkdir -p "$log_dir"
+
+# the output goes through a pipe into the log: keep the colors of cargo on a terminal
+cargo_color=${CARGO_TERM_COLOR:-auto}
+[ ! -t 1 ] || [ "$cargo_color" != auto ] || cargo_color=always
 
 check() {
-    local name=$1
+    local name=$1 log color=()
     shift
+    log=$log_dir/$(printf '%s' "$name" | tr -cs '[:alnum:]' '-' | sed 's/^-//; s/-$//').log
+    [ "$1" != cargo ] || color=(env "CARGO_TERM_COLOR=$cargo_color")
     printf '\n\033[1m==> %s\033[0m\n' "$name"
-    if "$@"; then
+    # pipefail: the exit code of the check, not of tee
+    if "${color[@]}" "$@" 2>&1 | tee "$log"; then
         passed+=("$name")
     else
         printf '\033[31mFAILED:\033[0m %s\n' "$name" >&2
         failed+=("$name")
+        failed_logs+=("$log")
+        failed_commands+=("$(printf ' %q' "$@")")
     fi
+}
+
+max_details=60
+# The lines of a log that explain the failure: the details of failed tests, else the blocks that
+# start with "error", else the end of the log
+failure_details() {
+    local text details count
+    text=$(sed $'s/\033\\[[0-9;]*m//g' "$1")
+    # libtest prints "failures:" twice: first the output of the failed tests, then their names
+    details=$(awk '
+        /^failures:$/ { show = !seen; seen = 1; next }
+        /^test result:/ { show = 0; seen = 0 }
+        show' <<<"$text" | cat -s)
+    [ -n "$details" ] ||
+        details=$(awk '/^error/ { show = 1 } /^$/ { if (show) print; show = 0 } show' <<<"$text")
+    [ -n "$details" ] || details=$(tail -n 30 <<<"$text")
+    count=$(wc -l <<<"$details")
+    head -n "$max_details" <<<"$details"
+    [ "$count" -le "$max_details" ] || echo "... ($((count - max_details)) more lines in the log)"
 }
 
 skip() {
@@ -82,7 +118,8 @@ else
     skip "clippy Windows" "target $windows_target or mingw64-gcc not installed"
 fi
 # no second run without --all-features: on Linux it has the same test binaries and doc tests
-check "tests" cargo test --workspace --all-features
+# --no-fail-fast: show the failed tests of all test binaries, not only of the first one
+check "tests" cargo test --workspace --all-features --no-fail-fast
 # without --clippy, as in CI: the numbers of violations must not grow (Q-246)
 check "design rules (NFR-10)" .claude/skills/code-health/scripts/health.py
 
@@ -116,6 +153,17 @@ fi
 
 printf '\n\033[1mSummary\033[0m: %d passed, %d failed, %d skipped\n' \
     "${#passed[@]}" "${#failed[@]}" "${#skipped[@]}"
-for name in "${failed[@]}"; do printf '  \033[31mfailed\033[0m   %s\n' "$name"; done
 for name in "${skipped[@]}"; do printf '  \033[33mskipped\033[0m  %s\n' "$name"; done
-[ ${#failed[@]} -eq 0 ]
+for i in "${!failed[@]}"; do
+    printf '\n\033[1;31m── failed: %s ──\033[0m\n' "${failed[i]}"
+    failure_details "${failed_logs[i]}"
+    printf '\033[1mlog:\033[0m   %s\n' "${failed_logs[i]}"
+    printf '\033[1mrerun:\033[0m%s\n' "${failed_commands[i]}"
+done
+
+if [ ${#failed[@]} -gt 0 ]; then
+    names=$(printf ', %s' "${failed[@]}")
+    printf '\n\033[1;97;41m ✗ CHECKS FAILED: %s \033[0m\n' "${names:2}"
+    exit 1
+fi
+printf '\n\033[1;97;42m ✓ CHECKS PASSED \033[0m\n'

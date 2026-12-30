@@ -4,12 +4,12 @@
     Windows: update the dependencies, run the checks and build the release binary.
 
 .DESCRIPTION
-    Runs cargo update (semver-compatible), fmt, clippy and the tests, and builds pt-print.exe with
+    Runs cargo update (semver-compatible; also the versions in docs/dependencies.md), fmt, clippy and the tests, and builds pt-print.exe with
     the MSVC toolchain for this machine (x86_64 or ARM64). Needs Rust (rustup) with the MSVC
     toolchain and the Visual Studio Build Tools ("Desktop development with C++").
 
 .PARAMETER NoUpdate
-    Keep Cargo.lock as it is.
+    Keep Cargo.lock and docs/dependencies.md as they are.
 .PARAMETER NoTest
     Skip fmt, clippy and tests.
 .PARAMETER Target
@@ -53,7 +53,11 @@ if (Get-Command rustup -ErrorAction SilentlyContinue) {
 if (-not $NoUpdate) {
     Step 'Updating dependencies (cargo update)'
     Run cargo update
-    git --no-pager diff --stat -- Cargo.lock
+    # as docs_sync in scripts/deps.sh, which needs Bash
+    $env:UPDATE_GOLDEN = '1'
+    try { Run cargo test -q -p architecture-tests --test dependencies }
+    finally { Remove-Item Env:UPDATE_GOLDEN }
+    git --no-pager diff --stat -- Cargo.lock docs/dependencies.md
 }
 
 if (-not $NoTest) {

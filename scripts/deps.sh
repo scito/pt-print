@@ -3,8 +3,8 @@
 #
 # Keep the dependencies up to date (NFR-11) and the MSRV at the Rust version of Fedora 45 (NFR-03).
 #
-# Usage: scripts/deps.sh status | update [--no-commit] | upgrade [--no-branch] [--no-commit] [CRATE...]
-#        | msrv [--set]
+# Usage: scripts/deps.sh status | update [--no-commit | --no-check]
+#        | upgrade [--no-branch] [--no-commit] [CRATE...] | msrv [--set]
 
 set -euo pipefail
 
@@ -32,6 +32,8 @@ Commands:
 
 Options of "update" and "upgrade":
   --no-commit       do not ask whether to commit, and do not commit
+  --no-check        only "update": without scripts/check.sh, and so without the question whether
+                    to commit; for the build scripts, which run the checks themselves
 The question [Yn] comes only if the checks passed and something changed; without a terminal it is
 not asked and nothing is committed. Nothing is ever pushed.
 
@@ -239,10 +241,11 @@ ask_commit() {
 }
 
 cmd_update() {
-    local commit=1 files=(Cargo.lock docs/dependencies.md)
+    local commit=1 check=1 files=(Cargo.lock docs/dependencies.md)
     for arg in "$@"; do
         case "$arg" in
             --no-commit) commit= ;;
+            --no-check) check= commit= ;;
             *) die "unknown argument: $arg" ;;
         esac
     done
@@ -252,6 +255,11 @@ cmd_update() {
     fi
     step "cargo update"
     cargo update
+    if [ -z "$check" ]; then
+        docs_sync
+        git --no-pager diff --stat -- "${files[@]}"
+        return 0
+    fi
     finish "$commit" "chore(deps): update compatible versions" "${files[@]}"
 }
 

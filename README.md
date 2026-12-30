@@ -1155,7 +1155,7 @@ The simplest way is the build script for your platform. It updates the dependenc
 scripts/build.sh                     # Linux, plus Windows if the MinGW target is installed
 scripts/build.sh --install           # and install system-wide: /usr/bin/pt-print, man page, udev rule, shell completion (sudo)
 scripts/build.sh --install-user      # or for your user: ~/.local/bin/pt-print, man page, completion for Bash and Fish
-scripts/build.sh --no-update --no-test   # keep Cargo.lock, skip the checks
+scripts/build.sh --no-update --no-test   # keep Cargo.lock and docs/dependencies.md, skip the checks
 scripts/build.sh --clean-dev         # only delete the debug build (target/debug); --clean: all of target/
 scripts/build-macos.sh --install     # macOS: install to the Homebrew prefix or /usr/local
 ```
@@ -1230,8 +1230,9 @@ cargo llvm-cov --workspace --all-features --ignore-filename-regex 'transport/src
                                            # line coverage as in the badge (needs cargo-llvm-cov)
 UPDATE_GOLDEN=1 cargo test                 # regenerate golden images, man pages, udev rule and the
                                            # options in this README (review them!)
-scripts/check.sh                           # all CI checks at once, with a summary (--quick: fmt,
-                                           # clippy, tests); cargo-deny and reuse if installed
+scripts/check.sh                           # all CI checks at once, with a summary that repeats the
+                                           # errors (--quick: fmt, clippy, tests, design rules);
+                                           # cargo-deny and reuse if installed; logs: target/check/
 ```
 
 ### Updating dependencies
@@ -1256,7 +1257,7 @@ scripts/deps.sh msrv --set       # raise rust-version to the Rust of Fedora 45
 - **Built-in fonts**: `deps.sh status` compares them with their newest releases; how to update them: [`tests/fonts/README.md`](tests/fonts/README.md#updating).
 - **MSRV**: `rust-version` is the Rust version Fedora 45 ships (NFR-03), so the build with `dnf install cargo rust` always works. Fedora updates Rust about every 6 weeks; `deps.sh status` shows when the MSRV can follow, `deps.sh msrv --set` raises it (the CI job MSRV reads it from `Cargo.toml`). Cargo picks only dependency versions that support the MSRV.
 
-`scripts/build.sh` (Linux and Windows), `scripts/build-windows.ps1` and `scripts/build-macos.sh` run `cargo update` before the checks and the build.
+`scripts/build.sh` (Linux and Windows), `scripts/build-windows.ps1` and `scripts/build-macos.sh` run `cargo update` and adapt the versions in `docs/dependencies.md` before the checks and the build.
 
 ### Releases
 

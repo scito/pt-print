@@ -77,17 +77,17 @@ UPDATE_GOLDEN=1 cargo test                   # regenerate golden images and gene
 scripts/fr-coverage.sh                       # requirement -> test overview; required IDs in scripts/fr-required.txt
 scripts/check-runtime-deps.sh [binary]       # NFR-15 allowlist of the release binary (Linux, macOS, or DLL imports of a Windows .exe)
 .claude/skills/code-health/scripts/health.py [--clippy]   # counts violations of the design rules D1–D15 against the stored baseline (skill code-health)
-scripts/check.sh [--quick]                   # all CI checks locally, with summary (run before a push)
+scripts/check.sh [--quick]                   # all CI checks locally, summary with the errors of the failed checks (run before a push); full output in target/check/
 scripts/release.sh [X.Y.Z]                   # release commit, tag vX.Y.Z, bump to the next version, asks whether to push (--no-push: no question, no push; --force: also without changelog entries, replaces an existing tag of the latest version); shows the expiration date of the COPR token in ~/.config/copr
 scripts/homebrew-formula.sh vX.Y.Z           # release in HomebrewFormula/pt-print.rb (finished program) and pt-print-source.rb; the repository is its own tap (run by homebrew.yml when a release is published; homebrew-tap.yml then installs both on macOS, also when they change and weekly)
 scripts/release-notes.sh vX.Y.Z              # notes of the draft release on stdout (run by the release workflow; needs gh)
 scripts/package-linux.sh tarball|deb|srpm|rpm   # Linux packages into dist/ (FR-INS-05; deb: cargo-deb, rpm: rpm-build)
 scripts/copr-chroots.sh [--add]              # chroots of new Fedora versions missing in COPR; --add enables them (run by copr.yml)
 scripts/package-macos.sh                     # macOS tarball into dist/ (FR-PLT-06; only on macOS)
-scripts/build.sh [--install|--install-user]  # cargo update, checks, release build Linux + Windows (MinGW)
+scripts/build.sh [--install|--install-user]  # deps.sh update --no-check, checks, release build Linux + Windows (MinGW)
 scripts/build.sh --clean|--clean-dev         # only cargo clean, or cargo clean --profile dev (target/debug)
 scripts/build-macos.sh [--install]           # the same on macOS; Windows natively: scripts/build-windows.ps1
-scripts/deps.sh status|update|upgrade|msrv   # outdated deps, embedded fonts and MSRV, cargo update, major upgrades, MSRV = Rust of Fedora 45; update and upgrade ask whether to commit if the checks passed (--no-commit: no question, no commit)
+scripts/deps.sh status|update|upgrade|msrv   # outdated deps, embedded fonts and MSRV, cargo update, major upgrades, MSRV = Rust of Fedora 45; update and upgrade ask whether to commit if the checks passed (--no-commit: no question, no commit; update --no-check: no checks either, for the build scripts)
 UPDATE_GOLDEN=1 cargo test -p architecture-tests --test dependencies   # versions in docs/dependencies.md from Cargo.lock
 reuse lint                                   # SPDX license information (REUSE)
 ```
