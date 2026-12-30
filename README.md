@@ -18,6 +18,8 @@ Print labels on Brother P-Touch printers on Linux, Windows and macOS via USB, Bl
 
 `pt-print` is a Rust reimplementation of [`ptouch-print`](https://dominic.familie-radermacher.ch/projekte/ptouch-print/) (C) with ideas from [`pt-p710bt-label-maker`](https://github.com/jantman/pt-p710bt-label-maker) (Python). It keeps most of the `ptouch-print` command line and talks to the printer directly, so no CUPS driver is needed.
 
+Where `ptouch-print` is *less is more*, a small, focused C program for Linux and USB, `pt-print` is *more is more*: more platforms, more ways to connect, more layout and more content, from Markdown and LaTeX to QR codes.
+
 I own a Brother PT-P710BT label printer and wanted to use it on Linux. I built `pt-print` to meet that need, and as a learning project for agentic software development: it is developed spec-driven with Claude Code, based on a written [specification](docs/specification.md). Only the PT-P710BT has been tested on a device; see [Supported printers](#supported-printers).
 
 If `pt-print` is useful to you too, great; if not, it was still fun to build. Feel free to use it. If you run into problems, please [open an issue](https://github.com/scito/pt-print/issues) with the output of `pt-print --version -v`. The two original projects are proven alternatives; see [Comparison with related projects](#comparison-with-related-projects).
@@ -1313,7 +1315,7 @@ Fedora 45 stays the reference version of the project (MSRV, CI) until its end of
 
 State of the comparison: 2026-12-30 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
 
-**Main differences.** `pt-print` keeps the command line of `ptouch-print` and adds Bluetooth, `lp`, preview, Markdown, LaTeX formulas, QR codes, a configuration file, Windows and macOS. `ptouch-print` is the small original for Linux and USB. `pt-p710bt-label-maker` is built around the PT-P710BT and has layout modes for cable flags, rotated and repeated text and patch panels, and 1D barcodes; it does not read the tape width from the printer. `pt-print` has these layout modes too, except patch panels.
+**Main differences.** In short: `ptouch-print` is "less is more", `pt-print` is "more is more". `pt-print` keeps the command line of `ptouch-print` and adds Bluetooth, `lp`, preview, Markdown, LaTeX formulas, QR codes, a configuration file, Windows and macOS. `ptouch-print` is the small original for Linux and USB. `pt-p710bt-label-maker` is built around the PT-P710BT and has layout modes for cable flags, rotated and repeated text and patch panels, and 1D barcodes; it does not read the tape width from the printer. `pt-print` has these layout modes too, except patch panels.
 
 | | `pt-print` | `ptouch-print` | `pt-p710bt-label-maker` |
 |---|---|---|---|
