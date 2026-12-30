@@ -494,6 +494,7 @@ impl DeviceDiscovery for UsbDiscovery {
                     bus: 0,
                     address: u8::try_from(index + 1).ok()?,
                     serial: usb_serial(path),
+                    access: None,
                 })
             })
             .collect())

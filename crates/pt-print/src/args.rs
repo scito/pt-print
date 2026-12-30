@@ -86,14 +86,17 @@ pub enum Parsed {
     },
     /// `--list-symbols` (FR-INF-03).
     ListSymbols(List),
+    /// `--list-connected-usb`, with `--verbose` the USB ID and the access (FR-EXT-02, FR-EXT-19).
+    ListConnected {
+        /// `--verbose`.
+        verbose: bool,
+    },
     /// `--list-fonts` (FR-EXT-13).
     ListFonts(List, FontQuery),
     /// `--list-ports` (Windows, macOS; FR-PLT-02, Q-90).
     ListPorts,
     /// `--list-bluetooth` (Linux; FR-EXT-14).
     ListBluetooth,
-    /// `--list-connected-usb` (FR-EXT-02).
-    ListConnected,
     /// Normal run.
     Run(Box<Arguments>),
 }
@@ -729,7 +732,7 @@ fn definition(platform: Platform) -> Command {
                 ),
             flag("list-connected-usb", "list-connected-usb")
                 .alias("list-connected")
-                .help("Show the connected USB printers and their serial numbers"),
+                .help("Show the connected USB printers and their serial numbers, with --verbose also USB ID and access"),
             flag("list-bluetooth", "list-bluetooth")
                 .help("Show the paired Bluetooth printers and their addresses (for -B)"),
             flag("list-ports", "list-ports")
@@ -741,7 +744,8 @@ fn definition(platform: Platform) -> Command {
                 .short('v')
                 .help(
                     "Show more: the properties of --list-supported, the search words of \
-                     --list-symbols, the files of --list-fonts, the build with --version",
+                     --list-symbols, the files of --list-fonts, USB ID and access with \
+                     --list-connected-usb, the build with --version",
                 ),
             flag("debug", "debug").help("Enable debug output"),
             Arg::new("help").short('h').long("help").action(ArgAction::Help).help("Give this help list"),
@@ -937,7 +941,9 @@ where
         return list(&matches, "list-fonts").map(|list| Parsed::ListFonts(list, query));
     }
     if matches.get_flag("list-connected-usb") {
-        return Ok(Parsed::ListConnected);
+        return Ok(Parsed::ListConnected {
+            verbose: matches.get_flag("verbose"),
+        });
     }
     for (id, option, parsed) in [
         ("list-ports", OptionId::ListPorts, Parsed::ListPorts),
@@ -1781,7 +1787,7 @@ mod tests {
         for option in ["--list-connected", "--list-connected-usb"] {
             assert!(matches!(
                 parse(["pt-print", option], Platform::Linux),
-                Ok(Parsed::ListConnected)
+                Ok(Parsed::ListConnected { verbose: false })
             ));
         }
         // No alias for the old name (Q-124).

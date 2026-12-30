@@ -102,6 +102,9 @@ pub struct UsbDeviceInfo {
     pub address: u8,
     /// USB serial number, if the device has one (FR-EXT-02); read without opening the device.
     pub serial: Option<String>,
+    /// Whether this user may read and write the device node, checked without opening it
+    /// (Linux, Brother devices only, FR-EXT-19); `None` where it is not checked.
+    pub access: Option<bool>,
 }
 
 impl UsbDeviceInfo {
@@ -109,6 +112,13 @@ impl UsbDeviceInfo {
     #[must_use]
     pub fn with_serial(mut self, serial: &str) -> Self {
         self.serial = Some(serial.to_owned());
+        self
+    }
+
+    /// The same device with the result of the access check (FR-EXT-19, tests).
+    #[must_use]
+    pub fn with_access(mut self, access: bool) -> Self {
+        self.access = Some(access);
         self
     }
 }

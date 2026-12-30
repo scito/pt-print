@@ -365,6 +365,7 @@ impl MockDiscovery {
             bus: 1,
             address,
             serial: None,
+            access: None,
         }
     }
 }

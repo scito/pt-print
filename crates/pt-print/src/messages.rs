@@ -494,8 +494,9 @@ fn serial(printer: &ConnectedPrinter) -> &str {
     printer.serial.as_deref().unwrap_or("-")
 }
 
-/// Output of `--list-connected-usb` (FR-EXT-02): one tab-separated line per printer, as C.
-pub fn connected_list(printers: &[ConnectedPrinter]) -> String {
+/// Output of `--list-connected-usb` (FR-EXT-02): one tab-separated line per printer, as C; with
+/// `verbose` (FR-EXT-19) also the USB ID and, where it was checked, the access.
+pub fn connected_list(printers: &[ConnectedPrinter], verbose: bool) -> String {
     printers.iter().fold(String::new(), |mut text, printer| {
         let state = if printer.plite {
             " - in P-Lite mode, unsupported"
@@ -504,13 +505,23 @@ pub fn connected_list(printers: &[ConnectedPrinter]) -> String {
         } else {
             ""
         };
-        let _ = writeln!(
+        let _ = write!(
             text,
             "{}\tserial {}\t({}){state}",
             printer.name,
             serial(printer),
             usb_location(printer)
         );
+        if verbose {
+            let (vendor, product) = printer.usb_id;
+            let _ = write!(text, "\t{vendor:04x}:{product:04x}");
+            match printer.access {
+                Some(true) => text.push_str("\taccess ok"),
+                Some(false) => text.push_str("\tno access, see the udev rule in the README"),
+                None => {}
+            }
+        }
+        text.push('\n');
         text
     })
 }

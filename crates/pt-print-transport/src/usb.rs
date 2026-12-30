@@ -49,6 +49,41 @@ fn bus_number(device: &nusb::DeviceInfo) -> u8 {
     device.location_id().to_be_bytes()[0]
 }
 
+/// Whether this user may read and write the device node `/dev/bus/usb/<bus>/<device>` of a
+/// Brother device, with `access(2)`, which counts groups and the ACLs of `uaccess` (FR-EXT-19).
+/// `None` for other devices and if the node cannot be checked.
+#[cfg(target_os = "linux")]
+fn access(device: &nusb::DeviceInfo) -> Option<bool> {
+    // Brother, the vendor of all printers of the device table
+    if device.vendor_id() != 0x04f9 {
+        return None;
+    }
+    node_access(std::path::Path::new(&format!(
+        "/dev/bus/usb/{:03}/{:03}",
+        device.busnum(),
+        device.device_address()
+    )))
+}
+
+/// `access(2)` for reading and writing: `Some(false)` if denied, `None` on other errors such as a
+/// missing node.
+#[cfg(target_os = "linux")]
+fn node_access(node: &std::path::Path) -> Option<bool> {
+    use nix::errno::Errno;
+    use nix::unistd::{AccessFlags, access};
+    match access(node, AccessFlags::R_OK | AccessFlags::W_OK) {
+        Ok(()) => Some(true),
+        Err(Errno::EACCES | Errno::EPERM) => Some(false),
+        Err(_) => None,
+    }
+}
+
+/// Not checked on macOS (FR-EXT-19).
+#[cfg(target_os = "macos")]
+fn access(_device: &nusb::DeviceInfo) -> Option<bool> {
+    None
+}
+
 fn open_error(error: &nusb::Error) -> TransportError {
     match error.kind() {
         nusb::ErrorKind::PermissionDenied => TransportError::PermissionDenied(error.to_string()),
@@ -82,6 +117,7 @@ impl DeviceDiscovery for UsbDiscovery {
                 address: device.device_address(),
                 // Linux: sysfs, macOS: IOKit; cached by the enumeration (FR-EXT-02).
                 serial: device.serial_number().map(str::to_owned),
+                access: access(device),
             })
             .collect())
     }
@@ -153,5 +189,29 @@ impl Transport for UsbTransport {
     fn close(&mut self) -> Result<(), TransportError> {
         // Releasing the interface happens when the transport is dropped.
         Ok(())
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::node_access;
+
+    /// FR-EXT-19: read and write access, denied, and a missing node.
+    #[test]
+    fn fr_ext_19_node_access() {
+        let dir = std::env::temp_dir().join(format!("pt-print-access-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let node = dir.join("007");
+        std::fs::write(&node, b"").unwrap();
+        assert_eq!(node_access(&node), Some(true));
+        std::fs::set_permissions(&node, std::fs::Permissions::from_mode(0o400)).unwrap();
+        // root may write anyway
+        if std::fs::OpenOptions::new().write(true).open(&node).is_err() {
+            assert_eq!(node_access(&node), Some(false));
+        }
+        assert_eq!(node_access(&dir.join("008")), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

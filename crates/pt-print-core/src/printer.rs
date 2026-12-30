@@ -1274,6 +1274,10 @@ pub struct ConnectedPrinter {
     pub plite: bool,
     /// Different raster transfer (`FLAG_UNSUP_RASTER`).
     pub unsupported: bool,
+    /// USB vendor and product ID (FR-EXT-19).
+    pub usb_id: (u16, u16),
+    /// Whether this user may use the device node (Linux, FR-EXT-19); `None` where not checked.
+    pub access: Option<bool>,
 }
 
 impl ConnectedPrinter {
@@ -1285,6 +1289,8 @@ impl ConnectedPrinter {
             serial: usb.serial.clone(),
             plite: device.flags.contains(DeviceFlags::PLITE),
             unsupported: device.flags.contains(DeviceFlags::UNSUP_RASTER),
+            usb_id: (usb.vendor_id, usb.product_id),
+            access: usb.access,
         }
     }
 }

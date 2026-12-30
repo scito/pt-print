@@ -162,6 +162,7 @@ fn fr_ext_02_list_connected() {
                 bus: 1,
                 address: 3,
                 serial: Some("other".into()),
+                access: None,
             },
             MockTransport::new(),
         )
@@ -181,6 +182,34 @@ fn fr_ext_02_list_connected() {
          PT-P700 (PLite Mode)\tserial P1\t(USB bus 1, device 9) - in P-Lite mode, unsupported\n\
          PT-E550W\tserial E1\t(USB bus 1, device 10) - unsupported\n"
     );
+}
+
+/// FR-EXT-19: with `-v` the USB ID and, where it was checked (Linux), the access.
+#[test]
+fn fr_ext_19_list_connected_verbose() {
+    let discovery = MockDiscovery::new()
+        .with_device(usb("PT-P710BT", 7, Some("S1")).with_access(true), ready())
+        .with_device(usb("PT-P700", 8, None).with_access(false), ready())
+        .with_device(usb("PT-E550W", 10, None), ready());
+    let outcome = CliRunner::new()
+        .discovery(discovery)
+        .invoke(["--list-connected-usb", "-v"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (0, ""),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        outcome.stdout,
+        "PT-P710BT\tserial S1\t(USB bus 1, device 7)\t04f9:20af\taccess ok\n\
+         PT-P700\tserial -\t(USB bus 1, device 8)\t04f9:2061\tno access, see the udev rule in \
+         the README\n\
+         PT-E550W\tserial -\t(USB bus 1, device 10) - unsupported\t04f9:2060\n"
+    );
+    // -q with -v (V58)
+    CliRunner::new()
+        .invoke(["--list-connected-usb", "-q", "-v"])
+        .assert_einval("Options --quiet and --verbose can't be used together");
 }
 
 #[test]

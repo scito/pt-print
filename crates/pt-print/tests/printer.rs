@@ -137,6 +137,7 @@ fn fr_usb_01_no_printer_exit_5() {
         bus: 1,
         address: 2,
         serial: None,
+        access: None,
     };
     let outcome = CliRunner::new()
         .discovery(MockDiscovery::new().with_device(other, MockTransport::new()))

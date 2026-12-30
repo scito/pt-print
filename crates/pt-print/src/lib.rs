@@ -169,14 +169,18 @@ fn is_graphical_on(env: &Env<'_>) -> bool {
 }
 
 /// `--list-connected-usb`: the connected printers (FR-EXT-02).
-fn list_connected(env: &mut Env<'_>) -> std::io::Result<u8> {
+fn list_connected(verbose: bool, env: &mut Env<'_>) -> std::io::Result<u8> {
     Ok(match pt_print_core::list_connected(&mut *env.discovery) {
         Ok(printers) if printers.is_empty() => {
             writeln!(env.stderr, "{}", pt_print_core::PrinterError::NotFound)?;
             exit::NO_PRINTER
         }
         Ok(printers) => {
-            write!(env.stdout, "{}", messages::connected_list(&printers))?;
+            write!(
+                env.stdout,
+                "{}",
+                messages::connected_list(&printers, verbose)
+            )?;
             exit::SUCCESS
         }
         Err(error) => {
@@ -244,7 +248,7 @@ where
         }
         Ok(Parsed::ListSymbols(list)) => return list_symbols(&list, env),
         Ok(Parsed::ListFonts(list, query)) => return list_fonts(&list, &query, env),
-        Ok(Parsed::ListConnected) => return list_connected(env),
+        Ok(Parsed::ListConnected { verbose }) => return list_connected(verbose, env),
         Ok(Parsed::ListBluetooth) => return list_bluetooth(env),
         Ok(Parsed::ListPorts) => {
             return Ok(match env.bluetooth.ports() {
