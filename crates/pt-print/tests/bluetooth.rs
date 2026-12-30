@@ -186,6 +186,27 @@ fn fr_sts_02_error_while_printing_exit_2() {
     assert!(outcome.stderr.ends_with("\ncutter jam\n"), "{outcome:?}");
 }
 
+/// FR-USB-03: the message names what is wrong with the status.
+#[test]
+fn fr_sts_02_invalid_status_while_printing_exit_2() {
+    for (reply, message) in [
+        (fixtures::invalid_header(), "invalid status header"),
+        (
+            fixtures::short_16(),
+            "read error: got 16 instead of 32 bytes",
+        ),
+    ] {
+        let mock = MockTransport::new();
+        ready(&mock, 12);
+        mock.respond(fixtures::phase_printing());
+        mock.respond(reply);
+        let (_, outcome) = run(&mock, &["-p", "2px"]);
+        assert_eq!(outcome.code, 2, "{outcome:?}");
+        let end = format!("\n{message}\n");
+        assert!(outcome.stderr.ends_with(&end), "{outcome:?}");
+    }
+}
+
 #[test]
 fn fr_sts_02_chain_waits_on_reference_models() {
     let mock = MockTransport::new();

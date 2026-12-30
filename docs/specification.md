@@ -1121,6 +1121,7 @@ Error texts (first matching bit, byte 8 then byte 9). The PT-P710BT reports an o
 - Bluetooth: after finalizing the last copy, read status messages until type `01` (printing completed) or an error arrives; timeout 30 s per message → `timeout while waiting for printing to complete`, exit 2.
 - USB: models without Brother reference do not wait, like the C version (E12, Q-07).
 - Reference models wait on all transports after every page (E22), with `--chain` also after the last page, which ends with `0C` (M9.9, Q-118 (2)), so that the next command can follow at once. Timeout and errors as above.
+- A status that is no valid one (FR-USB-03) ends the job, exit 2: with another length `read error: got N instead of 32 bytes`, with a wrong identifier `invalid status header`. It is not read again.
 - Models without reference do not wait after the last page with `--chain`, on any transport (Q-118 (4)).
 
 ### FR-PRN-01 Encode raster line

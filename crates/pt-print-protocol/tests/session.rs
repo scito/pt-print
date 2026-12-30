@@ -403,6 +403,28 @@ fn fr_sts_02_turned_off_and_invalid_type() {
     }
 }
 
+/// FR-USB-03: what is wrong with the status, not its length in any case.
+#[test]
+fn fr_sts_02_invalid_status_while_printing() {
+    let image = label();
+    for (reply, expected) in [
+        (fixtures::invalid_header(), "invalid status header"),
+        (
+            fixtures::short_16(),
+            "read error: got 16 instead of 32 bytes",
+        ),
+    ] {
+        let rig = Rig::new();
+        rig.mock.respond(fixtures::phase_printing());
+        rig.mock.respond(reply);
+        rig.run("PT-P710BT", |session| {
+            let page = session.print_page(&page(&image)).unwrap();
+            let error = page.wait_completed().unwrap_err();
+            assert_eq!(error.to_string(), expected);
+        });
+    }
+}
+
 #[test]
 fn fr_sts_02_timeout_30_s() {
     let rig = Rig::new();

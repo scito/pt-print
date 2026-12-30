@@ -20,7 +20,7 @@ use crate::command::{
 };
 use crate::device::{DeviceFlags, DeviceInfo, Profile};
 use crate::raster::{self, RasterImage};
-use crate::status::{STATUS_LEN, Status, StatusKind, StopReason, phase_type};
+use crate::status::{STATUS_LEN, Status, StatusError, StatusKind, StopReason, phase_type};
 use crate::{Clock, Transport, TransportError};
 
 /// Read timeout of one status poll (FR-USB-03, E10).
@@ -113,9 +113,9 @@ pub enum PrintError {
     /// Reading a status while printing failed.
     #[error("read error: {0}")]
     Read(TransportError),
-    /// A status while printing had the wrong length or header.
-    #[error("read error: got {0} instead of 32 bytes")]
-    BadStatus(usize),
+    /// A status while printing had the wrong length or header (FR-STS-02).
+    #[error(transparent)]
+    BadStatus(#[from] StatusError),
     /// The status ends the job (FR-STS-01).
     #[error(transparent)]
     Status(#[from] StopReason),
@@ -496,7 +496,7 @@ impl<O: Observer> Printing<'_, '_, O> {
                     Err(PrintError::Timeout)
                 };
             };
-            let status = Status::parse(&bytes).map_err(|_| PrintError::BadStatus(bytes.len()))?;
+            let status = Status::parse(&bytes)?;
             link.observer.received(&status);
             match status.check()? {
                 StatusKind::PrintingCompleted => completed = true,
