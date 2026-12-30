@@ -6,6 +6,9 @@
 
 use std::ffi::OsString;
 
+use std::ops::RangeInclusive;
+use std::str::FromStr;
+
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     Align, Angle, Arguments, BtChannel, DataFile, Direction, Dither, Ends, FontQuery, FontSetting,
@@ -1075,27 +1078,30 @@ fn switch(matches: &ArgMatches, on: &str, off: &str) -> Option<bool> {
     }
 }
 
-/// Strict integer `>= min`: digits only, no sign (FR-CLI-10, Q-96).
-fn strict_number(
+/// Strict integer in `range`: digits only, no sign (FR-CLI-10, Q-96). The error names the value as
+/// given.
+fn strict_number<T: FromStr + PartialOrd>(
     matches: &ArgMatches,
     id: &'static str,
-    min: u32,
-) -> Result<Option<u32>, ArgsError> {
-    let Some(text) = string(matches, id) else {
-        return Ok(None);
-    };
-    match text.parse::<u32>() {
-        Ok(value) if value >= min && !text.starts_with('+') => Ok(Some(value)),
-        _ => Err(ArgsError::InvalidValue {
-            option: id,
-            value: text,
-        }),
-    }
+    range: RangeInclusive<T>,
+) -> Result<Option<T>, ArgsError> {
+    string(matches, id)
+        .map(|value| {
+            strict_digits(&value, &range).ok_or(ArgsError::InvalidValue { option: id, value })
+        })
+        .transpose()
+}
+
+/// The number of `text` if it consists of digits only and lies in `range` (FR-CLI-10).
+fn strict_digits<T: FromStr + PartialOrd>(text: &str, range: &RangeInclusive<T>) -> Option<T> {
+    let digits = text.bytes().all(|byte| byte.is_ascii_digit());
+    let number = digits.then(|| text.parse().ok()).flatten();
+    number.filter(|number| range.contains(number))
 }
 
 /// Strict positive integer (FR-CLI-10).
 fn strict_positive(matches: &ArgMatches, id: &'static str) -> Result<Option<u32>, ArgsError> {
-    strict_number(matches, id, 1)
+    strict_number(matches, id, 1..=u32::MAX)
 }
 
 /// `--font-size`: `auto` or 0 (automatic) or 0.01–144 with up to two decimal places (FR-CLI-02, Q-129).
@@ -1138,32 +1144,15 @@ fn cut_every(matches: &ArgMatches) -> Result<Option<u32>, ArgsError> {
     if word_given(matches, "cut-every") == Some(NONE) {
         return Ok(Some(0));
     }
-    match strict_number(matches, "cut-every", 0)? {
-        Some(n) if n > MAX_CUT_EVERY => Err(ArgsError::InvalidValue {
-            option: "cut-every",
-            value: n.to_string(),
-        }),
-        n => Ok(n),
-    }
+    strict_number(matches, "cut-every", 0..=MAX_CUT_EVERY)
 }
 
-/// `--text-threshold`: 1–100 (FR-TXT-06), `None` for `auto`; the message names the value as given.
+/// `--text-threshold`: 1–100 (FR-TXT-06), `None` for `auto`.
 fn text_threshold(matches: &ArgMatches) -> Result<Option<u8>, ArgsError> {
     if word_given(matches, "text-threshold") == Some(AUTO) {
         return Ok(None);
     }
-    let invalid = || ArgsError::InvalidValue {
-        option: "text-threshold",
-        value: string(matches, "text-threshold").unwrap_or_default(),
-    };
-    match strict_number(matches, "text-threshold", 1)? {
-        Some(n) => u8::try_from(n)
-            .ok()
-            .filter(|&n| n <= MAX_TEXT_THRESHOLD)
-            .map(Some)
-            .ok_or_else(invalid),
-        None => Ok(None),
-    }
+    strict_number(matches, "text-threshold", 1..=MAX_TEXT_THRESHOLD)
 }
 
 /// `--timeout`: seconds, `none` = 0 (no limit), `None` for `auto` (FR-CLI-02).
@@ -1171,7 +1160,7 @@ fn timeout(matches: &ArgMatches) -> Result<Option<u32>, ArgsError> {
     match word_given(matches, "timeout") {
         Some(AUTO) => Ok(None),
         Some(NONE) => Ok(Some(0)),
-        _ => strict_number(matches, "timeout", 0),
+        _ => strict_number(matches, "timeout", 0..=u32::MAX),
     }
 }
 
@@ -1221,7 +1210,7 @@ fn margin(matches: &ArgMatches) -> Result<Option<Ends>, ArgsError> {
         })
         .transpose()?;
     // `--feed` keeps one value (Q-142)
-    let feed = strict_number(matches, "feed", 0)?.map(|px| Ends::both(Length::Px(px)));
+    let feed = strict_number(matches, "feed", 0..=u32::MAX)?.map(|px| Ends::both(Length::Px(px)));
     Ok(
         if last_index(matches, "feed") > last_index(matches, "margin") {
             feed
@@ -1290,13 +1279,6 @@ fn size_limit(value: &str) -> Option<FontSize> {
     FontSize::parse(value).filter(|size| !size.is_automatic())
 }
 
-/// A whole number from 1 to `max`: digits only (FR-CLI-10).
-fn percent(value: &str, max: u8) -> Option<u8> {
-    let digits = value.bytes().all(|byte| byte.is_ascii_digit());
-    let number = digits.then(|| value.parse().ok()).flatten();
-    number.filter(|number| (1..=max).contains(number))
-}
-
 /// An option of the vertical placement (FR-TXT-07): unknown or out-of-range values are invalid.
 fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetting, ArgsError> {
     let word = full_word(option, &value);
@@ -1358,7 +1340,7 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
             .filter(|stroke| draw_stroke_in_range(*stroke))
             .map(VerticalSetting::DrawStroke),
         "image-threshold" => {
-            percent(&value, MAX_IMAGE_THRESHOLD).map(VerticalSetting::ImageThreshold)
+            strict_digits(&value, &(1..=MAX_IMAGE_THRESHOLD)).map(VerticalSetting::ImageThreshold)
         }
         "dither" => Dither::parse(word).map(VerticalSetting::Dither),
         "no-dither" => Some(VerticalSetting::Dither(Dither::Off)),
@@ -1713,7 +1695,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         measure_extra: measure_extra(matches)?,
         text_threshold: text_threshold(matches)?,
         write_png: string(matches, "write-png").map(Into::into),
-        force_tape_width: strict_number(matches, "force-tape-width", 1)?,
+        force_tape_width: strict_positive(matches, "force-tape-width")?,
         tape_width: tape_width(matches, "tape-width")?,
         require_tape: tape_width(matches, "require-tape")?,
         copies: strict_positive(matches, "copies")?,

@@ -1263,6 +1263,10 @@ fn fr_cli_02_strict_numbers() {
         ("--font-size", "8."),
         ("--font-size", "144.01"),
         ("--font-size", "8 "),
+        // the value as given (D4)
+        ("--copies", "00"),
+        ("--text-threshold", "0101"),
+        ("--image-threshold", "0101"),
         ("--copies", "0"),
         ("--copies", "+2"),
         ("--copies", "abc"),

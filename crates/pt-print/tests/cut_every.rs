@@ -246,7 +246,7 @@ fn fr_out_05_checks() {
     let run = |args: &[&str]| CliRunner::new().invoke(args.iter().copied());
     run(&["-L", "--cut-every", "2", "-t", "x"])
         .assert_einval("Option --cut-every can't be used with --lp");
-    for value in ["100", "x", "-1", "+2"] {
+    for value in ["100", "0100", "x", "-1", "+2"] {
         let outcome = run(&["--cut-every", value, "-t", "x"]);
         assert_eq!(outcome.code, 1, "{outcome:?}");
         assert!(

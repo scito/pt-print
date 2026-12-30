@@ -9,7 +9,7 @@
   "protocol byte": 0,
   "cast allowed": 52,
   "size lint allowed": 6,
-  "option name literal": 8.4,
+  "option name literal": 8.3,
   "long file": 5,
   "stale documentation": 5,
   "clippy too_many_lines": 29,

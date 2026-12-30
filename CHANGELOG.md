@@ -39,6 +39,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Fixed
 
+- `--cut-every` with an invalid value shows it as given, `'0100'` instead of `'100'` (FR-OUT-05).
 - `--debug` with `--compress` no longer prints a line for every empty raster line (FR-PRN-08, Q-59).
 - `copies` and `timeout` in the configuration file have the range of the command line: more than 4294967295 is an error, before such a number of copies printed one label (FR-CFG-02).
 - `-P` with a very large number of copies and `--cut-every` shows the right length (FR-PRV-01).
