@@ -84,6 +84,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y zsh fish
           echo "PT_PRINT_TEST_SHELLS=1" >> "$GITHUB_ENV"
+      # PowerShell 7 and Windows PowerShell 5.1 are part of the runner, PowerShell 7 also on Linux
+      - name: Require PowerShell in the tests
+        if: runner.os == 'Windows'
+        shell: bash
+        run: echo "PT_PRINT_TEST_SHELLS=1" >> "$GITHUB_ENV"
       # no second run without --all-features: it has the same test binaries; the feature "testing"
       # also enables the doc tests of the mocks and fixtures
       - run: cargo test --workspace --all-features

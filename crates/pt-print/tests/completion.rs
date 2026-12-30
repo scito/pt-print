@@ -181,6 +181,8 @@ fn fr_ext_12_environment_variable() {
         ("bash", "complete "),
         ("zsh", "compdef "),
         ("fish", "complete "),
+        ("powershell", "Register-ArgumentCompleter "),
+        ("pwsh", "Register-ArgumentCompleter "),
     ] {
         let output = program(shell);
         assert!(output.status.success(), "{shell}");
@@ -196,7 +198,10 @@ fn fr_ext_12_environment_variable() {
         message.starts_with("pt-print: unknown shell `tcsh`"),
         "{message}"
     );
-    assert!(message.ends_with("`bash`, `fish`, `zsh`\n"), "{message}");
+    assert!(
+        message.ends_with("`bash`, `fish`, `powershell`, `zsh`\n"),
+        "{message}"
+    );
     let mut normal = command(env!("CARGO_BIN_EXE_pt-print"), directory.path());
     let normal = normal
         .env("COMPLETE", "")

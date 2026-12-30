@@ -1042,17 +1042,22 @@ macOS 27.2 or newer on Apple Silicon. USB and Bluetooth are tested with a PT-P71
 
 ### Shell completion
 
-In Bash, Zsh and Fish the Tab key completes options, their values and file names, and also fonts, the paired Bluetooth printers and the serial numbers of the USB printers: `pt-print --font Dej<Tab>`, `pt-print -B <Tab>`. Without an answer within half a second there are no suggestions.
+In Bash, Zsh, Fish and PowerShell the Tab key completes options, their values and file names, and also fonts, the paired Bluetooth printers and the serial numbers of the USB printers: `pt-print --font Dej<Tab>`, `pt-print -B <Tab>`. Without an answer within half a second there are no suggestions.
 
-The RPM, the `.deb` and Homebrew install it (Bash needs the package `bash-completion`); open a new terminal afterwards. For the tarball and `cargo install`, add one line to the profile of your shell; `pt-print` must be in `PATH`:
+The RPM, the `.deb` and Homebrew install it (Bash needs the package `bash-completion`); open a new terminal afterwards. For PowerShell, the tarball and `cargo install`, add one line to the profile of your shell; `pt-print` must be in `PATH`:
 
 | Shell | File | Line |
 |---|---|---|
 | Bash | `~/.bashrc` | `eval "$(COMPLETE=bash pt-print)"` |
 | Zsh | `~/.zshrc`, after `compinit` | `eval "$(COMPLETE=zsh pt-print)"` |
 | Fish | `~/.config/fish/completions/pt-print.fish` | `COMPLETE=fish pt-print \| source` |
+| PowerShell | the file in `$PROFILE` | see below |
 
-PowerShell is not supported yet.
+```powershell
+$env:COMPLETE = 'powershell'; pt-print | Out-String | Invoke-Expression; $env:COMPLETE = $null
+```
+
+PowerShell 7 and Windows PowerShell 5.1 have separate profiles; `notepad $PROFILE` opens the one of the running version (create its folder if it is missing). If Windows does not run the profile ("running scripts is disabled on this system"), allow it with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. Windows PowerShell 5.1 suggests nothing after `-`, `--` or `-a`: type at least one letter after `--`. In a list of fonts, start with a quote for names with spaces: `--symbol-fonts "auto,Segoe<Tab>`.
 
 ### USB access
 
@@ -1294,7 +1299,7 @@ State of the comparison: 2026-12-30 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected-usb`, alias `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default, list of the paired printers (`--list-bluetooth`, Linux), the only paired one without its address (`-B auto`, Linux) | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
-| Shell completion | Bash, Zsh and Fish, also fonts and connected printers | no | no |
+| Shell completion | Bash, Zsh, Fish and PowerShell, also fonts and connected printers | no | no |
 | Tape width | read from the printer, on request only a certain one (`--require-tape`); without a printer `--tape-width` in mm or `--force-tape-width` in px | read from the printer | given with `-T` |
 | Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, Unicode characters by code point (`\u03a9`), text from right to left such as Farsi (`--direction`), sizes with decimals (`--font-size 8.5`), fonts and sizes per line (`--multi-label`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-length`, `--fixed-length`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown, adjustable threshold for black (`--image-threshold`), gray tones as a pattern of dots (`--dither`, finer with `--dither=fine` in high resolution); higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |

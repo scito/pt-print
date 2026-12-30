@@ -36,7 +36,12 @@ pub fn answer(args: impl Iterator<Item = OsString>) -> Option<u8> {
     }
     let current_dir = std::env::current_dir().ok();
     let answered = CompleteEnv::with_factory(|| command(Platform::current()))
-        .shells(Shells(&[&Bash, &Unquoted(Fish), &Unquoted(Zsh)]))
+        .shells(Shells(&[
+            &Bash,
+            &Unquoted(Fish),
+            &PowerShell,
+            &Unquoted(Zsh),
+        ]))
         .try_complete(args, current_dir.as_deref());
     match answered {
         Ok(true) => Some(exit::SUCCESS),
@@ -403,6 +408,190 @@ fn bash_replies(
         .collect())
 }
 
+/// PowerShell 7 and Windows PowerShell 5.1 (Q-239). Unlike the one of `clap_complete` it runs
+/// nothing of the command line and quotes the values.
+struct PowerShell;
+
+/// The variable with the words of PowerShell up to the cursor as typed: as arguments, Windows
+/// PowerShell 5.1 would lose empty words and quotes.
+const POWERSHELL_WORDS: &str = "_PT_PRINT_WORDS";
+
+/// Between the words of [`POWERSHELL_WORDS`].
+const POWERSHELL_SEPARATOR: char = '\u{1f}';
+
+/// The script for PowerShell. It calls the program by its name, as a path may have characters that
+/// the encoding of the console lacks. Without a console, the encoding cannot be set.
+const POWERSHELL_SCRIPT: &str = r#"Register-ArgumentCompleter -Native -CommandName 'BIN', 'BIN.exe' -ScriptBlock {
+    param($word, $ast, $cursor)
+    Set-StrictMode -Off
+    $end = 0
+    $words = @(foreach ($element in $ast.CommandElements) {
+        $extent = $element.Extent
+        if ($extent.StartOffset -lt $cursor) {
+            $end = $extent.EndOffset
+            $extent.Text.Substring(0, [Math]::Min($extent.Text.Length, $cursor - $extent.StartOffset))
+        }
+    })
+    if ($end -lt $cursor) { $words += '' }
+    $complete = $env:VAR
+    $exitCode = $global:LASTEXITCODE
+    $encoding = [Console]::OutputEncoding
+    try {
+        $env:VAR = 'powershell'
+        $env:WORDS = $words -join [char]0x1f
+        try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
+        $replies = @(& 'BIN' -- 'BIN' 2>$null)
+    } finally {
+        try { [Console]::OutputEncoding = $encoding } catch { }
+        $env:VAR = $complete
+        $env:WORDS = $null
+        $global:LASTEXITCODE = $exitCode
+    }
+    foreach ($reply in $replies) {
+        $text, $value, $help = $reply -split "`t"
+        [System.Management.Automation.CompletionResult]::new($text, $value, 'ParameterValue', $help)
+    }
+}
+"#;
+
+impl EnvCompleter for PowerShell {
+    fn name(&self) -> &'static str {
+        "powershell"
+    }
+
+    fn is(&self, name: &str) -> bool {
+        matches!(name, "powershell" | "pwsh")
+    }
+
+    fn write_registration(
+        &self,
+        var: &str,
+        _name: &str,
+        _bin: &str,
+        _completer: &str,
+        buf: &mut dyn Write,
+    ) -> io::Result<()> {
+        let script = POWERSHELL_SCRIPT
+            .replace("BIN", PROGRAM)
+            .replace("VAR", var)
+            .replace("WORDS", POWERSHELL_WORDS);
+        buf.write_all(script.as_bytes())
+    }
+
+    fn write_complete(
+        &self,
+        cmd: &mut Command,
+        _args: Vec<OsString>,
+        current_dir: Option<&Path>,
+        buf: &mut dyn Write,
+    ) -> io::Result<()> {
+        let words = std::env::var_os(POWERSHELL_WORDS).unwrap_or_default();
+        let words = words.to_string_lossy();
+        let words: Vec<&str> = words.split(POWERSHELL_SEPARATOR).collect();
+        for reply in powershell_replies(cmd, &words, current_dir)? {
+            writeln!(buf, "{reply}")?;
+        }
+        Ok(())
+    }
+}
+
+/// The suggestions for the last of `words`: the text to insert, the value and its help, separated
+/// by tabs.
+fn powershell_replies(
+    command: &mut Command,
+    words: &[&str],
+    current_dir: Option<&Path>,
+) -> io::Result<Vec<String>> {
+    let last = words.last().copied().unwrap_or_default();
+    let quote = last.chars().next().and_then(powershell_quote);
+    let current = powershell_unquote(last);
+    // PowerShell only replaces the part after the last comma, unless the whole word is quoted.
+    let kept = match current.rfind(',') {
+        Some(comma) if quote.is_none() => &current[..=comma],
+        _ => "",
+    };
+    let mut words: Vec<OsString> = words
+        .iter()
+        .map(|word| powershell_unquote(word).into())
+        .collect();
+    let index = words.len().saturating_sub(1);
+    if let Some(before) = words.get_mut(..index) {
+        close_optional_values(command, before);
+    }
+    let found = complete(command, words, index, current_dir)?;
+    Ok(found
+        .iter()
+        .filter_map(|candidate| {
+            let value = candidate.get_value().to_string_lossy();
+            let value = value.strip_prefix(kept).filter(|value| !value.is_empty())?;
+            let text = powershell_quoted(value, quote);
+            // `a,'b c'` would reach the program as two arguments.
+            if !kept.is_empty() && text != value {
+                return None;
+            }
+            let help = candidate.get_help().map(ToString::to_string);
+            let help = help.as_deref().and_then(|help| help.lines().next());
+            let help = help.filter(|help| !help.is_empty()).unwrap_or(value);
+            Some(format!("{text}\t{value}\t{help}"))
+        })
+        .collect())
+}
+
+/// `'` or `"`, for which PowerShell also takes the typographic quotes.
+fn powershell_quote(c: char) -> Option<char> {
+    match c {
+        '\'' | '‘' | '’' | '‚' | '‛' => Some('\''),
+        '"' | '“' | '”' | '„' => Some('"'),
+        _ => None,
+    }
+}
+
+/// A word of PowerShell without its quotes and backticks.
+fn powershell_unquote(word: &str) -> String {
+    let mut text = String::new();
+    let mut open = None;
+    let mut chars = word.chars().peekable();
+    while let Some(c) = chars.next() {
+        let quote = powershell_quote(c);
+        if c == '`' && open != Some('\'') {
+            text.extend(chars.next());
+        } else if quote.is_none() || (open.is_some() && open != quote) {
+            text.push(c);
+        } else if open.is_none() {
+            open = quote;
+        } else if let Some(second) = chars.next_if(|&next| powershell_quote(next) == quote) {
+            // a doubled quote stands for itself
+            text.push(second);
+        } else {
+            open = None;
+        }
+    }
+    text
+}
+
+/// `text` for the command line of PowerShell, in quotes if it needs them or if the word starts with
+/// `quote`.
+fn powershell_quoted(text: &str, quote: Option<char>) -> String {
+    let is_plain = |c: char| c.is_alphanumeric() || r"_-./\:=+~%".contains(c);
+    // PowerShell separates `-wlabel.png` at the point.
+    let is_split = text.starts_with('-') && !text.starts_with("--") && text.contains('.');
+    if quote.is_none() && !is_split && text.chars().all(is_plain) {
+        return text.to_owned();
+    }
+    let quote = quote.unwrap_or('\'');
+    let mut quoted = String::from(quote);
+    for c in text.chars() {
+        if powershell_quote(c) == Some(quote) {
+            quoted.push(c);
+        } else if quote == '"' && matches!(c, '$' | '`') {
+            quoted.push('`');
+        }
+        quoted.push(c);
+    }
+    quoted.push(quote);
+    quoted
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -629,6 +818,65 @@ mod tests {
         assert_eq!(
             replies(&["pt-print", "-B", "EC:79:4"], "4"),
             ["49:00:11:22"]
+        );
+    }
+
+    #[test]
+    fn fr_ext_12_quotes_of_powershell() {
+        for (typed, text) in [
+            ("--align", "--align"),
+            ("'it''s", "it's"),
+            ("\"a `\"b`\" \"\"c\"\" 'd'\"", "a \"b\" \"c\" 'd'"),
+            ("my` label", "my label"),
+            ("'a`b'", "a`b"),
+            ("--font='Roboto M", "--font=Roboto M"),
+            ("‘a b’", "a b"),
+            (r"C:\labels\a.png", r"C:\labels\a.png"),
+        ] {
+            assert_eq!(powershell_unquote(typed), text, "{typed}");
+        }
+        for (text, quote, quoted) in [
+            (r"C:\Grün\a.png", None, r"C:\Grün\a.png"),
+            ("a b", None, "'a b'"),
+            ("it's", None, "'it''s'"),
+            ("it’s", None, "'it’’s'"),
+            ("a,b", None, "'a,b'"),
+            ("a", Some('\''), "'a'"),
+            ("a $b `\"c\"", Some('"'), "\"a `$b ``\"\"c\"\"\""),
+            ("-wlabel.png", None, "'-wlabel.png'"),
+        ] {
+            assert_eq!(powershell_quoted(text, quote), quoted, "{text}");
+        }
+    }
+
+    #[test]
+    fn fr_ext_12_replies_for_powershell() {
+        let replies = |word: &str| {
+            let fonts = || ["Roboto", "Roboto Mono"].map(Into::into).into();
+            let list = Arg::new("list").long("list").value_delimiter(',');
+            let mut command = Command::new(PROGRAM)
+                .disable_help_flag(true)
+                .arg(list.add(ArgValueCandidates::new(fonts)));
+            powershell_replies(&mut command, &[PROGRAM, "--list", word], None).unwrap()
+        };
+        assert_eq!(
+            replies("Rob"),
+            [
+                "Roboto\tRoboto\tRoboto",
+                "'Roboto Mono'\tRoboto Mono\tRoboto Mono"
+            ]
+        );
+        // PowerShell passes `Roboto,'Roboto Mono'` on as two arguments
+        assert_eq!(replies("Roboto,Rob"), ["Roboto\tRoboto\tRoboto"]);
+        assert_eq!(
+            replies("\"Roboto,Roboto M"),
+            ["\"Roboto,Roboto Mono\"\tRoboto,Roboto Mono\tRoboto,Roboto Mono"]
+        );
+        let mut command = command(Platform::Windows);
+        let align = powershell_replies(&mut command, &[PROGRAM, "--ali"], None).unwrap();
+        assert!(
+            align[0].starts_with("--align\t--align\tAlign the lines"),
+            "{align:?}"
         );
     }
 }

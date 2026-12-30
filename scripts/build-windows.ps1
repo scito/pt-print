@@ -93,6 +93,7 @@ if ($Install) {
         [Environment]::SetEnvironmentVariable('Path', "$userPath;$bin".TrimStart(';'), 'User')
         Write-Host "Added $bin to the user PATH; open a new terminal."
     }
+    Write-Host "Completion: see README 'Shell completion'."
 }
 
 Step 'Done'
