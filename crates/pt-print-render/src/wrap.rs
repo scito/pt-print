@@ -34,7 +34,7 @@ pub(crate) fn hard_lines(lines: &[Line]) -> HardLines {
         .collect()
 }
 
-/// Renders a text block with `-W` (FR-LAY-05).
+/// Renders a text block with `-W` in lines of at most `limit` (FR-LAY-05).
 ///
 /// # Errors
 /// The errors of the text rendering, and [`TextError::WordTooLong`] if a word does not fit even
@@ -43,12 +43,9 @@ pub(crate) fn render_wrapped(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
+    limit: Limit,
 ) -> Result<Rendered, RenderError> {
     let settings = &style.settings;
-    let Some(limit) = Limit::of(settings) else {
-        // V16 prevents this
-        return plain_text(context, &plain(lines), style, false);
-    };
     let hard = hard_lines(lines);
     let whole = plain(lines);
     let fonts = line::fonts(&whole);
@@ -376,7 +373,7 @@ impl<'a> Wrapper<'a> {
         let (word, width) = first.unwrap_or_default();
         let error = TextError::WordTooLong {
             word,
-            option: limit.option(),
+            option: limit.option,
             length: width,
             max_len: limit.length,
             max_px: limit_px,

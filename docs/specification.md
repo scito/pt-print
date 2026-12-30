@@ -807,7 +807,7 @@ General (Q-133):
 
 ### FR-LAY-07 Rotate-repeat `--rotate-repeat` (M11.10, Q-134, Q-147)
 - `--rotate-repeat` (order-dependent, `--no-rotate-repeat`, configuration key `rotate-repeat`; no short option, `-R` is dropped): like `-r`, but the turned block is repeated along the label. It needs `--max-length` or `--fixed-length` L (V16); with `-W`: V18.
-- `90` and `270`: the font size is that of one compact copy (FR-LAY-06, at most L long); the copies continue the line grid of the block, as if its lines went on (period = lines · P, FR-TXT-07; the same distance as between two lines of the block, without depending on descenders, Q-147 (3)). `180`: the copies stand side by side along the label with the width of a space at that font size between them.
+- `90` and `270`: the font size is that of one compact copy (FR-LAY-06, at most L long); the copies continue the line grid of the block, as if its lines went on (period = lines · P, FR-TXT-07; the same distance as between two lines of the block, without depending on descenders, Q-147 (3)). `180`: the copies stand side by side along the label with the width of a space at that font size between them. A copy longer than L: the message of FR-LAY-02 or FR-LAY-04 with the option given.
 - The first copy starts at the start of the segment; copies are added while they start before L; the last one is cut at L without a message (Q-131 (3)(c)). Segment length = L, also with `--max-length`. A block without ink is not repeated: it has no length, with `--fixed-length` L (FR-LAY-06, Q-248).
 
 ### FR-LAY-08 Flag label `-F` (M11.11, Q-130, Q-148)

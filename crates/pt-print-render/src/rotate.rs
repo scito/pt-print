@@ -30,7 +30,8 @@ struct Block {
     cut: bool,
 }
 
-/// Renders a text block and turns it by `--angle`; with `--rotate-repeat` it is repeated along `--max-length` or `--fixed-length`.
+/// Renders a text block at most `limit` long and turns it by `--angle`; with `--rotate-repeat` it
+/// is repeated along this length.
 /// `style.print_width` is the space between the `--vmargin` margins.
 ///
 /// # Errors
@@ -41,6 +42,7 @@ pub(crate) fn render_rotated(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
+    limit: Option<Limit>,
 ) -> Result<Rendered, RenderError> {
     // the faces first, so that their events stay whichever attempt is kept
     for line in lines {
@@ -50,7 +52,6 @@ pub(crate) fn render_rotated(
             style.settings.ligatures,
         )?;
     }
-    let limit = Limit::of(&style.settings);
     if style.settings.angle == Angle::Half {
         return half_turn(context, lines, style, limit);
     }
@@ -69,21 +70,15 @@ fn half_turn(
         settings.rotate = false;
         settings.rotate_repeat = false;
     });
-    let block = |context: &mut Context<'_>, style: &LabelStyle| {
-        max_len::within_length(context, lines, style, |context, style| {
-            text_block(context, lines, style, false)
-        })
+    let mut block = |limit: Option<Limit>| -> Result<Rendered, RenderError> {
+        let block = max_len::within_length(context, lines, &normal, limit)?;
+        Ok(block.map(|bitmap| bitmap.rotate_half()))
     };
     let (Some(limit), true) = (limit, style.settings.rotate_repeat) else {
-        let turn = |bitmap: Bitmap| bitmap.rotate_half();
-        return Ok(block(context, &normal)?.map(turn));
+        return block(limit);
     };
     // one copy at most as long as the length
-    let short = normal.with_settings(|settings| {
-        settings.max_len = Some(limit.length);
-        settings.fixed_len = None;
-    });
-    let copy = block(context, &short)?.map(|bitmap| bitmap.rotate_half());
+    let copy = block(Some(limit.at_most()))?;
     if copy.bitmap.width() == 0 {
         return Ok(blank(style, Some(limit), copy.size));
     }
@@ -126,8 +121,6 @@ fn quarter_turn(
         print_width: length_px.unwrap_or(UNLIMITED),
         resolution,
         ..style.with_settings(|settings| {
-            settings.max_len = None;
-            settings.fixed_len = None;
             settings.vmargin = Ends::default();
             settings.rotate = false;
             settings.rotate_repeat = false;
@@ -153,7 +146,7 @@ fn quarter_turn(
                 print_width: length,
                 ..at_size(&unrotated, block.size)
             };
-            text_block(context, lines, &spread, false)?
+            text_block(context, lines, &spread, None, false)?
         }
         _ => {
             let block = context.keep(block);
@@ -209,7 +202,7 @@ fn compact_block(
                 print_width: UNLIMITED,
                 ..at_size(style, Some(style.settings.min_size()))
             };
-            let block = text_block(context, lines, &smallest, true)?;
+            let block = text_block(context, lines, &smallest, None, true)?;
             if block.bitmap.width() > space {
                 return Err(TextError::FontSizeNotFound.into());
             }
@@ -256,8 +249,9 @@ fn search(
         lines.to_vec()
     };
     let estimated = line::is_automatic(&fonts) && (!growing.is_empty() || lines.is_empty());
-    let compact =
-        |context: &mut Context<'_>, style: &LabelStyle| text_block(context, lines, style, true);
+    let compact = |context: &mut Context<'_>, style: &LabelStyle| {
+        text_block(context, lines, style, None, true)
+    };
     if !estimated {
         return max_len::fit(context, style, space, compact);
     }
@@ -265,7 +259,7 @@ fn search(
     let mut cap = line::largest(&fonts, min);
     for size in [min, FontSize::points(VISIBLE_SIZE).max(min)] {
         let probed = at_size(style, Some(size));
-        let probe = context.probe(|context| text_block(context, &growing, &probed, true))?;
+        let probe = context.probe(|context| text_block(context, &growing, &probed, None, true))?;
         let width = probe.bitmap.width();
         if width > 0 {
             let size = probe.size.unwrap_or(size);
@@ -338,7 +332,7 @@ fn repeated(
     };
     let copies =
         |count: u32| -> Vec<Line> { (0..count).flat_map(|_| lines.iter().cloned()).collect() };
-    let two = context.probe(|context| text_block(context, &copies(2), &style, true));
+    let two = context.probe(|context| text_block(context, &copies(2), &style, None, true));
     let two = match two {
         Ok(two) => two.bitmap,
         Err(error) => {
@@ -352,6 +346,7 @@ fn repeated(
         context,
         &copies(length.div_ceil(period).saturating_add(1)),
         &style,
+        None,
         true,
     )?;
     Ok(all.map(|bitmap| fit_rows(&bitmap, length, VAlign::Top)))

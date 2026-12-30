@@ -4,7 +4,7 @@
 //! `--fixed-length` the block is then padded to exactly that length.
 
 use crate::bitmap::Bitmap;
-use crate::compose::{Attempt, Context, LabelStyle, RenderError};
+use crate::compose::{Attempt, Context, LabelStyle, RenderError, text_block};
 use crate::font_size::FontSize;
 use crate::layout_option::LayoutOption;
 use crate::length::Length;
@@ -31,24 +31,32 @@ pub(crate) type Fitted = Result<Rendered, Attempt<Rendered>>;
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Limit {
     pub length: Length,
-    /// `--fixed-length`: the block is exactly that long, not at most.
+    /// The option it comes from, for messages.
+    pub option: LayoutOption,
+    /// Whether the block is exactly that long, not at most.
     pub fixed: bool,
 }
 
 impl Limit {
     /// `--max-length` or `--fixed-length`, which exclude each other (V32).
     pub fn of(settings: &JobSettings) -> Option<Self> {
-        let limit = |length, fixed| Self { length, fixed };
-        let at_most = settings.max_len.map(|length| limit(length, false));
-        at_most.or(settings.fixed_len.map(|length| limit(length, true)))
+        let at_most = settings.max_len.map(|length| Self {
+            length,
+            option: LayoutOption::MaxLen,
+            fixed: false,
+        });
+        at_most.or(settings.fixed_len.map(|length| Self {
+            length,
+            option: LayoutOption::FixedLen,
+            fixed: true,
+        }))
     }
 
-    /// The option it comes from, for messages.
-    pub fn option(self) -> LayoutOption {
-        if self.fixed {
-            LayoutOption::FixedLen
-        } else {
-            LayoutOption::MaxLen
+    /// The same limit for a block that is not padded to it.
+    pub fn at_most(self) -> Self {
+        Self {
+            fixed: false,
+            ..self
         }
     }
 
@@ -56,7 +64,7 @@ impl Limit {
     pub fn too_long(self, lines: &[Line], length: u32, dpi: u32) -> TextError {
         TextError::TooLong {
             line: first_text(lines),
-            option: self.option(),
+            option: self.option,
             length,
             max_len: self.length,
             max_px: self.length.to_px(dpi),
@@ -65,8 +73,8 @@ impl Limit {
     }
 }
 
-/// Renders a text block with `render` and keeps it within `--max-length` (FR-LAY-02) or
-/// `--fixed-length` (FR-LAY-04), which then pads it to exactly that length by `-a`.
+/// Renders a text block and keeps it within `limit`: at most that long (FR-LAY-02), or padded by
+/// `-a` to exactly that length (FR-LAY-04).
 ///
 /// # Errors
 /// As [`fit`].
@@ -74,9 +82,12 @@ pub(crate) fn within_length(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
-    mut render: impl FnMut(&mut Context<'_>, &LabelStyle) -> Result<Rendered, RenderError>,
+    limit: Option<Limit>,
 ) -> Result<Rendered, RenderError> {
-    let Some(limit) = Limit::of(&style.settings) else {
+    let render = |context: &mut Context<'_>, style: &LabelStyle| {
+        text_block(context, lines, style, limit, false)
+    };
+    let Some(limit) = limit else {
         return render(context, style);
     };
     let max_px = limit.length.to_px(style.resolution.along);

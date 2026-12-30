@@ -7,7 +7,6 @@ State of 2026-12-30, after M14 and the full analysis of all crates. The entries 
 | ID | What happens | Demanded | Place |
 |---|---|---|---|
 | E9 | `--force-tape-width`, `--lp-width-px` and `--lp-dpi` up to 4294967295: `memory allocation of ... bytes failed`, exit 134 | `invalid value for …`, exit 1; limits 1000, 2400 and 2400 (Q-249) | `Bitmap::new`, `args.rs`, `config.rs` |
-| E10 | `--rotate-repeat --angle 180 --fixed-length 10 -s 30 LANGERTEXT`: the message names `--max-length` | The option given (FR-LAY-04, FR-LAY-07) | `rotate.rs::half_turn` |
 | E11 | A status with a wrong header while waiting for the end of printing: `read error: got 32 instead of 32 bytes` | A text that names the cause (FR-USB-03, FR-STS-02) | `PrintError::BadStatus` in `session.rs` |
 | E12 | The preview of a series shows 10 records instead of 5 if one of its two labels is empty (`--sequence 11:30 -t 'N{n}' -C -t ' '`) | The first 5 records (FR-EXT-08) | `core/preview.rs::labels_shown` |
 | E13 | `--font 'auto code' A` prints in Roboto Mono: an internal name of the renderer is accepted from outside | `font 'auto code' not found`, exit 1 (FR-TXT-03) | `font.rs::AUTO_CODE_FONT` |
@@ -21,7 +20,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R24 | D1 | Full option table from which clap definitions, configuration and completion are generated | 3 | 3 | high (ADR); R4 with R5 is the simpler way (Q-244) |
 | R31 | D13 | Functions above 60 lines: `block::render_at` (89), `Formula::new` (89), `render_with_margins` (84) and `between_margins` (64) in `compose`, `math::ratex::translate` (77), `control_codes` in `session.rs` (73), `drawing::render_path` (71), `print_pages` (70), `new` in `preview/captions.rs` (68), `config::set` (67), `run_session` (63). Split one when it is changed anyway | 1 | 2 | low each |
 | R32 | D13 | More than 5 parameters, mostly face, size and resolution side by side: 5 functions in `text/engine.rs` and 2 in `upright.rs`; a struct for the three would also shorten the calls. The other 8 places are single functions | 2 | 1 | low: render, golden images unchanged |
-| R33 | D1 | `Limit` as a parameter of `within_length` that the layout modes pass on, with its option apart from whether the block is padded; now `half_turn` and `copy_style` write `max_len` and `fixed_len` into a copied style. Solves E10 | 3 | 1 | low: render |
 | R34 | D3 | Layout mode as an enum (normal, rotated, upright, flag) instead of independent fields that `text_job`, `for_job`, `half_turn`, `quarter_turn` and `copy_style` reset one by one; after R33 | 3 | 2 | low: render, golden images unchanged |
 | R35 | D8 | Print plan: a pure list of the planned pages (first, continued, wait, cut after) that `print_pages` only sends; now computed inside its loop and testable only through the bytes | 3 | 2 | low: core, byte stream unchanged |
 | R36 | D8 | `chain`, `precut`, `auto_cut`, `cut_each` in `PageSettings` as one enum; after R35 | 2 | 2 | medium: protocol and core |

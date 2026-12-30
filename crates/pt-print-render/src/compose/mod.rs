@@ -19,6 +19,7 @@ use crate::image::ImageSource;
 use crate::job::{Job, Overlay, TextBlock, overlay_group};
 use crate::line::{Line, lines_of};
 use crate::literal::plain;
+use crate::max_len::Limit;
 use crate::qr::{Across, Neighbours, QrError};
 use crate::settings::Setting;
 use crate::text::{Rendered, Row, TextEngine, TextError, TextEvent, TextStyle, render_text};
@@ -378,21 +379,21 @@ fn text_job(
     let text = if style.settings.upright {
         upright::render_upright(context, &lines, style)?
     } else if style.settings.rotated() {
-        rotate::render_rotated(context, &lines, style)?
+        rotate::render_rotated(context, &lines, style, Limit::of(&style.settings))?
     } else {
-        max_len::within_length(context, &lines, style, |context, style| {
-            text_block(context, &lines, style, false)
-        })?
+        max_len::within_length(context, &lines, style, Limit::of(&style.settings))?
     };
     Ok(text.map(|bitmap| with_margins(bitmap, top, bottom)))
 }
 
 /// A text block, with `-m` as Markdown, with `--latex` with formulas (FR-TXT, FR-MD, FR-TEX);
-/// `compact`: as high as the block ([`TextStyle::compact`], FR-LAY-06).
+/// `limit`: the length that `-W` wraps the lines into (FR-LAY-05); `compact`: as high as the
+/// block ([`TextStyle::compact`], FR-LAY-06).
 pub(crate) fn text_block(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
+    limit: Option<Limit>,
     compact: bool,
 ) -> Result<Rendered, RenderError> {
     if style.markdown || (style.latex && lines.iter().any(|line| math::has_formula(&line.text))) {
@@ -411,8 +412,9 @@ pub(crate) fn text_block(
     } else {
         lines
     };
-    if style.settings.wrap {
-        return wrap::render_wrapped(context, lines, style);
+    // V16: `-W` needs a length
+    if let (true, Some(limit)) = (style.settings.wrap, limit) {
+        return wrap::render_wrapped(context, lines, style, limit);
     }
     plain_text(context, lines, style, compact)
 }

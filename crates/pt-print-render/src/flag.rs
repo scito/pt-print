@@ -8,6 +8,7 @@ use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError, RenderEvent, text_block};
 use crate::font_size::FontSize;
 use crate::frame::Frame;
+use crate::layout_option::LayoutOption;
 use crate::length::Length;
 use crate::line::{Line, first_text};
 use crate::max_len::{self, Limit};
@@ -128,9 +129,10 @@ fn copies(
     geometry: Geometry,
 ) -> Result<(Bitmap, Bitmap, Option<FontSize>), RenderError> {
     let text = geometry.text;
-    let half = copy_style(style, lines, Length::Px(text), JobSettings::default().angle);
+    let half = copy_style(style, lines, JobSettings::default().angle);
+    let limit = half_limit(Length::Px(text));
     let copy = match max_len::fit(context, &half, text, |context, style| {
-        text_block(context, lines, style, false)
+        text_block(context, lines, style, Some(limit), false)
     })? {
         Ok(copy) => copy,
         Err(attempt) => {
@@ -170,12 +172,8 @@ fn rotated_copies(
     let text = geometry.text;
     let stretch = style.resolution.stretch();
     // the unrotated block is rendered at the dpi across the tape (FR-LAY-06)
-    let half = copy_style(
-        style,
-        lines,
-        Length::Px(text / stretch),
-        Angle::ThreeQuarters,
-    );
+    let half = copy_style(style, lines, Angle::ThreeQuarters);
+    let limit = half_limit(Length::Px(text / stretch));
     let start = context.events.len();
     let as_half = |error: TextError| match error {
         TextError::TooLong { line, length, .. } => TextError::LongerThanHalf {
@@ -186,7 +184,7 @@ fn rotated_copies(
         },
         other => other,
     };
-    let copy = match rotate::render_rotated(context, lines, &half) {
+    let copy = match rotate::render_rotated(context, lines, &half, Some(limit)) {
         Ok(copy) => copy,
         Err(RenderError::Text(error)) => return Err(as_half(error).into()),
         Err(error) => return Err(error),
@@ -208,13 +206,20 @@ fn rotated_copies(
     Ok((left, right, copy.size))
 }
 
-/// The style of one copy: a text block at most `length` long, not a flag; its `lines` from right
-/// to left are aligned right (FR-EXT-18).
-fn copy_style(style: &LabelStyle, lines: &[Line], length: Length, angle: Angle) -> LabelStyle {
+/// The limit of one copy: at most `length` long.
+fn half_limit(length: Length) -> Limit {
+    Limit {
+        length,
+        option: LayoutOption::MaxLen,
+        fixed: false,
+    }
+}
+
+/// The style of one copy: a text block, not a flag; its `lines` from right to left are aligned
+/// right (FR-EXT-18).
+fn copy_style(style: &LabelStyle, lines: &[Line], angle: Angle) -> LabelStyle {
     let copy = style.with_settings(|settings| {
         settings.flag = false;
-        settings.max_len = Some(length);
-        settings.fixed_len = None;
         settings.rotate_repeat = false;
         settings.angle = angle;
     });

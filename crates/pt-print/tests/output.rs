@@ -909,6 +909,31 @@ fn fr_lay_09_vertical_config_keys() {
     );
 }
 
+/// Upside down one copy is at most as long as the length; the message names the option given.
+#[test]
+fn fr_lay_07_too_long_names_the_option() {
+    let dir = tempfile::tempdir().unwrap();
+    let repeat = ["--rotate-repeat", "--angle", "180", "-s", "30"];
+    for option in ["--max-length", "--fixed-length"] {
+        let args = [&repeat[..], &[option, "10", "Kommunikation"]].concat();
+        let outcome = write(&CliRunner::new(), dir.path(), &args);
+        let text = format!("text 'Kommunikation' is longer than {option}: ");
+        let limit = format!("), {option} 10.0 mm (71 px)");
+        assert_eq!(outcome.code, 1, "{outcome:?}");
+        assert!(outcome.stderr.starts_with(&text), "{outcome:?}");
+        assert!(outcome.stderr.contains(&format!("{limit}\n")));
+        let outcome = write(
+            &CliRunner::new(),
+            dir.path(),
+            &[&["-f"], &args[..]].concat(),
+        );
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        assert!(outcome.stdout.contains(&format!("warning: {text}")));
+        assert!(outcome.stdout.contains(&format!("{limit}, clipped\n")));
+        assert_eq!(read_label(dir.path()).width(), 71);
+    }
+}
+
 #[test]
 fn fr_lay_04_fixed_len_config_key() {
     // M11.8: the key applies before the first --fixed-length; V32 with max-length from the file
