@@ -250,7 +250,7 @@ impl JobSettings {
 
     /// The line box `T..B` relative to the baseline; `None` with `ink`, whose boxes follow the
     /// ink of each line (M11.3).
-    pub(crate) fn box_edges(&self, measures: &Measures) -> Option<(i64, i64)> {
+    fn box_edges(&self, measures: &Measures) -> Option<(i64, i64)> {
         match self.vbox {
             VBox::Ink => None,
             VBox::Measure => Some((measures.measure_top, measures.measure_bottom)),
@@ -264,6 +264,33 @@ impl JobSettings {
     pub(crate) fn box_height(&self, measures: &Measures) -> i64 {
         self.box_edges(measures)
             .map_or(measures.measure_height, |(top, bottom)| bottom - top)
+    }
+
+    /// The box of a line; `max_height` is that of FR-TXT-05, the height of the box with `ink`.
+    pub(crate) fn line_box(&self, measures: &Measures, max_height: i64) -> LineBox {
+        let edges = self.box_edges(measures);
+        LineBox {
+            height: edges.map_or(max_height, |(top, bottom)| bottom - top),
+            edges,
+        }
+    }
+
+    /// A line with the ink `top..bottom` for [`place`]; `max_height` is that of FR-TXT-05.
+    pub(crate) fn line_ink(
+        &self,
+        measures: &Measures,
+        (top, bottom): (i64, i64),
+        max_height: i64,
+    ) -> LineInk {
+        // with `ink` the descender correction `ofs`
+        let below = bottom - measures.z_bottom;
+        LineInk {
+            top,
+            bottom,
+            box_top: self
+                .box_edges(measures)
+                .map_or(below - max_height, |(top, _)| top),
+        }
     }
 
     /// The minimum baseline distance `P` of two lines: explicit `L` or that of `--tight-lines`,
@@ -399,17 +426,6 @@ pub(crate) struct LineInk {
     pub box_top: i64,
 }
 
-impl LineInk {
-    /// A line of `--vbox ink` with the ink `top..bottom` and the descender correction `ofs`.
-    pub(crate) fn ink(top: i64, bottom: i64, ofs: i64, max_height: i64) -> Self {
-        Self {
-            top,
-            bottom,
-            box_top: ofs - max_height,
-        }
-    }
-}
-
 /// The space for the lines and how far they are apart: what [`place`] needs besides them.
 pub(crate) struct LineSpace {
     /// Tape width in px.
@@ -432,16 +448,12 @@ impl LineSpace {
         heights: &[i64],
         across: u32,
     ) -> Self {
-        let line_box = |(measures, height): (&Measures, &i64)| {
-            let edges = settings.box_edges(measures);
-            LineBox {
-                height: edges.map_or(*height, |(top, bottom)| bottom - top),
-                edges,
-            }
-        };
+        let boxes = lines.iter().zip(heights);
         Self {
             print_width,
-            boxes: lines.iter().zip(heights).map(line_box).collect(),
+            boxes: boxes
+                .map(|(measures, height)| settings.line_box(measures, *height))
+                .collect(),
             explicit: settings.distances(lines, across),
             stack: lines
                 .windows(2)
@@ -708,8 +720,13 @@ mod tests {
         }
     }
 
+    /// A line of `--vbox ink` with the descender correction `ofs` and `max_height` 20.
     fn ink(top: i64, bottom: i64, ofs: i64) -> LineInk {
-        LineInk::ink(top, bottom, ofs, 20)
+        let measures = Measures {
+            z_bottom: bottom - ofs,
+            ..Measures::default()
+        };
+        JobSettings::default().line_ink(&measures, (top, bottom), 20)
     }
 
     fn space(explicit: Option<i64>) -> LineSpace {
@@ -747,11 +764,10 @@ mod tests {
     fn q_214_lines_of_different_heights() {
         // a title of 40 rows above a line of 10: boxes of their own height
         let heights = [40, 10];
-        let lines = [
-            LineInk::ink(-38, 0, 0, heights[0]),
-            LineInk::ink(-8, 2, 2, heights[1]),
-        ];
         let measured = [measures(40, 48), measures(10, 12)];
+        let ink =
+            |line: usize, ink| JobSettings::default().line_ink(&measured[line], ink, heights[line]);
+        let lines = [ink(0, (-38, 0)), ink(1, (-8, 2))];
         let placed = |settings: &JobSettings| {
             let space = LineSpace::new(settings, 76, &measured, &heights, 180);
             place(settings, &lines, &space, too_large()).unwrap()

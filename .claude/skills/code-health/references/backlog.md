@@ -20,7 +20,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R34 | D3 | Layout mode as an enum (normal, rotated, upright, flag) instead of independent fields that `text_job`, `for_job`, `half_turn`, `quarter_turn` and `copy_style` reset one by one; after R33 | 3 | 2 | low: render, golden images unchanged |
 | R35 | D8 | Print plan: a pure list of the planned pages (first, continued, wait, cut after) that `print_pages` only sends; now computed inside its loop and testable only through the bytes | 3 | 2 | low: core, byte stream unchanged |
 | R36 | D8 | `chain`, `precut`, `auto_cut`, `cut_each` in `PageSettings` as one enum; after R35 | 2 | 2 | medium: protocol and core |
-| R39 | D1 | Measures of the lines and `LineInk` computed in one place (`engine.rs`, `markdown/render.rs`, `wrap.rs`, `upright.rs`, `block.rs`) | 2 | 1 | low: render |
 | R40 | D5 | Fonts parsed once into `FontSpec` instead of strings such as `base:bold:italic` that are put together and parsed again | 2 | 2 | low: render |
 | R41 | D13 | `render_with_margins`: first a list of elements with their settings, overlays and neighbours, then drawing; after R34 | 2 | 2 | low: render, golden images unchanged |
 | R43 | D1 | Global switches as a set by `OptionId` instead of fields in `GlobalOptions`, `switch_mut` and `Settings` | 2 | 2 | medium: core and CLI |

@@ -17,10 +17,10 @@ use swash::shape::{Direction as ShapeDirection, ShapeContext};
 use swash::text::Script;
 use swash::zeno::{Command, Mask, Transform};
 
+use super::MIN_FONT_SIZE;
 use super::face::{Face, Ligatures};
 use super::glyph::{GlyphMask, outline_commands, widened};
 use super::message::TextError;
-use super::{MIN_FONT_SIZE, Row};
 use crate::bitmap::Bitmap;
 use crate::font_size::FontSize;
 use crate::line::{self, LineFont};
@@ -482,32 +482,24 @@ impl TextEngine {
         }
     }
 
-    /// The measures of the lines of a block at the automatic size `size`: those of their font and
-    /// of the measuring texts, which end with `suffix`, of all lines with the same font and size
-    /// (FR-TXT-04, FR-TXT-07, Q-214).
-    pub(super) fn measures(
+    /// The measures of the lines of a block with the fonts `fonts` at the automatic size `size`:
+    /// those of their font and of the measuring texts of all lines with the same font and size
+    /// (FR-TXT-04, FR-TXT-07, Q-214). `texts` measures the texts of the lines with the given
+    /// indices in the font of the first one, at the given size.
+    pub(crate) fn line_measures(
         &mut self,
-        rows: &[Row],
-        suffix: &str,
+        fonts: &[&LineFont],
         size: FontSize,
         resolution: Resolution,
+        mut texts: impl FnMut(&mut Self, &[usize], FontSize) -> Vec<Option<TextBox>>,
     ) -> Vec<Measures> {
-        let fonts: Vec<_> = rows
-            .iter()
-            .map(|row| Rc::clone(&row.font.settings))
-            .collect();
-        line::by_font(&fonts, |same| {
-            let LineFont { settings, face } = &rows[same[0]].font;
+        let settings: Vec<_> = fonts.iter().map(|font| Rc::clone(&font.settings)).collect();
+        line::by_font(&settings, |same| {
+            let LineFont { settings, face } = fonts[same[0]];
             let size = settings.size_at(size);
-            let boxes: Vec<(i64, i64)> = same
-                .iter()
-                .map(|&index| {
-                    let text = format!("{}{suffix}", rows[index].text);
-                    TextBox::rows(self.measure(face, &text, size, resolution))
-                })
-                .collect();
+            let boxes = texts(self, same, size);
             self.font_measures(face, size, resolution)
-                .with_measuring_texts(boxes)
+                .with_measuring_texts(boxes.into_iter().map(TextBox::rows))
         })
     }
 

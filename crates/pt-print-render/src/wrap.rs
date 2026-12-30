@@ -13,7 +13,7 @@ use crate::line::{self, Line, LineFont};
 use crate::max_len::{self, Limit};
 use crate::numeric::extent;
 use crate::settings::FontSettings;
-use crate::text::{MEASURE_SUFFIX, Rendered, TextBox, TextEngine, TextError};
+use crate::text::{MEASURE_SUFFIX, Rendered, TextEngine, TextError};
 use crate::vertical::Measures;
 
 /// A hard line of a block (`-t`, `-n`, `\n`) with its font (FR-LAY-05).
@@ -23,9 +23,6 @@ struct HardLine {
     font: LineFont,
     /// The fixed direction, which the parts of the line keep (FR-EXT-18).
     direction: Direction,
-    /// The measuring text for the height of any breaks: all words of the block in its font and
-    /// size (FR-TXT-04).
-    measuring: String,
 }
 
 /// Widths of the word ranges at one size: `widths[h][i][j]` is the ink width of the words
@@ -100,14 +97,8 @@ fn hard_lines(
     whole: &[Line],
     style: &LabelStyle,
 ) -> Result<Vec<HardLine>, RenderError> {
-    let extra = style.settings.measuring_extra(&style.measure_extra);
-    let measuring = line::by_font(&line::fonts(whole), |same| {
-        let texts = same.iter().map(|&index| words(&whole[index].text));
-        let all = texts.flatten().collect::<Vec<_>>().join(" ");
-        format!("{all}{MEASURE_SUFFIX}{extra}")
-    });
     let mut hard = Vec::with_capacity(whole.len());
-    for (line, measuring) in whole.iter().zip(measuring) {
+    for line in whole {
         let direction = line.direction.resolved(&line.text);
         let mut font = context.line_font(&line.font, style.settings.ligatures)?;
         font.face = font.face.with_direction(direction);
@@ -115,7 +106,6 @@ fn hard_lines(
             words: words(&line.text),
             font,
             direction,
-            measuring,
         });
     }
     Ok(hard)
@@ -127,15 +117,19 @@ struct Wrapper<'a> {
     /// Whether the hard lines have different fonts or sizes (Q-214).
     mixed: bool,
     style: &'a LabelStyle,
+    /// The end of every measuring text.
+    suffix: String,
     widths: HashMap<(FontSize, i64), Widths>,
 }
 
 impl<'a> Wrapper<'a> {
     fn new(hard: Vec<HardLine>, style: &'a LabelStyle) -> Self {
+        let extra = style.settings.measuring_extra(&style.measure_extra);
         let mut wrapper = Self {
             hard,
             mixed: false,
             style,
+            suffix: format!("{MEASURE_SUFFIX}{extra}"),
             widths: HashMap::new(),
         };
         wrapper.mixed = line::is_mixed(&wrapper.fonts());
@@ -159,17 +153,16 @@ impl<'a> Wrapper<'a> {
         self.height(engine, counts, size) <= i64::from(self.style.print_width)
     }
 
-    /// The height of the block; in one font and size only the sum of `counts` matters.
+    /// The height of the block; in one font and size only the sum of `counts` matters. For the
+    /// height of any breaks all words in the same font and size are one measuring text (FR-TXT-04).
     fn height(&self, engine: &mut TextEngine, counts: &[usize], size: FontSize) -> i64 {
         let resolution = self.style.resolution;
-        let measures = line::by_font(&self.fonts(), |same| {
-            let line = &self.hard[same[0]];
-            let LineFont { settings, face } = &line.font;
-            let size = settings.size_at(size);
-            let bounds = engine.measure(face, &line.measuring, size, resolution);
-            engine
-                .font_measures(face, size, resolution)
-                .with_measuring_texts([TextBox::rows(bounds)])
+        let fonts: Vec<&LineFont> = self.hard.iter().map(|line| &line.font).collect();
+        let measures = engine.line_measures(&fonts, size, resolution, |engine, same, size| {
+            let words = same.iter().flat_map(|&index| &self.hard[index].words);
+            let words: Vec<&str> = words.map(String::as_str).collect();
+            let text = format!("{}{}", words.join(" "), self.suffix);
+            vec![engine.measure(&fonts[same[0]].face, &text, size, resolution)]
         });
         let lines: Vec<Measures> = measures
             .iter()

@@ -19,7 +19,7 @@ use crate::settings::{FontSettings, JobSettings};
 use crate::size_search::{self, smaller};
 use crate::text::{Align, Ligatures, MEASURE_SUFFIX, Rendered, TextBox, TextError};
 use crate::vertical::{
-    self, Angle, LineBox, LineDistribution, LineInk, LineSpace, Measures, Problems, VAlign,
+    self, Angle, LineDistribution, LineInk, LineSpace, Measures, Problems, VAlign,
 };
 
 /// A column: the letters of one line of the block.
@@ -300,22 +300,9 @@ impl Block<'_> {
     fn place(&self, rows: &[(i64, i64)], measures: &Measures, spread: Option<i64>) -> Vec<i64> {
         let settings = &self.settings;
         let highest = rows.iter().map(|row| row.1 - row.0).max().unwrap_or(0);
-        let edges = settings.box_edges(measures);
-        let line_box = LineBox {
-            height: edges.map_or(highest, |(top, bottom)| bottom - top),
-            edges,
-        };
-        let inks: Vec<LineInk> = rows
-            .iter()
-            .map(|&(top, bottom)| match edges {
-                None => LineInk::ink(top, bottom, bottom - measures.z_bottom, highest),
-                Some((box_top, _)) => LineInk {
-                    top,
-                    bottom,
-                    box_top,
-                },
-            })
-            .collect();
+        let line_box = settings.line_box(measures, highest);
+        let ink = |row: &(i64, i64)| settings.line_ink(measures, *row, highest);
+        let inks: Vec<LineInk> = rows.iter().map(ink).collect();
         // the rows exactly P apart; free space only if they are spread over --fixed-length
         let pitch = settings.minimum(measures, measures, self.resolution.across);
         let gaps = i64::try_from(rows.len().saturating_sub(1)).unwrap_or(0);

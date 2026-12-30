@@ -206,15 +206,7 @@ fn render_at<L: Lines>(
         }
     });
     let ink = |(bounds, (measures, max_height)): (&Option<TextBox>, (&Measures, &i64))| {
-        let (top, bottom) = TextBox::rows(*bounds);
-        match settings.box_edges(measures) {
-            None => LineInk::ink(top, bottom, bottom - measures.z_bottom, *max_height),
-            Some((box_top, _)) => LineInk {
-                top,
-                bottom,
-                box_top,
-            },
-        }
+        settings.line_ink(measures, TextBox::rows(*bounds), *max_height)
     };
     let of_font = measures.iter().zip(&heights);
     let text_inks: Vec<LineInk> = boxes.iter().zip(of_font).map(ink).collect();

@@ -147,8 +147,17 @@ impl Lines for Rows<'_> {
     }
 
     fn measures(&mut self, size: FontSize) -> Vec<Measures> {
+        let (lines, resolution) = (self.lines, self.resolution);
+        let fonts: Vec<&LineFont> = lines.iter().map(|row| &row.font).collect();
         self.engine
-            .measures(self.lines, &self.suffix, size, self.resolution)
+            .line_measures(&fonts, size, resolution, |engine, same, size| {
+                let face = &fonts[same[0]].face;
+                let text = |&index: &usize| {
+                    let text = format!("{}{}", lines[index].text, self.suffix);
+                    engine.measure(face, &text, size, resolution)
+                };
+                same.iter().map(text).collect()
+            })
     }
 
     fn boxes(&mut self, size: FontSize) -> Result<Vec<Option<TextBox>>, RenderError> {

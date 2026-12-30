@@ -224,22 +224,14 @@ impl Lines for Block<'_, '_> {
     /// Those of the regular face and of the measuring texts of all lines with the same font and
     /// size (FR-TXT-07, Q-214).
     fn measures(&mut self, size: FontSize) -> Vec<Measures> {
-        let fonts = self.fonts();
-        let (engine, resolution) = (&mut *self.context.engine, self.style.resolution);
-        line::by_font(&fonts, |same| {
-            let LineFont { settings, face } = &self.lines[same[0]].font;
-            let size = settings.size_at(size);
-            let boxes: Vec<(i64, i64)> = same
-                .iter()
-                .map(|&index| {
-                    let measuring = &self.lines[index].measuring;
-                    TextBox::rows(measuring.bounds(engine, size, resolution))
-                })
-                .collect();
-            engine
-                .font_measures(face, size, resolution)
-                .with_measuring_texts(boxes)
-        })
+        let (lines, resolution) = (&self.lines, self.style.resolution);
+        let fonts: Vec<&LineFont> = lines.iter().map(|line| &line.font).collect();
+        self.context
+            .engine
+            .line_measures(&fonts, size, resolution, |engine, same, size| {
+                let text = |&index: &usize| lines[index].measuring.bounds(engine, size, resolution);
+                same.iter().map(text).collect()
+            })
     }
 
     /// Measured on the plain text in the regular variants (FR-MD-06, FR-TXT-05).
