@@ -8,7 +8,9 @@ use super::message::{RenderError, RenderEvent, tolerated};
 use crate::contents::Notes;
 use crate::font::{FontError, FontProvider, FontSpec, display_name};
 use crate::image::ImageSource;
+use crate::line::LineFont;
 use crate::math::{Formula, FormulaFonts};
+use crate::settings::FontSettings;
 use crate::symbol_fonts::{SymbolFont, SymbolFonts};
 use crate::text::{Face, Ligatures, SymbolSource, TextEngine};
 
@@ -122,6 +124,18 @@ impl Context<'_> {
             .faces
             .with_symbols(font, symbols, self.fonts, self.events)?;
         Ok(face.with_ligatures(ligatures))
+    }
+
+    /// The regular face of `font` with the ligatures of the text block.
+    pub fn line_font(
+        &mut self,
+        font: &Rc<FontSettings>,
+        ligatures: Ligatures,
+    ) -> Result<LineFont, RenderError> {
+        Ok(LineFont {
+            settings: Rc::clone(font),
+            face: self.face(&font.font, &font.symbol_fonts, ligatures)?,
+        })
     }
 
     /// The formula `tex`, laid out on first use; characters missing in the fonts for formulas

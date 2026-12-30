@@ -10,20 +10,22 @@ use swash::text::{ClusterBreak, Codepoint};
 use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError};
 use crate::font_size::FontSize;
-use crate::line::{self, Line};
+use crate::line::{self, Line, LineFont};
 use crate::max_len::{self, Limit};
 use crate::numeric::{extent, round_i64};
 use crate::resolution::Resolution;
 use crate::rotate::fit_rows;
 use crate::settings::{FontSettings, JobSettings};
 use crate::size_search::{self, smaller};
-use crate::text::{Align, Face, Ligatures, MEASURE_SUFFIX, Rendered, TextBox, TextError};
+use crate::text::{Align, Ligatures, MEASURE_SUFFIX, Rendered, TextBox, TextError};
 use crate::vertical::{
     self, Angle, LineBox, LineDistribution, LineInk, LineSpace, Measures, Problems, VAlign,
 };
 
 /// A column: the letters of one line of the block.
-struct Column {
+struct Column<'a> {
+    line: &'a Line,
+    font: LineFont,
     letters: Vec<String>,
     /// Twice the row of its first letter; odd with `-a center` and an odd difference to the
     /// longest column, which then stands half a row off the others.
@@ -59,13 +61,24 @@ impl Layout {
     }
 }
 
+/// The ink of the letters of a column at one font size.
+struct Inked<'a> {
+    column: &'a Column<'a>,
+    inks: Vec<Option<TextBox>>,
+}
+
+/// A letter drawn on its own, with the place of its first dot in the block.
+struct Drawn {
+    column: usize,
+    index: usize,
+    left: i64,
+    top: i64,
+    dots: Bitmap,
+}
+
 /// What stays the same at every font size.
 struct Block<'a> {
-    /// The font and the face of every column.
-    fonts: Vec<Rc<FontSettings>>,
-    faces: Vec<Face>,
-    lines: &'a [Line],
-    columns: Vec<Column>,
+    columns: Vec<Column<'a>>,
     /// Number of rows: the letters of the longest column.
     rows: usize,
     /// `--vmargin` excluded: the space across the tape in px.
@@ -114,27 +127,40 @@ fn letters(line: &str) -> Vec<String> {
     letters
 }
 
-/// The columns of `lines`, the shorter ones placed along the longest one by `align`, and the
-/// number of rows.
-fn columns(lines: &[Line], align: Align) -> (Vec<Column>, usize) {
-    let split: Vec<Vec<String>> = lines.iter().map(|line| letters(&line.text)).collect();
-    let rows = split.iter().map(Vec::len).max().unwrap_or(0);
-    let columns = split
-        .into_iter()
-        .map(|letters| {
-            let missing = rows - letters.len();
-            let start = match align {
-                Align::Left => 0,
-                Align::Center => missing,
-                Align::Right => 2 * missing,
-            };
-            Column { letters, start }
+/// The columns of `lines` in their fonts, the shorter ones placed along the longest one by `align`,
+/// and the number of rows.
+fn columns<'a>(
+    lines: impl Iterator<Item = (&'a Line, LineFont)>,
+    align: Align,
+) -> (Vec<Column<'a>>, usize) {
+    let mut columns: Vec<Column> = lines
+        .map(|(line, font)| Column {
+            line,
+            font,
+            letters: letters(&line.text),
+            start: 0,
         })
         .collect();
+    let rows = columns.iter().map(|column| column.letters.len()).max();
+    let rows = rows.unwrap_or(0);
+    for column in &mut columns {
+        let missing = rows - column.letters.len();
+        column.start = match align {
+            Align::Left => 0,
+            Align::Center => missing,
+            Align::Right => 2 * missing,
+        };
+    }
     (columns, rows)
 }
 
 impl Block<'_> {
+    /// The fonts of the columns.
+    fn fonts(&self) -> Vec<Rc<FontSettings>> {
+        let font = |column: &Column| Rc::clone(&column.font.settings);
+        self.columns.iter().map(font).collect()
+    }
+
     /// Lays the block out at `size`, the rows spread over the length if [`spread`](Self::spread).
     fn layout(&self, context: &mut Context<'_>, size: FontSize, extra: &str) -> Layout {
         let length = self.limit_px().filter(|_| self.spread);
@@ -164,25 +190,28 @@ impl Block<'_> {
         spread: Option<i64>,
     ) -> Layout {
         let across = self.resolution.across;
-        let inks: Vec<Vec<Option<TextBox>>> = self
+        let inked: Vec<Inked> = self
             .columns
             .iter()
-            .zip(self.faces.iter().zip(&self.fonts))
-            .map(|(column, (face, font))| {
-                let size = font.size_at(size);
+            .map(|column| {
+                let LineFont { settings, face } = &column.font;
+                let size = settings.size_at(size);
                 let measure =
                     |letter: &String| context.engine.measure(face, letter, size, self.resolution);
-                column.letters.iter().map(measure).collect()
+                Inked {
+                    column,
+                    inks: column.letters.iter().map(measure).collect(),
+                }
             })
             .collect();
-        let baselines = self.baselines(context, size, extra, &inks, spread);
+        let baselines = self.baselines(context, size, extra, &inked, spread);
         let gap = match self.settings.column_gap {
             Some(gap) => i64::from(gap.to_px(across)),
-            None => half(line::largest(&self.fonts, size), across),
+            None => half(line::largest(&self.fonts(), size), across),
         };
         let mut placed = Vec::new();
         let mut x = 0;
-        for (number, (column, inks)) in self.columns.iter().zip(&inks).enumerate() {
+        for (number, Inked { column, inks }) in inked.iter().enumerate() {
             if number > 0 {
                 x += gap;
             }
@@ -218,15 +247,16 @@ impl Block<'_> {
         context: &mut Context<'_>,
         size: FontSize,
         extra: &str,
-        inks: &[Vec<Option<TextBox>>],
+        columns: &[Inked<'_>],
         spread: Option<i64>,
     ) -> Vec<i64> {
         let suffix = format!("{MEASURE_SUFFIX}{}", self.settings.measuring_extra(extra));
         // columns in different fonts or sizes share the rows (Q-214)
         let mut font_measures: Option<Measures> = None;
         let mut suffix_ink = None;
-        line::by_font(&self.fonts, |same| {
-            let (face, size) = (&self.faces[same[0]], self.fonts[same[0]].size_at(size));
+        line::by_font(&self.fonts(), |same| {
+            let LineFont { settings, face } = &self.columns[same[0]].font;
+            let size = settings.size_at(size);
             let ink = context.engine.measure(face, &suffix, size, self.resolution);
             suffix_ink = TextBox::join(suffix_ink, ink);
             let next = context.engine.font_measures(face, size, self.resolution);
@@ -237,7 +267,7 @@ impl Block<'_> {
         let mut texts: Vec<(i64, i64)> = Vec::new();
         let edges = |ink: &TextBox| TextBox::rows(Some(*ink));
         let (suffix_top, suffix_bottom) = TextBox::rows(suffix_ink);
-        for (column, inks) in self.columns.iter().zip(inks) {
+        for Inked { column, inks } in columns {
             let inked = inks.iter().enumerate();
             for (index, ink) in inked.filter_map(|(index, ink)| Some((index, ink.as_ref()?))) {
                 let position = column.start + 2 * index;
@@ -339,43 +369,41 @@ impl Block<'_> {
         let width = extent(layout.width);
         let mut bitmap = Bitmap::new(width, extent(layout.length()));
         // the letters below a letter that may reach up to it: all later ones of its column
-        let mut drawn: Vec<(usize, usize, i64, i64, Bitmap)> = Vec::new();
+        let mut drawn: Vec<Drawn> = Vec::new();
         for letter in &layout.letters {
-            let text = self
-                .columns
-                .get(letter.column)
-                .and_then(|column| column.letters.get(letter.index));
-            let (Some(text), Some(ink)) = (text, letter.ink) else {
+            let column = &self.columns[letter.column];
+            let (Some(text), Some(ink)) = (column.letters.get(letter.index), letter.ink) else {
                 continue;
             };
+            let LineFont { settings, face } = &column.font;
             let mut dots = Bitmap::new(extent(ink.width()), extent(ink.height()));
             context.engine.draw(
-                &self.faces[letter.column],
+                face,
                 &mut dots,
                 -ink.left,
                 -ink.top,
                 text,
-                self.fonts[letter.column].size_at(size),
+                settings.size_at(size),
                 self.resolution,
             );
-            let left = letter.x + i64::from(ink.left);
-            let top = letter.baseline + i64::from(ink.top) - layout.top;
-            for (column, index, other_left, other_top, other) in &drawn {
-                if *column == letter.column
-                    && common_dot(&dots, left, top, other, *other_left, *other_top)
-                {
+            let next = Drawn {
+                column: letter.column,
+                index: letter.index,
+                left: letter.x + i64::from(ink.left),
+                top: letter.baseline + i64::from(ink.top) - layout.top,
+                dots,
+            };
+            for other in &drawn {
+                if other.column == next.column && common_dot(&next, other) {
                     problems.report(TextError::LettersOverlap {
-                        line: self
-                            .lines
-                            .get(letter.column)
-                            .map_or_else(String::new, |line| line.text.clone()),
-                        first: index + 1,
-                        second: letter.index + 1,
+                        line: column.line.text.clone(),
+                        first: other.index + 1,
+                        second: next.index + 1,
                     })?;
                 }
             }
-            bitmap.draw(&dots, left, top);
-            drawn.push((letter.column, letter.index, left, top, dots));
+            bitmap.draw(&next.dots, next.left, next.top);
+            drawn.push(next);
         }
         Ok(bitmap)
     }
@@ -396,17 +424,20 @@ fn at(baselines: &[i64], position: usize) -> i64 {
     }
 }
 
-/// Whether a dot is black in both `a` at (`ax`, `ay`) and `b` at (`bx`, `by`).
-fn common_dot(a: &Bitmap, ax: i64, ay: i64, b: &Bitmap, bx: i64, by: i64) -> bool {
+/// Whether a dot is black in both letters.
+fn common_dot(a: &Drawn, b: &Drawn) -> bool {
     let black = |x: i64, y: i64| match (u32::try_from(x), u32::try_from(y)) {
-        (Ok(x), Ok(y)) => b.get(x, y),
+        (Ok(x), Ok(y)) => b.dots.get(x, y),
         _ => false,
     };
-    if ay >= by + i64::from(b.height()) || by >= ay + i64::from(a.height()) {
+    let bottom = |letter: &Drawn| letter.top + i64::from(letter.dots.height());
+    if a.top >= bottom(b) || b.top >= bottom(a) {
         return false;
     }
-    a.black()
-        .any(|(x, y)| black(i64::from(x) + ax - bx, i64::from(y) + ay - by))
+    let (right, down) = (a.left - b.left, a.top - b.top);
+    a.dots
+        .black()
+        .any(|(x, y)| black(i64::from(x) + right, i64::from(y) + down))
 }
 
 /// Renders a text block with upright letters along the tape (FR-LAY-09). `style.print_width` is
@@ -422,23 +453,16 @@ pub(crate) fn render_upright(
     lines: &[Line],
     style: &LabelStyle,
 ) -> Result<Rendered, RenderError> {
-    let mut faces = Vec::with_capacity(lines.len());
+    let mut fonts = Vec::with_capacity(lines.len());
     for line in lines {
-        faces.push(context.face(
-            &line.font.font,
-            &line.font.symbol_fonts,
-            Ligatures::Standard,
-        )?);
+        fonts.push(context.line_font(&line.font, Ligatures::Standard)?);
     }
     // rendered at the dpi across the tape and stretched after turning, like images (FR-PRN-07)
     let resolution = Resolution::square(style.resolution.across);
     let limit = Limit::of(&style.settings);
     let fixed = limit.filter(|limit| limit.fixed);
-    let (columns, rows) = columns(lines, style.align());
+    let (columns, rows) = columns(lines.iter().zip(fonts), style.align());
     let block = Block {
-        fonts: line::fonts(lines),
-        faces,
-        lines,
         columns,
         rows,
         space: i64::from(style.print_width),
@@ -454,7 +478,7 @@ pub(crate) fn render_upright(
         },
         resolution,
     };
-    let Rendered { bitmap, size } = render_block(context, &block, style)?;
+    let Rendered { bitmap, size } = render_block(context, &block, lines, style)?;
     let bitmap = match fixed {
         Some(limit) => fit_rows(&bitmap, limit.to_px(resolution.along), along(style.align())),
         None => bitmap,
@@ -490,12 +514,14 @@ fn along(align: Align) -> VAlign {
 fn render_block(
     context: &mut Context<'_>,
     block: &Block<'_>,
+    lines: &[Line],
     style: &LabelStyle,
 ) -> Result<Rendered, RenderError> {
     let extra = style.measure_extra.as_str();
-    let automatic = line::is_automatic(&block.fonts);
+    let fonts = block.fonts();
+    let automatic = line::is_automatic(&fonts);
     let min = block.settings.min_size();
-    let mut size = line::largest(&block.fonts, FontSize::AUTOMATIC);
+    let mut size = line::largest(&fonts, FontSize::AUTOMATIC);
     if automatic {
         let smallest = block.layout(context, min, extra);
         if smallest.width > block.space {
@@ -525,18 +551,18 @@ fn render_block(
         layout = block.layout(context, size, extra);
         drawn = block.draw(context, &layout, size, &mut Problems::strict());
     }
-    context.events.extend(line::size_events(&block.fonts, size));
+    context.events.extend(line::size_events(&fonts, size));
     let mut problems = Problems::new(style.force);
     if layout.width > block.space {
         problems.report(TextError::TooLarge {
-            size: line::largest(&block.fonts, size),
-            lines: block.lines.len().max(1),
+            size: line::largest(&fonts, size),
+            lines: lines.len().max(1),
         })?;
     }
     let mut bitmap = block.draw(context, &layout, size, &mut problems)?;
     if let Some(limit) = block.limit.filter(|_| !block.fits_along(&layout)) {
         let dpi = block.resolution.along;
-        problems.report(limit.too_long(block.lines, bitmap.height(), dpi))?;
+        problems.report(limit.too_long(lines, bitmap.height(), dpi))?;
         bitmap = fit_rows(&bitmap, limit.to_px(dpi), along(style.align()));
     }
     context.events.extend(problems.into_warnings());
@@ -546,6 +572,7 @@ fn render_block(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::embedded::{RobotoStyle, roboto_face};
 
     #[test]
     fn fr_lay_09_letters() {
@@ -576,8 +603,14 @@ mod tests {
             &block.into_iter().collect(),
             &LabelStyle::default_for_tests(),
         );
+        let fonts = || {
+            lines.iter().map(|line| LineFont {
+                settings: Rc::clone(&line.font),
+                face: roboto_face(RobotoStyle::new(400.0, false)).unwrap().clone(),
+            })
+        };
         let starts = |align| {
-            let (columns, rows) = columns(&lines, align);
+            let (columns, rows) = columns(lines.iter().zip(fonts()), align);
             assert_eq!(rows, 5);
             columns.iter().map(|c| c.start).collect::<Vec<_>>()
         };

@@ -23,7 +23,7 @@ pub(crate) trait Lines {
     type Content;
 
     /// The font of every line.
-    fn fonts(&self) -> &[Rc<FontSettings>];
+    fn fonts(&self) -> Vec<Rc<FontSettings>>;
 
     fn events(&mut self) -> &mut Vec<RenderEvent>;
 
@@ -110,7 +110,7 @@ pub(crate) fn render_block(
     style: &TextStyle,
 ) -> Result<Rendered, RenderError> {
     let settings = style.settings;
-    let fonts = lines.fonts().to_vec();
+    let fonts = lines.fonts();
     if !line::is_automatic(&fonts) {
         let size = line::largest(&fonts, FontSize::AUTOMATIC);
         lines.events().extend(line::size_events(&fonts, size));
@@ -191,7 +191,7 @@ fn render_at<L: Lines>(
     problems: &mut Problems,
 ) -> Result<Bitmap, RenderError> {
     let (settings, across) = (style.settings, style.resolution.across);
-    let fonts = lines.fonts().to_vec();
+    let fonts = lines.fonts();
     let measures = lines.measures(size);
     let height = image_height(style, &measures);
     let print_width = i64::from(height);

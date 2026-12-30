@@ -428,16 +428,11 @@ pub(crate) fn plain_text(
 ) -> Result<Rendered, RenderError> {
     let mut rows = Vec::with_capacity(lines.len());
     for line in lines {
+        let mut font = context.line_font(&line.font, style.settings.ligatures)?;
+        font.face = font.face.with_direction(line.direction);
         rows.push(Row {
             text: line.text.clone(),
-            font: Rc::clone(&line.font),
-            face: context
-                .face(
-                    &line.font.font,
-                    &line.font.symbol_fonts,
-                    style.settings.ligatures,
-                )?
-                .with_direction(line.direction),
+            font,
         });
     }
     let style = TextStyle {

@@ -2,6 +2,7 @@
 //! Measuring and drawing text with a face, and the font size for a height (FR-TXT-04, FR-TXT-05).
 
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use skrifa::instance::{Location, Size};
@@ -19,13 +20,14 @@ use swash::zeno::{Command, Mask, Transform};
 use super::face::{Face, Ligatures};
 use super::glyph::{GlyphMask, outline_commands, widened};
 use super::message::TextError;
-use super::{MIN_FONT_SIZE, Row, fonts_of};
+use super::{MIN_FONT_SIZE, Row};
 use crate::bitmap::Bitmap;
 use crate::font_size::FontSize;
+use crate::line::{self, LineFont};
 use crate::numeric::{round_i32, round_i64, round_u32, single};
 use crate::resolution::Resolution;
 use crate::vertical::Measures;
-use crate::{bidi, line, size_search};
+use crate::{bidi, size_search};
 
 /// Appended to each line for the font size search, so that every line gets the same ascenders
 /// and descenders (FR-TXT-04).
@@ -481,25 +483,30 @@ impl TextEngine {
     }
 
     /// The measures of the lines of a block at the automatic size `size`: those of their font and
-    /// of the measuring texts `texts` of all lines with the same font and size (FR-TXT-04,
-    /// FR-TXT-07, Q-214).
+    /// of the measuring texts, which end with `suffix`, of all lines with the same font and size
+    /// (FR-TXT-04, FR-TXT-07, Q-214).
     pub(super) fn measures(
         &mut self,
         rows: &[Row],
-        texts: &[String],
+        suffix: &str,
         size: FontSize,
         resolution: Resolution,
     ) -> Vec<Measures> {
-        line::by_font(&fonts_of(rows), |same| {
-            let row = &rows[same[0]];
-            let size = row.font.size_at(size);
+        let fonts: Vec<_> = rows
+            .iter()
+            .map(|row| Rc::clone(&row.font.settings))
+            .collect();
+        line::by_font(&fonts, |same| {
+            let LineFont { settings, face } = &rows[same[0]].font;
+            let size = settings.size_at(size);
             let boxes: Vec<(i64, i64)> = same
                 .iter()
                 .map(|&index| {
-                    TextBox::rows(self.measure(&row.face, &texts[index], size, resolution))
+                    let text = format!("{}{suffix}", rows[index].text);
+                    TextBox::rows(self.measure(face, &text, size, resolution))
                 })
                 .collect();
-            self.font_measures(&row.face, size, resolution)
+            self.font_measures(face, size, resolution)
                 .with_measuring_texts(boxes)
         })
     }

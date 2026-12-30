@@ -10,7 +10,7 @@ use crate::font_size::FontSize;
 use crate::job::TextBlock;
 use crate::literal::plain;
 use crate::settings::FontSettings;
-use crate::text::TextEvent;
+use crate::text::{Face, TextEvent};
 
 /// A line of a text block.
 #[derive(Debug, Clone)]
@@ -19,6 +19,12 @@ pub(crate) struct Line {
     pub font: Rc<FontSettings>,
     /// `--direction`; fixed for the parts of a wrapped line (FR-EXT-18).
     pub direction: Direction,
+}
+
+/// The font of a line with its regular face.
+pub(crate) struct LineFont {
+    pub settings: Rc<FontSettings>,
+    pub face: Face,
 }
 
 /// The lines of `block`; `style` has the font before the first setting inside of it.

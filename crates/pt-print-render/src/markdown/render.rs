@@ -14,7 +14,7 @@ use crate::font;
 use crate::font_size::FontSize;
 use crate::image;
 use crate::layout_option::LayoutOption;
-use crate::line::{self, Line};
+use crate::line::{self, Line, LineFont};
 use crate::literal::plain;
 use crate::math::{Drawn, Formula, parse_plain};
 use crate::numeric::extent;
@@ -112,20 +112,35 @@ impl Measuring {
     }
 }
 
-/// The parsed lines of a block with what measures them; one entry per line each.
+/// A parsed line of a block.
+#[derive(Debug)]
+struct Parsed {
+    sections: Vec<Section>,
+    /// A horizontal rule stands after it (FR-MD-04).
+    rule_after: bool,
+    font: Rc<FontSettings>,
+}
+
+/// A line of a block with its font and what measures it.
+struct SectionLine {
+    parsed: Parsed,
+    font: LineFont,
+    measuring: Measuring,
+}
+
 struct Block<'a, 'c> {
     context: &'a mut Context<'c>,
     style: &'a LabelStyle,
-    lines: Vec<Vec<Section>>,
-    rule_after: Vec<bool>,
-    fonts: Vec<Rc<FontSettings>>,
-    measuring: Vec<Measuring>,
-    /// The regular face of the font of each line.
-    regular: Vec<Face>,
+    lines: Vec<SectionLine>,
 }
 
-/// The parts of a line with their advance and the right edge of their ink.
-type Parts = Vec<(Part, i32, i32)>;
+/// A part of a line with its place in it.
+struct SetPart {
+    part: Part,
+    advance: i32,
+    /// The right edge of its ink.
+    ink: i32,
+}
 
 /// Renders a text block made of sections, i.e. Markdown (FR-MD-01…07) or text with formulas
 /// (FR-TEX-03), to an image of height `print_width` (FR-TXT-07); with `compact` as high as the
@@ -140,20 +155,25 @@ pub(crate) fn render_sections(
     style: &LabelStyle,
     compact: bool,
 ) -> Result<Rendered, RenderError> {
-    let (lines, rule_after, fonts) = parse_entries(entries, style.markdown, style.latex)?;
-    check_direction(&lines, style)?;
-    let mut regular = Vec::with_capacity(fonts.len());
-    for font in &fonts {
-        regular.push(context.face(&font.font, &font.symbol_fonts, style.settings.ligatures)?);
+    let parsed = parse_entries(entries, style.markdown, style.latex)?;
+    check_direction(&parsed, style)?;
+    // the regular fonts of all lines first: their errors come before those of the variants
+    let mut fonts = Vec::with_capacity(parsed.len());
+    for line in &parsed {
+        fonts.push(context.line_font(&line.font, style.settings.ligatures)?);
+    }
+    let mut lines = Vec::with_capacity(parsed.len());
+    for (parsed, font) in parsed.into_iter().zip(fonts) {
+        lines.push(SectionLine {
+            measuring: measuring(context, &parsed, style)?,
+            parsed,
+            font,
+        });
     }
     let mut block = Block {
-        measuring: measuring_runs(context, &lines, &fonts, style)?,
         context,
         style,
         lines,
-        rule_after,
-        fonts,
-        regular,
     };
     let style = TextStyle {
         compact,
@@ -164,7 +184,7 @@ pub(crate) fn render_sections(
 
 /// Text from right to left is an error: the sections of a line are set from left to right
 /// (FR-EXT-18, Q-237 (7)).
-fn check_direction(lines: &[Vec<Section>], style: &LabelStyle) -> Result<(), TextError> {
+fn check_direction(lines: &[Parsed], style: &LabelStyle) -> Result<(), TextError> {
     let option = if style.markdown {
         LayoutOption::Markdown
     } else {
@@ -173,7 +193,8 @@ fn check_direction(lines: &[Vec<Section>], style: &LabelStyle) -> Result<(), Tex
     if style.settings.direction == Direction::Rtl {
         return Err(TextError::DirectionRtl { option });
     }
-    let found = lines.iter().flatten().find_map(|section| match section {
+    let mut sections = lines.iter().flat_map(|line| &line.sections);
+    let found = sections.find_map(|section| match section {
         Section::Text { text, .. } | Section::Formula { tex: text, .. } => {
             Some(text).filter(|text| bidi::has_rtl_letters(text))
         }
@@ -189,10 +210,11 @@ fn check_direction(lines: &[Vec<Section>], style: &LabelStyle) -> Result<(), Tex
 }
 
 impl Lines for Block<'_, '_> {
-    type Content = Parts;
+    type Content = Vec<SetPart>;
 
-    fn fonts(&self) -> &[Rc<FontSettings>] {
-        &self.fonts
+    fn fonts(&self) -> Vec<Rc<FontSettings>> {
+        let font = |line: &SectionLine| Rc::clone(&line.font.settings);
+        self.lines.iter().map(font).collect()
     }
 
     fn events(&mut self) -> &mut Vec<RenderEvent> {
@@ -202,16 +224,20 @@ impl Lines for Block<'_, '_> {
     /// Those of the regular face and of the measuring texts of all lines with the same font and
     /// size (FR-TXT-07, Q-214).
     fn measures(&mut self, size: FontSize) -> Vec<Measures> {
+        let fonts = self.fonts();
         let (engine, resolution) = (&mut *self.context.engine, self.style.resolution);
-        line::by_font(&self.fonts, |same| {
-            let first = same[0];
-            let size = self.fonts[first].size_at(size);
+        line::by_font(&fonts, |same| {
+            let LineFont { settings, face } = &self.lines[same[0]].font;
+            let size = settings.size_at(size);
             let boxes: Vec<(i64, i64)> = same
                 .iter()
-                .map(|&index| TextBox::rows(self.measuring[index].bounds(engine, size, resolution)))
+                .map(|&index| {
+                    let measuring = &self.lines[index].measuring;
+                    TextBox::rows(measuring.bounds(engine, size, resolution))
+                })
                 .collect();
             engine
-                .font_measures(&self.regular[first], size, resolution)
+                .font_measures(face, size, resolution)
                 .with_measuring_texts(boxes)
         })
     }
@@ -219,16 +245,16 @@ impl Lines for Block<'_, '_> {
     /// Measured on the plain text in the regular variants (FR-MD-06, FR-TXT-05).
     fn boxes(&mut self, size: FontSize) -> Result<Vec<Option<TextBox>>, RenderError> {
         let mut boxes = Vec::with_capacity(self.lines.len());
-        for (sections, font) in self.lines.iter().zip(&self.fonts) {
+        for SectionLine { parsed, .. } in &self.lines {
             let measuring = Measuring {
-                runs: runs(self.context, sections, (font, self.style), |s| Variant {
+                runs: runs(self.context, parsed, self.style, |s| Variant {
                     code: s.contains(Style::CODE),
                     bold: false,
                     italic: false,
                 })?,
-                formulas: formulas(self.context, sections, font)?,
+                formulas: formulas(self.context, parsed)?,
             };
-            let size = font.size_at(size);
+            let size = parsed.font.size_at(size);
             boxes.push(measuring.bounds(self.context.engine, size, self.style.resolution));
         }
         Ok(boxes)
@@ -236,7 +262,7 @@ impl Lines for Block<'_, '_> {
 
     /// A line with only images.
     fn height_without_text(&self, measures: &Measures, print_width: i64) -> i64 {
-        if line::is_mixed(&self.fonts) {
+        if line::is_mixed(&self.fonts()) {
             self.style.settings.box_height(measures)
         } else {
             strip(print_width, self.lines.len())
@@ -251,19 +277,23 @@ impl Lines for Block<'_, '_> {
         size: FontSize,
         _text: Option<TextBox>,
         image_height: i64,
-    ) -> Result<LaidOut<Parts>, RenderError> {
-        let font = Rc::clone(&self.fonts[index]);
+    ) -> Result<LaidOut<Vec<SetPart>>, RenderError> {
+        let Parsed { sections, font, .. } = &self.lines[index].parsed;
         let size = font.size_at(size);
-        let mut parts = Vec::with_capacity(self.lines[index].len());
+        let mut parts = Vec::with_capacity(sections.len());
         let mut width = 0;
-        let last = self.lines[index].len().saturating_sub(1);
-        for (position, section) in self.lines[index].iter().enumerate() {
-            let style = (&*font, size, self.style);
-            let (part, advance, ink) = lay_out_section(self.context, section, style, image_height)?;
-            width += if position == last { ink } else { advance };
-            parts.push((part, advance, ink));
+        let last = sections.len().saturating_sub(1);
+        for (position, section) in sections.iter().enumerate() {
+            let style = (&**font, size, self.style);
+            let set = lay_out_section(self.context, section, style, image_height)?;
+            width += if position == last {
+                set.ink
+            } else {
+                set.advance
+            };
+            parts.push(set);
         }
-        let image_height = parts.iter().find_map(|(part, _, _)| match part {
+        let image_height = parts.iter().find_map(|set| match &set.part {
             Part::Image(image) => Some(i64::from(image.height())),
             Part::Text { .. } | Part::Formula { .. } => None,
         });
@@ -275,20 +305,20 @@ impl Lines for Block<'_, '_> {
     }
 
     #[allow(clippy::cast_possible_truncation)]
-    fn draw(&mut self, target: &mut Bitmap, parts: &Parts, place: &Place) {
+    fn draw(&mut self, target: &mut Bitmap, parts: &Vec<SetPart>, place: &Place) {
         let (engine, resolution) = (&mut *self.context.engine, self.style.resolution);
-        let size = self.fonts[place.index].size_at(place.size);
+        let LineFont { settings, face } = &self.lines[place.index].font;
+        let size = settings.size_at(place.size);
         let baseline = place.baseline;
         let thick = (place.max_height / LINE_DIVISOR).max(1);
-        let face = &self.regular[place.index];
         let (top, bottom) =
             TextBox::rows(engine.measure(face, X_HEIGHT_REFERENCE, size, resolution));
         let x_height = bottom - top;
         let mut x = i64::from(place.x);
-        for (position, (part, advance, ink)) in parts.iter().enumerate() {
+        for (position, set) in parts.iter().enumerate() {
             let is_last = position + 1 == parts.len();
-            let width = extent(if is_last { *ink } else { *advance });
-            let style = match part {
+            let width = extent(if is_last { set.ink } else { set.advance });
+            let style = match &set.part {
                 Part::Image(image) => {
                     target.draw(image, x, baseline - i64::from(image.height()));
                     Style::PLAIN
@@ -312,7 +342,7 @@ impl Lines for Block<'_, '_> {
                 let y = baseline - x_height / 2 - thick / 2;
                 target.fill(x, y, width, extent(thick));
             }
-            x += i64::from(*advance);
+            x += i64::from(set.advance);
         }
     }
 
@@ -331,9 +361,9 @@ impl Lines for Block<'_, '_> {
             && !block.mixed;
         let mut rules = Bitmap::new(bitmap.width(), bitmap.height());
         let mut end_of_strip = 0;
-        for (index, rule) in self.rule_after.iter().enumerate() {
+        for (index, line) in self.lines.iter().enumerate() {
             end_of_strip += strip(block.space.print_width, self.lines.len());
-            if !rule {
+            if !line.parsed.rule_after {
                 continue;
             }
             // in the middle between the ink (with images) of the two lines (FR-TXT-07)
@@ -366,20 +396,19 @@ fn strip(print_width: i64, count: usize) -> i64 {
 
 /// Splits the entries into text lines and rules (FR-MD-04) and parses the lines, without
 /// `markdown` only formulas (FR-TEX-01); checks image paths (FR-MD-05).
-#[allow(clippy::type_complexity)]
 fn parse_entries(
     entries: &[Line],
     markdown: bool,
     latex: bool,
-) -> Result<(Vec<Vec<Section>>, Vec<bool>, Vec<Rc<FontSettings>>), MarkdownError> {
-    let mut lines: Vec<Vec<Section>> = Vec::new();
-    let mut rule_after: Vec<bool> = Vec::new();
-    let mut fonts = Vec::new();
+) -> Result<Vec<Parsed>, MarkdownError> {
+    let mut lines: Vec<Parsed> = Vec::new();
     for (index, line) in entries.iter().enumerate() {
         let entry = line.text.as_str();
         if markdown && is_rule(entry) {
-            match rule_after.last_mut() {
-                Some(after) if !*after && index + 1 < entries.len() => *after = true,
+            match lines.last_mut() {
+                Some(before) if !before.rule_after && index + 1 < entries.len() => {
+                    before.rule_after = true;
+                }
                 _ => return Err(MarkdownError::RulePlacement),
             }
             continue;
@@ -395,11 +424,13 @@ fn parse_entries(
                 local_path(path)?;
             }
         }
-        lines.push(sections);
-        rule_after.push(false);
-        fonts.push(Rc::clone(&line.font));
+        lines.push(Parsed {
+            sections,
+            rule_after: false,
+            font: Rc::clone(&line.font),
+        });
     }
-    Ok((lines, rule_after, fonts))
+    Ok(lines)
 }
 
 /// `section` with the values of its literals (FR-EXT-09); `None` if only empty ones remain.
@@ -423,58 +454,48 @@ fn local_path(path: &str) -> Result<&str, MarkdownError> {
     Ok(path)
 }
 
-/// The measuring text of every line as runs (FR-TXT-04, FR-MD-06, FR-MD-07): the plain text,
-/// in bold if the line contains bold text, followed by the measuring suffix.
-fn measuring_runs(
+/// The measuring text of a line as runs (FR-TXT-04, FR-MD-06, FR-MD-07): the plain text, in bold
+/// if the line contains bold text, followed by the measuring suffix.
+fn measuring(
     context: &mut Context<'_>,
-    lines: &[Vec<Section>],
-    fonts: &[Rc<FontSettings>],
+    line: &Parsed,
     style: &LabelStyle,
-) -> Result<Vec<Measuring>, RenderError> {
-    lines
-        .iter()
-        .zip(fonts)
-        .map(|(sections, font)| {
-            let bold = sections.iter().any(|section| {
-                matches!(section, Section::Text { style, .. } if style.contains(Style::BOLD))
-            });
-            let mut runs = runs(context, sections, (font, style), |s| Variant {
-                code: s.contains(Style::CODE),
-                bold,
-                italic: false,
-            })?;
-            let suffix_face = context.face(
-                &Variant {
-                    code: false,
-                    bold,
-                    italic: false,
-                }
-                .font(font),
-                &font.symbol_fonts,
-                style.settings.ligatures,
-            )?;
-            runs.push((
-                suffix_face,
-                format!(
-                    "{MEASURE_SUFFIX}{}",
-                    style.settings.measuring_extra(&style.measure_extra)
-                ),
-            ));
-            Ok(Measuring {
-                runs,
-                formulas: formulas(context, sections, font)?,
-            })
-        })
-        .collect()
+) -> Result<Measuring, RenderError> {
+    let font = &line.font;
+    let bold = line.sections.iter().any(
+        |section| matches!(section, Section::Text { style, .. } if style.contains(Style::BOLD)),
+    );
+    let mut runs = runs(context, line, style, |s| Variant {
+        code: s.contains(Style::CODE),
+        bold,
+        italic: false,
+    })?;
+    let suffix = Variant {
+        code: false,
+        bold,
+        italic: false,
+    };
+    runs.push((
+        context.face(
+            &suffix.font(font),
+            &font.symbol_fonts,
+            style.settings.ligatures,
+        )?,
+        format!(
+            "{MEASURE_SUFFIX}{}",
+            style.settings.measuring_extra(&style.measure_extra)
+        ),
+    ));
+    Ok(Measuring {
+        runs,
+        formulas: formulas(context, line)?,
+    })
 }
 
 /// The formulas of a line (FR-TEX-03).
-fn formulas(
-    context: &mut Context<'_>,
-    sections: &[Section],
-    font: &FontSettings,
-) -> Result<Vec<Rc<Formula>>, RenderError> {
-    sections
+fn formulas(context: &mut Context<'_>, line: &Parsed) -> Result<Vec<Rc<Formula>>, RenderError> {
+    let font = &line.font;
+    line.sections
         .iter()
         .filter_map(|section| match section {
             Section::Formula { tex, .. } => {
@@ -488,12 +509,13 @@ fn formulas(
 /// The text of a line as runs of one face each; images and formulas are left out.
 fn runs(
     context: &mut Context<'_>,
-    sections: &[Section],
-    (font, style): (&FontSettings, &LabelStyle),
+    line: &Parsed,
+    style: &LabelStyle,
     variant: impl Fn(Style) -> Variant,
 ) -> Result<Vec<(Face, String)>, RenderError> {
+    let font = &line.font;
     let mut runs: Vec<(Variant, String)> = Vec::new();
-    for section in sections {
+    for section in &line.sections {
         let Section::Text { text, style: s } = section else {
             continue;
         };
@@ -519,9 +541,9 @@ fn lay_out_section(
     section: &Section,
     (font, size, style): (&FontSettings, FontSize, &LabelStyle),
     image_height: i64,
-) -> Result<(Part, i32, i32), RenderError> {
+) -> Result<SetPart, RenderError> {
     let resolution = style.resolution;
-    Ok(match section {
+    let (part, advance, ink) = match section {
         Section::Image { path } => {
             let path = local_path(path)?;
             let height = u32::try_from(image_height).unwrap_or(1);
@@ -551,7 +573,8 @@ fn lay_out_section(
             };
             (part, advance, ink)
         }
-    })
+    };
+    Ok(SetPart { part, advance, ink })
 }
 
 #[cfg(test)]
@@ -565,9 +588,8 @@ mod tests {
 
     #[test]
     fn fr_md_04_rule_placement() {
-        let (lines, rules, _) =
-            parse_entries(&entries(&["a", "---", "b", "***", "c"]), true, false).unwrap();
-        assert_eq!(lines.len(), 3);
+        let lines = parse_entries(&entries(&["a", "---", "b", "***", "c"]), true, false).unwrap();
+        let rules: Vec<bool> = lines.iter().map(|line| line.rule_after).collect();
         assert_eq!(rules, [true, true, false]);
         for wrong in [
             &["---", "a"][..],

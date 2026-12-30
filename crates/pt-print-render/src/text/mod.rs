@@ -16,6 +16,7 @@ use crate::bitmap::Bitmap;
 use crate::block::{LaidOut, Lines, Place, render_block};
 use crate::compose::{RenderError, RenderEvent};
 use crate::font_size::FontSize;
+use crate::line::LineFont;
 use crate::resolution::Resolution;
 use crate::settings::{FontSettings, JobSettings};
 use crate::vertical::Measures;
@@ -75,12 +76,7 @@ pub struct TextStyle<'a> {
 /// A line of a text block without Markdown and its face.
 pub(crate) struct Row {
     pub text: String,
-    pub font: Rc<FontSettings>,
-    pub face: Face,
-}
-
-pub(super) fn fonts_of(rows: &[Row]) -> Vec<Rc<FontSettings>> {
-    rows.iter().map(|row| Rc::clone(&row.font)).collect()
+    pub font: LineFont,
 }
 
 /// A rendered text block.
@@ -117,13 +113,11 @@ pub(crate) fn render_text(
     events: &mut Vec<RenderEvent>,
 ) -> Result<Rendered, RenderError> {
     let extra = style.settings.measuring_extra(style.measure_extra);
-    let measuring = |row: &Row| format!("{}{MEASURE_SUFFIX}{extra}", row.text);
     let mut lines = Rows {
         engine,
         events,
         lines: rows,
-        texts: rows.iter().map(measuring).collect(),
-        fonts: fonts_of(rows),
+        suffix: format!("{MEASURE_SUFFIX}{extra}"),
         resolution: style.resolution,
     };
     render_block(&mut lines, style)
@@ -134,9 +128,8 @@ struct Rows<'a> {
     engine: &'a mut TextEngine,
     events: &'a mut Vec<RenderEvent>,
     lines: &'a [Row],
-    /// The measuring texts.
-    texts: Vec<String>,
-    fonts: Vec<Rc<FontSettings>>,
+    /// The end of every measuring text.
+    suffix: String,
     resolution: Resolution,
 }
 
@@ -144,8 +137,9 @@ impl Lines for Rows<'_> {
     /// The left edge of the ink.
     type Content = i32;
 
-    fn fonts(&self) -> &[Rc<FontSettings>] {
-        &self.fonts
+    fn fonts(&self) -> Vec<Rc<FontSettings>> {
+        let font = |row: &Row| Rc::clone(&row.font.settings);
+        self.lines.iter().map(font).collect()
     }
 
     fn events(&mut self) -> &mut Vec<RenderEvent> {
@@ -154,14 +148,14 @@ impl Lines for Rows<'_> {
 
     fn measures(&mut self, size: FontSize) -> Vec<Measures> {
         self.engine
-            .measures(self.lines, &self.texts, size, self.resolution)
+            .measures(self.lines, &self.suffix, size, self.resolution)
     }
 
     fn boxes(&mut self, size: FontSize) -> Result<Vec<Option<TextBox>>, RenderError> {
         let measure = |row: &Row| {
-            let size = row.font.size_at(size);
-            self.engine
-                .measure(&row.face, &row.text, size, self.resolution)
+            let LineFont { settings, face } = &row.font;
+            let size = settings.size_at(size);
+            self.engine.measure(face, &row.text, size, self.resolution)
         };
         Ok(self.lines.iter().map(measure).collect())
     }
@@ -184,12 +178,12 @@ impl Lines for Rows<'_> {
     fn draw(&mut self, target: &mut Bitmap, left: &i32, place: &Place) {
         let row = &self.lines[place.index];
         self.engine.draw(
-            &row.face,
+            &row.font.face,
             target,
             place.x - left,
             place.baseline as i32,
             &row.text,
-            row.font.size_at(place.size),
+            row.font.settings.size_at(place.size),
             self.resolution,
         );
     }
@@ -234,8 +228,10 @@ mod tests {
         });
         let row = |line: &&str| Row {
             text: (*line).to_owned(),
-            font: Rc::clone(&font),
-            face: roboto(),
+            font: LineFont {
+                settings: Rc::clone(&font),
+                face: roboto(),
+            },
         };
         lines.iter().map(row).collect()
     }
