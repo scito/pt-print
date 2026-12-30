@@ -3,6 +3,7 @@
 //! (FR-OUT-06, FR-CLI-03).
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 use super::message::{MarginTooSmall, RenderError, RenderEvent};
 use crate::font_size::FontSize;
@@ -62,7 +63,7 @@ pub struct LabelStyle {
     pub force: bool,
     /// The largest automatic font size of single text blocks, by the index of their job, below
     /// that of `--max-font-size` (FR-EXT-08); see [`Label::font_sizes`](super::Label::font_sizes).
-    pub size_limits: Vec<(usize, FontSize)>,
+    pub size_limits: BTreeMap<usize, FontSize>,
 }
 
 impl LabelStyle {
@@ -105,8 +106,7 @@ impl LabelStyle {
 
     /// The style of the job at `index` with its limit of [`LabelStyle::size_limits`].
     fn limited(&self, index: usize) -> Cow<'_, Self> {
-        let limit = self.size_limits.iter().find(|(job, _)| *job == index);
-        let Some(&(_, limit)) = limit else {
+        let Some(&limit) = self.size_limits.get(&index) else {
             return Cow::Borrowed(self);
         };
         let mut style = self.clone();
@@ -259,7 +259,7 @@ impl LabelStyle {
             mirror: false,
             qr_ecc: QrEcc::M,
             force: false,
-            size_limits: Vec::new(),
+            size_limits: BTreeMap::new(),
         }
     }
 }

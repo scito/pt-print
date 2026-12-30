@@ -674,7 +674,7 @@ mod tests {
             image: Bitmap::new(width, 76),
             margins: Vec::new(),
             contents,
-            font_sizes: Vec::new(),
+            font_sizes: std::collections::BTreeMap::new(),
         }
     }
 

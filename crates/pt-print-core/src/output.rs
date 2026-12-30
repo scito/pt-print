@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Use case "render and write PNG" (FR-OUT-02).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use pt_print_protocol::{MaximumLength, tape};
@@ -486,6 +487,9 @@ fn at_record(error: UseCaseError, place: Option<RecordPlace>) -> UseCaseError {
 /// A label, `None` if it is empty, and what happened while rendering it.
 type LabelEvents = (Option<Label>, Vec<RenderEvent>);
 
+/// The largest font size of the text blocks of a section, by the index of their job.
+type SizeLimits = BTreeMap<usize, FontSize>;
+
 /// The sections of all records. A text block with an automatic font size gets the same size in
 /// every record: the smallest one that a record needs (FR-EXT-08, Q-223 (6)).
 fn series(
@@ -499,10 +503,10 @@ fn series(
         stdin: None,
     };
     let fonts = &mut *ports.fonts;
-    let mut render = |section: usize, limits: &[(usize, FontSize)]| {
+    let mut render = |section: usize, limits: &SizeLimits| {
         let jobs = request.sections.get(section).map_or(&[][..], Vec::as_slice);
         let style = LabelStyle {
-            size_limits: limits.to_vec(),
+            size_limits: limits.clone(),
             ..style.clone()
         };
         let mut events = Vec::new();
@@ -513,31 +517,24 @@ fn series(
     let mut labels: Vec<Option<LabelEvents>> = vec![None; request.sections.len()];
     // the smallest size of each text block so far, by the section of its record; as the limit of
     // the next labels it also saves them the search
-    let mut smallest: Vec<Vec<(usize, FontSize)>> = vec![Vec::new(); records.sections.max(1)];
+    let mut smallest = vec![SizeLimits::new(); records.sections.max(1)];
     loop {
         let mut changed = false;
-        for (section, (rendered, limits)) in labels
-            .iter_mut()
-            .zip((0..smallest.len()).cycle())
-            .enumerate()
-        {
-            let Some(limits) = smallest.get_mut(limits) else {
-                continue;
-            };
-            if let Some((label, _)) = rendered
-                && !label.as_ref().is_some_and(|label| exceeds(label, limits))
-            {
-                continue;
-            }
-            let (label, events) = render(section, limits)?;
-            for &(job, size) in label.iter().flat_map(|label| &label.font_sizes) {
-                match limits.iter_mut().find(|(other, _)| *other == job) {
-                    Some((_, smallest)) => *smallest = size.min(*smallest),
-                    None => limits.push((job, size)),
+        let mut section = 0;
+        for record in labels.chunks_mut(smallest.len()) {
+            for (rendered, limits) in record.iter_mut().zip(&mut smallest) {
+                let done = rendered.as_ref();
+                if done.is_none_or(|(label, _)| exceeds(label.as_ref(), limits)) {
+                    let (label, events) = render(section, limits)?;
+                    for (&job, &size) in label.iter().flat_map(|label| &label.font_sizes) {
+                        let smallest = limits.entry(job).or_insert(size);
+                        *smallest = size.min(*smallest);
+                    }
+                    *rendered = Some((label, events));
+                    changed = true;
                 }
+                section += 1;
             }
-            *rendered = Some((label, events));
-            changed = true;
         }
         if !changed {
             return Ok(labels.into_iter().flatten().collect());
@@ -546,11 +543,9 @@ fn series(
 }
 
 /// Whether a text block of `label` is larger than its limit.
-fn exceeds(label: &Label, limits: &[(usize, FontSize)]) -> bool {
-    label.font_sizes.iter().any(|&(job, size)| {
-        let mut limits = limits.iter();
-        limits.any(|&(other, limit)| other == job && limit < size)
-    })
+fn exceeds(label: Option<&Label>, limits: &SizeLimits) -> bool {
+    let mut sizes = label.iter().flat_map(|label| &label.font_sizes);
+    sizes.any(|(job, size)| limits.get(job).is_some_and(|limit| limit < size))
 }
 
 /// Reads stdin once for all records.
@@ -594,7 +589,7 @@ fn label_style(settings: &Settings, across: Across, resolution: Resolution) -> L
         mirror: settings.mirror,
         qr_ecc: settings.qr_ecc,
         force: settings.force,
-        size_limits: Vec::new(),
+        size_limits: BTreeMap::new(),
     }
 }
 

@@ -6,6 +6,7 @@ mod message;
 mod parts;
 mod style;
 
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use crate::bitmap::Bitmap;
@@ -41,7 +42,7 @@ pub struct Label {
     /// What it contains, for the preview.
     pub contents: Contents,
     /// The automatic font size of the text blocks that have one, by the index of their job.
-    pub font_sizes: Vec<(usize, FontSize)>,
+    pub font_sizes: BTreeMap<usize, FontSize>,
 }
 
 /// Renders all jobs into one image; `None` if there is nothing to render (FR-OUT-01, FR-OUT-02).
@@ -93,7 +94,7 @@ pub fn render_with_margins(
     let mut frame_changed = false;
     let mut overlay = None;
     let mut element: Option<Element> = None;
-    let mut font_sizes = Vec::new();
+    let mut font_sizes = BTreeMap::new();
     for (index, job) in jobs.iter().enumerate() {
         match job {
             Job::Align(next) => {
@@ -261,7 +262,7 @@ fn render_job(
 fn finish(
     mut parts: Parts,
     style: &LabelStyle,
-    font_sizes: Vec<(usize, FontSize)>,
+    font_sizes: BTreeMap<usize, FontSize>,
 ) -> Option<Label> {
     let label = parts.label();
     let label = if style.middlemark {
