@@ -55,6 +55,8 @@ pub struct Env<'a> {
     pub vars: &'a dyn Fn(&str) -> Option<OsString>,
     /// Image viewer for `--preview` (FR-PRV-01).
     pub viewer: &'a mut dyn ImageViewer,
+    /// Directory for temporary files of the preview (FR-PRV-01).
+    pub temp_dir: PathBuf,
     /// `lp` (FR-LP-01).
     pub spooler: &'a mut dyn Spooler,
 }
@@ -125,7 +127,7 @@ fn list_fonts(list: &List, query: &FontQuery, env: &mut Env<'_>) -> std::io::Res
     Ok(code)
 }
 
-/// Shows a list with its picture and waits for Enter (FR-EXT-15); errors come before the list.
+/// Shows a list with its picture (FR-EXT-15); errors come before the list.
 fn show_list(
     text: &str,
     env: &mut Env<'_>,
@@ -139,6 +141,7 @@ fn show_list(
             viewer: &mut *env.viewer,
             terminal: env.stdin_is_terminal,
             graphical,
+            temp_dir: &env.temp_dir,
         };
         preview
             .check()
@@ -147,7 +150,7 @@ fn show_list(
                 let picture = draw(&mut *env.fonts).map_err(|error| error.to_string())?;
                 let png = picture.to_png().map_err(|error| error.to_string())?;
                 preview
-                    .show_list(&png, text)
+                    .show_with(&png, text)
                     .map_err(|error| error.to_string())
             })
     };
@@ -394,6 +397,7 @@ fn run_request(prepared: &Prepared, env: &mut Env<'_>) -> std::io::Result<u8> {
             viewer: &mut *env.viewer,
             terminal: env.stdin_is_terminal,
             graphical,
+            temp_dir: &env.temp_dir,
         };
         let mut ports = Ports {
             fonts: &mut *env.fonts,

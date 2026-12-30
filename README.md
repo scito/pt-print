@@ -728,7 +728,7 @@ A line across the tape is a cut of `-C`; a dashed end means that `--chain` does 
 
 ![Preview of three copies with the tape used and the font sizes](tests/golden/preview/fr-prv-01-copies.png)
 
-With `--tape-width` or `--force-tape-width` and without `-w`, `-P` only shows the label, no printer needed; Enter closes the preview:
+With `--tape-width` or `--force-tape-width` and without `-w`, `-P` only shows the label, no printer or terminal needed. `pt-print` ends at once; the temporary image stays for the viewer until a later preview deletes it after a day:
 
 ```sh
 pt-print -P --tape-width 12 --margin 5 'Check me'

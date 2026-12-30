@@ -306,9 +306,6 @@ fn q_98_lengths_once_when_printing_after_the_preview() {
     );
 }
 
-/// The list, then the prompt; the picture is shown first (FR-EXT-15).
-const CLOSE: &str = "Press Enter to close the preview ";
-
 #[test]
 fn fr_ext_15_picture_of_symbols() {
     let runner = CliRunner::new().interactive().stdin("\n");
@@ -319,7 +316,7 @@ fn fr_ext_15_picture_of_symbols() {
     ] {
         let outcome = runner.invoke(args);
         assert_eq!((outcome.code, outcome.stderr.as_str()), (0, ""), "{args:?}");
-        assert_eq!(outcome.stdout, format!("{}{CLOSE}", list.stdout));
+        assert_eq!(outcome.stdout, list.stdout);
     }
     let large = runner.invoke(["--list-symbols", "lock", "-P", "-s", "8", "-s", "40"]);
     assert_eq!(large.code, 0);
@@ -342,7 +339,7 @@ fn fr_ext_15_picture_of_all_symbols() {
     let list = CliRunner::new().invoke(["--list-symbols", "-f"]);
     let outcome = runner.invoke(["--list-symbols", "-f", "-P"]);
     assert_eq!((outcome.code, outcome.stderr.as_str()), (0, ""));
-    assert_eq!(outcome.stdout, format!("{}{CLOSE}", list.stdout));
+    assert_eq!(outcome.stdout, list.stdout);
     let shown = Bitmap::from_png(&runner.viewer().opened()[0]).unwrap();
     assert!(shown.width() > 5000 && shown.height() > 5000);
     // Q-235: -s counts, an error instead of the list if the picture gets too large
@@ -367,7 +364,7 @@ fn fr_ext_15_picture_of_fonts() {
     ] {
         let outcome = runner.invoke(args);
         assert_eq!((outcome.code, outcome.stderr.as_str()), (0, ""), "{args:?}");
-        assert_eq!(outcome.stdout, format!("{}{CLOSE}", list.stdout));
+        assert_eq!(outcome.stdout, list.stdout);
     }
     let shown = runner.viewer().opened();
     assert!(shown[0] != shown[1] && shown[0] == shown[2]);
@@ -419,10 +416,9 @@ fn fr_ext_15_errors_before_the_list() {
         ),
         "--preview requires a graphical environment\n"
     );
-    assert_eq!(
-        error(&CliRunner::new().var("DISPLAY", ":0"), &fonts),
-        "--preview requires an interactive terminal\n"
-    );
+    // without a question no terminal is needed (Q-238)
+    let runner = CliRunner::new().var("DISPLAY", ":0");
+    assert_eq!(runner.invoke(fonts).code, 0);
     // without -P these options have no effect
     let list = runner.invoke(["--list-fonts", "roboto"]);
     let ignored = runner.invoke(["--list-fonts", "roboto", "-t", "a", "-n", "b", "-s", "200"]);

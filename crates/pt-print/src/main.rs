@@ -46,6 +46,7 @@ fn main() -> ExitCode {
         stdin_is_terminal,
         vars: &|name| std::env::var_os(name),
         viewer: &mut viewer,
+        temp_dir: std::env::temp_dir(),
         spooler: &mut spooler,
     };
     ExitCode::from(pt_print::run(std::env::args_os(), &mut env))

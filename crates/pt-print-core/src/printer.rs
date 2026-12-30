@@ -338,11 +338,12 @@ pub fn execute(
         | Action::Info(target)
         | Action::Print(OutputTarget::Printer(target)) => target,
         Action::WritePng { .. } => {
-            preview::check(&request.settings, ports)?;
+            preview::check_question(&request.settings, ports)?;
             return write_png(request, ports, reporter).map(Outcome::Png);
         }
         Action::Preview(width) => {
-            preview::check(&request.settings, ports)?;
+            // no question, so no terminal needed (Q-238)
+            ports.preview.check().map_err(UseCaseError::from)?;
             if let WidthSource::Tape { tape, model } = width {
                 show_inserted(request, model, tape, ports, reporter)?;
             } else {
@@ -351,13 +352,13 @@ pub fn execute(
             return Ok(Outcome::Shown);
         }
         Action::Print(OutputTarget::Lp(lp)) => {
-            preview::check(&request.settings, ports)?;
+            preview::check_question(&request.settings, ports)?;
             return lp::print(request, lp, ports, reporter).map(Outcome::Spooled);
         }
     };
     // FR-PRV-01: before any output, so before the printer is opened.
     if matches!(request.action, Action::WritePng { .. } | Action::Print(_)) {
-        preview::check(&request.settings, ports)?;
+        preview::check_question(&request.settings, ports)?;
     }
     let debug = RefCell::new(Vec::new());
     // `channel`: the RFCOMM channel used, also when found by `-N auto` (FR-BT-03).

@@ -9,7 +9,7 @@
 // Shared by several test binaries; each uses a part of it.
 #![allow(dead_code)]
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -48,6 +48,7 @@ pub struct CliRunner {
     terminal: bool,
     vars: Vec<(String, OsString)>,
     viewer: MockViewer,
+    temp_dir: OnceCell<tempfile::TempDir>,
     spooler: MockSpooler,
 }
 
@@ -272,6 +273,13 @@ impl CliRunner {
         self.viewer.clone()
     }
 
+    /// The directory for temporary files; it exists as long as the runner.
+    pub fn temp_dir(&self) -> &Path {
+        self.temp_dir
+            .get_or_init(|| tempfile::tempdir().expect("temporary directory"))
+            .path()
+    }
+
     /// `lp` answers with `result` (stdout or error).
     #[must_use]
     pub fn lp_result(mut self, result: Result<&[u8], SpoolError>) -> Self {
@@ -338,6 +346,7 @@ impl CliRunner {
                 stdin_is_terminal: self.terminal,
                 vars: &vars,
                 viewer: &mut viewer,
+                temp_dir: self.temp_dir().to_path_buf(),
                 spooler: &mut spooler,
             };
             pt_print::run(command_line, &mut env)

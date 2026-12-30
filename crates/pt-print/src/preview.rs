@@ -5,16 +5,24 @@ use std::cell::RefCell;
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::Path;
+use std::time::{Duration, SystemTime};
 
 use pt_print_core::{LabelLengths, Preview, PreviewError};
+use tempfile::TempDir;
 
 use crate::messages;
 
 /// Question on stdout; Enter, `y` and `Y` confirm (default yes).
 pub const QUESTION: &str = "Print this image? [Y|n] ";
 
-/// Shown instead of the question if there is no output (Q-191 (1)).
-pub const CLOSE: &str = "Press Enter to close the preview ";
+/// Start of the names of the temporary directories, one per preview.
+const DIR_PREFIX: &str = "pt-print-preview-";
+
+/// The image in such a directory.
+const FILE_NAME: &str = "label.png";
+
+/// Age from which the next preview deletes the image of an earlier one (Q-238).
+const MAX_AGE: Duration = Duration::from_hours(24);
 
 /// Opens an image file in a viewer (port, NFR-14).
 pub trait ImageViewer {
@@ -49,66 +57,97 @@ pub(crate) struct ConsolePreview<'a, 'w> {
     pub viewer: &'a mut dyn ImageViewer,
     pub terminal: bool,
     pub graphical: bool,
+    /// Directory for the temporary images.
+    pub temp_dir: &'a Path,
 }
 
 impl Preview for ConsolePreview<'_, '_> {
     fn check(&mut self) -> Result<(), PreviewError> {
-        if !self.terminal {
-            return Err(PreviewError::NotInteractive);
-        }
         if !self.graphical {
             return Err(PreviewError::NoGraphicalEnvironment);
         }
         Ok(())
     }
 
+    fn check_question(&mut self) -> Result<(), PreviewError> {
+        if !self.terminal {
+            return Err(PreviewError::NotInteractive);
+        }
+        self.check()
+    }
+
     fn confirm(&mut self, png: &[u8], lengths: &LabelLengths) -> Result<bool, PreviewError> {
-        // EOF without any input is no answer, not the default.
-        Ok(self
-            .ask(png, &messages::label_lengths(lengths), QUESTION)?
+        // The viewer reads the file after `open` returns: keep it until the answer.
+        let _dir = self.open(png)?;
+        // An unwritable stdout or stdin is no answer, nor is EOF without any input.
+        if self
+            .write(&format!("{}{QUESTION}", messages::label_lengths(lengths)))
+            .is_err()
+        {
+            return Ok(false);
+        }
+        Ok(read_line(&mut **self.stdin.borrow_mut())
             .is_some_and(|answer| matches!(answer.trim(), "" | "y" | "Y")))
     }
 
     fn show(&mut self, png: &[u8], lengths: &LabelLengths) -> Result<(), PreviewError> {
-        self.ask(png, &messages::label_lengths(lengths), CLOSE)
-            .map(|_| ())
+        self.show_with(png, &messages::label_lengths(lengths))
     }
 }
 
 impl ConsolePreview<'_, '_> {
-    /// Shows the picture of a list, then `list` itself, until the user closes it (FR-EXT-15).
-    pub fn show_list(&mut self, png: &[u8], list: &str) -> Result<(), PreviewError> {
-        self.ask(png, list, CLOSE).map(|_| ())
+    /// Shows the image, then `text`, and returns at once. The image stays for the viewer, a
+    /// later preview deletes it (Q-238); also for the pictures of the lists (FR-EXT-15).
+    pub fn show_with(&mut self, png: &[u8], text: &str) -> Result<(), PreviewError> {
+        let _path = self.open(png)?.keep();
+        // As with the question, an unwritable stdout is no error of the preview.
+        let _ = self.write(text);
+        Ok(())
     }
 
-    /// Shows the image, `text` and `prompt` and reads one line; `None` without an answer.
-    fn ask(
-        &mut self,
-        png: &[u8],
-        text: &str,
-        prompt: &str,
-    ) -> Result<Option<String>, PreviewError> {
+    /// Opens the image in the viewer; it is deleted with the returned directory.
+    fn open(&mut self, png: &[u8]) -> Result<TempDir, PreviewError> {
         let viewer = |error: std::io::Error| PreviewError::Viewer(error.to_string());
-        // The viewer reads the file after `open` returns: keep it until the answer.
+        remove_old(self.temp_dir, SystemTime::now());
         let dir = tempfile::Builder::new()
-            .prefix("pt-print-preview-")
-            .tempdir()
+            .prefix(DIR_PREFIX)
+            .tempdir_in(self.temp_dir)
             .map_err(viewer)?;
-        let file = dir.path().join("label.png");
+        let file = dir.path().join(FILE_NAME);
         std::fs::write(&file, png).map_err(viewer)?;
         self.viewer.open(&file).map_err(PreviewError::Viewer)?;
-        {
-            let mut stdout = self.stdout.borrow_mut();
-            // An unwritable stdout or stdin is no answer.
-            if write!(stdout, "{text}{prompt}")
-                .and_then(|()| stdout.flush())
-                .is_err()
-            {
-                return Ok(None);
-            }
+        Ok(dir)
+    }
+
+    fn write(&self, text: &str) -> std::io::Result<()> {
+        let mut stdout = self.stdout.borrow_mut();
+        write!(stdout, "{text}")?;
+        stdout.flush()
+    }
+}
+
+/// Deletes the images of previews in `temp_dir` that are older than [`MAX_AGE`] at `now`.
+/// Failures are ignored, e.g. for directories of other users.
+fn remove_old(temp_dir: &Path, now: SystemTime) {
+    let Ok(entries) = std::fs::read_dir(temp_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if !entry.file_name().to_string_lossy().starts_with(DIR_PREFIX) {
+            continue;
         }
-        let answer = read_line(&mut **self.stdin.borrow_mut());
-        Ok(answer)
+        // the metadata of the entry itself, so links are not followed
+        let old = entry.metadata().is_ok_and(|metadata| {
+            metadata.is_dir()
+                && metadata
+                    .modified()
+                    .is_ok_and(|time| now.duration_since(time).is_ok_and(|age| age > MAX_AGE))
+        });
+        if old {
+            // only what a preview has written: a directory with other files stays
+            let _ = std::fs::remove_file(entry.path().join(FILE_NAME));
+            let _ = std::fs::remove_dir(entry.path());
+        }
     }
 }
 
@@ -152,5 +191,28 @@ mod tests {
         assert_eq!(read_line(&mut input).as_deref(), Some(""));
         assert_eq!(read_line(&mut input).as_deref(), Some("rest"));
         assert_eq!(read_line(&mut input), None);
+    }
+
+    #[test]
+    fn fr_prv_01_old_images_are_deleted() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = |name: &str, file: &str| {
+            let dir = temp.path().join(name);
+            std::fs::create_dir(&dir).unwrap();
+            std::fs::write(dir.join(file), "x").unwrap();
+            dir
+        };
+        let preview = dir("pt-print-preview-abc", FILE_NAME);
+        let other_name = dir("other", FILE_NAME);
+        let other_file = dir("pt-print-preview-def", "notes.txt");
+        let now = SystemTime::now();
+        remove_old(temp.path(), now + MAX_AGE / 2);
+        assert!(preview.join(FILE_NAME).exists());
+        remove_old(temp.path(), now + MAX_AGE * 2);
+        assert!(!preview.exists());
+        assert!(other_name.join(FILE_NAME).exists());
+        assert!(other_file.join("notes.txt").exists());
+        // a missing directory is no error
+        remove_old(&temp.path().join("missing"), now);
     }
 }

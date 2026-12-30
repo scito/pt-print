@@ -85,7 +85,7 @@ sequenceDiagram
     cli->>cli: events and result → stdout / stderr, exit 0 or 1 (Q-52, Q-54)
 ```
 
-`-P` with a tape width but without `-w` is `Action::Preview`: the image of the preview goes to `Preview::show`, which waits for Enter so that the temporary file can be deleted; nothing is written (FR-PRV-01, Q-190).
+`-P` with a tape width but without `-w` is `Action::Preview`: the image of the preview goes to `Preview::show`, which returns at once. The temporary file stays for the viewer; `ConsolePreview` deletes files older than a day at the next preview. Only the question needs a terminal (`Preview::check_question`), showing does not (`Preview::check`); nothing is written (FR-PRV-01, Q-190, Q-238).
 
 ### Printing, `--cut`, `--info`, `-w` with a printer (M3; Bluetooth M5)
 

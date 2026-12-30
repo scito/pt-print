@@ -34,6 +34,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - The built-in Roboto is version 3.016 instead of 2.138 (FR-PLT-03, ADR 0010); its license is OFL-1.1 instead of Apache-2.0. Letters differ by single dots; `● ○ ■` now come from Roboto and are smaller than before.
 - The built-in Roboto and Roboto Mono are the default also if these fonts are installed, so labels look the same everywhere (FR-TXT-03, FR-PLT-03, Q-222). `--font Roboto` chooses the installed font; `--font auto` and `--code-font auto` the built-in one, also with styles (`auto:bold`) and in the configuration file.
 - The error `no media (no tape or cover open)` also says what helps: close the cover, and if the error remains, switch the printer off and on (FR-STS-01, Q-233).
+- `-P` without output (`--tape-width` or `--force-tape-width` without `-w`) no longer waits for Enter and needs no terminal, so it also works in scripts. The temporary image stays for the viewer; the next preview deletes those older than a day (FR-PRV-01, Q-238).
 - Arabic letters that the font lacks are an error, `no glyph for …`, instead of single letters from the built-in Noto Sans Math, which do not join (FR-TXT-03, FR-EXT-18).
 
 ### Fixed

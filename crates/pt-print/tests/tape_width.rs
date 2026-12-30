@@ -13,7 +13,6 @@ use pt_print_protocol::testing::{STATUS_REQUEST, StatusBuilder, fixtures, scenar
 use pt_print_render::Bitmap;
 use pt_print_transport::mock::MockTransport;
 
-const CLOSE: &str = "Press Enter to close the preview ";
 const NOT_SUPPORTED: &str = "Operation not supported";
 
 fn run(args: &[&str]) -> Outcome {
@@ -34,7 +33,7 @@ fn png(args: &[&str]) -> Bitmap {
     png_with(&CliRunner::new(), args).0
 }
 
-/// The number of images shown by a preview that Enter closes, and its output.
+/// The number of images shown by a preview, and its output.
 fn shown(args: &[&str]) -> (usize, Outcome) {
     let runner = CliRunner::new().interactive().stdin("\n");
     let outcome = runner.invoke(args.iter().copied());
@@ -146,11 +145,21 @@ fn v1_v2_v8_v11_v28_v42_v43_tape_width() {
         .assert_einval("a tape of 36 mm does not fit PT-P710BT, use --model");
 }
 
+/// The images that previews have left in the temporary directory.
+fn temporary_images(runner: &CliRunner) -> Vec<Vec<u8>> {
+    std::fs::read_dir(runner.temp_dir())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_dir())
+        .map(|path| std::fs::read(path.join("label.png")).unwrap())
+        .collect()
+}
+
 #[test]
 fn fr_prv_01_preview_without_output() {
-    // any answer and EOF close it
-    for answer in ["\n", "n\n", ""] {
-        let runner = CliRunner::new().interactive().stdin(answer);
+    // no question (Q-238), so no terminal is needed
+    for terminal in [true, false] {
+        let runner = CliRunner::new().var("DISPLAY", ":0").terminal(terminal);
         let outcome = runner.invoke(["-P", "--force-tape-width", "76", "-p", "10px"]);
         assert_eq!(
             (
@@ -158,23 +167,19 @@ fn fr_prv_01_preview_without_output() {
                 outcome.stdout.as_str(),
                 outcome.stderr.as_str()
             ),
-            (
-                0,
-                format!("label length: 1.4 mm (10 px)\n{CLOSE}").as_str(),
-                ""
-            ),
-            "{answer:?}"
+            (0, "label length: 1.4 mm (10 px)\n", "")
         );
-        assert_eq!(runner.viewer().opened().len(), 1);
+        let opened = runner.viewer().opened();
+        assert_eq!(opened.len(), 1);
+        // the image stays for the viewer
+        assert_eq!(temporary_images(&runner), opened);
     }
     // the minimum length of the printer is known with --tape-width
     let (images, outcome) = shown(&["-P", "--tape-width", "12", "-p", "10px"]);
     assert_eq!(
         outcome.stdout,
-        format!(
-            "label length: 1.4 mm (10 px)\nnote: label is shorter than the minimum of 20.6 mm \
-             (146 px); the printer feeds at least 24.5 mm of tape, margins included\n{CLOSE}"
-        )
+        "label length: 1.4 mm (10 px)\nnote: label is shorter than the minimum of 20.6 mm \
+             (146 px); the printer feeds at least 24.5 mm of tape, margins included\n"
     );
     assert_eq!(images, 1);
     // nothing to show
@@ -184,13 +189,26 @@ fn fr_prv_01_preview_without_output() {
 }
 
 #[test]
-fn fr_prv_01_preview_without_output_needs_a_terminal() {
-    let runner = CliRunner::new().var("DISPLAY", ":0").stdin("\n");
+fn fr_prv_01_image_deleted_after_the_question_or_an_error() {
+    let args = ["-P", "--tape-width", "12", "-w"];
+    for answer in ["y\n", "n\n", ""] {
+        let runner = CliRunner::new().interactive().stdin(answer);
+        let file = runner.temp_dir().join("out.png");
+        runner.invoke([&args[..], &[file.to_str().unwrap(), "x"]].concat());
+        assert_eq!(runner.viewer().opened().len(), 1);
+        assert!(temporary_images(&runner).is_empty(), "{answer:?}");
+    }
+    let runner = CliRunner::new().interactive().viewer_failing("broken");
     let outcome = runner.invoke(["-P", "--tape-width", "12", "x"]);
     assert_eq!(
         (outcome.code, outcome.stderr.as_str()),
-        (1, "--preview requires an interactive terminal\n")
+        (1, "cannot open image viewer: broken\n")
     );
+    assert_eq!(temporary_images(&runner).len(), 0);
+}
+
+#[test]
+fn fr_prv_01_preview_without_output_needs_a_graphical_environment() {
     let runner = CliRunner::new().terminal(true).stdin("\n");
     let outcome = runner.invoke(["-P", "--tape-width", "12", "x"]);
     assert_eq!(
@@ -286,9 +304,7 @@ fn fr_prn_05_margin_in_the_preview_without_output() {
     let (_, outcome) = shown(&[&args[..], &["--model", "PT-D600"]].concat());
     assert_eq!(
         outcome.stdout,
-        format!(
-            "--margin is not supported for PT-D600, ignored\nlabel length: 14.1 mm (100 px)\n{CLOSE}"
-        )
+        "--margin is not supported for PT-D600, ignored\nlabel length: 14.1 mm (100 px)\n"
     );
 }
 

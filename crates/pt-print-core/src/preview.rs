@@ -10,11 +10,17 @@ use crate::request::{LabelRequest, Settings};
 
 /// Shows the image and asks whether to go on (port; the CLI implements it, NFR-14).
 pub trait Preview {
-    /// Checks that a preview is possible: interactive terminal, graphical environment.
+    /// Checks that an image can be shown: graphical environment.
+    ///
+    /// # Errors
+    /// [`PreviewError::NoGraphicalEnvironment`].
+    fn check(&mut self) -> Result<(), PreviewError>;
+
+    /// Checks that [`Self::confirm`] is possible: interactive terminal, graphical environment.
     ///
     /// # Errors
     /// [`PreviewError::NotInteractive`] or [`PreviewError::NoGraphicalEnvironment`].
-    fn check(&mut self) -> Result<(), PreviewError>;
+    fn check_question(&mut self) -> Result<(), PreviewError>;
 
     /// Shows the PNG, the length of each label and asks `Print this image? [Y|n]`; `true` if
     /// confirmed.
@@ -23,8 +29,8 @@ pub trait Preview {
     /// [`PreviewError::Viewer`] if the image viewer cannot be started.
     fn confirm(&mut self, png: &[u8], lengths: &LabelLengths) -> Result<bool, PreviewError>;
 
-    /// Shows the PNG and the length of each label without a question and returns when the user
-    /// closes the preview (Q-191 (1)).
+    /// Shows the PNG and the length of each label without a question and returns at once
+    /// (Q-238).
     ///
     /// # Errors
     /// [`PreviewError::Viewer`] if the image viewer cannot be started.
@@ -172,10 +178,13 @@ pub enum PreviewError {
     Aborted,
 }
 
-/// Checks the environment before any output if `--preview` is set.
-pub(crate) fn check(settings: &Settings, ports: &mut Ports<'_>) -> Result<(), UseCaseError> {
+/// Checks before any output that the question of `--preview` is possible, if it is set.
+pub(crate) fn check_question(
+    settings: &Settings,
+    ports: &mut Ports<'_>,
+) -> Result<(), UseCaseError> {
     if settings.preview {
-        ports.preview.check()?;
+        ports.preview.check_question()?;
     }
     Ok(())
 }
@@ -624,6 +633,10 @@ pub struct NoPreview;
 
 impl Preview for NoPreview {
     fn check(&mut self) -> Result<(), PreviewError> {
+        Err(PreviewError::NoGraphicalEnvironment)
+    }
+
+    fn check_question(&mut self) -> Result<(), PreviewError> {
         Err(PreviewError::NotInteractive)
     }
 
@@ -632,7 +645,7 @@ impl Preview for NoPreview {
     }
 
     fn show(&mut self, _png: &[u8], _lengths: &LabelLengths) -> Result<(), PreviewError> {
-        Err(PreviewError::NotInteractive)
+        Err(PreviewError::NoGraphicalEnvironment)
     }
 }
 
