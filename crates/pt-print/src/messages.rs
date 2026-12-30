@@ -9,7 +9,7 @@ use pt_print_core::{
     PrinterError, PrinterModel, RenderError, RenderEvent, SerialPortInfo, SerialPortKind,
     StopReason, Strips, Symbol, SymbolGroup, TextEvent, UseCaseError, ValidationError, error_names,
     escape_unicode, media_type_name, mm_and_px, px_to_mm, raw_dump, tape_color_name,
-    text_color_name, widths_name,
+    tape_widths_text, text_color_name, widths_name,
 };
 
 use crate::args::{ArgsError, PROGRAM};
@@ -75,7 +75,8 @@ pub fn prepare_error(error: &PrepareError) -> String {
 
 /// Not a width of `--tape-width` or `--require-tape` (FR-OUT-02, Q-191 (7)).
 fn invalid_tape_width(option: OptionId, value: &str) -> String {
-    format!("{PROGRAM}: invalid value for {option}: '{value}' (3.5, 6, 9, 12, 18, 21, 24 or 36)")
+    let widths = tape_widths_text();
+    format!("{PROGRAM}: invalid value for {option}: '{value}' ({widths})")
 }
 
 /// Syntax error with the hint to `--help`/`--usage` (FR-CLI-01).

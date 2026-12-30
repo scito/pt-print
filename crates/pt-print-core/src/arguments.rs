@@ -27,6 +27,15 @@ pub fn tape_widths() -> impl Iterator<Item = &'static str> {
     TAPES.iter().map(|tape| tape.width_mm)
 }
 
+/// The widths of [`tape_widths`] for texts: `3.5, 6, … or 36`.
+pub fn tape_widths_text() -> String {
+    let widths: Vec<_> = tape_widths().collect();
+    match widths.split_last() {
+        Some((last, others)) => format!("{} or {last}", others.join(", ")),
+        None => String::new(),
+    }
+}
+
 /// Output transport (FR-CLI-07).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransportKind {

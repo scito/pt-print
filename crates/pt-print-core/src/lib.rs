@@ -31,7 +31,7 @@ mod table;
 mod text_file;
 mod validate;
 
-pub use arguments::{Arguments, TransportKind, tape_of_width, tape_widths};
+pub use arguments::{Arguments, TransportKind, tape_of_width, tape_widths, tape_widths_text};
 pub use config::{ConfigError, ConfigValues, parse_config};
 pub use entry::Entry;
 pub use font_query::{FontQuery, FoundFonts};

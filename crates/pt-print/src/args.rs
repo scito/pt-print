@@ -15,7 +15,7 @@ use pt_print_core::{
     LineDistribution, MAX_CUT_EVERY, MAX_FORCED_WIDTH_PX, MAX_LP_DPI, MAX_LP_WIDTH_PX,
     MAX_TEXT_THRESHOLD, NONE, OptionId, Overlay, Platform, QrEcc, Scope, Sequence, Setting,
     TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError, measure_extra_valid,
-    setting, tape_of_width,
+    setting, tape_of_width, tape_widths_text,
 };
 
 /// Program name used in messages.
@@ -545,10 +545,11 @@ fn definition(platform: Platform) -> Command {
                 "Print one label for each row of a table with tab-separated values (- for stdin); \
                  its first line names the columns, whose values replace {name} as with --sequence",
             ),
-            value("require-tape", "mm").help(
+            value("require-tape", "mm").help(format!(
                 "Print only if a tape of this width in mm is in the printer, otherwise stop with \
-                 an error: 3.5, 6, 9, 12, 18, 21, 24 or 36",
-            ),
+                 an error: {}",
+                tape_widths_text()
+            )),
             flag("auto-cut").short('A').alias("precut").help(
                 "Add a cut before the label (useful in chain mode for cuts with minimal waste)",
             ),
@@ -580,10 +581,11 @@ fn definition(platform: Platform) -> Command {
                 .short('w')
                 .alias("writepng")
                 .help("Instead of printing, write output to png <file>"),
-            value("tape-width", "mm").help(
+            value("tape-width", "mm").help(format!(
                 "Tape width in mm, use together with --write-png or --preview without a printer \
-                 connected: 3.5, 6, 9, 12, 18, 21, 24 or 36 (36 needs --model)",
-            ),
+                 connected: {} (36 needs --model)",
+                tape_widths_text()
+            )),
             value("force-tape-width", "px").help(
                 "Set tape width in pixels, use together with --write-png or --preview without a \
                  printer connected",
