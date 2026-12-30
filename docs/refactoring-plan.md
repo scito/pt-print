@@ -52,7 +52,7 @@ Complexity as in `AGENTS.md`; "after" names the steps that must be done before.
 
 | Step | Findings | Work | Done when | Complexity | After | Status |
 |---|---|---|---|---|---|---|
-| M14.11 | R13 | `refactor: split printer.rs by responsibility`: module directory with connecting and searching, print flow and cutting, margins and resolution, use for the preview; moves only, the public names stay | No file above 800 lines of production code; the diff contains no changed logic | low: core | M14.1, M14.2, M14.4 | open |
+| M14.11 | R13 | `refactor: split printer.rs by responsibility`: module directory with connecting and searching, print flow and cutting, margins and resolution, use for the preview; moves only, the public names stay | No file above 800 lines of production code; the diff contains no changed logic | low: core | M14.1, M14.2, M14.4 | done |
 | M14.12 | R13 | `refactor: printing and preview share their steps`: common part of `print` and `show_inserted`; `Page`, `PageInput`, `Plan`, `Cutting`, `JobPages` reduced to what differs; debug lines without `RefCell` through eight functions; `search_channel` uses `open_bluetooth`; `Rendered::located` and `place` once; the common part of `lp.rs` and `output.rs` | Byte snapshots unchanged; no function of these modules above 5 parameters | medium by risk: core, order of messages | M14.11 | open |
 | M14.13 | R14 | `refactor: one question for what a printer supports`: `supports(model, option)`, one event for an ignored option instead of six; also used by `--list-supported -v` | Messages unchanged (tests in `crates/pt-print/tests`) | medium: core and CLI | M14.11 | open |
 | M14.14 | R18 | `refactor: protocol without names as text`: enum instead of comparing model names in `Profile::of`; one constant for `PT-P710BT`; tape name without fallback `36`; `supported_names`, `is_supported` and `find_by_name` agree; remove `PI_KIND`, `PI_LENGTH`, `Compression::None`, if nothing uses them; `packbits::decode` stays for tests only, `REFERENCE_PRINT_AREAS` as test data; `margin_tenth_mm` stays only if it documents the reference | Byte snapshots and `--list-supported` unchanged | medium: protocol and core | M14.2 | open |
@@ -111,6 +111,7 @@ Made during the implementation, for the final report.
 | M14.6 | No additional architecture test for command bytes | the metric "protocol byte" is 0 and is now checked in the CI |
 | M14.7 | The length in `requires … mm of tape` keeps its own order of calculation | FR-OUT-02 specifies it, and it rounds ties differently (135 px at 180 dpi: 19.0 instead of 19.1 mm); messages must not change |
 | M14.7 | The rounding helpers are in a module `numeric.rs` of their own | `length.rs` is about lengths with units; casts of positions and font sizes have none |
+| M14.11 | M14.11: `models.rs`, `events.rs` and `error.rs` are modules of their own as well | Without them `mod.rs` would still have had 750 lines; the old and the new lines are the same except for visibility and imports (compared by a script) |
 
 ## Where the findings on data structures and asymmetries are
 
