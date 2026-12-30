@@ -70,7 +70,7 @@ With a table and a shared struct, the definitions for `clap` stay written by han
 | M14.19 | R26 | `refactor: options are named by OptionId`: in `ValidationError`, `ArgsError`, the events and what render reports, no `&'static str`; the number `V…` of an error in one place | Messages unchanged | medium: render, core, CLI. Render must not know `OptionId` of core: it keeps an enum of its own that core maps | M14.18 | done |
 | M14.20 | R16 | `refactor: names of values in one table each`: `parse`, `name` and the words for abbreviation and completion from it (about 10 enums); case as in FR-CLI-10 (Q-242) | Test per enum: all names there and back; completion tests unchanged | medium: render, core, CLI | – | done |
 | M14.21 | R5 | `refactor: one struct for the options of command line and file`: shared fields of `Arguments` and `ConfigValues` with one `or()`; `config::set()` and `set_vertical()` without a second list of keys and without `_ => false` | Metric "option merge by hand" 0; test that the command line wins for every option | medium: core and CLI; precedence (FR-CFG-03) | M14.18 | done |
-| M14.22 | R8 | `refactor: resolve in two parts`: settings and action, then texts and checks of the blocks; `Action::renders()`; tape width and model checked once | The order of the checks in its doc comment and the tests on it unchanged | low: core; order of errors | M14.21 | open |
+| M14.22 | R8 | `refactor: resolve in two parts`: settings and action, then texts and checks of the blocks; `Action::renders()`; tape width and model checked once | The order of the checks in its doc comment and the tests on it unchanged | low: core; order of errors | M14.21 | done |
 
 ### Phase 5: rendering
 
@@ -126,6 +126,7 @@ Made during the implementation, for the final report.
 | M14.20 | M14.20: the tables are macros (`words!`, `named!`), `FontGroup` and `TransportKind` keep their `match` | A macro keeps the compiler check that every value has a word; these two have only one list already and no words on the command line |
 | M14.21 | M14.21: `auto` is a value (`Auto<T>`) in the shared options | Merging is then the same for every option; before, four options needed to know whether they were given |
 | M14.21 | M14.21: the settings of the file are read with the same function as those of the command line (`core::setting`); the file only checks the TOML type before | Range and words of an option exist once (D2); 80 configuration files behave as before |
+| M14.22 | M14.22: `resolve` is five steps (given options, call, settings, text blocks, action), not two; the texts stay in `labels` | V43 comes after the rules of the text blocks, so settings and action cannot be one part without changing the first message. The doc comment named V43 at a wrong place and left out rules; it now lists the order in effect |
 
 ## Where the findings on data structures and asymmetries are
 

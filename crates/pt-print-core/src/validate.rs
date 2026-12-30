@@ -377,58 +377,75 @@ fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
 
 /// Applies all rules and merges the command line with the configuration (FR-CLI-06, FR-CFG-03).
 ///
-/// Checks run in this order: `--config`/`--no-config`, V25, V46, V47, V26 or V45 and V44, V42, V1,
-/// V2, V4, V27, V35, V56, V7, V8, V9, V10, V11, V12, V13, V43, V21, V22, V23, V58, V55, V54, V49,
-/// V53; the first violation is returned.
+/// Checks run in this order: `--config`/`--no-config`, V29, V25, V46, V47, V26 or V45 and V44; the
+/// rules of the whole call (V42, V1, V2, V52, V4, V27, V35, V56, V40, V41, V7, V8, V9, V10, V11,
+/// V28, V12, V13); its settings (V21, V22, V23, V58); the text blocks (V48, V36, V38, V17, V34,
+/// V16, V30, V15, V18, V20, V39, V31, V32, then V33, V37, V19); the action (V43); the texts (V55,
+/// V54, V49, V53). The first violation is returned.
 ///
 /// # Errors
 /// The first violated rule as [`ValidationError`].
 pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, ValidationError> {
     let global = merged(args, config);
-    let markdown = global.markdown.unwrap_or(false);
-    let latex = global.latex.unwrap_or(false);
+    check_given(args)?;
+    let args = &one_or_more_labels(args, global.multi_label.unwrap_or(false))?;
+    let forced = check_tape_width(args, &global)?;
     // A transport from the configuration counts for the checks unless the command line names one
     // (FR-CFG-04). Without a printer it has no effect (Q-190).
-    let forced = tape_width_option(args);
     let file_transport = config.transport.filter(|_| forced.is_none());
     let transport = args.transport().or(file_transport);
-    let preview = global.preview.unwrap_or(false);
+    check_texts(args, config, &global)?;
+    check_transport_options(args, transport, forced)?;
+    let model = model(&global)?;
+    let settings = settings(args, config, &global, transport)?;
+    check_blocks(&args.jobs, &settings)?;
+    let action = action(args, &global, transport, model)?;
+    labels(args, settings, action)
+}
 
+/// FR-CLI-11, V29, V25, V46, V47: the options as given.
+fn check_given(args: &Arguments) -> Result<(), ValidationError> {
     if args.config_file.is_some() && args.no_config {
         return Err(ValidationError::ConfigAndNoConfig);
     }
     check_removed(args)?;
-    // V25
-    if let Some(option) = args
-        .given
-        .iter()
-        .copied()
-        .find(|option| !args.platform.supports(*option))
-    {
+    let mut given = args.given.iter().copied();
+    if let Some(option) = given.find(|option| !args.platform.supports(*option)) {
         return Err(ValidationError::NotSupported(option));
     }
-    check_overlays(&args.jobs, &args.cuts)?;
-    let multi_label = global.multi_label.unwrap_or(false);
-    let args = &one_or_more_labels(args, multi_label)?;
-    check_tape_width(args, preview)?;
-    // V4
-    if markdown && has_font_file(&args.jobs, config) {
+    check_overlays(&args.jobs, &args.cuts)
+}
+
+/// V4, V27, V35, V56, V40, V41: the print commands.
+fn check_texts(
+    args: &Arguments,
+    config: &ConfigValues,
+    global: &GlobalOptions,
+) -> Result<(), ValidationError> {
+    if global.markdown == Some(true) && has_font_file(&args.jobs, config) {
         return Err(ValidationError::MarkdownFontFile);
     }
     check_job_lengths(&args.jobs)?;
     if args.sequence.is_some() && args.data.is_some() {
         return Err(ValidationError::SequenceWithData);
     }
-    check_stdin(args)?;
-    check_transport_options(args, transport)?;
+    check_stdin(args)
+}
+
+/// The settings for the whole call; V21, V22, V23, V58.
+fn settings(
+    args: &Arguments,
+    config: &ConfigValues,
+    global: &GlobalOptions,
+    transport: Option<TransportKind>,
+) -> Result<Settings, ValidationError> {
     let high_resolution = global.high_resolution.unwrap_or(false);
-    let margin = check_margin(args, &global, transport, high_resolution)?;
+    let margin = check_margin(args, global, transport, high_resolution)?;
     if args.global.quiet == Some(true) && args.global.debug == Some(true) {
         return Err(ValidationError::QuietAndDebug);
     }
     check_quiet_and_verbose(args.global.quiet == Some(true), args.verbose)?;
-
-    let settings = Settings {
+    Ok(Settings {
         // The font before the first of its options (FR-CLI-03, Q-212).
         font: config.font.as_deref().unwrap_or(DEFAULT_FONT).to_owned(),
         code_font: config
@@ -445,8 +462,8 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         // The order-dependent settings before the first of their options (FR-CLI-03).
         vertical: config.vertical,
         measure_extra: global.measure_extra.clone().unwrap_or_default(),
-        markdown,
-        latex,
+        markdown: global.markdown.unwrap_or(false),
+        latex: global.latex.unwrap_or(false),
         middlemark: global.middlemark.unwrap_or(false),
         qr_ecc: global.qr_ecc.unwrap_or_default(),
         chain: global.chain.unwrap_or(false),
@@ -465,7 +482,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
             .filter(|_| matches!(transport, None | Some(TransportKind::Usb))),
         mirror: global.mirror.unwrap_or(false),
         cut_every: global.cut_every.unwrap_or(DEFAULT_CUT_EVERY),
-        preview,
+        preview: global.preview.unwrap_or(false),
         debug: global.debug.unwrap_or(false),
         quiet: global.quiet.unwrap_or(false),
         verbose: args.verbose,
@@ -473,10 +490,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         copies: global.copies.unwrap_or(DEFAULT_COPIES),
         timeout: global.timeout.and_then(Auto::fixed),
         margin,
-    };
-    check_blocks(&args.jobs, settings.vertical, markdown, latex)?;
-    let action = action(args, &global, transport)?;
-    labels(args, settings, action)
+    })
 }
 
 /// The request with its sections, with `--sequence` or `--data` those of every record (FR-EXT-08,
@@ -492,11 +506,10 @@ fn labels(
         let jobs = split_escaped(&args.jobs, &args.text_files, latex, markdown, record)?;
         Ok::<_, ValidationError>(sections(&jobs, &args.cuts))
     };
-    let renders = !matches!(action, Action::Info(_) | Action::Cut(_));
     let table = args.data.as_ref().and_then(|data| data.table.as_ref());
     let source = args.sequence.map(Source::Sequence);
     let source = source.or(table.map(Source::Table));
-    let Some(source) = source.filter(|_| renders) else {
+    let Some(source) = source.filter(|_| action.renders()) else {
         let (sections, cut_before, cut_after) = split(None)?;
         return Ok(LabelRequest {
             sections,
@@ -645,24 +658,18 @@ fn one_or_more_labels(
     Ok(Cow::Owned(label))
 }
 
-/// The option that gives the tape width without a printer (FR-OUT-02).
-fn tape_width_option(args: &Arguments) -> Option<OptionId> {
-    if args.force_tape_width.is_some() {
-        Some(OptionId::ForceTapeWidth)
-    } else {
-        args.tape_width.map(|_| OptionId::TapeWidth)
-    }
-}
-
-/// V42, V1, V2, V52.
-fn check_tape_width(args: &Arguments, preview: bool) -> Result<(), ValidationError> {
-    let Some(option) = tape_width_option(args) else {
-        return Ok(());
+/// V42, V1, V2, V52. The option for the tape width without a printer, if there is one.
+fn check_tape_width(
+    args: &Arguments,
+    global: &GlobalOptions,
+) -> Result<Option<OptionId>, ValidationError> {
+    let option = match (args.force_tape_width, args.tape_width) {
+        (None, None) => return Ok(None),
+        (Some(_), Some(_)) => return Err(ValidationError::TwoTapeWidths),
+        (Some(_), None) => OptionId::ForceTapeWidth,
+        (None, Some(_)) => OptionId::TapeWidth,
     };
-    if args.force_tape_width.is_some() && args.tape_width.is_some() {
-        return Err(ValidationError::TwoTapeWidths);
-    }
-    if args.write_png.is_none() && !preview {
+    if args.write_png.is_none() && global.preview != Some(true) {
         return Err(ValidationError::WritePngMissing);
     }
     if args.info {
@@ -671,7 +678,7 @@ fn check_tape_width(args: &Arguments, preview: bool) -> Result<(), ValidationErr
     if args.require_tape.is_some() {
         return Err(ValidationError::RequireTapeWithoutPrinter(option));
     }
-    Ok(())
+    Ok(Some(option))
 }
 
 /// Whether there are print commands besides `-a` and the options of FR-TXT-07; without them
@@ -759,10 +766,11 @@ pub fn debug_and_quiet(args: &Arguments, config: &ConfigValues) -> (bool, bool) 
     )
 }
 
-/// V7–V13.
+/// V7–V12, V28; `forced`: the option for the tape width without a printer.
 fn check_transport_options(
     args: &Arguments,
     transport: Option<TransportKind>,
+    forced: Option<OptionId>,
 ) -> Result<(), ValidationError> {
     let mut kinds = args.transports.clone();
     kinds.dedup();
@@ -806,7 +814,6 @@ fn check_transport_options(
         }
     }
     // only from the command line: one of the configuration file has no effect (Q-190)
-    let forced = tape_width_option(args);
     if let Some(option) = forced
         && transport.is_some()
     {
@@ -823,11 +830,6 @@ fn check_transport_options(
     {
         return Err(ValidationError::InvalidBluetoothAddress(address.clone()));
     }
-    if let Some(model) = &args.global.model
-        && device::find_by_name(model).is_none()
-    {
-        return Err(ValidationError::UnknownModel(model.clone()));
-    }
     Ok(())
 }
 
@@ -842,12 +844,8 @@ fn check_removed(args: &Arguments) -> Result<(), ValidationError> {
 /// V15–V20, V30–V34, V36–V39, V48: the order-dependent settings of every text block,
 /// after the configuration keys and the options before it (FR-CLI-03, Q-143, Q-144 (3),
 /// Q-147).
-fn check_blocks(
-    jobs: &[Job],
-    mut vertical: Vertical,
-    markdown: bool,
-    latex: bool,
-) -> Result<(), ValidationError> {
+fn check_blocks(jobs: &[Job], settings: &Settings) -> Result<(), ValidationError> {
+    let (mut vertical, markdown, latex) = (settings.vertical, settings.markdown, settings.latex);
     let mut rotated = false;
     let mut flag = false;
     let mut upright = false;
@@ -984,7 +982,7 @@ fn first_given(args: &Arguments, options: &[OptionId]) -> Option<OptionId> {
     options.iter().copied().find(|option| args.has(*option))
 }
 
-/// `--model`, the configuration key `model` or the default model.
+/// `--model`, the configuration key `model` or the default model; V13.
 fn model(global: &GlobalOptions) -> Result<&'static DeviceInfo, ValidationError> {
     let name = global.model.as_deref().unwrap_or(DEFAULT_MODEL);
     device::find_by_name(name).ok_or_else(|| ValidationError::UnknownModel(name.to_owned()))
@@ -996,7 +994,7 @@ const WIDE_TAPE_MM: u8 = 36;
 /// The width of `--force-tape-width` or `--tape-width`; V43.
 fn width_without_printer(
     args: &Arguments,
-    global: &GlobalOptions,
+    model: &'static DeviceInfo,
 ) -> Result<Option<WidthSource>, ValidationError> {
     if let Some(px) = args.force_tape_width {
         return Ok(Some(WidthSource::Forced(px)));
@@ -1004,7 +1002,6 @@ fn width_without_printer(
     let Some(tape) = args.tape_width else {
         return Ok(None);
     };
-    let model = model(global)?;
     if tape.status_mm == WIDE_TAPE_MM && tape.px(model.dpi).is_none_or(|px| px > model.max_px) {
         return Err(ValidationError::TapeTooWide(tape.status_mm, model.name));
     }
@@ -1015,12 +1012,12 @@ fn printer_target(
     args: &Arguments,
     global: &GlobalOptions,
     transport: Option<TransportKind>,
+    model: &'static DeviceInfo,
 ) -> Result<PrinterTarget, ValidationError> {
     if transport != Some(TransportKind::Bluetooth) {
         return Ok(PrinterTarget::Usb);
     }
     let given = global.model.is_some();
-    let model = model(global)?;
     let missing = ValidationError::BluetoothWithoutAddress(args.platform);
     if args.platform != Platform::Linux {
         // FR-PLT-02: a serial port managed by the OS.
@@ -1056,19 +1053,22 @@ fn action(
     args: &Arguments,
     global: &GlobalOptions,
     transport: Option<TransportKind>,
+    model: &'static DeviceInfo,
 ) -> Result<Action, ValidationError> {
     if args.info {
-        return Ok(Action::Info(printer_target(args, global, transport)?));
+        return Ok(Action::Info(printer_target(
+            args, global, transport, model,
+        )?));
     }
     let lp = transport == Some(TransportKind::Lp);
-    let without_printer = width_without_printer(args, global)?;
+    let without_printer = width_without_printer(args, model)?;
     if let Some(path) = &args.write_png {
         let width = if let Some(width) = without_printer {
             width
         } else if lp {
             WidthSource::Lp(lp_target(global)?)
         } else {
-            WidthSource::Printer(printer_target(args, global, transport)?)
+            WidthSource::Printer(printer_target(args, global, transport, model)?)
         };
         return Ok(Action::WritePng {
             path: path.clone(),
@@ -1081,7 +1081,7 @@ fn action(
     if lp {
         return Ok(Action::Print(OutputTarget::Lp(lp_target(global)?)));
     }
-    let target = printer_target(args, global, transport)?;
+    let target = printer_target(args, global, transport, model)?;
     // FR-CUT: `-C` without print commands cuts at once; options with nothing to do are ignored.
     Ok(if args.cut && !has_print_commands(args) {
         Action::Cut(target)

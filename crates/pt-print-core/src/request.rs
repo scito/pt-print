@@ -224,6 +224,13 @@ pub enum Action {
     Print(OutputTarget),
 }
 
+impl Action {
+    /// Whether labels are rendered; `--info` and `-C` alone have none.
+    pub fn renders(&self) -> bool {
+        !matches!(self, Self::Info(_) | Self::Cut(_))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
