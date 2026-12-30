@@ -1,6 +1,6 @@
 # Open findings
 
-State of 2026-12-30, after M15. IDs are stable: E = error, R = refactoring; the next free ones are E16 and R52. R36 is planned as M16 (`docs/refactoring-plan.md`; Q-252). Remove an entry when it is done. What M14 and M15 did, with the decisions: `docs/refactoring-plan.md`. Line numbers move, the names stay.
+State of 2026-12-30, after M16. IDs are stable: E = error, R = refactoring; the next free ones are E16 and R52. Remove an entry when it is done. What M14 to M16 did, with the decisions: `docs/refactoring-plan.md`. Line numbers move, the names stay.
 
 ## Errors
 
@@ -15,8 +15,7 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | ID | Rule | What | Benefit | Risk | Complexity |
 |---|---|---|---|---|---|
 | R24 | D1 | Full option table from which clap definitions, configuration and completion are generated | 3 | 3 | high (ADR); R4 with R5 is the simpler way (Q-244) |
-| R31 | D13 | Functions above 60 lines: `Formula::new` (89), `block::render_at` (81), `math::ratex::translate` (77), `control_codes` in `session.rs` (73), `config::set` (71), `drawing::render_path` (71), `run_session` (66), `between_margins` (65) in `compose`, `new` in `preview/captions.rs` (61). Split one when it is changed anyway | 1 | 2 | low each |
-| R36 | D8 | `chain`, `precut`, `auto_cut`, `cut_each` in `PageSettings` as one enum; after R35 | 2 | 2 | medium: protocol and core |
+| R31 | D13 | Functions above 60 lines: `Formula::new` (89), `block::render_at` (81), `math::ratex::translate` (77), `config::set` (71), `drawing::render_path` (71), `run_session` (66), `between_margins` (65) in `compose`, `new` in `preview/captions.rs` (61). Split one when it is changed anyway | 1 | 2 | low each |
 | R51 | D3 | `between_margins` in `compose/mod.rs` ends its `match` over `Job` with `_ =>` and an empty image, for the jobs that never get there (`Cutmark`, `Pad`, `Setting`, `Overlay`); a new kind of job would print nothing without a message. Name these jobs, or give it a type of its own for the elements that are drawn; together with R31 | 1 | 1 | low: render |
 
 Not a finding, although above D13: `args.rs::definition` (list of the options for `clap`, Q-244), `command::describe` (92 lines, one entry per command), the cognitive complexity 17 of the parser in `markdown/inline.rs`, and ID and strerror of `ValidationError` (R44: `id()` is a complete `match` that only tests use).

@@ -3,7 +3,7 @@
 //! before anything is sent. The preview and the print job use the same plan.
 
 use pt_print_protocol::device::DeviceFlags;
-use pt_print_protocol::{DeviceInfo, PageSettings, RasterImage};
+use pt_print_protocol::{AutoCut, DeviceInfo, PageSettings, RasterImage};
 use pt_print_render::{Bitmap, Resolution, join};
 
 use super::events::DoneLabel;
@@ -32,9 +32,9 @@ pub(super) struct PrintPlan {
     pub(super) copies: Strips,
     images: PageImages,
     separation: Separation,
-    at_start: AtStart,
-    /// Models with `ESC i A` cut between copies with it.
-    cut_each: Option<u8>,
+    /// A cut of its own before the pages, as the standalone `-C` (FR-OUT-05).
+    pub(super) cut_first: bool,
+    auto_cut: AutoCut,
     /// No cut after the last page (FR-PRN-04).
     chain: bool,
     /// The program waits after every page (E22).
@@ -52,6 +52,19 @@ enum PageImages {
     },
 }
 
+impl PageImages {
+    /// Number of pages for `copies`.
+    fn pages(&self, copies: Strips) -> u32 {
+        match self {
+            Self::Labels(labels) => {
+                let labels = u32::try_from(labels.len()).unwrap_or(u32::MAX);
+                copies.copies.saturating_mul(labels)
+            }
+            Self::Strips { .. } => strips_in(copies),
+        }
+    }
+}
+
 /// How the tape is cut after a page that is not the last one.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Separation {
@@ -61,17 +74,6 @@ enum Separation {
     NewJob,
     /// The page ends with `1A`, the job goes on (Q-123 (1)).
     Eject,
-}
-
-/// `--auto-cut` or `-C` before the first label (Q-92).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum AtStart {
-    Nothing,
-    /// Auto cut in the pages.
-    AutoCut,
-    /// A cut of its own before the pages: auto cut would cut the strips after every copy
-    /// (FR-OUT-05, Q-123 (2)).
-    Cut,
 }
 
 /// A page of the job.
@@ -133,52 +135,45 @@ impl PrintPlan {
             false if cut_each.is_some() => Separation::AutoCut,
             false => Separation::Eject,
         };
-        let cut_at_start = settings.switches.is_on(Switch::AutoCut) || request.cut_before;
-        let cannot = long_strips && cut_each.is_none() && supports(device, OptionId::AutoCut);
+        let images = strips.unwrap_or_else(|| {
+            PageImages::Labels(labels.iter().map(super::raster_image).collect())
+        });
+        // --auto-cut, or -C before the first label (Q-92)
+        let cut_at_start = (settings.switches.is_on(Switch::AutoCut) || request.cut_before)
+            && supports(device, OptionId::AutoCut);
+        // auto cut would cut these strips after every copy (Q-123 (2))
+        let cut_first = cut_at_start && long_strips && cut_each.is_none();
+        // several pages of reference models have it without --auto-cut too (Q-60, Q-92)
+        let between = separation == Separation::AutoCut && images.pages(copies) > 1;
         Self {
             copies,
-            images: strips.unwrap_or_else(|| {
-                PageImages::Labels(labels.iter().map(super::raster_image).collect())
-            }),
+            images,
             separation,
-            at_start: match cut_at_start {
-                true if cannot => AtStart::Cut,
-                true => AtStart::AutoCut,
-                false => AtStart::Nothing,
+            cut_first,
+            auto_cut: match cut_each {
+                Some(copies) => AutoCut::EachNth(copies),
+                None if between || (cut_at_start && !cut_first) => AutoCut::EveryPage,
+                None => AutoCut::Off,
             },
-            cut_each,
             // -C after the last label cuts even with --chain (Q-92)
             chain: settings.switches.is_on(Switch::Chain) && !request.cut_after,
             waits: reference,
         }
     }
 
-    /// Whether a cut of its own comes before the first page, as the standalone `-C` (FR-OUT-05).
-    pub(super) fn cuts_first(&self) -> bool {
-        self.at_start == AtStart::Cut
-    }
-
     /// `settings` with what the pages have in common.
     pub(super) fn page_settings(&self, settings: PageSettings) -> PageSettings {
         PageSettings {
             chain: self.chain,
-            precut: self.at_start == AtStart::AutoCut,
-            auto_cut: self.cuts_between_pages(),
-            cut_each: self.cut_each,
+            auto_cut: self.auto_cut,
             ..settings
         }
     }
 
-    /// Several pages with auto cut in each (Q-60, Q-92), also without `--auto-cut`.
-    fn cuts_between_pages(&self) -> bool {
-        self.separation == Separation::AutoCut && self.total() > 1
-    }
-
-    /// Whether the first page of `device` has auto cut, which cuts off the blank tape between
-    /// cutter and print head (E19).
-    pub(super) fn cuts_at_the_start(&self, device: &DeviceInfo) -> bool {
-        self.cuts_between_pages()
-            || (self.at_start == AtStart::AutoCut && supports(device, OptionId::AutoCut))
+    /// Whether the pages have auto cut, which also cuts off the blank tape between cutter and
+    /// print head before the first one (E19).
+    pub(super) fn has_auto_cut(&self) -> bool {
+        self.auto_cut != AutoCut::Off
     }
 
     /// Jobs that start with the blank tape between cutter and print head: strips printed as jobs
@@ -188,14 +183,14 @@ impl PrintPlan {
             Separation::NewJob => strips_in(self.copies),
             Separation::AutoCut | Separation::Eject => 1,
         };
-        jobs + u32::from(self.cuts_first())
+        jobs + u32::from(self.cut_first)
     }
 
     /// `--compensate-cut` (FR-PRN-10): if the pages are sent with auto cut, each gets the raster
     /// line twice that the printer loses when it stops to cut, unless the page ends before that
     /// place or would get longer than `maximum` (FR-PRN-06).
     pub(super) fn compensate(&mut self, resolution: Resolution, margin: Option<u16>, maximum: u32) {
-        if !(self.at_start == AtStart::AutoCut || self.cuts_between_pages()) {
+        if !self.has_auto_cut() {
             return;
         }
         let (place, count) = lost_line(resolution);
@@ -217,13 +212,7 @@ impl PrintPlan {
 
     /// Number of pages.
     pub(super) fn total(&self) -> u32 {
-        match &self.images {
-            PageImages::Labels(labels) => {
-                let labels = u32::try_from(labels.len()).unwrap_or(u32::MAX);
-                self.copies.copies.saturating_mul(labels)
-            }
-            PageImages::Strips { .. } => strips_in(self.copies),
-        }
+        self.images.pages(self.copies)
     }
 
     /// The pages in their order; there can be up to 4294967295 (`--copies`). Over `bluetooth` the
@@ -253,7 +242,7 @@ impl PrintPlan {
                 && match index.checked_sub(1) {
                     Some(before) => self.cut_after(before),
                     // after a cut of its own
-                    None => self.cuts_first(),
+                    None => self.cut_first,
                 },
             continued: if last {
                 self.chain
@@ -432,7 +421,7 @@ mod tests {
         fn pages(self, bluetooth: bool) -> String {
             let plan = self.plan();
             let mut parts: Vec<String> = Vec::new();
-            if plan.cuts_first() {
+            if plan.cut_first {
                 parts.push("cut".to_owned());
             }
             parts.extend(plan.pages(bluetooth).map(|page| {
@@ -507,10 +496,12 @@ mod tests {
             "cut @1:10+w 10+w 10+w 10w"
         );
         assert_eq!(auto_cut(strips(EJECTS, 2, 0)).pages(true), "cut 1:10+ 10w");
-        // not in strips that are one page, with ESC i A, for single copies, without flag PC
+        // not in strips that are one page, with ESC i A (none if no copy is cut), for single
+        // copies, without flag PC
         for (job, pages) in [
             (strips(REFERENCE, 2, 0), "1:48w"),
             (strips(CUTS_EACH, 3, 2), "1:10+ 10+ 10"),
+            (strips(CUTS_EACH, 3, 0), "cut 1:10+ 10+ 10"),
             (strips(EJECTS, 2, 1), "1:10 10"),
             (
                 PrintJob {
@@ -564,7 +555,7 @@ mod tests {
                         .pages(false)
                         .filter(PlannedPage::is_first)
                         .count();
-                    let jobs = first + usize::from(job.plan().cuts_first());
+                    let jobs = first + usize::from(job.plan().cut_first);
                     let counted = job.plan().jobs();
                     assert_eq!(usize::try_from(counted), Ok(jobs), "{copies} {size}");
                 }
@@ -594,34 +585,50 @@ mod tests {
         }
     }
 
-    /// FR-PRV-01, FR-OUT-05 (E15): `auto cut` only if `ESC i M` is sent.
+    /// FR-PRN-03, FR-OUT-05, Q-60: which models get `ESC i M` and `ESC i A` for several copies,
+    /// for several labels and for `--auto-cut`; the preview says the same (FR-PRV-01).
     #[test]
-    fn fr_prv_01_auto_cut_only_where_it_is_sent() {
-        for (model, copies, labels, auto_cut) in [
-            // the reference profile: ESC i M in every page of several
-            ("PT-P710BT", true, true, true),
+    fn fr_prn_03_auto_cut_per_model() {
+        use AutoCut::{EachNth, EveryPage, Off};
+        for (model, copies, labels, given) in [
+            // the reference profile: in every page of several
+            ("PT-P710BT", EveryPage, EveryPage, EveryPage),
             // no flag PC, so not with --auto-cut
-            ("PT-P750W", true, true, false),
+            ("PT-P750W", EveryPage, EveryPage, Off),
             // ESC i A between copies
-            ("PT-P900", true, false, true),
+            ("PT-P900", EachNth(1), Off, EveryPage),
+            ("PT-E560BT", EachNth(1), Off, Off),
             // 1A after every label
-            ("PT-P700", false, false, true),
-            ("PT-2730", false, false, false),
+            ("PT-P700", Off, Off, EveryPage),
+            ("PT-2700", Off, Off, EveryPage),
+            ("PT-2420PC", Off, Off, Off),
         ] {
             let one = PrintJob { model, ..REFERENCE };
-            let cuts = |job: PrintJob| job.plan().cuts_at_the_start(job.device());
-            assert!(!cuts(one), "{model}");
-            assert_eq!(cuts(PrintJob { copies: 2, ..one }), copies, "{model}");
+            let auto_cut = |job: PrintJob| {
+                let plan = job.plan();
+                let sent = plan.page_settings(PageSettings::default()).auto_cut;
+                assert_eq!(plan.has_auto_cut(), sent != Off, "{model}");
+                sent
+            };
+            assert_eq!(auto_cut(one), Off, "{model}");
+            assert_eq!(auto_cut(strips(one, 2, 1)), copies, "{model}");
             let two = PrintJob {
                 labels: &[10, 10],
                 ..one
             };
-            assert_eq!(cuts(two), labels, "{model}");
-            let given = PrintJob {
+            assert_eq!(auto_cut(two), labels, "{model}");
+            let switch = PrintJob {
                 switches: &[Switch::AutoCut],
                 ..one
             };
-            assert_eq!(cuts(given), auto_cut, "{model}");
+            assert_eq!(auto_cut(switch), given, "{model}");
+        }
+        let each = strips(CUTS_EACH, 9, 4).plan();
+        assert_eq!(each.auto_cut, EachNth(4));
+        // strips that auto cut would cut after every copy have none
+        for job in [strips(REFERENCE, 4, 0), strips(EJECTS, 2, 0)] {
+            let switches = &[Switch::AutoCut];
+            assert!(!PrintJob { switches, ..job }.plan().has_auto_cut());
         }
     }
 }

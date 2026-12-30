@@ -94,7 +94,7 @@ impl<'a> PrinterLabels<'a> {
             })
             .collect();
         let along = resolution.along;
-        let auto_cut = plan.cuts_at_the_start(device);
+        let auto_cut = plan.has_auto_cut();
         let dots =
             |cmm: Option<u16>| cmm.map_or(0, |cmm| Length::CentiMm(u32::from(cmm)).to_px(along));
         let blank = dots(device.blank_start_cmm);

@@ -8,11 +8,11 @@
 
 use pt_print_protocol::device::{Profile, find_by_name};
 use pt_print_protocol::session::{
-    NoObserver, Page, PageSettings, PrintError, Session, StatusReadError,
+    AutoCut, NoObserver, Page, PageSettings, PrintError, Session, StatusReadError,
 };
 use pt_print_protocol::status::{StopReason, error_bit};
 use pt_print_protocol::testing::{STATUS_REQUEST, annotated, fixtures};
-use pt_print_protocol::{DeviceInfo, RasterImage};
+use pt_print_protocol::{DeviceFlags, DeviceInfo, RasterImage};
 use pt_print_transport::mock::MockTransport;
 use pt_print_transport::{Clock, MockClock};
 
@@ -133,7 +133,7 @@ fn nfr_14_reference_chain_precut_margin() {
             continued: true,
             settings: PageSettings {
                 chain: true,
-                precut: true,
+                auto_cut: AutoCut::EveryPage,
                 margin_dots: Some(14),
                 ..page(&image).settings
             },
@@ -189,15 +189,11 @@ fn nfr_14_reference_pt_p750w_without_auto_status() {
     rig.page_completes();
     let image = label();
     let snapshot = rig.run("PT-P750W", |session| {
-        // PT-P750W has no precut flag: --auto-cut sends nothing
-        let page = Page {
-            settings: PageSettings {
-                precut: true,
-                ..page(&image).settings
-            },
-            ..page(&image)
-        };
-        session.print_page(&page).unwrap().wait_completed().unwrap();
+        session
+            .print_page(&page(&image))
+            .unwrap()
+            .wait_completed()
+            .unwrap();
     });
     insta::assert_snapshot!(snapshot);
 }
@@ -233,7 +229,11 @@ fn nfr_14_flag_profiles_one_page() {
                 settings: PageSettings {
                     tape_px,
                     chain: true,
-                    precut: true,
+                    auto_cut: if dev.flags.contains(DeviceFlags::HAS_PRECUT) {
+                        AutoCut::EveryPage
+                    } else {
+                        AutoCut::Off
+                    },
                     ..page(&image).settings
                 },
                 ..page(&image)
@@ -474,54 +474,41 @@ fn fr_cut_blank_line_ref_4() {
     insta::assert_snapshot!(snapshot);
 }
 
+/// Which models get auto cut is decided in `core` (`PrintPlan`); the session sends what it is told.
 #[test]
-fn fr_prn_03_precut_only_with_flag() {
+fn fr_prn_03_auto_cut_commands() {
     let image = label();
-    for (name, expected) in [
-        ("PT-P710BT", true),
-        ("PT-P750W", false),
-        ("PT-2420PC", false),
-        ("PT-2700", true),
+    // both profiles, with and without flag PC
+    for name in [
+        "PT-P710BT",
+        "PT-P750W",
+        "PT-P700",
+        "PT-2420PC",
+        "PT-2700",
+        "PT-P900",
     ] {
-        let rig = Rig::new();
-        rig.run(name, |session| {
-            session
-                .print_page(&Page {
-                    settings: PageSettings {
-                        precut: true,
-                        ..page(&image).settings
-                    },
+        for (auto_cut, commands) in [
+            (AutoCut::Off, ""),
+            (AutoCut::EveryPage, "1B 69 4D 40"),
+            (AutoCut::EachNth(3), "1B 69 4D 40 1B 69 41 03"),
+        ] {
+            let rig = Rig::new();
+            rig.run(name, |session| {
+                let settings = PageSettings {
+                    auto_cut,
+                    ..page(&image).settings
+                };
+                let page = Page {
+                    settings,
                     ..page(&image)
-                })
-                .unwrap()
-                .without_waiting();
-        });
-        let sent = rig.mock.written();
-        let has_precut = sent.windows(4).any(|w| w == [0x1B, 0x69, 0x4D, 0x40]);
-        assert_eq!(has_precut, expected, "{name}");
-    }
-}
-
-#[test]
-fn q_60_auto_cut_per_page_only_with_reference_profile() {
-    let image = label();
-    for (name, expected) in [("PT-P710BT", true), ("PT-P750W", true), ("PT-P700", false)] {
-        let rig = Rig::new();
-        rig.run(name, |session| {
-            session
-                .print_page(&Page {
-                    settings: PageSettings {
-                        auto_cut: true,
-                        ..page(&image).settings
-                    },
-                    ..page(&image)
-                })
-                .unwrap()
-                .without_waiting();
-        });
-        let sent = rig.mock.written();
-        let has_auto_cut = sent.windows(4).any(|w| w == [0x1B, 0x69, 0x4D, 0x40]);
-        assert_eq!(has_auto_cut, expected, "{name}");
+                };
+                session.print_page(&page).unwrap().without_waiting();
+            });
+            let sent = rig.mock.writes().into_iter();
+            let cuts = sent.filter(|w| w.starts_with(b"\x1BiM") || w.starts_with(b"\x1BiA"));
+            let cuts: Vec<String> = cuts.flatten().map(|byte| format!("{byte:02X}")).collect();
+            assert_eq!(cuts.join(" "), commands, "{name}");
+        }
     }
 }
 
@@ -533,7 +520,7 @@ fn fr_prn_07_reference_high_resolution_before_the_margin() {
     let snapshot = rig.run("PT-P710BT", |session| {
         let page = Page {
             settings: PageSettings {
-                precut: true,
+                auto_cut: AutoCut::EveryPage,
                 margin_dots: Some(28),
                 high_resolution: true,
                 ..page(&image).settings

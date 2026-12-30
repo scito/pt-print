@@ -124,6 +124,30 @@ pub enum PrintError {
     Timeout,
 }
 
+/// When the printer cuts by itself, besides the end of a page with `1A` (Ref. 4 "ESC i M").
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AutoCut {
+    /// Not at all.
+    #[default]
+    Off,
+    /// After every page, and before the first one (E19): `ESC i M`.
+    EveryPage,
+    /// After this many pages: `ESC i M` and `ESC i A` (Ref-P900, Ref-E5 4 "ESC i A").
+    EachNth(u8),
+}
+
+impl AutoCut {
+    /// The commands for it, sent in every page.
+    fn commands(self) -> Vec<Command> {
+        let auto_cut = Command::VariousMode(MODE_AUTO_CUT);
+        match self {
+            Self::Off => Vec::new(),
+            Self::EveryPage => vec![auto_cut],
+            Self::EachNth(pages) => vec![auto_cut, Command::CutEach(pages)],
+        }
+    }
+}
+
 /// What all pages of a print job have in common.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)] // independent switches of the protocol
@@ -136,13 +160,9 @@ pub struct PageSettings {
     pub width_mm: u8,
     /// `--chain` (PT-D460BT family chain command, FR-PRN-02 step 8).
     pub chain: bool,
-    /// `--auto-cut` (FR-PRN-03, E19).
-    pub precut: bool,
-    /// Cut after every page: `ESC i M 40` with the reference profile, regardless of `PC`
-    /// (`--copies` > 1, Q-60). Ignored by the flags profile.
-    pub auto_cut: bool,
-    /// `--cut-every` on models with flag `CA`: auto cut and `ESC i A n` (FR-OUT-05).
-    pub cut_each: Option<u8>,
+    /// When the printer cuts by itself, already checked against the device (FR-PRN-03,
+    /// FR-OUT-05).
+    pub auto_cut: AutoCut,
     /// `--margin` in dots; only sent with the reference profile (FR-PRN-05).
     pub margin_dots: Option<u16>,
     /// `--high-resolution`, already checked against the device (FR-PRN-07): `ESC i K` with
@@ -360,83 +380,77 @@ impl<'a, O: Observer> Session<'a, O> {
     }
 
     fn control_codes(&self, page: &Page<'_>) -> Vec<Command> {
-        let flags = self.device.flags;
-        let (lines, settings) = (page.image.length(), page.settings);
-        let mut commands = Vec::new();
         match self.device.profile {
-            Profile::Reference { auto_status } => {
-                // Ref. 2.1 (2): raster mode, notification, print information, various mode,
-                // advanced mode, margin, compression. E17, E27, E18, E19, FR-PRN-07, FR-PRN-05.
-                commands.push(Command::RasterMode);
-                if auto_status {
-                    commands.push(Command::AutoStatusNotification(true));
-                }
-                commands.push(Command::PrintInformation {
-                    valid: PI_WIDTH | PI_RECOVER,
-                    media_type: settings.media_type,
-                    width_mm: settings.width_mm,
-                    raster_lines: lines,
-                    page: u8::from(!page.first),
-                });
-                if settings.auto_cut
-                    || settings.cut_each.is_some()
-                    || (settings.precut && flags.contains(DeviceFlags::HAS_PRECUT))
-                {
-                    commands.push(Command::VariousMode(MODE_AUTO_CUT));
-                }
-                commands.extend(settings.cut_each.map(Command::CutEach));
-                commands.extend(settings.advanced_mode());
-                if let Some(dots) = settings.margin_dots {
-                    commands.push(Command::Margin(dots));
-                }
-                if settings.compress || flags.contains(DeviceFlags::RASTER_PACKBITS) {
-                    commands.push(Command::TiffCompression);
-                }
-            }
-            Profile::Flags => {
-                // FR-PRN-02 steps 3–8 (C version).
-                let magic = flags.contains(DeviceFlags::D460BT_MAGIC);
-                if flags.contains(DeviceFlags::RASTER_PACKBITS) {
-                    commands.push(Command::TiffCompression);
-                }
-                commands.push(if flags.contains(DeviceFlags::P700_INIT) {
-                    Command::RasterMode
+            Profile::Reference { auto_status } => self.reference_codes(page, auto_status),
+            Profile::Flags => self.flags_codes(page),
+        }
+    }
+
+    /// Ref. 2.1 (2): raster mode, notification, print information, various mode, advanced mode,
+    /// margin, compression. E17, E27, E18, E19, FR-PRN-07, FR-PRN-05.
+    fn reference_codes(&self, page: &Page<'_>, auto_status: bool) -> Vec<Command> {
+        let settings = page.settings;
+        let mut commands = Vec::new();
+        commands.push(Command::RasterMode);
+        if auto_status {
+            commands.push(Command::AutoStatusNotification(true));
+        }
+        commands.push(Command::PrintInformation {
+            valid: PI_WIDTH | PI_RECOVER,
+            media_type: settings.media_type,
+            width_mm: settings.width_mm,
+            raster_lines: page.image.length(),
+            page: u8::from(!page.first),
+        });
+        commands.extend(settings.auto_cut.commands());
+        commands.extend(settings.advanced_mode());
+        if let Some(dots) = settings.margin_dots {
+            commands.push(Command::Margin(dots));
+        }
+        if settings.compress || self.device.flags.contains(DeviceFlags::RASTER_PACKBITS) {
+            commands.push(Command::TiffCompression);
+        }
+        commands
+    }
+
+    /// FR-PRN-02 steps 3–8 (C version).
+    fn flags_codes(&self, page: &Page<'_>) -> Vec<Command> {
+        let (flags, settings) = (self.device.flags, page.settings);
+        let mut commands = Vec::new();
+        let magic = flags.contains(DeviceFlags::D460BT_MAGIC);
+        if flags.contains(DeviceFlags::RASTER_PACKBITS) {
+            commands.push(Command::TiffCompression);
+        }
+        commands.push(if flags.contains(DeviceFlags::P700_INIT) {
+            Command::RasterMode
+        } else {
+            Command::LegacyRasterStart
+        });
+        if flags.contains(DeviceFlags::USE_INFO_CMD) {
+            // Ref-P900, Ref-E5 4 "ESC i z": media type 09 for high resolution.
+            let laminated =
+                settings.high_resolution && flags.contains(DeviceFlags::HIGH_RESOLUTION_LAMINATED);
+            commands.push(Command::PrintInformation {
+                valid: 0,
+                media_type: if laminated {
+                    MEDIA_TYPE_HIGH_RESOLUTION
                 } else {
-                    Command::LegacyRasterStart
-                });
-                if flags.contains(DeviceFlags::USE_INFO_CMD) {
-                    // Ref-P900, Ref-E5 4 "ESC i z": media type 09 for high resolution.
-                    let laminated = settings.high_resolution
-                        && flags.contains(DeviceFlags::HIGH_RESOLUTION_LAMINATED);
-                    commands.push(Command::PrintInformation {
-                        valid: 0,
-                        media_type: if laminated {
-                            MEDIA_TYPE_HIGH_RESOLUTION
-                        } else {
-                            0
-                        },
-                        width_mm: settings.width_mm,
-                        raster_lines: lines,
-                        page: if magic { 0x02 } else { 0x00 },
-                    });
-                }
-                if magic {
-                    commands.push(Command::D460btMagic);
-                }
-                // FR-OUT-05: ESC i A works with auto cut on (as C).
-                if settings.cut_each.is_some()
-                    || (settings.precut && flags.contains(DeviceFlags::HAS_PRECUT))
-                {
-                    commands.push(Command::VariousMode(MODE_AUTO_CUT));
-                }
-                commands.extend(settings.cut_each.map(Command::CutEach));
-                // FR-PRN-02 step 8: `ESC i K` replaces the chain command (FR-PRN-07).
-                if let Some(advanced) = settings.advanced_mode() {
-                    commands.push(advanced);
-                } else if magic && settings.chain {
-                    commands.push(Command::D460btChain);
-                }
-            }
+                    0
+                },
+                width_mm: settings.width_mm,
+                raster_lines: page.image.length(),
+                page: if magic { 0x02 } else { 0x00 },
+            });
+        }
+        if magic {
+            commands.push(Command::D460btMagic);
+        }
+        commands.extend(settings.auto_cut.commands());
+        // FR-PRN-02 step 8: `ESC i K` replaces the chain command (FR-PRN-07).
+        if let Some(advanced) = settings.advanced_mode() {
+            commands.push(advanced);
+        } else if magic && settings.chain {
+            commands.push(Command::D460btChain);
         }
         commands
     }

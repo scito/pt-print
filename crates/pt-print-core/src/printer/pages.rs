@@ -25,7 +25,7 @@ pub(super) fn print_pages(
         plan,
         ..
     } = labels;
-    if plan.cuts_first() {
+    if plan.cut_first {
         cut(session, settings, bluetooth, reporter)?;
     }
     let settings = plan.page_settings(PageSettings {
