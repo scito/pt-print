@@ -2,7 +2,10 @@
 //! Rules for `--list-symbols` (FR-INF-03), and for the pictures of `--list-symbols` and
 //! `--list-fonts` with `--preview` (FR-EXT-15).
 
-use pt_print_render::{Symbol, SymbolGroup, find_symbols, symbol_groups, unescape_unicode};
+use pt_print_render::{
+    Bitmap, FontSize, OverviewError, Symbol, SymbolGroup, find_symbols, symbol_group_overview,
+    symbol_groups, symbol_overview, unescape_unicode,
+};
 
 use crate::ValidationError;
 
@@ -60,13 +63,30 @@ pub fn font_sample(texts: &[&str], newline: bool) -> Result<String, ValidationEr
     }
 }
 
-/// V51: the picture of `--list-symbols` needs a word or a group; without it only the groups are
-/// listed.
+/// The picture of the symbols of [`list_symbols`] in `size`: `found` for `words`, without a word all
+/// symbols by group (FR-EXT-15).
 ///
 /// # Errors
-/// [`ValidationError::PictureWithoutWord`] if `words` is empty.
-pub fn check_symbol_picture(words: &str) -> Result<(), ValidationError> {
+/// [`OverviewError`] if there are too many symbols or the picture gets too large.
+pub fn symbol_picture(
+    words: &str,
+    found: &[Symbol],
+    size: FontSize,
+) -> Result<Bitmap, OverviewError> {
     if words.trim().is_empty() {
+        symbol_group_overview(symbol_groups(), size)
+    } else {
+        symbol_overview(found, size)
+    }
+}
+
+/// V51: the picture of `--list-symbols` needs a word, a group or `all` symbols (`--force`);
+/// otherwise only the groups are listed.
+///
+/// # Errors
+/// [`ValidationError::PictureWithoutWord`] if `words` is empty and not `all`.
+pub fn check_symbol_picture(words: &str, all: bool) -> Result<(), ValidationError> {
+    if words.trim().is_empty() && !all {
         return Err(ValidationError::PictureWithoutWord);
     }
     Ok(())
@@ -114,7 +134,8 @@ mod tests {
 
     #[test]
     fn v51_symbol_picture_needs_a_word() {
-        assert!(check_symbol_picture("lock").is_ok());
-        assert_eq!(check_symbol_picture(" ").unwrap_err().id(), "V51");
+        assert!(check_symbol_picture("lock", false).is_ok());
+        assert!(check_symbol_picture("", true).is_ok());
+        assert_eq!(check_symbol_picture(" ", false).unwrap_err().id(), "V51");
     }
 }

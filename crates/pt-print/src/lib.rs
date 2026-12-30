@@ -89,7 +89,7 @@ fn list_symbols(list: &List, env: &mut Env<'_>) -> std::io::Result<u8> {
     let text = messages::symbol_list(&found, list.verbose);
     match &list.picture {
         Some(picture) => show_list(&text, env, |_| {
-            pt_print_core::symbol_overview(&found, picture.size)
+            pt_print_core::symbol_picture(words, &found, picture.size)
         }),
         None => write!(env.stdout, "{text}").map(|()| exit::SUCCESS),
     }

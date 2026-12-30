@@ -933,7 +933,7 @@ fn list(matches: &ArgMatches, id: &str) -> Result<List, ArgsError> {
     let sample = if id == "list-fonts" {
         pt_print_core::font_sample(&values("text"), matches.contains_id("newline"))
     } else {
-        pt_print_core::check_symbol_picture(&words).map(|()| String::new())
+        pt_print_core::check_symbol_picture(&words, force).map(|()| String::new())
     };
     let size = values("font-size").pop().map(str::to_owned);
     Ok(List {

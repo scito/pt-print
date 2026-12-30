@@ -112,7 +112,7 @@ $ pt-print --list-symbols battery
 
 `--list-symbols -f` lists all symbols. `-v` also shows the search words, e.g. why `water` finds the shower. The columns are separated by tabs, for `cut` or a spreadsheet.
 
-With `-P` a picture also shows how they print: `pt-print --list-symbols battery -P`, larger with `-s 24`.
+With `-P` a picture also shows how they print: `pt-print --list-symbols battery -P`, larger with `-s 24`. `pt-print --list-symbols -f -P` shows all symbols by group in one large picture.
 
 A selection of useful characters for labels, to copy; all of them print with the default fonts Roboto and Roboto Mono:
 
@@ -305,7 +305,7 @@ DejaVu Sans Mono
 Roboto Mono	(built-in)
 ```
 
-With `-P` a picture shows the same fonts with an example text as it prints, or with the text of `-t` in the size of `-s` (default 12 pt). A font that lacks a character of the text gets a note:
+With `-P` a picture shows the same fonts with an example text as it prints, or with the text of `-t` in the size of `-s` (default 11 pt). A font that lacks a character of the text gets a note:
 
 ```sh
 pt-print --list-fonts mono -P

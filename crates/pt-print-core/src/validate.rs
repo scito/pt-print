@@ -218,8 +218,8 @@ pub enum ValidationError {
     /// V50 (FR-EXT-15): the sample of the picture of `--list-fonts` is not one line.
     #[error("Option --text must be given once, with one line, for --list-fonts with --preview")]
     FontSample,
-    /// V51 (FR-EXT-15): the picture of `--list-symbols` without a word.
-    #[error("Option --preview requires a word or a group with --list-symbols")]
+    /// V51 (FR-EXT-15): the picture of `--list-symbols` without a word and `--force`.
+    #[error("Option --preview requires a word, a group or --force with --list-symbols")]
     PictureWithoutWord,
 }
 

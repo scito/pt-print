@@ -57,7 +57,9 @@ pub use job::{FontSetting, Job, Overlay, TextBlock, overlay_group};
 pub use length::{Ends, Length};
 pub use literal::{literal, plain};
 pub use max_len::max_len_in_range;
-pub use overview::{OverviewError, font_overview, symbol_grid, symbol_overview};
+pub use overview::{
+    OverviewError, font_overview, symbol_grid, symbol_group_overview, symbol_overview,
+};
 pub use preview::{LostLine, Note, Piece, TapePreview};
 pub use qr::{QrEcc, QrError};
 pub use resolution::Resolution;

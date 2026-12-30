@@ -337,6 +337,26 @@ fn fr_ext_15_picture_of_symbols() {
 }
 
 #[test]
+fn fr_ext_15_picture_of_all_symbols() {
+    let runner = CliRunner::new().interactive().stdin("\n");
+    let list = CliRunner::new().invoke(["--list-symbols", "-f"]);
+    let outcome = runner.invoke(["--list-symbols", "-f", "-P"]);
+    assert_eq!((outcome.code, outcome.stderr.as_str()), (0, ""));
+    assert_eq!(outcome.stdout, format!("{}{CLOSE}", list.stdout));
+    let shown = Bitmap::from_png(&runner.viewer().opened()[0]).unwrap();
+    assert!(shown.width() > 5000 && shown.height() > 5000);
+    // Q-235: -s counts, an error instead of the list if the picture gets too large
+    let outcome = runner.invoke(["--list-symbols", "-f", "-P", "-s", "144"]);
+    assert_eq!((outcome.code, outcome.stdout.as_str()), (1, ""));
+    assert!(
+        outcome
+            .stderr
+            .starts_with("the picture of 2338 entries is too large: "),
+        "{outcome:?}"
+    );
+}
+
+#[test]
 fn fr_ext_15_picture_of_fonts() {
     let runner = CliRunner::new().interactive().stdin("\n");
     for args in [
@@ -363,8 +383,8 @@ fn fr_ext_15_errors_before_the_list() {
     for args in [&["--list-symbols", "-P"][..], &["--list-symbols", "", "-P"]] {
         assert_eq!(
             error(&runner, args),
-            "pt-print: Option --preview requires a word or a group with --list-symbols: \
-             Invalid argument\n"
+            "pt-print: Option --preview requires a word, a group or --force with \
+             --list-symbols: Invalid argument\n"
         );
     }
     for extra in [&["-t", "a", "-t", "b"][..], &["-n", "a"], &["-t", r"a\nb"]] {
