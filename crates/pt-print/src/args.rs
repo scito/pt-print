@@ -94,7 +94,10 @@ pub enum Parsed {
     /// `--list-fonts` (FR-EXT-13).
     ListFonts(List, FontQuery),
     /// `--list-ports` (Windows, macOS; FR-PLT-02, Q-90).
-    ListPorts,
+    ListPorts {
+        /// `-v`: the details of every port (FR-EXT-19).
+        verbose: bool,
+    },
     /// `--list-bluetooth` (Linux; FR-EXT-14).
     /// `--list-bluetooth`, with `--verbose` the state of every printer (FR-EXT-14, FR-EXT-19).
     ListBluetooth {
@@ -744,7 +747,10 @@ fn definition(platform: Platform) -> Command {
             flag("list-bluetooth", "list-bluetooth")
                 .help("Show the paired Bluetooth printers and their addresses (for -B), with --verbose also their state"),
             flag("list-ports", "list-ports")
-                .help("Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port)"),
+                .help(
+                    "Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port), with \
+                     --verbose also their USB device or Bluetooth address",
+                ),
             flag("quiet", "quiet")
                 .short('q')
                 .help("Print nothing but errors and the requested output"),
@@ -753,7 +759,7 @@ fn definition(platform: Platform) -> Command {
                 .help(
                     "Show more: the properties of --list-supported, the search words of \
                      --list-symbols, the files of --list-fonts, USB ID and access with \
-                     --list-connected-usb, the state of paired Bluetooth printers, the build with --version, all keys with --show-config, \
+                     --list-connected-usb, the state of paired Bluetooth printers, the details of serial ports, the build with --version, all keys with --show-config, \
                      a line per label of a series or copies",
                 ),
             flag("debug", "debug").help("Enable debug output"),
@@ -955,7 +961,13 @@ where
         });
     }
     for (id, option, parsed) in [
-        ("list-ports", OptionId::ListPorts, Parsed::ListPorts),
+        (
+            "list-ports",
+            OptionId::ListPorts,
+            Parsed::ListPorts {
+                verbose: matches.get_flag("verbose"),
+            },
+        ),
         (
             "list-bluetooth",
             OptionId::ListBluetooth,

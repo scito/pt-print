@@ -45,7 +45,7 @@ use windows_sys::Win32::System::Registry::{
 use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObject};
 use windows_sys::core::GUID;
 
-use crate::device_path::{serial_port_kind, usb_ids, usb_serial};
+use crate::device_path::{SystemPort, bluetooth_address, serial_port_kind, usb_ids, usb_serial};
 use crate::stream::ByteStream;
 use crate::{DeviceDiscovery, SerialPortKind, Transport, TransportError, UsbDeviceInfo};
 
@@ -357,9 +357,10 @@ fn utf16_text(units: &[u16]) -> Option<String> {
     Some(String::from_utf16_lossy(units.get(..end)?))
 }
 
-/// The present Bluetooth serial ports with their direction (FR-PLT-02, Q-163).
+/// The present Bluetooth serial ports with their direction (FR-PLT-02, Q-163) and, for an
+/// outgoing port, the address of the paired device (FR-EXT-19).
 #[cfg_attr(not(feature = "bluetooth"), allow(dead_code))]
-pub(crate) fn bluetooth_ports() -> Result<Vec<(String, SerialPortKind)>, TransportError> {
+pub(crate) fn bluetooth_ports() -> Result<Vec<SystemPort>, TransportError> {
     // SAFETY: the GUID is a constant that outlives the call; no enumerator and no window.
     let set = unsafe {
         SetupDiGetClassDevsW(
@@ -388,12 +389,16 @@ pub(crate) fn bluetooth_ports() -> Result<Vec<(String, SerialPortKind)>, Transpo
             }
             return Err(os_error(code));
         }
-        let kind =
-            instance_id(&set, &device).map_or(SerialPortKind::Other, |id| serial_port_kind(&id));
+        let id = instance_id(&set, &device).unwrap_or_default();
+        let kind = serial_port_kind(&id);
         if kind != SerialPortKind::Other
             && let Some(name) = port_name(&set, &device)
         {
-            ports.push((name, kind));
+            ports.push(SystemPort {
+                name,
+                kind,
+                address: bluetooth_address(&id),
+            });
         }
     }
     Ok(ports)

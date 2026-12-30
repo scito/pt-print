@@ -13,8 +13,11 @@ use std::time::Duration;
 
 use serialport::ErrorKind;
 
+use crate::device_path::SystemPort;
 use crate::stream::{ByteStream, StreamTransport};
-use crate::{BluetoothConnector, SerialPortInfo, SerialPortKind, Transport, TransportError};
+use crate::{
+    BluetoothConnector, SerialPortInfo, SerialPortKind, Transport, TransportError, UsbPortDetails,
+};
 
 /// Line speed of the port. A Bluetooth port ignores it, but `serialport` needs one.
 ///
@@ -54,14 +57,14 @@ impl BluetoothConnector for SerialConnector {
     fn ports(&mut self) -> Result<Vec<SerialPortInfo>, TransportError> {
         Ok(port_list(
             serialport::available_ports().map_err(port_error)?,
-            &system_kinds(),
+            &system_ports(),
         ))
     }
 }
 
-/// Port names with the kind that Windows knows; `serialport` only recognizes USB ports there
+/// The ports that Windows knows with their kind; `serialport` only recognizes USB ports there
 /// (Q-163). Empty on macOS, or if the query fails: then the ports are listed without a mark.
-fn system_kinds() -> Vec<(String, SerialPortKind)> {
+fn system_ports() -> Vec<SystemPort> {
     #[cfg(windows)]
     return crate::windows::bluetooth_ports().unwrap_or_default();
     #[cfg(not(windows))]
@@ -69,33 +72,45 @@ fn system_kinds() -> Vec<(String, SerialPortKind)> {
 }
 
 /// The ports to show (Q-90): macOS lists every port twice, as `/dev/cu.…` (to use) and as
-/// `/dev/tty.…` (waits for carrier); only the first is shown.
-fn port_list(
-    ports: Vec<serialport::SerialPortInfo>,
-    kinds: &[(String, SerialPortKind)],
-) -> Vec<SerialPortInfo> {
+/// `/dev/tty.…` (waits for carrier); only the first is shown. With the details for `-v`
+/// (FR-EXT-19).
+fn port_list(ports: Vec<serialport::SerialPortInfo>, known: &[SystemPort]) -> Vec<SerialPortInfo> {
     ports
         .into_iter()
         .filter(|port| !port.port_name.starts_with("/dev/tty."))
-        .map(|port| SerialPortInfo {
-            kind: port_kind(&port, kinds),
-            name: port.port_name,
+        .map(|port| {
+            let system = known
+                .iter()
+                .find(|system| system.name.eq_ignore_ascii_case(&port.port_name));
+            let kind = match (system, &port.port_type) {
+                (Some(system), _) => system.kind,
+                (None, serialport::SerialPortType::BluetoothPort) => SerialPortKind::Bluetooth,
+                (None, _) => SerialPortKind::Other,
+            };
+            let usb = match port.port_type {
+                serialport::SerialPortType::UsbPort(usb) => Some(UsbPortDetails {
+                    vendor_id: usb.vid,
+                    product_id: usb.pid,
+                    manufacturer: usb.manufacturer.as_deref().and_then(text),
+                    product: usb.product.as_deref().and_then(text),
+                }),
+                _ => None,
+            };
+            SerialPortInfo {
+                name: port.port_name,
+                kind,
+                usb,
+                address: system.and_then(|system| system.address.clone()),
+            }
         })
         .collect()
 }
 
-fn port_kind(
-    port: &serialport::SerialPortInfo,
-    kinds: &[(String, SerialPortKind)],
-) -> SerialPortKind {
-    let known = kinds
-        .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case(&port.port_name));
-    match (known, &port.port_type) {
-        (Some((_, kind)), _) => *kind,
-        (None, serialport::SerialPortType::BluetoothPort) => SerialPortKind::Bluetooth,
-        (None, _) => SerialPortKind::Other,
-    }
+/// A text of the device without control characters; `None` if nothing is left.
+fn text(value: &str) -> Option<String> {
+    let text: String = value.chars().filter(|c| !c.is_control()).collect();
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_owned())
 }
 
 /// A serial port; the timeout is set before each read and write.
@@ -267,14 +282,8 @@ mod tests {
         assert_eq!(
             ports,
             [
-                SerialPortInfo {
-                    name: "/dev/cu.PT-P710BT".into(),
-                    kind: SerialPortKind::Bluetooth
-                },
-                SerialPortInfo {
-                    name: "COM3".into(),
-                    kind: SerialPortKind::Other
-                },
+                SerialPortInfo::new("/dev/cu.PT-P710BT", SerialPortKind::Bluetooth),
+                SerialPortInfo::new("COM3", SerialPortKind::Other),
             ]
         );
     }
@@ -286,20 +295,78 @@ mod tests {
             port_name: name.to_owned(),
             port_type: serialport::SerialPortType::Unknown,
         });
-        let kinds = [
-            ("COM3".to_owned(), SerialPortKind::BluetoothOutgoing),
-            ("com4".to_owned(), SerialPortKind::BluetoothIncoming),
+        let system = |name: &str, kind, address: Option<&str>| SystemPort {
+            name: name.to_owned(),
+            kind,
+            address: address.map(str::to_owned),
+        };
+        let known = [
+            system(
+                "COM3",
+                SerialPortKind::BluetoothOutgoing,
+                Some("EC:79:49:00:11:22"),
+            ),
+            system("com4", SerialPortKind::BluetoothIncoming, None),
         ];
-        let kinds: Vec<_> = port_list(ports.to_vec(), &kinds)
+        let kinds: Vec<_> = port_list(ports.to_vec(), &known)
             .into_iter()
-            .map(|port| (port.name, port.kind))
+            .map(|port| (port.name, port.kind, port.address))
             .collect();
         assert_eq!(
             kinds,
             [
-                ("COM1".to_owned(), SerialPortKind::Other),
-                ("COM3".to_owned(), SerialPortKind::BluetoothOutgoing),
-                ("COM4".to_owned(), SerialPortKind::BluetoothIncoming),
+                ("COM1".to_owned(), SerialPortKind::Other, None),
+                (
+                    "COM3".to_owned(),
+                    SerialPortKind::BluetoothOutgoing,
+                    Some("EC:79:49:00:11:22".to_owned())
+                ),
+                ("COM4".to_owned(), SerialPortKind::BluetoothIncoming, None),
+            ]
+        );
+    }
+
+    /// `-v`: the USB device of a USB port, its texts without control characters (FR-EXT-19).
+    #[test]
+    fn fr_ext_19_usb_port_details() {
+        let usb = |manufacturer: Option<&str>, product: Option<&str>| {
+            serialport::SerialPortType::UsbPort(serialport::UsbPortInfo {
+                vid: 0x0403,
+                pid: 0x6001,
+                serial_number: Some("A50285BI".to_owned()),
+                manufacturer: manufacturer.map(str::to_owned),
+                product: product.map(str::to_owned),
+            })
+        };
+        let ports = vec![
+            serialport::SerialPortInfo {
+                port_name: "COM7".to_owned(),
+                port_type: usb(Some("FTDI"), Some("FT232R\u{1b}[2J USB UART\n")),
+            },
+            serialport::SerialPortInfo {
+                port_name: "COM8".to_owned(),
+                port_type: usb(None, Some(" \u{7}")),
+            },
+        ];
+        let details: Vec<_> = port_list(ports, &[])
+            .into_iter()
+            .map(|port| port.usb)
+            .collect();
+        assert_eq!(
+            details,
+            [
+                Some(UsbPortDetails {
+                    vendor_id: 0x0403,
+                    product_id: 0x6001,
+                    manufacturer: Some("FTDI".to_owned()),
+                    product: Some("FT232R[2J USB UART".to_owned()),
+                }),
+                Some(UsbPortDetails {
+                    vendor_id: 0x0403,
+                    product_id: 0x6001,
+                    manufacturer: None,
+                    product: None,
+                }),
             ]
         );
     }

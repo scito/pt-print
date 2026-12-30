@@ -12,7 +12,7 @@ use common::CliRunner;
 use pt_print_core::Platform;
 use pt_print_protocol::testing::{STATUS_REQUEST, fixtures};
 use pt_print_transport::mock::MockTransport;
-use pt_print_transport::{SerialPortInfo, SerialPortKind, TransportError};
+use pt_print_transport::{SerialPortInfo, SerialPortKind, TransportError, UsbPortDetails};
 
 fn windows() -> CliRunner {
     CliRunner::new().platform(Platform::Windows)
@@ -56,14 +56,8 @@ fn fr_plt_02_bt_port_open_error_exit_5() {
 
 fn ports() -> Vec<SerialPortInfo> {
     vec![
-        SerialPortInfo {
-            name: "COM3".into(),
-            kind: SerialPortKind::Other,
-        },
-        SerialPortInfo {
-            name: "COM5".into(),
-            kind: SerialPortKind::Bluetooth,
-        },
+        SerialPortInfo::new("COM3", SerialPortKind::Other),
+        SerialPortInfo::new("COM5", SerialPortKind::Bluetooth),
     ]
 }
 
@@ -129,13 +123,9 @@ fn q_90_list_ports() {
 #[test]
 fn q_163_list_ports_shows_the_direction() {
     let ports = || {
-        let port = |name: &str, kind| SerialPortInfo {
-            name: name.into(),
-            kind,
-        };
         Ok(vec![
-            port("COM3", SerialPortKind::BluetoothOutgoing),
-            port("COM4", SerialPortKind::BluetoothIncoming),
+            SerialPortInfo::new("COM3", SerialPortKind::BluetoothOutgoing),
+            SerialPortInfo::new("COM4", SerialPortKind::BluetoothIncoming),
         ])
     };
     let outcome = windows().serial_ports(ports()).invoke(["--list-ports"]);
@@ -157,20 +147,87 @@ fn q_163_list_ports_shows_the_direction() {
     );
 }
 
+/// `-v`: USB ID, manufacturer and product of USB ports, the address of the paired device of an
+/// outgoing Bluetooth port on Windows (FR-EXT-19).
+#[test]
+fn fr_ext_19_list_ports_verbose() {
+    let ports = || {
+        let usb = |manufacturer: Option<&str>| {
+            Some(UsbPortDetails {
+                vendor_id: 0x0403,
+                product_id: 0x6001,
+                manufacturer: manufacturer.map(str::to_owned),
+                product: Some("FT232R USB UART".to_owned()),
+            })
+        };
+        Ok(vec![
+            SerialPortInfo::new("COM1", SerialPortKind::Other),
+            SerialPortInfo {
+                address: Some("EC:79:49:00:11:22".to_owned()),
+                ..SerialPortInfo::new("COM3", SerialPortKind::BluetoothOutgoing)
+            },
+            SerialPortInfo::new("COM4", SerialPortKind::BluetoothIncoming),
+            SerialPortInfo {
+                usb: usb(Some("FTDI")),
+                ..SerialPortInfo::new("COM7", SerialPortKind::Other)
+            },
+            SerialPortInfo {
+                usb: usb(None),
+                ..SerialPortInfo::new("COM8", SerialPortKind::Other)
+            },
+        ])
+    };
+    let outcome = windows()
+        .serial_ports(ports())
+        .invoke(["--list-ports", "-v"]);
+    assert_eq!(
+        (
+            outcome.code,
+            outcome.stdout.as_str(),
+            outcome.stderr.as_str()
+        ),
+        (
+            0,
+            "COM1\n\
+             COM3 (bluetooth, outgoing)\tEC:79:49:00:11:22\n\
+             COM4 (bluetooth, incoming)\n\
+             COM7\tusb 0403:6001\tFTDI\tFT232R USB UART\n\
+             COM8\tusb 0403:6001\t-\tFT232R USB UART\n",
+            ""
+        )
+    );
+    // Without -v as before; -v before the option too.
+    let outcome = windows().serial_ports(ports()).invoke(["--list-ports"]);
+    assert_eq!(
+        outcome.stdout,
+        "COM1\nCOM3 (bluetooth, outgoing)\nCOM4 (bluetooth, incoming)\nCOM7\nCOM8\n"
+    );
+    let outcome = macos().serial_ports(ports()).invoke(["-v", "--list-ports"]);
+    assert!(
+        outcome.stdout.contains("COM7\tusb 0403:6001\tFTDI"),
+        "{outcome:?}"
+    );
+    // The hint after an error stays short.
+    let outcome = windows()
+        .serial_ports(ports())
+        .invoke(["-v", "--bt-port", "COM9", "-t", "x"]);
+    assert!(
+        outcome.stderr.ends_with(
+            "available serial ports: COM1, COM3 (bluetooth, outgoing), \
+             COM4 (bluetooth, incoming), COM7, COM8\n"
+        ),
+        "{outcome:?}"
+    );
+}
+
 /// The incoming port of a paired printer is refused before it is opened (Q-164).
 #[test]
 fn q_164_incoming_port_is_refused() {
     let mock = MockTransport::new();
     for port in ["COM4", "com4", r"\\.\COM4"] {
         let runner = windows().bluetooth(&mock).serial_ports(Ok(vec![
-            SerialPortInfo {
-                name: "COM3".into(),
-                kind: SerialPortKind::BluetoothOutgoing,
-            },
-            SerialPortInfo {
-                name: "COM4".into(),
-                kind: SerialPortKind::BluetoothIncoming,
-            },
+            SerialPortInfo::new("COM3", SerialPortKind::BluetoothOutgoing),
+            SerialPortInfo::new("COM4", SerialPortKind::BluetoothIncoming),
         ]));
         let outcome = runner.invoke(["--bt-port", port, "--info"]);
         assert_eq!(
@@ -233,10 +290,10 @@ fn q_90_no_status_lists_the_ports() {
     let mock = MockTransport::new();
     let outcome = macos()
         .bluetooth(&mock)
-        .serial_ports(Ok(vec![SerialPortInfo {
-            name: "/dev/cu.PT-P710BT".into(),
-            kind: SerialPortKind::Bluetooth,
-        }]))
+        .serial_ports(Ok(vec![SerialPortInfo::new(
+            "/dev/cu.PT-P710BT",
+            SerialPortKind::Bluetooth,
+        )]))
         .invoke(["--bt-port", "/dev/cu.X", "--info"]);
     assert_eq!(outcome.code, 1, "{outcome:?}");
     assert!(

@@ -226,6 +226,36 @@ pub struct SerialPortInfo {
     pub name: String,
     /// What the system knows about the port.
     pub kind: SerialPortKind,
+    /// The USB device of a USB port, as `serialport` reports it (FR-EXT-19).
+    pub usb: Option<UsbPortDetails>,
+    /// Windows: the address of the paired device of an outgoing Bluetooth port, from the device
+    /// instance ID (`EC:79:49:00:11:22`, FR-EXT-19).
+    pub address: Option<String>,
+}
+
+impl SerialPortInfo {
+    /// A port without details.
+    pub fn new(name: impl Into<String>, kind: SerialPortKind) -> Self {
+        Self {
+            name: name.into(),
+            kind,
+            usb: None,
+            address: None,
+        }
+    }
+}
+
+/// The USB device of a serial port (FR-EXT-19); the texts without control characters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsbPortDetails {
+    /// Vendor ID.
+    pub vendor_id: u16,
+    /// Product ID.
+    pub product_id: u16,
+    /// Manufacturer, as the device reports it.
+    pub manufacturer: Option<String>,
+    /// Product, as the device reports it.
+    pub product: Option<String>,
 }
 
 /// Kind of a serial port (FR-PLT-02, Q-90, Q-163).

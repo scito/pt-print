@@ -492,13 +492,31 @@ pub fn paired_list(printers: &[PairedDevice], states: Option<&[Option<PairedStat
         })
 }
 
-/// Output of `--list-ports`: one port per line (FR-PLT-02, Q-90).
-pub fn port_list(ports: &[SerialPortInfo]) -> String {
+/// Output of `--list-ports`: one port per line (FR-PLT-02, Q-90). With `verbose` (`-v`,
+/// FR-EXT-19) a USB port also gets `usb <vid>:<pid>`, manufacturer and product (`-` if unknown),
+/// an outgoing Bluetooth port on Windows the address of the paired device.
+pub fn port_list(ports: &[SerialPortInfo], verbose: bool) -> String {
     if ports.is_empty() {
         return "no serial ports found\n".to_owned();
     }
     ports.iter().fold(String::new(), |mut text, port| {
-        let _ = writeln!(text, "{}", port_name(port));
+        text.push_str(&port_name(port));
+        if verbose {
+            if let Some(usb) = &port.usb {
+                let _ = write!(
+                    text,
+                    "\tusb {:04x}:{:04x}\t{}\t{}",
+                    usb.vendor_id,
+                    usb.product_id,
+                    usb.manufacturer.as_deref().unwrap_or("-"),
+                    usb.product.as_deref().unwrap_or("-")
+                );
+            }
+            if let Some(address) = &port.address {
+                let _ = write!(text, "\t{address}");
+            }
+        }
+        text.push('\n');
         text
     })
 }

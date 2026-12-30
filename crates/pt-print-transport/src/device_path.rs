@@ -26,6 +26,17 @@ pub fn usb_serial(path: &str) -> Option<String> {
         .then(|| instance.to_owned())
 }
 
+/// A serial port as Windows knows it (Q-163, FR-EXT-19).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SystemPort {
+    /// `COM5`.
+    pub name: String,
+    /// The kind from the device instance ID.
+    pub kind: SerialPortKind,
+    /// The address of the paired device of an outgoing port.
+    pub address: Option<String>,
+}
+
 /// The kind of a serial port from its device instance ID (Q-163). Bluetooth ports have the
 /// enumerator `BTHENUM`; the last part holds the address of the remote device before `_`, which is
 /// zero for an incoming port:
@@ -35,16 +46,35 @@ pub fn serial_port_kind(instance_id: &str) -> SerialPortKind {
     let Some(device) = upper.strip_prefix(r"BTHENUM\") else {
         return SerialPortKind::Other;
     };
-    let address = device
-        .rsplit(['\\', '&'])
-        .next()
-        .and_then(|last| last.split('_').next())
-        .filter(|address| address.len() == 12 && address.chars().all(|c| c.is_ascii_hexdigit()));
-    match address {
+    match remote_address(device) {
         None => SerialPortKind::Bluetooth,
         Some("000000000000") => SerialPortKind::BluetoothIncoming,
         Some(_) => SerialPortKind::BluetoothOutgoing,
     }
+}
+
+/// The address of the paired device of an outgoing Bluetooth port from its device instance ID
+/// (above: `EC:79:49:00:11:22`); `None` for other ports (FR-EXT-19).
+pub fn bluetooth_address(instance_id: &str) -> Option<String> {
+    if serial_port_kind(instance_id) != SerialPortKind::BluetoothOutgoing {
+        return None;
+    }
+    let upper = instance_id.to_ascii_uppercase();
+    let digits = remote_address(&upper)?.as_bytes();
+    let pairs: Vec<&str> = digits
+        .chunks(2)
+        .map(|pair| std::str::from_utf8(pair).unwrap_or_default())
+        .collect();
+    Some(pairs.join(":"))
+}
+
+/// The 12 hex digits of the remote address in the last part of a Bluetooth instance ID.
+fn remote_address(device: &str) -> Option<&str> {
+    device
+        .rsplit(['\\', '&'])
+        .next()
+        .and_then(|last| last.split('_').next())
+        .filter(|address| address.len() == 12 && address.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
 #[cfg(test)]
@@ -115,6 +145,30 @@ mod tests {
             (String::new(), SerialPortKind::Other),
         ] {
             assert_eq!(serial_port_kind(&id), kind, "{id}");
+        }
+    }
+
+    #[test]
+    fn fr_ext_19_bluetooth_address_from_instance_id() {
+        let spp = r"BTHENUM\{00001101-0000-1000-8000-00805F9B34FB}";
+        assert_eq!(
+            bluetooth_address(&format!(
+                r"{spp}_VID&00010755_PID&0201\9&259C059B&0&EC7949001122_C00000000"
+            ))
+            .as_deref(),
+            Some("EC:79:49:00:11:22")
+        );
+        assert_eq!(
+            bluetooth_address(r"bthenum\{00001101}\9&1&0&ec79490011aa_c00000000").as_deref(),
+            Some("EC:79:49:00:11:AA")
+        );
+        for id in [
+            format!(r"{spp}_LOCALMFG&0000\9&259C059B&0&000000000000_00000010"),
+            format!(r"{spp}_LOCALMFG&0000\9&259C059B&0&0000"),
+            r"USB\VID_0403&PID_6001\A50285BI".to_owned(),
+            String::new(),
+        ] {
+            assert_eq!(bluetooth_address(&id), None, "{id}");
         }
     }
 }

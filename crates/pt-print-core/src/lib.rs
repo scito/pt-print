@@ -50,7 +50,8 @@ pub use pt_print_protocol::status::{
 };
 pub use pt_print_protocol::{
     BluetoothConnector, Clock, DeviceDiscovery, PairedDevice, PairedState, SerialPortInfo,
-    SerialPortKind, SystemClock, TapeInfo, TransportError, UsbDiscovery, bluetooth_connector,
+    SerialPortKind, SystemClock, TapeInfo, TransportError, UsbDiscovery, UsbPortDetails,
+    bluetooth_connector,
 };
 pub use pt_print_render::{
     Align, Angle, Bitmap, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION,

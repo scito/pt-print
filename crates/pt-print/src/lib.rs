@@ -256,10 +256,10 @@ where
         Ok(Parsed::ListFonts(list, query)) => return list_fonts(&list, &query, env),
         Ok(Parsed::ListConnected { verbose }) => return list_connected(verbose, env),
         Ok(Parsed::ListBluetooth { verbose }) => return list_bluetooth(verbose, env),
-        Ok(Parsed::ListPorts) => {
+        Ok(Parsed::ListPorts { verbose }) => {
             return Ok(match env.bluetooth.ports() {
                 Ok(ports) => {
-                    write!(env.stdout, "{}", messages::port_list(&ports))?;
+                    write!(env.stdout, "{}", messages::port_list(&ports, verbose))?;
                     exit::SUCCESS
                 }
                 Err(error) => {
