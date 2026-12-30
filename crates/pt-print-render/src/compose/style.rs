@@ -13,9 +13,9 @@ use crate::job::{FontSetting, Job};
 use crate::literal::plain;
 use crate::qr::QrEcc;
 use crate::resolution::Resolution;
+use crate::settings::JobSettings;
 use crate::symbol_fonts::SymbolFonts;
 use crate::text::{Align, TextStyle};
-use crate::vertical::Vertical;
 
 /// Global settings for rendering a label.
 #[derive(Debug, Clone)]
@@ -50,8 +50,8 @@ pub struct LabelStyle {
     pub text_threshold: Option<u8>,
     /// `-a`; `None` if not given: by the direction of the text (FR-EXT-18).
     pub align: Option<Align>,
-    /// The vertical placement before the first of its options (FR-TXT-07).
-    pub vertical: Vertical,
+    /// The order-dependent settings before the first of their options (FR-CLI-03).
+    pub settings: JobSettings,
     /// `--measure-extra`: added to the measuring text with `--vbox measure` (Q-141).
     pub measure_extra: String,
     /// `-M`.
@@ -77,7 +77,7 @@ impl LabelStyle {
     /// The style for a text block of `lines`: without `-a` a block from right to left is aligned
     /// right (FR-EXT-18).
     pub(crate) fn with_direction<'a>(self, lines: impl Iterator<Item = &'a str>) -> Self {
-        if self.align.is_none() && self.vertical.direction.is_rtl_block(lines) {
+        if self.align.is_none() && self.settings.direction.is_rtl_block(lines) {
             return Self {
                 align: Some(Align::Right),
                 ..self
@@ -91,9 +91,9 @@ impl LabelStyle {
     /// the lines of its copies (`flag.rs`).
     pub(super) fn for_job(&self, job: &Job, index: usize) -> Cow<'_, Self> {
         let limited = self.limited(index);
-        let vertical = &self.vertical;
+        let settings = &self.settings;
         match job {
-            Job::Text(block) if self.align.is_none() && !vertical.upright && !vertical.flag => {
+            Job::Text(block) if self.align.is_none() && !settings.upright && !settings.flag => {
                 let lines: Vec<String> = block.lines.iter().map(|line| plain(line)).collect();
                 Cow::Owned(
                     limited
@@ -111,8 +111,8 @@ impl LabelStyle {
             return Cow::Borrowed(self);
         };
         let mut style = self.clone();
-        let max = style.vertical.max_font_size;
-        style.vertical.max_font_size = Some(max.map_or(limit, |max| max.min(limit)));
+        let max = style.settings.max_font_size;
+        style.settings.max_font_size = Some(max.map_or(limit, |max| max.min(limit)));
         Cow::Owned(style)
     }
 
@@ -144,7 +144,7 @@ impl LabelStyle {
     /// A margin other than 0 inside the strip that is not printed is an error, with `-f` a
     /// warning, the same one only once (FR-OUT-06, Q-168).
     pub(super) fn check_margins(&self, context: &mut Context<'_>) -> Result<(), RenderError> {
-        let (top, bottom) = self.vertical.vmargin.to_px(self.resolution.across);
+        let (top, bottom) = self.settings.vmargin.to_px(self.resolution.across);
         for margin in [top, bottom] {
             if margin == 0 || margin >= self.edge {
                 continue;
@@ -162,8 +162,8 @@ impl LabelStyle {
 
     /// The part of the `--vmargin` margins inside `print_width` in px, top and bottom: they count
     /// from the edge of the tape (FR-OUT-06, Q-167).
-    pub(super) fn margins(&self, vertical: &Vertical) -> (u32, u32) {
-        let (top, bottom) = vertical.vmargin.to_px(self.resolution.across);
+    pub(super) fn margins(&self, settings: &JobSettings) -> (u32, u32) {
+        let (top, bottom) = settings.vmargin.to_px(self.resolution.across);
         (
             top.saturating_sub(self.edge),
             bottom.saturating_sub(self.edge),
@@ -172,8 +172,12 @@ impl LabelStyle {
 
     /// The margins of a job: `--vmargin`, or up to the content of its `frame` if that is more
     /// (FR-OUT-09).
-    pub(super) fn margins_inside(&self, vertical: &Vertical, frame: Option<&Frame>) -> (u32, u32) {
-        let (top, bottom) = self.margins(vertical);
+    pub(super) fn margins_inside(
+        &self,
+        settings: &JobSettings,
+        frame: Option<&Frame>,
+    ) -> (u32, u32) {
+        let (top, bottom) = self.margins(settings);
         let Some(frame) = frame else {
             return (top, bottom);
         };
@@ -222,7 +226,7 @@ impl LabelStyle {
             print_width: self.print_width,
             resolution: self.resolution,
             align: self.align(),
-            vertical: self.vertical,
+            settings: self.settings,
             measure_extra: &self.measure_extra,
             force: self.force,
             compact: false,
@@ -248,7 +252,7 @@ impl LabelStyle {
             font_size: FontSize::AUTOMATIC,
             text_threshold: None,
             align: None,
-            vertical: Vertical::default(),
+            settings: JobSettings::default(),
             measure_extra: String::new(),
             middlemark: false,
             mirror: false,

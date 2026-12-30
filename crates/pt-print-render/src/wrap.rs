@@ -11,8 +11,9 @@ use crate::compose::{Context, LabelStyle, RenderError, plain_text, tolerated};
 use crate::font_size::FontSize;
 use crate::line::{self, Line, LineFont};
 use crate::max_len::{self, Limit};
+use crate::settings::JobSettings;
 use crate::text::{Face, MEASURE_SUFFIX, Rendered, TextEngine, TextError};
-use crate::vertical::{Measures, Vertical};
+use crate::vertical::Measures;
 
 /// The words of the hard lines of a block (FR-LAY-05): every line split at whitespace.
 type HardLines = Vec<Vec<String>>;
@@ -42,8 +43,8 @@ pub(crate) fn render_wrapped(
     lines: &[Line],
     style: &LabelStyle,
 ) -> Result<Rendered, RenderError> {
-    let vertical = &style.vertical;
-    let Some(limit) = Limit::of(vertical) else {
+    let settings = &style.settings;
+    let Some(limit) = Limit::of(settings) else {
         // V16 prevents this
         return plain_text(context, &plain(lines), style, false);
     };
@@ -57,7 +58,7 @@ pub(crate) fn render_wrapped(
         .collect();
     let mut faces = Vec::with_capacity(fonts.len());
     for (font, direction) in fonts.iter().zip(&directions) {
-        let face = context.face(&font.font, &font.symbol_fonts, vertical.ligatures)?;
+        let face = context.face(&font.font, &font.symbol_fonts, settings.ligatures)?;
         faces.push(face.with_direction(*direction));
     }
     let limit_px = i64::from(limit.length.to_px(style.resolution.along));
@@ -68,16 +69,16 @@ pub(crate) fn render_wrapped(
             None if !search.height_fits(
                 context.engine,
                 &vec![1; hard.len()],
-                vertical.min_size(),
+                settings.min_size(),
             ) =>
             {
                 // the height first (Q-144 (5)): the message of FR-TXT-04
                 return plain_text(context, &plain(lines), style, false);
             }
-            None => match search.fixed(context.engine, vertical.min_size(), limit_px) {
+            None => match search.fixed(context.engine, settings.min_size(), limit_px) {
                 // every word fits, but not that many lines: the message of FR-TXT-04
-                Some(lines) => (vertical.min_size(), lines),
-                None => return search.word_too_long(context, vertical.min_size(), limit),
+                Some(lines) => (settings.min_size(), lines),
+                None => return search.word_too_long(context, settings.min_size(), limit),
             },
         }
     } else {
@@ -88,9 +89,9 @@ pub(crate) fn render_wrapped(
         }
     };
     let limited = LabelStyle {
-        vertical: Vertical {
+        settings: JobSettings {
             max_font_size: Some(size),
-            ..style.vertical
+            ..style.settings
         },
         ..style.clone()
     };
@@ -133,7 +134,7 @@ impl<'a> Wrapper<'a> {
         (fonts, faces, directions): (&'a [Rc<LineFont>], &'a [Face], &'a [Direction]),
         style: &'a LabelStyle,
     ) -> Self {
-        let extra = style.vertical.measuring_extra(&style.measure_extra);
+        let extra = style.settings.measuring_extra(&style.measure_extra);
         let measuring = line::by_font(fonts, |same| {
             let words = same.iter().flat_map(|&index| &hard[index]);
             let all = words.map(String::as_str).collect::<Vec<_>>().join(" ");
@@ -178,7 +179,7 @@ impl<'a> Wrapper<'a> {
             .zip(counts)
             .flat_map(|(measures, &count)| std::iter::repeat_n(*measures, count))
             .collect();
-        self.style.vertical.block_height(&lines, resolution.across)
+        self.style.settings.block_height(&lines, resolution.across)
     }
 
     /// The smallest number of lines of every hard line whose words fit `limit` at `size`.
@@ -207,11 +208,11 @@ impl<'a> Wrapper<'a> {
         engine: &mut TextEngine,
         limit: i64,
     ) -> Option<(FontSize, Vec<Line>)> {
-        let vertical = self.style.vertical;
+        let settings = self.style.settings;
         let size = engine.find_size(
             i64::from(self.style.print_width),
-            vertical.min_size(),
-            vertical.max_font_size,
+            settings.min_size(),
+            settings.max_font_size,
             |engine, size| match self.fewest(engine, size, limit) {
                 Some(counts) => self.height(engine, &counts, size),
                 None => i64::MAX,
@@ -290,17 +291,17 @@ impl<'a> Wrapper<'a> {
         if self.mixed {
             return self.automatic_mixed(engine, limit);
         }
-        let vertical = self.style.vertical;
+        let settings = self.style.settings;
         let want = i64::from(self.style.print_width);
         let mut best: Option<(FontSize, usize)> = None;
         for lines in self.hard.len()..=self.most_lines() {
-            if !self.height_fits(engine, &[lines], vertical.min_size()) {
+            if !self.height_fits(engine, &[lines], settings.min_size()) {
                 break;
             }
             let size = engine.find_size(
                 want,
-                vertical.min_size(),
-                vertical.max_font_size,
+                settings.min_size(),
+                settings.max_font_size,
                 |engine, size| {
                     let fits = widest(self.widths(engine, size, limit), lines)
                         .is_some_and(|widest| widest <= limit);
@@ -395,9 +396,9 @@ impl<'a> Wrapper<'a> {
         // at `--min-font-size` (automatic) or at `--font-size`
         let at_size = if line::is_automatic(self.fonts) {
             LabelStyle {
-                vertical: Vertical {
+                settings: JobSettings {
                     max_font_size: Some(size),
-                    ..self.style.vertical
+                    ..self.style.settings
                 },
                 ..self.style.clone()
             }

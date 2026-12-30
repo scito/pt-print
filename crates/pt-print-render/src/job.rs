@@ -5,9 +5,9 @@ use std::path::PathBuf;
 
 use crate::Length;
 use crate::font_size::FontSize;
+use crate::settings::Setting;
 use crate::symbol_fonts::SymbolFonts;
 use crate::text::Align;
-use crate::vertical::VerticalSetting;
 use crate::words::named;
 
 /// How `--overlay` draws the next element on top of the previous one (FR-OUT-10).
@@ -53,9 +53,9 @@ pub enum Job {
     /// Alignment of the following text blocks until the next one (`-a`, FR-TXT-05, Q-91); renders
     /// nothing.
     Align(Align),
-    /// `--valign`, `--line-distribution`, `--line-spacing` or `--line-gap` for the following
-    /// text blocks until the next one of the same option (FR-TXT-07, M11.2); renders nothing.
-    Vertical(VerticalSetting),
+    /// An order-dependent setting for the following print commands until the next one of the same
+    /// option (FR-CLI-03); renders nothing.
+    Setting(Setting),
     /// `--font`, `--code-font`, `--symbol-fonts` or `--font-size` for the following text blocks until the next one of
     /// the same option (FR-CLI-03, Q-212); renders nothing.
     Font(FontSetting),
@@ -102,7 +102,7 @@ pub enum FontSetting {
 impl Job {
     /// Whether the job has a place among the print commands (not a setting).
     pub fn is_visible(&self) -> bool {
-        !matches!(self, Self::Align(_) | Self::Vertical(_) | Self::Font(_))
+        !matches!(self, Self::Align(_) | Self::Setting(_) | Self::Font(_))
     }
 }
 

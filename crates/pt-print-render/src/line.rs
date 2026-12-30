@@ -68,7 +68,7 @@ pub(crate) fn lines_of(block: &TextBlock, style: &LabelStyle) -> Vec<Line> {
         lines.push(Line {
             text: text.clone(),
             font: Rc::clone(&font),
-            direction: style.vertical.direction,
+            direction: style.settings.direction,
         });
     }
     lines

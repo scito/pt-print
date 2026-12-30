@@ -583,7 +583,7 @@ fn label_style(settings: &Settings, across: Across, resolution: Resolution) -> L
         font_size: settings.font_size,
         text_threshold: settings.text_threshold,
         align: settings.align,
-        vertical: settings.vertical,
+        settings: settings.job,
         measure_extra: settings.measure_extra.clone(),
         middlemark: settings.middlemark,
         mirror: settings.mirror,

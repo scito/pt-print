@@ -433,7 +433,7 @@ fn v26_align_inside_a_text_block() {
 
 #[test]
 fn fr_txt_07_vertical_options_apply_from_their_position() {
-    use pt_print_core::{Length, LineDistribution, LineSpacing, VAlign, VerticalSetting};
+    use pt_print_core::{Length, LineDistribution, LineSpacing, Setting, VAlign};
     let args = arguments(&[
         "a",
         "--valign",
@@ -454,11 +454,11 @@ fn fr_txt_07_vertical_options_apply_from_their_position() {
         args.jobs,
         vec![
             text(&["a"]),
-            Job::Vertical(VerticalSetting::VAlign(VAlign::Top)),
-            Job::Vertical(VerticalSetting::Distribution(LineDistribution::Stack)),
+            Job::Setting(Setting::VAlign(VAlign::Top)),
+            Job::Setting(Setting::Distribution(LineDistribution::Stack)),
             text(&["b", "c"]),
-            Job::Vertical(VerticalSetting::Spacing(LineSpacing::parse("1.2"))),
-            Job::Vertical(VerticalSetting::Gap(Some(Length::Px(3)))),
+            Job::Setting(Setting::Spacing(LineSpacing::parse("1.2"))),
+            Job::Setting(Setting::Gap(Some(Length::Px(3)))),
             text(&["d"]),
         ]
     );
@@ -466,15 +466,15 @@ fn fr_txt_07_vertical_options_apply_from_their_position() {
 
 #[test]
 fn fr_txt_07_vbox_applies_from_its_position() {
-    use pt_print_core::{VBox, VerticalSetting};
+    use pt_print_core::{Setting, VBox};
     let args = arguments(&["a", "--vbox", "measure", "b", "--vbox", "ink", "c"]);
     assert_eq!(
         args.jobs,
         vec![
             text(&["a"]),
-            Job::Vertical(VerticalSetting::VBox(VBox::Measure)),
+            Job::Setting(Setting::VBox(VBox::Measure)),
             text(&["b"]),
-            Job::Vertical(VerticalSetting::VBox(VBox::Ink)),
+            Job::Setting(Setting::VBox(VBox::Ink)),
             text(&["c"]),
         ]
     );
@@ -483,15 +483,15 @@ fn fr_txt_07_vbox_applies_from_its_position() {
 #[test]
 fn fr_txt_06_ligatures_apply_from_their_position() {
     // Q-202; FR-CLI-10: abbreviations
-    use pt_print_core::{Ligatures, VerticalSetting};
+    use pt_print_core::{Ligatures, Setting};
     let args = arguments(&["a", "--ligatures", "all", "b", "--ligatures=s", "c"]);
     assert_eq!(
         args.jobs,
         vec![
             text(&["a"]),
-            Job::Vertical(VerticalSetting::Ligatures(Ligatures::All)),
+            Job::Setting(Setting::Ligatures(Ligatures::All)),
             text(&["b"]),
-            Job::Vertical(VerticalSetting::Ligatures(Ligatures::Standard)),
+            Job::Setting(Setting::Ligatures(Ligatures::Standard)),
             text(&["c"]),
         ]
     );
@@ -500,15 +500,15 @@ fn fr_txt_06_ligatures_apply_from_their_position() {
 #[test]
 fn fr_txt_07_tight_lines_applies_from_its_position() {
     // M11.6: --tight-lines and --no-tight-lines are order-dependent, the last one wins
-    use pt_print_core::VerticalSetting;
+    use pt_print_core::Setting;
     let args = arguments(&["a", "--tight-lines", "b", "--no-tight-lines", "c"]);
     assert_eq!(
         args.jobs,
         vec![
             text(&["a"]),
-            Job::Vertical(VerticalSetting::TightLines(true)),
+            Job::Setting(Setting::TightLines(true)),
             text(&["b"]),
-            Job::Vertical(VerticalSetting::TightLines(false)),
+            Job::Setting(Setting::TightLines(false)),
             text(&["c"]),
         ]
     );
@@ -517,7 +517,7 @@ fn fr_txt_07_tight_lines_applies_from_its_position() {
 #[test]
 fn fr_cli_08_limits_apply_from_their_position() {
     // M11.7: order-dependent like -a; `none` is no limit (Q-144 (1))
-    use pt_print_core::{FontSize, Length, VerticalSetting};
+    use pt_print_core::{FontSize, Length, Setting};
     let args = arguments(&[
         "a",
         "--max-length",
@@ -537,20 +537,20 @@ fn fr_cli_08_limits_apply_from_their_position() {
         args.jobs,
         vec![
             text(&["a"]),
-            Job::Vertical(VerticalSetting::MaxLen(Some(Length::Px(300)))),
-            Job::Vertical(VerticalSetting::MaxFontSize(FontSize::parse("9.5"))),
-            Job::Vertical(VerticalSetting::MinFontSize(FontSize::points(6))),
+            Job::Setting(Setting::MaxLen(Some(Length::Px(300)))),
+            Job::Setting(Setting::MaxFontSize(FontSize::parse("9.5"))),
+            Job::Setting(Setting::MinFontSize(FontSize::points(6))),
             text(&["b"]),
-            Job::Vertical(VerticalSetting::MaxLen(None)),
-            Job::Vertical(VerticalSetting::MaxFontSize(None)),
+            Job::Setting(Setting::MaxLen(None)),
+            Job::Setting(Setting::MaxFontSize(None)),
             text(&["c"]),
         ]
     );
     assert_eq!(
         arguments(&["--max-length", "1000", "--max-length", "14172px", "x"]).jobs[..2],
         [
-            Job::Vertical(VerticalSetting::MaxLen(Some(Length::mm(1000)))),
-            Job::Vertical(VerticalSetting::MaxLen(Some(Length::Px(14172)))),
+            Job::Setting(Setting::MaxLen(Some(Length::mm(1000)))),
+            Job::Setting(Setting::MaxLen(Some(Length::Px(14172)))),
         ]
     );
 }
@@ -558,7 +558,7 @@ fn fr_cli_08_limits_apply_from_their_position() {
 #[test]
 fn fr_lay_04_fixed_len_applies_from_its_position() {
     // M11.8: order-dependent like -a; `none` is off (Q-145 (1))
-    use pt_print_core::{Length, VerticalSetting};
+    use pt_print_core::{Length, Setting};
     let args = arguments(&[
         "a",
         "--fixed-length",
@@ -572,9 +572,9 @@ fn fr_lay_04_fixed_len_applies_from_its_position() {
         args.jobs,
         vec![
             text(&["a"]),
-            Job::Vertical(VerticalSetting::FixedLen(Some(Length::mm(40)))),
+            Job::Setting(Setting::FixedLen(Some(Length::mm(40)))),
             text(&["b"]),
-            Job::Vertical(VerticalSetting::FixedLen(None)),
+            Job::Setting(Setting::FixedLen(None)),
             text(&["c"]),
         ]
     );
@@ -583,17 +583,17 @@ fn fr_lay_04_fixed_len_applies_from_its_position() {
 #[test]
 fn fr_lay_05_wrap_applies_from_its_position() {
     // M11.9: -W/--wrap and --no-wrap are order-dependent, the last one wins
-    use pt_print_core::VerticalSetting;
+    use pt_print_core::Setting;
     let args = arguments(&["a", "-W", "b", "--no-wrap", "c", "--wrap", "d"]);
     assert_eq!(
         args.jobs,
         vec![
             text(&["a"]),
-            Job::Vertical(VerticalSetting::Wrap(true)),
+            Job::Setting(Setting::Wrap(true)),
             text(&["b"]),
-            Job::Vertical(VerticalSetting::Wrap(false)),
+            Job::Setting(Setting::Wrap(false)),
             text(&["c"]),
-            Job::Vertical(VerticalSetting::Wrap(true)),
+            Job::Setting(Setting::Wrap(true)),
             text(&["d"]),
         ]
     );
@@ -639,7 +639,7 @@ fn v20_markdown_with_wrap() {
 #[test]
 fn fr_lay_06_rotate_applies_from_its_position() {
     // M11.10: -r, --rotate-repeat and --angle are order-dependent (Q-147 (1)); -90 is 270
-    use pt_print_core::{Angle, VerticalSetting};
+    use pt_print_core::{Angle, Setting};
     let args = arguments(&[
         "a",
         "-r",
@@ -657,14 +657,14 @@ fn fr_lay_06_rotate_applies_from_its_position() {
         args.jobs,
         vec![
             text(&["a"]),
-            Job::Vertical(VerticalSetting::Rotate(true)),
-            Job::Vertical(VerticalSetting::Angle(Angle::ThreeQuarters)),
+            Job::Setting(Setting::Rotate(true)),
+            Job::Setting(Setting::Angle(Angle::ThreeQuarters)),
             text(&["b"]),
-            Job::Vertical(VerticalSetting::Rotate(false)),
-            Job::Vertical(VerticalSetting::RotateRepeat(true)),
-            Job::Vertical(VerticalSetting::Angle(Angle::Half)),
+            Job::Setting(Setting::Rotate(false)),
+            Job::Setting(Setting::RotateRepeat(true)),
+            Job::Setting(Setting::Angle(Angle::Half)),
             text(&["c"]),
-            Job::Vertical(VerticalSetting::RotateRepeat(false)),
+            Job::Setting(Setting::RotateRepeat(false)),
             text(&["d"]),
         ]
     );
@@ -757,7 +757,7 @@ fn v18_wrap_with_rotation() {
 #[test]
 fn fr_lay_09_vertical_applies_from_its_position() {
     // M12.4: order-dependent like -r (Q-155)
-    use pt_print_core::{Length, VerticalSetting};
+    use pt_print_core::{Length, Setting};
     let args = arguments(&[
         "a",
         "--vertical",
@@ -772,11 +772,11 @@ fn fr_lay_09_vertical_applies_from_its_position() {
         args.jobs,
         vec![
             text(&["a"]),
-            Job::Vertical(VerticalSetting::Upright(true)),
-            Job::Vertical(VerticalSetting::ColumnGap(Some(Length::Px(2)))),
+            Job::Setting(Setting::Upright(true)),
+            Job::Setting(Setting::ColumnGap(Some(Length::Px(2)))),
             text(&["b"]),
-            Job::Vertical(VerticalSetting::ColumnGap(None)),
-            Job::Vertical(VerticalSetting::Upright(false)),
+            Job::Setting(Setting::ColumnGap(None)),
+            Job::Setting(Setting::Upright(false)),
             text(&["c"]),
         ]
     );
@@ -868,7 +868,7 @@ fn v33_angle_without_rotation() {
 #[test]
 fn fr_lay_08_flag_applies_from_its_position() {
     // M11.11: -F, --fold-marks and --cable-diameter are order-dependent (Q-148 (1))
-    use pt_print_core::{Length, VerticalSetting};
+    use pt_print_core::{Length, Setting};
     let args = arguments(&[
         "-F",
         "--cable-diameter",
@@ -884,13 +884,13 @@ fn fr_lay_08_flag_applies_from_its_position() {
     assert_eq!(
         args.jobs,
         vec![
-            Job::Vertical(VerticalSetting::Flag(true)),
-            Job::Vertical(VerticalSetting::CableDiameter(Some(Length::mm(5)))),
-            Job::Vertical(VerticalSetting::FoldMarks(false)),
+            Job::Setting(Setting::Flag(true)),
+            Job::Setting(Setting::CableDiameter(Some(Length::mm(5)))),
+            Job::Setting(Setting::FoldMarks(false)),
             text(&["a"]),
-            Job::Vertical(VerticalSetting::FoldMarks(true)),
-            Job::Vertical(VerticalSetting::CableDiameter(None)),
-            Job::Vertical(VerticalSetting::Flag(false)),
+            Job::Setting(Setting::FoldMarks(true)),
+            Job::Setting(Setting::CableDiameter(None)),
+            Job::Setting(Setting::Flag(false)),
             text(&["b"]),
         ]
     );
@@ -1072,13 +1072,13 @@ fn v30_tight_lines_with_line_spacing() {
 
 #[test]
 fn q_138_auto_values() {
-    use pt_print_core::VerticalSetting;
+    use pt_print_core::Setting;
     let args = arguments(&["--line-spacing", "auto", "--line-gap", "a", "x"]);
     assert_eq!(
         args.jobs,
         vec![
-            Job::Vertical(VerticalSetting::Spacing(None)),
-            Job::Vertical(VerticalSetting::Gap(None)),
+            Job::Setting(Setting::Spacing(None)),
+            Job::Setting(Setting::Gap(None)),
             text(&["x"]),
         ]
     );

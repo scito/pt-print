@@ -20,7 +20,7 @@ use crate::numeric::extent;
 use crate::resolution::Resolution;
 use crate::size_search::smaller;
 use crate::text::{Align, Face, MEASURE_SUFFIX, Rendered, TextEngine, TextError};
-use crate::vertical::{self, Frame, LineDistribution, LineInk, Measures, Problems, VBox};
+use crate::vertical::{self, LineDistribution, LineInk, LineSpace, Measures, Problems, VBox};
 
 /// Errors of a Markdown text block.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -173,7 +173,7 @@ pub(crate) fn render_sections(
     check_direction(&lines, style)?;
     let mut regular = Vec::with_capacity(fonts.len());
     for font in &fonts {
-        regular.push(context.face(&font.font, &font.symbol_fonts, style.vertical.ligatures)?);
+        regular.push(context.face(&font.font, &font.symbol_fonts, style.settings.ligatures)?);
     }
     let block = Block {
         measuring: measuring_runs(context, &lines, &fonts, style)?,
@@ -183,7 +183,7 @@ pub(crate) fn render_sections(
         regular,
     };
     let automatic = line::is_automatic(&block.fonts);
-    let shrinks = automatic && (style.vertical.shrinks() || line::is_mixed(&block.fonts));
+    let shrinks = automatic && (style.settings.shrinks() || line::is_mixed(&block.fonts));
     let mut size = font_size(context, &block, style, !shrinks)?;
     let mut problems = Problems::new(style.force);
     loop {
@@ -203,8 +203,8 @@ pub(crate) fn render_sections(
             }
             // `font`, `cap`, lines of different sizes: smaller until the ink fits (Q-128, Q-139,
             // Q-214)
-            Err(RenderError::Text(error)) if shrinks && style.vertical.shrinkable(&error) => {
-                match smaller(size, style.vertical.min_size()) {
+            Err(RenderError::Text(error)) if shrinks && style.settings.shrinkable(&error) => {
+                match smaller(size, style.settings.min_size()) {
                     Some(next) => size = next,
                     // `-f`: at 4 pt with warnings (FR-CLI-14)
                     None if style.force => break,
@@ -234,7 +234,7 @@ fn check_direction(lines: &[Vec<Section>], style: &LabelStyle) -> Result<(), Tex
     } else {
         LayoutOption::Latex
     };
-    if style.vertical.direction == Direction::Rtl {
+    if style.settings.direction == Direction::Rtl {
         return Err(TextError::DirectionRtl { option });
     }
     let found = lines.iter().flatten().find_map(|section| match section {
@@ -276,13 +276,13 @@ fn render_at(
     let measures = block.measures(context.engine, size, style.resolution);
     let mixed = line::is_mixed(&block.fonts);
     let height_px = if compact {
-        let height = style.vertical.block_height(&measures, across).max(1);
+        let height = style.settings.block_height(&measures, across).max(1);
         u32::try_from(height).unwrap_or(u32::MAX)
     } else {
         style.print_width
     };
     let print_width = i64::from(height_px);
-    let has_edges = style.vertical.vbox != VBox::Ink;
+    let has_edges = style.settings.vbox != VBox::Ink;
 
     let text_boxes = line_boxes(context, block, size, style)?;
     // `max_height` of the lines with the same font and size
@@ -290,7 +290,7 @@ fn render_at(
         let heights = same.iter().map(|&at| text_boxes[at].1 - text_boxes[at].0);
         match heights.max().unwrap_or(0) {
             // only images
-            0 if mixed => style.vertical.box_height(&measures[same[0]]),
+            0 if mixed => style.settings.box_height(&measures[same[0]]),
             0 => print_width / count_i64,
             height => height,
         }
@@ -299,7 +299,7 @@ fn render_at(
         .iter()
         .zip(measures.iter().zip(&heights))
         .map(
-            |(&(top, bottom), (measures, max_height))| match style.vertical.box_edges(measures) {
+            |(&(top, bottom), (measures, max_height))| match style.settings.box_edges(measures) {
                 None => LineInk::ink(top, bottom, bottom - measures.z_bottom, *max_height),
                 Some((box_top, _)) => LineInk {
                     top,
@@ -313,21 +313,21 @@ fn render_at(
         size: line::largest(&block.fonts, size),
         lines: count,
     };
-    let frame = Frame::new(&style.vertical, print_width, &measures, &heights, across);
-    if style.vertical.distribution != LineDistribution::Stack {
+    let space = LineSpace::new(&style.settings, print_width, &measures, &heights, across);
+    if style.settings.distribution != LineDistribution::Stack {
         // the boxes do not depend on the images: fail before loading them; with `-f` the
         // problems are reported by the placement below
         vertical::place_with(
-            &style.vertical,
+            &style.settings,
             &text_inks,
-            &frame,
+            &space,
             too_large(),
             &mut Problems::new(problems.force()),
         )?;
     }
 
     let mut laid = Vec::with_capacity(count);
-    for (index, (ink, line_box)) in text_inks.iter().zip(&frame.boxes).enumerate() {
+    for (index, (ink, line_box)) in text_inks.iter().zip(&space.boxes).enumerate() {
         // images reach from the top of the line box to the baseline (FR-MD-05, Q-61): with
         // `ink` `max_height − ofs`
         let image_height = (-ink.box_top).clamp(1, line_box.height.max(1));
@@ -353,7 +353,7 @@ fn render_at(
             None => *ink,
         })
         .collect();
-    let placement = vertical::place_with(&style.vertical, &inks, &frame, too_large(), problems)?;
+    let placement = vertical::place_with(&style.settings, &inks, &space, too_large(), problems)?;
     if has_edges && !vertical::ink_fits(&placement, &inks, print_width) {
         problems.report(too_large())?;
     }
@@ -362,11 +362,11 @@ fn render_at(
     let mut bitmap = Bitmap::new(extent(length), height_px);
     let pitch = print_width / count_i64;
     // FR-MD-04: the C position only for the layout of FR-TXT-05
-    let rule_in_strip = style.vertical.distribution == LineDistribution::Around
-        && frame.explicit.is_none()
+    let rule_in_strip = style.settings.distribution == LineDistribution::Around
+        && space.explicit.is_none()
         && !has_edges
         && !mixed;
-    let overlap = style.vertical.may_overlap(&measures, across);
+    let overlap = style.settings.may_overlap(&measures, across);
     let mut separate = Vec::new();
     for (index, (line, &baseline)) in laid.iter().zip(&placement.baselines).enumerate() {
         let size = block.fonts[index].size_at(size);
@@ -574,13 +574,13 @@ fn measuring_runs(
                 }
                 .font(font),
                 &font.symbol_fonts,
-                style.vertical.ligatures,
+                style.settings.ligatures,
             )?;
             runs.push((
                 suffix_face,
                 format!(
                     "{MEASURE_SUFFIX}{}",
-                    style.vertical.measuring_extra(&style.measure_extra)
+                    style.settings.measuring_extra(&style.measure_extra)
                 ),
             ));
             Ok(Measuring {
@@ -614,11 +614,11 @@ fn font_size(
         .engine
         .find_size(
             want,
-            style.vertical.min_size(),
-            style.vertical.max_font_size,
+            style.settings.min_size(),
+            style.settings.max_font_size,
             |engine, size| {
                 let measures = block.measures(engine, size, style.resolution);
-                style.vertical.block_height(&measures, across)
+                style.settings.block_height(&measures, across)
             },
         )
         .ok_or_else(not_found)?;
@@ -666,7 +666,7 @@ fn runs(
     runs.into_iter()
         .map(|(v, text)| {
             Ok((
-                context.face(&v.font(font), &font.symbol_fonts, style.vertical.ligatures)?,
+                context.face(&v.font(font), &font.symbol_fonts, style.settings.ligatures)?,
                 text,
             ))
         })
@@ -692,7 +692,7 @@ fn lay_out(
             Section::Image { path } => {
                 let path = local_path(&path)?;
                 let height = u32::try_from(image_height).unwrap_or(1);
-                let conversion = style.vertical.image_conversion();
+                let conversion = style.settings.image_conversion();
                 let stretch = style.resolution.stretch();
                 let file = Path::new(path);
                 let image =
@@ -714,7 +714,7 @@ fn lay_out(
                 let face = context.face(
                     &Variant::of(s).font(font),
                     &font.symbol_fonts,
-                    style.vertical.ligatures,
+                    style.settings.ligatures,
                 )?;
                 let advance = context.engine.advance(&face, &text, size, style.resolution);
                 let ink = context

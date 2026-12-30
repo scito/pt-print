@@ -10,9 +10,10 @@ use crate::line::{self, Line};
 use crate::markdown;
 use crate::max_len::{self, Fitted, Limit};
 use crate::resolution::Resolution;
+use crate::settings::JobSettings;
 use crate::size_search;
 use crate::text::{Align, Rendered, TextError};
-use crate::vertical::{Angle, VAlign, Vertical};
+use crate::vertical::{Angle, VAlign};
 
 /// The "tape" of an unrotated block without a length: no limit along the label.
 const UNLIMITED: u32 = 1 << 20;
@@ -43,12 +44,12 @@ pub(crate) fn render_rotated(
         context.face(
             &line.font.font,
             &line.font.symbol_fonts,
-            style.vertical.ligatures,
+            style.settings.ligatures,
         )?;
     }
-    let vertical = style.vertical;
-    let limit = Limit::of(&vertical);
-    if vertical.angle == Angle::Half {
+    let settings = style.settings;
+    let limit = Limit::of(&settings);
+    if settings.angle == Angle::Half {
         return half_turn(context, lines, style, limit);
     }
     quarter_turn(context, lines, style, limit)
@@ -62,11 +63,11 @@ fn half_turn(
     style: &LabelStyle,
     limit: Option<Limit>,
 ) -> Result<Rendered, RenderError> {
-    let normal = |vertical: Vertical| LabelStyle {
-        vertical: Vertical {
+    let normal = |settings: JobSettings| LabelStyle {
+        settings: JobSettings {
             rotate: false,
             rotate_repeat: false,
-            ..vertical
+            ..settings
         },
         ..style.clone()
     };
@@ -75,17 +76,17 @@ fn half_turn(
             text_block(context, lines, style, false)
         })
     };
-    let (Some(limit), true) = (limit, style.vertical.rotate_repeat) else {
+    let (Some(limit), true) = (limit, style.settings.rotate_repeat) else {
         let turn = |bitmap: Bitmap| bitmap.rotate_half();
-        return Ok(block(context, &normal(style.vertical))?.map(turn));
+        return Ok(block(context, &normal(style.settings))?.map(turn));
     };
     // one copy at most as long as the length
     let copy = block(
         context,
-        &normal(Vertical {
+        &normal(JobSettings {
             max_len: Some(limit.length),
             fixed_len: None,
-            ..style.vertical
+            ..style.settings
         }),
     )?
     .map(|bitmap| bitmap.rotate_half());
@@ -98,7 +99,7 @@ fn half_turn(
                 let font = &line.font;
                 (&font.font, &font.symbol_fonts, font.size_at(size))
             });
-    let face = context.face(font, symbols, style.vertical.ligatures)?;
+    let face = context.face(font, symbols, style.settings.ligatures)?;
     let space = context.engine.advance(&face, " ", size, style.resolution);
     let period = copy
         .bitmap
@@ -123,20 +124,20 @@ fn quarter_turn(
     let unrotated = LabelStyle {
         print_width: length_px.unwrap_or(UNLIMITED),
         resolution,
-        vertical: Vertical {
+        settings: JobSettings {
             max_len: None,
             fixed_len: None,
             vmargin: Ends::default(),
             rotate: false,
             rotate_repeat: false,
-            ..style.vertical
+            ..style.settings
         },
         ..style.clone()
     };
     let space = style.print_width;
     let block =
         context.attempt(|context| compact_block(context, lines, &unrotated, space, limit))?;
-    let repeat = style.vertical.rotate_repeat;
+    let repeat = style.settings.rotate_repeat;
     let fixed = limit.is_some_and(|limit| limit.fixed);
     let Rendered { bitmap, size } = match length_px {
         Some(length) if !block.value.cut && repeat => {
@@ -157,7 +158,7 @@ fn quarter_turn(
         }
     };
     let across = max_len::fit_to(&bitmap, space, style.align());
-    let turned = if style.vertical.angle == Angle::Quarter {
+    let turned = if style.settings.angle == Angle::Quarter {
         across.rotate_counterclockwise()
     } else {
         across.rotate_clockwise()
@@ -194,7 +195,7 @@ fn compact_block(
         {
             let smallest = LabelStyle {
                 print_width: UNLIMITED,
-                ..at_size(style, Some(style.vertical.min_size()))
+                ..at_size(style, Some(style.settings.min_size()))
             };
             let block = text_block(context, lines, &smallest, true)?;
             if block.bitmap.width() > space {
@@ -239,7 +240,7 @@ fn search(
         lines.to_vec()
     };
     let estimated = line::is_automatic(&fonts) && (!growing.is_empty() || lines.is_empty());
-    let min = style.vertical.min_size();
+    let min = style.settings.min_size();
     let probe = if estimated {
         let smallest = at_size(style, Some(min));
         Some(context.probe(|context| text_block(context, &growing, &smallest, true))?)
@@ -258,7 +259,7 @@ fn search(
     let estimate = u64::from(min.as_centi_points()) * u64::from(space) / u64::from(width);
     let estimate = FontSize::centi_points(u32::try_from(estimate).unwrap_or(u32::MAX));
     let mut cap = size_search::above(estimate, min);
-    if let Some(max) = style.vertical.max_font_size {
+    if let Some(max) = style.settings.max_font_size {
         cap = cap.min(max);
     }
     max_len::fit(context, &at_size(style, Some(cap)), space, compact)
@@ -302,7 +303,7 @@ fn too_long(
     Ok(fit_rows(
         bitmap,
         limit.length.to_px(style.resolution.along),
-        style.vertical.valign,
+        style.settings.valign,
     ))
 }
 
@@ -347,9 +348,9 @@ fn at_size(style: &LabelStyle, size: Option<FontSize>) -> LabelStyle {
         return style.clone();
     }
     LabelStyle {
-        vertical: Vertical {
+        settings: JobSettings {
             max_font_size: size,
-            ..style.vertical
+            ..style.settings
         },
         ..style.clone()
     }

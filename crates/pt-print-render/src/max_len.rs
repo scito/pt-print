@@ -9,9 +9,9 @@ use crate::font_size::FontSize;
 use crate::layout_option::LayoutOption;
 use crate::length::Length;
 use crate::line::{Line, first_text};
+use crate::settings::JobSettings;
 use crate::size_search;
 use crate::text::{Align, Rendered, TextError};
-use crate::vertical::Vertical;
 
 /// Range of `--max-length` and `--fixed-length` (FR-LAY-01, Q-130 (4), Q-145 (1)): 1–1000 mm in hundredths of a millimetre.
 const RANGE_CENTI_MM: std::ops::RangeInclusive<u32> = 100..=100_000;
@@ -37,10 +37,10 @@ pub(crate) struct Limit {
 
 impl Limit {
     /// `--max-length` or `--fixed-length`, which exclude each other (V32).
-    pub fn of(vertical: &Vertical) -> Option<Self> {
+    pub fn of(settings: &JobSettings) -> Option<Self> {
         let limit = |length, fixed| Self { length, fixed };
-        let at_most = vertical.max_len.map(|length| limit(length, false));
-        at_most.or(vertical.fixed_len.map(|length| limit(length, true)))
+        let at_most = settings.max_len.map(|length| limit(length, false));
+        at_most.or(settings.fixed_len.map(|length| limit(length, true)))
     }
 
     /// The option it comes from, for messages.
@@ -76,7 +76,7 @@ pub(crate) fn within_length(
     style: &LabelStyle,
     mut render: impl FnMut(&mut Context<'_>, &LabelStyle) -> Result<Rendered, RenderError>,
 ) -> Result<Rendered, RenderError> {
-    let Some(limit) = Limit::of(&style.vertical) else {
+    let Some(limit) = Limit::of(&style.settings) else {
         return render(context, style);
     };
     let max_px = limit.length.to_px(style.resolution.along);
@@ -112,16 +112,16 @@ pub(crate) fn fit(
 ) -> Result<Fitted, RenderError> {
     let mut attempt = |context: &mut Context<'_>, max_font_size: Option<FontSize>| {
         let limited = LabelStyle {
-            vertical: Vertical {
+            settings: JobSettings {
                 max_font_size,
-                ..style.vertical
+                ..style.settings
             },
             ..style.clone()
         };
         context.attempt(|context| render(context, &limited))
     };
     let fits = |attempt: &Attempt<Rendered>| attempt.value.bitmap.width() <= max_px;
-    let first = attempt(context, style.vertical.max_font_size)?;
+    let first = attempt(context, style.settings.max_font_size)?;
     if fits(&first) {
         return Ok(Ok(context.keep(first)));
     }
@@ -131,7 +131,7 @@ pub(crate) fn fit(
     };
     // down from the size chosen without the limit
     let attempt = |size| attempt(context, Some(size));
-    let fitted = size_search::downwards(chosen, style.vertical.min_size(), attempt, fits)?;
+    let fitted = size_search::downwards(chosen, style.settings.min_size(), attempt, fits)?;
     Ok(fitted.map(|best| context.keep(best)))
 }
 

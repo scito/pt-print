@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 
 use pt_print_protocol::device;
 use pt_print_render::{
-    Align, Dither, Ends, FontSize, FrameStyle, Length, MAX_TEXT_THRESHOLD, QrEcc, SymbolFonts,
-    Vertical, VerticalSetting, measure_extra_valid,
+    Align, Dither, Ends, FontSize, FrameStyle, JobSettings, Length, MAX_TEXT_THRESHOLD, QrEcc,
+    Setting, SymbolFonts, measure_extra_valid,
 };
 use toml::{Table, Value};
 
@@ -245,7 +245,7 @@ pub(crate) fn set(values: &mut ConfigValues, option: OptionId, value: &Value) ->
         _ => {
             let setting = file_setting(option, value);
             if let Some(setting) = setting {
-                values.vertical.apply(setting);
+                values.job.apply(setting);
             }
             setting.is_some()
         }
@@ -254,16 +254,16 @@ pub(crate) fn set(values: &mut ConfigValues, option: OptionId, value: &Value) ->
 
 /// The setting of a key of FR-TXT-07: a switch, a number or a string with the value of the option
 /// (only whole words, Q-188 (1)).
-fn file_setting(option: OptionId, value: &Value) -> Option<VerticalSetting> {
+fn file_setting(option: OptionId, value: &Value) -> Option<Setting> {
     let text = match (option, value) {
         // M11.5, Q-142
-        (OptionId::VMargin, _) => return ends(value).map(VerticalSetting::VMargin),
+        (OptionId::VMargin, _) => return ends(value).map(Setting::VMargin),
         // `true` is the option without a value (FR-OUT-09, FR-EXT-11)
         (OptionId::Frame, Value::Boolean(true)) => {
-            return Some(VerticalSetting::Frame(Some(FrameStyle::default())));
+            return Some(Setting::Frame(Some(FrameStyle::default())));
         }
         (OptionId::Dither, Value::Boolean(true)) => {
-            return Some(VerticalSetting::Dither(Dither::Pairs));
+            return Some(Setting::Dither(Dither::Pairs));
         }
         (_, Value::Boolean(on)) => {
             let off = option.switched_off()?;
@@ -410,7 +410,7 @@ pub struct ConfigValues {
     /// `align` (FR-TXT-05).
     pub align: Option<Align>,
     /// The other settings before the first of their options (FR-CLI-03).
-    pub vertical: Vertical,
+    pub job: JobSettings,
 }
 
 #[cfg(test)]
@@ -571,7 +571,7 @@ mod tests {
                     lp_options: Some("-d Label".into()),
                     bt_port: None
                 },
-                vertical: Vertical {
+                job: JobSettings {
                     image_threshold: Some(70),
                     dither: Dither::Pairs,
                     valign: VAlign::Top,
@@ -591,7 +591,7 @@ mod tests {
                     rotate_repeat: false,
                     angle: Angle::ThreeQuarters,
                     flag: true,
-                    no_fold_marks: true,
+                    fold_marks: false,
                     cable_diameter: Some(Length::mm(5)),
                     invert: true,
                     frame: Some(FrameStyle::Round),
@@ -601,7 +601,7 @@ mod tests {
                         first: Length::mm(1),
                         second: Length::Px(2)
                     },
-                    ..Vertical::default()
+                    ..JobSettings::default()
                 }
             }
         );
@@ -721,10 +721,10 @@ mod tests {
             );
         }
         for text in ["vmargin = \"3:20px\"", "vmargin = [3, \"20px\"]"] {
-            assert_eq!(parse(text).unwrap().vertical.vmargin, two, "{text}");
+            assert_eq!(parse(text).unwrap().job.vmargin, two, "{text}");
         }
         assert_eq!(
-            parse("vmargin = 1").unwrap().vertical.vmargin,
+            parse("vmargin = 1").unwrap().job.vmargin,
             Ends::both(Length::mm(1))
         );
         for text in [
@@ -778,12 +778,9 @@ mod tests {
         let values = parse("line-spacing = 2\nline-gap = 1.5").unwrap();
         // Q-138, Q-187: "auto" is the same as not set
         let auto = parse("line-spacing = \"auto\"\nline-gap = \"auto\"").unwrap();
-        assert_eq!(
-            (auto.vertical.line_spacing, auto.vertical.line_gap),
-            (None, None)
-        );
-        assert_eq!(values.vertical.line_spacing, LineSpacing::parse("2"));
-        assert_eq!(values.vertical.line_gap, Some(Length::CentiMm(150)));
+        assert_eq!((auto.job.line_spacing, auto.job.line_gap), (None, None));
+        assert_eq!(values.job.line_spacing, LineSpacing::parse("2"));
+        assert_eq!(values.job.line_gap, Some(Length::CentiMm(150)));
         for text in [
             "valign = \"middle\"",
             "vbox = \"x-height\"",

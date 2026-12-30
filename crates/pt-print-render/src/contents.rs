@@ -6,8 +6,9 @@ use crate::bitmap::Bitmap;
 use crate::compose::{RenderError, RenderEvent};
 use crate::font_size::FontSize;
 use crate::job::Job;
+use crate::settings::JobSettings;
 use crate::text::{Align, TextError, TextEvent};
-use crate::vertical::{Angle, VAlign, VBox, Vertical};
+use crate::vertical::{Angle, VAlign, VBox};
 
 /// A side of an element of the label.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -102,7 +103,7 @@ pub(crate) struct Notes {
 /// `margins` are the rows above and below the space it was rendered into.
 pub(crate) fn of_job(
     job: &Job,
-    vertical: &Vertical,
+    settings: &JobSettings,
     align: Align,
     image: &Bitmap,
     margins: (u32, u32),
@@ -124,7 +125,7 @@ pub(crate) fn of_job(
                 TextEvent::ChoosingFontSize(size) | TextEvent::SettingFontSize(size),
             ) if !font_sizes.contains(size) => font_sizes.push(*size),
             RenderEvent::Forced(RenderError::Text(error)) => {
-                if let Some(cut) = text_sides(error, vertical, align) {
+                if let Some(cut) = text_sides(error, settings, align) {
                     contents.clipped = true;
                     sides.extend(cut);
                 }
@@ -138,7 +139,7 @@ pub(crate) fn of_job(
     sides.sort_unstable();
     sides.dedup();
     // the halves of a flag label are cut inside of it
-    if !(vertical.flag && matches!(job, Job::Text(_))) {
+    if !(settings.flag && matches!(job, Job::Text(_))) {
         for side in sides {
             contents.cuts.extend(cuts(image, side, margins));
         }
@@ -147,7 +148,7 @@ pub(crate) fn of_job(
 }
 
 /// The sides where a text block with this error was cut off; `None` if the error cuts nothing.
-fn text_sides(error: &TextError, vertical: &Vertical, align: Align) -> Option<Vec<Side>> {
+fn text_sides(error: &TextError, settings: &JobSettings, align: Align) -> Option<Vec<Side>> {
     let across = match error {
         TextError::TooLarge { .. } => true,
         TextError::TooLong { .. }
@@ -156,9 +157,9 @@ fn text_sides(error: &TextError, vertical: &Vertical, align: Align) -> Option<Ve
         _ => return None,
     };
     // the block before it is turned: rows cut by --valign, columns by -a
-    let rows = match vertical.valign {
+    let rows = match settings.valign {
         // with these boxes ink can go beyond both edges
-        _ if matches!(vertical.vbox, VBox::Font | VBox::Cap) => vec![Side::Top, Side::Bottom],
+        _ if matches!(settings.vbox, VBox::Font | VBox::Cap) => vec![Side::Top, Side::Bottom],
         VAlign::Center => vec![Side::Top, Side::Bottom],
         VAlign::Top => vec![Side::Bottom],
         VAlign::Bottom => vec![Side::Top],
@@ -170,20 +171,20 @@ fn text_sides(error: &TextError, vertical: &Vertical, align: Align) -> Option<Ve
     };
     let turn =
         |sides: Vec<Side>, angle| sides.into_iter().map(|side| turned(side, angle)).collect();
-    Some(if vertical.upright {
+    Some(if settings.upright {
         // -a places the letters of a column along the label, --valign the columns across it
-        match (across, vertical.angle) {
+        match (across, settings.angle) {
             (true, _) => rows,
             (false, Angle::ThreeQuarters) => turn(columns, Angle::Half),
             (false, _) => columns,
         }
-    } else if !vertical.rotated() {
+    } else if !settings.rotated() {
         if across { rows } else { columns }
-    } else if vertical.angle == Angle::Half {
+    } else if settings.angle == Angle::Half {
         turn(if across { rows } else { columns }, Angle::Half)
     } else {
         // across the tape lie the columns of the block, along it its rows
-        turn(if across { columns } else { rows }, vertical.angle)
+        turn(if across { columns } else { rows }, settings.angle)
     })
 }
 
@@ -272,19 +273,19 @@ mod tests {
             half: 1,
             dpi: 180,
         };
-        let lost = |error, vertical: Vertical| text_sides(error, &vertical, Align::Left);
-        let top = Vertical {
+        let lost = |error, settings: JobSettings| text_sides(error, &settings, Align::Left);
+        let top = JobSettings {
             valign: VAlign::Top,
-            ..Vertical::default()
+            ..JobSettings::default()
         };
         assert_eq!(
-            lost(&too_large, Vertical::default()),
+            lost(&too_large, JobSettings::default()),
             Some(vec![Side::Top, Side::Bottom])
         );
         assert_eq!(lost(&too_large, top), Some(vec![Side::Bottom]));
         assert_eq!(lost(&too_long, top), Some(vec![Side::End]));
         // -r: across the tape lies the length of the text
-        let rotated = Vertical {
+        let rotated = JobSettings {
             rotate: true,
             angle: Angle::Quarter,
             ..top
@@ -292,14 +293,14 @@ mod tests {
         assert_eq!(lost(&too_large, rotated), Some(vec![Side::Top]));
         assert_eq!(lost(&too_long, rotated), Some(vec![Side::End]));
         // --vertical: -a goes along the label, from its end with 270 degrees
-        let upright = Vertical {
+        let upright = JobSettings {
             upright: true,
             angle: Angle::Quarter,
             ..top
         };
         assert_eq!(lost(&too_large, upright), Some(vec![Side::Bottom]));
         assert_eq!(lost(&too_long, upright), Some(vec![Side::End]));
-        let other = Vertical {
+        let other = JobSettings {
             angle: Angle::ThreeQuarters,
             ..upright
         };

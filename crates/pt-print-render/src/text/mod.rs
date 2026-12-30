@@ -17,8 +17,9 @@ use crate::compose::RenderEvent;
 use crate::font_size::FontSize;
 use crate::line::LineFont;
 use crate::resolution::Resolution;
+use crate::settings::JobSettings;
 use crate::size_search::smaller;
-use crate::vertical::{Frame, LineInk, Measures, Problems, VBox, Vertical};
+use crate::vertical::{LineInk, LineSpace, Measures, Problems, VBox};
 use crate::words::named;
 use crate::{line, vertical};
 
@@ -61,7 +62,7 @@ pub struct TextStyle<'a> {
     /// `-a`.
     pub align: Align,
     /// `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap` (FR-TXT-07).
-    pub vertical: Vertical,
+    pub settings: JobSettings,
     /// `--measure-extra`: added to the measuring text with `--vbox measure` (Q-141).
     pub measure_extra: &'a str,
     /// `-f`: errors of a block that does not fit become warnings (FR-CLI-14).
@@ -125,7 +126,7 @@ pub(crate) fn render_text(
             format!(
                 "{}{MEASURE_SUFFIX}{}",
                 row.text,
-                style.vertical.measuring_extra(style.measure_extra)
+                style.settings.measuring_extra(style.measure_extra)
             )
         })
         .collect();
@@ -144,15 +145,15 @@ pub(crate) fn render_text(
     let mut size = engine
         .find_size(
             print_width,
-            style.vertical.min_size(),
-            style.vertical.max_font_size,
+            style.settings.min_size(),
+            style.settings.max_font_size,
             |engine, size| {
                 let measures = engine.measures(rows, &texts, size, style.resolution);
-                style.vertical.block_height(&measures, across)
+                style.settings.block_height(&measures, across)
             },
         )
         .ok_or_else(not_found)?;
-    let shrinks = style.vertical.shrinks() || line::is_mixed(&fonts);
+    let shrinks = style.settings.shrinks() || line::is_mixed(&fonts);
     if !shrinks {
         events.extend(line::size_events(&fonts, size));
     }
@@ -166,8 +167,8 @@ pub(crate) fn render_text(
             }
             // `font`, `cap`, lines of different sizes: smaller until the ink fits (Q-128, Q-139,
             // Q-214)
-            Err(error) if shrinks && style.vertical.shrinkable(&error) => {
-                match smaller(size, style.vertical.min_size()) {
+            Err(error) if shrinks && style.settings.shrinkable(&error) => {
+                match smaller(size, style.settings.min_size()) {
                     Some(next) => size = next,
                     // `-f`: at 4 pt with warnings (FR-CLI-14)
                     None if style.force => break,
@@ -208,7 +209,7 @@ fn frame_height(style: &TextStyle, measures: &[Measures]) -> u32 {
         return style.print_width;
     }
     let height = style
-        .vertical
+        .settings
         .block_height(measures, style.resolution.across);
     u32::try_from(height.max(1)).unwrap_or(u32::MAX)
 }
@@ -253,7 +254,7 @@ fn render_lines(
         .zip(measures.iter().zip(&heights))
         .map(|(bounds, (measures, max_height))| {
             let (top, bottom) = (i64::from(bounds.top), i64::from(bounds.bottom));
-            match style.vertical.box_edges(measures) {
+            match style.settings.box_edges(measures) {
                 None => LineInk::ink(top, bottom, bottom - measures.z_bottom, *max_height),
                 Some((box_top, _)) => LineInk {
                     top,
@@ -268,18 +269,18 @@ fn render_lines(
         lines: rows.len().max(1),
     };
     let placement = vertical::place_with(
-        &style.vertical,
+        &style.settings,
         &inks,
-        &Frame::new(&style.vertical, print_width, &measures, &heights, across),
+        &LineSpace::new(&style.settings, print_width, &measures, &heights, across),
         too_large(),
         problems,
     )?;
-    if style.vertical.vbox != VBox::Ink && !vertical::ink_fits(&placement, &inks, print_width) {
+    if style.settings.vbox != VBox::Ink && !vertical::ink_fits(&placement, &inks, print_width) {
         problems.report(too_large())?;
     }
 
     let mut bitmap = Bitmap::new(length as u32, height);
-    let overlap = style.vertical.may_overlap(&measures, across);
+    let overlap = style.settings.may_overlap(&measures, across);
     let mut separate = Vec::new();
     for ((row, bounds), baseline) in rows.iter().zip(&boxes).zip(&placement.baselines) {
         let align_offset = match style.align {
@@ -329,7 +330,7 @@ mod tests {
             print_width,
             resolution: Resolution::square(180),
             align: Align::Left,
-            vertical: Vertical::default(),
+            settings: JobSettings::default(),
             measure_extra: "",
             force: false,
             compact: false,

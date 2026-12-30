@@ -15,10 +15,11 @@ use crate::max_len::{self, Limit};
 use crate::numeric::{extent, round_i64};
 use crate::resolution::Resolution;
 use crate::rotate::fit_rows;
+use crate::settings::JobSettings;
 use crate::size_search::{self, smaller};
 use crate::text::{Align, Face, Ligatures, MEASURE_SUFFIX, Rendered, TextBox, TextError};
 use crate::vertical::{
-    self, Angle, Frame, LineBox, LineDistribution, LineInk, Measures, Problems, VAlign, Vertical,
+    self, Angle, LineBox, LineDistribution, LineInk, LineSpace, Measures, Problems, VAlign,
 };
 
 /// A column: the letters of one line of the block.
@@ -69,7 +70,7 @@ struct Block<'a> {
     /// `evenly` and `between` spread the rows over `--fixed-length` (Q-155).
     spread: bool,
     /// The options that place the rows; `--valign` acts across the tape instead.
-    vertical: Vertical,
+    settings: JobSettings,
     resolution: Resolution,
 }
 
@@ -170,7 +171,7 @@ impl Block<'_> {
             })
             .collect();
         let baselines = self.baselines(context, size, extra, &inks, spread);
-        let gap = match self.vertical.column_gap {
+        let gap = match self.settings.column_gap {
             Some(gap) => i64::from(gap.to_px(across)),
             None => half(line::largest(&self.fonts, size), across),
         };
@@ -212,7 +213,7 @@ impl Block<'_> {
         inks: &[Vec<TextBox>],
         spread: Option<i64>,
     ) -> Vec<i64> {
-        let suffix = format!("{MEASURE_SUFFIX}{}", self.vertical.measuring_extra(extra));
+        let suffix = format!("{MEASURE_SUFFIX}{}", self.settings.measuring_extra(extra));
         // columns in different fonts or sizes share the rows (Q-214)
         let mut font_measures: Option<Measures> = None;
         let mut suffix_ink = TextBox::default();
@@ -258,9 +259,9 @@ impl Block<'_> {
 
     /// The baselines of rows with the ink `rows`, from a block starting at 0.
     fn place(&self, rows: &[(i64, i64)], measures: &Measures, spread: Option<i64>) -> Vec<i64> {
-        let vertical = &self.vertical;
+        let settings = &self.settings;
         let highest = rows.iter().map(|row| row.1 - row.0).max().unwrap_or(0);
-        let edges = vertical.box_edges(measures);
+        let edges = settings.box_edges(measures);
         let line_box = LineBox {
             height: edges.map_or(highest, |(top, bottom)| bottom - top),
             edges,
@@ -277,10 +278,10 @@ impl Block<'_> {
             })
             .collect();
         // the rows exactly P apart; free space only if they are spread over --fixed-length
-        let pitch = vertical.minimum(measures, measures, self.resolution.across);
+        let pitch = settings.minimum(measures, measures, self.resolution.across);
         let gaps = i64::try_from(rows.len().saturating_sub(1)).unwrap_or(0);
         let block = gaps * pitch + line_box.height;
-        let frame = Frame {
+        let space = LineSpace {
             print_width: block.max(spread.unwrap_or(0)),
             boxes: vec![line_box; rows.len()],
             explicit: Some(vec![pitch; rows.len()]),
@@ -289,7 +290,7 @@ impl Block<'_> {
         // The limits along the label are checked with the ink; a frame that is too small only
         // moves the whole block.
         let unused = TextError::FontSizeNotFound;
-        vertical::place_with(vertical, &inks, &frame, unused, &mut Problems::new(true))
+        vertical::place_with(settings, &inks, &space, unused, &mut Problems::new(true))
             .map_or_else(|_| Vec::new(), |placement| placement.baselines)
     }
 
@@ -313,8 +314,8 @@ impl Block<'_> {
     fn search(&self, context: &mut Context<'_>, extra: &str) -> Option<FontSize> {
         let fits = |size| self.fits(&self.layout(context, size, extra));
         let max = FontSize::centi_points(u32::MAX / 2);
-        let max = self.vertical.max_font_size.unwrap_or(max);
-        size_search::by_bisection(self.vertical.min_size(), max, fits)
+        let max = self.settings.max_font_size.unwrap_or(max);
+        size_search::by_bisection(self.settings.min_size(), max, fits)
     }
 
     /// Draws the letters into an image of the whole block; letters of a column with a common dot
@@ -423,7 +424,7 @@ pub(crate) fn render_upright(
     }
     // rendered at the dpi across the tape and stretched after turning, like images (FR-PRN-07)
     let resolution = Resolution::square(style.resolution.across);
-    let limit = Limit::of(&style.vertical);
+    let limit = Limit::of(&style.settings);
     let fixed = limit.filter(|limit| limit.fixed);
     let (columns, rows) = columns(lines, style.align());
     let block = Block {
@@ -436,12 +437,12 @@ pub(crate) fn render_upright(
         limit,
         spread: fixed.is_some()
             && matches!(
-                style.vertical.distribution,
+                style.settings.distribution,
                 LineDistribution::Evenly | LineDistribution::Between
             ),
-        vertical: Vertical {
+        settings: JobSettings {
             valign: VAlign::Center,
-            ..style.vertical
+            ..style.settings
         },
         resolution,
     };
@@ -454,12 +455,12 @@ pub(crate) fn render_upright(
         ),
         None => bitmap,
     };
-    let turned = if style.vertical.angle == Angle::ThreeQuarters {
+    let turned = if style.settings.angle == Angle::ThreeQuarters {
         bitmap.rotate_clockwise()
     } else {
         bitmap.rotate_counterclockwise()
     };
-    let label = fit_rows(&turned, style.print_width, style.vertical.valign)
+    let label = fit_rows(&turned, style.print_width, style.settings.valign)
         .stretch_along(style.resolution.stretch());
     let bitmap = match fixed {
         // exactly the length along the tape, also in high resolution
@@ -489,7 +490,7 @@ fn render_block(
 ) -> Result<Rendered, RenderError> {
     let extra = style.measure_extra.as_str();
     let automatic = line::is_automatic(&block.fonts);
-    let min = block.vertical.min_size();
+    let min = block.settings.min_size();
     let mut size = line::largest(&block.fonts, FontSize::AUTOMATIC);
     if automatic {
         let smallest = block.layout(context, min, extra);
@@ -505,8 +506,8 @@ fn render_block(
     let mut layout = block.layout(context, size, extra);
     // `--vbox cap` and `--tight-lines`: smaller until no dot is shared (Q-139, Q-143)
     let mut drawn = block.draw(context, &layout, size, &mut Problems::strict());
-    while let (Err(error), true) = (&drawn, automatic && block.vertical.shrinks()) {
-        if !block.vertical.shrinkable(error) {
+    while let (Err(error), true) = (&drawn, automatic && block.settings.shrinks()) {
+        if !block.settings.shrinkable(error) {
             break;
         }
         match smaller(size, min) {

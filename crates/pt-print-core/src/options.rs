@@ -5,8 +5,8 @@
 use std::fmt;
 
 use pt_print_render::{
-    Angle, DEFAULT_IMAGE_THRESHOLD, Direction, Ligatures, LineDistribution, MIN_FONT_SIZE, QrEcc,
-    VAlign, VBox, Vertical,
+    Angle, DEFAULT_IMAGE_THRESHOLD, Direction, JobSettings, Ligatures, LineDistribution,
+    MIN_FONT_SIZE, QrEcc, VAlign, VBox,
 };
 use toml::Value;
 
@@ -193,7 +193,7 @@ options! {
     /// `--cable-diameter` (FR-LAY-08, M11.11).
     CableDiameter "cable-diameter" Setting = NONE;
     /// `--fold-marks` (FR-LAY-08, M11.11).
-    FoldMarks "fold-marks" Setting = || Some((!Vertical::default().no_fold_marks).into());
+    FoldMarks "fold-marks" Setting = || Some(JobSettings::default().fold_marks.into());
     /// `--no-fold-marks` (FR-LAY-08, M11.11).
     NoFoldMarks "no-fold-marks" Setting;
     /// `--max-font-size` (FR-LAY-03, M11.7).

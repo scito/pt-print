@@ -7,8 +7,8 @@ use std::ops::RangeInclusive;
 
 use pt_print_protocol::{DeviceInfo, device};
 use pt_print_render::{
-    Angle, Ends, FontSetting, FontSize, InvalidCharacter, Job, Vertical, VerticalSetting,
-    is_font_file, overlay_group,
+    Angle, Ends, FontSetting, FontSize, InvalidCharacter, Job, JobSettings, Setting, is_font_file,
+    overlay_group,
 };
 
 use crate::arguments::{Arguments, TransportKind};
@@ -460,7 +460,7 @@ fn settings(
         // Alignment before the first `-a` (Q-91); without the key by the text (FR-EXT-18).
         align: config.align,
         // The order-dependent settings before the first of their options (FR-CLI-03).
-        vertical: config.vertical,
+        job: config.job,
         measure_extra: global.measure_extra.clone().unwrap_or_default(),
         markdown: global.markdown.unwrap_or(false),
         latex: global.latex.unwrap_or(false),
@@ -689,7 +689,7 @@ fn has_print_commands(args: &Arguments) -> bool {
 
 /// Splits the jobs at the cuts into sections (FR-CUT, Q-92): sections without visible jobs are
 /// dropped (so `-C -C` is one cut), each section starts with the settings of the earlier ones:
-/// the alignment (Q-91) and the vertical placement (FR-TXT-07) stay in effect.
+/// the alignment (Q-91) and the other settings stay in effect.
 /// Returns the sections and whether a cut stands before the first and after the last one.
 fn sections(jobs: &[Job], cuts: &[usize]) -> (Vec<Vec<Job>>, bool, bool) {
     let visible = Job::is_visible;
@@ -845,7 +845,7 @@ fn check_removed(args: &Arguments) -> Result<(), ValidationError> {
 /// after the configuration keys and the options before it (FR-CLI-03, Q-143, Q-144 (3),
 /// Q-147).
 fn check_blocks(jobs: &[Job], settings: &Settings) -> Result<(), ValidationError> {
-    let (mut vertical, markdown, latex) = (settings.vertical, settings.markdown, settings.latex);
+    let (mut current, markdown, latex) = (settings.job, settings.markdown, settings.latex);
     let mut rotated = false;
     let mut flag = false;
     let mut upright = false;
@@ -853,61 +853,61 @@ fn check_blocks(jobs: &[Job], settings: &Settings) -> Result<(), ValidationError
     let mut angle = false;
     for (index, job) in jobs.iter().enumerate() {
         match job {
-            Job::Vertical(setting) => {
-                angle |= matches!(setting, VerticalSetting::Angle(_));
-                vertical.apply(*setting);
+            Job::Setting(setting) => {
+                angle |= matches!(setting, Setting::Angle(_));
+                current.apply(*setting);
             }
             // V48 (M13.6, Q-197 (3))
-            Job::Text(_) if vertical.flag && overlay_group(jobs, index) != (index, index) => {
+            Job::Text(_) if current.flag && overlay_group(jobs, index) != (index, index) => {
                 return Err(ValidationError::OverlayWithFlag);
             }
             // V36, V38 (M12.4, Q-155)
-            Job::Text(_) if let Some(option) = upright_conflict(&vertical, markdown, latex) => {
+            Job::Text(_) if let Some(option) = upright_conflict(&current, markdown, latex) => {
                 return Err(ValidationError::VerticalWith(option));
             }
-            Job::Text(_) if vertical.upright && vertical.angle == Angle::Half => {
+            Job::Text(_) if current.upright && current.angle == Angle::Half => {
                 return Err(ValidationError::VerticalUpsideDown);
             }
             // V17, V34, V16 (M11.11, Q-148 (1))
-            Job::Text(_) if vertical.flag_repeated() => {
+            Job::Text(_) if current.flag_repeated() => {
                 return Err(ValidationError::FlagWithRepeat);
             }
-            Job::Text(_) if vertical.flag && angle => return Err(ValidationError::AngleWithFlag),
-            Job::Text(_) if vertical.flag_without_length() => {
+            Job::Text(_) if current.flag && angle => return Err(ValidationError::AngleWithFlag),
+            Job::Text(_) if current.flag_without_length() => {
                 return Err(ValidationError::FlagWithoutLength);
             }
-            Job::Text(_) if vertical.tight_lines_conflict() => {
+            Job::Text(_) if current.tight_lines_conflict() => {
                 return Err(ValidationError::TightLinesWithSpacing);
             }
             // V15, V18, V16 (M11.10, Q-147)
-            Job::Text(_) if vertical.rotation_conflict() => {
+            Job::Text(_) if current.rotation_conflict() => {
                 return Err(ValidationError::RotateAndRepeat);
             }
-            Job::Text(_) if vertical.wrap_rotated() => return Err(ValidationError::WrapRotated),
-            Job::Text(_) if vertical.repeat_without_length() => {
+            Job::Text(_) if current.wrap_rotated() => return Err(ValidationError::WrapRotated),
+            Job::Text(_) if current.repeat_without_length() => {
                 return Err(ValidationError::RepeatWithoutLength);
             }
             // V20, V16 (M11.9, Q-146 (1))
-            Job::Text(_) if vertical.wrap && markdown => {
+            Job::Text(_) if current.wrap && markdown => {
                 return Err(ValidationError::MarkdownWithWrap);
             }
             // V39 (M12.5)
-            Job::Text(_) if vertical.wrap && latex => {
+            Job::Text(_) if current.wrap && latex => {
                 return Err(ValidationError::LatexWithWrap);
             }
-            Job::Text(_) if vertical.wrap_without_length() => {
+            Job::Text(_) if current.wrap_without_length() => {
                 return Err(ValidationError::WrapWithoutLength);
             }
             Job::Text(_) => {
-                if let Some((min, max)) = vertical.size_conflict() {
+                if let Some((min, max)) = current.size_conflict() {
                     return Err(ValidationError::MinAboveMax(min, max));
                 }
-                if vertical.length_conflict() {
+                if current.length_conflict() {
                     return Err(ValidationError::FixedLenWithMaxLen);
                 }
-                rotated |= vertical.rotated() || vertical.upright;
-                upright |= vertical.upright;
-                flag |= vertical.flag;
+                rotated |= current.rotated() || current.upright;
+                upright |= current.upright;
+                flag |= current.flag;
             }
             _ => {}
         }
@@ -915,22 +915,20 @@ fn check_blocks(jobs: &[Job], settings: &Settings) -> Result<(), ValidationError
     // V33: `--angle` on the command line, the configuration key alone is no error
     let angle = jobs
         .iter()
-        .any(|job| matches!(job, Job::Vertical(VerticalSetting::Angle(_))));
+        .any(|job| matches!(job, Job::Setting(Setting::Angle(_))));
     if angle && !rotated {
         return Err(ValidationError::AngleWithoutRotation);
     }
     // V37: the configuration key alone is no error
     let column_gap = jobs
         .iter()
-        .any(|job| matches!(job, Job::Vertical(VerticalSetting::ColumnGap(_))));
+        .any(|job| matches!(job, Job::Setting(Setting::ColumnGap(_))));
     if column_gap && !upright {
         return Err(ValidationError::ColumnGapWithoutVertical);
     }
     // V19: the configuration keys alone are no error
     let flag_option = jobs.iter().find_map(|job| match job {
-        Job::Vertical(VerticalSetting::FoldMarks(_) | VerticalSetting::CableDiameter(_)) => {
-            setting_option(job)
-        }
+        Job::Setting(Setting::FoldMarks(_) | Setting::CableDiameter(_)) => setting_option(job),
         _ => None,
     });
     if let (Some(option), false) = (flag_option, flag) {
@@ -940,17 +938,17 @@ fn check_blocks(jobs: &[Job], settings: &Settings) -> Result<(), ValidationError
 }
 
 /// The first option that `--vertical` can't be combined with (V36).
-fn upright_conflict(vertical: &Vertical, markdown: bool, latex: bool) -> Option<OptionId> {
+fn upright_conflict(current: &JobSettings, markdown: bool, latex: bool) -> Option<OptionId> {
     [
-        (vertical.rotate, OptionId::Rotate),
-        (vertical.rotate_repeat, OptionId::RotateRepeat),
-        (vertical.wrap, OptionId::Wrap),
-        (vertical.flag, OptionId::Flag),
+        (current.rotate, OptionId::Rotate),
+        (current.rotate_repeat, OptionId::RotateRepeat),
+        (current.wrap, OptionId::Wrap),
+        (current.flag, OptionId::Flag),
         (markdown, OptionId::Markdown),
         (latex, OptionId::Latex),
     ]
     .into_iter()
-    .find_map(|(applies, option)| (vertical.upright && applies).then_some(option))
+    .find_map(|(applies, option)| (current.upright && applies).then_some(option))
 }
 
 /// V21, V22. A margin from the configuration only applies when printing via USB/Bluetooth, not to

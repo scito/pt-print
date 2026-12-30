@@ -13,8 +13,8 @@ use pt_print_core::{
     AUTO, Align, Arguments, Auto, BtChannel, DEFAULT_MODEL, DataFile, Direction, Dither, Ends,
     FontQuery, FontSetting, FontSize, FrameStyle, GivenValue, GlobalOptions, JobListBuilder,
     Length, Ligatures, LineDistribution, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, NONE, OptionId,
-    Overlay, Platform, QrEcc, Scope, Sequence, SymbolFonts, TapeInfo, TextFileKind, TransportKind,
-    VAlign, VBox, ValidationError, VerticalSetting, measure_extra_valid, setting, tape_of_width,
+    Overlay, Platform, QrEcc, Scope, Sequence, Setting, SymbolFonts, TapeInfo, TextFileKind,
+    TransportKind, VAlign, VBox, ValidationError, measure_extra_valid, setting, tape_of_width,
 };
 
 /// Program name used in messages.
@@ -1148,7 +1148,7 @@ fn full_word(option: OptionId, value: &str) -> &str {
 }
 
 /// An option of FR-TXT-07: unknown or out-of-range values are invalid.
-fn vertical_setting(option: OptionId, value: String) -> Result<VerticalSetting, ArgsError> {
+fn order_setting(option: OptionId, value: String) -> Result<Setting, ArgsError> {
     setting(option, full_word(option, &value)).ok_or(ArgsError::InvalidValue { option, value })
 }
 
@@ -1321,7 +1321,7 @@ fn job_list(matches: &ArgMatches) -> Result<JobListBuilder, ArgsError> {
                 builder.font(FontSetting::SymbolFonts(fonts));
             }
             OptionId::FontSize => builder.font(FontSetting::Size(font_size(value)?)),
-            option => builder.vertical(vertical_setting(option, value)?),
+            option => builder.setting(order_setting(option, value)?),
         }
     }
     Ok(builder)

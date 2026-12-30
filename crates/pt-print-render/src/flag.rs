@@ -13,8 +13,9 @@ use crate::line::{Line, first_text};
 use crate::max_len::{self, Limit};
 use crate::numeric::round_u32;
 use crate::rotate;
+use crate::settings::JobSettings;
 use crate::text::{Align, Rendered, TextError};
-use crate::vertical::{Angle, VAlign, Vertical};
+use crate::vertical::{Angle, VAlign};
 
 /// Width of a fold mark: 0.3 mm (Q-130).
 const MARK: Length = Length::CentiMm(30);
@@ -84,12 +85,12 @@ pub(crate) fn render_flag(
     top: u32,
     frame: Option<&Frame>,
 ) -> Result<Rendered, RenderError> {
-    let vertical = style.vertical;
+    let settings = style.settings;
     let dpi = style.resolution.along;
     // V16 keeps -F without a length out; then a tenth of nothing is no flag
-    let length = Limit::of(&vertical).map_or(0, |limit| limit.length.to_px(dpi));
-    let wrap = wrap_area(vertical.cable_diameter, length, dpi);
-    let geometry = Geometry::new(length, wrap, !vertical.no_fold_marks, dpi)?;
+    let length = Limit::of(&settings).map_or(0, |limit| limit.length.to_px(dpi));
+    let wrap = wrap_area(settings.cable_diameter, length, dpi);
+    let geometry = Geometry::new(length, wrap, settings.fold_marks, dpi)?;
     let side = frame.map_or(0, Frame::side);
     let inside = Geometry {
         text: geometry
@@ -99,7 +100,7 @@ pub(crate) fn render_flag(
             .ok_or(TextError::FlagTooShort { length, wrap, dpi })?,
         ..geometry
     };
-    let (left, right, font_size) = if vertical.rotate {
+    let (left, right, font_size) = if settings.rotate {
         rotated_copies(context, lines, style, inside)?
     } else {
         copies(context, lines, style, inside)?
@@ -127,7 +128,7 @@ fn copies(
     geometry: Geometry,
 ) -> Result<(Bitmap, Bitmap, Option<FontSize>), RenderError> {
     let text = geometry.text;
-    let half = copy_style(style, lines, Length::Px(text), Vertical::default().angle);
+    let half = copy_style(style, lines, Length::Px(text), JobSettings::default().angle);
     let copy = match max_len::fit(context, &half, text, |context, style| {
         text_block(context, lines, style, false)
     })? {
@@ -197,7 +198,7 @@ fn rotated_copies(
             *error = as_half(error.clone());
         }
     }
-    let along = match style.vertical.valign {
+    let along = match style.settings.valign {
         VAlign::Bottom => Align::Left,
         VAlign::Center => Align::Center,
         VAlign::Top => Align::Right,
@@ -211,13 +212,13 @@ fn rotated_copies(
 /// to left are aligned right (FR-EXT-18).
 fn copy_style(style: &LabelStyle, lines: &[Line], length: Length, angle: Angle) -> LabelStyle {
     let copy = LabelStyle {
-        vertical: Vertical {
+        settings: JobSettings {
             flag: false,
             max_len: Some(length),
             fixed_len: None,
             rotate_repeat: false,
             angle,
-            ..style.vertical
+            ..style.settings
         },
         ..style.clone()
     };

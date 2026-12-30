@@ -39,6 +39,7 @@ mod preview;
 pub mod qr;
 mod resolution;
 mod rotate;
+mod settings;
 mod size_search;
 mod symbol_fonts;
 mod symbols;
@@ -81,6 +82,7 @@ pub use overview::{
 pub use preview::{LostLine, Note, Piece, TapePreview};
 pub use qr::{QrEcc, QrError};
 pub use resolution::Resolution;
+pub use settings::{JobSettings, Setting};
 pub use symbol_fonts::SymbolFonts;
 pub use symbols::{Symbol, SymbolGroup, find_symbols, symbol_groups};
 pub use text::{
@@ -88,6 +90,6 @@ pub use text::{
     MAX_TEXT_THRESHOLD, MIN_FONT_SIZE, TextError, TextEvent,
 };
 pub use vertical::{
-    Angle, LineDistribution, LineSpacing, VAlign, VBox, Vertical, VerticalSetting,
-    cable_diameter_in_range, column_gap_in_range, line_gap_in_range, measure_extra_valid,
+    Angle, LineDistribution, LineSpacing, VAlign, VBox, cable_diameter_in_range,
+    column_gap_in_range, line_gap_in_range, measure_extra_valid,
 };

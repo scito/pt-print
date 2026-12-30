@@ -7,7 +7,7 @@ use crate::bitmap::Bitmap;
 use crate::contents::Contents;
 use crate::frame::Frame;
 use crate::job::{Job, overlay_group};
-use crate::vertical::Vertical;
+use crate::settings::JobSettings;
 
 /// An element of the label: a print command with those that `--overlay` draws on top of it
 /// (FR-OUT-10).
@@ -50,7 +50,7 @@ impl Parts {
         &mut self,
         jobs: &[Job],
         index: usize,
-        vertical: &Vertical,
+        settings: &JobSettings,
         style: &LabelStyle,
     ) -> Result<(bool, Option<Frame>), RenderError> {
         let Some(job) = jobs.get(index) else {
@@ -60,14 +60,14 @@ impl Parts {
         // Not QR codes, which many scanners do not read white on black, nor cut marks (Q-153),
         // unless they are part of an overlay (Q-197 (4)).
         let black_on_white = single && matches!(job, Job::QrCode(_) | Job::Cutmark);
-        let invert = vertical.invert && !black_on_white;
+        let invert = settings.invert && !black_on_white;
         // The cut mark keeps the whole width of the tape (FR-OUT-06).
         self.vmargin = if matches!(job, Job::Cutmark) {
             (0, 0)
         } else {
-            style.margins(vertical)
+            style.margins(settings)
         };
-        let frame = self.frame_for(job, vertical, style, invert)?;
+        let frame = self.frame_for(job, settings, style, invert)?;
         Ok((invert, frame))
     }
 
@@ -115,23 +115,23 @@ impl Parts {
     fn frame_for(
         &mut self,
         job: &Job,
-        vertical: &Vertical,
+        settings: &JobSettings,
         style: &LabelStyle,
         inverted: bool,
     ) -> Result<Option<Frame>, RenderError> {
-        let Some(frame_style) = vertical.frame.filter(|_| job.is_visible()) else {
+        let Some(frame_style) = settings.frame.filter(|_| job.is_visible()) else {
             return Ok(None);
         };
-        let flag = vertical.flag && matches!(job, Job::Text(_));
+        let flag = settings.flag && matches!(job, Job::Text(_));
         if flag {
             self.close_frame();
         }
         if let Some((frame, _)) = self.open {
             return Ok(Some(frame));
         }
-        let (top, bottom) = style.margins(vertical);
+        let (top, bottom) = style.margins(settings);
         let space = style.space(top, bottom)?;
-        let stroke = vertical.frame_stroke;
+        let stroke = settings.frame_stroke;
         let frame = Frame::new(frame_style, stroke, style.resolution, top, space)?;
         if !flag {
             self.open = Some((frame, self.width()));

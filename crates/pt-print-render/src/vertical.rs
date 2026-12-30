@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The order-dependent settings of a label ([`VerticalSetting`], [`Vertical`]): placement of the
-//! lines across the tape (FR-TXT-07, Q-128), limits and layout modes (chapter 5), frame, images and
-//! drawings; and the placement of the lines itself.
+//! The placement of the lines across the tape (FR-TXT-07, Q-128) by the options for it.
 //!
 //! Coordinates are rows across the tape, 0 at the top edge, as in [`crate::text`].
 
 use std::fmt;
 
-use crate::bidi::Direction;
 use crate::bitmap::Bitmap;
 use crate::compose::{RenderError, RenderEvent, tolerated};
 use crate::decimal::{Hundredths, hundredths, hundredths_of_number};
-use crate::drawing::ViewBox;
-use crate::font_size::FontSize;
-use crate::frame::FrameStyle;
-use crate::image::{Conversion, DEFAULT_IMAGE_THRESHOLD, Dither};
-use crate::length::{Ends, Length};
-use crate::text::{Ligatures, MIN_FONT_SIZE, TextError};
+use crate::length::Length;
+use crate::settings::JobSettings;
+use crate::text::TextError;
 use crate::words::{named, words};
 
 /// `--valign`: where the block goes when space is left over (FR-TXT-07).
@@ -39,7 +33,7 @@ named!(VAlign {
 
 impl VAlign {
     /// Whether the block goes to an edge before the distribution (Q-138).
-    fn has_priority(self) -> bool {
+    pub(crate) fn has_priority(self) -> bool {
         self != Self::Center
     }
 
@@ -207,198 +201,7 @@ pub fn measure_extra_valid(extra: &str) -> bool {
     extra.chars().count() <= MAX_MEASURE_EXTRA && !extra.contains(['\n', '\r'])
 }
 
-/// One of the order-dependent options of the vertical placement (FR-CLI-03, FR-TXT-07).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VerticalSetting {
-    /// `--valign`.
-    VAlign(VAlign),
-    /// `--line-distribution`.
-    Distribution(LineDistribution),
-    /// `--line-spacing`; `None` for `normal` (not given, Q-138).
-    Spacing(Option<LineSpacing>),
-    /// `--line-gap`; `None` for `normal` (not given, Q-138).
-    Gap(Option<Length>),
-    /// `--vbox` (M11.3).
-    VBox(VBox),
-    /// `--vmargin` (M11.5, FR-OUT-06): for every job, not only text.
-    VMargin(Ends),
-    /// `--tight-lines` (`true`) or `--no-tight-lines` (`false`, M11.6).
-    TightLines(bool),
-    /// `--max-length` (FR-LAY-02, M11.7); `None` for `none`.
-    MaxLen(Option<Length>),
-    /// `--max-font-size` (FR-LAY-03, M11.7); `None` for `none`.
-    MaxFontSize(Option<FontSize>),
-    /// `--min-font-size` (FR-LAY-03, M11.7, Q-137).
-    MinFontSize(FontSize),
-    /// `--fixed-length` (FR-LAY-04, M11.8); `None` for `none`.
-    FixedLen(Option<Length>),
-    /// `--wrap` (`true`) or `--no-wrap` (`false`, FR-LAY-05, M11.9).
-    Wrap(bool),
-    /// `-r` (`true`) or `--no-rotate` (`false`, FR-LAY-06, M11.10).
-    Rotate(bool),
-    /// `--rotate-repeat` (`true`) or `--no-rotate-repeat` (`false`, FR-LAY-07, M11.10).
-    RotateRepeat(bool),
-    /// `--angle` (FR-LAY-06, M11.10).
-    Angle(Angle),
-    /// `-F` (`true`) or `--no-flag` (`false`, FR-LAY-08, M11.11).
-    Flag(bool),
-    /// `--fold-marks` (`true`) or `--no-fold-marks` (`false`, FR-LAY-08, M11.11).
-    FoldMarks(bool),
-    /// `--cable-diameter` (FR-LAY-08, M11.11); `None` for `none`.
-    CableDiameter(Option<Length>),
-    /// `--invert` (`true`) or `--no-invert` (`false`, FR-OUT-07, M12.2): for every job but QR
-    /// codes and cut marks, not only text.
-    Invert(bool),
-    /// `--vertical` (`true`) or `--no-vertical` (`false`, FR-LAY-09, M12.4).
-    Upright(bool),
-    /// `--column-gap` (FR-LAY-09, M12.4); `None` for `normal` (half the font size).
-    ColumnGap(Option<Length>),
-    /// `--draw-viewbox` (FR-EXT-06, M12.6); `None` for `none` (the bounding box of the path).
-    DrawViewBox(Option<ViewBox>),
-    /// `--draw-stroke` (FR-EXT-06, M12.6).
-    DrawStroke(Length),
-    /// `--draw-fill` (`true`) or `--no-draw-fill` (`false`, FR-EXT-06, M12.6).
-    DrawFill(bool),
-    /// `--image-threshold` in percent (FR-EXT-11).
-    ImageThreshold(u8),
-    /// `--dither` or `--no-dither` ([`Dither::Off`], FR-EXT-11).
-    Dither(Dither),
-    /// `--frame` or `--no-frame` (`None`, FR-OUT-09, M12.7): for every job, not only text.
-    Frame(Option<FrameStyle>),
-    /// `--frame-stroke` (FR-OUT-09, M12.7).
-    FrameStroke(Length),
-    /// `--ligatures` (FR-TXT-06, M13.8).
-    Ligatures(Ligatures),
-    /// `--direction` (FR-EXT-18).
-    Direction(Direction),
-}
-
-/// The order-dependent settings in effect for a print command (FR-CLI-03), except the font, its size
-/// and `-a`, which are jobs of their own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[allow(clippy::struct_excessive_bools)]
-pub struct Vertical {
-    /// `--valign`.
-    pub valign: VAlign,
-    /// `--line-distribution`.
-    pub distribution: LineDistribution,
-    /// `--line-spacing`; `None` if not given.
-    pub line_spacing: Option<LineSpacing>,
-    /// `--line-gap`; `None` if not given.
-    pub line_gap: Option<Length>,
-    /// `--vbox`.
-    pub vbox: VBox,
-    /// `--vmargin`: top and bottom margin of every job (FR-OUT-06).
-    pub vmargin: Ends,
-    /// `--tight-lines` (M11.6, Q-143).
-    pub tight_lines: bool,
-    /// `--max-length`: the longest a text block may be (FR-LAY-02, M11.7).
-    pub max_len: Option<Length>,
-    /// `--max-font-size` (FR-LAY-03, M11.7).
-    pub max_font_size: Option<FontSize>,
-    /// `--min-font-size`; `None` is the default of 4 pt (FR-LAY-03, Q-137).
-    pub min_font_size: Option<FontSize>,
-    /// `--fixed-length`: the length of the segment of a text block (FR-LAY-04, M11.8).
-    pub fixed_len: Option<Length>,
-    /// `-W`: wrap the lines into `--max-length` or `--fixed-length` (FR-LAY-05, M11.9).
-    pub wrap: bool,
-    /// `-r`: rotate the text block (FR-LAY-06, M11.10).
-    pub rotate: bool,
-    /// `--rotate-repeat`: rotate the text block and repeat it (FR-LAY-07, M11.10).
-    pub rotate_repeat: bool,
-    /// `--angle` of `-r` and `--rotate-repeat` (FR-LAY-06, M11.10).
-    pub angle: Angle,
-    /// `-F`: the text block as a flag label (FR-LAY-08, M11.11).
-    pub flag: bool,
-    /// `--no-fold-marks`: a flag label without fold marks (FR-LAY-08, M11.11).
-    pub no_fold_marks: bool,
-    /// `--cable-diameter` of a flag label (FR-LAY-08, M11.11).
-    pub cable_diameter: Option<Length>,
-    /// `--invert`: white on black (FR-OUT-07, M12.2).
-    pub invert: bool,
-    /// `--vertical`: upright letters one below the other along the tape (FR-LAY-09, M12.4).
-    pub upright: bool,
-    /// `--column-gap` of `--vertical`; `None` is half the font size (FR-LAY-09).
-    pub column_gap: Option<Length>,
-    /// `--draw-viewbox`; `None` is the bounding box of the path (FR-EXT-06, M12.6).
-    pub draw_viewbox: Option<ViewBox>,
-    /// `--draw-stroke`; `None` is the default of 2 px (FR-EXT-06, M12.6).
-    pub draw_stroke: Option<Length>,
-    /// `--draw-fill`: the area without a stroke (FR-EXT-06, M12.6).
-    pub draw_fill: bool,
-    /// `--image-threshold` in percent; `None` is the default (FR-EXT-11).
-    pub image_threshold: Option<u8>,
-    /// `--dither` (FR-EXT-11).
-    pub dither: Dither,
-    /// `--frame` (FR-OUT-09, M12.7).
-    pub frame: Option<FrameStyle>,
-    /// `--frame-stroke`; `None` is the default of 2 px (FR-OUT-09, M12.7).
-    pub frame_stroke: Option<Length>,
-    /// `--ligatures` (FR-TXT-06, M13.8).
-    pub ligatures: Ligatures,
-    /// `--direction` (FR-EXT-18).
-    pub direction: Direction,
-}
-
-impl Vertical {
-    /// Applies an option of the command line; it replaces the earlier value of the same option.
-    pub fn apply(&mut self, setting: VerticalSetting) {
-        match setting {
-            VerticalSetting::VAlign(valign) => self.valign = valign,
-            VerticalSetting::Distribution(distribution) => self.distribution = distribution,
-            VerticalSetting::Spacing(spacing) => self.line_spacing = spacing,
-            VerticalSetting::Gap(gap) => self.line_gap = gap,
-            VerticalSetting::VBox(vbox) => self.vbox = vbox,
-            VerticalSetting::VMargin(vmargin) => self.vmargin = vmargin,
-            VerticalSetting::TightLines(tight) => self.tight_lines = tight,
-            VerticalSetting::MaxLen(length) => self.max_len = length,
-            VerticalSetting::MaxFontSize(size) => self.max_font_size = size,
-            VerticalSetting::MinFontSize(size) => self.min_font_size = Some(size),
-            VerticalSetting::FixedLen(length) => self.fixed_len = length,
-            VerticalSetting::Wrap(wrap) => self.wrap = wrap,
-            VerticalSetting::Rotate(rotate) => self.rotate = rotate,
-            VerticalSetting::RotateRepeat(repeat) => self.rotate_repeat = repeat,
-            VerticalSetting::Angle(angle) => self.angle = angle,
-            VerticalSetting::Flag(flag) => self.flag = flag,
-            VerticalSetting::FoldMarks(marks) => self.no_fold_marks = !marks,
-            VerticalSetting::CableDiameter(diameter) => self.cable_diameter = diameter,
-            VerticalSetting::Invert(invert) => self.invert = invert,
-            VerticalSetting::Upright(upright) => self.upright = upright,
-            VerticalSetting::ColumnGap(gap) => self.column_gap = gap,
-            VerticalSetting::DrawViewBox(area) => self.draw_viewbox = area,
-            VerticalSetting::DrawStroke(stroke) => self.draw_stroke = Some(stroke),
-            VerticalSetting::DrawFill(fill) => self.draw_fill = fill,
-            VerticalSetting::ImageThreshold(percent) => self.image_threshold = Some(percent),
-            VerticalSetting::Dither(dither) => self.dither = dither,
-            VerticalSetting::Frame(style) => self.frame = style,
-            VerticalSetting::FrameStroke(stroke) => self.frame_stroke = Some(stroke),
-            VerticalSetting::Ligatures(ligatures) => self.ligatures = ligatures,
-            VerticalSetting::Direction(direction) => self.direction = direction,
-        }
-    }
-
-    /// How images become black and white: `--image-threshold` or its default, `--dither`
-    /// (FR-EXT-11).
-    pub fn image_conversion(&self) -> Conversion {
-        Conversion {
-            threshold: self.image_threshold.unwrap_or(DEFAULT_IMAGE_THRESHOLD),
-            dither: self.dither,
-        }
-    }
-
-    /// The distribution `--valign top`/`bottom` ignores, with the `--valign` value (Q-138):
-    /// `evenly` and `between`; `stack` and `around` only set how close the lines stand. Not with
-    /// `--vertical`, where the two act in different directions (FR-LAY-09).
-    pub fn ignored_distribution(&self) -> Option<(LineDistribution, VAlign)> {
-        (!self.upright
-            && self.valign.has_priority()
-            && matches!(
-                self.distribution,
-                LineDistribution::Evenly | LineDistribution::Between
-            ))
-        .then_some((self.distribution, self.valign))
-    }
-
+impl JobSettings {
     /// The explicit baseline distance `L = round(factor · N) + gap` in px if `--line-spacing` or
     /// `--line-gap` applies; `normal` is N, `across` the dpi across the tape.
     pub(crate) fn explicit(&self, normal: i64, across: u32) -> Option<i64> {
@@ -408,65 +211,6 @@ impl Vertical {
         let factor = i64::from(self.line_spacing.map_or(100, LineSpacing::hundredths));
         let gap = i64::from(self.line_gap.map_or(0, |gap| gap.to_px(across)));
         Some((factor * normal + 50).div_euclid(100) + gap)
-    }
-
-    /// The smallest automatic font size: `--min-font-size`, default 4 pt (Q-137).
-    pub fn min_size(&self) -> FontSize {
-        self.min_font_size
-            .unwrap_or(FontSize::points(MIN_FONT_SIZE))
-    }
-
-    /// `--min-font-size` and `--max-font-size` if the minimum is the larger one (V31, Q-144 (3)).
-    pub fn size_conflict(&self) -> Option<(FontSize, FontSize)> {
-        let min = self.min_size();
-        self.max_font_size
-            .filter(|max| min > *max)
-            .map(|max| (min, max))
-    }
-
-    /// Whether `-W` applies without `--max-length` or `--fixed-length` (V16, Q-146 (1)).
-    pub fn wrap_without_length(&self) -> bool {
-        self.wrap && self.max_len.is_none() && self.fixed_len.is_none()
-    }
-
-    /// Whether `-r` or `--rotate-repeat` applies (FR-LAY-06, FR-LAY-07).
-    pub fn rotated(&self) -> bool {
-        self.rotate || self.rotate_repeat
-    }
-
-    /// Whether `-r` meets `--rotate-repeat` (V15, Q-147 (1)).
-    pub fn rotation_conflict(&self) -> bool {
-        self.rotate && self.rotate_repeat
-    }
-
-    /// Whether `--rotate-repeat` applies without `--max-length` or `--fixed-length` (V16, Q-147 (4)).
-    pub fn repeat_without_length(&self) -> bool {
-        self.rotate_repeat && self.max_len.is_none() && self.fixed_len.is_none()
-    }
-
-    /// Whether `-F` applies without `--max-length` or `--fixed-length` (V16, Q-148 (1)).
-    pub fn flag_without_length(&self) -> bool {
-        self.flag && self.max_len.is_none() && self.fixed_len.is_none()
-    }
-
-    /// Whether `-F` meets `--rotate-repeat` (V17).
-    pub fn flag_repeated(&self) -> bool {
-        self.flag && self.rotate_repeat
-    }
-
-    /// Whether `-W` meets `-r` or `--rotate-repeat` (V18, Q-147 (4)).
-    pub fn wrap_rotated(&self) -> bool {
-        self.wrap && self.rotated()
-    }
-
-    /// Whether `--fixed-length` meets `--max-length` (V32, Q-145 (3)).
-    pub fn length_conflict(&self) -> bool {
-        self.fixed_len.is_some() && self.max_len.is_some()
-    }
-
-    /// Whether `--tight-lines` meets `--line-spacing` or `--line-gap` (V30, Q-143).
-    pub fn tight_lines_conflict(&self) -> bool {
-        self.tight_lines && (self.line_spacing.is_some() || self.line_gap.is_some())
     }
 
     /// The fixed baseline distance of two lines: the explicit `L` with the mean of their normal
@@ -673,8 +417,8 @@ impl LineInk {
     }
 }
 
-/// What [`place`] needs besides the lines.
-pub(crate) struct Frame {
+/// The space for the lines and how far they are apart: what [`place`] needs besides them.
+pub(crate) struct LineSpace {
     /// Tape width in px.
     pub print_width: i64,
     /// The boxes of the lines.
@@ -685,18 +429,18 @@ pub(crate) struct Frame {
     pub stack: Vec<i64>,
 }
 
-impl Frame {
-    /// The frame of lines with the measures `lines`; `heights` are the `max_height` of FR-TXT-05,
+impl LineSpace {
+    /// The space of lines with the measures `lines`; `heights` are the `max_height` of FR-TXT-05,
     /// the heights of the boxes with `ink`.
     pub(crate) fn new(
-        vertical: &Vertical,
+        settings: &JobSettings,
         print_width: i64,
         lines: &[Measures],
         heights: &[i64],
         across: u32,
     ) -> Self {
         let line_box = |(measures, height): (&Measures, &i64)| {
-            let edges = vertical.box_edges(measures);
+            let edges = settings.box_edges(measures);
             LineBox {
                 height: edges.map_or(*height, |(top, bottom)| bottom - top),
                 edges,
@@ -705,10 +449,10 @@ impl Frame {
         Self {
             print_width,
             boxes: lines.iter().zip(heights).map(line_box).collect(),
-            explicit: vertical.distances(lines, across),
+            explicit: settings.distances(lines, across),
             stack: lines
                 .windows(2)
-                .map(|pair| vertical.stacked(&pair[0], &pair[1]))
+                .map(|pair| settings.stacked(&pair[0], &pair[1]))
                 .collect(),
         }
     }
@@ -798,12 +542,12 @@ pub(crate) fn forceable(error: &TextError) -> bool {
 /// [`TextError::TooLarge`] if the block is higher than the tape.
 #[cfg(test)]
 pub(crate) fn place(
-    vertical: &Vertical,
+    settings: &JobSettings,
     lines: &[LineInk],
-    frame: &Frame,
+    space: &LineSpace,
     too_large: TextError,
 ) -> Result<Placement, TextError> {
-    place_with(vertical, lines, frame, too_large, &mut Problems::strict())
+    place_with(settings, lines, space, too_large, &mut Problems::strict())
 }
 
 /// Places the lines across the tape (FR-TXT-07); a block higher than the tape is reported to
@@ -812,46 +556,46 @@ pub(crate) fn place(
 /// # Errors
 /// [`TextError::TooLarge`] if the block is higher than the tape, without `-f`.
 pub(crate) fn place_with(
-    vertical: &Vertical,
+    settings: &JobSettings,
     lines: &[LineInk],
-    frame: &Frame,
+    space: &LineSpace,
     too_large: TextError,
     problems: &mut Problems,
 ) -> Result<Placement, TextError> {
-    if vertical.distribution == LineDistribution::Stack {
-        return stack(vertical, lines, frame, too_large, problems);
+    if settings.distribution == LineDistribution::Stack {
+        return stack(settings, lines, space, too_large, problems);
     }
     let count = i64::try_from(lines.len().max(1)).unwrap_or(i64::MAX);
     // the tops of the boxes without extra space: touching, or their baselines `L` apart
     let mut tops = Vec::with_capacity(lines.len());
     let mut next = 0;
-    for (index, line_box) in frame.boxes.iter().take(lines.len()).enumerate() {
+    for (index, line_box) in space.boxes.iter().take(lines.len()).enumerate() {
         tops.push(next);
-        next += match (&frame.explicit, frame.boxes.get(index + 1)) {
+        next += match (&space.explicit, space.boxes.get(index + 1)) {
             (Some(distances), Some(lower)) => {
                 distances.get(index).copied().unwrap_or(0) + line_box.rise() - lower.rise()
             }
             _ => line_box.height,
         };
     }
-    let boxes = || tops.iter().zip(&frame.boxes);
+    let boxes = || tops.iter().zip(&space.boxes);
     let highest = tops.iter().copied().min().unwrap_or(0);
     let lowest = boxes().map(|(top, line_box)| top + line_box.height).max();
     let content = lowest.unwrap_or(0) - highest;
-    let free = frame.print_width - content;
+    let free = space.print_width - content;
     if free < 0 {
         problems.report(too_large)?;
     }
     // `--valign top`/`bottom`: a compact block at the edge (Q-138); `-f`: the same when the
     // block is too high (FR-CLI-14)
-    let (extra, start) = match vertical.distribution {
-        _ if vertical.valign.has_priority() || free < 0 => (0, vertical.valign.above(free)),
+    let (extra, start) = match settings.distribution {
+        _ if settings.valign.has_priority() || free < 0 => (0, settings.valign.above(free)),
         LineDistribution::Evenly => {
             let extra = free / (count + 1);
             (extra, extra)
         }
         LineDistribution::Between if count > 1 => (free / (count - 1), 0),
-        LineDistribution::Between => (0, vertical.valign.above(free)),
+        LineDistribution::Between => (0, settings.valign.above(free)),
         LineDistribution::Around | LineDistribution::Stack => {
             let extra = free / count;
             (extra, extra / 2)
@@ -872,16 +616,16 @@ pub(crate) fn place_with(
 /// `stack`: baselines exactly `L` or `max(h, N)` apart, the block from its highest to its lowest
 /// ink (with `ink`) or from the first to the last box placed by `--valign`.
 fn stack(
-    vertical: &Vertical,
+    settings: &JobSettings,
     lines: &[LineInk],
-    frame: &Frame,
+    space: &LineSpace,
     too_large: TextError,
     problems: &mut Problems,
 ) -> Result<Placement, TextError> {
-    let distances = frame.explicit.as_ref().unwrap_or(&frame.stack);
+    let distances = space.explicit.as_ref().unwrap_or(&space.stack);
     let edges: Vec<(i64, i64)> = lines
         .iter()
-        .zip(&frame.boxes)
+        .zip(&space.boxes)
         .map(|(line, line_box)| line_box.edges.unwrap_or((line.top, line.bottom)))
         .collect();
     let mut baselines = vec![0; lines.len()];
@@ -893,10 +637,10 @@ fn stack(
     let bottom = ends().map(|(baseline, edges)| baseline + edges.1).max();
     let (top, bottom) = (top.unwrap_or(0), bottom.unwrap_or(0));
     let height = bottom - top;
-    if height > frame.print_width {
+    if height > space.print_width {
         problems.report(too_large)?;
     }
-    let shift = vertical.valign.above(frame.print_width - height) - top;
+    let shift = settings.valign.above(space.print_width - height) - top;
     let baselines: Vec<i64> = baselines.iter().map(|baseline| baseline + shift).collect();
     let spans = baselines
         .iter()
@@ -961,6 +705,7 @@ pub(crate) fn overlap(a: &Bitmap, b: &Bitmap) -> bool {
 mod tests {
     use super::*;
     use crate::font_size::FontSize;
+    use crate::settings::Setting;
 
     fn too_large() -> TextError {
         TextError::TooLarge {
@@ -973,8 +718,8 @@ mod tests {
         LineInk::ink(top, bottom, ofs, 20)
     }
 
-    fn frame(explicit: Option<i64>) -> Frame {
-        Frame {
+    fn space(explicit: Option<i64>) -> LineSpace {
+        LineSpace {
             print_width: 76,
             boxes: vec![
                 LineBox {
@@ -1000,8 +745,8 @@ mod tests {
     }
 
     /// The minimum distance of two equal lines.
-    fn minimum(vertical: &Vertical, measures: &Measures) -> i64 {
-        vertical.minimum(measures, measures, 180)
+    fn minimum(settings: &JobSettings, measures: &Measures) -> i64 {
+        settings.minimum(measures, measures, 180)
     }
 
     #[test]
@@ -1013,19 +758,19 @@ mod tests {
             LineInk::ink(-8, 2, 2, heights[1]),
         ];
         let measured = [measures(40, 48), measures(10, 12)];
-        let placed = |vertical: &Vertical| {
-            let frame = Frame::new(vertical, 76, &measured, &heights, 180);
-            place(vertical, &lines, &frame, too_large()).unwrap()
+        let placed = |settings: &JobSettings| {
+            let space = LineSpace::new(settings, 76, &measured, &heights, 180);
+            place(settings, &lines, &space, too_large()).unwrap()
         };
-        let around = Vertical::default();
+        let around = JobSettings::default();
         assert_eq!(around.block_height(&measured, 180), 50);
         // free 26, 13 per line
         assert_eq!(placed(&around).spans, vec![(6, 46), (59, 69)]);
         assert_eq!(placed(&around).baselines, vec![46, 67]);
-        let top = vertical(LineDistribution::Around, VAlign::Top);
+        let top = settings(LineDistribution::Around, VAlign::Top);
         assert_eq!(placed(&top).spans, vec![(0, 40), (40, 50)]);
         // an explicit distance is the one of the baselines: the mean of N, (48 + 12) / 2, and 5
-        let gap = Vertical {
+        let gap = JobSettings {
             line_gap: Some(Length::Px(5)),
             ..top
         };
@@ -1033,7 +778,7 @@ mod tests {
         assert_eq!(placed(&gap).spans, vec![(0, 40), (65, 75)]);
         assert_eq!(gap.block_height(&measured, 180), 75);
         // `stack`: the boxes touch if the mean of N is smaller
-        let stack = vertical(LineDistribution::Stack, VAlign::Top);
+        let stack = settings(LineDistribution::Stack, VAlign::Top);
         assert_eq!(placed(&stack).baselines, vec![38, 68]);
     }
 
@@ -1050,9 +795,9 @@ mod tests {
             cap_top: -24,
             z_bottom: 1,
         };
-        let with = |vbox| Vertical {
+        let with = |vbox| JobSettings {
             vbox,
-            ..Vertical::default()
+            ..JobSettings::default()
         };
         assert_eq!(with(VBox::Ink).box_edges(&m), None);
         assert_eq!(with(VBox::Ink).box_height(&m), 36);
@@ -1089,7 +834,7 @@ mod tests {
                 box_top: -24,
             },
         ];
-        let boxes = Frame {
+        let boxes = LineSpace {
             boxes: vec![
                 LineBox {
                     height: 25,
@@ -1097,10 +842,10 @@ mod tests {
                 };
                 2
             ],
-            ..frame(None)
+            ..space(None)
         };
         let evenly = place(
-            &vertical(LineDistribution::Evenly, VAlign::Center),
+            &settings(LineDistribution::Evenly, VAlign::Center),
             &lines,
             &boxes,
             too_large(),
@@ -1113,9 +858,9 @@ mod tests {
         assert!(!ink_fits(&evenly, &lines, 70));
         // stack: from the first box to the last, not the ink
         let stack = place(
-            &vertical(LineDistribution::Stack, VAlign::Top),
+            &settings(LineDistribution::Stack, VAlign::Top),
             &lines,
-            &Frame {
+            &LineSpace {
                 stack: vec![30],
                 ..boxes
             },
@@ -1126,11 +871,11 @@ mod tests {
         assert_eq!(stack.spans, vec![(0, 25), (30, 55)]);
     }
 
-    fn vertical(distribution: LineDistribution, valign: VAlign) -> Vertical {
-        Vertical {
+    fn settings(distribution: LineDistribution, valign: VAlign) -> JobSettings {
+        JobSettings {
             valign,
             distribution,
-            ..Vertical::default()
+            ..JobSettings::default()
         }
     }
 
@@ -1169,53 +914,23 @@ mod tests {
 
     #[test]
     fn fr_txt_07_explicit_distance() {
-        let mut v = Vertical::default();
+        let mut v = JobSettings::default();
         assert_eq!(v.explicit(30, 180), None);
         assert_eq!(minimum(&v, &measures(25, 30)), 25);
-        v.apply(VerticalSetting::Distribution(LineDistribution::Stack));
+        v.apply(Setting::Distribution(LineDistribution::Stack));
         assert_eq!(minimum(&v, &measures(25, 30)), 30);
         assert_eq!(minimum(&v, &measures(35, 30)), 35);
-        v.apply(VerticalSetting::Spacing(Some(LineSpacing(150))));
+        v.apply(Setting::Spacing(Some(LineSpacing(150))));
         assert_eq!(v.explicit(30, 180), Some(45));
-        v.apply(VerticalSetting::Gap(Some(Length::mm(1))));
+        v.apply(Setting::Gap(Some(Length::mm(1))));
         // 1 mm at 180 dpi = 7 px
         assert_eq!(v.explicit(30, 180), Some(52));
         assert_eq!(v.block_height(&[measures(25, 30); 3], 180), 2 * 52 + 25);
-        let gap_only = Vertical {
+        let gap_only = JobSettings {
             line_gap: Some(Length::Px(4)),
-            ..Vertical::default()
+            ..JobSettings::default()
         };
         assert_eq!(gap_only.explicit(30, 180), Some(34));
-    }
-
-    #[test]
-    fn fr_lay_03_limits() {
-        let mut v = Vertical::default();
-        assert_eq!(v.min_size(), FontSize::points(4));
-        assert_eq!(v.size_conflict(), None);
-        v.apply(VerticalSetting::MaxFontSize(Some(FontSize::points(3))));
-        // V31 also with the default minimum
-        assert_eq!(
-            v.size_conflict(),
-            Some((FontSize::points(4), FontSize::points(3)))
-        );
-        v.apply(VerticalSetting::MinFontSize(FontSize::points(3)));
-        assert_eq!(v.size_conflict(), None);
-        v.apply(VerticalSetting::MaxFontSize(None));
-        assert_eq!(v.max_font_size, None);
-        // V16
-        v.apply(VerticalSetting::Wrap(true));
-        assert!(v.wrap_without_length());
-        v.apply(VerticalSetting::MaxLen(Some(Length::mm(30))));
-        assert!(!v.wrap_without_length());
-        v.apply(VerticalSetting::MaxLen(None));
-        // V32
-        v.apply(VerticalSetting::FixedLen(Some(Length::mm(20))));
-        assert!(!v.length_conflict());
-        v.apply(VerticalSetting::MaxLen(Some(Length::mm(30))));
-        assert!(v.length_conflict());
-        v.apply(VerticalSetting::FixedLen(None));
-        assert!(!v.length_conflict());
     }
 
     #[test]
@@ -1231,10 +946,10 @@ mod tests {
             cap_top: -17,
             z_bottom: 0,
         };
-        let mut v = Vertical::default();
+        let mut v = JobSettings::default();
         assert_eq!(v.distance(&m, &m, 180), None);
         assert!(!v.may_overlap(&[m; 2], 180) && !v.shrinks());
-        v.apply(VerticalSetting::TightLines(true));
+        v.apply(Setting::TightLines(true));
         assert_eq!(v.distance(&m, &m, 180), Some(22));
         assert_eq!(v.block_height(&[m; 3], 180), 2 * 22 + 25);
         assert!(v.may_overlap(&[m; 2], 180) && !v.may_overlap(&[m], 180) && v.shrinks());
@@ -1242,19 +957,19 @@ mod tests {
             first: 1,
             second: 2
         }));
-        v.apply(VerticalSetting::Distribution(LineDistribution::Stack));
+        v.apply(Setting::Distribution(LineDistribution::Stack));
         assert_eq!(minimum(&v, &m), 22);
-        v.apply(VerticalSetting::VBox(VBox::Cap));
+        v.apply(Setting::VBox(VBox::Cap));
         assert_eq!(v.distance(&m, &m, 180), Some(v.box_height(&m)));
-        v.apply(VerticalSetting::VBox(VBox::Font));
+        v.apply(Setting::VBox(VBox::Font));
         assert_eq!(v.distance(&m, &m, 180), Some(22));
         assert!(!v.tight_lines_conflict());
-        v.apply(VerticalSetting::Gap(Some(Length::Px(4))));
+        v.apply(Setting::Gap(Some(Length::Px(4))));
         // V30; in the renderer the explicit L wins
         assert!(v.tight_lines_conflict());
         assert_eq!(v.distance(&m, &m, 180), Some(33));
-        v.apply(VerticalSetting::Gap(None));
-        v.apply(VerticalSetting::TightLines(false));
+        v.apply(Setting::Gap(None));
+        v.apply(Setting::TightLines(false));
         assert_eq!(v.distance(&m, &m, 180), None);
     }
 
@@ -1267,7 +982,7 @@ mod tests {
             ink(-15, 5, ofs[1]),
             ink(-10, 0, ofs[2]),
         ];
-        let placement = place(&Vertical::default(), &lines, &frame(None), too_large()).unwrap();
+        let placement = place(&JobSettings::default(), &lines, &space(None), too_large()).unwrap();
         let unused = 76 - 3 * 20;
         let expected: Vec<i64> = (0i64..)
             .zip(ofs)
@@ -1280,18 +995,18 @@ mod tests {
     fn fr_txt_07_evenly_and_between() {
         let lines = [ink(-15, 0, 0), ink(-15, 0, 0)];
         let evenly = place(
-            &vertical(LineDistribution::Evenly, VAlign::Center),
+            &settings(LineDistribution::Evenly, VAlign::Center),
             &lines,
-            &frame(None),
+            &space(None),
             too_large(),
         )
         .unwrap();
         // free 36, three gaps of 12
         assert_eq!(evenly.spans, vec![(12, 32), (44, 64)]);
         let between = place(
-            &vertical(LineDistribution::Between, VAlign::Center),
+            &settings(LineDistribution::Between, VAlign::Center),
             &lines,
-            &frame(None),
+            &space(None),
             too_large(),
         )
         .unwrap();
@@ -1299,9 +1014,9 @@ mod tests {
         // Q-138 (2): a single line with `between` follows `--valign`
         for (valign, start) in [(VAlign::Top, 0), (VAlign::Center, 28), (VAlign::Bottom, 56)] {
             let single = place(
-                &vertical(LineDistribution::Between, valign),
+                &settings(LineDistribution::Between, valign),
                 &lines[..1],
-                &frame(None),
+                &space(None),
                 too_large(),
             )
             .unwrap();
@@ -1320,9 +1035,9 @@ mod tests {
             // a compact block of the boxes: 36 rows free
             for (valign, start) in [(VAlign::Top, 0), (VAlign::Bottom, 36)] {
                 let placement = place(
-                    &vertical(distribution, valign),
+                    &settings(distribution, valign),
                     &lines,
-                    &frame(None),
+                    &space(None),
                     too_large(),
                 )
                 .unwrap();
@@ -1335,15 +1050,15 @@ mod tests {
         }
         // around with an explicit distance: the boxes L apart
         let placement = place(
-            &vertical(LineDistribution::Around, VAlign::Bottom),
+            &settings(LineDistribution::Around, VAlign::Bottom),
             &lines,
-            &frame(Some(30)),
+            &space(Some(30)),
             too_large(),
         )
         .unwrap();
         assert_eq!(placement.spans, vec![(26, 46), (56, 76)]);
         // only evenly and between are reported as ignored
-        let ignored = |distribution, valign| vertical(distribution, valign).ignored_distribution();
+        let ignored = |distribution, valign| settings(distribution, valign).ignored_distribution();
         assert_eq!(
             ignored(LineDistribution::Evenly, VAlign::Top),
             Some((LineDistribution::Evenly, VAlign::Top))
@@ -1359,24 +1074,35 @@ mod tests {
 
     #[test]
     fn q_138_normal_resets() {
-        let mut v = Vertical::default();
-        v.apply(VerticalSetting::Spacing(LineSpacing::parse("2")));
-        v.apply(VerticalSetting::Gap(Some(Length::Px(3))));
+        let mut v = JobSettings::default();
+        v.apply(Setting::Spacing(LineSpacing::parse("2")));
+        v.apply(Setting::Gap(Some(Length::Px(3))));
         assert_eq!(v.explicit(30, 180), Some(63));
-        v.apply(VerticalSetting::Spacing(None));
+        v.apply(Setting::Spacing(None));
         assert_eq!(v.explicit(30, 180), Some(33));
-        v.apply(VerticalSetting::Gap(None));
+        v.apply(Setting::Gap(None));
         assert_eq!(v.explicit(30, 180), None);
     }
 
     #[test]
     fn fr_txt_07_explicit_box_distance() {
         let lines = [ink(-15, 0, 0), ink(-15, 0, 0)];
-        let around = place(&Vertical::default(), &lines, &frame(Some(30)), too_large()).unwrap();
+        let around = place(
+            &JobSettings::default(),
+            &lines,
+            &space(Some(30)),
+            too_large(),
+        )
+        .unwrap();
         // content 50, free 26: box distance 30 + 13, first box at 6
         assert_eq!(around.spans, vec![(6, 26), (49, 69)]);
         assert_eq!(
-            place(&Vertical::default(), &lines, &frame(Some(57)), too_large()),
+            place(
+                &JobSettings::default(),
+                &lines,
+                &space(Some(57)),
+                too_large()
+            ),
             Err(too_large())
         );
     }
@@ -1386,9 +1112,9 @@ mod tests {
         let lines = [ink(-15, 0, 0), ink(-15, 5, 5)];
         for (valign, top) in [(VAlign::Top, 0), (VAlign::Center, 16), (VAlign::Bottom, 32)] {
             let placement = place(
-                &vertical(LineDistribution::Stack, valign),
+                &settings(LineDistribution::Stack, valign),
                 &lines,
-                &frame(None),
+                &space(None),
                 too_large(),
             )
             .unwrap();
@@ -1397,28 +1123,28 @@ mod tests {
             assert_eq!(placement.spans[0].0, top);
             assert_eq!(placement.spans[1].1, top + 44);
         }
-        let mut tall = vertical(LineDistribution::Stack, VAlign::Center);
+        let mut tall = settings(LineDistribution::Stack, VAlign::Center);
         tall.line_gap = Some(Length::Px(50));
         assert_eq!(
-            place(&tall, &lines, &frame(Some(70)), too_large()),
+            place(&tall, &lines, &space(Some(70)), too_large()),
             Err(too_large())
         );
     }
 
     #[test]
     fn fr_txt_07_overlap() {
-        let gap = |px| Vertical {
+        let gap = |px| JobSettings {
             line_gap: Some(Length::Px(px)),
-            ..Vertical::default()
+            ..JobSettings::default()
         };
         // N = 30, h = H = 30
-        assert!(!Vertical::default().may_overlap(&[measures(30, 30); 2], 180));
+        assert!(!JobSettings::default().may_overlap(&[measures(30, 30); 2], 180));
         assert!(!gap(0).may_overlap(&[measures(30, 30); 2], 180));
         assert!(gap(0).may_overlap(&[measures(31, 30); 2], 180));
         assert!(!gap(0).may_overlap(&[measures(31, 30)], 180));
-        let cap = Vertical {
+        let cap = JobSettings {
             vbox: VBox::Cap,
-            ..Vertical::default()
+            ..JobSettings::default()
         };
         assert!(cap.may_overlap(&[measures(30, 30); 2], 180));
         let mut a = Bitmap::new(10, 10);

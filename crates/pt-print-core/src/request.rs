@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use pt_print_protocol::{DeviceInfo, TapeInfo};
-use pt_print_render::{Align, Ends, FontSize, Job, QrEcc, SymbolFonts, Vertical};
+use pt_print_render::{Align, Ends, FontSize, Job, JobSettings, QrEcc, SymbolFonts};
 
 use crate::records::Records;
 
@@ -84,8 +84,8 @@ pub struct Settings {
     /// `--text-threshold` in percent; `None`: the default of the resolution (FR-TXT-06).
     pub text_threshold: Option<u8>,
     pub align: Option<Align>,
-    /// Vertical placement before the first of its options (FR-TXT-07).
-    pub vertical: Vertical,
+    /// The order-dependent settings before the first of their options (FR-CLI-03).
+    pub job: JobSettings,
     /// `--measure-extra`: added to the measuring text with `--vbox measure` (Q-141).
     pub measure_extra: String,
     pub markdown: bool,
@@ -243,7 +243,7 @@ mod tests {
             font_size: FontSize::AUTOMATIC,
             text_threshold: None,
             align: None,
-            vertical: Vertical::default(),
+            job: JobSettings::default(),
             measure_extra: String::new(),
             markdown: false,
             latex: false,

@@ -2,8 +2,7 @@
 //! Builds the job list from the print commands in command-line order (FR-CLI-03, FR-TXT-01/02).
 
 use pt_print_render::{
-    Align, FontSetting, Job, Length, Overlay, TextBlock, VerticalSetting, math, plain,
-    unescape_unicode,
+    Align, FontSetting, Job, Length, Overlay, Setting, TextBlock, math, plain, unescape_unicode,
 };
 
 use crate::options::OptionId;
@@ -122,8 +121,8 @@ impl JobListBuilder {
 
     /// `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`: for the following text
     /// blocks until the next one of the same option (FR-TXT-07, M11.2).
-    pub fn vertical(&mut self, setting: VerticalSetting) {
-        self.jobs.push(Job::Vertical(setting));
+    pub fn setting(&mut self, setting: Setting) {
+        self.jobs.push(Job::Setting(setting));
     }
 
     /// `--font`, `--code-font`, `--font-size`: for the following text blocks until the next one of
@@ -436,7 +435,7 @@ mod tests {
 
     #[test]
     fn q_194_settings_of_the_only_label() {
-        let invert = |on| Job::Vertical(VerticalSetting::Invert(on));
+        let invert = |on| Job::Setting(Setting::Invert(on));
         let jobs = [
             text(&["a"]),
             Job::Align(Align::Right),

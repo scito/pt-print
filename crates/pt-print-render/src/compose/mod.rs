@@ -20,8 +20,8 @@ use crate::job::{Job, Overlay, TextBlock, overlay_group};
 use crate::line::{Line, lines_of};
 use crate::literal::plain;
 use crate::qr::{Across, Neighbours, QrError};
+use crate::settings::Setting;
 use crate::text::{Rendered, Row, TextEngine, TextError, TextEvent, TextStyle, render_text};
-use crate::vertical::VerticalSetting;
 use crate::{
     bidi, contents, drawing, flag, image, markdown, marks, math, max_len, qr, rotate, upright, wrap,
 };
@@ -103,10 +103,10 @@ pub fn render_with_margins(
                 current.align = Some(*next);
                 continue;
             }
-            Job::Vertical(setting) => {
-                frame_changed |= matches!(setting, VerticalSetting::Frame(_));
-                current.vertical.apply(*setting);
-                vmargin_given |= matches!(setting, VerticalSetting::VMargin(_));
+            Job::Setting(setting) => {
+                frame_changed |= matches!(setting, Setting::Frame(_));
+                current.settings.apply(*setting);
+                vmargin_given |= matches!(setting, Setting::VMargin(_));
                 continue;
             }
             Job::Font(setting) => {
@@ -133,7 +133,7 @@ pub fn render_with_margins(
         };
         let (invert, frame) = match &below {
             Some((_, below)) => (below.invert, below.frame),
-            None => parts.start_element(jobs, index, &current.vertical, style)?,
+            None => parts.start_element(jobs, index, &current.settings, style)?,
         };
         if vmargin_given && !matches!(job, Job::Cutmark | Job::Pad(_)) {
             current.check_margins(&mut context)?;
@@ -144,7 +144,7 @@ pub fn render_with_margins(
             job,
             &current.for_job(job, index),
             frame.as_ref(),
-            qr_neighbours(jobs, index, style.vertical.invert, frame.as_ref()),
+            qr_neighbours(jobs, index, style.settings.invert, frame.as_ref()),
         )?;
         font_sizes.extend(size.map(|size| (index, size)));
         let (image, contents) = match below {
@@ -174,7 +174,7 @@ pub fn render_with_margins(
 /// (FR-TXT-07, Q-138).
 fn ignored_distribution(job: &Job, style: &LabelStyle) -> Option<RenderEvent> {
     let (distribution, valign) = style
-        .vertical
+        .settings
         .ignored_distribution()
         .filter(|_| matches!(job, Job::Text(_)))?;
     Some(RenderEvent::Text(TextEvent::DistributionIgnored {
@@ -194,7 +194,7 @@ fn check_letters(
         return Ok(());
     };
     for line in block.lines.iter().map(|line| plain(line)) {
-        if style.vertical.upright && line.chars().any(bidi::is_joined) {
+        if style.settings.upright && line.chars().any(bidi::is_joined) {
             context.tolerate(TextError::NotJoined { line: line.clone() })?;
         }
         if bidi::has_vowel_points(&line) {
@@ -223,7 +223,7 @@ fn render_job(
     frame: Option<&Frame>,
     neighbours: Neighbours,
 ) -> Result<(Bitmap, Contents, Option<FontSize>), RenderError> {
-    let margins = style.margins_inside(&style.vertical, frame);
+    let margins = style.margins_inside(&style.settings, frame);
     let events = context.events.len();
     context.notes = Notes::default();
     let (image, size) = match job {
@@ -242,7 +242,7 @@ fn render_job(
     let line = |margin: u32| matches!(job, Job::VLine(_)) && margin == 0;
     let contents = contents::of_job(
         job,
-        &style.vertical,
+        &style.settings,
         style.align(),
         &image,
         margins,
@@ -324,7 +324,7 @@ fn between_margins(
                 context.images,
                 path,
                 scaled.then_some(space),
-                inner.vertical.image_conversion(),
+                inner.settings.image_conversion(),
                 style.resolution.stretch(),
             )?;
             let margins = top > 0 || bottom > 0;
@@ -349,7 +349,7 @@ fn between_margins(
         // px count raster lines, as for `--pad` (FR-MRK-04, Q-152 (3)).
         Job::VLine(length) => marks::vline(space, length.to_px(style.resolution.along).max(1)),
         Job::SvgPath(data) => {
-            let settings = &inner.vertical;
+            let settings = &inner.settings;
             let draw = DrawStyle {
                 viewbox: settings.draw_viewbox,
                 stroke: settings.draw_stroke,
@@ -380,12 +380,12 @@ fn text_job(
     frame: Option<&Frame>,
 ) -> Result<Rendered, RenderError> {
     let lines = lines_of(lines, style);
-    if style.vertical.flag {
+    if style.settings.flag {
         return flag::render_flag(context, &lines, style, print_width, top, frame);
     }
-    let text = if style.vertical.upright {
+    let text = if style.settings.upright {
         upright::render_upright(context, &lines, style)?
-    } else if style.vertical.rotated() {
+    } else if style.settings.rotated() {
         rotate::render_rotated(context, &lines, style)?
     } else {
         max_len::within_length(context, &lines, style, |context, style| {
@@ -419,7 +419,7 @@ pub(crate) fn text_block(
     } else {
         lines
     };
-    if style.vertical.wrap {
+    if style.settings.wrap {
         return wrap::render_wrapped(context, lines, style);
     }
     plain_text(context, lines, style, compact)
@@ -441,7 +441,7 @@ pub(crate) fn plain_text(
                 .face(
                     &line.font.font,
                     &line.font.symbol_fonts,
-                    style.vertical.ligatures,
+                    style.settings.ligatures,
                 )?
                 .with_direction(line.direction),
         });
@@ -505,7 +505,7 @@ fn qr_neighbours(jobs: &[Job], index: usize, invert: bool, frame: Option<&Frame>
             .take(at)
             .rev()
             .find_map(|job| match job {
-                Job::Vertical(VerticalSetting::Invert(invert)) => Some(*invert),
+                Job::Setting(Setting::Invert(invert)) => Some(*invert),
                 _ => None,
             })
             .unwrap_or(invert)
@@ -516,7 +516,7 @@ fn qr_neighbours(jobs: &[Job], index: usize, invert: bool, frame: Option<&Frame>
         })
     };
     let sides = frame.is_some_and(Frame::has_sides);
-    let is_frame = |job: &Job| matches!(job, Job::Vertical(VerticalSetting::Frame(_)));
+    let is_frame = |job: &Job| matches!(job, Job::Setting(Setting::Frame(_)));
     // the next job, or with a frame its line, which starts at the option or the end of the label
     let next = |found: Option<(usize, &Job)>| match found {
         Some((_, job)) if is_frame(job) => true,
@@ -543,8 +543,8 @@ mod tests {
     use crate::job::FontSetting;
     use crate::qr::QrEcc;
     use crate::resolution::Resolution;
+    use crate::settings::JobSettings;
     use crate::text::Align;
-    use crate::vertical::Vertical;
 
     fn style() -> LabelStyle {
         LabelStyle::default_for_tests()
@@ -611,13 +611,13 @@ mod tests {
             family: "Roboto".into(),
         };
         for (setting, sizes) in [
-            (VerticalSetting::MaxLen(Some(Length::mm(100))), 1),
-            (VerticalSetting::MaxLen(Some(Length::mm(5))), 1),
-            (VerticalSetting::Rotate(true), 1),
+            (Setting::MaxLen(Some(Length::mm(100))), 1),
+            (Setting::MaxLen(Some(Length::mm(5))), 1),
+            (Setting::Rotate(true), 1),
         ] {
             let mut events = Vec::new();
             let jobs = [
-                Job::Vertical(setting),
+                Job::Setting(setting),
                 Job::Text(vec!["Hello".into()].into()),
             ];
             render_label(
@@ -742,7 +742,7 @@ mod tests {
 
     #[test]
     fn fr_mrk_04_between_the_vmargin_margins() {
-        let margins = Job::Vertical(crate::VerticalSetting::VMargin(
+        let margins = Job::Setting(crate::Setting::VMargin(
             crate::Ends::parse("3px:5px").unwrap(),
         ));
         let jobs = [margins, Job::VLine(Length::Px(1))];
@@ -756,8 +756,8 @@ mod tests {
         // Q-167: 4 px outside the print width belong to the margin
         let style = LabelStyle { edge: 4, ..style() };
         let line = |margins: &str| {
-            let margins = VerticalSetting::VMargin(crate::Ends::parse(margins).unwrap());
-            let jobs = [Job::Vertical(margins), Job::VLine(Length::Px(1))];
+            let margins = Setting::VMargin(crate::Ends::parse(margins).unwrap());
+            let jobs = [Job::Setting(margins), Job::VLine(Length::Px(1))];
             render(&jobs, &style).unwrap().map(|label| {
                 let black = (0..label.height()).filter(|&y| label.get(0, y));
                 black.collect::<Vec<u32>>()
@@ -772,9 +772,7 @@ mod tests {
             assert_eq!(line(margins), Some((from..to).collect()), "{margins}");
         }
         let jobs = [
-            Job::Vertical(VerticalSetting::VMargin(
-                crate::Ends::parse("24px:0").unwrap(),
-            )),
+            Job::Setting(Setting::VMargin(crate::Ends::parse("24px:0").unwrap())),
             Job::VLine(Length::Px(1)),
         ];
         assert_eq!(
@@ -783,8 +781,8 @@ mod tests {
         );
     }
 
-    const INVERT: Job = Job::Vertical(VerticalSetting::Invert(true));
-    const NO_INVERT: Job = Job::Vertical(VerticalSetting::Invert(false));
+    const INVERT: Job = Job::Setting(Setting::Invert(true));
+    const NO_INVERT: Job = Job::Setting(Setting::Invert(false));
 
     #[test]
     fn fr_out_07_black_space_and_white_line() {
@@ -803,9 +801,9 @@ mod tests {
         assert_eq!(columns(&jobs, &style()), "..##.##..#");
         // the configuration key `invert`
         let inverted = LabelStyle {
-            vertical: Vertical {
+            settings: JobSettings {
                 invert: true,
-                ..Vertical::default()
+                ..JobSettings::default()
             },
             ..style()
         };
@@ -814,7 +812,7 @@ mod tests {
 
     #[test]
     fn fr_out_07_vmargin_is_black() {
-        let margins = Job::Vertical(VerticalSetting::VMargin(crate::Ends::both(Length::Px(3))));
+        let margins = Job::Setting(Setting::VMargin(crate::Ends::both(Length::Px(3))));
         let jobs = [INVERT, margins, Job::VLine(Length::Px(1))];
         let label = render(&jobs, &style()).unwrap().unwrap();
         let black: Vec<u32> = (0..label.height()).filter(|&y| label.get(0, y)).collect();
@@ -871,7 +869,7 @@ mod tests {
     fn fr_out_08_overlap() {
         let pad = || Job::Pad(Length::Px(2));
         let line = || Job::VLine(Length::Px(1));
-        let vmargin = |ends| Job::Vertical(VerticalSetting::VMargin(ends));
+        let vmargin = |ends| Job::Setting(Setting::VMargin(ends));
         let jobs = [
             pad(),
             line(),
@@ -1477,14 +1475,14 @@ mod tests {
             );
         }
 
-        fn vertical_style(setting: &[VerticalSetting], markdown: bool) -> LabelStyle {
-            let mut vertical = Vertical::default();
+        fn vertical_style(setting: &[Setting], markdown: bool) -> LabelStyle {
+            let mut settings = JobSettings::default();
             for setting in setting {
-                vertical.apply(*setting);
+                settings.apply(*setting);
             }
             LabelStyle {
                 markdown,
-                vertical,
+                settings,
                 ..tape_12mm()
             }
         }
@@ -1559,32 +1557,23 @@ mod tests {
                 ..tape_12mm()
             };
             let title = || sized(&[("Title", 0), ("Subtitle", 8)]);
-            let with = |settings: &[VerticalSetting], job: Job| {
-                let settings = settings.iter().copied().map(Job::Vertical);
+            let with = |settings: &[Setting], job: Job| {
+                let settings = settings.iter().copied().map(Job::Setting);
                 label(&settings.chain([job]).collect::<Vec<_>>(), &wide)
             };
             assert_golden("q-214-title", &with(&[], title()));
-            let stack = VerticalSetting::Distribution(LineDistribution::Stack);
+            let stack = Setting::Distribution(LineDistribution::Stack);
             assert_golden("q-214-stack", &with(&[stack], title()));
-            let length = VerticalSetting::MaxLen(Some(Length::Px(200)));
+            let length = Setting::MaxLen(Some(Length::Px(200)));
             let long = sized(&[
                 ("A long title here", 0),
                 ("and a small subtitle below it", 8),
             ]);
-            assert_golden(
-                "q-214-wrap",
-                &with(&[length, VerticalSetting::Wrap(true)], long),
-            );
-            assert_golden(
-                "q-214-rotate",
-                &with(&[VerticalSetting::Rotate(true)], title()),
-            );
+            assert_golden("q-214-wrap", &with(&[length, Setting::Wrap(true)], long));
+            assert_golden("q-214-rotate", &with(&[Setting::Rotate(true)], title()));
             assert_golden(
                 "q-214-vertical",
-                &with(
-                    &[VerticalSetting::Upright(true)],
-                    sized(&[("ABC", 0), ("DEF", 8)]),
-                ),
+                &with(&[Setting::Upright(true)], sized(&[("ABC", 0), ("DEF", 8)])),
             );
             let markdown = LabelStyle {
                 markdown: true,
@@ -1667,7 +1656,7 @@ mod tests {
                     latex,
                     ..roboto.clone()
                 };
-                let upright = Job::Vertical(VerticalSetting::Upright(upright));
+                let upright = Job::Setting(Setting::Upright(upright));
                 label(&[upright, text(&[line])], &style);
             }
         }
@@ -1730,9 +1719,9 @@ mod tests {
             // Q-202: --ligatures all for plain, wrapped, rotated and Markdown texts, also in
             // inline code, but not with --vertical
             use crate::Ligatures;
-            let all = VerticalSetting::Ligatures(Ligatures::All);
-            let differs = |lines: &[&str], settings: &[VerticalSetting], markdown: bool| {
-                let code_font = |settings: &[VerticalSetting]| LabelStyle {
+            let all = Setting::Ligatures(Ligatures::All);
+            let differs = |lines: &[&str], settings: &[Setting], markdown: bool| {
+                let code_font = |settings: &[Setting]| LabelStyle {
                     code_font: "Roboto".into(),
                     ..vertical_style(settings, markdown)
                 };
@@ -1740,23 +1729,19 @@ mod tests {
                 label(&[text(lines)], &code_font(settings))
                     != label(&[text(lines)], &code_font(&with))
             };
-            let max = VerticalSetting::MaxLen(Some(crate::Length::mm(30)));
+            let max = Setting::MaxLen(Some(crate::Length::mm(30)));
             assert!(differs(&["Stoff"], &[], false));
             assert!(!differs(&["Stab"], &[], false));
             assert!(differs(
                 &["Stoff Stoff"],
-                &[VerticalSetting::Wrap(true), max],
+                &[Setting::Wrap(true), max],
                 false
             ));
-            assert!(differs(&["Stoff"], &[VerticalSetting::Rotate(true)], false));
+            assert!(differs(&["Stoff"], &[Setting::Rotate(true)], false));
             assert!(differs(&["**Stoff**"], &[], true));
             assert!(differs(&["`Stoff`"], &[], true));
             assert!(!differs(&["f**f**"], &[], true));
-            assert!(!differs(
-                &["Stoff"],
-                &[VerticalSetting::Upright(true)],
-                false
-            ));
+            assert!(!differs(&["Stoff"], &[Setting::Upright(true)], false));
         }
 
         #[test]
@@ -1764,28 +1749,22 @@ mod tests {
             use crate::vertical::{LineDistribution as D, VAlign as V};
             let lines = text(&["Hxg", "Abc"]);
             for (name, settings) in [
-                ("evenly", vec![VerticalSetting::Distribution(D::Evenly)]),
-                ("between", vec![VerticalSetting::Distribution(D::Between)]),
-                ("stack", vec![VerticalSetting::Distribution(D::Stack)]),
+                ("evenly", vec![Setting::Distribution(D::Evenly)]),
+                ("between", vec![Setting::Distribution(D::Between)]),
+                ("stack", vec![Setting::Distribution(D::Stack)]),
                 (
                     "stack-top",
-                    vec![
-                        VerticalSetting::Distribution(D::Stack),
-                        VerticalSetting::VAlign(V::Top),
-                    ],
+                    vec![Setting::Distribution(D::Stack), Setting::VAlign(V::Top)],
                 ),
                 (
                     "stack-bottom-spacing",
                     vec![
-                        VerticalSetting::Distribution(D::Stack),
-                        VerticalSetting::VAlign(V::Bottom),
-                        VerticalSetting::Spacing(crate::LineSpacing::parse("0.9")),
+                        Setting::Distribution(D::Stack),
+                        Setting::VAlign(V::Bottom),
+                        Setting::Spacing(crate::LineSpacing::parse("0.9")),
                     ],
                 ),
-                (
-                    "around-gap",
-                    vec![VerticalSetting::Gap(Some(crate::Length::Px(6)))],
-                ),
+                ("around-gap", vec![Setting::Gap(Some(crate::Length::Px(6)))]),
             ] {
                 assert_golden(
                     &format!("fr-txt-07-{name}"),
@@ -1805,14 +1784,14 @@ mod tests {
                 "fr-txt-07-markdown-between",
                 &label(
                     &[text(&["**oben**", "---", "unten"])],
-                    &vertical_style(&[VerticalSetting::Distribution(D::Between)], true),
+                    &vertical_style(&[Setting::Distribution(D::Between)], true),
                 ),
             );
             assert_golden(
                 "fr-txt-07-markdown-stack-image",
                 &label_with(
                     &[text(&["![a](x.png) Logo", "---", "zwei"])],
-                    &vertical_style(&[VerticalSetting::Distribution(D::Stack)], true),
+                    &vertical_style(&[Setting::Distribution(D::Stack)], true),
                     markdown_png(),
                 ),
             );
@@ -1826,7 +1805,7 @@ mod tests {
                 label(
                     &lines,
                     &vertical_style(
-                        &[VerticalSetting::Distribution(
+                        &[Setting::Distribution(
                             crate::vertical::LineDistribution::Around
                         )],
                         false
@@ -1840,13 +1819,13 @@ mod tests {
         fn fr_txt_07_settings_per_block() {
             use crate::vertical::{LineDistribution as D, VAlign as V};
             let style = tape_12mm();
-            let stack = VerticalSetting::Distribution(D::Stack);
-            let top = VerticalSetting::VAlign(V::Top);
+            let stack = Setting::Distribution(D::Stack);
+            let top = Setting::VAlign(V::Top);
             let jobs = [
                 text(&["a", "b"]),
-                Job::Vertical(stack),
+                Job::Setting(stack),
                 text(&["a", "b"]),
-                Job::Vertical(top),
+                Job::Setting(top),
                 text(&["a", "b"]),
             ];
             let parts = [
@@ -1865,7 +1844,7 @@ mod tests {
                 ("font", VBox::Font),
                 ("cap", VBox::Cap),
             ] {
-                let style = vertical_style(&[VerticalSetting::VBox(vbox)], false);
+                let style = vertical_style(&[Setting::VBox(vbox)], false);
                 assert_golden(
                     &format!("fr-txt-07-vbox-{name}"),
                     &label(&[text(&["HHH"]), text(&["Hxg", "Abc"])], &style),
@@ -1875,7 +1854,7 @@ mod tests {
                 "fr-txt-07-vbox-cap-markdown",
                 &label(
                     &[text(&["**Hg**", "---", "Äb"])],
-                    &vertical_style(&[VerticalSetting::VBox(VBox::Cap)], true),
+                    &vertical_style(&[Setting::VBox(VBox::Cap)], true),
                 ),
             );
             assert_golden(
@@ -1884,8 +1863,8 @@ mod tests {
                     &[text(&["Hxg", "Abc"])],
                     &vertical_style(
                         &[
-                            VerticalSetting::VBox(VBox::Measure),
-                            VerticalSetting::Distribution(D::Stack),
+                            Setting::VBox(VBox::Measure),
+                            Setting::Distribution(D::Stack),
                         ],
                         false,
                     ),
@@ -1912,7 +1891,7 @@ mod tests {
             let mut baselines = |vbox| {
                 let style = LabelStyle {
                     font_size: FontSize::points(20),
-                    ..vertical_style(&[VerticalSetting::VBox(vbox)], false)
+                    ..vertical_style(&[Setting::VBox(vbox)], false)
                 };
                 let mut images = Vec::new();
                 for word in ["HHH", "aaa"] {
@@ -1953,7 +1932,7 @@ mod tests {
                     &[text(&[word])],
                     &LabelStyle {
                         measure_extra: extra.to_owned(),
-                        ..vertical_style(&[VerticalSetting::VBox(vbox)], false)
+                        ..vertical_style(&[Setting::VBox(vbox)], false)
                     },
                     &mut fonts,
                     &mut OneImage(test_png()),
@@ -1983,7 +1962,7 @@ mod tests {
             let markdown = |extra: &str, word: &str| {
                 let style = LabelStyle {
                     measure_extra: extra.to_owned(),
-                    ..vertical_style(&[VerticalSetting::VBox(VBox::Measure)], true)
+                    ..vertical_style(&[Setting::VBox(VBox::Measure)], true)
                 };
                 let mut events = Vec::new();
                 render_label(
@@ -2018,7 +1997,7 @@ mod tests {
                 let mut events = Vec::new();
                 let image = render_label(
                     &[text(&[word])],
-                    &vertical_style(&[VerticalSetting::VBox(VBox::Cap)], false),
+                    &vertical_style(&[Setting::VBox(VBox::Cap)], false),
                     &mut fonts,
                     &mut OneImage(test_png()),
                     &mut events,
@@ -2039,7 +2018,7 @@ mod tests {
         }
 
         /// The automatic font size chosen for `lines` with `settings` (FR-TXT-07).
-        fn chosen_size(lines: &[&str], settings: &[VerticalSetting], print_width: u32) -> f64 {
+        fn chosen_size(lines: &[&str], settings: &[Setting], print_width: u32) -> f64 {
             let mut fonts = SystemFonts::from_paths([concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../tests/fonts"
@@ -2071,7 +2050,7 @@ mod tests {
         /// The label of `jobs` with `settings` on a 76 px tape, its events, or the error.
         fn limited(
             jobs: &[Job],
-            settings: &[VerticalSetting],
+            settings: &[Setting],
             change: impl FnOnce(&mut LabelStyle),
         ) -> (Result<Bitmap, String>, Vec<RenderEvent>) {
             let mut fonts = SystemFonts::from_paths([concat!(
@@ -2103,7 +2082,7 @@ mod tests {
         #[test]
         fn fr_lay_02_max_len() {
             // M11.7: the largest size of the grid at which the block is at most --max-length long
-            let max = VerticalSetting::MaxLen(Some(crate::Length::mm(20)));
+            let max = Setting::MaxLen(Some(crate::Length::mm(20)));
             let jobs = [text(&["Rack 3 Port 12"])];
             for markdown in [false, true] {
                 let (label, events) = limited(&jobs, &[max], |style| style.markdown = markdown);
@@ -2129,7 +2108,7 @@ mod tests {
                 &label(
                     &[
                         text(&["Rack 3 Port 12"]),
-                        Job::Vertical(max),
+                        Job::Setting(max),
                         text(&["Rack 3", "Port 12"]),
                     ],
                     &tape_12mm(),
@@ -2138,7 +2117,7 @@ mod tests {
             // images, QR codes and marks are not limited
             let (qr, _) = limited(
                 &[Job::QrCode("https://example.ch".into())],
-                &[VerticalSetting::MaxLen(Some(crate::Length::Px(5)))],
+                &[Setting::MaxLen(Some(crate::Length::Px(5)))],
                 |_| {},
             );
             assert!(qr.unwrap().width() > 5);
@@ -2147,7 +2126,7 @@ mod tests {
         #[test]
         fn fr_lay_02_too_long() {
             // Q-144 (2): at --min-font-size or with --font-size; -f clips by -a
-            let max = VerticalSetting::MaxLen(Some(crate::Length::mm(5)));
+            let max = Setting::MaxLen(Some(crate::Length::mm(5)));
             let jobs = [text(&["Rack 3 Port 12"])];
             let (error, _) = limited(&jobs, &[max], |_| {});
             assert_eq!(
@@ -2197,13 +2176,13 @@ mod tests {
         #[test]
         fn fr_lay_04_fixed_len() {
             // M11.8: limited as --max-length, then padded to exactly the length by -a (Q-145 (4))
-            let fixed = |length| VerticalSetting::FixedLen(Some(Length::mm(length)));
+            let fixed = |length| Setting::FixedLen(Some(Length::mm(length)));
             let align = |align| Job::Align(align);
             assert_golden(
                 "fr-lay-04-fixed-len",
                 &label(
                     &[
-                        Job::Vertical(fixed(20)),
+                        Job::Setting(fixed(20)),
                         text(&["Hi"]),
                         Job::Cutmark,
                         align(Align::Center),
@@ -2239,8 +2218,8 @@ mod tests {
             // `none` and other jobs
             let (label, _) = limited(
                 &[
-                    Job::Vertical(fixed(20)),
-                    Job::Vertical(VerticalSetting::FixedLen(None)),
+                    Job::Setting(fixed(20)),
+                    Job::Setting(Setting::FixedLen(None)),
                     text(&["R"]),
                 ],
                 &[],
@@ -2254,17 +2233,17 @@ mod tests {
         #[test]
         fn fr_lay_05_wrap() {
             // M11.9: balanced lines, the number of lines with the largest size wins
-            let wrap = VerticalSetting::Wrap(true);
-            let max = |mm| VerticalSetting::MaxLen(Some(Length::mm(mm)));
+            let wrap = Setting::Wrap(true);
+            let max = |mm| Setting::MaxLen(Some(Length::mm(mm)));
             assert_golden(
                 "fr-lay-05-wrap",
                 &label(
                     &[
-                        Job::Vertical(wrap),
-                        Job::Vertical(max(30)),
+                        Job::Setting(wrap),
+                        Job::Setting(max(30)),
                         text(&["Server Rack Room 3"]),
                         Job::Cutmark,
-                        Job::Vertical(max(20)),
+                        Job::Setting(max(20)),
                         Job::Align(Align::Center),
                         text(&["Patch Panel Port 12 Floor 2"]),
                         Job::Cutmark,
@@ -2295,7 +2274,7 @@ mod tests {
             let (_, plain) = limited(&[text(&["Server Rack Room 3"])], &[max(30)], |_| {});
             assert!(size_of(&plain) < size_of(&events));
             // --fixed-length pads, --font-size takes the fewest lines that fit
-            let fixed = VerticalSetting::FixedLen(Some(Length::mm(40)));
+            let fixed = Setting::FixedLen(Some(Length::mm(40)));
             let (label, _) = limited(&[text(&["Server Rack Room 3"])], &[wrap, fixed], |_| {});
             assert_eq!(label.unwrap().width(), 283);
             let (label, _) = limited(
@@ -2311,8 +2290,8 @@ mod tests {
         #[test]
         fn fr_lay_05_word_too_long() {
             // Q-146 (2): the first word that is too long; -f clips; the height first
-            let wrap = VerticalSetting::Wrap(true);
-            let max = VerticalSetting::MaxLen(Some(Length::mm(10)));
+            let wrap = Setting::Wrap(true);
+            let max = Setting::MaxLen(Some(Length::mm(10)));
             let jobs = [text(&["Hi Kommunikationsverteiler 3"])];
             let (error, _) = limited(&jobs, &[wrap, max], |_| {});
             assert_eq!(
@@ -2344,26 +2323,26 @@ mod tests {
             // M11.10: laid out unrotated, compact, as large as the space across the tape allows,
             // padded by -a and turned (Q-147 (2))
             use crate::vertical::{Angle, VAlign};
-            let rotate = VerticalSetting::Rotate(true);
-            let angle = VerticalSetting::Angle;
-            let fixed = |mm| VerticalSetting::FixedLen(Some(Length::mm(mm)));
+            let rotate = Setting::Rotate(true);
+            let angle = Setting::Angle;
+            let fixed = |mm| Setting::FixedLen(Some(Length::mm(mm)));
             assert_golden(
                 "fr-lay-06-rotate",
                 &label(
                     &[
-                        Job::Vertical(rotate),
+                        Job::Setting(rotate),
                         text(&["Rack 3"]),
                         Job::Cutmark,
                         Job::Align(Align::Center),
                         text(&["Rack", "3"]),
                         Job::Cutmark,
-                        Job::Vertical(angle(Angle::ThreeQuarters)),
-                        Job::Vertical(fixed(20)),
-                        Job::Vertical(VerticalSetting::VAlign(VAlign::Top)),
+                        Job::Setting(angle(Angle::ThreeQuarters)),
+                        Job::Setting(fixed(20)),
+                        Job::Setting(Setting::VAlign(VAlign::Top)),
                         text(&["Rack 3"]),
                         Job::Cutmark,
-                        Job::Vertical(angle(Angle::Half)),
-                        Job::Vertical(VerticalSetting::FixedLen(None)),
+                        Job::Setting(angle(Angle::Half)),
+                        Job::Setting(Setting::FixedLen(None)),
                         text(&["Rack 3"]),
                     ],
                     &tape_12mm(),
@@ -2376,11 +2355,7 @@ mod tests {
             // the largest size of the grid: 0.1 pt more does not fit across the tape
             let size = size_of(&events).unwrap();
             let larger = FontSize::centi_points(size.as_centi_points() + 10);
-            let (error, _) = limited(
-                &jobs,
-                &[rotate, VerticalSetting::MinFontSize(larger)],
-                |_| {},
-            );
+            let (error, _) = limited(&jobs, &[rotate, Setting::MinFontSize(larger)], |_| {});
             assert_eq!(error.unwrap_err(), "could not estimate needed font size");
             // 270 is 90 upside down; 180 is the normal block upside down
             let (three, _) = limited(&jobs, &[rotate, angle(Angle::ThreeQuarters)], |_| {});
@@ -2391,10 +2366,7 @@ mod tests {
             // --vmargin stays at the edges of the tape
             let (margins, _) = limited(
                 &jobs,
-                &[
-                    rotate,
-                    VerticalSetting::VMargin(crate::Ends::both(Length::Px(10))),
-                ],
+                &[rotate, Setting::VMargin(crate::Ends::both(Length::Px(10)))],
                 |_| {},
             );
             let margins = margins.unwrap();
@@ -2423,8 +2395,8 @@ mod tests {
         #[test]
         fn fr_lay_06_rotate_messages() {
             // Q-147 (2): too long along the length, too wide across the tape; -f clips
-            let rotate = VerticalSetting::Rotate(true);
-            let max = |mm| VerticalSetting::MaxLen(Some(Length::mm(mm)));
+            let rotate = Setting::Rotate(true);
+            let max = |mm| Setting::MaxLen(Some(Length::mm(mm)));
             let jobs = [text(&["Rack", "3", "Port", "12"])];
             let (label, _) = limited(&jobs, &[rotate, max(20)], |_| {});
             assert!(label.unwrap().width() <= 142);
@@ -2454,7 +2426,7 @@ mod tests {
             // the warning stays when --fixed-length lays the block out again
             let (clipped, events) = limited(
                 &[text(&["Rack 3"])],
-                &[rotate, VerticalSetting::FixedLen(Some(Length::mm(20)))],
+                &[rotate, Setting::FixedLen(Some(Length::mm(20)))],
                 |style| {
                     size(style);
                     style.force = true;
@@ -2467,19 +2439,15 @@ mod tests {
             )));
             let (error, _) = limited(
                 &[text(&["Kommunikationsverteiler"])],
-                &[
-                    rotate,
-                    max(3),
-                    VerticalSetting::MinFontSize(FontSize::points(20)),
-                ],
+                &[rotate, max(3), Setting::MinFontSize(FontSize::points(20))],
                 |_| {},
             );
             assert_eq!(error.unwrap_err(), "could not estimate needed font size");
         }
 
         /// `--vertical` at `--font-size 9` with `settings`, and `-a`.
-        fn upright(lines: &[&str], align: Align, settings: &[VerticalSetting]) -> Bitmap {
-            let settings = [&[VerticalSetting::Upright(true)], settings].concat();
+        fn upright(lines: &[&str], align: Align, settings: &[Setting]) -> Bitmap {
+            let settings = [&[Setting::Upright(true)], settings].concat();
             let (label, _) = limited(&[text(lines)], &settings, |style| {
                 style.align = Some(align);
                 style.font_size = FontSize::points(9);
@@ -2503,22 +2471,22 @@ mod tests {
         fn fr_lay_09_vertical() {
             use crate::{LineDistribution, LineSpacing};
             // the label of the photo of Q-155, -a, spread over --fixed-length, 270, combining marks
-            let upright = VerticalSetting::Upright(true);
-            let spacing = VerticalSetting::Spacing(LineSpacing::parse("1.2"));
+            let upright = Setting::Upright(true);
+            let spacing = Setting::Spacing(LineSpacing::parse("1.2"));
             let photo = text(&["Vertikal", "01234567890"]);
             let jobs = [
-                Job::Vertical(upright),
-                Job::Vertical(VerticalSetting::MaxFontSize(Some(FontSize::points(9)))),
-                Job::Vertical(spacing),
+                Job::Setting(upright),
+                Job::Setting(Setting::MaxFontSize(Some(FontSize::points(9)))),
+                Job::Setting(spacing),
                 photo.clone(),
                 Job::Cutmark,
-                Job::Vertical(VerticalSetting::Spacing(None)),
+                Job::Setting(Setting::Spacing(None)),
                 Job::Align(Align::Center),
                 photo,
                 Job::Cutmark,
-                Job::Vertical(VerticalSetting::Distribution(LineDistribution::Between)),
-                Job::Vertical(VerticalSetting::FixedLen(Some(Length::mm(20)))),
-                Job::Vertical(VerticalSetting::Angle(crate::Angle::ThreeQuarters)),
+                Job::Setting(Setting::Distribution(LineDistribution::Between)),
+                Job::Setting(Setting::FixedLen(Some(Length::mm(20)))),
+                Job::Setting(Setting::Angle(crate::Angle::ThreeQuarters)),
                 text(&["fi p", "A\u{308}g"]),
             ];
             assert_golden("fr-lay-09-vertical", &label(&jobs, &tape_12mm()));
@@ -2528,7 +2496,7 @@ mod tests {
         fn fr_lay_09_align_and_valign() {
             use crate::VAlign;
             // Q-155 (2), (5): -a along the label, --valign across the tape
-            let fixed = VerticalSetting::FixedLen(Some(Length::mm(30)));
+            let fixed = Setting::FixedLen(Some(Length::mm(30)));
             let block = upright(&["HHHH"], Align::Left, &[]);
             let length = block.width();
             assert_eq!(ink(&block).0, 0, "from the first");
@@ -2538,11 +2506,8 @@ mod tests {
             assert_eq!(start(Align::Center), (213 - length) / 2);
             assert_eq!(start(Align::Right), 213 - length);
             let rows = |valign| {
-                let (_, _, top, bottom) = ink(&upright(
-                    &["H"],
-                    Align::Left,
-                    &[VerticalSetting::VAlign(valign)],
-                ));
+                let (_, _, top, bottom) =
+                    ink(&upright(&["H"], Align::Left, &[Setting::VAlign(valign)]));
                 (top, bottom)
             };
             assert_eq!(rows(VAlign::Top).0, 0);
@@ -2568,22 +2533,21 @@ mod tests {
             use crate::{LineDistribution, LineSpacing, VBox};
             // Q-155 (2), (3): the options of FR-TXT-07 act on the letters, --column-gap on the
             // columns
-            let length =
-                |settings: &[VerticalSetting]| upright(&["HHHHH"], Align::Left, settings).width();
-            let spacing = |factor| VerticalSetting::Spacing(LineSpacing::parse(factor));
-            let gap = VerticalSetting::Gap(Some(Length::Px(3)));
+            let length = |settings: &[Setting]| upright(&["HHHHH"], Align::Left, settings).width();
+            let spacing = |factor| Setting::Spacing(LineSpacing::parse(factor));
+            let gap = Setting::Gap(Some(Length::Px(3)));
             let one = length(&[spacing("1")]);
             assert_eq!(length(&[spacing("1"), gap]), one + 4 * 3);
             assert!(length(&[spacing("1.2")]) > one);
             assert_eq!(
-                length(&[VerticalSetting::Distribution(LineDistribution::Stack)]),
+                length(&[Setting::Distribution(LineDistribution::Stack)]),
                 one
             );
-            assert!(length(&[VerticalSetting::TightLines(true)]) < length(&[]));
-            let measure = VerticalSetting::VBox(VBox::Measure);
+            assert!(length(&[Setting::TightLines(true)]) < length(&[]));
+            let measure = Setting::VBox(VBox::Measure);
             let (label, _) = limited(
                 &[text(&["HHHHH"])],
-                &[VerticalSetting::Upright(true), measure],
+                &[Setting::Upright(true), measure],
                 |style| {
                     style.font_size = FontSize::points(9);
                     style.measure_extra = "ÄÖÜ".into();
@@ -2591,10 +2555,10 @@ mod tests {
             );
             assert!(label.unwrap().width() > length(&[measure]), "Q-141");
             // the rows over the whole --fixed-length
-            let fixed = VerticalSetting::FixedLen(Some(Length::mm(40)));
+            let fixed = Setting::FixedLen(Some(Length::mm(40)));
             for vbox in [VBox::Ink, VBox::Cap] {
-                let between = VerticalSetting::Distribution(LineDistribution::Between);
-                let settings = [fixed, between, VerticalSetting::VBox(vbox)];
+                let between = Setting::Distribution(LineDistribution::Between);
+                let settings = [fixed, between, Setting::VBox(vbox)];
                 let label = upright(&["ÄHHp"], Align::Left, &settings);
                 let (first, last, ..) = ink(&label);
                 assert!(first <= 8 && last >= 283 - 12, "{vbox:?} {first} {last}");
@@ -2603,7 +2567,7 @@ mod tests {
                 let (_, _, top, bottom) = ink(&upright(
                     &["H", "H"],
                     Align::Left,
-                    &[VerticalSetting::ColumnGap(gap)],
+                    &[Setting::ColumnGap(gap)],
                 ));
                 bottom - top
             };
@@ -2616,8 +2580,8 @@ mod tests {
         #[test]
         fn fr_lay_09_font_size_and_messages() {
             use crate::LineSpacing;
-            let upright = VerticalSetting::Upright(true);
-            let max = |mm| VerticalSetting::MaxLen(Some(Length::mm(mm)));
+            let upright = Setting::Upright(true);
+            let max = |mm| Setting::MaxLen(Some(Length::mm(mm)));
             let jobs = [text(&["Rack", "A12"])];
             let (free, events) = limited(&jobs, &[upright], |_| {});
             let free_size = size_of(&events).unwrap();
@@ -2626,7 +2590,7 @@ mod tests {
             let (label, events) = limited(&jobs, &[upright, max(20)], |_| {});
             assert!(label.unwrap().width() <= 142);
             assert!(size_of(&events).unwrap() < free_size);
-            let vmargin = VerticalSetting::VMargin(crate::Ends::both(Length::Px(10)));
+            let vmargin = Setting::VMargin(crate::Ends::both(Length::Px(10)));
             let (label, _) = limited(&jobs, &[upright, vmargin], |_| {});
             let (_, _, top, bottom) = ink(&label.unwrap());
             assert!(top >= 10 && bottom < 66, "{top} {bottom}");
@@ -2634,7 +2598,7 @@ mod tests {
             for (resolution, width) in
                 [(Resolution::square(180), 142), (Resolution::high(180), 283)]
             {
-                let fixed = VerticalSetting::FixedLen(Some(Length::mm(20)));
+                let fixed = Setting::FixedLen(Some(Length::mm(20)));
                 let (label, _) = limited(&jobs, &[upright, fixed], |style| {
                     style.resolution = resolution;
                 });
@@ -2651,10 +2615,10 @@ mod tests {
                 |points| move |style: &mut LabelStyle| style.font_size = FontSize::points(points);
             let (error, _) = limited(&jobs, &[upright], size(40));
             assert_eq!(error.unwrap_err(), "Font size 40 too large for 2 lines");
-            let gap = VerticalSetting::ColumnGap(Some(Length::Px(80)));
+            let gap = Setting::ColumnGap(Some(Length::Px(80)));
             let (error, _) = limited(&jobs, &[upright, gap], |_| {});
             assert_eq!(error.unwrap_err(), "could not estimate needed font size");
-            let half = VerticalSetting::Spacing(LineSpacing::parse("0.5"));
+            let half = Setting::Spacing(LineSpacing::parse("0.5"));
             let (error, _) = limited(&jobs, &[upright, half], size(12));
             assert_eq!(error.unwrap_err(), "letters 3 and 4 of 'Rack' overlap");
             // -f: warnings, clipped
@@ -2680,25 +2644,25 @@ mod tests {
             // M11.10: the copies continue the line grid (period = lines · P), the last one cut at
             // the length (Q-147 (3))
             use crate::vertical::Angle;
-            let repeat = VerticalSetting::RotateRepeat(true);
-            let max = VerticalSetting::MaxLen(Some(Length::mm(40)));
+            let repeat = Setting::RotateRepeat(true);
+            let max = Setting::MaxLen(Some(Length::mm(40)));
             assert_golden(
                 "fr-lay-07-rotate-repeat",
                 &label(
                     &[
-                        Job::Vertical(repeat),
-                        Job::Vertical(max),
+                        Job::Setting(repeat),
+                        Job::Setting(max),
                         text(&["Rack 3"]),
                         Job::Cutmark,
                         text(&["Rack", "3"]),
                         Job::Cutmark,
-                        Job::Vertical(VerticalSetting::Angle(Angle::Half)),
+                        Job::Setting(Setting::Angle(Angle::Half)),
                         text(&["Rack 3"]),
                     ],
                     &tape_12mm(),
                 ),
             );
-            let rotate = VerticalSetting::Rotate(true);
+            let rotate = Setting::Rotate(true);
             let width = |lines: &[&str]| {
                 let (label, _) = limited(&[text(lines)], &[rotate], |_| {});
                 label.unwrap().width()
@@ -2713,7 +2677,7 @@ mod tests {
                 }
             }
             // --fixed-length gives the same length
-            let fixed = VerticalSetting::FixedLen(Some(Length::mm(40)));
+            let fixed = Setting::FixedLen(Some(Length::mm(40)));
             let (same, _) = limited(&[text(&["Rack", "3"])], &[repeat, fixed], |_| {});
             assert_eq!(same.unwrap(), label);
         }
@@ -2722,22 +2686,22 @@ mod tests {
         fn fr_lay_08_flag() {
             // M11.11: the copies in the halves, -a mirrored, fold marks at the inner ends; with
             // -r turned towards the wrap area (Q-148)
-            let flag = VerticalSetting::Flag(true);
-            let max = |mm| VerticalSetting::MaxLen(Some(Length::mm(mm)));
+            let flag = Setting::Flag(true);
+            let max = |mm| Setting::MaxLen(Some(Length::mm(mm)));
             assert_golden(
                 "fr-lay-08-flag",
                 &label(
                     &[
-                        Job::Vertical(flag),
-                        Job::Vertical(max(50)),
+                        Job::Setting(flag),
+                        Job::Setting(max(50)),
                         text(&["Rack 3"]),
                         Job::Cutmark,
                         Job::Align(Align::Right),
-                        Job::Vertical(VerticalSetting::CableDiameter(Some(Length::mm(4)))),
+                        Job::Setting(Setting::CableDiameter(Some(Length::mm(4)))),
                         text(&["Rack 3"]),
                         Job::Cutmark,
-                        Job::Vertical(VerticalSetting::Rotate(true)),
-                        Job::Vertical(VerticalSetting::FoldMarks(false)),
+                        Job::Setting(Setting::Rotate(true)),
+                        Job::Setting(Setting::FoldMarks(false)),
                         text(&["Rack", "3"]),
                     ],
                     &tape_12mm(),
@@ -2775,7 +2739,7 @@ mod tests {
                 &[
                     flag,
                     max(50),
-                    VerticalSetting::VMargin(crate::Ends::both(Length::Px(10))),
+                    Setting::VMargin(crate::Ends::both(Length::Px(10))),
                 ],
                 |_| {},
             );
@@ -2790,8 +2754,8 @@ mod tests {
                 &[
                     flag,
                     max(50),
-                    VerticalSetting::Rotate(true),
-                    VerticalSetting::FoldMarks(false),
+                    Setting::Rotate(true),
+                    Setting::FoldMarks(false),
                 ],
                 |_| {},
             );
@@ -2807,15 +2771,11 @@ mod tests {
         fn fr_lay_08_flag_messages() {
             // Q-148 (2), (3): too short for the wrap area, a copy longer than its half; -f clips
             // with the outer ends kept
-            let flag = VerticalSetting::Flag(true);
-            let max = |mm| VerticalSetting::MaxLen(Some(Length::mm(mm)));
+            let flag = Setting::Flag(true);
+            let max = |mm| Setting::MaxLen(Some(Length::mm(mm)));
             let (error, _) = limited(
                 &[text(&["x"])],
-                &[
-                    flag,
-                    max(20),
-                    VerticalSetting::CableDiameter(Some(Length::mm(10))),
-                ],
+                &[flag, max(20), Setting::CableDiameter(Some(Length::mm(10)))],
                 |_| {},
             );
             assert_eq!(
@@ -2846,7 +2806,7 @@ mod tests {
             // with -r the length of the unrotated block, named along the tape
             let (error, _) = limited(
                 &[text(&["a", "b", "c", "d"])],
-                &[flag, max(20), VerticalSetting::Rotate(true)],
+                &[flag, max(20), Setting::Rotate(true)],
                 size,
             );
             let error = error.unwrap_err();
@@ -2862,32 +2822,29 @@ mod tests {
             // the grid starts at --min-font-size; --max-font-size is never chosen between two
             // sizes of it (Q-144 (4))
             let jobs = [text(&["Rack"])];
-            let size = |settings: &[VerticalSetting]| size_of(&limited(&jobs, settings, |_| {}).1);
+            let size = |settings: &[Setting]| size_of(&limited(&jobs, settings, |_| {}).1);
             let pt = |text: &str| FontSize::parse(text).unwrap();
             assert_eq!(
-                size(&[VerticalSetting::MaxFontSize(Some(pt("9.25")))]),
+                size(&[Setting::MaxFontSize(Some(pt("9.25")))]),
                 Some(pt("9.2"))
             );
-            assert_eq!(
-                size(&[VerticalSetting::MaxFontSize(Some(pt("9")))]),
-                Some(pt("9"))
-            );
+            assert_eq!(size(&[Setting::MaxFontSize(Some(pt("9")))]), Some(pt("9")));
             assert_eq!(
                 size(&[
-                    VerticalSetting::MinFontSize(pt("6.55")),
-                    VerticalSetting::MaxFontSize(Some(pt("9.5")))
+                    Setting::MinFontSize(pt("6.55")),
+                    Setting::MaxFontSize(Some(pt("9.5")))
                 ]),
                 Some(pt("9.45"))
             );
             let tall = [text(&["a", "b", "c", "d", "e", "f"])];
-            let (error, _) = limited(&tall, &[VerticalSetting::MinFontSize(pt("8"))], |_| {});
+            let (error, _) = limited(&tall, &[Setting::MinFontSize(pt("8"))], |_| {});
             assert_eq!(error.unwrap_err(), "6 lines do not fit on a tape of 76 px");
             assert!(limited(&tall, &[], |_| {}).0.is_ok());
             // `none` returns to no limit
             assert_eq!(
                 size(&[
-                    VerticalSetting::MaxFontSize(Some(pt("9"))),
-                    VerticalSetting::MaxFontSize(None)
+                    Setting::MaxFontSize(Some(pt("9"))),
+                    Setting::MaxFontSize(None)
                 ]),
                 size(&[])
             );
@@ -2897,7 +2854,7 @@ mod tests {
         fn fr_txt_07_tight_lines() {
             // M11.6, Q-143: descenders reach down to the capitals of the next line
             use crate::vertical::{LineDistribution as D, VBox};
-            let tight = VerticalSetting::TightLines(true);
+            let tight = Setting::TightLines(true);
             let lines = ["Hgj", "Agy", "Tpq", "Lyg"];
             assert_golden(
                 "fr-txt-07-tight-lines",
@@ -2907,7 +2864,7 @@ mod tests {
                 "fr-txt-07-tight-lines-stack",
                 &label(
                     &[text(&lines)],
-                    &vertical_style(&[tight, VerticalSetting::Distribution(D::Stack)], false),
+                    &vertical_style(&[tight, Setting::Distribution(D::Stack)], false),
                 ),
             );
             assert_golden(
@@ -2917,7 +2874,7 @@ mod tests {
             // larger on a 128 px tape; never smaller; no effect with `cap`
             assert!(chosen_size(&lines, &[tight], 128) > chosen_size(&lines, &[], 128));
             assert!(chosen_size(&lines, &[tight], 76) >= chosen_size(&lines, &[], 76));
-            let cap = VerticalSetting::VBox(VBox::Cap);
+            let cap = Setting::VBox(VBox::Cap);
             assert_eq!(
                 chosen_size(&lines, &[cap, tight], 128),
                 chosen_size(&lines, &[cap], 128)
@@ -2928,7 +2885,7 @@ mod tests {
         fn fr_txt_07_tight_lines_overlap() {
             // Q-143 (3): the automatic size shrinks until no pixel is inked twice; with
             // --font-size an error
-            let tight = VerticalSetting::TightLines(true);
+            let tight = Setting::TightLines(true);
             let lines = ["ggjj", "Äg"];
             let plain = ["ggjj", "Hg"];
             assert!(chosen_size(&lines, &[tight], 76) < chosen_size(&plain, &[tight], 76));
@@ -2954,7 +2911,7 @@ mod tests {
         }
 
         fn vmargin(text: &str) -> Job {
-            Job::Vertical(VerticalSetting::VMargin(crate::Ends::parse(text).unwrap()))
+            Job::Setting(Setting::VMargin(crate::Ends::parse(text).unwrap()))
         }
 
         #[test]
@@ -2998,7 +2955,7 @@ mod tests {
 
         #[test]
         fn fr_out_07_invert() {
-            let invert = |on| Job::Vertical(VerticalSetting::Invert(on));
+            let invert = |on| Job::Setting(Setting::Invert(on));
             let pad = || Job::Pad(Length::mm(1));
             let image = || Job::Image {
                 path: "x.png".into(),
@@ -3142,7 +3099,7 @@ mod tests {
             ] {
                 let style = LabelStyle {
                     font_size: FontSize::points(30),
-                    ..vertical_style(&[VerticalSetting::VAlign(valign)], false)
+                    ..vertical_style(&[Setting::VAlign(valign)], false)
                 };
                 let jobs = [text(&["Hg", "Hg"])];
                 let mut fonts = SystemFonts::from_paths([concat!(
@@ -3182,10 +3139,7 @@ mod tests {
         #[test]
         fn fr_cli_14_overlap() {
             // overlapping lines and a rule over a line: drawn, with a warning each
-            let style = vertical_style(
-                &[VerticalSetting::Spacing(Some(crate::LineSpacing::MIN))],
-                false,
-            );
+            let style = vertical_style(&[Setting::Spacing(Some(crate::LineSpacing::MIN))], false);
             let (_, events) = forced(&[text(&["gjp", "ÄÖÜ"])], &style);
             assert_eq!(
                 warnings(&events),
@@ -3196,7 +3150,7 @@ mod tests {
             );
             let cap = LabelStyle {
                 font_size: FontSize::points(16),
-                ..vertical_style(&[VerticalSetting::VBox(crate::VBox::Cap)], true)
+                ..vertical_style(&[Setting::VBox(crate::VBox::Cap)], true)
             };
             let (_, events) = forced(&[text(&["Hg", "---", "Äb"])], &cap);
             assert!(
@@ -3211,7 +3165,7 @@ mod tests {
             // -f does not change the automatic size otherwise
             let style = LabelStyle {
                 print_width: 8,
-                ..vertical_style(&[VerticalSetting::VBox(crate::VBox::Cap)], false)
+                ..vertical_style(&[Setting::VBox(crate::VBox::Cap)], false)
             };
             let jobs = [text(&["Äg"])];
             let mut fonts = SystemFonts::from_paths([concat!(
@@ -3247,10 +3201,7 @@ mod tests {
 
         #[test]
         fn fr_txt_07_overlap() {
-            let style = vertical_style(
-                &[VerticalSetting::Spacing(Some(crate::LineSpacing::MIN))],
-                false,
-            );
+            let style = vertical_style(&[Setting::Spacing(Some(crate::LineSpacing::MIN))], false);
             let mut fonts = SystemFonts::from_paths([concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../tests/fonts"

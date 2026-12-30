@@ -4,11 +4,11 @@
 use crate::compose::{LabelStyle, RenderEvent, render_label};
 use crate::font::SystemFonts;
 use crate::image::FileImageSource;
+use crate::settings::Setting;
 use crate::testing::assert_golden;
-use crate::vertical::VerticalSetting;
 use crate::{Align, Angle, Bitmap, Direction, FontSize, Job, Length, SymbolFonts};
 
-fn style(settings: &[VerticalSetting]) -> LabelStyle {
+fn style(settings: &[Setting]) -> LabelStyle {
     let mut style = LabelStyle {
         print_width: 76,
         font: "Roboto".into(),
@@ -16,7 +16,7 @@ fn style(settings: &[VerticalSetting]) -> LabelStyle {
         ..LabelStyle::default_for_tests()
     };
     for setting in settings {
-        style.vertical.apply(*setting);
+        style.settings.apply(*setting);
     }
     style
 }
@@ -73,8 +73,8 @@ fn white(bitmap: &Bitmap, lower: bool) -> (u32, u32) {
     (first, bitmap.width() - 1 - last)
 }
 
-const DIRECTION_RTL: VerticalSetting = VerticalSetting::Direction(Direction::Rtl);
-const DIRECTION_LTR: VerticalSetting = VerticalSetting::Direction(Direction::Ltr);
+const DIRECTION_RTL: Setting = Setting::Direction(Direction::Rtl);
+const DIRECTION_LTR: Setting = Setting::Direction(Direction::Ltr);
 
 #[test]
 fn fr_ext_18_joined_and_ordered() {
@@ -110,26 +110,20 @@ fn fr_ext_18_lines_and_alignment() {
 fn fr_ext_18_layout_modes() {
     let long = "پرینتر برچسب برای کابل شبکه";
     let mm = |mm: u32| Some(Length::CentiMm(mm * 100));
-    let wrap = [VerticalSetting::Wrap(true), VerticalSetting::MaxLen(mm(20))];
+    let wrap = [Setting::Wrap(true), Setting::MaxLen(mm(20))];
     assert_golden("fr-ext-18-wrap", &label(&[long], &style(&wrap)));
-    let rotate = [
-        VerticalSetting::Rotate(true),
-        VerticalSetting::Angle(Angle::Quarter),
-    ];
+    let rotate = [Setting::Rotate(true), Setting::Angle(Angle::Quarter)];
     assert_golden(
         "fr-ext-18-rotate",
         &label(&["سلام دنیا", "HP"], &style(&rotate)),
     );
-    let flag = [
-        VerticalSetting::Flag(true),
-        VerticalSetting::FixedLen(mm(60)),
-    ];
+    let flag = [Setting::Flag(true), Setting::FixedLen(mm(60))];
     let flag = label(&["کابل شبکه", "HP"], &style(&flag));
     assert_golden("fr-ext-18-flag", &flag);
     // the copies stay at the outer ends
     let (start, end) = white(&flag, false);
     assert!(start <= 3 && end <= 3, "{start} {end}");
-    let fixed = [VerticalSetting::FixedLen(mm(60))];
+    let fixed = [Setting::FixedLen(mm(60))];
     let small = LabelStyle {
         font_size: FontSize::points(10),
         ..style(&fixed)
@@ -141,10 +135,7 @@ fn fr_ext_18_layout_modes() {
 #[test]
 fn fr_ext_18_wrapped_lines_keep_the_direction() {
     // a wrapped line that starts with Latin text stays in the direction of its hard line
-    let wrap = [
-        VerticalSetting::Wrap(true),
-        VerticalSetting::MaxLen(Some(Length::Px(120))),
-    ];
+    let wrap = [Setting::Wrap(true), Setting::MaxLen(Some(Length::Px(120)))];
     let wrapped = LabelStyle {
         font_size: FontSize::points(9),
         ..style(&wrap)
@@ -190,17 +181,17 @@ fn fr_ext_18_not_with_markdown_and_formulas() {
 
 #[test]
 fn fr_ext_18_letters_that_print_wrong() {
-    let vertical = style(&[VerticalSetting::Upright(true)]);
+    let settings = style(&[Setting::Upright(true)]);
     let message = "letters of 'سلام' are not joined with --vertical";
-    assert_eq!(render(&["سلام"], &vertical).0.unwrap_err(), message);
+    assert_eq!(render(&["سلام"], &settings).0.unwrap_err(), message);
     let forced = LabelStyle {
         force: true,
-        ..vertical.clone()
+        ..settings.clone()
     };
     let (forced, warnings) = render(&["سلام"], &forced);
     assert!(forced.is_ok());
     assert_eq!(warnings, [message]);
-    assert!(render(&["שלום"], &vertical).0.is_ok());
+    assert!(render(&["שלום"], &settings).0.is_ok());
     let (_, warnings) = render(&["שָׁלוֹם", "שלום"], &style(&[]));
     assert_eq!(warnings, ["points שָׁלוֹם"]);
 }

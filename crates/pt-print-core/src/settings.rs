@@ -4,7 +4,7 @@
 
 use pt_print_render::{
     Angle, Direction, Dither, Ends, FontSetting, FontSize, FrameStyle, Job, Length, Ligatures,
-    LineDistribution, LineSpacing, MAX_IMAGE_THRESHOLD, VAlign, VBox, VerticalSetting, ViewBox,
+    LineDistribution, LineSpacing, MAX_IMAGE_THRESHOLD, Setting, VAlign, VBox, ViewBox,
     cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range, line_gap_in_range,
     max_len_in_range,
 };
@@ -26,9 +26,9 @@ fn digits(text: &str, min: u8, max: u8) -> Option<u8> {
 
 /// The setting of an option of FR-TXT-07 with the value `text`, whose words are complete; a switch
 /// has none. `None` for an unknown word, a value outside the range and any other option.
-pub fn setting(option: OptionId, text: &str) -> Option<VerticalSetting> {
+pub fn setting(option: OptionId, text: &str) -> Option<Setting> {
     use OptionId as Id;
-    use VerticalSetting as Setting;
+    use Setting;
     let length = |in_range: fn(Length) -> bool| Length::parse(text).filter(|px| in_range(*px));
     let size = || FontSize::parse(text).filter(|size| !size.is_automatic());
     let on = |setting: Setting| text.is_empty().then_some(setting);
@@ -94,7 +94,7 @@ pub fn setting(option: OptionId, text: &str) -> Option<VerticalSetting> {
 /// FR-TXT-07) and renders nothing; `None` for print commands (V26, V44).
 pub(crate) fn setting_option(job: &Job) -> Option<OptionId> {
     use OptionId as Id;
-    use VerticalSetting as Setting;
+    use Setting;
     let switch = |on: bool, yes, no| if on { yes } else { no };
     Some(match job {
         Job::Align(_) => Id::Align,
@@ -102,7 +102,7 @@ pub(crate) fn setting_option(job: &Job) -> Option<OptionId> {
         Job::Font(FontSetting::CodeFont(_)) => Id::CodeFont,
         Job::Font(FontSetting::SymbolFonts(_)) => Id::SymbolFonts,
         Job::Font(FontSetting::Size(_)) => Id::FontSize,
-        Job::Vertical(setting) => match *setting {
+        Job::Setting(setting) => match *setting {
             Setting::VAlign(_) => Id::VAlign,
             Setting::Distribution(_) => Id::LineDistribution,
             Setting::Spacing(_) => Id::LineSpacing,
