@@ -1915,7 +1915,7 @@ struct DebugSink<'a> {
 
 impl Observer for DebugSink<'_> {
     fn sent(&mut self, bytes: &[u8]) {
-        if self.enabled && bytes.first() != Some(&0x47) {
+        if self.enabled && !pt_print_protocol::command::is_raster_line(bytes) {
             self.lines
                 .borrow_mut()
                 .extend(pt_print_protocol::command::annotate_write(bytes));

@@ -6,7 +6,6 @@ State of 2026-12-30, commit db26092, from reading all production code. IDs are s
 
 | ID | What happens | Demanded | Place |
 |---|---|---|---|
-| E3 | `--debug --compress` prints a line for each empty raster line (`5A`) | Q-59: without raster lines | `DebugSink::sent` in `core/printer.rs` |
 | E4 | `--cut-every 0100` reports `'100'` | FR-OUT-05: `'<value>'` | `cli/args.rs` |
 | E6 | `-v` with strips (`--cut-every` other than 1) prints no progress line | FR-EXT-19, Q-243: one line per strip | `done_label` in `core/printer.rs` |
 
@@ -32,7 +31,7 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R15 | D13 | Split `render/text.rs` (faces, engine, messages, layout) and `compose.rs`; one list of parts instead of images, inverted and margins | 2 | 1 | low |
 | R16 | D5 | One table of names per value enum (about 10) for parsing, output and completion | 2 | 1 | medium |
 | R17 | – | Direct call or `fn` pointer instead of the closure type `R` in `flag.rs` and `rotate.rs`, always `text_block` | 1 | 1 | low |
-| R18 | D3, D11 | Protocol: enum instead of model names as text, tape name without fallback `36`, "is a raster line" as a function (solves E3), remove `PI_KIND`, `PI_LENGTH`; check whether `Compression::None`, `packbits::decode`, `margin_tenth_mm` are still wanted, production code does not use them | 2 | 1 | medium |
+| R18 | D3, D11 | Protocol: enum instead of model names as text, tape name without fallback `36`, remove `PI_KIND`, `PI_LENGTH`; check whether `Compression::None`, `packbits::decode`, `margin_tenth_mm` are still wanted, production code does not use them | 2 | 1 | medium |
 | R19 | – | Transport: `io_error` and the filter for control characters once; vendor ID passed in instead of `0x04f9` | 1 | 1 | medium |
 | R20 | – | Remove `impl ByteStream for Device` in `windows.rs`, unused since Bluetooth ports go through `serialport` | 1 | 1 | high (platform code), approved in Q-245 |
 | R21 | – | Small: hundredths parsed and shown once (`FontSize`, `LineSpacing`, `Length`); escape rules once in `escape.rs`; `partitions` in `wrap.rs` calculates its table once instead of per number of lines | 1 | 1 | low |

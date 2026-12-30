@@ -206,6 +206,12 @@ pub fn annotate_read(bytes: &[u8]) -> String {
     format!("<< {}   {summary}", hex(bytes))
 }
 
+/// Whether `bytes`, as written to the printer, are a raster line: `G` (Ref. 4 "G") or `Z`
+/// (Ref. 4 "Z"). `--debug` leaves them out (Q-59).
+pub fn is_raster_line(bytes: &[u8]) -> bool {
+    matches!(bytes.first(), Some(0x47 | 0x5A))
+}
+
 fn describe(bytes: &[u8]) -> (usize, String) {
     let zeros = bytes.iter().take_while(|&&b| b == 0).count();
     if zeros > 0 {
@@ -388,6 +394,15 @@ mod tests {
     #[test]
     fn fr_prn_08_compressed_raster_lines() {
         assert_eq!(Command::compressed_raster_line(&[0; 16]).encode(), [0x5A]);
+        for line in [[0; 16], [1; 16]] {
+            assert!(is_raster_line(
+                &Command::compressed_raster_line(&line).encode()
+            ));
+            assert!(is_raster_line(&Command::raster_line(&line, true).encode()));
+        }
+        assert!(!is_raster_line(
+            &Command::Compression(Compression::Tiff).encode()
+        ));
         // Ref. 4 "M" example, shortened to one line.
         let mut line = vec![0x00; 8];
         line.extend([0x22, 0x22, 0x23, 0xBA, 0xBF, 0xA2, 0x22, 0x2B]);

@@ -159,3 +159,16 @@ fn fr_cfg_04_compress_from_the_file_is_ignored_with_lp() {
     assert_eq!(outcome.code, 0, "{outcome:?}");
     assert_eq!(runner.spooler().jobs().len(), 1);
 }
+
+/// `--debug` prints what is sent without raster lines (Q-59), also the empty ones.
+#[test]
+fn fr_prn_08_debug_without_raster_lines() {
+    let args = ["--debug", "-p", "4px", "-t", "Hallo"];
+    let count = |args: &[&str]| {
+        let (outcome, _, sent) = print("PT-P710BT", args);
+        assert!(raster_lines(&sent).len() > 4);
+        assert!(!outcome.stdout.contains("raster line   "), "{outcome:?}");
+        outcome.stdout.matches("debug: ").count()
+    };
+    assert_eq!(count(&args), count(&[&["--compress"][..], &args].concat()));
+}
