@@ -19,7 +19,7 @@ Naming: Rust API guidelines; test names start with the requirement ID (`fr_cli_0
 
 ## Design
 
-Rules against the patterns that made the code larger and less robust than necessary (review of 2026-12-30). They apply to new and changed code. Existing violations are counted by the skill `code-health` (`.claude/skills/code-health/`, metrics in brackets) and must not become more; a change that touches such a place removes it if that stays small.
+Rules against the patterns that made the code larger and less robust than necessary (review of 2026-12-30). They apply to new and changed code. Existing violations are counted by the skill `code-health` (`.claude/skills/code-health/`, metrics in brackets) and must not become more, which `scripts/check.sh` and the CI check without `--clippy` (Q-246); a change that touches such a place removes it if that stays small.
 
 | ID | Rule | Why | Checked by |
 |---|---|---|---|

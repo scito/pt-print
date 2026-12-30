@@ -42,6 +42,15 @@ jobs:
       - uses: actions/checkout@v7
       - uses: fsfe/reuse-action@v6
 
+  # Violations of the design rules in docs/code-style.md must not become more (Q-246).
+  design:
+    name: design rules
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: .claude/skills/code-health/scripts/health.py
+
   lint:
     name: fmt, clippy, doc
     if: github.event_name != 'schedule'

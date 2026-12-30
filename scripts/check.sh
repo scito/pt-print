@@ -3,7 +3,8 @@
 #
 # Run the checks of the CI locally (ci.yml) before a push or a release: fmt, clippy (Linux, without
 # default features, Windows if the MinGW target is installed), tests, rustdoc, requirement
-# coverage, runtime libraries of the release binary, Linux packages, cargo deny, reuse lint.
+# coverage, design rules, runtime libraries of the release binary, Linux packages, cargo deny,
+# reuse lint.
 # Runs every check and prints a summary; the exit code is 1 if one failed.
 #
 # Usage: scripts/check.sh [--quick] [--no-windows]
@@ -17,7 +18,7 @@ Usage: scripts/check.sh [OPTION...]
 Runs the checks of the CI locally and prints a summary.
 
 Options:
-  --quick       only fmt, clippy and the tests
+  --quick       only fmt, clippy, the tests and the design rules
   --no-windows  skip clippy for the Windows target
   -h, --help    show this help
 
@@ -82,6 +83,8 @@ else
 fi
 # no second run without --all-features: on Linux it has the same test binaries and doc tests
 check "tests" cargo test --workspace --all-features
+# without --clippy, as in CI: the numbers of violations must not grow (Q-246)
+check "design rules (NFR-10)" .claude/skills/code-health/scripts/health.py
 
 if [ -z "$quick" ]; then
     check "rustdoc" env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
