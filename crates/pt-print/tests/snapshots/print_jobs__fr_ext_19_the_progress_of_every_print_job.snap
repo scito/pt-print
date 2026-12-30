@@ -1,0 +1,58 @@
+---
+source: crates/pt-print/tests/print_jobs.rs
+expression: text
+---
+PT-P710BT USB -p 2px: 
+PT-P710BT BT -p 2px: 
+PT-P710BT USB --copies 3 -p 2px: printed copy 1 of 3; printed copy 2 of 3; printed copy 3 of 3
+PT-P710BT BT --copies 3 -p 2px: printed copy 1 of 3; printed copy 2 of 3; printed copy 3 of 3
+PT-P710BT USB --copies 3 --cut-every 2 -p 2px: printed copies 1-2 of 3; printed copy 3 of 3
+PT-P710BT BT --copies 3 --cut-every 2 -p 2px: printed copies 1-2 of 3; printed copy 3 of 3
+PT-P710BT USB --copies 3 --cut-every 2 LONG: printed copy 1 of 3; printed copy 2 of 3; printed copy 3 of 3
+PT-P710BT BT --copies 3 --cut-every 2 LONG: printed copy 1 of 3; printed copy 2 of 3; printed copy 3 of 3
+PT-P710BT USB --copies 2 -p 2px -C -p 3px: printed copy 1 of 2; printed copy 2 of 2
+PT-P710BT BT --copies 2 -p 2px -C -p 3px: printed copy 1 of 2; printed copy 2 of 2
+PT-P710BT USB --sequence 1:3 {n}: printed {n} = 1 (1 of 3); printed {n} = 2 (2 of 3); printed {n} = 3 (3 of 3)
+PT-P710BT BT --sequence 1:3 {n}: printed {n} = 1 (1 of 3); printed {n} = 2 (2 of 3); printed {n} = 3 (3 of 3)
+PT-P710BT USB --sequence 1:3 --copies 2 {n}: printed {n} = 1 (1 of 3, copy 1 of 2); printed {n} = 2 (2 of 3, copy 1 of 2); printed {n} = 3 (3 of 3, copy 1 of 2); printed {n} = 1 (1 of 3, copy 2 of 2); printed {n} = 2 (2 of 3, copy 2 of 2); printed {n} = 3 (3 of 3, copy 2 of 2)
+PT-P710BT BT --sequence 1:3 --copies 2 {n}: printed {n} = 1 (1 of 3, copy 1 of 2); printed {n} = 2 (2 of 3, copy 1 of 2); printed {n} = 3 (3 of 3, copy 1 of 2); printed {n} = 1 (1 of 3, copy 2 of 2); printed {n} = 2 (2 of 3, copy 2 of 2); printed {n} = 3 (3 of 3, copy 2 of 2)
+PT-P710BT USB --sequence 1:3 {n} -C -p 2px: printed {n} = 1 (1 of 3); printed {n} = 2 (2 of 3); printed {n} = 3 (3 of 3)
+PT-P710BT BT --sequence 1:3 {n} -C -p 2px: printed {n} = 1 (1 of 3); printed {n} = 2 (2 of 3); printed {n} = 3 (3 of 3)
+PT-P710BT USB --sequence 1:2 --copies 3 --cut-every 2 {n} -C -p 2px: printed {n} = 1 (1 of 2, copy 1 of 3); printed {n} = 2 (2 of 2, copy 1 of 3); printed {n} = 1 (1 of 2, copy 2 of 3); printed {n} = 2 (2 of 2, copy 2 of 3); printed {n} = 1 (1 of 2, copy 3 of 3); printed {n} = 2 (2 of 2, copy 3 of 3)
+PT-P710BT BT --sequence 1:2 --copies 3 --cut-every 2 {n} -C -p 2px: printed {n} = 1 (1 of 2, copy 1 of 3); printed {n} = 2 (2 of 2, copy 1 of 3); printed {n} = 1 (1 of 2, copy 2 of 3); printed {n} = 2 (2 of 2, copy 2 of 3); printed {n} = 1 (1 of 2, copy 3 of 3); printed {n} = 2 (2 of 2, copy 3 of 3)
+PT-P900 USB -p 2px: 
+PT-P900 BT -p 2px: 
+PT-P900 USB --copies 3 -p 2px: sent copy 1 of 3; sent copy 2 of 3; sent copy 3 of 3
+PT-P900 BT --copies 3 -p 2px: sent copy 1 of 3; sent copy 2 of 3; printed copy 3 of 3
+PT-P900 USB --copies 3 --cut-every 2 -p 2px: sent copy 1 of 3; sent copy 2 of 3; sent copy 3 of 3
+PT-P900 BT --copies 3 --cut-every 2 -p 2px: sent copy 1 of 3; sent copy 2 of 3; printed copy 3 of 3
+PT-P900 USB --copies 3 --cut-every 2 LONG: sent copy 1 of 3; sent copy 2 of 3; sent copy 3 of 3
+PT-P900 BT --copies 3 --cut-every 2 LONG: sent copy 1 of 3; sent copy 2 of 3; printed copy 3 of 3
+PT-P900 USB --copies 2 -p 2px -C -p 3px: sent copy 1 of 2; sent copy 2 of 2
+PT-P900 BT --copies 2 -p 2px -C -p 3px: sent copy 1 of 2; printed copy 2 of 2
+PT-P900 USB --sequence 1:3 {n}: sent {n} = 1 (1 of 3); sent {n} = 2 (2 of 3); sent {n} = 3 (3 of 3)
+PT-P900 BT --sequence 1:3 {n}: sent {n} = 1 (1 of 3); sent {n} = 2 (2 of 3); printed {n} = 3 (3 of 3)
+PT-P900 USB --sequence 1:3 --copies 2 {n}: sent {n} = 1 (1 of 3, copy 1 of 2); sent {n} = 2 (2 of 3, copy 1 of 2); sent {n} = 3 (3 of 3, copy 1 of 2); sent {n} = 1 (1 of 3, copy 2 of 2); sent {n} = 2 (2 of 3, copy 2 of 2); sent {n} = 3 (3 of 3, copy 2 of 2)
+PT-P900 BT --sequence 1:3 --copies 2 {n}: sent {n} = 1 (1 of 3, copy 1 of 2); sent {n} = 2 (2 of 3, copy 1 of 2); sent {n} = 3 (3 of 3, copy 1 of 2); sent {n} = 1 (1 of 3, copy 2 of 2); sent {n} = 2 (2 of 3, copy 2 of 2); printed {n} = 3 (3 of 3, copy 2 of 2)
+PT-P900 USB --sequence 1:3 {n} -C -p 2px: sent {n} = 1 (1 of 3); sent {n} = 2 (2 of 3); sent {n} = 3 (3 of 3)
+PT-P900 BT --sequence 1:3 {n} -C -p 2px: sent {n} = 1 (1 of 3); sent {n} = 2 (2 of 3); printed {n} = 3 (3 of 3)
+PT-P900 USB --sequence 1:2 --copies 3 --cut-every 2 {n} -C -p 2px: sent {n} = 1 (1 of 2, copy 1 of 3); sent {n} = 2 (2 of 2, copy 1 of 3); sent {n} = 1 (1 of 2, copy 2 of 3); sent {n} = 2 (2 of 2, copy 2 of 3); sent {n} = 1 (1 of 2, copy 3 of 3); sent {n} = 2 (2 of 2, copy 3 of 3)
+PT-P900 BT --sequence 1:2 --copies 3 --cut-every 2 {n} -C -p 2px: sent {n} = 1 (1 of 2, copy 1 of 3); sent {n} = 2 (2 of 2, copy 1 of 3); sent {n} = 1 (1 of 2, copy 2 of 3); sent {n} = 2 (2 of 2, copy 2 of 3); sent {n} = 1 (1 of 2, copy 3 of 3); printed {n} = 2 (2 of 2, copy 3 of 3)
+PT-P700 USB -p 2px: 
+PT-P700 BT -p 2px: 
+PT-P700 USB --copies 3 -p 2px: sent copy 1 of 3; sent copy 2 of 3; sent copy 3 of 3
+PT-P700 BT --copies 3 -p 2px: sent copy 1 of 3; sent copy 2 of 3; printed copy 3 of 3
+PT-P700 USB --copies 3 --cut-every 2 -p 2px: sent copy 1 of 3; sent copy 2 of 3; sent copy 3 of 3
+PT-P700 BT --copies 3 --cut-every 2 -p 2px: sent copy 1 of 3; sent copy 2 of 3; printed copy 3 of 3
+PT-P700 USB --copies 3 --cut-every 2 LONG: sent copy 1 of 3; sent copy 2 of 3; sent copy 3 of 3
+PT-P700 BT --copies 3 --cut-every 2 LONG: sent copy 1 of 3; sent copy 2 of 3; printed copy 3 of 3
+PT-P700 USB --copies 2 -p 2px -C -p 3px: sent copy 1 of 2; sent copy 2 of 2
+PT-P700 BT --copies 2 -p 2px -C -p 3px: sent copy 1 of 2; printed copy 2 of 2
+PT-P700 USB --sequence 1:3 {n}: sent {n} = 1 (1 of 3); sent {n} = 2 (2 of 3); sent {n} = 3 (3 of 3)
+PT-P700 BT --sequence 1:3 {n}: sent {n} = 1 (1 of 3); sent {n} = 2 (2 of 3); printed {n} = 3 (3 of 3)
+PT-P700 USB --sequence 1:3 --copies 2 {n}: sent {n} = 1 (1 of 3, copy 1 of 2); sent {n} = 2 (2 of 3, copy 1 of 2); sent {n} = 3 (3 of 3, copy 1 of 2); sent {n} = 1 (1 of 3, copy 2 of 2); sent {n} = 2 (2 of 3, copy 2 of 2); sent {n} = 3 (3 of 3, copy 2 of 2)
+PT-P700 BT --sequence 1:3 --copies 2 {n}: sent {n} = 1 (1 of 3, copy 1 of 2); sent {n} = 2 (2 of 3, copy 1 of 2); sent {n} = 3 (3 of 3, copy 1 of 2); sent {n} = 1 (1 of 3, copy 2 of 2); sent {n} = 2 (2 of 3, copy 2 of 2); printed {n} = 3 (3 of 3, copy 2 of 2)
+PT-P700 USB --sequence 1:3 {n} -C -p 2px: sent {n} = 1 (1 of 3); sent {n} = 2 (2 of 3); sent {n} = 3 (3 of 3)
+PT-P700 BT --sequence 1:3 {n} -C -p 2px: sent {n} = 1 (1 of 3); sent {n} = 2 (2 of 3); printed {n} = 3 (3 of 3)
+PT-P700 USB --sequence 1:2 --copies 3 --cut-every 2 {n} -C -p 2px: sent {n} = 1 (1 of 2, copy 1 of 3); sent {n} = 2 (2 of 2, copy 1 of 3); sent {n} = 1 (1 of 2, copy 2 of 3); sent {n} = 2 (2 of 2, copy 2 of 3); sent {n} = 1 (1 of 2, copy 3 of 3); sent {n} = 2 (2 of 2, copy 3 of 3)
+PT-P700 BT --sequence 1:2 --copies 3 --cut-every 2 {n} -C -p 2px: sent {n} = 1 (1 of 2, copy 1 of 3); sent {n} = 2 (2 of 2, copy 1 of 3); sent {n} = 1 (1 of 2, copy 2 of 3); sent {n} = 2 (2 of 2, copy 2 of 3); sent {n} = 1 (1 of 2, copy 3 of 3); printed {n} = 2 (2 of 2, copy 3 of 3)
