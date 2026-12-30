@@ -341,55 +341,77 @@ pub fn media_type_name(value: u8) -> &'static str {
     }
 }
 
-/// Name of a tape colour (spec appendix D).
-pub fn tape_color_name(value: u8) -> &'static str {
-    match value {
-        0x01 => "White",
-        0x02 => "Other",
-        0x03 | 0x09 => "Clear",
-        0x04 => "Red",
-        0x05 | 0x62 => "Blue",
-        0x06 | 0x60 => "Yellow",
-        0x07 => "Green",
-        0x08 => "Black",
-        0x20 => "Matte White",
-        0x21 => "Matte Clear",
-        0x22 => "Matte Silver",
-        0x23 => "Satin Gold",
-        0x24 => "Satin Silver",
-        0x30 => "Blue (TZe-5[345]5)",
-        0x31 => "Red (TZe-435)",
-        0x40 => "Fluorescent Orange",
-        0x41 => "Fluorescent Yellow",
-        0x50 => "Berry Pink (TZe-MQP35)",
-        0x51 => "Light Gray (TZe-MQL35)",
-        0x52 => "Lime Green (TZe-MQG35)",
-        0x61 => "Pink",
-        0x70 => "Heat-shrink Tube",
-        0x71 => "Heat-shrink Tube white",
-        0x90 => "White(Flex. ID)",
-        0x91 => "Yellow(Flex. ID)",
-        0xf0 => "Cleaning",
-        0xf1 => "Stencil",
-        0xff => "Incompatible",
-        _ => "unknown",
+/// How a status names a color (spec appendix D).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ColorName {
+    /// The name in the table of the appendix.
+    pub name: &'static str,
+    /// Only the color, for texts such as `black on white`; `None` if the value is no color.
+    pub plain: Option<&'static str>,
+}
+
+impl ColorName {
+    const fn color(name: &'static str, plain: &'static str) -> Self {
+        Self {
+            name,
+            plain: Some(plain),
+        }
+    }
+
+    const fn other(name: &'static str) -> Self {
+        Self { name, plain: None }
     }
 }
 
-/// Name of a text colour (spec appendix D).
-pub fn text_color_name(value: u8) -> &'static str {
+/// The tape color (spec appendix D).
+pub fn tape_color(value: u8) -> ColorName {
     match value {
-        0x01 => "White",
-        0x02 => "Other",
-        0x04 => "Red",
-        0x05 => "Blue",
-        0x08 => "Black",
-        0x0a => "Gold",
-        0x62 => "Blue(F)",
-        0xf0 => "Cleaning",
-        0xf1 => "Stencil",
-        0xff => "Incompatible",
-        _ => "unknown",
+        0x01 => ColorName::color("White", "white"),
+        0x02 => ColorName::other("Other"),
+        0x03 | 0x09 => ColorName::color("Clear", "clear"),
+        0x04 => ColorName::color("Red", "red"),
+        0x05 | 0x62 => ColorName::color("Blue", "blue"),
+        0x06 | 0x60 => ColorName::color("Yellow", "yellow"),
+        0x07 => ColorName::color("Green", "green"),
+        0x08 => ColorName::color("Black", "black"),
+        0x20 => ColorName::color("Matte White", "matte white"),
+        0x21 => ColorName::color("Matte Clear", "matte clear"),
+        0x22 => ColorName::color("Matte Silver", "matte silver"),
+        0x23 => ColorName::color("Satin Gold", "satin gold"),
+        0x24 => ColorName::color("Satin Silver", "satin silver"),
+        0x30 => ColorName::color("Blue (TZe-5[345]5)", "blue"),
+        0x31 => ColorName::color("Red (TZe-435)", "red"),
+        0x40 => ColorName::color("Fluorescent Orange", "fluorescent orange"),
+        0x41 => ColorName::color("Fluorescent Yellow", "fluorescent yellow"),
+        0x50 => ColorName::color("Berry Pink (TZe-MQP35)", "berry pink"),
+        0x51 => ColorName::color("Light Gray (TZe-MQL35)", "light gray"),
+        0x52 => ColorName::color("Lime Green (TZe-MQG35)", "lime green"),
+        0x61 => ColorName::color("Pink", "pink"),
+        0x70 => ColorName::other("Heat-shrink Tube"),
+        0x71 => ColorName::color("Heat-shrink Tube white", "white"),
+        0x90 => ColorName::color("White(Flex. ID)", "white"),
+        0x91 => ColorName::color("Yellow(Flex. ID)", "yellow"),
+        0xf0 => ColorName::other("Cleaning"),
+        0xf1 => ColorName::other("Stencil"),
+        0xff => ColorName::other("Incompatible"),
+        _ => ColorName::other("unknown"),
+    }
+}
+
+/// The text color (spec appendix D).
+pub fn text_color(value: u8) -> ColorName {
+    match value {
+        0x01 => ColorName::color("White", "white"),
+        0x02 => ColorName::other("Other"),
+        0x04 => ColorName::color("Red", "red"),
+        0x05 => ColorName::color("Blue", "blue"),
+        0x08 => ColorName::color("Black", "black"),
+        0x0a => ColorName::color("Gold", "gold"),
+        0x62 => ColorName::color("Blue(F)", "blue"),
+        0xf0 => ColorName::other("Cleaning"),
+        0xf1 => ColorName::other("Stencil"),
+        0xff => ColorName::other("Incompatible"),
+        _ => ColorName::other("unknown"),
     }
 }
 
@@ -592,10 +614,29 @@ mod tests {
     fn fr_inf_01_appendix_d_texts() {
         assert_eq!(media_type_name(0x01), "Laminated tape");
         assert_eq!(media_type_name(0x42), "unknown");
-        assert_eq!(tape_color_name(0x01), "White");
-        assert_eq!(tape_color_name(0x30), "Blue (TZe-5[345]5)");
-        assert_eq!(text_color_name(0x08), "Black");
-        assert_eq!(text_color_name(0x03), "unknown");
+        assert_eq!(tape_color(0x01).name, "White");
+        assert_eq!(tape_color(0x30).name, "Blue (TZe-5[345]5)");
+        assert_eq!(text_color(0x08).name, "Black");
+        assert_eq!(text_color(0x03).name, "unknown");
+    }
+
+    /// The plain color is the name without the number of the tape and its kind.
+    #[test]
+    fn fr_prv_01_plain_colors() {
+        let no_color = [
+            "Other",
+            "Heat-shrink Tube",
+            "Cleaning",
+            "Stencil",
+            "Incompatible",
+            "unknown",
+        ];
+        for color in (0..=u8::MAX).flat_map(|value| [tape_color(value), text_color(value)]) {
+            let name = color.name.split('(').next().unwrap().trim();
+            let plain = name.strip_prefix("Heat-shrink Tube ").unwrap_or(name);
+            let expected = (!no_color.contains(&name)).then(|| plain.to_lowercase());
+            assert_eq!(color.plain, expected.as_deref(), "{}", color.name);
+        }
     }
 
     #[test]

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Preview before any output (FR-PRV-01).
 
-use pt_print_protocol::status::{tape_color_name, text_color_name};
+use pt_print_protocol::status::{tape_color, text_color};
 use pt_print_protocol::{MaximumLength, TapeInfo};
 use pt_print_render::{
     Label, LostLine, Note, Piece, Resolution, Side, Size, TapePreview, mm_and_px, px_per_mm,
@@ -399,22 +399,7 @@ fn mm(dots: u64, dpi: u32) -> String {
 
 /// `black on white`; `None` if the printer does not name both colors.
 pub(crate) fn colors(text: u8, tape: u8) -> Option<String> {
-    let plain = |name: &str| {
-        // without the number of the tape: `Blue (TZe-5[345]5)`
-        let name = name.split('(').next().unwrap_or_default().trim();
-        let color = ![
-            "Other",
-            "Heat-shrink Tube",
-            "Cleaning",
-            "Stencil",
-            "Incompatible",
-        ]
-        .contains(&name)
-            && name != "unknown";
-        let name = name.strip_prefix("Heat-shrink Tube ").unwrap_or(name);
-        color.then(|| name.to_lowercase())
-    };
-    let (text, tape) = (plain(text_color_name(text))?, plain(tape_color_name(tape))?);
+    let (text, tape) = (text_color(text).plain?, tape_color(tape).plain?);
     Some(format!("{text} on {tape}"))
 }
 

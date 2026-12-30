@@ -1,7 +1,7 @@
 {
   "option merge by hand": 0,
   "clamped conversion": 6,
-  "silent fallback": 8,
+  "silent fallback": 6,
   "force by hand": 1,
   "result from events": 0,
   "inch literal": 2,

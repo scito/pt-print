@@ -8,8 +8,8 @@ use pt_print_core::{
     LongLabel, OptionId, PairedDevice, PairedState, Platform, PngWritten, PrepareError,
     PrinterError, PrinterModel, RenderError, RenderEvent, SerialPortInfo, SerialPortKind,
     StopReason, Strips, Symbol, SymbolGroup, TextEvent, UseCaseError, ValidationError, error_names,
-    escape_unicode, media_type_name, mm_and_px, px_to_mm, raw_dump, tape_color_name,
-    tape_widths_text, text_color_name, widths_name,
+    escape_unicode, media_type_name, mm_and_px, px_to_mm, raw_dump, tape_color, tape_widths_text,
+    text_color, widths_name,
 };
 
 use crate::args::{ArgsError, PROGRAM};
@@ -241,9 +241,9 @@ pub fn info(report: &InfoReport, debug: bool) -> String {
         media_type_name(status.media_type()),
         status.media_width_mm(),
         status.tape_color(),
-        tape_color_name(status.tape_color()),
+        tape_color(status.tape_color()).name,
         status.text_color(),
-        text_color_name(status.text_color()),
+        text_color(status.text_color()).name,
         status.errors(),
         named_errors(status.errors()),
     );
