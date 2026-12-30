@@ -1,6 +1,6 @@
-# Plan of M14 and M15: simplification of the code
+# Plan of M14 to M16: simplification of the code
 
-Order of the refactorings from the code reviews of 2026-12-30 (NFR-05, NFR-10): M14 and M15 are done. The goal is simpler and more robust code with the same functions: only the steps marked **behavior** change what the user sees. The findings with their evidence are in `.claude/skills/code-health/references/backlog.md` (IDs `E…`, `R…`), the design rules D1–D16 in [`code-style.md`](code-style.md), the decisions in chapter 16 of the [specification](specification.md) (Q-242–Q-251).
+Order of the refactorings from the code reviews of 2026-12-30 (NFR-05, NFR-10): M14 and M15 are done, M16 (printing) is prepared and waits for answers of the owner. The goal is simpler and more robust code with the same functions: only the steps marked **behavior** change what the user sees. The findings with their evidence are in `.claude/skills/code-health/references/backlog.md` (IDs `E…`, `R…`), the design rules D1–D16 in [`code-style.md`](code-style.md), the decisions in chapter 16 of the [specification](specification.md) (Q-242–Q-253).
 
 The status is kept in three places, updated in the commit of each step: the column "Status" below, the status line of `AGENTS.md` (last step done, next step, steps skipped) and, at the end of a phase, the header of the specification.
 
@@ -24,6 +24,38 @@ At the end of a phase `scripts/check.sh` runs completely, and `compare.py --all 
 **Obstacle** (Q-247): an unexpected change of a golden image, a snapshot, the help or a message, a test that fails and cannot be explained, a difference of `compare.py` that the step does not name, or a step that turns out to be of high complexity. Then try once with a smaller scope. If that does not help, restore the files of this step (`git restore`), set the status "skipped: <reason>", commit that note and go on with the next step that does not need this one. Never update golden images or accept snapshots to get past an obstacle, never weaken a test or remove a command line from `compare.py`. A new question for the owner becomes `Q-nn` in chapter 16.
 
 Not part of the run: printing, tests on a device, `git push`. The code for macOS is compiled only in the CI, i.e. after the owner has pushed.
+
+## M16: steps (printing)
+
+Phase 4 of the analysis of 2026-12-30: which pages a print job has, where they are cut and where the program waits. Prepared at the end of M15 (request of the owner, 2026-12-30). **Not to be started before Q-252 (scope, test on the device) and Q-253 (chain printing) are answered** (NFR-09); with the answers, delete or skip the steps they exclude.
+
+Complexity: high – by the rules of `AGENTS.md`, as a test on the device should follow and M16.5 changes what is sent to printers that the project does not have; the changes themselves are low to medium (core, in M16.4 also protocol), and the main risk is another order of commands, which only a real printer shows. Simpler alternatives, for the decision in Q-252:
+
+| Alternative | Complexity | What is lost |
+|---|---|---|
+| All steps, then the device test (proposal) | high | – |
+| Only M16.2 and M16.3: the error of the preview and the plan of the pages | low: core | `precut`, `auto_cut` and `cut_each` stay three fields that depend on each other and on the profile. No device test needed, as nothing changes in the protocol crate and M16.1 compares what is sent |
+| Only M16.2: the error of the preview | low: core | Also the plan: what is sent when stays inside the loop of `print_pages` and can only be tested through the bytes |
+
+The procedure above applies, with one addition: `compare.py` never prints, so what is sent is compared by `crates/pt-print/tests/print_jobs.rs` (M16.1). Its snapshots stay unchanged in every step except M16.5; one that changes is an obstacle.
+
+| Step | Findings | Work | Done when | Complexity | After | Status |
+|---|---|---|---|---|---|---|
+| M16.1 | – | `test: what every print job sends` (NFR-02, NFR-14, FR-OUT-03, FR-OUT-05, FR-CUT, FR-EXT-19): `tests/print_jobs.rs` records commands, number of raster lines, end of every page and every message waited for, for 92 calls on 7 models (one of each kind) over USB and Bluetooth, and the lines of `-v` for 9 calls on 3 models | The snapshots also fit the code before M15 (398d7e1): checked, so M15 did not change what is sent | low: tests | – | done |
+| M16.2 | E15 | **behavior** `fix: auto cut in the preview only where it is sent` (FR-PRV-01, FR-OUT-05, D15): `Cutting::cuts_at_the_start` counts several pages only for models with the reference profile, the only ones that get `ESC i M` for them | Test: the header for a PT-P700 with `--copies 2` and with two sections says `no auto cut`, with `--auto-cut` `auto cut`; for a PT-P710BT, a PT-P750W and with copies on a PT-P900 (`ESC i A`) as today | low: core; header of the preview of models without reference | Q-252 | open |
+| M16.3 | R35 | `refactor: a plan of the pages to print` (FR-OUT-03, FR-OUT-05, FR-CUT, FR-STS-02, FR-EXT-19, D8, D13): `Cutting` and `JobPages` become a plan that is made from labels, device and settings, without session and reporter. For every page it gives image, section and copy, whether it starts a job, whether it is the first one, how it ends, whether the program waits after it, and what `-v` then reports. `print_pages` only goes through it: next job, send, report. Pages by index or as an iterator, never as a list, as `--copies` goes up to 4294967295. The connection is an argument of the function that gives the pages, as the preview has none. The cut of its own before the strips stays a property of the plan (its errors are `cut failed`, and it is always a full cut) | `print_pages` within 60 lines and without calculations on pages; tests of the plan without a printer: one label, sections, copies, both, strips in one page, strips too long for it, cut of its own, `--chain`, `-C` at the end, both profiles, USB and Bluetooth; for reference models the blank tape counted for the preview (`jobs()`) is the number of jobs in the plan | low: core; order of commands and messages | M16.1, M16.2 | open |
+| M16.4 | R36 | `refactor: auto cut as one value` (FR-PRN-03, FR-OUT-05, D8, D12, D16): one enum in `PageSettings` instead of `precut`, `auto_cut` and `cut_each`: off, after every page (`ESC i M`), after each n pages (`ESC i M` and `ESC i A`). The plan of M16.3 decides, with `supports` for `--auto-cut`; the session sends the value the same way for both profiles and does not ask for flag `PC` any more. `cuts_at_the_start` and the condition of `--compensate-cut` become a comparison with it. `chain` stays a field of its own (Q-253). The comments and FR-OUT-05 say that `--auto-cut` works "in the first page"; it is sent in every page, as in C: correct them | No combination of the three fields left; `control_codes` within 60 lines; `fr_prn_03_precut_only_with_flag` and `q_60_auto_cut_per_page_only_with_reference_profile` check the same models in the tests of the plan | medium: protocol and core; a model gets auto cut or loses it | M16.3 | open |
+| M16.5 | Q-253 | **behavior**, only with the answer (a): `fix: chain printing only after the last page` (FR-CUT, FR-OUT-05, FR-PRN-02, E11, E28; Ref-E5 and Ref-P900 4 "ESC i K"): on models without reference profile a page followed by a cut is sent as without `--chain`; the plan gives the value for each page | Specification first; only snapshots of these models with `--chain` and several pages change, the last page of each stays; entry in `CHANGELOG.md` | high: other commands for printers that nobody in the project can test | M16.4 | open |
+| M16.6 | – | `docs: M16 finished`: skill `code-health` over the changed code, `docs/architecture.md`, status in specification and `AGENTS.md`, `compare.py --all --ref` with the commit before M16.2; ask the owner to run the "M16 checklist" in `docs/device-tests.md` | `scripts/check.sh` complete without errors; the only differences are those of M16.2 | low: documents | all | open |
+
+Not part of M16, although found in the same analysis or during M15: E14, R24, R31 (except the two functions above) and R51 stay in the backlog.
+
+## M16: decisions
+
+| Step | Decision | Reason |
+|---|---|---|
+| M16.2 | The error of the preview is corrected before the refactorings | Otherwise it would disappear with M16.4, and a refactoring would change a picture |
+| M16.3 | The way to print strips that are too long for one page is not in the checklist for the device | It needs more than 1 m of tape; device test A3 and the recorded bytes cover it |
 
 ## M15: steps
 
@@ -64,7 +96,7 @@ From the analysis of all crates of 2026-12-30. The places were checked in the co
 
 ### Phase 4: printing
 
-Not part of this run (request of the owner, 2026-12-30): R35 and R36 stay in the backlog, as they should be followed by a test on the device.
+Not part of this run (request of the owner, 2026-12-30): R35 and R36 are prepared as M16.
 
 ### Phase 5: core and command line
 

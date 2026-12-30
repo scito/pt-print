@@ -1,12 +1,13 @@
 # Open findings
 
-State of 2026-12-30, after M15. IDs are stable: E = error, R = refactoring; the next free ones are E15 and R52. Remove an entry when it is done. What M14 and M15 did, with the decisions: `docs/refactoring-plan.md`. Line numbers move, the names stay.
+State of 2026-12-30, after M15. IDs are stable: E = error, R = refactoring; the next free ones are E16 and R52. E15, R35 and R36 are planned as M16 (`docs/refactoring-plan.md`; Q-252). Remove an entry when it is done. What M14 and M15 did, with the decisions: `docs/refactoring-plan.md`. Line numbers move, the names stay.
 
 ## Errors
 
 | ID | What happens | Demanded | Place |
 |---|---|---|---|
 | E14 | `--multi-label --frame -p 5 -Q x --overlay --no-frame -p 1 -p 5`: the frame ends directly behind the QR code, but the code has a quiet zone of 1 module, not 4; with `--no-frame` behind the overlay it has 4. Only if a white `-p` stands inside the frame before the code | The line of the frame is a neighbour (FR-OUT-09, Q-88) | `compose/elements.rs::neighbours`: `frame_given` of the next element, without `changes_frame` of the own one |
+| E15 | The header of the preview says `auto cut` for models without reference profile and without `ESC i A` (e.g. `-P --model PT-P700 --tape-width 12 --copies 2 A`, also with two sections of `-C`); no `ESC i M` is sent, every page ends with `1A` | `auto cut` or `no auto cut` as they apply (FR-PRV-01, FR-OUT-05) | `printer/pages.rs::cuts_at_the_start`: `job.auto_cut()` without the profile |
 
 ## Refactorings
 

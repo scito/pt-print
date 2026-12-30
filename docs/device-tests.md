@@ -588,3 +588,18 @@ For the test of `--require-tape` with the right tape see G1 and G2 above, which 
 | S5 | `pt-print --no-config -B auto --debug --compress -s 12 --frame M14` | a complete label with a frame, no white or shifted columns; no error in the lines of `--debug` | OK (2026-12-30, owner): complete label; no error in the status replies |
 | S6 | `pt-print --no-config -B auto -s 12 M14`, with the cover open | `no media (no tape or cover open)` with the advice, exit 1; the tape stands still | OK (2026-12-30, owner) with a deviation at the first try: the status before printing did not report the open cover yet, so the label was sent, and the message came after `image size …`. At the second try it came before anything was sent. Opened while printing: the same message. After closing the cover the printer had to be switched off and on (Q-233), then it printed. In a run before with the version before M14 (db26092) the message came at the first try, and closing the cover was enough |
 | S7 | on Windows: `pt-print --no-config -U -s 12 M14` | one label; an unused part of the USB code of Windows was removed (Q-245) | open |
+
+## M16 checklist: pages, copies and cuts after the simplification of printing (FR-OUT-03, FR-OUT-05, FR-CUT, FR-PRN-04, FR-EXT-19)
+
+**Not yet to be run**: only after M16.4 (`docs/refactoring-plan.md`; whether it is needed: Q-252). 12 mm tape, about 40 cm in total. M16 changes how the program decides which pages it sends and where the tape is cut, not the bytes, which `crates/pt-print/tests/print_jobs.rs` compares. This checks that a real printer still agrees. First check with `pt-print --version` that the new version runs, not an installed older one. If a result differs from the expectation, run the same command with the version before M16 before looking for the error.
+
+The first piece of every command but N6 is the blank tape between cutter and print head (about 22 mm, E19). Strips that are too long for one page (FR-PRN-06) would need more than 1 m of tape; they are covered only by the comparison of the bytes and by device test A3.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| N1 | `pt-print --no-config -U -v -s 12 --copies 2 M16` | blank piece, two labels cut from each other; `printed copy 1 of 2` and `printed copy 2 of 2`, each when its label is done | open |
+| N2 | `pt-print --no-config -B auto -v -s 12 --copies 3 --cut-every 2 M16` | blank piece, a strip of two labels that are not cut from each other, a single label; `printed copies 1-2 of 3` and `printed copy 3 of 3` | open |
+| N3 | `pt-print --no-config -U --chain --multi-label -s 12 One -C Two -C` | blank piece, two labels cut from each other; the second one is cut too and comes out, in spite of `--chain` (`-C` at the end) | open |
+| N4 | `pt-print --no-config -U --auto-cut -s 12 --copies 2 --cut-every 0 M16` | blank piece, then one strip of two labels, about 3 mm before the text (as U16) | open |
+| N5 | `pt-print --no-config -U --chain --auto-cut -s 12 A`, 10 s later `pt-print --no-config -U --auto-cut -s 12 B` | after the first command the label stays in the printer; after the second one two labels, cut from each other, no blank piece between them | open |
+| N6 | `pt-print --no-config -U -C` | a blank piece of about 25 mm is cut off | open |

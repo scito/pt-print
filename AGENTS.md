@@ -6,7 +6,7 @@ Instructions for AI agents working in this repository. Maintained according to N
 
 `pt-print` prints labels on Brother P-Touch printers via USB, Bluetooth (RFCOMM) or `lp` (CUPS), or writes them as PNG. It is a Rust reimplementation of `ptouch-print` (C) and `pt-p710bt-label-maker` (Python). The command line of `ptouch-print` is kept.
 
-**Status:** M1–M15 are implemented (M15: second part of the simplification of the code, M15.1–M15.22, no step skipped); M12.8 has no device test yet, M14 none on Windows (S7). Update this line in the commit of each step. The header of `docs/specification.md` holds the status of each milestone and the open questions on later versions. Sub-steps of a milestone are implemented and committed individually. Hardware checklists in `docs/device-tests.md` are run by the owner. Implementation of a milestone starts only once no question for its chapters is open (NFR-09).
+**Status:** M1–M15 are implemented (M15: second part of the simplification of the code, M15.1–M15.22, no step skipped); M12.8 has no device test yet, M14 none on Windows (S7). **M16** (printing, `docs/refactoring-plan.md`): planned M16.1–M16.6; done M16.1; next M16.2, only after Q-252 and Q-253 are answered. Update this line in the commit of each step. The header of `docs/specification.md` holds the status of each milestone and the open questions on later versions. Sub-steps of a milestone are implemented and committed individually. Hardware checklists in `docs/device-tests.md` are run by the owner. Implementation of a milestone starts only once no question for its chapters is open (NFR-09).
 
 Priority: the **PT-P710BT** is the only test device. Features are implemented for it first and verified on it.
 
@@ -21,7 +21,7 @@ Priority: the **PT-P710BT** is the only test device. Features are implemented fo
 | `docs/dependencies.md` | Review of all dependencies (NFR-11) |
 | `docs/brother-references.md` | Brother raster command references per model (URLs, SHA-256, findings); the PDFs are local only (`docs/*_local.pdf`, in `.gitignore`) |
 | `docs/device-tests.md` | Manual device tests on the PT-P710BT for open protocol questions; tool: `tools/device-test/pt_devtest.py` (throwaway Python helper, not part of `pt-print`) |
-| `docs/refactoring-plan.md` | M14 and M15 (both done): steps of the refactoring in their order, procedure of the autonomous implementation, status |
+| `docs/refactoring-plan.md` | M14, M15 (both done) and M16 (planned): steps of the refactoring in their order, procedure of the autonomous implementation, status |
 | `docs/symbols.md` | Overview of the built-in symbols with pictures (NFR-07, Q-220); generated, see "Generated files" |
 
 `docs/erweiterungen.md` holds personal notes of the project owner: it is not tracked in Git (`.gitignore`), not part of the project, and agents ignore it (do not read, translate, edit or reference it).
@@ -49,6 +49,7 @@ Cargo workspace with one crate per layer under `crates/`; dependencies point dow
 Test locations:
 - Unit tests next to the code; CLI tests in `crates/pt-print/tests/` (`CliRunner` in `tests/common/mod.rs`, `assert_cmd` end-to-end tests in `tests/e2e.rs`).
 - Status fixtures: `pt_print_protocol::testing`; real captures as commented hex in `tests/fixtures/status/`.
+- What is sent to the printer: `crates/pt-print/tests/print_jobs.rs` records it for many calls on one model of each kind; `compare.py` never prints and does not see it. Only a change of FR-OUT, FR-CUT or FR-PRN may change these snapshots.
 - Golden images: `tests/golden/render/<id>-<case>.png`, helper `pt_print_render::testing::assert_golden`; color images of the preview: `tests/golden/preview/`, helper `assert_golden_color`; diffs go to `target/golden-diff/`.
 - Generated files, checked by tests in `crates/pt-print/tests/{man,docs}.rs`: `man/pt-print.1` and `man/macos/pt-print.1` (from `clap` per platform and `man/sections.roff` with `.\" {linux}`/`.\" {macos}` blocks), `udev/20-usb-pt-print-permissions.rules` (from the device table), the options tables in `README.md` (from the `clap` definitions of all platforms; an option of some platforms only names them, Q-124: so never edit them by hand, regenerate them). README examples in ```` ```sh test ```` blocks are run by the tests.
 - Shell completion (FR-EXT-12): files of the packages in `packaging/completions/`; `crates/pt-print/tests/completion.rs` loads them in Bash, Zsh and Fish, `completion_powershell.rs` the line of the README in PowerShell (on Windows 7 and 5.1); they skip a missing shell, unless `PT_PRINT_TEST_SHELLS` is set (CI). `clap_complete` has a fixed version (ADR 0025), raise it by hand and run these tests.
