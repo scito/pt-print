@@ -13,9 +13,9 @@ use pt_print_core::{
     AUTO, Align, Arguments, Auto, BtChannel, DEFAULT_MODEL, DataFile, Direction, Dither, Ends,
     FontQuery, FontSize, FrameStyle, GivenValue, GlobalOptions, JobListBuilder, Length, Ligatures,
     LineDistribution, MAX_CUT_EVERY, MAX_FORCED_WIDTH_PX, MAX_LP_DPI, MAX_LP_WIDTH_PX,
-    MAX_TEXT_THRESHOLD, NONE, OptionId, Overlay, Platform, QrEcc, Scope, Sequence, Setting,
-    TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError, measure_extra_valid,
-    setting, tape_of_width, tape_widths_text,
+    MAX_TEXT_THRESHOLD, NONE, OptionId, Overlay, Platform, QrEcc, Scope, Sequence, Setting, Switch,
+    Switches, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError,
+    measure_extra_valid, setting, tape_of_width, tape_widths_text,
 };
 
 /// Program name used in messages.
@@ -947,12 +947,17 @@ fn last_index(matches: &ArgMatches, option: OptionId) -> Option<usize> {
     matches.indices_of(id(option)).and_then(Iterator::max)
 }
 
-/// `-m` vs. `--no-markdown` and friends: the later one wins (FR-CFG-03).
-fn switch(matches: &ArgMatches, on: OptionId, off: OptionId) -> Option<bool> {
-    match (last_index(matches, on), last_index(matches, off)) {
-        (None, None) => None,
-        (on, off) => Some(on > off),
-    }
+/// `-m` vs. `--no-markdown` and the other switches: the later one wins (FR-CFG-03).
+fn switches(matches: &ArgMatches) -> Switches {
+    let given = |switch: &Switch| {
+        let on = switch.option();
+        let off = on.switched_off()?;
+        match (last_index(matches, on), last_index(matches, off)) {
+            (None, None) => None,
+            (on, off) => Some((*switch, on > off)),
+        }
+    };
+    Switch::ALL.iter().filter_map(given).collect()
 }
 
 /// The number of `text` if it consists of digits only, without a sign, and lies in `range`
@@ -1270,7 +1275,8 @@ fn job_list(matches: &ArgMatches) -> Result<JobListBuilder, ArgsError> {
 
 /// The options that the configuration file has too.
 fn global_options(matches: &ArgMatches) -> Result<GlobalOptions, ArgsError> {
-    let mut global = GlobalOptions {
+    Ok(GlobalOptions {
+        switches: switches(matches),
         measure_extra: measure_extra(matches)?,
         text_threshold: text_threshold(matches)?,
         copies: positive(matches, OptionId::Copies, u32::MAX)?,
@@ -1292,14 +1298,7 @@ fn global_options(matches: &ArgMatches) -> Result<GlobalOptions, ArgsError> {
         lp_dpi: positive(matches, OptionId::LpDpi, MAX_LP_DPI)?,
         lp_width_px: positive(matches, OptionId::LpWidthPx, MAX_LP_WIDTH_PX)?,
         lp_options: string(matches, OptionId::LpOptions),
-        ..GlobalOptions::default()
-    };
-    for option in options() {
-        if let (Some(field), Some(off)) = (global.switch_mut(option), option.switched_off()) {
-            *field = switch(matches, option, off);
-        }
-    }
-    Ok(global)
+    })
 }
 
 fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, ArgsError> {
@@ -1426,9 +1425,12 @@ mod tests {
     #[test]
     fn q_124_short_options() {
         let args = run(&["-8AH", "x"], Platform::Linux);
-        assert_eq!(args.global.chain, Some(true));
-        assert_eq!(args.global.auto_cut, Some(true));
-        assert_eq!(args.global.high_resolution, Some(true));
+        assert_eq!(args.global.switches.given(Switch::Chain), Some(true));
+        assert_eq!(args.global.switches.given(Switch::AutoCut), Some(true));
+        assert_eq!(
+            args.global.switches.given(Switch::HighResolution),
+            Some(true)
+        );
     }
 
     #[test]
@@ -1476,10 +1478,10 @@ mod tests {
     #[test]
     fn q_124_aliases() {
         let args = run(&["--precut", "x"], Platform::Linux);
-        assert_eq!(args.global.auto_cut, Some(true));
+        assert_eq!(args.global.switches.given(Switch::AutoCut), Some(true));
         assert!(args.given.contains(&OptionId::AutoCut));
         let args = run(&["--auto-cut", "--no-auto-cut", "x"], Platform::Linux);
-        assert_eq!(args.global.auto_cut, Some(false));
+        assert_eq!(args.global.switches.given(Switch::AutoCut), Some(false));
         // --no-auto-cut has no alias (Q-124).
         assert!(matches!(
             parse(["pt-print", "--no-precut", "x"], Platform::Linux),
@@ -1537,20 +1539,29 @@ mod tests {
             &["--no-8", "--no-A", "--no-H", "--no-P", "--no-q", "x"],
             Platform::Linux,
         );
-        assert_eq!(args.global.chain, Some(false));
-        assert_eq!(args.global.auto_cut, Some(false));
-        assert_eq!(args.global.high_resolution, Some(false));
-        assert_eq!(args.global.preview, Some(false));
-        assert_eq!(args.global.quiet, Some(false));
+        assert_eq!(args.global.switches.given(Switch::Chain), Some(false));
+        assert_eq!(args.global.switches.given(Switch::AutoCut), Some(false));
+        assert_eq!(
+            args.global.switches.given(Switch::HighResolution),
+            Some(false)
+        );
+        assert_eq!(args.global.switches.given(Switch::Preview), Some(false));
+        assert_eq!(args.global.switches.given(Switch::Quiet), Some(false));
         // Case matters: -m is --markdown, -M is --middlemark.
         let args = run(&["--no-m", "x"], Platform::Linux);
         assert_eq!(
-            (args.global.markdown, args.global.middlemark),
+            (
+                args.global.switches.given(Switch::Markdown),
+                args.global.switches.given(Switch::Middlemark)
+            ),
             (Some(false), None)
         );
         let args = run(&["--no-M", "x"], Platform::Linux);
         assert_eq!(
-            (args.global.markdown, args.global.middlemark),
+            (
+                args.global.switches.given(Switch::Markdown),
+                args.global.switches.given(Switch::Middlemark)
+            ),
             (None, Some(false))
         );
         // Order-dependent switches count at their position like the long form.

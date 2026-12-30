@@ -11,6 +11,7 @@ use super::events::{Event, Reporter};
 use super::margins::minimum_label;
 use super::models::{if_supported, supports};
 use crate::OptionId;
+use crate::global::Switch;
 use crate::output::{Across, Lengths, Surface};
 use crate::preview::{self, Tape};
 use crate::request::{Action, LabelRequest, Settings};
@@ -145,7 +146,7 @@ fn across(
         print_width,
         overlap,
         edge,
-        full_width_helps: !settings.full_width
+        full_width_helps: !settings.switches.is_on(Switch::FullWidth)
             && supports(device, OptionId::FullWidth)
             && edge > 0
             && print_width < u32::from(device.max_px),
@@ -163,7 +164,7 @@ fn full_width(
 ) -> (u32, u32) {
     let print_width = media.print_width;
     // 0: no tape or an unknown one, already reported (FR-USB-03)
-    if !settings.full_width || print_width == 0 {
+    if !settings.switches.is_on(Switch::FullWidth) || print_width == 0 {
         return (print_width, 0);
     }
     if !if_supported(true, OptionId::FullWidth, device, reporter) {
@@ -191,7 +192,7 @@ pub(super) fn resolution(
     reporter: &mut dyn Reporter,
 ) -> Resolution {
     let dpi = u32::from(device.dpi);
-    let given = settings.high_resolution;
+    let given = settings.switches.is_on(Switch::HighResolution);
     if !if_supported(given, OptionId::HighResolution, device, reporter) {
         return Resolution::square(dpi);
     }

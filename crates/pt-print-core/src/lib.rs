@@ -35,7 +35,7 @@ pub use arguments::{Arguments, TransportKind, tape_of_width, tape_widths, tape_w
 pub use config::{ConfigError, ConfigValues, parse_config};
 pub use entry::Entry;
 pub use font_query::{FontQuery, FoundFonts};
-pub use global::{Auto, GlobalOptions};
+pub use global::{Auto, GlobalOptions, Switch, Switches};
 pub use jobs::JobListBuilder;
 pub use lists::{
     FONT_SAMPLE, SymbolList, check_symbol_picture, font_sample, list_symbols, symbol_picture,

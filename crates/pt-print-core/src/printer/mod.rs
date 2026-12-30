@@ -22,7 +22,7 @@ use pt_print_protocol::{
 
 use pt_print_protocol::status::StopReason;
 
-use crate::OptionId;
+use crate::global::Switch;
 use crate::lp::Spooled;
 use crate::output::{PngWritten, Ports, UseCaseError, show, write_labels, write_png};
 use crate::preview::MinimumLength;
@@ -146,7 +146,7 @@ pub fn execute(
         mut transport,
         channel,
     } = connect(target, &request.settings, devices, reporter)?;
-    let sink = DebugSink::new(request.settings.debug);
+    let sink = DebugSink::new(request.settings.switches.is_on(Switch::Debug));
     let (mut session, init_error) = Session::start(transport.as_mut(), devices.clock, sink, device);
     if let Some(error) = init_error {
         reporter.report(Event::InitFailed(error));
@@ -270,7 +270,7 @@ fn run_session(
         tape_px: media.print_width,
         media_type: status.media_type(),
         width_mm: status.media_width_mm(),
-        chain: settings.chain,
+        chain: settings.switches.is_on(Switch::Chain),
         ..PageSettings::default()
     };
     if let Action::Cut(_) = request.action {
@@ -279,14 +279,17 @@ fn run_session(
     }
     check_tape(request, &status)?;
     let resolution = resolution(settings, &device, media.media_type, reporter);
-    let mut supported = |given, option| if_supported(given, option, &device, reporter);
+    let mut supported = |switch: Switch| {
+        let given = settings.switches.is_on(switch);
+        if_supported(given, switch.option(), &device, reporter)
+    };
     let mut pages = PageSettings {
         high_resolution: resolution.stretch() > 1,
-        compress: supported(settings.compress, OptionId::Compress),
-        half_cut: supported(settings.halfcut, OptionId::Halfcut),
+        compress: supported(Switch::Compress),
+        half_cut: supported(Switch::Halfcut),
         ..pages
     };
-    let compensate = supported(settings.compensate_cut, OptionId::CompensateCut);
+    let compensate = supported(Switch::CompensateCut);
     let inserted = Inserted::new(request, &device, media, resolution, reporter);
     let across = inserted.surface.across;
     pages.tape_px = across.print_width + 2 * across.overlap;
@@ -300,7 +303,7 @@ fn run_session(
             .cutting
             .compensate(resolution, labels.margin, maximum);
     }
-    if !settings.preview {
+    if !settings.switches.is_on(Switch::Preview) {
         reporter.report(Event::LabelLengths(labels.lengths.clone()));
     }
     print_pages(session, &labels, pages, bluetooth, reporter)

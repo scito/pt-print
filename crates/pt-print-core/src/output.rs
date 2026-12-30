@@ -10,6 +10,7 @@ use pt_print_render::{
     RenderEvent, Resolution, TapePreview, render_with_margins,
 };
 
+use crate::global::Switch;
 use crate::lp::{SpoolError, Spooler};
 use crate::preview::{
     self, LabelLengths, MinimumLength, Pieces, Preview, PreviewError, Strips, Tape,
@@ -206,7 +207,7 @@ impl<'a> Drawn<'a> {
         reporter: &mut dyn Reporter,
     ) -> Result<(), UseCaseError> {
         let (settings, lengths) = (&self.request.settings, self.lengths());
-        if !settings.preview {
+        if !settings.switches.is_on(Switch::Preview) {
             for label in lengths.too_long() {
                 reporter.report(Event::LongerThanMaximum(label));
             }
@@ -236,12 +237,14 @@ fn without_printer(
             let known = tape::find_by_px_180(*px);
             let full = known.and_then(TapeInfo::printable_180);
             // Without a printer high resolution needs no model check (FR-PRN-07).
-            let resolution = if settings.high_resolution {
+            let resolution = if settings.switches.is_on(Switch::HighResolution) {
                 Resolution::high(FORCED_TAPE_DPI)
             } else {
                 Resolution::square(FORCED_TAPE_DPI)
             };
-            let print_width = full.filter(|_| settings.full_width).unwrap_or(*px);
+            let print_width = full
+                .filter(|_| settings.switches.is_on(Switch::FullWidth))
+                .unwrap_or(*px);
             // FR-OUT-06: `--vmargin` counts from the edge of this tape.
             let edge = known.map_or(0, |tape| tape.edge(FORCED_TAPE_DPI, print_width));
             let across = Across {
@@ -571,13 +574,13 @@ fn label_style(settings: &Settings, across: Across, resolution: Resolution) -> L
         edge: across.edge,
         full_width_helps: across.full_width_helps,
         resolution,
-        markdown: settings.markdown,
-        latex: settings.latex,
+        markdown: settings.switches.is_on(Switch::Markdown),
+        latex: settings.switches.is_on(Switch::Latex),
         text_threshold: settings.text_threshold,
         settings: settings.job.clone(),
         measure_extra: settings.measure_extra.clone(),
-        middlemark: settings.middlemark,
-        mirror: settings.mirror,
+        middlemark: settings.switches.is_on(Switch::Middlemark),
+        mirror: settings.switches.is_on(Switch::Mirror),
         qr_ecc: settings.qr_ecc,
         force: settings.force,
         size_limits: BTreeMap::new(),

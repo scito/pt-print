@@ -12,6 +12,7 @@ use super::margins::DEFAULT_MARGIN_DOTS;
 use super::models::supports;
 use super::show::PrinterLabels;
 use crate::OptionId;
+use crate::global::Switch;
 use crate::output::UseCaseError;
 use crate::preview::Strips;
 use crate::records::RecordPlace;
@@ -209,7 +210,7 @@ pub(super) fn print_pages(
     } = labels;
     let Cutting { job, cut_each, .. } = cutting;
     let reference = session.device().profile.is_reference();
-    let chain = request.settings.chain;
+    let chain = request.settings.switches.is_on(Switch::Chain);
     if cutting.cut_first {
         // FR-OUT-05, Q-123 (2): a cut of its own as the standalone -C, then the strips.
         cut(
@@ -388,7 +389,7 @@ fn precut(
     strips: Strips,
     cut_each: Option<u8>,
 ) -> (bool, bool) {
-    let precut = settings.precut || request.cut_before;
+    let precut = settings.switches.is_on(Switch::AutoCut) || request.cut_before;
     if precut && strips.several() && cut_each.is_none() && supports(device, OptionId::AutoCut) {
         return (false, true);
     }

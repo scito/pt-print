@@ -15,7 +15,7 @@ use pt_print_render::{
 use toml::{Table, Value};
 
 use crate::arguments::TransportKind;
-use crate::global::{Auto, GlobalOptions};
+use crate::global::{Auto, GlobalOptions, Switch};
 use crate::options::OptionId;
 use crate::platform::Platform;
 use crate::request::{BtChannel, MAX_CUT_EVERY, MAX_LP_DPI, MAX_LP_WIDTH_PX};
@@ -148,7 +148,7 @@ pub fn parse_config(
         }
     }
     // FR-CLI-12, Q-85
-    if values.global.quiet == Some(true) && values.global.debug == Some(true) {
+    if values.global.switches.is_on(Switch::Quiet) && values.global.switches.is_on(Switch::Debug) {
         return Err(ConfigError::QuietAndDebug {
             file: file.to_owned(),
         });
@@ -172,8 +172,12 @@ pub fn parse_config(
 /// Sets one key; `false` for a wrong type or value.
 pub(crate) fn set(values: &mut ConfigValues, option: OptionId, value: &Value) -> bool {
     let global = &mut values.global;
-    if let Some(switch) = global.switch_mut(option) {
-        return assign(switch, value.as_bool());
+    if let Some(switch) = Switch::of(option) {
+        let Some(on) = value.as_bool() else {
+            return false;
+        };
+        global.switches.set(switch, on);
+        return true;
     }
     match option {
         OptionId::TextThreshold => assign(
@@ -399,6 +403,7 @@ pub struct ConfigValues {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::global::Switches;
     use pt_print_render::{
         Align, Angle, Direction, FontSettings, FontSize, Ligatures, LineDistribution, LineSpacing,
         VAlign, VBox,
@@ -414,7 +419,13 @@ mod tests {
 
     #[test]
     fn fr_cli_12_quiet_and_debug_in_the_file() {
-        assert_eq!(parse("quiet = true").unwrap().global.quiet, Some(true));
+        assert!(
+            parse("quiet = true")
+                .unwrap()
+                .global
+                .switches
+                .is_on(Switch::Quiet)
+        );
         assert_eq!(
             parse("quiet = true\ndebug = true").unwrap_err().to_string(),
             "config file 'c.toml': 'quiet' and 'debug' can't be used together"
@@ -521,28 +532,30 @@ mod tests {
                 file: Some("c.toml".into()),
                 transport: Some(TransportKind::Bluetooth),
                 global: GlobalOptions {
+                    switches: Switches::from_iter([
+                        (Switch::Markdown, true),
+                        (Switch::Latex, true),
+                        (Switch::Middlemark, false),
+                        (Switch::Chain, true),
+                        (Switch::AutoCut, true),
+                        (Switch::HighResolution, true),
+                        (Switch::Compress, true),
+                        (Switch::Halfcut, true),
+                        (Switch::FullWidth, true),
+                        (Switch::CompensateCut, true),
+                        (Switch::MultiLabel, true),
+                        (Switch::Mirror, true),
+                        (Switch::Preview, true),
+                        (Switch::Debug, false),
+                        (Switch::Quiet, false),
+                    ]),
                     text_threshold: Some(Auto::Fixed(40)),
                     measure_extra: Some("ÄÖÜ".into()),
                     copies: Some(2),
                     timeout: Some(Auto::Fixed(0)),
-                    markdown: Some(true),
-                    latex: Some(true),
-                    middlemark: Some(false),
                     qr_ecc: Some(QrEcc::Q),
-                    chain: Some(true),
-                    auto_cut: Some(true),
-                    high_resolution: Some(true),
-                    compress: Some(true),
-                    halfcut: Some(true),
-                    full_width: Some(true),
-                    compensate_cut: Some(true),
                     usb_serial: Some(Auto::Fixed("000F1Z401370".into())),
-                    multi_label: Some(true),
-                    mirror: Some(true),
                     cut_every: Some(0),
-                    preview: Some(true),
-                    debug: Some(false),
-                    quiet: Some(false),
                     bt_address: Some("EC:79:49:12:34:56".into()),
                     bt_channel: Some(BtChannel::Fixed(2)),
                     margin: Some(Auto::Fixed(Ends::both(Length::mm(5)))),
@@ -625,8 +638,8 @@ mod tests {
                  lp-dpi = {copies}\nlp-width-px = {copies}\nlp-options = \"-d {extra}\"\n"
             );
             for key in OptionId::keys() {
-                if GlobalOptions::default().switch_mut(key).is_some() {
-                    let on = if key == OptionId::Quiet { !on } else { on };
+                if let Some(switch) = Switch::of(key) {
+                    let on = on != (switch == Switch::Quiet);
                     text.extend([key.long(), " = ", &on.to_string(), "\n"]);
                 }
             }

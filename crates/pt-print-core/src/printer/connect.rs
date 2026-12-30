@@ -15,6 +15,7 @@ use pt_print_protocol::{
 use super::Devices;
 use super::error::PrinterError;
 use super::events::{DebugSink, Event, Reporter, Session, flush};
+use crate::global::Switch;
 use crate::request::{
     AUTO_BT_CHANNELS, BtAddress, BtChannel, DEFAULT_MODEL, PrinterTarget, Settings,
 };
@@ -277,7 +278,7 @@ fn search_channel(
             }) => continue,
             Err(error) => return Err(error),
         };
-        let sink = DebugSink::new(settings.debug);
+        let sink = DebugSink::new(settings.switches.is_on(Switch::Debug));
         let (mut session, _) = Session::start(transport.as_mut(), devices.clock, sink, *model);
         let answered = session.request_status(timeout_s).is_ok();
         flush(&mut session, reporter);

@@ -20,8 +20,8 @@ use std::path::{Path, PathBuf};
 use pt_print_core::{
     Arguments, Bitmap, BluetoothConnector, Clock, ConfigError, ConfigValues, DeviceDiscovery,
     Devices, Event, FileImageSource, FontProvider, FontQuery, FoundFonts, Outcome, OverviewError,
-    Platform, Ports, Prepared, Preview, Reporter, Settings, Spooler, SymbolList, debug_and_quiet,
-    execute, parse_config, prepare,
+    Platform, Ports, Prepared, Preview, Reporter, Settings, Spooler, Switch, SymbolList,
+    debug_and_quiet, execute, parse_config, prepare,
 };
 
 pub use messages::exit;
@@ -382,8 +382,8 @@ fn run_request(prepared: &Prepared, env: &mut Env<'_>) -> std::io::Result<u8> {
     let mut reporter = StreamReporter {
         stdout: &stdout,
         stderr: &mut *env.stderr,
-        debug: request.settings.debug,
-        quiet: request.settings.quiet,
+        debug: request.settings.switches.is_on(Switch::Debug),
+        quiet: request.settings.switches.is_on(Switch::Quiet),
         error: None,
     };
     let result = {
@@ -435,12 +435,18 @@ fn write_outcome(
     stdout: &mut dyn Write,
 ) -> std::io::Result<()> {
     match outcome {
-        Outcome::Info(report) => write!(stdout, "{}", messages::info(report, settings.debug)),
-        Outcome::Png(written) if !settings.quiet => written
+        Outcome::Info(report) => write!(
+            stdout,
+            "{}",
+            messages::info(report, settings.switches.is_on(Switch::Debug))
+        ),
+        Outcome::Png(written) if !settings.switches.is_on(Switch::Quiet) => written
             .iter()
             .try_for_each(|written| writeln!(stdout, "{}", messages::png_written(written))),
         // Q-65: unchanged, e.g. `request id is PT-12 (1 file(s))`.
-        Outcome::Spooled(Some(spooled)) if !settings.quiet => stdout.write_all(&spooled.output),
+        Outcome::Spooled(Some(spooled)) if !settings.switches.is_on(Switch::Quiet) => {
+            stdout.write_all(&spooled.output)
+        }
         Outcome::Png(_)
         | Outcome::Spooled(_)
         | Outcome::Cut

@@ -9,7 +9,9 @@ mod common;
 
 use common::CliRunner;
 use pt_print::args::{Parsed, parse};
-use pt_print_core::{Arguments, Auto, Ends, FontSetting, FontSize, Job, Length, Platform, Setting};
+use pt_print_core::{
+    Arguments, Auto, Ends, FontSetting, FontSize, Job, Length, Platform, Setting, Switch,
+};
 
 fn run(args: &[&str]) -> common::Outcome {
     CliRunner::new().invoke(args.iter().copied())
@@ -332,7 +334,7 @@ fn fr_cli_01_short_forms_and_combined_flags() {
             Job::Cutmark,
         ]
     );
-    assert_eq!(args.global.middlemark, Some(true));
+    assert_eq!(args.global.switches.given(Switch::Middlemark), Some(true));
 }
 
 #[test]
@@ -346,7 +348,7 @@ fn fr_cli_01_abbreviations_and_aliases() {
         "--font",
         "F",
     ]);
-    assert_eq!(args.global.middlemark, Some(true));
+    assert_eq!(args.global.switches.given(Switch::Middlemark), Some(true));
     assert_eq!(
         args.jobs(),
         [
@@ -1234,14 +1236,26 @@ fn v26_vertical_options_inside_a_text_block() {
 #[test]
 fn fr_cfg_03_switch_and_no_switch_last_wins() {
     assert_eq!(
-        arguments(&["-m", "--no-markdown"]).global.markdown,
+        arguments(&["-m", "--no-markdown"])
+            .global
+            .switches
+            .given(Switch::Markdown),
         Some(false)
     );
     assert_eq!(
-        arguments(&["--no-markdown", "-m"]).global.markdown,
+        arguments(&["--no-markdown", "-m"])
+            .global
+            .switches
+            .given(Switch::Markdown),
         Some(true)
     );
-    assert_eq!(arguments(&["-t", "x"]).global.markdown, None);
+    assert_eq!(
+        arguments(&["-t", "x"])
+            .global
+            .switches
+            .given(Switch::Markdown),
+        None
+    );
 }
 
 #[test]
@@ -1372,6 +1386,28 @@ fn q_187_abbreviated_words() {
                 )
             )
         );
+    }
+}
+
+/// FR-CFG-03: for every switch the command line wins, then the file counts, else it is off.
+#[test]
+fn fr_cfg_03_the_command_line_wins_for_every_switch() {
+    use pt_print_core::{parse_config, resolve};
+    for switch in Switch::ALL.iter().copied() {
+        let on = switch.option();
+        let off = on.switched_off().unwrap();
+        for in_file in [None, Some(false), Some(true)] {
+            let file = in_file.map_or(String::new(), |value| format!("{} = {value}", on.long()));
+            let file = parse_config("c.toml".as_ref(), &file, Platform::Linux).unwrap();
+            for given in [None, Some(false), Some(true)] {
+                let option = given.map(|given| if given { on } else { off }.to_string());
+                let args: Vec<&str> = option.as_deref().into_iter().chain(["x"]).collect();
+                let request = resolve(&arguments(&args), &file).unwrap();
+                let expected = given.or(in_file).unwrap_or(false);
+                let result = request.settings.switches.is_on(switch);
+                assert_eq!(result, expected, "{in_file:?} {args:?}");
+            }
+        }
     }
 }
 

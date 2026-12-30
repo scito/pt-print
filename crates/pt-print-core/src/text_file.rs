@@ -215,7 +215,7 @@ mod tests {
             builder.newline("c");
             let arguments = Arguments {
                 global: GlobalOptions {
-                    multi_label: Some(true),
+                    switches: crate::Switches::from_iter([(crate::Switch::MultiLabel, true)]),
                     ..GlobalOptions::default()
                 },
                 entries: builder.build(),

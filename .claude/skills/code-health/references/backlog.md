@@ -18,7 +18,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R31 | D13 | Functions above 60 lines: `block::render_at` (89), `Formula::new` (89), `between_margins` (65) in `compose`, `math::ratex::translate` (77), `control_codes` in `session.rs` (73), `drawing::render_path` (71), `print_pages` (70), `new` in `preview/captions.rs` (68), `config::set` (67), `run_session` (63). Split one when it is changed anyway | 1 | 2 | low each |
 | R35 | D8 | Print plan: a pure list of the planned pages (first, continued, wait, cut after) that `print_pages` only sends; now computed inside its loop and testable only through the bytes | 3 | 2 | low: core, byte stream unchanged |
 | R36 | D8 | `chain`, `precut`, `auto_cut`, `cut_each` in `PageSettings` as one enum; after R35 | 2 | 2 | medium: protocol and core |
-| R43 | D1 | Global switches as a set by `OptionId` instead of fields in `GlobalOptions`, `switch_mut` and `Settings` | 2 | 2 | medium: core and CLI |
 
 Not a finding, although above D13: `args.rs::definition` (list of the options for `clap`, Q-244), `command::describe` (92 lines, one entry per command), the cognitive complexity 17 of the parser in `markdown/inline.rs`, and ID and strerror of `ValidationError` (R44: `id()` is a complete `match` that only tests use).
 

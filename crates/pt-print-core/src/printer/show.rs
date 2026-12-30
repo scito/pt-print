@@ -11,6 +11,7 @@ use super::events::Reporter;
 use super::margins::{margin_dots, margins, with_margin_lines};
 use super::media::{Inserted, inserted_tape};
 use super::pages::{Cutting, lost_line};
+use crate::global::Switch;
 use crate::output::{Ports, Rendered, UseCaseError, images, render};
 use crate::preview::{self, LabelLengths, Pieces, Usage};
 use crate::request::{Action, LabelRequest};
@@ -105,14 +106,14 @@ impl<'a> PrinterLabels<'a> {
             minimum: dots(device.min_tape_cmm),
             copies: cutting.copies.size,
             auto_cut: Some(auto_cut),
-            open_end: settings.chain && !request.cut_after,
+            open_end: settings.switches.is_on(Switch::Chain) && !request.cut_after,
             usage: Some(Usage {
                 strips: cutting.copies,
                 blank,
                 blanks: cutting.jobs(),
             }),
             lost: loses_line.then_some(LostLine { at, count }),
-            compensated: settings.compensate_cut,
+            compensated: settings.switches.is_on(Switch::CompensateCut),
             shown: rendered.shown(request),
         };
         preview::image(&labels, &surface.tape, pieces, resolution)

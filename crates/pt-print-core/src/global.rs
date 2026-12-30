@@ -2,6 +2,8 @@
 //! The options that count for the whole call and are also keys of the configuration file
 //! (FR-CFG-02, FR-CFG-03).
 
+use std::collections::BTreeMap;
+
 use pt_print_render::{Ends, QrEcc};
 
 use crate::options::OptionId;
@@ -27,15 +29,121 @@ impl<T> Auto<T> {
     }
 }
 
+/// The switches, each named as its [`OptionId`].
+macro_rules! switches {
+    ($($(#[$doc:meta])* $id:ident,)*) => {
+        /// A switch for the whole call that is also a key of the configuration file, with a
+        /// `--no-…` that switches it off (FR-CFG-03). It is off by default.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+        pub enum Switch {
+            $($(#[$doc])* $id,)*
+        }
+
+        impl Switch {
+            /// All switches.
+            pub const ALL: &'static [Self] = &[$(Self::$id),*];
+
+            /// The option that switches it on.
+            pub const fn option(self) -> OptionId {
+                match self {
+                    $(Self::$id => OptionId::$id,)*
+                }
+            }
+        }
+    };
+}
+
+switches! {
+    /// `-m`.
+    Markdown,
+    /// `--latex` (FR-TEX).
+    Latex,
+    /// `-M`.
+    Middlemark,
+    /// `--chain`.
+    Chain,
+    /// `--auto-cut` (alias `--precut`).
+    AutoCut,
+    /// `--multi-label` (FR-CLI-03, Q-194).
+    MultiLabel,
+    /// `--mirror` (FR-OUT-04).
+    Mirror,
+    /// `--high-resolution` (FR-PRN-07); the printer decides whether it applies.
+    HighResolution,
+    /// `--compress` (FR-PRN-08); only reference models compress.
+    Compress,
+    /// `--halfcut` (FR-PRN-09); only models with a half cutter.
+    Halfcut,
+    /// `--full-width`: up to the edges of the tape (FR-OUT-08); not with `lp`.
+    FullWidth,
+    /// `--compensate-cut` (FR-PRN-10); only models that lose a raster line at the cut.
+    CompensateCut,
+    /// `-P`.
+    Preview,
+    /// `--debug`.
+    Debug,
+    /// `-q`: no notes and warnings (FR-CLI-12).
+    Quiet,
+}
+
+impl Switch {
+    /// The switch of an option, `None` for any other option.
+    pub(crate) fn of(option: OptionId) -> Option<Self> {
+        let mut all = Self::ALL.iter().copied();
+        all.find(|switch| switch.option() == option)
+    }
+}
+
+/// The switches that are given, on or off.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Switches(BTreeMap<Switch, bool>);
+
+impl Switches {
+    /// Whether the switch is on; one that is not given is off.
+    pub fn is_on(&self, switch: Switch) -> bool {
+        self.given(switch).unwrap_or(false)
+    }
+
+    /// On or off, `None` if the switch is not given.
+    pub fn given(&self, switch: Switch) -> Option<bool> {
+        self.0.get(&switch).copied()
+    }
+
+    /// Switches it on or off.
+    pub fn set(&mut self, switch: Switch, on: bool) {
+        self.0.insert(switch, on);
+    }
+
+    /// All switches, those not given with their default: off.
+    #[must_use]
+    pub(crate) fn with_defaults(&self) -> Self {
+        let all = Switch::ALL.iter();
+        all.map(|switch| (*switch, self.is_on(*switch))).collect()
+    }
+
+    /// These switches, those not given from `other`.
+    #[must_use]
+    fn or(self, mut other: Self) -> Self {
+        other.0.extend(self.0);
+        other
+    }
+}
+
+impl FromIterator<(Switch, bool)> for Switches {
+    fn from_iter<I: IntoIterator<Item = (Switch, bool)>>(switches: I) -> Self {
+        Self(switches.into_iter().collect())
+    }
+}
+
 /// Fields that the command line and the configuration file can give, with one function that merges
 /// all of them.
 macro_rules! merged {
     ($(#[$doc:meta])* pub struct $name:ident {
-        $($(#[$field_doc:meta])* pub $field:ident: Option<$type:ty>,)*
+        $($(#[$field_doc:meta])* pub $field:ident: $type:ty,)*
     }) => {
         $(#[$doc])*
         pub struct $name {
-            $($(#[$field_doc])* pub $field: Option<$type>,)*
+            $($(#[$field_doc])* pub $field: $type,)*
         }
 
         impl $name {
@@ -56,6 +164,8 @@ merged! {
     /// `None`: not given.
     #[derive(Debug, Clone, Default, PartialEq, Eq)]
     pub struct GlobalOptions {
+        /// The switches.
+        pub switches: Switches,
         /// `--measure-extra` (Q-141).
         pub measure_extra: Option<String>,
         /// `--text-threshold`, 1–100 (FR-TXT-06).
@@ -64,40 +174,10 @@ merged! {
         pub copies: Option<u32>,
         /// `--timeout` in seconds, 0 for no limit (Q-96).
         pub timeout: Option<Auto<u32>>,
-        /// `-m` / `--no-markdown`.
-        pub markdown: Option<bool>,
-        /// `--latex` / `--no-latex` (FR-TEX).
-        pub latex: Option<bool>,
-        /// `-M` / `--no-middlemark`.
-        pub middlemark: Option<bool>,
         /// `--qr-ecc` (FR-QR-01).
         pub qr_ecc: Option<QrEcc>,
-        /// `--chain` / `--no-chain`.
-        pub chain: Option<bool>,
-        /// `--auto-cut` / `--no-auto-cut` (alias `--precut`).
-        pub auto_cut: Option<bool>,
         /// `--cut-every`, 0–99 (FR-OUT-05).
         pub cut_every: Option<u32>,
-        /// `--multi-label` / `--no-multi-label` (FR-CLI-03, Q-194).
-        pub multi_label: Option<bool>,
-        /// `--mirror` / `--no-mirror` (FR-OUT-04).
-        pub mirror: Option<bool>,
-        /// `--high-resolution` / `--no-high-resolution` (FR-PRN-07).
-        pub high_resolution: Option<bool>,
-        /// `--compress` / `--no-compress` (FR-PRN-08).
-        pub compress: Option<bool>,
-        /// `--halfcut` / `--no-halfcut` (FR-PRN-09).
-        pub halfcut: Option<bool>,
-        /// `--full-width` / `--no-full-width` (FR-OUT-08).
-        pub full_width: Option<bool>,
-        /// `--compensate-cut` / `--no-compensate-cut` (FR-PRN-10).
-        pub compensate_cut: Option<bool>,
-        /// `-P` / `--no-preview`.
-        pub preview: Option<bool>,
-        /// `--debug` / `--no-debug`.
-        pub debug: Option<bool>,
-        /// `-q` / `--no-quiet` (FR-CLI-12).
-        pub quiet: Option<bool>,
         /// `--margin` in mm or px (Q-94; range check V21).
         pub margin: Option<Auto<Ends>>,
         /// Address of `-B`.
@@ -119,41 +199,23 @@ merged! {
     }
 }
 
-impl GlobalOptions {
-    /// The field of a switch, `None` for any other option.
-    pub fn switch_mut(&mut self, option: OptionId) -> Option<&mut Option<bool>> {
-        Some(match option {
-            OptionId::Markdown => &mut self.markdown,
-            OptionId::Latex => &mut self.latex,
-            OptionId::Middlemark => &mut self.middlemark,
-            OptionId::Chain => &mut self.chain,
-            OptionId::AutoCut => &mut self.auto_cut,
-            OptionId::MultiLabel => &mut self.multi_label,
-            OptionId::Mirror => &mut self.mirror,
-            OptionId::HighResolution => &mut self.high_resolution,
-            OptionId::Compress => &mut self.compress,
-            OptionId::Halfcut => &mut self.halfcut,
-            OptionId::FullWidth => &mut self.full_width,
-            OptionId::CompensateCut => &mut self.compensate_cut,
-            OptionId::Preview => &mut self.preview,
-            OptionId::Debug => &mut self.debug,
-            OptionId::Quiet => &mut self.quiet,
-            _ => return None,
-        })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::options::Scope;
+    use toml::Value;
 
-    /// FR-CFG-03: every switch of the table that counts for the whole call has a field.
+    /// FR-CFG-03: the switches are the keys for the whole call that have a `--no-…`; all are off
+    /// by default.
     #[test]
-    fn fr_cfg_03_every_switch_has_a_field() {
-        for option in OptionId::keys().filter(|option| option.scope() == Scope::Global) {
-            let has_field = GlobalOptions::default().switch_mut(option).is_some();
-            assert_eq!(has_field, option.switched_off().is_some(), "{option}");
+    fn fr_cfg_03_every_switch_of_the_table() {
+        for option in OptionId::ALL.iter().copied() {
+            let global_key = option.is_key() && option.scope() == Scope::Global;
+            let switch = global_key && option.switched_off().is_some();
+            assert_eq!(Switch::of(option).is_some(), switch, "{option}");
+            if switch {
+                assert_eq!(option.default_value(), Some(Value::Boolean(false)));
+            }
         }
     }
 }

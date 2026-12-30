@@ -8,6 +8,7 @@ use pt_print_render::{
     px_to_mm, short_mm,
 };
 
+use crate::global::Switch;
 use crate::output::{Ports, UseCaseError};
 use crate::request::Settings;
 
@@ -185,7 +186,7 @@ pub(crate) fn check_question(
     settings: &Settings,
     ports: &mut Ports<'_>,
 ) -> Result<(), UseCaseError> {
-    if settings.preview {
+    if settings.switches.is_on(Switch::Preview) {
         ports.preview.check_question()?;
     }
     Ok(())
@@ -593,7 +594,7 @@ pub(crate) fn confirm(
     lengths: &LabelLengths,
     ports: &mut Ports<'_>,
 ) -> Result<(), UseCaseError> {
-    if !settings.preview {
+    if !settings.switches.is_on(Switch::Preview) {
         return Ok(());
     }
     if ports.preview.confirm(&encode(&image())?, lengths)? {

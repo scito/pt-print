@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use pt_print_protocol::{DeviceInfo, TapeInfo};
 use pt_print_render::{Ends, Job, JobSettings, QrEcc};
 
+use crate::global::Switches;
 use crate::records::Records;
 
 /// Default font: the embedded Roboto (FR-TXT-03, Q-45, Q-222).
@@ -81,43 +82,23 @@ pub struct LabelRequest {
 
 /// Global options after merging defaults, configuration file and command line (FR-CFG-03).
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(clippy::struct_excessive_bools, missing_docs)]
+#[allow(missing_docs)]
 pub struct Settings {
+    /// All switches with their values.
+    pub switches: Switches,
     /// `--text-threshold` in percent; `None`: the default of the resolution (FR-TXT-06).
     pub text_threshold: Option<u8>,
     /// The order-dependent settings before the first of their options (FR-CLI-03).
     pub job: JobSettings,
     /// `--measure-extra`: added to the measuring text with `--vbox measure` (Q-141).
     pub measure_extra: String,
-    pub markdown: bool,
-    /// `--latex`: formulas `$…$` in texts (FR-TEX).
-    pub latex: bool,
-    pub middlemark: bool,
     /// `--qr-ecc` (FR-QR-01).
     pub qr_ecc: QrEcc,
-    pub chain: bool,
-    pub precut: bool,
-    /// `--mirror` (FR-OUT-04).
-    pub mirror: bool,
     /// `--cut-every`: cut after every n copies, 0 = never between copies (FR-OUT-05).
     pub cut_every: u32,
-    /// `--high-resolution` (FR-PRN-07); the printer decides whether it applies.
-    pub high_resolution: bool,
-    /// `--compress` (FR-PRN-08); only reference models compress.
-    pub compress: bool,
-    /// `--halfcut` (FR-PRN-09); only models with a half cutter.
-    pub halfcut: bool,
-    /// `--full-width`: up to the edges of the tape (FR-OUT-08); not with `lp`.
-    pub full_width: bool,
-    /// `--compensate-cut` (FR-PRN-10); only models that lose a raster line at the cut.
-    pub compensate_cut: bool,
     /// `--usb-serial`: the USB printer with this serial number (FR-EXT-02); `None` with another
     /// transport.
     pub usb_serial: Option<String>,
-    pub preview: bool,
-    pub debug: bool,
-    /// `-q`: no notes and warnings (FR-CLI-12).
-    pub quiet: bool,
     /// `-v`: a line for every printed label of a series or of copies (FR-EXT-19).
     pub verbose: bool,
     /// `-f`: an image or text that does not fit is clipped with a warning (FR-CLI-14).
@@ -245,26 +226,13 @@ mod tests {
 
     fn settings(timeout: Option<u32>) -> Settings {
         Settings {
+            switches: Switches::default(),
             text_threshold: None,
             job: JobSettings::default(),
             measure_extra: String::new(),
-            markdown: false,
-            latex: false,
-            middlemark: false,
             qr_ecc: QrEcc::default(),
-            chain: false,
-            precut: false,
-            mirror: false,
             cut_every: 1,
-            high_resolution: false,
-            compress: false,
-            halfcut: false,
-            full_width: false,
-            compensate_cut: false,
             usb_serial: None,
-            preview: false,
-            debug: false,
-            quiet: false,
             verbose: false,
             force: false,
             copies: 1,

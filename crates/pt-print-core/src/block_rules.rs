@@ -3,6 +3,7 @@
 
 use pt_print_render::{Angle, FontSize, Job, JobSettings, Setting, is_overlaid};
 
+use crate::global::Switch;
 use crate::options::OptionId;
 use crate::request::Settings;
 use crate::settings::setting_option;
@@ -27,8 +28,8 @@ pub(crate) fn check_blocks(jobs: &[Job], settings: &Settings) -> Result<(), Vali
             Job::Text(_) => {
                 let block = Block {
                     settings: &current,
-                    markdown: settings.markdown,
-                    latex: settings.latex,
+                    markdown: settings.switches.is_on(Switch::Markdown),
+                    latex: settings.switches.is_on(Switch::Latex),
                     angle_given,
                 };
                 if let Some(violated) = block.violation() {

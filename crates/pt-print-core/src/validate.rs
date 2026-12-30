@@ -13,7 +13,7 @@ use crate::block_rules::check_blocks;
 use crate::config::ConfigValues;
 use crate::entry::Entry;
 use crate::font_query::valid_filters;
-use crate::global::{Auto, GlobalOptions};
+use crate::global::{Auto, GlobalOptions, Switch};
 use crate::jobs::{label_settings, split_escaped};
 use crate::options::OptionId;
 use crate::platform::Platform;
@@ -382,7 +382,7 @@ fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
 pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, ValidationError> {
     let global = merged(args, config);
     check_given(args)?;
-    let args = &one_or_more_labels(args, global.multi_label.unwrap_or(false))?;
+    let args = &one_or_more_labels(args, global.switches.is_on(Switch::MultiLabel))?;
     let forced = check_tape_width(args, &global)?;
     // A transport from the configuration counts for the checks unless the command line names one
     // (FR-CFG-04). Without a printer it has no effect (Q-190).
@@ -417,7 +417,7 @@ fn check_texts(
     global: &GlobalOptions,
 ) -> Result<(), ValidationError> {
     let jobs = args.jobs();
-    if global.markdown == Some(true) && has_font_file(&jobs, config) {
+    if global.switches.is_on(Switch::Markdown) && has_font_file(&jobs, config) {
         return Err(ValidationError::MarkdownFontFile);
     }
     check_job_lengths(&jobs)?;
@@ -434,41 +434,29 @@ fn settings(
     global: &GlobalOptions,
     transport: Option<TransportKind>,
 ) -> Result<Settings, ValidationError> {
-    let high_resolution = global.high_resolution.unwrap_or(false);
+    let high_resolution = global.switches.is_on(Switch::HighResolution);
     let margin = check_margin(args, global, transport, high_resolution)?;
-    if args.global.quiet == Some(true) && args.global.debug == Some(true) {
+    let own = &args.global.switches;
+    if own.is_on(Switch::Quiet) && own.is_on(Switch::Debug) {
         return Err(ValidationError::QuietAndDebug);
     }
-    check_quiet_and_verbose(args.global.quiet == Some(true), args.verbose)?;
+    check_quiet_and_verbose(own.is_on(Switch::Quiet), args.verbose)?;
     Ok(Settings {
+        switches: global.switches.with_defaults(),
         // `None`: the default of the resolution in use (FR-TXT-06).
         text_threshold: global.text_threshold.and_then(Auto::fixed),
         // The order-dependent settings before the first of their options (FR-CLI-03, Q-91, Q-212).
         job: config.job.clone(),
         measure_extra: global.measure_extra.clone().unwrap_or_default(),
-        markdown: global.markdown.unwrap_or(false),
-        latex: global.latex.unwrap_or(false),
-        middlemark: global.middlemark.unwrap_or(false),
         qr_ecc: global.qr_ecc.unwrap_or_default(),
-        chain: global.chain.unwrap_or(false),
-        precut: global.auto_cut.unwrap_or(false),
-        high_resolution,
-        compress: global.compress.unwrap_or(false),
-        halfcut: global.halfcut.unwrap_or(false),
-        full_width: global.full_width.unwrap_or(false),
         require_tape: args.require_tape,
-        compensate_cut: global.compensate_cut.unwrap_or(false),
         // FR-CFG-04: from the file without effect with another transport.
         usb_serial: global
             .usb_serial
             .clone()
             .and_then(Auto::fixed)
             .filter(|_| matches!(transport, None | Some(TransportKind::Usb))),
-        mirror: global.mirror.unwrap_or(false),
         cut_every: global.cut_every.unwrap_or(DEFAULT_CUT_EVERY),
-        preview: global.preview.unwrap_or(false),
-        debug: global.debug.unwrap_or(false),
-        quiet: global.quiet.unwrap_or(false),
         verbose: args.verbose,
         force: args.force,
         copies: global.copies.unwrap_or(DEFAULT_COPIES),
@@ -485,7 +473,8 @@ fn labels(
     settings: Settings,
     action: Action,
 ) -> Result<LabelRequest, ValidationError> {
-    let (latex, markdown) = (settings.latex, settings.markdown);
+    let [latex, markdown] =
+        [Switch::Latex, Switch::Markdown].map(|switch| settings.switches.is_on(switch));
     let split = |record: Option<&Filler>| {
         let entries = split_escaped(&args.entries, latex, markdown, record)?;
         Ok::<_, ValidationError>(sections(&entries))
@@ -655,7 +644,7 @@ fn check_tape_width(
         (Some(_), None) => OptionId::ForceTapeWidth,
         (None, Some(_)) => OptionId::TapeWidth,
     };
-    if args.write_png.is_none() && global.preview != Some(true) {
+    if args.write_png.is_none() && !global.switches.is_on(Switch::Preview) {
         return Err(ValidationError::WritePngMissing);
     }
     if args.info {
@@ -705,17 +694,16 @@ fn merged(args: &Arguments, config: &ConfigValues) -> GlobalOptions {
         .iter()
         .filter_map(Entry::file)
         .any(|file| file.kind == TextFileKind::Markdown);
-    let own = GlobalOptions {
-        markdown: args.global.markdown.or(markdown_file.then_some(true)),
-        ..args.global.clone()
-    };
-    let file = config.global.clone();
-    let (debug, quiet) = debug_and_quiet(args, config);
-    GlobalOptions {
-        debug: Some(debug),
-        quiet: Some(quiet),
-        ..own.or(file)
+    let mut own = args.global.clone();
+    if markdown_file && own.switches.given(Switch::Markdown).is_none() {
+        own.switches.set(Switch::Markdown, true);
     }
+    let file = config.global.clone();
+    let mut global = own.or(file);
+    let (debug, quiet) = debug_and_quiet(args, config);
+    global.switches.set(Switch::Debug, debug);
+    global.switches.set(Switch::Quiet, quiet);
+    global
 }
 
 /// V58: `-q` with `-v` on the command line (FR-CLI-12, FR-EXT-19); also checked before the lists
@@ -740,11 +728,14 @@ pub fn debug_and_quiet(args: &Arguments, config: &ConfigValues) -> (bool, bool) 
         (None, Some(true)) => false,
         (None, _) => file.unwrap_or(false),
     };
-    let (own, file) = (&args.global, &config.global);
-    let louder = if args.verbose { Some(true) } else { own.debug };
+    let of = |global: &GlobalOptions| {
+        [Switch::Debug, Switch::Quiet].map(|switch| global.switches.given(switch))
+    };
+    let ([debug, quiet], [file_debug, file_quiet]) = (of(&args.global), of(&config.global));
+    let louder = if args.verbose { Some(true) } else { debug };
     (
-        merged(own.debug, own.quiet, file.debug),
-        merged(own.quiet, louder, file.quiet),
+        merged(debug, quiet, file_debug),
+        merged(quiet, louder, file_quiet),
     )
 }
 
@@ -963,6 +954,7 @@ fn action(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::global::Switches;
     use crate::request::BtChannel;
     use pt_print_render::Length;
 
@@ -1057,7 +1049,7 @@ mod tests {
         for font in ["/usr/share/fonts/x.ttf", "Foo.TTF", "x.otf", "x.TTC", "./x"] {
             let args = Arguments {
                 global: GlobalOptions {
-                    markdown: Some(true),
+                    switches: Switches::from_iter([(Switch::Markdown, true)]),
                     ..GlobalOptions::default()
                 },
                 entries: [Job::Setting(Setting::Font(FontSetting::Font(font.into())))]
@@ -1069,7 +1061,7 @@ mod tests {
         }
         let args = Arguments {
             global: GlobalOptions {
-                markdown: Some(true),
+                switches: Switches::from_iter([(Switch::Markdown, true)]),
                 ..GlobalOptions::default()
             },
             entries: [Job::Setting(Setting::Font(FontSetting::CodeFont(
@@ -1101,8 +1093,10 @@ mod tests {
         let resolved = |jobs: Vec<Job>, multi_label| {
             let args = Arguments {
                 global: GlobalOptions {
-                    markdown: Some(true),
-                    multi_label: Some(multi_label),
+                    switches: Switches::from_iter([
+                        (Switch::Markdown, true),
+                        (Switch::MultiLabel, multi_label),
+                    ]),
                     ..GlobalOptions::default()
                 },
                 entries: jobs.into_iter().map(Entry::from).collect(),
@@ -1131,7 +1125,7 @@ mod tests {
             ..linux()
         };
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
-        args.global.markdown = Some(true);
+        args.global.switches.set(Switch::Markdown, true);
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
     }
 
@@ -1246,7 +1240,7 @@ mod tests {
     fn tape(value: &str) -> Arguments {
         Arguments {
             global: GlobalOptions {
-                preview: Some(true),
+                switches: Switches::from_iter([(Switch::Preview, true)]),
                 ..GlobalOptions::default()
             },
             tape_width: crate::tape_of_width(value),
@@ -1585,7 +1579,7 @@ mod tests {
     fn fr_cfg_03_command_line_wins() {
         let mut config = ConfigValues {
             global: GlobalOptions {
-                markdown: Some(true),
+                switches: Switches::from_iter([(Switch::Markdown, true)]),
                 copies: Some(3),
                 ..GlobalOptions::default()
             },
@@ -1594,7 +1588,7 @@ mod tests {
         config.job.fonts.font = "DejaVu Sans".into();
         let args = Arguments {
             global: GlobalOptions {
-                markdown: Some(false),
+                switches: Switches::from_iter([(Switch::Markdown, false)]),
                 copies: Some(2),
                 ..GlobalOptions::default()
             },
@@ -1602,7 +1596,7 @@ mod tests {
         };
         let settings = resolve(&args, &config).unwrap().settings;
         assert_eq!(settings.job.fonts.font, "DejaVu Sans");
-        assert!(!settings.markdown);
+        assert!(!settings.switches.is_on(Switch::Markdown));
         assert_eq!(settings.copies, 2);
     }
 
