@@ -903,8 +903,11 @@ mod tests {
             shared: false,
             system_fonts: false,
         });
-        for file in std::fs::read_dir(FONTS).unwrap() {
-            let path = file.unwrap().path();
+        let files = std::fs::read_dir(FONTS).unwrap();
+        let mut paths: Vec<PathBuf> = files.map(|file| file.unwrap().path()).collect();
+        // The order of the folder depends on the file system, and with it the closest face.
+        paths.sort();
+        for path in paths {
             if path.extension().is_some_and(|extension| extension == "ttf") {
                 let family = fontique::FontInfoOverride {
                     family_name: Some("Family"),
