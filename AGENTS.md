@@ -6,7 +6,7 @@ Instructions for AI agents working in this repository. Maintained according to N
 
 `pt-print` prints labels on Brother P-Touch printers via USB, Bluetooth (RFCOMM) or `lp` (CUPS), or writes them as PNG. It is a Rust reimplementation of `ptouch-print` (C) and `pt-p710bt-label-maker` (Python). The command line of `ptouch-print` is kept.
 
-**Status:** M1–M14 are implemented; M12.8 has no device test yet, M14 none on Windows (S7). **M14** (simplification of the code, `docs/refactoring-plan.md`): done M14.1–M14.34; next none; skipped none. Update this line in the commit of each step. The header of `docs/specification.md` holds the status of each milestone and the open questions on later versions. Sub-steps of a milestone are implemented and committed individually. Hardware checklists in `docs/device-tests.md` are run by the owner. Implementation of a milestone starts only once no question for its chapters is open (NFR-09).
+**Status:** M1–M14 are implemented; M12.8 has no device test yet, M14 none on Windows (S7). **M15** (second part of the simplification of the code, `docs/refactoring-plan.md`): planned M15.1–M15.22, all questions answered; done none; next M15.1; skipped none. Update this line in the commit of each step. The header of `docs/specification.md` holds the status of each milestone and the open questions on later versions. Sub-steps of a milestone are implemented and committed individually. Hardware checklists in `docs/device-tests.md` are run by the owner. Implementation of a milestone starts only once no question for its chapters is open (NFR-09).
 
 Priority: the **PT-P710BT** is the only test device. Features are implemented for it first and verified on it.
 
@@ -21,7 +21,7 @@ Priority: the **PT-P710BT** is the only test device. Features are implemented fo
 | `docs/dependencies.md` | Review of all dependencies (NFR-11) |
 | `docs/brother-references.md` | Brother raster command references per model (URLs, SHA-256, findings); the PDFs are local only (`docs/*_local.pdf`, in `.gitignore`) |
 | `docs/device-tests.md` | Manual device tests on the PT-P710BT for open protocol questions; tool: `tools/device-test/pt_devtest.py` (throwaway Python helper, not part of `pt-print`) |
-| `docs/refactoring-plan.md` | M14: steps of the refactoring in their order, procedure of the autonomous implementation, status |
+| `docs/refactoring-plan.md` | M14 (done) and M15: steps of the refactoring in their order, procedure of the autonomous implementation, status |
 | `docs/symbols.md` | Overview of the built-in symbols with pictures (NFR-07, Q-220); generated, see "Generated files" |
 
 `docs/erweiterungen.md` holds personal notes of the project owner: it is not tracked in Git (`.gitignore`), not part of the project, and agents ignore it (do not read, translate, edit or reference it).
@@ -76,7 +76,8 @@ cargo deny check                             # licenses, advisories, sources
 UPDATE_GOLDEN=1 cargo test                   # regenerate golden images and generated docs, then review them
 scripts/fr-coverage.sh                       # requirement -> test overview; required IDs in scripts/fr-required.txt
 scripts/check-runtime-deps.sh [binary]       # NFR-15 allowlist of the release binary (Linux, macOS, or DLL imports of a Windows .exe)
-.claude/skills/code-health/scripts/health.py [--clippy]   # counts violations of the design rules D1–D15 against the stored baseline (skill code-health)
+.claude/skills/code-health/scripts/health.py [--clippy]   # counts violations of the design rules D1–D16 against the stored baseline (skill code-health)
+.claude/skills/code-health/scripts/compare.py [--ref REF] [--all]   # messages, exit codes and images of about 1500 command lines against the last commit (or REF): run it with every refactoring; never prints
 scripts/check.sh [--quick]                   # all CI checks locally, summary with the errors of the failed checks (run before a push); full output in target/check/
 scripts/release.sh [X.Y.Z]                   # release commit, tag vX.Y.Z, bump to the next version, asks whether to push (--no-push: no question, no push; --force: also without changelog entries, replaces an existing tag of the latest version); shows the expiration date of the COPR token in ~/.config/copr
 scripts/homebrew-formula.sh vX.Y.Z           # release in HomebrewFormula/pt-print.rb (finished program) and pt-print-source.rb; the repository is its own tap (run by homebrew.yml when a release is published; homebrew-tap.yml then installs both on macOS, also when they change and weekly)
@@ -96,7 +97,7 @@ reuse lint                                   # SPDX license information (REUSE)
 
 - No `unsafe`, except in `crates/pt-print-transport/src/windows.rs` (ADR 0012, every block with `// SAFETY:`); no `unwrap`/`expect`/`panic!` outside tests.
 - Every new source file starts with an SPDX license identifier line for `GPL-3.0-only` in a comment (after a shebang); files without comments are covered by `REUSE.toml`. `reuse lint` runs in CI.
-- Read the design rules D1–D15 (`docs/code-style.md`, "Design") before writing Rust code. Most common mistakes: knowledge about an option at a second place (D1), a silent `_ =>` fallback (D3), a fix for only one of USB, Bluetooth, `lp`, file and preview (D15).
+- Read the design rules D1–D16 (`docs/code-style.md`, "Design") before writing Rust code. Most common mistakes: knowledge about an option at a second place (D1), a silent `_ =>` fallback (D3), a fix for only one of USB, Bluetooth, `lp`, file and preview (D15).
 - Errors as types with `thiserror` in libraries, `anyhow` only in the binary.
 - A new option goes into the group of `--help` it belongs to, next to related options (FR-CLI-05), and its README section into the matching part of "Usage", not to the end.
 - User-facing messages exactly as specified (text, stderr/stdout, exit code).

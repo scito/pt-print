@@ -1,12 +1,12 @@
-# Plan of M14: simplification of the code
+# Plan of M14 and M15: simplification of the code
 
-Order of the refactorings from the code review of 2026-12-30 (NFR-05, NFR-10). The goal is simpler and more robust code with the same functions: only the steps marked **behavior** change what the user sees. The findings with their evidence are in `.claude/skills/code-health/references/backlog.md` (IDs `E…`, `R…`), the design rules D1–D15 in [`code-style.md`](code-style.md), the decisions in chapter 16 of the [specification](specification.md) (Q-242–Q-247).
+Order of the refactorings from the code reviews of 2026-12-30 (NFR-05, NFR-10): M14 is done, M15 is the second part. The goal is simpler and more robust code with the same functions: only the steps marked **behavior** change what the user sees. The findings with their evidence are in `.claude/skills/code-health/references/backlog.md` (IDs `E…`, `R…`), the design rules D1–D16 in [`code-style.md`](code-style.md), the decisions in chapter 16 of the [specification](specification.md) (Q-242–Q-251).
 
 The status is kept in three places, updated in the commit of each step: the column "Status" below, the status line of `AGENTS.md` (last step done, next step, steps skipped) and, at the end of a phase, the header of the specification.
 
 ## Procedure of a step
 
-The steps are implemented without questions to the owner, one commit each (Q-247).
+The steps are implemented without questions to the owner, one commit each (Q-247; for M15 request of the owner, 2026-12-30). All questions on the steps of M15 are answered (NFR-09).
 
 1. Working tree clean? Read the row below, the entries in the backlog and the sections of the specification it names. To resume after an interruption: the first step with the status "open" whose preconditions are done; `git log --oneline` shows what is committed.
 2. For an error or **behavior**: specification first, then a failing test, then the code. For a refactoring: check that tests cover the places; if not, add the test first, so that it passes before and after.
@@ -14,17 +14,78 @@ The steps are implemented without questions to the owner, one commit each (Q-247
 4. Check:
    - `cargo fmt --all`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features` with `INSTA_UPDATE=no`; with changes to `cfg` or transport also clippy for the Windows target (`AGENTS.md`, "Commands").
    - `git status --short tests man docs/symbols README.md` and `git diff --stat -- '*.snap'`: golden images, snapshots, man page and options tables are unchanged, unless the step names them.
+   - `.claude/skills/code-health/scripts/compare.py` (since M15; about 30 s): runs about 1500 command lines with the program of the last commit and with that of the working tree, and compares messages, exit codes, PNG files and previews. A refactoring has no differences; with **behavior** each one is what the step says. Run it before the commit, as it compares with `HEAD`.
    - `.claude/skills/code-health/scripts/health.py`: nothing worse; if something is better, store it with `--clippy --update-baseline`.
 5. Note every decision that the plan does not make, with its reason, in the section "Decisions" (request of the owner, 2026-12-30). Update the documents that the step touches (`docs/architecture.md` for modules, `CHANGELOG.md` only for **behavior**), remove the finding from the backlog, set the status here and in `AGENTS.md`.
 6. Commit with the subject of the row plus the IDs, e.g. `refactor: one conversion between mm and px (NFR-05, D9, M14.7)`. No push.
 
-At the end of a phase `scripts/check.sh` runs completely.
+At the end of a phase `scripts/check.sh` runs completely, and `compare.py --all --ref <last commit before the phase>`. A failure there is corrected in a commit of its own that names the step.
 
-**Obstacle** (Q-247): an unexpected change of a golden image, a snapshot, the help or a message, a test that fails and cannot be explained, or a step that turns out to be of high complexity. Then try once with a smaller scope. If that does not help, restore the files of this step (`git restore`), set the status "skipped: <reason>", commit that note and go on with the next step that does not need this one. Never update golden images or accept snapshots to get past an obstacle, never weaken a test. A new question for the owner becomes `Q-nn` in chapter 16.
+**Obstacle** (Q-247): an unexpected change of a golden image, a snapshot, the help or a message, a test that fails and cannot be explained, a difference of `compare.py` that the step does not name, or a step that turns out to be of high complexity. Then try once with a smaller scope. If that does not help, restore the files of this step (`git restore`), set the status "skipped: <reason>", commit that note and go on with the next step that does not need this one. Never update golden images or accept snapshots to get past an obstacle, never weaken a test or remove a command line from `compare.py`. A new question for the owner becomes `Q-nn` in chapter 16.
 
 Not part of the run: printing, tests on a device, `git push`. The code for macOS is compiled only in the CI, i.e. after the owner has pushed.
 
-## Steps
+## M15: steps
+
+From the analysis of all crates of 2026-12-30. The places were checked in the code when the plan was written; if one has changed since, the aim in "Work" counts, not the name. Complexity as in `AGENTS.md`; "after" names the steps that must be done before. No step is of high complexity, none needs a new dependency, a device or a change to the traits of transport.
+
+### Phase 1: errors
+
+| Step | Findings | Work | Done when | Complexity | After | Status |
+|---|---|---|---|---|---|---|
+| M15.1 | E8, R37 | **behavior** `fix: a formula without ink does not move the text` (FR-TXT-07, FR-TEX-03, D16): no ink is `Option<TextBox>` in `TextEngine::measure`, `measure_runs`, `Drawn::bounds` and `Lines::boxes`; `TextBox` has no `Default`, `union` joins real boxes only; each caller (`block.rs`, `upright.rs`, `wrap.rs`, `markdown/render.rs`, `overview.rs`) says what a line without ink means, which stays as today | Test: `'-$\,$'` has its ink in the same rows as `'-'` with `--latex` and with `-m --latex`, in a block of one line and of two; golden images and `compare.py` without differences | low: render | – | open |
+| M15.2 | E7 | **behavior** `fix: vertical text without ink gets the smallest font size` (FR-LAY-09, Q-251): first the sentence in FR-LAY-09; the search in `upright.rs` asks whether a letter has ink, not whether `width == 0` | Tests: `--vertical --column-gap 1 ' ' -n ' '` ends at once without an image, with `--fixed-length 30` it is 30 mm of blank tape; also with `''`, `--angle 270`, `--max-length`, `-H` and `-s` | low: render | M15.1 | open |
+| M15.3 | E10, R33 | **behavior** `fix: a text that is too long names the option given` (FR-LAY-04, FR-LAY-07): `Limit` keeps the option apart from whether the block is padded; `within_length` gets the `Limit` as a parameter, so that `half_turn` and `copy_style` pass it on instead of writing `max_len` and `fixed_len` into a copied style | Test: `--rotate-repeat --angle 180` with `--fixed-length` and with `--max-length` names the option given, with `-f` too; no layout mode writes `max_len` or `fixed_len` | low: render | – | open |
+| M15.4 | Q-250 | **behavior** `fix: a word too long for a flag label names half of the flag` (FR-LAY-08, FR-LAY-05): first FR-LAY-08; the limit of a half is a source of its own next to the options, so that the messages come from it and `as_half` goes | Tests for a text and for a word, with `--max-length`, `--fixed-length`, `-r`, `-H` and `-f`; the text without `-W` is unchanged | low: render | M15.3 | open |
+| M15.5 | E12 | **behavior** `fix: the preview of a series shows the first 5 records` (FR-EXT-08): `labels_shown` counts the labels the first 5 records really have, not 5 times the sections | Tests with an empty second section, with an empty record and without one, for a tape width given and for a printer; the second line of the header names the number shown | low: core | – | open |
+| M15.6 | E11 | **behavior** `fix: message for an invalid status while printing` (FR-STS-02, FR-USB-03): first FR-STS-02: another length is `read error: got N instead of 32 bytes`, a wrong identifier `invalid status header`, both exit 2; `PrintError` holds the `StatusError` instead of a length of its own | Tests with `fixtures::invalid_header()` and `short_16()` in the middle of a print over USB and Bluetooth; the text of the length stands once per enum that reads a status, not in `PrintError` | low: protocol | – | open |
+| M15.7 | E9 | **behavior** `fix: limits for tape widths in px and the resolution of lp` (FR-CLI-02, FR-LP-01, FR-CFG-02, Q-249, D2): first the specification; `--force-tape-width` 1–1000, `--lp-width-px` and `--lp-dpi` 1–2400, each range once and used by command line and configuration file | Tests with 0, the limit, one more and 4294967295 for command line and file: `invalid value for …` with the value as typed, exit 1 | medium: core and CLI | – | open |
+
+### Phase 2: small steps
+
+| Step | Findings | Work | Done when | Complexity | After | Status |
+|---|---|---|---|---|---|---|
+| M15.8 | R49 | `docs: comments agree with the code` (D14): module doc of `core/lib.rs` (V1–V13, M2, M3), the doc comment above `config.rs::ends` that belongs to `length`, `Parsed::Text`, three times "`None` for `normal`" in `render/settings.rs`; comments longer than the line length in `jobs.rs`, `show_config.rs`, `compose/mod.rs`, `rotate.rs`, `max_len.rs`, `job.rs`, `frame.rs` | The diff has only comments; `cargo doc` without warnings | low: comments | – | open |
+| M15.9 | R48 | `refactor: tape widths in texts come from the tape table` (FR-OUT-02, D1): one function in core gives `3.5, 6, 9, 12, 18, 21, 24 or 36`, for `invalid_tape_width` and the help of `--tape-width` and `--require-tape` | The list stands nowhere else in `crates/*/src`; help, man page and README tables unchanged | low: core and CLI | – | open |
+| M15.10 | R47 | `refactor: pieces of the preview with their positions` (FR-PRV-01): an iterator gives every piece with its start and index; replaces the sums `start += piece.length()` in `preview/mod.rs` and `captions.rs` | No such sum outside the iterator; preview images unchanged | low: render | – | open |
+| M15.11 | R42 | `refactor: tape table with the dots per resolution` (FR-OUT-08, D3): `TapeInfo::at(dpi)` returns printable and whole width instead of four fields; used by `px`, `printable_180`, `edge` and `media.rs::full_width` without `_ => full_180`; `media_type_name` asks `is_heat_shrink` | No `match` on a resolution outside `at`; tests of the tape table and byte snapshots unchanged | medium: protocol and core | – | open |
+| M15.12 | R50 | `refactor: the color table says which colors are plain` (FR-PRV-01, D5): the tables of appendix D in `status.rs` give name and, if it is a color, its short name; `core/preview.rs::colors` compares no texts | Test over all 256 values: the names of `--info` and the text of the header are the same as before | medium: protocol and core | – | open |
+
+### Phase 3: rendering
+
+| Step | Findings | Work | Done when | Complexity | After | Status |
+|---|---|---|---|---|---|---|
+| M15.13 | R38 | `refactor: one struct per line instead of parallel lists` (D8): `Block` in `markdown/render.rs` (lines, rule, font, measuring, regular face), `Block` in `upright.rs` (font, face, line, column), `Wrapper` in `wrap.rs` (words, font, face, direction, measuring); structs with names for the tuples `Parts` and `drawn` | No two lists of these blocks linked by an index; `type_complexity` no longer allowed there | low: render | M15.1 | open |
+| M15.14 | R39 | `refactor: measures and ink of lines in one place` (FR-TXT-07, D1): one function for "measures of all lines with the same font and size, with their measuring texts" for `engine.rs`, `markdown/render.rs` and `wrap.rs`, and for `upright.rs` if it gets simpler; one constructor of `LineInk` from measures and settings for `block.rs` and `upright.rs` | `with_measuring_texts` called in at most two places | low: render | M15.13 | open |
+| M15.15 | R32 | `refactor: face, size and resolution as one struct` (D13): for the functions of `text/engine.rs` and `upright.rs`; `context.face` takes the `FontSettings` where font, symbol fonts and ligatures come from the same one | Metric "clippy too_many_arguments" clearly lower than 15; no `allow` for it | low: render | M15.14 | open |
+| M15.16 | R34 | `refactor: layout mode as an enum` (FR-LAY-05–FR-LAY-09, D3): one function derives the mode (normal, rotated with angle and repeat, vertical with angle, flag with or without rotation) from `JobSettings`; `text_job`, `for_job`, `text_sides`, `rotate.rs` and `flag.rs` match on it and pass it on, instead of resetting fields in a copied style. `JobSettings`, the options and the rules in `block_rules` stay | No code in render sets `flag`, `rotate` or `rotate_repeat` to `false`; no `_ =>` over the mode | low: render; which mode wins | M15.3, M15.4 | open |
+| M15.17 | R41 | `refactor: elements of a label first, then drawing` (FR-OUT-10, FR-QR-01, D13): `render_with_margins` first makes a list of elements with settings in effect, invert, frame, members of an overlay and neighbours for a QR code; then it draws them. `overlay_group` and `qr_neighbours` look at this list instead of searching the jobs again for each element | `render_with_margins` within the limits of D13; order of messages and errors unchanged | low: render; order | M15.16 | open |
+| M15.18 | E13, R40 | **behavior** `fix: no internal name as a font` (FR-TXT-03, FR-MD-07, D5): a font is parsed once into `FontSpec`, with bold and italic added as styles and the embedded Roboto Mono as a variant; the cache of faces has it as key; `AUTO_CODE_FONT`, `code_font`, `display_value` and joining `:bold` to a text go. Errors still appear at the same time and show the font as typed | Test: `--font 'auto code'` and `--code-font 'auto code'` give `font 'auto code' not found`, exit 1, as every unknown name; tests of messages on fonts unchanged | low: render | – | open |
+
+### Phase 4: printing
+
+Not part of this run (request of the owner, 2026-12-30): R35 and R36 stay in the backlog, as they should be followed by a test on the device.
+
+### Phase 5: core and command line
+
+| Step | Findings | Work | Done when | Complexity | After | Status |
+|---|---|---|---|---|---|---|
+| M15.19 | R46 | `refactor: a known tape width and a printer are different types` (FR-OUT-02, D3): `WidthSource` is either a known width (forced, tape, `lp`) or the printer; `Action::Preview` and `write_png` take only what they can handle; `UseCaseError::NotImplemented` goes | No error for a state that cannot happen; messages unchanged | medium: core and CLI | M15.7 | open |
+| M15.20 | R45 | `refactor: the lists of the program in one table` (FR-CLI-05, FR-EXT-19, V58, V25, D8): the options `--list-…` with what they show in one list, which `parse` goes through; one variant of `Parsed` with kind and `verbose` for those without words; one way to write result or error in `lib.rs` | Tests of the lists unchanged, also which of two options wins and which error comes first | low: CLI | – | open |
+| M15.21 | R43 | `refactor: global switches as a set` (FR-CFG-03, D1): an enum of the switches, known by the table of the options, and one type for their values in `GlobalOptions` and `Settings`; `switch_mut`, the fields in both structs and their `unwrap_or(false)` go. Asking for an option that is no switch must not compile | A new switch needs its entry in the table, the variant and its definition for `clap`; test that every switch of the table has a variant; test that the command line wins for every switch | medium: core and CLI; precedence | M15.19 | open |
+| M15.22 | – | `docs: M15 finished`: skill `code-health` over the changed code, baseline with `--clippy --update-baseline`; `docs/architecture.md`, status in specification and `AGENTS.md`; `compare.py --all --ref` with the commit before M15.1, every difference explained by a step marked **behavior**; report with skipped steps | `scripts/check.sh` complete without errors | low: documents | all | open |
+
+## M15: decisions
+
+Made when the plan was written or during the implementation, for the final report.
+
+| Step | Decision | Reason |
+|---|---|---|
+| – | R44 (ID, text and strerror of `ValidationError` in one place) is not done | Checked again: `id()` is a complete `match`, so the compiler finds a missing rule, and only tests use it; the strerror depends on two variants. A new error would need as many places as before |
+| – | The two ways to break lines in `wrap.rs` stay | Joining them would save little and endanger the rules for ties (Q-146) |
+| M15.6 | The text is `invalid status header` | `StatusError` has it already for the same case |
+
+## M14: steps (done)
 
 Complexity as in `AGENTS.md`; "after" names the steps that must be done before.
 
@@ -99,7 +160,7 @@ With a table and a shared struct, the definitions for `clap` stay written by han
 | M14.33 | R29 | `refactor: remaining repetitions in core and render`: 3.5 mm tape at one place, `find_by_px_180` once, no `Cell` in `records.rs`, `config_given()` only for `--show-config`; `FontData` with one constructor, lookup of the hinting cache once, `math::scaled` and `drawing::map_points` once, font settings applied once, fewer copies of `LabelStyle` | Golden images unchanged | low to medium: core and render | M14.23, M14.28 | done |
 | M14.34 | – | `docs: M14 finished`: skill `code-health` over the whole code, new baseline, functions still above D13 in the backlog; `docs/architecture.md`, status in specification and `AGENTS.md`; list for a test on the device in `docs/device-tests.md` (USB, Bluetooth, `--cut-every`, `--compress`, `-v`) for the owner; report with skipped steps | `scripts/check.sh` complete without errors | low: documents | all | done |
 
-## Decisions
+## M14: decisions
 
 Made during the implementation, for the final report.
 
@@ -151,7 +212,7 @@ Made during the implementation, for the final report.
 | M14.34 | What a rotated text without ink prints is the question Q-248 and not changed in M14 | The specification does not say it, and it is older than M14; found by the comparison of random command lines |
 | M14.34 | Eleven functions stay above the 60 lines of D13, listed as R31 in the backlog | Each does one thing in a fixed order; splitting them only for the number would hide the flow. They are split when they are changed anyway |
 
-## Where the findings on data structures and asymmetries are
+## M14: where the findings on data structures and asymmetries are
 
 | Finding | Step |
 |---|---|
