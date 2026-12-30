@@ -150,7 +150,8 @@ def stale_docs():
     for name in ("AGENTS.md", "docs/architecture.md"):
         text = (ROOT / name).read_text(encoding="utf-8")
         found = re.search(r"M1\W+M(\d+)\W+(?:are )?implemented", text)
-        status[name] = found.group(1) if found else "?"
+        if found:
+            status[name] = found.group(1)
         for number, line in enumerate(text.splitlines(), 1):
             for last in map(int, re.findall(r"V1–V(\d+)", line)):
                 if last < max(rules, default=0):

@@ -72,7 +72,7 @@ const INFORMATION: &str = "information and messages";
 /// What the command line asks for before any rule is applied.
 #[derive(Debug)]
 pub enum Parsed {
-    /// `--help`, `--version`: text for stdout.
+    /// `--help`, `--usage`, `--version`: text for stdout.
     Text(String),
     /// `--usage`.
     Usage,
@@ -100,8 +100,8 @@ pub enum Parsed {
         /// `-v`: the details of every port (FR-EXT-19).
         verbose: bool,
     },
-    /// `--list-bluetooth` (Linux; FR-EXT-14).
-    /// `--list-bluetooth`, with `--verbose` the state of every printer (FR-EXT-14, FR-EXT-19).
+    /// `--list-bluetooth`, with `--verbose` the state of every printer (Linux; FR-EXT-14,
+    /// FR-EXT-19).
     ListBluetooth {
         /// `--verbose`.
         verbose: bool,
@@ -153,7 +153,8 @@ pub enum ArgsError {
         /// The value as given.
         value: String,
     },
-    /// A rule found while building the job list (V6).
+    /// A rule that is checked while parsing: an option that this platform does not have, or the
+    /// words of a picture with symbols or fonts (FR-EXT-15).
     Validation(ValidationError),
 }
 
@@ -904,7 +905,8 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
 /// `platform`.
 ///
 /// # Errors
-/// [`ArgsError`] for syntax errors, invalid values (FR-CLI-10, Q-96) and V6, V26.
+/// [`ArgsError`] for syntax errors, invalid values (FR-CLI-10, Q-96) and
+/// [`ArgsError::Validation`].
 pub fn parse<I, T>(args: I, platform: Platform) -> Result<Parsed, ArgsError>
 where
     I: IntoIterator<Item = T>,

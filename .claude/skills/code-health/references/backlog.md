@@ -33,7 +33,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R19 | – | Transport: `io_error` and the filter for control characters once; vendor ID passed in instead of `0x04f9` | 1 | 1 | medium |
 | R20 | – | Remove `impl ByteStream for Device` in `windows.rs`, unused since Bluetooth ports go through `serialport` | 1 | 1 | high (platform code), approved in Q-245 |
 | R21 | – | Small: hundredths parsed and shown once (`FontSize`, `LineSpacing`, `Length`); escape rules once in `escape.rs`; `partitions` in `wrap.rs` calculates its table once instead of per number of lines | 1 | 1 | low |
-| R22 | D14 | Correct comments: V5, V6 in `args.rs` and `validate.rs`; doc comment of `margin_dots` stands above `with_margin_lines`; M12 and V43 in `docs/architecture.md` | 1 | 1 | low |
 | R23 | – | Run `health.py` in `scripts/check.sh` and CI, so that the numbers cannot grow | 2 | 1 | low |
 | R24 | D1 | Full option table from which clap definitions, configuration and completion are generated | 3 | 3 | high (ADR); R4 with R5 is the simpler way (Q-244) |
 | R25 | D8 | `BTreeMap` for `LabelStyle::size_limits` and `Label::font_sizes` instead of `Vec<(usize, FontSize)>` with linear search | 1 | 1 | low |

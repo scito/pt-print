@@ -375,8 +375,9 @@ fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
 
 /// Applies all rules and merges the command line with the configuration (FR-CLI-06, FR-CFG-03).
 ///
-/// Checks run in this order: `--config`/`--no-config`, V25, V46, V47, V26 or V45 and V44, V42, V1, V2, V4, V27, V35, V56, V5, V7, V8, V9, V10, V11,
-/// V12, V13, V43, V21, V22, V23, V58, V55, V54, V49, V53; the first violation is returned.
+/// Checks run in this order: `--config`/`--no-config`, V25, V46, V47, V26 or V45 and V44, V42, V1,
+/// V2, V4, V27, V35, V56, V7, V8, V9, V10, V11, V12, V13, V43, V21, V22, V23, V58, V55, V54, V49,
+/// V53; the first violation is returned.
 ///
 /// # Errors
 /// The first violated rule as [`ValidationError`].

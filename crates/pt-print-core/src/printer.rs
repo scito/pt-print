@@ -1747,8 +1747,6 @@ impl Media {
     }
 }
 
-/// `--margin` in dots along the tape for reference models; a warning and `None` for the others
-/// (FR-PRN-05, FR-PRN-07).
 /// Every label with the white raster lines of [`margin_lines`], for models that take `--margin`
 /// (FR-PRN-05, Q-142).
 fn with_margin_lines(
@@ -1782,6 +1780,8 @@ fn margin_lines(label: &Bitmap, margin: Ends, dpi: u32) -> Bitmap {
     with_columns(label, start, end)
 }
 
+/// `--margin` in dots along the tape for reference models; a warning and `None` for the others
+/// (FR-PRN-05, FR-PRN-07).
 fn margin_dots(
     margin: Option<Ends>,
     device: &DeviceInfo,

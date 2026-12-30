@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Vertical placement of the lines of a text block (FR-TXT-07, M11.2, Q-128): `--valign`,
-//! `--line-distribution`, `--line-spacing` and `--line-gap`.
+//! The order-dependent settings of a label ([`VerticalSetting`], [`Vertical`]): placement of the
+//! lines across the tape (FR-TXT-07, Q-128), limits and layout modes (chapter 5), frame, images and
+//! drawings; and the placement of the lines itself.
 //!
 //! Coordinates are rows across the tape, 0 at the top edge, as in [`crate::text`].
 
@@ -361,8 +362,8 @@ impl VerticalSetting {
     }
 }
 
-/// The order-dependent settings in effect for a text block: the vertical placement (FR-TXT-07),
-/// `--vmargin` (FR-OUT-06) and the limits of chapter 5 (FR-LAY-02, FR-LAY-03).
+/// The order-dependent settings in effect for a print command (FR-CLI-03), except the font, its size
+/// and `-a`, which are jobs of their own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct Vertical {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Lengths along the tape in millimetres or pixels: `--pad` and `--margin` (FR-MRK-02, FR-PRN-05,
-//! Q-94).
+//! Lengths in millimetres, centimetres or pixels, as every option with a length takes them
+//! (FR-CLI-13, Q-94): one ([`Length`]) or one for each end ([`Ends`]).
 
 use std::fmt;
 use std::ops::RangeInclusive;
