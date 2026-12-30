@@ -3,7 +3,7 @@
 //!
 //! A run of equal bytes is written as `-(count - 1)` followed by the byte, a series of different
 //! bytes as `count - 1` followed by the bytes (Ref. 4 "M"). Counts are 1…128; `0x80` is never
-//! produced and rejected by [`decode`].
+//! produced and not valid.
 //!
 //! The C version sends every raster line as one literal run ([`literal`], FR-PRN-01, E24); that is
 //! what `pt-print` sends by default. With `--compress` reference models get the real compression
