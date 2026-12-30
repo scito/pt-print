@@ -187,6 +187,7 @@ fn lines(bytes: Vec<u8>, file: &TextFile) -> Result<Vec<String>, TextFileError> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::GlobalOptions;
 
     fn lines(bytes: &[u8]) -> Result<Vec<String>, TextFileError> {
         let file = TextFile {
@@ -220,7 +221,10 @@ mod tests {
             builder.font(FontSetting::Font("X".into()));
             builder.newline("c");
             let arguments = Arguments {
-                multi_label: Some(true),
+                global: GlobalOptions {
+                    multi_label: Some(true),
+                    ..GlobalOptions::default()
+                },
                 text_files: builder.text_files().to_vec(),
                 jobs: builder.build(),
                 force_tape_width: Some(76),

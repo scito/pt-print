@@ -13,7 +13,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 
 | ID | Rule | What | Benefit | Risk | Complexity |
 |---|---|---|---|---|---|
-| R5 | D1 | One struct for the fields that `Arguments` and `ConfigValues` share, with one `or()` | 3 | 2 | medium |
 | R6 | D1, D8 | `Vertical`/`VerticalSetting` and the separate `Job` variants become `JobSettings` with one `Setting`; the name `Vertical` is wrong since frame, image and drawing settings are in it | 3 | 2 | medium |
 | R7 | D8 | Jobs, cuts and text files in one ordered list instead of three with indexes | 2 | 2 | medium |
 | R8 | – | Split `resolve`: settings and action first, then the texts; `Action::renders()` instead of two opposite conditions | 2 | 2 | low |

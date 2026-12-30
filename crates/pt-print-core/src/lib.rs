@@ -12,6 +12,7 @@
 mod arguments;
 mod config;
 mod font_query;
+mod global;
 mod jobs;
 mod lists;
 mod lp;
@@ -22,6 +23,7 @@ mod preview;
 mod printer;
 mod records;
 mod request;
+mod settings;
 mod show_config;
 mod table;
 mod text_file;
@@ -30,6 +32,7 @@ mod validate;
 pub use arguments::{Arguments, TransportKind, tape_of_width, tape_widths};
 pub use config::{ConfigError, ConfigValues, parse_config};
 pub use font_query::{FontQuery, FoundFonts};
+pub use global::{Auto, GlobalOptions};
 pub use jobs::JobListBuilder;
 pub use lists::{
     FONT_SAMPLE, SymbolList, check_symbol_picture, font_sample, list_symbols, symbol_picture,
@@ -75,6 +78,7 @@ pub use request::{
     DEFAULT_MODEL, DEFAULT_TIMEOUT_S, LabelRequest, LpTarget, MAX_CUT_EVERY, OutputTarget,
     PrinterTarget, Settings, WidthSource,
 };
+pub use settings::{AUTO, NONE, setting};
 pub use show_config::{GivenValue, show_config};
 pub use table::{DataError, DataFile, Row, Table};
 pub use text_file::{PrepareError, Prepared, TextFile, TextFileError, TextFileKind, prepare};

@@ -331,6 +331,12 @@ impl OptionId {
             .unwrap_or(self)
     }
 
+    /// The `--no-…` of a switch, `None` for any other option.
+    pub fn switched_off(self) -> Option<Self> {
+        let is_off = |off: &&Self| **off != self && off.switched_on() == self;
+        Self::ALL.iter().find(is_off).copied()
+    }
+
     /// Whether it is a key of the configuration file.
     pub fn is_key(self) -> bool {
         self.key_default().is_some()

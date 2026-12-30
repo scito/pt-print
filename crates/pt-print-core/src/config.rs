@@ -9,18 +9,18 @@ use std::path::{Path, PathBuf};
 
 use pt_print_protocol::device;
 use pt_print_render::{
-    Align, Angle, Direction, Dither, Ends, FontSize, FrameStyle, Length, Ligatures,
-    LineDistribution, LineSpacing, MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, QrEcc, SymbolFonts,
-    VAlign, VBox, cable_diameter_in_range, column_gap_in_range, line_gap_in_range,
-    max_len_in_range, measure_extra_valid,
+    Align, Dither, Ends, FontSize, FrameStyle, Length, MAX_TEXT_THRESHOLD, QrEcc, SymbolFonts,
+    Vertical, VerticalSetting, measure_extra_valid,
 };
 use toml::{Table, Value};
 
 use crate::arguments::TransportKind;
+use crate::global::{Auto, GlobalOptions};
 use crate::options::OptionId;
 use crate::platform::Platform;
 use crate::request::{BtChannel, MAX_CUT_EVERY};
-use crate::validate::is_bluetooth_value;
+use crate::settings::{AUTO, NONE, setting};
+use crate::validate::{is_bluetooth_value, margin_possible};
 
 /// Errors of a configuration file (FR-CFG-01, FR-CFG-04); the `Display` text is the message.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -98,7 +98,7 @@ pub enum ConfigError {
 /// )
 /// .unwrap();
 /// assert_eq!(values.font.as_deref(), Some("Roboto:bold"));
-/// assert_eq!(values.copies, Some(2));
+/// assert_eq!(values.global.copies, Some(2));
 /// assert_eq!(
 ///     parse_config(Path::new("c.toml"), "colour = 1", Platform::Linux)
 ///         .unwrap_err()
@@ -128,13 +128,6 @@ pub fn parse_config(
         ..ConfigValues::default()
     };
     for (key, value) in &table {
-        if OptionId::of_key(key).is_some_and(|option| !platform.supports(option)) {
-            continue;
-        }
-        let invalid = || ConfigError::InvalidValue {
-            file: file.to_owned(),
-            key: key.clone(),
-        };
         // V29: removed in M11.5 (Q-128)
         if key == OptionId::FontMargin.long() {
             return Err(ConfigError::RemovedKey {
@@ -143,16 +136,19 @@ pub fn parse_config(
                 instead: OptionId::VMargin,
             });
         }
-        let ok = set(&mut values, key, value).ok_or_else(|| ConfigError::UnknownKey {
+        let option = OptionId::of_key(key).ok_or_else(|| ConfigError::UnknownKey {
             file: file.to_owned(),
             key: key.clone(),
         })?;
-        if !ok {
-            return Err(invalid());
+        if platform.supports(option) && !set(&mut values, option, value) {
+            return Err(ConfigError::InvalidValue {
+                file: file.to_owned(),
+                key: key.clone(),
+            });
         }
     }
     // FR-CLI-12, Q-85
-    if values.quiet == Some(true) && values.debug == Some(true) {
+    if values.global.quiet == Some(true) && values.global.debug == Some(true) {
         return Err(ConfigError::QuietAndDebug {
             file: file.to_owned(),
         });
@@ -163,7 +159,7 @@ pub fn parse_config(
     // On Linux the paired printer is used (FR-EXT-16).
     if values.transport == Some(TransportKind::Bluetooth)
         && platform != Platform::Linux
-        && values.bt_port.is_none()
+        && values.global.bt_port.is_none()
     {
         return Err(ConfigError::BluetoothWithoutAddress {
             file: file.to_owned(),
@@ -173,239 +169,137 @@ pub fn parse_config(
     Ok(values)
 }
 
-/// The keys of the vertical placement (FR-TXT-07, M11.2, M11.3, Q-141); `false` for a wrong type
-/// or value.
-fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
-    match key {
-        // FR-TXT-07 (M11.2)
-        "valign" => assign(&mut values.valign, value.as_str().and_then(VAlign::parse)),
-        "vbox" => assign(&mut values.vbox, value.as_str().and_then(VBox::parse)),
-        // M13.8, Q-202
-        "ligatures" => assign(
-            &mut values.ligatures,
-            value.as_str().and_then(Ligatures::parse),
+/// Sets one key; `false` for a wrong type or value.
+pub(crate) fn set(values: &mut ConfigValues, option: OptionId, value: &Value) -> bool {
+    let global = &mut values.global;
+    if let Some(switch) = global.switch_mut(option) {
+        return assign(switch, value.as_bool());
+    }
+    match option {
+        OptionId::Font => assign(&mut values.font, string(value)),
+        OptionId::CodeFont => assign(&mut values.code_font, string(value)),
+        OptionId::SymbolFonts => assign(&mut values.symbol_fonts, symbol_fonts(value)),
+        OptionId::FontSize => assign(
+            &mut values.font_size,
+            or_auto(value, font_size).map(|size| size.fixed().unwrap_or(FontSize::AUTOMATIC)),
         ),
-        // FR-EXT-18
-        "direction" => assign(
-            &mut values.direction,
-            value.as_str().and_then(Direction::parse),
+        OptionId::Align => assign(&mut values.align, value.as_str().and_then(Align::parse)),
+        OptionId::TextThreshold => assign(
+            &mut global.text_threshold,
+            or_auto(value, |value| int(value, 1, MAX_TEXT_THRESHOLD)),
         ),
-        // M11.6, Q-143
-        "tight-lines" => assign(&mut values.tight_lines, value.as_bool()),
-        // M11.9, Q-146
-        "wrap" => assign(&mut values.wrap, value.as_bool()),
-        // M11.10, Q-147 (1)
-        "rotate" => assign(&mut values.rotate, value.as_bool()),
-        "rotate-repeat" => assign(&mut values.rotate_repeat, value.as_bool()),
-        // M11.11, Q-148 (1)
-        "flag" => assign(&mut values.flag, value.as_bool()),
-        "fold-marks" => assign(&mut values.fold_marks, value.as_bool()),
-        "cable-diameter" if value.as_str() == Some("none") => {
-            values.cable_diameter = None;
-            true
-        }
-        "cable-diameter" => assign(
-            &mut values.cable_diameter,
-            length(value).filter(|diameter| cable_diameter_in_range(*diameter)),
-        ),
-        "angle" => assign(
-            &mut values.angle,
-            value
-                .as_integer()
-                .and_then(|angle| Angle::parse(&angle.to_string())),
-        ),
-        // M12.2, Q-153
-        "invert" => assign(&mut values.invert, value.as_bool()),
-        // M12.7, Q-179; `true` is `--frame`, `false` `--no-frame` (FR-OUT-09, FR-CFG-05)
-        "frame" if value.as_bool() == Some(false) => {
-            values.frame = None;
-            true
-        }
-        "frame" => assign(
-            &mut values.frame,
-            match value.as_bool() {
-                Some(_) => Some(FrameStyle::Square),
-                None => value.as_str().and_then(FrameStyle::parse),
-            },
-        ),
-        // M12.4, Q-155: `"auto"` is half the font size
-        "vertical" => assign(&mut values.vertical, value.as_bool()),
-        "column-gap" if value.as_str() == Some("auto") => {
-            values.column_gap = None;
-            true
-        }
-        "column-gap" => assign(
-            &mut values.column_gap,
-            length(value).filter(|gap| column_gap_in_range(*gap)),
-        ),
-        // M11.5, Q-142
-        "vmargin" => assign(&mut values.vmargin, ends(value)),
         // Q-141
-        "measure-extra" => assign(
-            &mut values.measure_extra,
+        OptionId::MeasureExtra => assign(
+            &mut global.measure_extra,
             string(value).filter(|extra| measure_extra_valid(extra)),
         ),
-        "line-distribution" => assign(
-            &mut values.line_distribution,
-            value.as_str().and_then(LineDistribution::parse),
+        OptionId::Copies => assign(&mut global.copies, int(value, 1, u32::MAX)),
+        OptionId::Timeout => assign(
+            &mut global.timeout,
+            or_auto(value, |value| {
+                or_none(value, |value| int(value, 0, u32::MAX))
+            }),
         ),
-        // M11.7: `"none"` is no limit (Q-144 (1))
-        "max-length" | "max-font-size" | "fixed-length" if value.as_str() == Some("none") => {
-            match key {
-                "max-length" => values.max_len = None,
-                "fixed-length" => values.fixed_len = None,
-                _ => values.max_font_size = None,
-            }
-            true
-        }
-        "max-length" => assign(
-            &mut values.max_len,
-            length(value).filter(|length| max_len_in_range(*length)),
-        ),
-        // M11.8, Q-145
-        "fixed-length" => assign(
-            &mut values.fixed_len,
-            length(value).filter(|length| max_len_in_range(*length)),
-        ),
-        "max-font-size" => assign(&mut values.max_font_size, size_limit(value)),
-        "min-font-size" => assign(&mut values.min_font_size, size_limit(value)),
-        // `"auto"`: not set (Q-138, Q-187)
-        "line-spacing" | "line-gap" if value.as_str() == Some("auto") => {
-            if key == "line-spacing" {
-                values.line_spacing = None;
-            } else {
-                values.line_gap = None;
-            }
-            true
-        }
-        "line-spacing" => assign(&mut values.line_spacing, line_spacing(value)),
-        "line-gap" => assign(
-            &mut values.line_gap,
-            length(value).filter(|gap| line_gap_in_range(*gap)),
-        ),
-        _ => false,
-    }
-}
-
-/// The words `"auto"` (the program chooses, as without the key) and `"none"` (off) of the keys with
-/// numbers and lengths (Q-187, Q-188 (1)); `false` for any other key or word.
-fn set_word(values: &mut ConfigValues, key: &str, word: &str) -> bool {
-    match (key, word) {
-        ("font-size", "auto") => values.font_size = Some(FontSize::AUTOMATIC),
-        ("text-threshold", "auto") => values.text_threshold = None,
-        ("margin", "auto") => values.margin = None,
-        ("timeout", "auto") => values.timeout = None,
-        // Q-207
-        ("usb-serial", "auto") => values.usb_serial = None,
-        ("timeout", "none") => values.timeout = Some(0),
-        ("cut-every", "none") => values.cut_every = Some(0),
-        _ => return false,
-    }
-    true
-}
-
-/// `dither`: a switch or the pattern (FR-EXT-11, Q-234).
-fn dither(value: &Value) -> Option<Dither> {
-    match value.as_bool() {
-        Some(true) => Some(Dither::Pairs),
-        Some(false) => Some(Dither::Off),
-        None => value.as_str().and_then(Dither::parse),
-    }
-}
-
-/// Sets one key; `None` for an unknown key, `Some(false)` for a wrong type or value.
-pub(crate) fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
-    if let Some(word) = value.as_str()
-        && set_word(values, key, word)
-    {
-        return Some(true);
-    }
-    let ok = match key {
-        "font" => assign(&mut values.font, string(value)),
-        "code-font" => assign(&mut values.code_font, string(value)),
-        "symbol-fonts" => assign(&mut values.symbol_fonts, symbol_fonts(value)),
-        "font-size" => assign(&mut values.font_size, font_size(value)),
-        "text-threshold" => assign(
-            &mut values.text_threshold,
-            int(value, 1, i64::from(MAX_TEXT_THRESHOLD)),
-        ),
-        "image-threshold" => assign(
-            &mut values.image_threshold,
-            int(value, 1, i64::from(MAX_IMAGE_THRESHOLD)),
-        ),
-        "dither" => assign(&mut values.dither, dither(value)),
-        "align" => assign(&mut values.align, value.as_str().and_then(Align::parse)),
-        "valign" | "vbox" | "tight-lines" | "vmargin" | "measure-extra" | "line-distribution"
-        | "line-spacing" | "line-gap" | "max-length" | "max-font-size" | "min-font-size"
-        | "fixed-length" | "wrap" | "rotate" | "rotate-repeat" | "angle" | "flag"
-        | "fold-marks" | "cable-diameter" | "invert" | "frame" | "vertical" | "column-gap"
-        | "ligatures" | "direction" => set_vertical(values, key, value),
-        "copies" => assign(&mut values.copies, int(value, 1, i64::from(u32::MAX))),
-        "timeout" => assign(&mut values.timeout, int(value, 0, i64::from(u32::MAX))),
-        "markdown" => assign(&mut values.markdown, value.as_bool()),
-        "latex" => assign(&mut values.latex, value.as_bool()),
-        "middlemark" => assign(&mut values.middlemark, value.as_bool()),
-        "qr-ecc" => assign(
-            &mut values.qr_ecc,
+        OptionId::QrEcc => assign(
+            &mut global.qr_ecc,
             value.as_str().and_then(QrEcc::parse_level),
         ),
-        "chain" => assign(&mut values.chain, value.as_bool()),
-        "auto-cut" => assign(&mut values.auto_cut, value.as_bool()),
-        "high-resolution" => assign(&mut values.high_resolution, value.as_bool()),
-        "compress" => assign(&mut values.compress, value.as_bool()),
-        "halfcut" => assign(&mut values.halfcut, value.as_bool()),
-        "full-width" => assign(&mut values.full_width, value.as_bool()),
-        "compensate-cut" => assign(&mut values.compensate_cut, value.as_bool()),
-        "multi-label" => assign(&mut values.multi_label, value.as_bool()),
-        "mirror" => assign(&mut values.mirror, value.as_bool()),
-        "cut-every" => assign(
-            &mut values.cut_every,
-            int(value, 0, i64::from(MAX_CUT_EVERY)),
+        OptionId::CutEvery => assign(
+            &mut global.cut_every,
+            or_none(value, |value| int(value, 0, MAX_CUT_EVERY)),
         ),
-        "preview" => assign(&mut values.preview, value.as_bool()),
-        "debug" => assign(&mut values.debug, value.as_bool()),
-        "quiet" => assign(&mut values.quiet, value.as_bool()),
-        "transport" => assign(
+        OptionId::Transport => assign(
             &mut values.transport,
             value.as_str().and_then(TransportKind::parse),
         ),
-        "bt-address" => assign(
-            &mut values.bt_address,
+        OptionId::BtAddress => assign(
+            &mut global.bt_address,
             string(value).filter(|address| is_bluetooth_value(address)),
         ),
         // FR-BT-03: a number or "auto"
-        "bt-channel" => assign(
-            &mut values.bt_channel,
-            match value.as_str() {
-                Some("auto") => Some(BtChannel::Auto),
-                _ => int(value, 1, i64::MAX).map(BtChannel::Fixed),
-            },
+        OptionId::BtChannel => assign(
+            &mut global.bt_channel,
+            or_auto(value, |value| int(value, 1, u32::MAX))
+                .map(|channel| channel.fixed().map_or(BtChannel::Auto, BtChannel::Fixed)),
         ),
-        "bt-port" => assign(
-            &mut values.bt_port,
-            string(value).filter(|port| !port.is_empty()),
+        OptionId::BtPort => assign(&mut global.bt_port, not_empty(value)),
+        OptionId::Margin => assign(
+            &mut global.margin,
+            or_auto(value, |value| {
+                ends(value).filter(|margin| margin_possible(*margin))
+            }),
         ),
-        "margin" => assign(
-            &mut values.margin,
-            ends(value).filter(|margin| crate::validate::margin_possible(*margin)),
-        ),
-        "usb-serial" => assign(
-            &mut values.usb_serial,
-            string(value).filter(|serial| !serial.is_empty()),
-        ),
-        "model" => assign(
-            &mut values.model,
+        // Q-207
+        OptionId::UsbSerial => assign(&mut global.usb_serial, or_auto(value, not_empty)),
+        OptionId::Model => assign(
+            &mut global.model,
             string(value).filter(|model| device::find_by_name(model).is_some()),
         ),
-        "lp-dpi" => assign(&mut values.lp_dpi, int(value, 1, i64::MAX)),
-        "lp-width-px" => assign(&mut values.lp_width_px, int(value, 1, i64::MAX)),
-        "lp-options" => assign(
-            &mut values.lp_options,
+        OptionId::LpDpi => assign(&mut global.lp_dpi, int(value, 1, u32::MAX)),
+        OptionId::LpWidthPx => assign(&mut global.lp_width_px, int(value, 1, u32::MAX)),
+        OptionId::LpOptions => assign(
+            &mut global.lp_options,
             string(value).filter(|options| shlex::split(options).is_some()),
         ),
-        _ => return None,
+        // the settings of FR-TXT-07
+        _ => {
+            let setting = file_setting(option, value);
+            if let Some(setting) = setting {
+                values.vertical.apply(setting);
+            }
+            setting.is_some()
+        }
+    }
+}
+
+/// The setting of a key of FR-TXT-07: a switch, a number or a string with the value of the option
+/// (only whole words, Q-188 (1)).
+fn file_setting(option: OptionId, value: &Value) -> Option<VerticalSetting> {
+    let text = match (option, value) {
+        // M11.5, Q-142
+        (OptionId::VMargin, _) => return ends(value).map(VerticalSetting::VMargin),
+        // `true` is the option without a value (FR-OUT-09, FR-EXT-11)
+        (OptionId::Frame, Value::Boolean(true)) => {
+            return Some(VerticalSetting::Frame(Some(FrameStyle::default())));
+        }
+        (OptionId::Dither, Value::Boolean(true)) => {
+            return Some(VerticalSetting::Dither(Dither::Pairs));
+        }
+        (_, Value::Boolean(on)) => {
+            let off = option.switched_off()?;
+            return setting(if *on { option } else { off }, "");
+        }
+        // an empty string is no switch
+        (_, Value::String(text)) if text.is_empty() => return None,
+        (OptionId::Angle | OptionId::ImageThreshold, Value::Integer(number)) => number.to_string(),
+        (OptionId::Angle | OptionId::ImageThreshold, _) => return None,
+        // numbers, besides `"auto"` and `"none"`
+        (
+            OptionId::LineSpacing | OptionId::MaxFontSize | OptionId::MinFontSize,
+            Value::String(text),
+        ) if ![AUTO, NONE].contains(&text.as_str()) => return None,
+        (_, Value::String(text)) => text.clone(),
+        (_, value) => number(value)?,
     };
-    Some(ok)
+    setting(option, &text)
+}
+
+/// `"auto"` (the program chooses, as without the key) or what `read` takes (Q-187, Q-188 (1)).
+fn or_auto<T>(value: &Value, read: impl Fn(&Value) -> Option<T>) -> Option<Auto<T>> {
+    if value.as_str() == Some(AUTO) {
+        Some(Auto::Auto)
+    } else {
+        read(value).map(Auto::Fixed)
+    }
+}
+
+/// `"none"` (off) as 0 or what `read` takes (Q-187, Q-188 (1)).
+fn or_none(value: &Value, read: impl Fn(&Value) -> Option<u32>) -> Option<u32> {
+    if value.as_str() == Some(NONE) {
+        Some(0)
+    } else {
+        read(value)
+    }
 }
 
 fn assign<T>(target: &mut Option<T>, value: Option<T>) -> bool {
@@ -416,6 +310,19 @@ fn assign<T>(target: &mut Option<T>, value: Option<T>) -> bool {
 
 fn string(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
+}
+
+fn not_empty(value: &Value) -> Option<String> {
+    string(value).filter(|text| !text.is_empty())
+}
+
+/// A number as text.
+fn number(value: &Value) -> Option<String> {
+    match value {
+        Value::Integer(number) => Some(number.to_string()),
+        Value::Float(number) => Some(number.to_string()),
+        _ => None,
+    }
 }
 
 /// `symbol-fonts` (Q-218): a string as on the command line or an array of strings.
@@ -447,12 +354,7 @@ fn ends(value: &Value) -> Option<Ends> {
 }
 
 fn length(value: &Value) -> Option<Length> {
-    let text = match value {
-        Value::Integer(number) => number.to_string(),
-        Value::Float(number) => number.to_string(),
-        Value::String(text) => text.clone(),
-        _ => return None,
-    };
+    let text = number(value).or_else(|| string(value))?;
     Length::parse(&text)
 }
 
@@ -466,27 +368,11 @@ fn font_size(value: &Value) -> Option<FontSize> {
     }
 }
 
-/// A limit of the automatic font size (FR-LAY-03): as `font-size`, but not 0.
-fn size_limit(value: &Value) -> Option<FontSize> {
-    font_size(value).filter(|size| !size.is_automatic())
-}
-
-/// A line spacing factor (FR-TXT-07): a TOML integer or float, 0.5–5 with up to two decimal
-/// places.
-#[allow(clippy::cast_precision_loss)]
-fn line_spacing(value: &Value) -> Option<LineSpacing> {
-    match value {
-        Value::Integer(number) => LineSpacing::from_number(*number as f64),
-        Value::Float(number) => LineSpacing::from_number(*number),
-        _ => None,
-    }
-}
-
 /// An integer in `min..=max`, converted to the field type.
-fn int<T: TryFrom<i64>>(value: &Value, min: i64, max: i64) -> Option<T> {
+fn int<T: TryFrom<i64> + Into<i64>>(value: &Value, min: i64, max: T) -> Option<T> {
     value
         .as_integer()
-        .filter(|number| (min..=max).contains(number))
+        .filter(|number| (min..=max.into()).contains(number))
         .and_then(|number| T::try_from(number).ok())
 }
 
@@ -504,118 +390,35 @@ fn syntax_message(text: &str, error: &toml::de::Error) -> String {
     }
 }
 
-/// Defaults for global options from the configuration file (FR-CFG-02). `None` = not set.
+/// The defaults from the configuration file (FR-CFG-02).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[allow(missing_docs)]
 pub struct ConfigValues {
     /// The file the values come from (for messages).
     pub file: Option<PathBuf>,
+    /// The options that count for the whole call.
+    pub global: GlobalOptions,
+    /// `transport`.
+    pub transport: Option<TransportKind>,
+    /// `font` (FR-TXT-03).
     pub font: Option<String>,
+    /// `code-font` (FR-MD-07).
     pub code_font: Option<String>,
     /// `symbol-fonts` (FR-TXT-03, Q-218).
     pub symbol_fonts: Option<SymbolFonts>,
+    /// `font-size` (FR-TXT-04).
     pub font_size: Option<FontSize>,
-    /// `text-threshold` (FR-TXT-06).
-    pub text_threshold: Option<u8>,
-    /// `image-threshold` (FR-EXT-11).
-    pub image_threshold: Option<u8>,
-    /// `dither` (FR-EXT-11).
-    pub dither: Option<Dither>,
+    /// `align` (FR-TXT-05).
     pub align: Option<Align>,
-    /// `valign` (FR-TXT-07).
-    pub valign: Option<VAlign>,
-    /// `line-distribution` (FR-TXT-07).
-    pub line_distribution: Option<LineDistribution>,
-    /// `line-spacing` (FR-TXT-07).
-    pub line_spacing: Option<LineSpacing>,
-    /// `line-gap` (FR-TXT-07).
-    pub line_gap: Option<Length>,
-    /// `ligatures` (FR-TXT-06, M13.8).
-    pub ligatures: Option<Ligatures>,
-    /// `direction` (FR-EXT-18).
-    pub direction: Option<Direction>,
-    /// `vbox` (FR-TXT-07, M11.3).
-    pub vbox: Option<VBox>,
-    /// `tight-lines` (FR-TXT-07, M11.6).
-    pub tight_lines: Option<bool>,
-    /// `max-length` (FR-LAY-02, M11.7).
-    pub max_len: Option<Length>,
-    /// `max-font-size` (FR-LAY-03, M11.7).
-    pub max_font_size: Option<FontSize>,
-    /// `min-font-size` (FR-LAY-03, M11.7).
-    pub min_font_size: Option<FontSize>,
-    /// `fixed-length` (FR-LAY-04, M11.8).
-    pub fixed_len: Option<Length>,
-    /// `wrap` (FR-LAY-05, M11.9).
-    pub wrap: Option<bool>,
-    /// `rotate` (FR-LAY-06, M11.10).
-    pub rotate: Option<bool>,
-    /// `rotate-repeat` (FR-LAY-07, M11.10).
-    pub rotate_repeat: Option<bool>,
-    /// `angle` (FR-LAY-06, M11.10).
-    pub angle: Option<Angle>,
-    /// `flag` (FR-LAY-08, M11.11).
-    pub flag: Option<bool>,
-    /// `fold-marks` (FR-LAY-08, M11.11).
-    pub fold_marks: Option<bool>,
-    /// `cable-diameter` (FR-LAY-08, M11.11).
-    pub cable_diameter: Option<Length>,
-    /// `invert` (FR-OUT-07, M12.2).
-    pub invert: Option<bool>,
-    /// `frame` (FR-OUT-09, M12.7).
-    pub frame: Option<FrameStyle>,
-    /// `vertical` (FR-LAY-09, M12.4).
-    pub vertical: Option<bool>,
-    /// `column-gap` (FR-LAY-09, M12.4).
-    pub column_gap: Option<Length>,
-    /// `vmargin` (FR-OUT-06, M11.5).
-    pub vmargin: Option<Ends>,
-    /// `measure-extra` (Q-141).
-    pub measure_extra: Option<String>,
-    pub copies: Option<u32>,
-    pub timeout: Option<u32>,
-    pub markdown: Option<bool>,
-    /// `latex` (FR-TEX).
-    pub latex: Option<bool>,
-    pub middlemark: Option<bool>,
-    pub qr_ecc: Option<QrEcc>,
-    pub chain: Option<bool>,
-    pub auto_cut: Option<bool>,
-    /// `cut-every` (FR-OUT-05).
-    pub cut_every: Option<u32>,
-    /// `multi-label` (FR-CLI-03, Q-195).
-    pub multi_label: Option<bool>,
-    /// `mirror` (FR-OUT-04).
-    pub mirror: Option<bool>,
-    /// `high-resolution` (FR-PRN-07).
-    pub high_resolution: Option<bool>,
-    /// `compress` (FR-PRN-08).
-    pub compress: Option<bool>,
-    /// `halfcut` (FR-PRN-09).
-    pub halfcut: Option<bool>,
-    /// `full-width` (FR-OUT-08).
-    pub full_width: Option<bool>,
-    /// `compensate-cut` (FR-PRN-10).
-    pub compensate_cut: Option<bool>,
-    /// `usb-serial` (FR-EXT-02).
-    pub usb_serial: Option<String>,
-    pub preview: Option<bool>,
-    pub debug: Option<bool>,
-    pub quiet: Option<bool>,
-    pub transport: Option<TransportKind>,
-    pub bt_address: Option<String>,
-    pub bt_channel: Option<BtChannel>,
-    pub bt_port: Option<String>,
-    pub margin: Option<Ends>,
-    pub model: Option<String>,
-    pub lp_dpi: Option<u32>,
-    pub lp_width_px: Option<u32>,
-    pub lp_options: Option<String>,
+    /// The other settings before the first of their options (FR-CLI-03).
+    pub vertical: Vertical,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pt_print_render::{
+        Angle, Direction, Ligatures, LineDistribution, LineSpacing, VAlign, VBox,
+    };
 
     fn parse(text: &str) -> Result<ConfigValues, ConfigError> {
         parse_config(Path::new("c.toml"), text, Platform::Linux)
@@ -627,7 +430,7 @@ mod tests {
 
     #[test]
     fn fr_cli_12_quiet_and_debug_in_the_file() {
-        assert_eq!(parse("quiet = true").unwrap().quiet, Some(true));
+        assert_eq!(parse("quiet = true").unwrap().global.quiet, Some(true));
         assert_eq!(
             parse("quiet = true\ndebug = true").unwrap_err().to_string(),
             "config file 'c.toml': 'quiet' and 'debug' can't be used together"
@@ -638,7 +441,7 @@ mod tests {
     #[test]
     fn fr_bt_03_config_auto() {
         assert_eq!(
-            parse("bt-channel = \"auto\"").unwrap().bt_channel,
+            parse("bt-channel = \"auto\"").unwrap().global.bt_channel,
             Some(BtChannel::Auto)
         );
     }
@@ -734,67 +537,72 @@ mod tests {
                 code_font: Some("Noto Sans Mono".into()),
                 symbol_fonts: SymbolFonts::from_list(["a,b.ttf", "auto"]),
                 font_size: Some(FontSize::AUTOMATIC),
-                text_threshold: Some(40),
-                image_threshold: Some(70),
-                dither: Some(Dither::Pairs),
                 align: Some(Align::Center),
-                valign: Some(VAlign::Top),
-                line_distribution: Some(LineDistribution::Stack),
-                line_spacing: LineSpacing::parse("1.2"),
-                line_gap: Some(Length::Px(3)),
-                ligatures: Some(Ligatures::All),
-                direction: Some(Direction::Rtl),
-                vbox: Some(VBox::Cap),
-                tight_lines: Some(true),
-                max_len: Some(Length::mm(60)),
-                max_font_size: FontSize::parse("20.5"),
-                min_font_size: Some(FontSize::points(6)),
-                fixed_len: Some(Length::Px(300)),
-                wrap: Some(true),
-                rotate: Some(true),
-                rotate_repeat: Some(false),
-                angle: Some(Angle::ThreeQuarters),
-                flag: Some(true),
-                fold_marks: Some(false),
-                cable_diameter: Some(Length::mm(5)),
-                invert: Some(true),
-                frame: Some(FrameStyle::Round),
-                vertical: Some(true),
-                column_gap: Some(Length::CentiMm(150)),
-                vmargin: Some(Ends {
-                    first: Length::mm(1),
-                    second: Length::Px(2)
-                }),
-                measure_extra: Some("ÄÖÜ".into()),
-                copies: Some(2),
-                timeout: Some(0),
-                markdown: Some(true),
-                latex: Some(true),
-                middlemark: Some(false),
-                qr_ecc: Some(QrEcc::Q),
-                chain: Some(true),
-                auto_cut: Some(true),
-                high_resolution: Some(true),
-                compress: Some(true),
-                halfcut: Some(true),
-                full_width: Some(true),
-                compensate_cut: Some(true),
-                usb_serial: Some("000F1Z401370".into()),
-                multi_label: Some(true),
-                mirror: Some(true),
-                cut_every: Some(0),
-                preview: Some(true),
-                debug: Some(false),
-                quiet: Some(false),
                 transport: Some(TransportKind::Bluetooth),
-                bt_address: Some("EC:79:49:12:34:56".into()),
-                bt_channel: Some(BtChannel::Fixed(2)),
-                margin: Some(Ends::both(Length::mm(5))),
-                model: Some("pt-p710bt".into()),
-                lp_dpi: Some(300),
-                lp_width_px: Some(100),
-                lp_options: Some("-d Label".into()),
-                bt_port: None,
+                global: GlobalOptions {
+                    text_threshold: Some(Auto::Fixed(40)),
+                    measure_extra: Some("ÄÖÜ".into()),
+                    copies: Some(2),
+                    timeout: Some(Auto::Fixed(0)),
+                    markdown: Some(true),
+                    latex: Some(true),
+                    middlemark: Some(false),
+                    qr_ecc: Some(QrEcc::Q),
+                    chain: Some(true),
+                    auto_cut: Some(true),
+                    high_resolution: Some(true),
+                    compress: Some(true),
+                    halfcut: Some(true),
+                    full_width: Some(true),
+                    compensate_cut: Some(true),
+                    usb_serial: Some(Auto::Fixed("000F1Z401370".into())),
+                    multi_label: Some(true),
+                    mirror: Some(true),
+                    cut_every: Some(0),
+                    preview: Some(true),
+                    debug: Some(false),
+                    quiet: Some(false),
+                    bt_address: Some("EC:79:49:12:34:56".into()),
+                    bt_channel: Some(BtChannel::Fixed(2)),
+                    margin: Some(Auto::Fixed(Ends::both(Length::mm(5)))),
+                    model: Some("pt-p710bt".into()),
+                    lp_dpi: Some(300),
+                    lp_width_px: Some(100),
+                    lp_options: Some("-d Label".into()),
+                    bt_port: None
+                },
+                vertical: Vertical {
+                    image_threshold: Some(70),
+                    dither: Dither::Pairs,
+                    valign: VAlign::Top,
+                    distribution: LineDistribution::Stack,
+                    line_spacing: LineSpacing::parse("1.2"),
+                    line_gap: Some(Length::Px(3)),
+                    ligatures: Ligatures::All,
+                    direction: Direction::Rtl,
+                    vbox: VBox::Cap,
+                    tight_lines: true,
+                    max_len: Some(Length::mm(60)),
+                    max_font_size: FontSize::parse("20.5"),
+                    min_font_size: Some(FontSize::points(6)),
+                    fixed_len: Some(Length::Px(300)),
+                    wrap: true,
+                    rotate: true,
+                    rotate_repeat: false,
+                    angle: Angle::ThreeQuarters,
+                    flag: true,
+                    no_fold_marks: true,
+                    cable_diameter: Some(Length::mm(5)),
+                    invert: true,
+                    frame: Some(FrameStyle::Round),
+                    upright: true,
+                    column_gap: Some(Length::CentiMm(150)),
+                    vmargin: Ends {
+                        first: Length::mm(1),
+                        second: Length::Px(2)
+                    },
+                    ..Vertical::default()
+                }
             }
         );
         assert_eq!(
@@ -806,6 +614,50 @@ mod tests {
         );
     }
 
+    /// FR-CFG-03: the command line wins for every option; a field that `or` forgot would differ.
+    #[test]
+    fn fr_cfg_03_command_line_wins() {
+        let read = |numbers: [&str; 9], on: bool| {
+            let [
+                threshold,
+                extra,
+                copies,
+                ecc,
+                cut,
+                address,
+                channel,
+                serial,
+                model,
+            ] = numbers;
+            let mut text = format!(
+                "text-threshold = {threshold}\nmeasure-extra = \"{extra}\"\ncopies = {copies}\n\
+                 timeout = {copies}\nqr-ecc = \"{ecc}\"\ncut-every = {cut}\n\
+                 bt-address = \"EC:79:49:12:34:{address}\"\nbt-channel = {channel}\n\
+                 usb-serial = \"{serial}\"\nmargin = {copies}\nmodel = \"{model}\"\n\
+                 lp-dpi = {copies}\nlp-width-px = {copies}\nlp-options = \"-d {extra}\"\n"
+            );
+            for key in OptionId::keys() {
+                if GlobalOptions::default().switch_mut(key).is_some() {
+                    let on = if key == OptionId::Quiet { !on } else { on };
+                    text.extend([key.long(), " = ", &on.to_string(), "\n"]);
+                }
+            }
+            let mut global = parse(&text).unwrap().global;
+            global.bt_port = Some(extra.to_owned());
+            global
+        };
+        let own = read(
+            ["40", "A", "2", "low", "1", "01", "1", "X1", "PT-P710BT"],
+            true,
+        );
+        let file = read(
+            ["50", "B", "3", "high", "2", "02", "2", "X2", "PT-P750W"],
+            false,
+        );
+        assert_eq!(own.clone().or(file.clone()), own);
+        assert_eq!(GlobalOptions::default().or(file.clone()), file);
+    }
+
     #[test]
     fn q_187_words_of_numeric_keys() {
         let values = parse(
@@ -814,14 +666,23 @@ mod tests {
         )
         .unwrap();
         assert_eq!(values.font_size, Some(FontSize::AUTOMATIC));
-        assert_eq!((values.text_threshold, values.margin), (None, None));
-        assert_eq!((values.timeout, values.cut_every), (Some(0), Some(0)));
-        assert_eq!(values.qr_ecc, Some(QrEcc::H));
-        assert_eq!(parse("timeout = \"auto\"").unwrap().timeout, None);
+        assert_eq!(
+            (values.global.text_threshold, values.global.margin),
+            (Some(Auto::Auto), Some(Auto::Auto))
+        );
+        assert_eq!(
+            (values.global.timeout, values.global.cut_every),
+            (Some(Auto::Fixed(0)), Some(0))
+        );
+        assert_eq!(values.global.qr_ecc, Some(QrEcc::H));
+        assert_eq!(
+            parse("timeout = \"auto\"").unwrap().global.timeout,
+            Some(Auto::Auto)
+        );
         // Q-200
         assert_eq!(
-            parse("margin = \"1.5cm\"").unwrap().margin,
-            Some(Ends::both(Length::mm(15)))
+            parse("margin = \"1.5cm\"").unwrap().global.margin,
+            Some(Auto::Fixed(Ends::both(Length::mm(15))))
         );
         // only whole words (Q-188 (1)), `normal` is gone (Q-188 (5))
         for text in [
@@ -853,14 +714,18 @@ mod tests {
             second: Length::Px(20),
         };
         for text in ["margin = \"3:20px\"", "margin = [3, \"20px\"]"] {
-            assert_eq!(parse(text).unwrap().margin, Some(two), "{text}");
+            assert_eq!(
+                parse(text).unwrap().global.margin,
+                Some(Auto::Fixed(two)),
+                "{text}"
+            );
         }
         for text in ["vmargin = \"3:20px\"", "vmargin = [3, \"20px\"]"] {
-            assert_eq!(parse(text).unwrap().vmargin, Some(two), "{text}");
+            assert_eq!(parse(text).unwrap().vertical.vmargin, two, "{text}");
         }
         assert_eq!(
-            parse("vmargin = 1").unwrap().vmargin,
-            Some(Ends::both(Length::mm(1)))
+            parse("vmargin = 1").unwrap().vertical.vmargin,
+            Ends::both(Length::mm(1))
         );
         for text in [
             "margin = [3]",
@@ -887,8 +752,8 @@ mod tests {
             ("margin = \"20px\"", Length::Px(20)),
         ] {
             assert_eq!(
-                parse(text).unwrap().margin,
-                Some(Ends::both(margin)),
+                parse(text).unwrap().global.margin,
+                Some(Auto::Fixed(Ends::both(margin))),
                 "{text}"
             );
         }
@@ -913,9 +778,12 @@ mod tests {
         let values = parse("line-spacing = 2\nline-gap = 1.5").unwrap();
         // Q-138, Q-187: "auto" is the same as not set
         let auto = parse("line-spacing = \"auto\"\nline-gap = \"auto\"").unwrap();
-        assert_eq!((auto.line_spacing, auto.line_gap), (None, None));
-        assert_eq!(values.line_spacing, LineSpacing::parse("2"));
-        assert_eq!(values.line_gap, Some(Length::CentiMm(150)));
+        assert_eq!(
+            (auto.vertical.line_spacing, auto.vertical.line_gap),
+            (None, None)
+        );
+        assert_eq!(values.vertical.line_spacing, LineSpacing::parse("2"));
+        assert_eq!(values.vertical.line_gap, Some(Length::CentiMm(150)));
         for text in [
             "valign = \"middle\"",
             "vbox = \"x-height\"",
@@ -942,11 +810,14 @@ mod tests {
     #[test]
     fn q_141_measure_extra_key() {
         assert_eq!(
-            parse("measure-extra = \"\"").unwrap().measure_extra,
+            parse("measure-extra = \"\"").unwrap().global.measure_extra,
             Some(String::new())
         );
         let long = format!("measure-extra = \"{}\"", "Ä".repeat(100));
-        assert_eq!(parse(&long).unwrap().measure_extra, Some("Ä".repeat(100)));
+        assert_eq!(
+            parse(&long).unwrap().global.measure_extra,
+            Some("Ä".repeat(100))
+        );
         for text in [
             format!("measure-extra = \"{}\"", "Ä".repeat(101)),
             "measure-extra = \"Ä\\nÖ\"".to_owned(),
@@ -1048,10 +919,10 @@ mod tests {
     fn fr_ext_16_bluetooth_without_address() {
         let values = parse("transport = \"bluetooth\"").unwrap();
         assert_eq!(values.transport, Some(TransportKind::Bluetooth));
-        assert_eq!(values.bt_address, None);
+        assert_eq!(values.global.bt_address, None);
         for address in ["auto", "EC:79:49:12:34:56"] {
             let values = parse(&format!("bt-address = \"{address}\"")).unwrap();
-            assert_eq!(values.bt_address.as_deref(), Some(address));
+            assert_eq!(values.global.bt_address.as_deref(), Some(address));
         }
         // only the whole word (FR-CLI-10)
         assert_eq!(
@@ -1065,14 +936,18 @@ mod tests {
         let text = "bt-address = \"EC:79:49:12:34:56\"\nbt-channel = 2\nbt-port = \"COM5\"\n\
                     lp-options = \"-d x\"\ntransport = \"lp\"\n";
         let linux = parse(text).unwrap();
-        assert_eq!(linux.bt_port, None);
-        assert_eq!(linux.bt_channel, Some(BtChannel::Fixed(2)));
+        assert_eq!(linux.global.bt_port, None);
+        assert_eq!(linux.global.bt_channel, Some(BtChannel::Fixed(2)));
         let windows = parse_config(Path::new("c.toml"), text, Platform::Windows).unwrap();
         assert_eq!(
-            (windows.bt_address, windows.bt_channel, windows.lp_options),
+            (
+                windows.global.bt_address,
+                windows.global.bt_channel,
+                windows.global.lp_options
+            ),
             (None, None, None)
         );
-        assert_eq!(windows.bt_port.as_deref(), Some("COM5"));
+        assert_eq!(windows.global.bt_port.as_deref(), Some("COM5"));
         // no lp on Windows: the transport falls back to USB
         assert_eq!(windows.transport, None);
         let macos = parse_config(Path::new("c.toml"), text, Platform::MacOs).unwrap();

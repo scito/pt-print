@@ -9,7 +9,7 @@ mod common;
 
 use common::CliRunner;
 use pt_print::args::{Parsed, parse};
-use pt_print_core::{Arguments, Ends, FontSetting, FontSize, Job, Length};
+use pt_print_core::{Arguments, Auto, Ends, FontSetting, FontSize, Job, Length};
 
 fn run(args: &[&str]) -> common::Outcome {
     CliRunner::new().invoke(args.iter().copied())
@@ -329,7 +329,7 @@ fn fr_cli_01_short_forms_and_combined_flags() {
             Job::Cutmark,
         ]
     );
-    assert_eq!(args.middlemark, Some(true));
+    assert_eq!(args.global.middlemark, Some(true));
 }
 
 #[test]
@@ -343,7 +343,7 @@ fn fr_cli_01_abbreviations_and_aliases() {
         "--font",
         "F",
     ]);
-    assert_eq!(args.middlemark, Some(true));
+    assert_eq!(args.global.middlemark, Some(true));
     assert_eq!(
         args.jobs,
         [
@@ -357,7 +357,7 @@ fn fr_cli_01_abbreviations_and_aliases() {
 #[test]
 fn fr_cli_01_last_global_option_wins() {
     let args = arguments(&["--copies", "2", "--copies", "3"]);
-    assert_eq!(args.copies, Some(3));
+    assert_eq!(args.global.copies, Some(3));
 }
 
 #[test]
@@ -1230,9 +1230,15 @@ fn v26_vertical_options_inside_a_text_block() {
 
 #[test]
 fn fr_cfg_03_switch_and_no_switch_last_wins() {
-    assert_eq!(arguments(&["-m", "--no-markdown"]).markdown, Some(false));
-    assert_eq!(arguments(&["--no-markdown", "-m"]).markdown, Some(true));
-    assert_eq!(arguments(&["-t", "x"]).markdown, None);
+    assert_eq!(
+        arguments(&["-m", "--no-markdown"]).global.markdown,
+        Some(false)
+    );
+    assert_eq!(
+        arguments(&["--no-markdown", "-m"]).global.markdown,
+        Some(true)
+    );
+    assert_eq!(arguments(&["-t", "x"]).global.markdown, None);
 }
 
 #[test]
@@ -1294,11 +1300,11 @@ fn fr_cli_02_strict_numbers() {
         "x",
     ]);
     assert_eq!(
-        (args.jobs.first(), args.copies, args.timeout),
+        (args.jobs.first(), args.global.copies, args.global.timeout),
         (
             Some(&Job::Font(FontSetting::Size(FontSize::AUTOMATIC))),
             Some(2),
-            Some(0)
+            Some(Auto::Fixed(0))
         )
     );
 }
@@ -1327,7 +1333,7 @@ fn q_187_abbreviated_words() {
     assert_ne!(frame("thick-thin"), frame("thick-thin-round"));
     for value in ["low", "l", "L", "LOW"] {
         let args = arguments(&["--qr-ecc", value, "x"]);
-        assert_eq!(args.qr_ecc, Some(pt_print_core::QrEcc::L), "{value}");
+        assert_eq!(args.global.qr_ecc, Some(pt_print_core::QrEcc::L), "{value}");
     }
     // ambiguous (Q-188 (2)), empty, unknown, or `auto` as one of two values (Q-188 (4))
     for (option, value) in [
@@ -1358,19 +1364,22 @@ fn q_187_abbreviated_words() {
 /// The value of the command line, `auto` included, replaces the one of the file (Q-187 (3)).
 #[test]
 fn q_187_auto_and_none_replace_the_configuration() {
-    use pt_print_core::{ConfigValues, resolve};
+    use pt_print_core::{ConfigValues, GlobalOptions, resolve};
     let config = ConfigValues {
+        global: GlobalOptions {
+            text_threshold: Some(Auto::Fixed(60)),
+            margin: Some(Auto::Fixed(Ends::both(Length::mm(5)))),
+            timeout: Some(Auto::Fixed(7)),
+            cut_every: Some(2),
+            ..GlobalOptions::default()
+        },
         font_size: Some(FontSize::points(8)),
-        text_threshold: Some(60),
-        margin: Some(Ends::both(Length::mm(5))),
-        timeout: Some(7),
-        cut_every: Some(2),
         ..ConfigValues::default()
     };
     let settings = |args: &[&str]| resolve(&arguments(args), &config).unwrap().settings;
     let file = settings(&["x"]);
     assert_eq!((file.text_threshold, file.timeout), (Some(60), Some(7)));
-    assert_eq!(file.margin, config.margin);
+    assert_eq!(file.margin, Some(Ends::both(Length::mm(5))));
     let own = settings(&[
         "--text-threshold=auto",
         "--margin=a",
@@ -1436,15 +1445,18 @@ fn fr_cli_13_pad_and_margin_values() {
         assert_eq!(outcome.code, 1);
     }
     let args = arguments(&["--margin", "2,25", "-t", "x"]);
-    assert_eq!(args.margin, Some(Ends::both(Length::CentiMm(225))));
+    assert_eq!(
+        args.global.margin,
+        Some(Auto::Fixed(Ends::both(Length::CentiMm(225))))
+    );
     // Q-142: two values
     let args = arguments(&["--margin", "3mm:14px", "-t", "x"]);
     assert_eq!(
-        args.margin,
-        Some(Ends {
+        args.global.margin,
+        Some(Auto::Fixed(Ends {
             first: Length::mm(3),
             second: Length::Px(14)
-        })
+        }))
     );
 }
 

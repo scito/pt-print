@@ -1,5 +1,5 @@
 {
-  "option merge by hand": 22,
+  "option merge by hand": 0,
   "clamped conversion": 6,
   "silent fallback": 8,
   "force by hand": 12,
@@ -7,12 +7,12 @@
   "inch literal": 2,
   "pixel loop": 0,
   "protocol byte": 0,
-  "cast allowed": 33,
+  "cast allowed": 32,
   "size lint allowed": 5,
-  "option name literal": 3.0,
+  "option name literal": 2.2,
   "long file": 4,
   "stale documentation": 0,
-  "clippy too_many_lines": 24,
+  "clippy too_many_lines": 21,
   "clippy too_many_arguments": 18,
   "clippy cognitive_complexity": 3
 }

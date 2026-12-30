@@ -46,7 +46,7 @@ pub fn show_config(
             .iter()
             .rev()
             .filter(|(given_key, _)| *given_key == option)
-            .find_map(|(_, value)| to_toml(key, value));
+            .find_map(|(_, value)| to_toml(option, value));
         let line = if let Some(value) = from_command_line {
             Some((value, "command line"))
         } else if let Some(value) = table.get(key) {
@@ -71,11 +71,11 @@ pub fn show_config(
 
 /// The TOML value of a command-line value: a switch as boolean if the key takes one; a text as the first of integer, number and string that the configuration file
 /// accepts for `key`, else as string.
-fn to_toml(key: &str, value: &GivenValue) -> Option<Value> {
+fn to_toml(key: OptionId, value: &GivenValue) -> Option<Value> {
     let text = match value {
         GivenValue::Switch(on) => {
             let value = Value::Boolean(*on);
-            return (set(&mut ConfigValues::default(), key, &value) == Some(true)).then_some(value);
+            return set(&mut ConfigValues::default(), key, &value).then_some(value);
         }
         GivenValue::Text(text) => text,
     };
@@ -87,7 +87,7 @@ fn to_toml(key: &str, value: &GivenValue) -> Option<Value> {
     let accepted = candidates
         .iter()
         .flatten()
-        .find(|candidate| set(&mut ConfigValues::default(), key, candidate) == Some(true));
+        .find(|candidate| set(&mut ConfigValues::default(), key, candidate));
     Some(
         accepted
             .cloned()

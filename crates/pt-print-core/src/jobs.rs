@@ -8,6 +8,7 @@ use pt_print_render::{
 
 use crate::options::OptionId;
 use crate::records::Filler;
+use crate::settings::setting_option;
 use crate::{TextFile, TextFileKind, ValidationError};
 
 /// Collects jobs in order; text is split at real line breaks while adding. The `\n` of the
@@ -187,58 +188,6 @@ impl JobListBuilder {
 /// `text` split at real line breaks.
 fn lines(text: &str) -> impl Iterator<Item = String> + '_ {
     text.split('\n').map(str::to_owned)
-}
-
-/// The option of a job that is a setting for the following text blocks (`-a` and the options of
-/// FR-TXT-07) and renders nothing; `None` for print commands (V26, V44).
-pub(crate) fn setting_option(job: &Job) -> Option<OptionId> {
-    use OptionId as Id;
-    use VerticalSetting as Setting;
-    let switch = |on: bool, yes, no| if on { yes } else { no };
-    Some(match job {
-        Job::Align(_) => Id::Align,
-        Job::Font(FontSetting::Font(_)) => Id::Font,
-        Job::Font(FontSetting::CodeFont(_)) => Id::CodeFont,
-        Job::Font(FontSetting::SymbolFonts(_)) => Id::SymbolFonts,
-        Job::Font(FontSetting::Size(_)) => Id::FontSize,
-        Job::Vertical(setting) => match *setting {
-            Setting::VAlign(_) => Id::VAlign,
-            Setting::Distribution(_) => Id::LineDistribution,
-            Setting::Spacing(_) => Id::LineSpacing,
-            Setting::Gap(_) => Id::LineGap,
-            Setting::VBox(_) => Id::VBox,
-            Setting::VMargin(_) => Id::VMargin,
-            Setting::TightLines(on) => switch(on, Id::TightLines, Id::NoTightLines),
-            Setting::MaxLen(_) => Id::MaxLen,
-            Setting::MaxFontSize(_) => Id::MaxFontSize,
-            Setting::MinFontSize(_) => Id::MinFontSize,
-            Setting::FixedLen(_) => Id::FixedLen,
-            Setting::Wrap(on) => switch(on, Id::Wrap, Id::NoWrap),
-            Setting::Rotate(on) => switch(on, Id::Rotate, Id::NoRotate),
-            Setting::RotateRepeat(on) => switch(on, Id::RotateRepeat, Id::NoRotateRepeat),
-            Setting::Angle(_) => Id::Angle,
-            Setting::Flag(on) => switch(on, Id::Flag, Id::NoFlag),
-            Setting::FoldMarks(on) => switch(on, Id::FoldMarks, Id::NoFoldMarks),
-            Setting::CableDiameter(_) => Id::CableDiameter,
-            Setting::Invert(on) => switch(on, Id::Invert, Id::NoInvert),
-            Setting::Upright(on) => switch(on, Id::Vertical, Id::NoVertical),
-            Setting::ColumnGap(_) => Id::ColumnGap,
-            Setting::DrawViewBox(_) => Id::DrawViewBox,
-            Setting::DrawStroke(_) => Id::DrawStroke,
-            Setting::DrawFill(on) => switch(on, Id::DrawFill, Id::NoDrawFill),
-            Setting::ImageThreshold(_) => Id::ImageThreshold,
-            Setting::Dither(dither) => switch(
-                dither != pt_print_render::Dither::Off,
-                Id::Dither,
-                Id::NoDither,
-            ),
-            Setting::Frame(frame) => switch(frame.is_some(), Id::Frame, Id::NoFrame),
-            Setting::FrameStroke(_) => Id::FrameStroke,
-            Setting::Ligatures(_) => Id::Ligatures,
-            Setting::Direction(_) => Id::Direction,
-        },
-        _ => return None,
-    })
 }
 
 /// The settings of the only label without `--multi-label` (FR-CLI-03, Q-194): each once, before

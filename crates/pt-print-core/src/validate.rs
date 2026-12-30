@@ -14,7 +14,8 @@ use pt_print_render::{
 use crate::arguments::{Arguments, TransportKind};
 use crate::config::ConfigValues;
 use crate::font_query::valid_filters;
-use crate::jobs::{label_settings, setting_option, split_escaped};
+use crate::global::{Auto, GlobalOptions};
+use crate::jobs::{label_settings, split_escaped};
 use crate::options::OptionId;
 use crate::platform::Platform;
 use crate::records::{Filler, MAX_RECORDS, Records, Source, UnknownPlaceholder};
@@ -23,6 +24,7 @@ use crate::request::{
     DEFAULT_CUT_EVERY, DEFAULT_FONT, DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL,
     LabelRequest, LpTarget, OutputTarget, PrinterTarget, Settings, WidthSource,
 };
+use crate::settings::setting_option;
 use crate::text_file::{STDIN, TextFileKind};
 
 /// `--margin` in hundredths of a mm: 2–127 mm (V21, Ref. 2.3.3).
@@ -382,15 +384,15 @@ fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
 /// # Errors
 /// The first violated rule as [`ValidationError`].
 pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, ValidationError> {
-    let markdown = markdown(args, config);
-    let latex = args.latex.or(config.latex).unwrap_or(false);
+    let global = merged(args, config);
+    let markdown = global.markdown.unwrap_or(false);
+    let latex = global.latex.unwrap_or(false);
     // A transport from the configuration counts for the checks unless the command line names one
     // (FR-CFG-04). Without a printer it has no effect (Q-190).
     let forced = tape_width_option(args);
-    let transport = args
-        .transport()
-        .or(config.transport.filter(|_| forced.is_none()));
-    let preview = args.preview.or(config.preview).unwrap_or(false);
+    let file_transport = config.transport.filter(|_| forced.is_none());
+    let transport = args.transport().or(file_transport);
+    let preview = global.preview.unwrap_or(false);
 
     if args.config_file.is_some() && args.no_config {
         return Err(ValidationError::ConfigAndNoConfig);
@@ -406,7 +408,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         return Err(ValidationError::NotSupported(option));
     }
     check_overlays(&args.jobs, &args.cuts)?;
-    let multi_label = args.multi_label.or(config.multi_label).unwrap_or(false);
+    let multi_label = global.multi_label.unwrap_or(false);
     let args = &one_or_more_labels(args, multi_label)?;
     check_tape_width(args, preview)?;
     // V4
@@ -419,16 +421,12 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     }
     check_stdin(args)?;
     check_transport_options(args, transport)?;
-    let high_resolution = args
-        .high_resolution
-        .or(config.high_resolution)
-        .unwrap_or(false);
-    let margin = check_margin(args, config, transport, high_resolution)?;
-    if args.quiet == Some(true) && args.debug == Some(true) {
+    let high_resolution = global.high_resolution.unwrap_or(false);
+    let margin = check_margin(args, &global, transport, high_resolution)?;
+    if args.global.quiet == Some(true) && args.global.debug == Some(true) {
         return Err(ValidationError::QuietAndDebug);
     }
-    check_quiet_and_verbose(args.quiet == Some(true), args.verbose)?;
-    let (debug, quiet) = debug_and_quiet(args, config);
+    check_quiet_and_verbose(args.global.quiet == Some(true), args.verbose)?;
 
     let settings = Settings {
         // The font before the first of its options (FR-CLI-03, Q-212).
@@ -441,46 +439,43 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         symbol_fonts: config.symbol_fonts.clone().unwrap_or_default(),
         font_size: config.font_size.unwrap_or(FontSize::AUTOMATIC),
         // `None`: the default of the resolution in use (FR-TXT-06).
-        text_threshold: text_threshold(args, config),
+        text_threshold: global.text_threshold.and_then(Auto::fixed),
         // Alignment before the first `-a` (Q-91); without the key by the text (FR-EXT-18).
         align: config.align,
         // The order-dependent settings before the first of their options (FR-CLI-03).
-        vertical: vertical(config),
-        measure_extra: measure_extra(args, config),
+        vertical: config.vertical,
+        measure_extra: global.measure_extra.clone().unwrap_or_default(),
         markdown,
         latex,
-        middlemark: args.middlemark.or(config.middlemark).unwrap_or(false),
-        qr_ecc: args.qr_ecc.or(config.qr_ecc).unwrap_or_default(),
-        chain: args.chain.or(config.chain).unwrap_or(false),
-        precut: args.auto_cut.or(config.auto_cut).unwrap_or(false),
+        middlemark: global.middlemark.unwrap_or(false),
+        qr_ecc: global.qr_ecc.unwrap_or_default(),
+        chain: global.chain.unwrap_or(false),
+        precut: global.auto_cut.unwrap_or(false),
         high_resolution,
-        compress: args.compress.or(config.compress).unwrap_or(false),
-        halfcut: args.halfcut.or(config.halfcut).unwrap_or(false),
-        full_width: args.full_width.or(config.full_width).unwrap_or(false),
+        compress: global.compress.unwrap_or(false),
+        halfcut: global.halfcut.unwrap_or(false),
+        full_width: global.full_width.unwrap_or(false),
         require_tape: args.require_tape,
-        compensate_cut: args
-            .compensate_cut
-            .or(config.compensate_cut)
-            .unwrap_or(false),
+        compensate_cut: global.compensate_cut.unwrap_or(false),
         // FR-CFG-04: from the file without effect with another transport.
-        usb_serial: usb_serial(args, config)
+        usb_serial: global
+            .usb_serial
+            .clone()
+            .and_then(Auto::fixed)
             .filter(|_| matches!(transport, None | Some(TransportKind::Usb))),
-        mirror: args.mirror.or(config.mirror).unwrap_or(false),
-        cut_every: args
-            .cut_every
-            .or(config.cut_every)
-            .unwrap_or(DEFAULT_CUT_EVERY),
+        mirror: global.mirror.unwrap_or(false),
+        cut_every: global.cut_every.unwrap_or(DEFAULT_CUT_EVERY),
         preview,
-        debug,
-        quiet,
+        debug: global.debug.unwrap_or(false),
+        quiet: global.quiet.unwrap_or(false),
         verbose: args.verbose,
         force: args.force,
-        copies: args.copies.or(config.copies).unwrap_or(DEFAULT_COPIES),
-        timeout: given_or(args, OptionId::Timeout, args.timeout, config.timeout),
+        copies: global.copies.unwrap_or(DEFAULT_COPIES),
+        timeout: global.timeout.and_then(Auto::fixed),
         margin,
     };
     check_blocks(&args.jobs, settings.vertical, markdown, latex)?;
-    let action = action(args, config, transport)?;
+    let action = action(args, &global, transport)?;
     labels(args, settings, action)
 }
 
@@ -713,25 +708,25 @@ fn sections(jobs: &[Job], cuts: &[usize]) -> (Vec<Vec<Job>>, bool, bool) {
     (sections, cut_before, cut_after)
 }
 
-/// `-m`: the command line, where a Markdown file switches it on unless `--no-markdown` is given
-/// (FR-CLI-01, Q-178), before the configuration file.
-fn markdown(args: &Arguments, config: &ConfigValues) -> bool {
-    let file = args
+/// The options for the whole call: the command line before the configuration file (FR-CFG-03). A
+/// Markdown file on the command line counts as `-m` unless `--no-markdown` is given (FR-CLI-01,
+/// Q-178).
+fn merged(args: &Arguments, config: &ConfigValues) -> GlobalOptions {
+    let markdown_file = args
         .text_files
         .iter()
         .any(|file| file.kind == TextFileKind::Markdown);
-    args.markdown
-        .or(file.then_some(true))
-        .or(config.markdown)
-        .unwrap_or(false)
-}
-
-/// `--measure-extra` (Q-141): global, the command line before the configuration file.
-fn measure_extra(args: &Arguments, config: &ConfigValues) -> String {
-    args.measure_extra
-        .clone()
-        .or_else(|| config.measure_extra.clone())
-        .unwrap_or_default()
+    let own = GlobalOptions {
+        markdown: args.global.markdown.or(markdown_file.then_some(true)),
+        ..args.global.clone()
+    };
+    let file = config.global.clone();
+    let (debug, quiet) = debug_and_quiet(args, config);
+    GlobalOptions {
+        debug: Some(debug),
+        quiet: Some(quiet),
+        ..own.or(file)
+    }
 }
 
 /// V58: `-q` with `-v` on the command line (FR-CLI-12, FR-EXT-19); also checked before the lists
@@ -756,10 +751,11 @@ pub fn debug_and_quiet(args: &Arguments, config: &ConfigValues) -> (bool, bool) 
         (None, Some(true)) => false,
         (None, _) => file.unwrap_or(false),
     };
-    let louder = if args.verbose { Some(true) } else { args.debug };
+    let (own, file) = (&args.global, &config.global);
+    let louder = if args.verbose { Some(true) } else { own.debug };
     (
-        merged(args.debug, args.quiet, config.debug),
-        merged(args.quiet, louder, config.quiet),
+        merged(own.debug, own.quiet, file.debug),
+        merged(own.quiet, louder, file.quiet),
     )
 }
 
@@ -822,12 +818,12 @@ fn check_transport_options(
     if args.has(OptionId::UsbSerial) && (bluetooth || lp || forced.is_some()) {
         return Err(ValidationError::UsbSerialNotUsb);
     }
-    if let Some(address) = &args.bt_address
+    if let Some(address) = &args.global.bt_address
         && !is_bluetooth_value(address)
     {
         return Err(ValidationError::InvalidBluetoothAddress(address.clone()));
     }
-    if let Some(model) = &args.model
+    if let Some(model) = &args.global.model
         && device::find_by_name(model).is_none()
     {
         return Err(ValidationError::UnknownModel(model.clone()));
@@ -841,45 +837,6 @@ fn check_removed(args: &Arguments) -> Result<(), ValidationError> {
         return Err(ValidationError::FontMarginRemoved);
     }
     Ok(())
-}
-
-/// The order-dependent settings before the first of their options: the configuration keys
-/// (FR-TXT-07, FR-OUT-06, FR-LAY-02, FR-LAY-03).
-fn vertical(config: &ConfigValues) -> Vertical {
-    Vertical {
-        valign: config.valign.unwrap_or_default(),
-        distribution: config.line_distribution.unwrap_or_default(),
-        line_spacing: config.line_spacing,
-        line_gap: config.line_gap,
-        vbox: config.vbox.unwrap_or_default(),
-        tight_lines: config.tight_lines.unwrap_or(false),
-        max_len: config.max_len,
-        max_font_size: config.max_font_size,
-        min_font_size: config.min_font_size,
-        fixed_len: config.fixed_len,
-        wrap: config.wrap.unwrap_or(false),
-        rotate: config.rotate.unwrap_or(false),
-        rotate_repeat: config.rotate_repeat.unwrap_or(false),
-        angle: config.angle.unwrap_or_default(),
-        flag: config.flag.unwrap_or(false),
-        no_fold_marks: !config.fold_marks.unwrap_or(true),
-        cable_diameter: config.cable_diameter,
-        invert: config.invert.unwrap_or(false),
-        upright: config.vertical.unwrap_or(false),
-        column_gap: config.column_gap,
-        vmargin: config.vmargin.unwrap_or_default(),
-        // no configuration keys (FR-EXT-06, Q-176 (4))
-        draw_viewbox: None,
-        draw_stroke: None,
-        draw_fill: false,
-        image_threshold: config.image_threshold,
-        dither: config.dither.unwrap_or_default(),
-        frame: config.frame,
-        // no configuration key (FR-OUT-09)
-        frame_stroke: None,
-        ligatures: config.ligatures.unwrap_or_default(),
-        direction: config.direction.unwrap_or_default(),
-    }
 }
 
 /// V15–V20, V30–V34, V36–V39, V48: the order-dependent settings of every text block,
@@ -1002,47 +959,25 @@ fn upright_conflict(vertical: &Vertical, markdown: bool, latex: bool) -> Option<
 /// the PNG (Q-199); it is checked against the px range of the resolution in use then (FR-PRN-07).
 fn check_margin(
     args: &Arguments,
-    config: &ConfigValues,
+    global: &GlobalOptions,
     transport: Option<TransportKind>,
     high_resolution: bool,
 ) -> Result<Option<Ends>, ValidationError> {
     let lp = transport == Some(TransportKind::Lp);
+    let given = args.global.margin.is_some();
     let printing = args.write_png.is_none() && !lp;
-    let in_range = |margin: Ends| {
-        margin_in_range(margin, high_resolution)
-            .then_some(margin)
-            .ok_or(ValidationError::MarginOutOfRange(high_resolution))
+    // `--margin auto`: the default of the printer, not the configuration (Q-187)
+    let margin = global.margin.and_then(Auto::fixed);
+    let Some(margin) = margin.filter(|_| given || printing) else {
+        return Ok(None);
     };
-    let Some(margin) = args.margin else {
-        // `--margin auto`: the default of the printer, not the configuration (Q-187)
-        return given_or(args, OptionId::Margin, None, config.margin)
-            .filter(|_| printing)
-            .map(in_range)
-            .transpose();
-    };
-    let margin = in_range(margin)?;
-    if lp {
+    if !margin_in_range(margin, high_resolution) {
+        return Err(ValidationError::MarginOutOfRange(high_resolution));
+    }
+    if given && lp {
         return Err(ValidationError::MarginWithLp);
     }
     Ok(Some(margin))
-}
-
-/// `--text-threshold` (FR-TXT-06): the command line before the configuration file.
-fn text_threshold(args: &Arguments, config: &ConfigValues) -> Option<u8> {
-    let option = OptionId::TextThreshold;
-    given_or(args, option, args.text_threshold, config.text_threshold)
-}
-
-/// `--usb-serial` (FR-EXT-02): the command line before the configuration file.
-fn usb_serial(args: &Arguments, config: &ConfigValues) -> Option<String> {
-    let (own, file) = (args.usb_serial.clone(), config.usb_serial.clone());
-    given_or(args, OptionId::UsbSerial, own, file)
-}
-
-/// A value of the command line before the one of the configuration file. An option given as `auto`
-/// has no value of its own, but still replaces the one of the file (Q-187).
-fn given_or<T>(args: &Arguments, option: OptionId, own: Option<T>, file: Option<T>) -> Option<T> {
-    if args.has(option) { own } else { own.or(file) }
 }
 
 fn first_given(args: &Arguments, options: &[OptionId]) -> Option<OptionId> {
@@ -1050,12 +985,8 @@ fn first_given(args: &Arguments, options: &[OptionId]) -> Option<OptionId> {
 }
 
 /// `--model`, the configuration key `model` or the default model.
-fn model(args: &Arguments, config: &ConfigValues) -> Result<&'static DeviceInfo, ValidationError> {
-    let name = args
-        .model
-        .as_deref()
-        .or(config.model.as_deref())
-        .unwrap_or(DEFAULT_MODEL);
+fn model(global: &GlobalOptions) -> Result<&'static DeviceInfo, ValidationError> {
+    let name = global.model.as_deref().unwrap_or(DEFAULT_MODEL);
     device::find_by_name(name).ok_or_else(|| ValidationError::UnknownModel(name.to_owned()))
 }
 
@@ -1065,7 +996,7 @@ const WIDE_TAPE_MM: u8 = 36;
 /// The width of `--force-tape-width` or `--tape-width`; V43.
 fn width_without_printer(
     args: &Arguments,
-    config: &ConfigValues,
+    global: &GlobalOptions,
 ) -> Result<Option<WidthSource>, ValidationError> {
     if let Some(px) = args.force_tape_width {
         return Ok(Some(WidthSource::Forced(px)));
@@ -1073,7 +1004,7 @@ fn width_without_printer(
     let Some(tape) = args.tape_width else {
         return Ok(None);
     };
-    let model = model(args, config)?;
+    let model = model(global)?;
     if tape.status_mm == WIDE_TAPE_MM && tape.px(model.dpi).is_none_or(|px| px > model.max_px) {
         return Err(ValidationError::TapeTooWide(tape.status_mm, model.name));
     }
@@ -1082,35 +1013,27 @@ fn width_without_printer(
 
 fn printer_target(
     args: &Arguments,
-    config: &ConfigValues,
+    global: &GlobalOptions,
     transport: Option<TransportKind>,
 ) -> Result<PrinterTarget, ValidationError> {
     if transport != Some(TransportKind::Bluetooth) {
         return Ok(PrinterTarget::Usb);
     }
-    let given = args.model.is_some() || config.model.is_some();
-    let model = model(args, config)?;
+    let given = global.model.is_some();
+    let model = model(global)?;
     let missing = ValidationError::BluetoothWithoutAddress(args.platform);
     if args.platform != Platform::Linux {
         // FR-PLT-02: a serial port managed by the OS.
-        let port = args
-            .bt_port
-            .clone()
-            .or_else(|| config.bt_port.clone())
-            .ok_or(missing)?;
+        let port = global.bt_port.clone().ok_or(missing)?;
         return Ok(PrinterTarget::BluetoothPort { port, model });
     }
-    let address = args
+    let address = global
         .bt_address
         .clone()
-        .or_else(|| config.bt_address.clone())
         .filter(|address| address != AUTO_BT_ADDRESS)
         .map_or(BtAddress::Auto, BtAddress::Fixed);
     let model = (given || address != BtAddress::Auto).then_some(model);
-    let channel = args
-        .bt_channel
-        .or(config.bt_channel)
-        .unwrap_or(DEFAULT_BT_CHANNEL);
+    let channel = global.bt_channel.unwrap_or(DEFAULT_BT_CHANNEL);
     Ok(PrinterTarget::Bluetooth {
         address,
         channel,
@@ -1118,18 +1041,11 @@ fn printer_target(
     })
 }
 
-fn lp_target(args: &Arguments, config: &ConfigValues) -> Result<LpTarget, ValidationError> {
-    let options = args
-        .lp_options
-        .as_deref()
-        .or(config.lp_options.as_deref())
-        .unwrap_or_default();
+fn lp_target(global: &GlobalOptions) -> Result<LpTarget, ValidationError> {
+    let options = global.lp_options.as_deref().unwrap_or_default();
     Ok(LpTarget {
-        dpi: args.lp_dpi.or(config.lp_dpi).unwrap_or(DEFAULT_LP_DPI),
-        width_px: args
-            .lp_width_px
-            .or(config.lp_width_px)
-            .unwrap_or(DEFAULT_LP_WIDTH_PX),
+        dpi: global.lp_dpi.unwrap_or(DEFAULT_LP_DPI),
+        width_px: global.lp_width_px.unwrap_or(DEFAULT_LP_WIDTH_PX),
         // FR-LP-02: split like a shell would, without calling one.
         options: shlex::split(options)
             .ok_or_else(|| ValidationError::InvalidLpOptions(options.to_owned()))?,
@@ -1138,21 +1054,21 @@ fn lp_target(args: &Arguments, config: &ConfigValues) -> Result<LpTarget, Valida
 
 fn action(
     args: &Arguments,
-    config: &ConfigValues,
+    global: &GlobalOptions,
     transport: Option<TransportKind>,
 ) -> Result<Action, ValidationError> {
     if args.info {
-        return Ok(Action::Info(printer_target(args, config, transport)?));
+        return Ok(Action::Info(printer_target(args, global, transport)?));
     }
     let lp = transport == Some(TransportKind::Lp);
-    let without_printer = width_without_printer(args, config)?;
+    let without_printer = width_without_printer(args, global)?;
     if let Some(path) = &args.write_png {
         let width = if let Some(width) = without_printer {
             width
         } else if lp {
-            WidthSource::Lp(lp_target(args, config)?)
+            WidthSource::Lp(lp_target(global)?)
         } else {
-            WidthSource::Printer(printer_target(args, config, transport)?)
+            WidthSource::Printer(printer_target(args, global, transport)?)
         };
         return Ok(Action::WritePng {
             path: path.clone(),
@@ -1163,9 +1079,9 @@ fn action(
         return Ok(Action::Preview(width));
     }
     if lp {
-        return Ok(Action::Print(OutputTarget::Lp(lp_target(args, config)?)));
+        return Ok(Action::Print(OutputTarget::Lp(lp_target(global)?)));
     }
-    let target = printer_target(args, config, transport)?;
+    let target = printer_target(args, global, transport)?;
     // FR-CUT: `-C` without print commands cuts at once; options with nothing to do are ignored.
     Ok(if args.cut && !has_print_commands(args) {
         Action::Cut(target)
@@ -1248,7 +1164,7 @@ mod tests {
             OptionId::Usb,
         ]);
         args.cut = true;
-        args.copies = Some(2);
+        args.global.copies = Some(2);
         args.jobs = vec![Job::Align(pt_print_render::Align::Center)];
         assert_eq!(action(&args), Action::Cut(PrinterTarget::Usb));
         // --info, -w and -L: no cut, nothing printed or written.
@@ -1270,14 +1186,20 @@ mod tests {
     fn v4_markdown_with_font_file() {
         for font in ["/usr/share/fonts/x.ttf", "Foo.TTF", "x.otf", "x.TTC", "./x"] {
             let args = Arguments {
-                markdown: Some(true),
+                global: GlobalOptions {
+                    markdown: Some(true),
+                    ..GlobalOptions::default()
+                },
                 jobs: vec![Job::Font(FontSetting::Font(font.into()))],
                 ..linux()
             };
             assert_eq!(err(&args), ValidationError::MarkdownFontFile, "{font}");
         }
         let args = Arguments {
-            markdown: Some(true),
+            global: GlobalOptions {
+                markdown: Some(true),
+                ..GlobalOptions::default()
+            },
             jobs: vec![Job::Font(FontSetting::CodeFont("mono.ttf".into()))],
             ..linux()
         };
@@ -1300,8 +1222,11 @@ mod tests {
         let font = || Job::Font(FontSetting::Font("Roboto".into()));
         let resolved = |jobs: Vec<Job>, multi_label| {
             let args = Arguments {
-                markdown: Some(true),
-                multi_label: Some(multi_label),
+                global: GlobalOptions {
+                    markdown: Some(true),
+                    multi_label: Some(multi_label),
+                    ..GlobalOptions::default()
+                },
                 jobs,
                 ..linux()
             };
@@ -1328,7 +1253,7 @@ mod tests {
             ..linux()
         };
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
-        args.markdown = Some(true);
+        args.global.markdown = Some(true);
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
     }
 
@@ -1359,12 +1284,15 @@ mod tests {
         );
         // transport from the configuration counts (FR-CFG-04)
         let config = ConfigValues {
+            global: GlobalOptions {
+                bt_address: Some("EC:79:49:12:34:56".into()),
+                ..GlobalOptions::default()
+            },
             transport: Some(TransportKind::Bluetooth),
-            bt_address: Some("EC:79:49:12:34:56".into()),
             ..ConfigValues::default()
         };
         let mut args = given(&[OptionId::BtChannel]);
-        args.bt_channel = Some(BtChannel::Fixed(3));
+        args.global.bt_channel = Some(BtChannel::Fixed(3));
         let request = resolve(&args, &config).unwrap();
         let Action::Print(OutputTarget::Printer(PrinterTarget::Bluetooth {
             channel, model, ..
@@ -1387,7 +1315,10 @@ mod tests {
         assert_eq!(channel_of(&config), BtChannel::Auto);
         // a channel number from the configuration file skips the search
         let config = ConfigValues {
-            bt_channel: Some(BtChannel::Fixed(2)),
+            global: GlobalOptions {
+                bt_channel: Some(BtChannel::Fixed(2)),
+                ..config.global.clone()
+            },
             ..config
         };
         assert_eq!(channel_of(&config), BtChannel::Fixed(2));
@@ -1408,15 +1339,15 @@ mod tests {
                 Action::Print(OutputTarget::Lp(lp)) => lp.options,
                 other => panic!("expected lp: {other:?}"),
             };
-        args.lp_options = Some(r#"-d "Label Printer" -o media=Custom.24x100mm a\ b"#.into());
+        args.global.lp_options = Some(r#"-d "Label Printer" -o media=Custom.24x100mm a\ b"#.into());
         assert_eq!(
             target(&args),
             ["-d", "Label Printer", "-o", "media=Custom.24x100mm", "a b"]
         );
-        args.lp_options = Some(String::new());
+        args.global.lp_options = Some(String::new());
         assert_eq!(target(&args), Vec::<String>::new());
         // Q-66: an unclosed quote is an error.
-        args.lp_options = Some("-d 'Label".into());
+        args.global.lp_options = Some("-d 'Label".into());
         assert_eq!(
             err(&args).to_string(),
             "invalid value for --lp-options: '-d 'Label'"
@@ -1436,8 +1367,11 @@ mod tests {
     /// `--tape-width` with the preview (FR-OUT-02, FR-PRV-01, Q-190).
     fn tape(value: &str) -> Arguments {
         Arguments {
+            global: GlobalOptions {
+                preview: Some(true),
+                ..GlobalOptions::default()
+            },
             tape_width: crate::tape_of_width(value),
-            preview: Some(true),
             ..given(&[OptionId::TapeWidth, OptionId::Preview])
         }
     }
@@ -1453,12 +1387,15 @@ mod tests {
         assert_eq!(name(&args, &ConfigValues::default()), (12, "PT-P710BT"));
         // the transport of the file has no effect, its model is the default of --model
         let config = ConfigValues {
+            global: GlobalOptions {
+                model: Some("PT-P900".into()),
+                ..GlobalOptions::default()
+            },
             transport: Some(TransportKind::Lp),
-            model: Some("PT-P900".into()),
             ..ConfigValues::default()
         };
         assert_eq!(name(&args, &config), (12, "PT-P900"));
-        args.model = Some("PT-E560BT".into());
+        args.global.model = Some("PT-E560BT".into());
         args.given.insert(OptionId::Model);
         assert_eq!(name(&args, &config), (12, "PT-E560BT"));
     }
@@ -1470,12 +1407,12 @@ mod tests {
             err(&args).to_string(),
             "a tape of 36 mm does not fit PT-P710BT, use --model"
         );
-        args.model = Some("PT-P900".into());
+        args.global.model = Some("PT-P900".into());
         args.given.insert(OptionId::Model);
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
         // a narrower print head prints less of an 18 mm tape, as with a printer
         let mut args = tape("18");
-        args.model = Some("PT-2300".into());
+        args.global.model = Some("PT-2300".into());
         args.given.insert(OptionId::Model);
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
     }
@@ -1483,16 +1420,19 @@ mod tests {
     #[test]
     fn q_199_margin_of_the_file_only_when_printing() {
         let config = ConfigValues {
-            margin: Some(Ends::both(Length::mm(5))),
+            global: GlobalOptions {
+                margin: Some(Auto::Fixed(Ends::both(Length::mm(5)))),
+                ..GlobalOptions::default()
+            },
             ..ConfigValues::default()
         };
         let margin = |args: &Arguments| resolve(args, &config).unwrap().settings.margin;
         // the preview shows what would be printed
-        assert_eq!(margin(&tape("12")), config.margin);
+        assert_eq!(margin(&tape("12")), Some(Ends::both(Length::mm(5))));
         let mut png = tape("12");
         png.write_png = Some("x.png".into());
         assert_eq!(margin(&png), None);
-        assert_eq!(margin(&linux()), config.margin);
+        assert_eq!(margin(&linux()), Some(Ends::both(Length::mm(5))));
     }
 
     #[test]
@@ -1535,7 +1475,7 @@ mod tests {
         }
         let mut args = given(&[OptionId::BtAddress]);
         args.transports = vec![TransportKind::Bluetooth];
-        args.bt_address = Some("nope".into());
+        args.global.bt_address = Some("nope".into());
         assert_eq!(err(&args).to_string(), "invalid bluetooth address 'nope'");
     }
 
@@ -1544,8 +1484,8 @@ mod tests {
         let target = |address: Option<&str>, model: Option<&str>, config: &ConfigValues| {
             let mut args = given(&[OptionId::BtAddress]);
             args.transports = vec![TransportKind::Bluetooth];
-            args.bt_address = address.map(Into::into);
-            args.model = model.map(Into::into);
+            args.global.bt_address = address.map(Into::into);
+            args.global.model = model.map(Into::into);
             match resolve(&args, config).unwrap().action {
                 Action::Print(OutputTarget::Printer(PrinterTarget::Bluetooth {
                     address,
@@ -1557,7 +1497,10 @@ mod tests {
         };
         let none = ConfigValues::default();
         let file = ConfigValues {
-            bt_address: Some("EC:79:49:12:34:56".into()),
+            global: GlobalOptions {
+                bt_address: Some("EC:79:49:12:34:56".into()),
+                ..GlobalOptions::default()
+            },
             ..ConfigValues::default()
         };
         let fixed = |address: &str| BtAddress::Fixed(address.into());
@@ -1565,8 +1508,11 @@ mod tests {
         // `auto` replaces the address of the file, an address replaces `auto` of the file
         assert_eq!(target(Some("auto"), None, &file), (BtAddress::Auto, None));
         let auto = ConfigValues {
-            bt_address: Some("auto".into()),
-            model: Some("PT-P750W".into()),
+            global: GlobalOptions {
+                bt_address: Some("auto".into()),
+                model: Some("PT-P750W".into()),
+                ..GlobalOptions::default()
+            },
             ..ConfigValues::default()
         };
         assert_eq!(
@@ -1593,14 +1539,21 @@ mod tests {
     fn v13_unknown_model() {
         let mut args = given(&[OptionId::BtAddress, OptionId::Model]);
         args.transports = vec![TransportKind::Bluetooth];
-        args.bt_address = Some("EC:79:49:12:34:56".into());
-        args.model = Some("PT-P700 (PLite Mode)".into());
+        args.global.bt_address = Some("EC:79:49:12:34:56".into());
+        args.global.model = Some("PT-P700 (PLite Mode)".into());
         assert_eq!(
             err(&args).to_string(),
             "unknown printer model 'PT-P700 (PLite Mode)' (see --list-supported)"
         );
-        args.model = Some("pt-p750w".into());
+        args.global.model = Some("pt-p750w".into());
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
+    }
+
+    fn with_margin(margin: Ends) -> GlobalOptions {
+        GlobalOptions {
+            margin: Some(Auto::Fixed(margin)),
+            ..GlobalOptions::default()
+        }
     }
 
     #[test]
@@ -1618,7 +1571,7 @@ mod tests {
             (Length::Px(901), false),
         ] {
             let args = Arguments {
-                margin: Some(Ends::both(margin)),
+                global: with_margin(Ends::both(margin)),
                 ..given(&[OptionId::Margin])
             };
             assert_eq!(
@@ -1628,7 +1581,7 @@ mod tests {
             );
         }
         let args = Arguments {
-            margin: Some(Ends::both(Length::mm(5))),
+            global: with_margin(Ends::both(Length::mm(5))),
             write_png: Some("x.png".into()),
             ..given(&[OptionId::Margin, OptionId::WritePng])
         };
@@ -1638,16 +1591,16 @@ mod tests {
                 .unwrap()
                 .settings
                 .margin,
-            args.margin
+            args.global.margin.and_then(Auto::fixed)
         );
         let args = Arguments {
-            margin: Some(Ends::both(Length::mm(5))),
+            global: with_margin(Ends::both(Length::mm(5))),
             transports: vec![TransportKind::Lp],
             ..given(&[OptionId::Margin, OptionId::Lp])
         };
         assert_eq!(err(&args), ValidationError::MarginWithLp);
         let args = Arguments {
-            margin: Some(Ends::both(Length::mm(5))),
+            global: with_margin(Ends::both(Length::mm(5))),
             ..given(&[OptionId::Margin])
         };
         assert_eq!(
@@ -1659,7 +1612,7 @@ mod tests {
         );
         // Q-94: the margin of the configuration file applies when printing, else it is ignored.
         let config = ConfigValues {
-            margin: Some(Ends::both(Length::Px(20))),
+            global: with_margin(Ends::both(Length::Px(20))),
             ..ConfigValues::default()
         };
         let margin = |args: &Arguments| resolve(args, &config).unwrap().settings.margin;
@@ -1670,7 +1623,7 @@ mod tests {
         };
         assert_eq!(margin(&png), None);
         let args = Arguments {
-            margin: Some(Ends::both(Length::mm(3))),
+            global: with_margin(Ends::both(Length::mm(3))),
             ..given(&[OptionId::Margin])
         };
         assert_eq!(margin(&args), Some(Ends::both(Length::mm(3))));
@@ -1681,7 +1634,7 @@ mod tests {
             (Length::Px(13), Length::mm(3), false),
         ] {
             let args = Arguments {
-                margin: Some(Ends { first, second }),
+                global: with_margin(Ends { first, second }),
                 ..given(&[OptionId::Margin])
             };
             assert_eq!(
@@ -1753,14 +1706,20 @@ mod tests {
     #[test]
     fn fr_cfg_03_command_line_wins() {
         let config = ConfigValues {
+            global: GlobalOptions {
+                markdown: Some(true),
+                copies: Some(3),
+                ..GlobalOptions::default()
+            },
             font: Some("DejaVu Sans".into()),
-            markdown: Some(true),
-            copies: Some(3),
             ..ConfigValues::default()
         };
         let args = Arguments {
-            markdown: Some(false),
-            copies: Some(2),
+            global: GlobalOptions {
+                markdown: Some(false),
+                copies: Some(2),
+                ..GlobalOptions::default()
+            },
             ..linux()
         };
         let settings = resolve(&args, &config).unwrap().settings;
@@ -1801,7 +1760,7 @@ mod tests {
     fn v25_hidden_options_per_platform() {
         let mut args = given(&[OptionId::BtAddress]);
         args.transports = vec![TransportKind::Bluetooth];
-        args.bt_address = Some("EC:79:49:12:34:56".into());
+        args.global.bt_address = Some("EC:79:49:12:34:56".into());
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
         for platform in [Platform::Windows, Platform::MacOs] {
             args.platform = platform;
@@ -1829,8 +1788,8 @@ mod tests {
         let mut args = given(&[OptionId::BtPort, OptionId::Model]);
         args.platform = Platform::Windows;
         args.transports = vec![TransportKind::Bluetooth];
-        args.bt_port = Some("COM5".into());
-        args.model = Some("pt-p710bt".into());
+        args.global.bt_port = Some("COM5".into());
+        args.global.model = Some("pt-p710bt".into());
         let request = resolve(&args, &ConfigValues::default()).unwrap();
         let Action::Print(OutputTarget::Printer(PrinterTarget::BluetoothPort { port, model })) =
             request.action
@@ -1842,8 +1801,11 @@ mod tests {
         let mut args = given(&[]);
         args.platform = Platform::MacOs;
         let config = ConfigValues {
+            global: GlobalOptions {
+                bt_port: Some("/dev/cu.PT-P710BT".into()),
+                ..GlobalOptions::default()
+            },
             transport: Some(TransportKind::Bluetooth),
-            bt_port: Some("/dev/cu.PT-P710BT".into()),
             ..ConfigValues::default()
         };
         assert!(resolve(&args, &config).is_ok());

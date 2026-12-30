@@ -242,16 +242,6 @@ fn fr_cli_05_help_and_version_read_no_config() {
     }
 }
 
-/// The names of the fields that are `None`, from the `Debug` output, so that a new key cannot be
-/// forgotten here.
-fn unset_fields(values: &pt_print_core::ConfigValues) -> Vec<String> {
-    format!("{values:#?}")
-        .lines()
-        .filter_map(|line| line.trim().strip_suffix(": None,"))
-        .map(str::to_owned)
-        .collect()
-}
-
 #[test]
 fn fr_ins_03_example_config_is_valid() {
     let file = std::path::Path::new(concat!(
@@ -268,19 +258,31 @@ fn fr_ins_03_example_config_is_valid() {
             line.split_once(" = ")
                 .is_some_and(|(key, _)| key.chars().all(|c| c.is_ascii_lowercase() || c == '-'))
         })
-        .collect::<Vec<_>>()
-        .join("\n");
+        .collect::<Vec<_>>();
+    // every key of FR-CFG-02
+    let mut keys: Vec<_> = enabled
+        .iter()
+        .filter_map(|line| Some(line.split_once(" = ")?.0))
+        .collect();
+    let mut known: Vec<_> = pt_print_core::OptionId::keys()
+        .map(pt_print_core::OptionId::long)
+        .collect();
+    keys.sort_unstable();
+    known.sort_unstable();
+    assert_eq!(keys, known);
+    let enabled = enabled.join("\n");
     let values =
         pt_print_core::parse_config(file, &enabled, pt_print_core::Platform::Linux).unwrap();
     assert_eq!(
-        values.lp_options.as_deref(),
+        values.global.lp_options.as_deref(),
         Some("-d Label_Printer -o media=Custom.24x100mm")
     );
-    // every key of FR-CFG-02: only the keys that the platform ignores stay unset
-    assert_eq!(unset_fields(&values), ["bt_port"]);
+    // only the keys that the platform ignores stay unset
+    assert_eq!(values.global.bt_port, None);
     let values =
         pt_print_core::parse_config(file, &enabled, pt_print_core::Platform::MacOs).unwrap();
-    assert_eq!(unset_fields(&values), ["bt_address", "bt_channel"]);
+    assert_eq!(values.global.bt_address, None);
+    assert_eq!(values.global.bt_channel, None);
 }
 
 #[test]
