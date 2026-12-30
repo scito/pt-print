@@ -461,6 +461,7 @@ mod tests {
         FontFamily {
             name: name.to_owned(),
             built_in: false,
+            details: crate::font_details::FontDetails::read(&[], 0),
         }
     }
 
@@ -506,7 +507,7 @@ mod tests {
     #[test]
     fn fr_ext_15_fonts() {
         let mut fonts = test_fonts();
-        let mut families = find_fonts(&mut fonts, "roboto");
+        let mut families = find_fonts(&mut fonts, "roboto", false);
         // symbols only, and a family that cannot be loaded
         families.extend([family("Noto Sans Symbols 2"), family("Gone")]);
         let picture = font_overview(&families, SAMPLE, FontSize::AUTOMATIC, &mut fonts).unwrap();

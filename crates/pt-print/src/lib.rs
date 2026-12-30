@@ -95,14 +95,15 @@ fn list_symbols(list: &List, env: &mut Env<'_>) -> std::io::Result<u8> {
     }
 }
 
-/// `--list-fonts`: the fonts with all words in their name, without words all (FR-EXT-13).
+/// `--list-fonts`: the families with all words in their name, without words all, with `--force`
+/// also their members (FR-EXT-13).
 fn list_fonts(list: &List, env: &mut Env<'_>) -> std::io::Result<u8> {
-    let found = pt_print_core::find_fonts(&mut *env.fonts, &list.words);
+    let found = pt_print_core::find_fonts(&mut *env.fonts, &list.words, list.force);
     if found.is_empty() {
         writeln!(env.stderr, "no font found for '{}'", list.words)?;
         return Ok(exit::FAILURE);
     }
-    let text = messages::font_list(&found);
+    let text = messages::font_list(&found, list.verbose);
     match &list.picture {
         Some(picture) => show_list(&text, env, |fonts| {
             pt_print_core::font_overview(&found, &picture.sample, picture.size, fonts)

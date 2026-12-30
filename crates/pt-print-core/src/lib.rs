@@ -57,8 +57,8 @@ pub use pt_print_render::{
     is_font_file, line_gap_in_range, max_len_in_range, measure_extra_valid,
 };
 pub use pt_print_render::{
-    FileImageSource, FontFamily, FontProvider, ImageSource, RenderError, RenderEvent, SystemFonts,
-    TextError, TextEvent,
+    FileImageSource, FontDetails, FontFamily, FontGroup, FontProvider, ImageSource, RenderError,
+    RenderEvent, SystemFonts, TextError, TextEvent,
 };
 pub use records::{RecordName, RecordPlace, Records, Sequence, UnknownPlaceholder};
 pub use request::{

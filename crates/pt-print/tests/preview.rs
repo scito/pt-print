@@ -358,6 +358,7 @@ fn fr_ext_15_picture_of_all_symbols() {
 
 #[test]
 fn fr_ext_15_picture_of_fonts() {
+    let list = CliRunner::new().invoke(["--list-fonts", "roboto"]);
     let runner = CliRunner::new().interactive().stdin("\n");
     for args in [
         &["--list-fonts", "roboto", "-P"][..],
@@ -366,7 +367,7 @@ fn fr_ext_15_picture_of_fonts() {
     ] {
         let outcome = runner.invoke(args);
         assert_eq!((outcome.code, outcome.stderr.as_str()), (0, ""), "{args:?}");
-        assert_eq!(outcome.stdout, format!("Roboto\nRoboto Mono\n{CLOSE}"));
+        assert_eq!(outcome.stdout, format!("{}{CLOSE}", list.stdout));
     }
     let shown = runner.viewer().opened();
     assert!(shown[0] != shown[1] && shown[0] == shown[2]);
@@ -423,9 +424,10 @@ fn fr_ext_15_errors_before_the_list() {
         "--preview requires an interactive terminal\n"
     );
     // without -P these options have no effect
+    let list = runner.invoke(["--list-fonts", "roboto"]);
     let ignored = runner.invoke(["--list-fonts", "roboto", "-t", "a", "-n", "b", "-s", "200"]);
     assert_eq!(
         (ignored.code, ignored.stdout.as_str()),
-        (0, "Roboto\nRoboto Mono\n")
+        (0, list.stdout.as_str())
     );
 }

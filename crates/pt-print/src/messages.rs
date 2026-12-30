@@ -572,12 +572,44 @@ pub fn symbol_list(symbols: &[Symbol], verbose: bool) -> String {
     })
 }
 
-/// Output of `--list-fonts` (FR-EXT-13): one name per line; a tab before the mark, so that the
-/// name can be cut out.
-pub fn font_list(families: &[FontFamily]) -> String {
+/// Output of `--list-fonts` (FR-EXT-13): name, characters, group, widths, weights and source per
+/// line, separated by tabs, with `verbose` also the font file; `-` for what is not known.
+pub fn font_list(families: &[FontFamily], verbose: bool) -> String {
+    let joined = |mut names: Vec<&str>, last: Option<&'static str>| {
+        names.extend(last);
+        if names.is_empty() {
+            "-".to_owned()
+        } else {
+            names.join(",")
+        }
+    };
     families.iter().fold(String::new(), |mut text, family| {
-        let mark = if family.built_in { "\t(built-in)" } else { "" };
-        let _ = writeln!(text, "{}{mark}", family.name);
+        let details = &family.details;
+        let _ = write!(
+            text,
+            "{}\t{}\t{}\t{}\t{}\t{}",
+            family.name,
+            joined(details.characters.clone(), None),
+            details.group.name(),
+            match details.monospaced {
+                Some(true) => "mono",
+                Some(false) => "proportional",
+                None => "-",
+            },
+            joined(details.weights.clone(), details.italic.then_some("italic")),
+            if family.built_in {
+                "built-in"
+            } else {
+                "installed"
+            },
+        );
+        if verbose {
+            let _ = match &details.path {
+                Some(path) => write!(text, "\t{}", path.display()),
+                None => write!(text, "\t-"),
+            };
+        }
+        text.push('\n');
         text
     })
 }
@@ -585,17 +617,43 @@ pub fn font_list(families: &[FontFamily]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pt_print_core::{FontDetails, FontGroup};
 
     #[test]
-    fn fr_ext_13_mark_of_built_in_fonts() {
-        let family = |name: &str, built_in| FontFamily {
-            name: name.into(),
-            built_in,
+    fn fr_ext_13_columns() {
+        let symbols = FontFamily {
+            name: "Icons".into(),
+            built_in: false,
+            details: FontDetails {
+                monospaced: None,
+                group: FontGroup::Dingbats,
+                weights: Vec::new(),
+                italic: false,
+                characters: Vec::new(),
+                path: Some("/fonts/icons.ttf".into()),
+            },
         };
+        let text = FontFamily {
+            name: "Roboto Mono".into(),
+            built_in: true,
+            details: FontDetails {
+                monospaced: Some(true),
+                group: FontGroup::Sans,
+                weights: vec!["regular", "bold"],
+                italic: true,
+                characters: vec!["latin", "greek"],
+                path: None,
+            },
+        };
+        let fonts = [symbols, text];
         assert_eq!(
-            font_list(&[family("DejaVu Sans", false), family("Roboto", true)]),
-            "DejaVu Sans\nRoboto\t(built-in)\n"
+            font_list(&fonts, false),
+            "Icons\t-\tdingbats\t-\t-\tinstalled\n\
+             Roboto Mono\tlatin,greek\tsans\tmono\tregular,bold,italic\tbuilt-in\n"
         );
+        let verbose = font_list(&fonts, true);
+        let files: Vec<_> = verbose.lines().map(|l| l.rsplit('\t').next()).collect();
+        assert_eq!(files, [Some("/fonts/icons.ttf"), Some("-")]);
     }
 
     #[test]

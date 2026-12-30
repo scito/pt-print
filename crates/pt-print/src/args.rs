@@ -706,8 +706,9 @@ fn definition(platform: Platform) -> Command {
                 .allow_hyphen_values(false)
                 .help(
                     "List the fonts for --font, --code-font and --symbol-fonts, with <word> only \
-                     those with it in the name, e.g. mono; with --preview also as a picture with \
-                     the text of -t in the size of -s",
+                     those with it in the name, e.g. mono; one line per family, with --force also \
+                     its members; with --verbose also the files, with --preview also as a \
+                     picture with the text of -t in the size of -s",
                 ),
             flag("list-connected-usb", "list-connected-usb")
                 .alias("list-connected")
@@ -721,7 +722,7 @@ fn definition(platform: Platform) -> Command {
                 .help("Print nothing but errors and the requested output"),
             flag("verbose", "verbose")
                 .short('v')
-                .help("Show more in lists: the search words of --list-symbols"),
+                .help("Show more in lists: the search words of --list-symbols, the files of --list-fonts"),
             flag("debug", "debug").help("Enable debug output"),
             Arg::new("help").short('h').long("help").action(ArgAction::Help).help("Give this help list"),
             flag("usage", "usage").help("Give a short usage message"),

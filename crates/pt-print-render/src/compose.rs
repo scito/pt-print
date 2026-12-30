@@ -1229,7 +1229,7 @@ mod tests {
             fn lookup_available(&mut self) -> bool {
                 true
             }
-            fn families(&mut self, _: &dyn Fn(&str) -> bool) -> Vec<crate::FontFamily> {
+            fn families(&mut self, _: &dyn Fn(&str) -> bool, _: bool) -> Vec<crate::FontFamily> {
                 Vec::new()
             }
             fn names(&mut self) -> Vec<String> {

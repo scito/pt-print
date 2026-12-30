@@ -1548,7 +1548,6 @@ fn fr_inf_03_verbose() {
     for args in [
         &["--list-symbols"][..],
         &["--list-supported"],
-        &["--list-fonts", "roboto"],
         &["--tape-width", "12"],
         &["--pad", "x"],
     ] {
@@ -1562,22 +1561,46 @@ fn fr_inf_03_verbose() {
     }
 }
 
+/// The first column of a list.
+fn names(list: &str) -> Vec<&str> {
+    let names = list.lines().map(|line| line.split('\t').next());
+    names.map(Option::unwrap).collect()
+}
+
 #[test]
 fn fr_ext_13_list_fonts() {
     // Q-229: before all validations; every word anywhere in the name
     let outcome = run(&["-U", "-L", "--list-fonts", "ROBOTO"]);
     assert_eq!(outcome.code, 0);
-    assert_eq!(outcome.stdout, "Roboto\nRoboto Mono\n");
+    // Q-235, Q-236: name, characters, group, widths, weights, source
+    let line = |start: &str| {
+        let line = outcome.stdout.lines().find(|line| line.starts_with(start));
+        line.unwrap().split('\t').collect::<Vec<_>>()
+    };
+    assert_eq!(names(&outcome.stdout), ["Roboto", "Roboto Mono"]);
+    let roboto = line("Roboto\t");
+    assert_eq!((roboto[3], roboto[5]), ("proportional", "installed"));
+    assert_eq!(roboto[4], "regular,bold,italic");
+    assert!(roboto[1].starts_with("latin,greek,cyrillic"), "{roboto:?}");
+    assert_eq!(roboto.len(), 6);
+    assert_eq!(line("Roboto Mono\t")[3], "mono");
     assert_eq!(outcome.stderr, "");
     for args in [
         &["--list-fonts", "mono", "robo", "-q"][..],
         &["--list-fonts=boto mono"],
     ] {
-        assert_eq!(run(args).stdout, "Roboto Mono\n", "{args:?}");
+        assert_eq!(names(&run(args).stdout), ["Roboto Mono"], "{args:?}");
     }
     let all = run(&["--list-fonts"]);
     assert_eq!(all.code, 0);
-    assert!(all.stdout.contains("\nRoboto\nRoboto Mono\n"), "{all:?}");
+    let found = names(&all.stdout);
+    assert!(found.ends_with(&["Roboto", "Roboto Mono"]), "{found:?}");
+    // the families of the test fonts have no members with names of their own
+    assert_eq!(run(&["--list-fonts", "-f"]).stdout, all.stdout);
+    // the file with -v
+    let verbose = run(&["--list-fonts", "roboto mono", "-v"]).stdout;
+    let file = verbose.trim_end().rsplit('\t').next().unwrap();
+    assert!(file.ends_with("RobotoMono-Regular.ttf"), "{verbose}");
 
     let nothing = run(&["--list-fonts", "Comic", "x"]);
     assert_eq!(nothing.code, 1);
