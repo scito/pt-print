@@ -112,6 +112,43 @@ impl TextBox {
     }
 }
 
+/// A face at a size and a resolution: what text is measured and drawn with.
+#[derive(Debug, Clone, Copy)]
+pub struct SizedFace<'a> {
+    pub(crate) face: &'a Face,
+    pub(crate) size: FontSize,
+    pub(crate) resolution: Resolution,
+}
+
+impl Face {
+    /// The face at `size` and `resolution`.
+    pub fn at(&self, size: FontSize, resolution: Resolution) -> SizedFace<'_> {
+        SizedFace {
+            face: self,
+            size,
+            resolution,
+        }
+    }
+}
+
+/// A part of a line in one face and one direction.
+struct LinePart<'a> {
+    font: SizedFace<'a>,
+    text: &'a str,
+    ligatures: Ligatures,
+    rtl: bool,
+    script: Script,
+}
+
+/// A glyph of a formula at `px` pixels (FR-TEX-03).
+pub(crate) struct FormulaGlyph<'a> {
+    pub face: &'a Face,
+    pub id: u32,
+    pub px: f32,
+    /// Strokes of this many em become at least 1 dot thick.
+    pub hairline: f32,
+}
+
 /// Measures and draws text; keeps the shaping context and the hinting instances.
 pub struct TextEngine {
     shape: ShapeContext,
@@ -197,29 +234,26 @@ impl TextEngine {
     /// fonts for symbols (Q-213).
     pub(super) fn for_each_glyph(
         &mut self,
-        face: &Face,
+        font: SizedFace<'_>,
         text: &str,
-        size: FontSize,
-        resolution: Resolution,
         mut f: impl FnMut(&GlyphMask, i32, i32),
     ) {
         let mut pen = 0.0f32;
-        let at = (size, resolution);
-        if !bidi::needs_order(text, face.direction) {
-            let shaping = (face.ligatures, false, Script::Latin);
-            for (face, text) in face.parts(text) {
-                self.for_each_glyph_of_part(face, text, at, shaping, &mut pen, &mut f);
-            }
-            return;
-        }
-        for run in bidi::visual_runs(text, face.direction) {
-            let shaping = (face.ligatures, run.rtl, run.script);
-            let mut parts = face.parts(&run.text);
+        let line = font.face;
+        for run in &bidi::visual_runs(text, line.direction) {
+            let mut parts = line.parts(&run.text);
             if run.rtl {
                 parts.reverse();
             }
             for (face, text) in parts {
-                self.for_each_glyph_of_part(face, text, at, shaping, &mut pen, &mut f);
+                let part = LinePart {
+                    font: SizedFace { face, ..font },
+                    text,
+                    ligatures: line.ligatures,
+                    rtl: run.rtl,
+                    script: run.script,
+                };
+                self.for_each_glyph_of_part(&part, &mut pen, &mut f);
             }
         }
     }
@@ -227,13 +261,15 @@ impl TextEngine {
     /// The glyphs of a part of a line in one face from `pen` on, which moves to its end.
     fn for_each_glyph_of_part(
         &mut self,
-        face: &Face,
-        text: &str,
-        (size, resolution): (FontSize, Resolution),
-        (ligatures, rtl, script): (Ligatures, bool, Script),
+        part: &LinePart<'_>,
         pen: &mut f32,
         f: &mut impl FnMut(&GlyphMask, i32, i32),
     ) {
+        let SizedFace {
+            face,
+            size,
+            resolution,
+        } = part.font;
         let (Some(font), Some(outline_font)) = (face.font_ref(), face.outline_font()) else {
             return;
         };
@@ -246,21 +282,21 @@ impl TextEngine {
             .shape
             .builder(font)
             .size(px)
-            .script(script)
-            .direction(if rtl {
+            .script(part.script)
+            .direction(if part.rtl {
                 ShapeDirection::RightToLeft
             } else {
                 ShapeDirection::LeftToRight
             })
             .variations(variations.iter().copied())
-            .features((ligatures == Ligatures::All).then_some(("dlig", 1)))
+            .features((part.ligatures == Ligatures::All).then_some(("dlig", 1)))
             .build();
-        shaper.add_str(text);
+        shaper.add_str(part.text);
         // `swash` keeps the reading order of the clusters also from right to left (FR-EXT-18);
         // within a cluster the glyphs stay in order, for the marks.
         let mut clusters: Vec<Vec<Glyph>> = Vec::new();
         shaper.shape_with(|cluster| clusters.push(cluster.glyphs.to_vec()));
-        if rtl {
+        if part.rtl {
             clusters.reverse();
         }
         for glyph in clusters.into_iter().flatten() {
@@ -296,17 +332,20 @@ impl TextEngine {
             .as_ref()
     }
 
-    /// The black dots of one glyph at `px` pixels relative to its origin, for formulas
-    /// (FR-TEX-03): rasterized as text; strokes of `hairline` em become at least 1 dot thick.
+    /// The black dots of one glyph of a formula relative to its origin (FR-TEX-03): rasterized as
+    /// text.
     pub(crate) fn for_each_dot_of_glyph(
         &mut self,
-        face: &Face,
-        id: u32,
-        px: f32,
+        glyph: &FormulaGlyph<'_>,
         resolution: Resolution,
-        hairline: f32,
         f: impl FnMut(i32, i32),
     ) {
+        let &FormulaGlyph {
+            face,
+            id,
+            px,
+            hairline,
+        } = glyph;
         let Some(font) = face.outline_font() else {
             return;
         };
@@ -347,68 +386,43 @@ impl TextEngine {
 
     /// The black dots of every glyph of `text` relative to the baseline origin.
     #[allow(clippy::cast_possible_wrap)]
-    fn for_each_dot(
-        &mut self,
-        face: &Face,
-        text: &str,
-        size: FontSize,
-        resolution: Resolution,
-        mut f: impl FnMut(i32, i32),
-    ) {
-        let threshold = coverage_threshold(self.threshold, resolution);
-        self.for_each_glyph(face, text, size, resolution, |mask, gx, gy| {
+    fn for_each_dot(&mut self, font: SizedFace<'_>, text: &str, mut f: impl FnMut(i32, i32)) {
+        let threshold = coverage_threshold(self.threshold, font.resolution);
+        self.for_each_glyph(font, text, |mask, gx, gy| {
             mask.for_each_dot(threshold, gx, gy, &mut f);
         });
     }
 
-    /// Bounding rectangle of the black dots of `text` at `size` points at `resolution`
-    /// (libgd `brect`, FR-TXT-06: measured with the same rasterization as drawn); `None` without
-    /// a black dot, e.g. for spaces.
-    pub fn measure(
-        &mut self,
-        face: &Face,
-        text: &str,
-        size: FontSize,
-        resolution: Resolution,
-    ) -> Option<TextBox> {
+    /// Bounding rectangle of the black dots of `text` (libgd `brect`, FR-TXT-06: measured with the
+    /// same rasterization as drawn); `None` without a black dot, e.g. for spaces.
+    pub fn measure(&mut self, font: SizedFace<'_>, text: &str) -> Option<TextBox> {
         let mut bounds = None;
-        self.for_each_dot(face, text, size, resolution, |x, y| {
+        self.for_each_dot(font, text, |x, y| {
             bounds = TextBox::join(bounds, TextBox::around([(x, y)]));
         });
         bounds
     }
 
     /// Right edge of the ink of `text`, 0 without ink.
-    pub(crate) fn right_edge(
-        &mut self,
-        face: &Face,
-        text: &str,
-        size: FontSize,
-        resolution: Resolution,
-    ) -> i32 {
-        self.measure(face, text, size, resolution)
-            .map_or(0, |ink| ink.right)
+    pub(crate) fn right_edge(&mut self, font: SizedFace<'_>, text: &str) -> i32 {
+        self.measure(font, text).map_or(0, |ink| ink.right)
     }
 
     /// Draws `text` in black with the baseline origin at (`x`, `y`); no antialiasing.
-    #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
-        face: &Face,
-        bitmap: &mut Bitmap,
-        x: i32,
-        y: i32,
+        font: SizedFace<'_>,
         text: &str,
-        size: FontSize,
-        resolution: Resolution,
+        bitmap: &mut Bitmap,
+        (x, y): (i32, i32),
     ) {
-        for character in face.missing(text) {
-            let entry = (character, Arc::clone(&face.name));
+        for character in font.face.missing(text) {
+            let entry = (character, Arc::clone(&font.face.name));
             if !self.missing.contains(&entry) {
                 self.missing.push(entry);
             }
         }
-        self.for_each_dot(face, text, size, resolution, |dx, dy| {
+        self.for_each_dot(font, text, |dx, dy| {
             bitmap.dot(x + dx, y + dy);
         });
     }
@@ -428,7 +442,7 @@ impl TextEngine {
             FontSize::points(MIN_FONT_SIZE),
             LARGEST_FONT_SIZE,
             |engine, size| {
-                let (top, bottom) = TextBox::rows(engine.measure(face, &text, size, resolution));
+                let (top, bottom) = TextBox::rows(engine.measure(face.at(size, resolution), &text));
                 bottom - top
             },
         )
@@ -450,17 +464,17 @@ impl TextEngine {
         size_search::upwards(min, max, |size| height(self, size) <= want_px)
     }
 
-    /// The measures of the font at `size` (FR-TXT-07): the normal line spacing N (ascender −
+    /// The measures of the font (FR-TXT-07): the normal line spacing N (ascender −
     /// descender + line gap, from the `OS/2` typo metrics if the font sets `USE_TYPO_METRICS`,
     /// otherwise from `hhea`), ascender and descender (rounded px, at the pixel size of
     /// [`measure`](Self::measure)), the top of `H` and the bottom of `z`.
-    pub(crate) fn font_measures(
-        &mut self,
-        face: &Face,
-        size: FontSize,
-        resolution: Resolution,
-    ) -> Measures {
-        let mut rows = |text| TextBox::rows(self.measure(face, text, size, resolution));
+    pub(crate) fn font_measures(&mut self, font: SizedFace<'_>) -> Measures {
+        let mut rows = |text| TextBox::rows(self.measure(font, text));
+        let SizedFace {
+            face,
+            size,
+            resolution,
+        } = font;
         let (cap_top, z_bottom) = (rows(CAP_REFERENCE).0, rows(BASELINE_REFERENCE).1);
         let Some(font) = face.outline_font() else {
             return Measures {
@@ -485,35 +499,28 @@ impl TextEngine {
     /// The measures of the lines of a block with the fonts `fonts` at the automatic size `size`:
     /// those of their font and of the measuring texts of all lines with the same font and size
     /// (FR-TXT-04, FR-TXT-07, Q-214). `texts` measures the texts of the lines with the given
-    /// indices in the font of the first one, at the given size.
+    /// indices in the given font.
     pub(crate) fn line_measures(
         &mut self,
         fonts: &[&LineFont],
         size: FontSize,
         resolution: Resolution,
-        mut texts: impl FnMut(&mut Self, &[usize], FontSize) -> Vec<Option<TextBox>>,
+        mut texts: impl FnMut(&mut Self, &[usize], SizedFace<'_>) -> Vec<Option<TextBox>>,
     ) -> Vec<Measures> {
         let settings: Vec<_> = fonts.iter().map(|font| Rc::clone(&font.settings)).collect();
         line::by_font(&settings, |same| {
-            let LineFont { settings, face } = fonts[same[0]];
-            let size = settings.size_at(size);
-            let boxes = texts(self, same, size);
-            self.font_measures(face, size, resolution)
+            let font = fonts[same[0]].at(size, resolution);
+            let boxes = texts(self, same, font);
+            self.font_measures(font)
                 .with_measuring_texts(boxes.into_iter().map(TextBox::rows))
         })
     }
 
     /// Advance of `text` including trailing spaces: width of `text + "|"` minus width of `"|"`
     /// (FR-MD-06).
-    pub fn advance(
-        &mut self,
-        face: &Face,
-        text: &str,
-        size: FontSize,
-        resolution: Resolution,
-    ) -> i32 {
-        let with_bar = self.right_edge(face, &format!("{text}|"), size, resolution);
-        with_bar - self.right_edge(face, "|", size, resolution)
+    pub fn advance(&mut self, font: SizedFace<'_>, text: &str) -> i32 {
+        let with_bar = self.right_edge(font, &format!("{text}|"));
+        with_bar - self.right_edge(font, "|")
     }
 
     /// Bounding rectangle of runs in different faces set one after the other; each run starts at
@@ -527,14 +534,15 @@ impl TextEngine {
         let mut bounds = None;
         let mut pen = 0;
         for (face, text) in runs {
-            let run = self.measure(face, text, size, resolution);
+            let font = face.at(size, resolution);
+            let run = self.measure(font, text);
             let moved = |run: TextBox| TextBox {
                 left: run.left + pen,
                 right: run.right + pen,
                 ..run
             };
             bounds = TextBox::join(bounds, run.map(moved));
-            pen += self.advance(face, text, size, resolution);
+            pen += self.advance(font, text);
         }
         bounds
     }

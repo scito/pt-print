@@ -9,8 +9,9 @@ use crate::compose::{LabelStyle, RenderEvent};
 use crate::font_size::FontSize;
 use crate::job::TextBlock;
 use crate::literal::plain;
+use crate::resolution::Resolution;
 use crate::settings::FontSettings;
-use crate::text::{Face, TextEvent};
+use crate::text::{Face, SizedFace, TextEvent};
 
 /// A line of a text block.
 #[derive(Debug, Clone)]
@@ -25,6 +26,13 @@ pub(crate) struct Line {
 pub(crate) struct LineFont {
     pub settings: Rc<FontSettings>,
     pub face: Face,
+}
+
+impl LineFont {
+    /// The face at the size of the line, `automatic` without `--font-size`.
+    pub(crate) fn at(&self, automatic: FontSize, resolution: Resolution) -> SizedFace<'_> {
+        self.face.at(self.settings.size_at(automatic), resolution)
+    }
 }
 
 /// The lines of `block`; `style` has the font before the first setting inside of it.

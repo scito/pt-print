@@ -22,11 +22,11 @@ use crate::settings::{FontSettings, JobSettings};
 use crate::vertical::Measures;
 use crate::words::named;
 
-pub(crate) use engine::LARGEST_FONT_SIZE;
 pub use engine::{
     DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, MAX_TEXT_THRESHOLD,
-    MEASURE_SUFFIX, TextBox, TextEngine, coverage_threshold, text_threshold,
+    MEASURE_SUFFIX, SizedFace, TextBox, TextEngine, coverage_threshold, text_threshold,
 };
+pub(crate) use engine::{FormulaGlyph, LARGEST_FONT_SIZE};
 pub(crate) use face::SymbolSource;
 pub use face::{Face, Ligatures};
 pub use message::{Excess, LengthLimit, TextError, TextEvent};
@@ -150,11 +150,10 @@ impl Lines for Rows<'_> {
         let (lines, resolution) = (self.lines, self.resolution);
         let fonts: Vec<&LineFont> = lines.iter().map(|row| &row.font).collect();
         self.engine
-            .line_measures(&fonts, size, resolution, |engine, same, size| {
-                let face = &fonts[same[0]].face;
+            .line_measures(&fonts, size, resolution, |engine, same, font| {
                 let text = |&index: &usize| {
                     let text = format!("{}{}", lines[index].text, self.suffix);
-                    engine.measure(face, &text, size, resolution)
+                    engine.measure(font, &text)
                 };
                 same.iter().map(text).collect()
             })
@@ -162,9 +161,8 @@ impl Lines for Rows<'_> {
 
     fn boxes(&mut self, size: FontSize) -> Result<Vec<Option<TextBox>>, RenderError> {
         let measure = |row: &Row| {
-            let LineFont { settings, face } = &row.font;
-            let size = settings.size_at(size);
-            self.engine.measure(face, &row.text, size, self.resolution)
+            let font = row.font.at(size, self.resolution);
+            self.engine.measure(font, &row.text)
         };
         Ok(self.lines.iter().map(measure).collect())
     }
@@ -187,13 +185,10 @@ impl Lines for Rows<'_> {
     fn draw(&mut self, target: &mut Bitmap, left: &i32, place: &Place) {
         let row = &self.lines[place.index];
         self.engine.draw(
-            &row.font.face,
-            target,
-            place.x - left,
-            place.baseline as i32,
+            row.font.at(place.size, self.resolution),
             &row.text,
-            row.font.settings.size_at(place.size),
-            self.resolution,
+            target,
+            (place.x - left, place.baseline as i32),
         );
     }
 }
@@ -274,7 +269,7 @@ mod tests {
     fn glyphs(face: &Face, text: &str) -> usize {
         let mut count = 0;
         let size = FontSize::points(20);
-        TextEngine::new().for_each_glyph(face, text, size, DPI_180, |_, _, _| count += 1);
+        TextEngine::new().for_each_glyph(face.at(size, DPI_180), text, |_, _, _| count += 1);
         count
     }
 
@@ -386,7 +381,7 @@ mod tests {
         let face = roboto();
         let mut engine = TextEngine::new();
         let mut measure =
-            |text, points| engine.measure(&face, text, FontSize::points(points), DPI_180);
+            |text, points| engine.measure(face.at(FontSize::points(points), DPI_180), text);
         let (small, large) = (measure("Hg", 10).unwrap(), measure("Hg", 20).unwrap());
         assert!(small.height() > 0 && large.height() > small.height());
         assert!(
@@ -405,7 +400,7 @@ mod tests {
         let text = format!("Hallo{MEASURE_SUFFIX}");
         assert!(
             engine
-                .measure(&face, &text, size, DPI_180)
+                .measure(face.at(size, DPI_180), &text)
                 .unwrap()
                 .height()
                 <= 76
@@ -413,7 +408,7 @@ mod tests {
         let next = FontSize::centi_points(size.as_centi_points() + 10);
         assert!(
             engine
-                .measure(&face, &text, next, DPI_180)
+                .measure(face.at(next, DPI_180), &text)
                 .unwrap()
                 .height()
                 > 76
@@ -503,13 +498,10 @@ mod tests {
     fn drawn(engine: &mut TextEngine, face: &Face, text: &str, resolution: Resolution) -> Bitmap {
         let mut bitmap = Bitmap::new(400, 60);
         engine.draw(
-            face,
-            &mut bitmap,
-            10,
-            40,
+            face.at(FontSize::points(9), resolution),
             text,
-            FontSize::points(9),
-            resolution,
+            &mut bitmap,
+            (10, 40),
         );
         bitmap
     }
@@ -603,7 +595,7 @@ mod tests {
                 .flat_map(|y| (0..bitmap.width()).map(move |x| (x, y)))
                 .filter(|&(x, y)| bitmap.get(x, y))
                 .collect();
-            let bounds = engine.measure(&face, "Hg@", FontSize::points(9), resolution);
+            let bounds = engine.measure(face.at(FontSize::points(9), resolution), "Hg@");
             let left = ink.iter().map(|p| p.0).min().unwrap();
             let right = ink.iter().map(|p| p.0).max().unwrap() + 1;
             let top = ink.iter().map(|p| p.1).min().unwrap();

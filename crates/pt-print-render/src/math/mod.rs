@@ -18,7 +18,7 @@ use crate::font::{FontData, REGULAR_WEIGHT};
 use crate::font_size::FontSize;
 use crate::numeric::{round_i32, single};
 use crate::resolution::Resolution;
-use crate::text::{Face, TextBox, TextEngine};
+use crate::text::{Face, FormulaGlyph, TextBox, TextEngine};
 use ratex::{CharMeasures, Element, Rejected};
 
 /// The main `KaTeX` font, whose name table gives the version of the fonts of formulas (FR-EXT-19).
@@ -228,14 +228,15 @@ impl Formula {
                     hairline,
                 } => {
                     let (gx, gy) = (round_i32(x * along), round_i32(y * em));
-                    engine.for_each_dot_of_glyph(
+                    let glyph = FormulaGlyph {
                         face,
-                        *id,
-                        em * scale,
-                        resolution,
-                        *hairline,
-                        |dx, dy| dots.push((gx + dx, gy + dy)),
-                    );
+                        id: *id,
+                        px: em * scale,
+                        hairline: *hairline,
+                    };
+                    engine.for_each_dot_of_glyph(&glyph, resolution, |dx, dy| {
+                        dots.push((gx + dx, gy + dy));
+                    });
                 }
                 Part::Line {
                     x,
@@ -254,12 +255,10 @@ impl Formula {
                 Part::Outline(commands) => {
                     // y up, as the outlines of glyphs
                     let commands = map_points(commands, |v| Vector::new(v.x * em, v.y * -em));
-                    engine.for_each_dot_of_outline(
-                        &commands,
-                        resolution,
-                        HAIRLINE_EM * em,
-                        |dx, dy| dots.push((dx, dy)),
-                    );
+                    let hairline = HAIRLINE_EM * em;
+                    engine.for_each_dot_of_outline(&commands, resolution, hairline, |dx, dy| {
+                        dots.push((dx, dy));
+                    });
                 }
             }
         }

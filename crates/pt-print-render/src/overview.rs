@@ -187,7 +187,7 @@ impl Painter {
     fn cell(&mut self, face: Option<Face>, text: &str, size: FontSize) -> Cell {
         let ink = face
             .as_ref()
-            .and_then(|face| self.engine.measure(face, text, size, self.resolution));
+            .and_then(|face| self.engine.measure(face.at(size, self.resolution), text));
         Cell {
             face,
             text: text.to_owned(),
@@ -226,16 +226,9 @@ impl Painter {
     /// Draws the dots of `cell` with their upper left corner at (`x`, `y`).
     fn draw(&mut self, cell: &Cell, bitmap: &mut Bitmap, x: i32, y: i32) {
         if let (Some(face), Some(ink)) = (&cell.face, cell.ink) {
+            let font = face.at(cell.size, self.resolution);
             let origin = (x - ink.left, y - ink.top);
-            self.engine.draw(
-                face,
-                bitmap,
-                origin.0,
-                origin.1,
-                &cell.text,
-                cell.size,
-                self.resolution,
-            );
+            self.engine.draw(font, &cell.text, bitmap, origin);
         }
     }
 

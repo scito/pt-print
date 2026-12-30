@@ -158,11 +158,11 @@ impl<'a> Wrapper<'a> {
     fn height(&self, engine: &mut TextEngine, counts: &[usize], size: FontSize) -> i64 {
         let resolution = self.style.resolution;
         let fonts: Vec<&LineFont> = self.hard.iter().map(|line| &line.font).collect();
-        let measures = engine.line_measures(&fonts, size, resolution, |engine, same, size| {
+        let measures = engine.line_measures(&fonts, size, resolution, |engine, same, font| {
             let words = same.iter().flat_map(|&index| &self.hard[index].words);
             let words: Vec<&str> = words.map(String::as_str).collect();
             let text = format!("{}{}", words.join(" "), self.suffix);
-            vec![engine.measure(&fonts[same[0]].face, &text, size, resolution)]
+            vec![engine.measure(font, &text)]
         });
         let lines: Vec<Measures> = measures
             .iter()
@@ -251,14 +251,13 @@ impl<'a> Wrapper<'a> {
         self.widths.entry((size, limit)).or_insert_with(|| {
             hard.iter()
                 .map(|HardLine { words, font, .. }| {
-                    let LineFont { settings, face } = font;
-                    let size = settings.size_at(size);
+                    let font = font.at(size, resolution);
                     (0..words.len())
                         .map(|start| {
                             let mut row = vec![None; words.len()];
                             for end in start..words.len() {
                                 let text = words[start..=end].join(" ");
-                                let ink = engine.measure(face, &text, size, resolution);
+                                let ink = engine.measure(font, &text);
                                 let width = ink.map_or(0, |ink| i64::from(ink.width()));
                                 row[end] = Some(width);
                                 if width > limit {
@@ -354,9 +353,9 @@ impl<'a> Wrapper<'a> {
         let mut longest = None;
         let mut first = None;
         for HardLine { words, font, .. } in &self.hard {
-            let size = font.settings.size_at(size);
+            let font = font.at(size, resolution);
             for word in words {
-                let ink = context.engine.measure(&font.face, word, size, resolution);
+                let ink = context.engine.measure(font, word);
                 let width = ink.map_or(0, |ink| extent(i64::from(ink.width())));
                 if width > limit_px && first.is_none() {
                     first = Some((word.clone(), width));

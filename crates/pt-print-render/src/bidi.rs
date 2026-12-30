@@ -64,7 +64,7 @@ pub(crate) struct Run {
 }
 
 /// Whether the parts of `text` have to be ordered; otherwise it is one part from left to right.
-pub(crate) fn needs_order(text: &str, direction: Direction) -> bool {
+fn needs_order(text: &str, direction: Direction) -> bool {
     direction == Direction::Rtl
         || (!text.is_ascii()
             && text.chars().any(|c| {
@@ -83,6 +83,13 @@ pub(crate) fn needs_order(text: &str, direction: Direction) -> bool {
 
 /// The parts of `text` from left to right as they stand on the label.
 pub(crate) fn visual_runs(text: &str, direction: Direction) -> Vec<Run> {
+    if !needs_order(text, direction) {
+        return vec![Run {
+            text: text.to_owned(),
+            rtl: false,
+            script: Script::Latin,
+        }];
+    }
     let level = match direction {
         Direction::Auto => None,
         Direction::Ltr => Some(Level::ltr()),

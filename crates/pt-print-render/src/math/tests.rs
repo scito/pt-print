@@ -138,14 +138,14 @@ fn fr_tex_03_large_glyphs_are_not_widened() {
     let id = face.glyph_id('-').unwrap();
     let dots = |hairline: f32, px: f32| {
         let mut dots = Vec::new();
-        TextEngine::new().for_each_dot_of_glyph(
-            &face,
+        let glyph = FormulaGlyph {
+            face: &face,
             id,
             px,
-            Resolution::square(180),
             hairline,
-            |x, y| dots.push((x, y)),
-        );
+        };
+        let square = Resolution::square(180);
+        TextEngine::new().for_each_dot_of_glyph(&glyph, square, |x, y| dots.push((x, y)));
         dots
     };
     assert_eq!(dots(HAIRLINE_EM, 30.0), dots(0.0, 30.0));

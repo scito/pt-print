@@ -63,6 +63,20 @@ impl Variant {
         }
     }
 
+    /// The face of the variant with the fonts and ligatures of the text block.
+    fn face(
+        self,
+        context: &mut Context<'_>,
+        font: &FontSettings,
+        style: &LabelStyle,
+    ) -> Result<Face, RenderError> {
+        context.face(
+            &self.font(font),
+            &font.symbol_fonts,
+            style.settings.ligatures,
+        )
+    }
+
     /// `<font>`, `<font>:bold`, `<font>:italic`, `<font>:bold:italic` (FR-MD-06, FR-MD-07).
     fn font(self, font: &FontSettings) -> String {
         let base = if self.code {
@@ -228,7 +242,8 @@ impl Lines for Block<'_, '_> {
         let fonts: Vec<&LineFont> = lines.iter().map(|line| &line.font).collect();
         self.context
             .engine
-            .line_measures(&fonts, size, resolution, |engine, same, size| {
+            .line_measures(&fonts, size, resolution, |engine, same, font| {
+                let size = font.size;
                 let text = |&index: &usize| lines[index].measuring.bounds(engine, size, resolution);
                 same.iter().map(text).collect()
             })
@@ -299,12 +314,10 @@ impl Lines for Block<'_, '_> {
     #[allow(clippy::cast_possible_truncation)]
     fn draw(&mut self, target: &mut Bitmap, parts: &Vec<SetPart>, place: &Place) {
         let (engine, resolution) = (&mut *self.context.engine, self.style.resolution);
-        let LineFont { settings, face } = &self.lines[place.index].font;
-        let size = settings.size_at(place.size);
+        let font = self.lines[place.index].font.at(place.size, resolution);
         let baseline = place.baseline;
         let thick = (place.max_height / LINE_DIVISOR).max(1);
-        let (top, bottom) =
-            TextBox::rows(engine.measure(face, X_HEIGHT_REFERENCE, size, resolution));
+        let (top, bottom) = TextBox::rows(engine.measure(font, X_HEIGHT_REFERENCE));
         let x_height = bottom - top;
         let mut x = i64::from(place.x);
         for (position, set) in parts.iter().enumerate() {
@@ -317,7 +330,7 @@ impl Lines for Block<'_, '_> {
                 }
                 Part::Text { text, face, style } => {
                     let origin = (x as i32, baseline as i32);
-                    engine.draw(face, target, origin.0, origin.1, text, size, resolution);
+                    engine.draw(face.at(font.size, resolution), text, target, origin);
                     *style
                 }
                 Part::Formula { drawn, style } => {
@@ -453,7 +466,6 @@ fn measuring(
     line: &Parsed,
     style: &LabelStyle,
 ) -> Result<Measuring, RenderError> {
-    let font = &line.font;
     let bold = line.sections.iter().any(
         |section| matches!(section, Section::Text { style, .. } if style.contains(Style::BOLD)),
     );
@@ -468,11 +480,7 @@ fn measuring(
         italic: false,
     };
     runs.push((
-        context.face(
-            &suffix.font(font),
-            &font.symbol_fonts,
-            style.settings.ligatures,
-        )?,
+        suffix.face(context, &line.font, style)?,
         format!(
             "{MEASURE_SUFFIX}{}",
             style.settings.measuring_extra(&style.measure_extra)
@@ -486,13 +494,10 @@ fn measuring(
 
 /// The formulas of a line (FR-TEX-03).
 fn formulas(context: &mut Context<'_>, line: &Parsed) -> Result<Vec<Rc<Formula>>, RenderError> {
-    let font = &line.font;
     line.sections
         .iter()
         .filter_map(|section| match section {
-            Section::Formula { tex, .. } => {
-                Some(context.formula(tex, &font.font, &font.symbol_fonts))
-            }
+            Section::Formula { tex, .. } => Some(context.formula(tex, &line.font)),
             _ => None,
         })
         .collect()
@@ -505,7 +510,6 @@ fn runs(
     style: &LabelStyle,
     variant: impl Fn(Style) -> Variant,
 ) -> Result<Vec<(Face, String)>, RenderError> {
-    let font = &line.font;
     let mut runs: Vec<(Variant, String)> = Vec::new();
     for section in &line.sections {
         let Section::Text { text, style: s } = section else {
@@ -518,12 +522,7 @@ fn runs(
         }
     }
     runs.into_iter()
-        .map(|(v, text)| {
-            Ok((
-                context.face(&v.font(font), &font.symbol_fonts, style.settings.ligatures)?,
-                text,
-            ))
-        })
+        .map(|(v, text)| Ok((v.face(context, &line.font, style)?, text)))
         .collect()
 }
 
@@ -547,17 +546,17 @@ fn lay_out_section(
             (Part::Image(image), advance, advance)
         }
         Section::Formula { tex, style } => {
-            let formula = context.formula(tex, &font.font, &font.symbol_fonts)?;
+            let formula = context.formula(tex, font)?;
             let drawn = formula.draw(context.engine, size, resolution);
             let (advance, ink) = (drawn.advance, drawn.bounds().map_or(0, |ink| ink.right));
             let style = *style;
             (Part::Formula { drawn, style }, advance, ink)
         }
         Section::Text { text, style: s } => {
-            let name = Variant::of(*s).font(font);
-            let face = context.face(&name, &font.symbol_fonts, style.settings.ligatures)?;
-            let advance = context.engine.advance(&face, text, size, resolution);
-            let ink = context.engine.right_edge(&face, text, size, resolution);
+            let face = Variant::of(*s).face(context, font, style)?;
+            let font = face.at(size, resolution);
+            let advance = context.engine.advance(font, text);
+            let ink = context.engine.right_edge(font, text);
             let part = Part::Text {
                 text: text.clone(),
                 style: *s,

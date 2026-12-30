@@ -139,14 +139,10 @@ impl Context<'_> {
     }
 
     /// The formula `tex`, laid out on first use; characters missing in the fonts for formulas
-    /// come from `font` (`--font`), then from `symbols` (FR-TEX-03).
-    pub fn formula(
-        &mut self,
-        tex: &str,
-        font: &str,
-        symbols: &SymbolFonts,
-    ) -> Result<Rc<Formula>, RenderError> {
-        let key = (tex.to_owned(), font.to_owned(), symbols.clone());
+    /// come from `font`, first from `--font`, then from `--symbol-fonts` (FR-TEX-03).
+    pub fn formula(&mut self, tex: &str, font: &FontSettings) -> Result<Rc<Formula>, RenderError> {
+        let (font, symbols) = (&font.font, &font.symbol_fonts);
+        let key = (tex.to_owned(), font.clone(), symbols.clone());
         if let Some(formula) = self.faces.formulas.get(&key) {
             return Ok(Rc::clone(formula));
         }

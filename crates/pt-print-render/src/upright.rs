@@ -89,6 +89,8 @@ struct Block<'a> {
     spread: bool,
     /// The options that place the rows; `--valign` acts across the tape instead.
     settings: JobSettings,
+    /// The end of every measuring text.
+    suffix: String,
     resolution: Resolution,
 }
 
@@ -162,16 +164,16 @@ impl Block<'_> {
     }
 
     /// Lays the block out at `size`, the rows spread over the length if [`spread`](Self::spread).
-    fn layout(&self, context: &mut Context<'_>, size: FontSize, extra: &str) -> Layout {
+    fn layout(&self, context: &mut Context<'_>, size: FontSize) -> Layout {
         let length = self.limit_px().filter(|_| self.spread);
         let Some(length) = length else {
-            return self.layout_over(context, size, extra, None);
+            return self.layout_over(context, size, None);
         };
-        let mut layout = self.layout_over(context, size, extra, Some(length));
+        let mut layout = self.layout_over(context, size, Some(length));
         // ink beyond the ends of the boxes (--vbox font, cap): spread over less
         let excess = layout.length() - length;
         if excess > 0 {
-            layout = self.layout_over(context, size, extra, Some(length - excess));
+            layout = self.layout_over(context, size, Some(length - excess));
         }
         if layout.length() <= length {
             // the whole length, the block moved inwards if its ink lies beyond an end
@@ -186,7 +188,6 @@ impl Block<'_> {
         &self,
         context: &mut Context<'_>,
         size: FontSize,
-        extra: &str,
         spread: Option<i64>,
     ) -> Layout {
         let across = self.resolution.across;
@@ -194,17 +195,15 @@ impl Block<'_> {
             .columns
             .iter()
             .map(|column| {
-                let LineFont { settings, face } = &column.font;
-                let size = settings.size_at(size);
-                let measure =
-                    |letter: &String| context.engine.measure(face, letter, size, self.resolution);
+                let font = column.font.at(size, self.resolution);
+                let measure = |letter: &String| context.engine.measure(font, letter);
                 Inked {
                     column,
                     inks: column.letters.iter().map(measure).collect(),
                 }
             })
             .collect();
-        let baselines = self.baselines(context, size, extra, &inked, spread);
+        let baselines = self.baselines(context, size, &inked, spread);
         let gap = match self.settings.column_gap {
             Some(gap) => i64::from(gap.to_px(across)),
             None => half(line::largest(&self.fonts(), size), across),
@@ -246,20 +245,17 @@ impl Block<'_> {
         &self,
         context: &mut Context<'_>,
         size: FontSize,
-        extra: &str,
         columns: &[Inked<'_>],
         spread: Option<i64>,
     ) -> Vec<i64> {
-        let suffix = format!("{MEASURE_SUFFIX}{}", self.settings.measuring_extra(extra));
         // columns in different fonts or sizes share the rows (Q-214)
         let mut font_measures: Option<Measures> = None;
         let mut suffix_ink = None;
         line::by_font(&self.fonts(), |same| {
-            let LineFont { settings, face } = &self.columns[same[0]].font;
-            let size = settings.size_at(size);
-            let ink = context.engine.measure(face, &suffix, size, self.resolution);
+            let font = self.columns[same[0]].font.at(size, self.resolution);
+            let ink = context.engine.measure(font, &self.suffix);
             suffix_ink = TextBox::join(suffix_ink, ink);
-            let next = context.engine.font_measures(face, size, self.resolution);
+            let next = context.engine.font_measures(font);
             font_measures = Some(font_measures.map_or(next, |others| others.beside(next)));
         });
         // the ink of the letters on each row, those between two rows apart
@@ -337,8 +333,8 @@ impl Block<'_> {
 
     /// The largest size of the search grid (FR-TXT-04, FR-LAY-03) at which the block fits, found
     /// by bisection, as large sizes are slow to measure; `None` if the smallest one does not fit.
-    fn search(&self, context: &mut Context<'_>, extra: &str) -> Option<FontSize> {
-        let fits = |size| self.fits(&self.layout(context, size, extra));
+    fn search(&self, context: &mut Context<'_>) -> Option<FontSize> {
+        let fits = |size| self.fits(&self.layout(context, size));
         let max = FontSize::centi_points(u32::MAX / 2);
         let max = self.settings.max_font_size.unwrap_or(max);
         size_search::by_bisection(self.settings.min_size(), max, fits)
@@ -362,16 +358,12 @@ impl Block<'_> {
             let (Some(text), Some(ink)) = (column.letters.get(letter.index), letter.ink) else {
                 continue;
             };
-            let LineFont { settings, face } = &column.font;
             let mut dots = Bitmap::new(extent(ink.width()), extent(ink.height()));
             context.engine.draw(
-                face,
-                &mut dots,
-                -ink.left,
-                -ink.top,
+                column.font.at(size, self.resolution),
                 text,
-                settings.size_at(size),
-                self.resolution,
+                &mut dots,
+                (-ink.left, -ink.top),
             );
             let next = Drawn {
                 column: letter.column,
@@ -449,6 +441,7 @@ pub(crate) fn render_upright(
     let limit = Limit::of(&style.settings);
     let fixed = limit.filter(|limit| limit.fixed);
     let (columns, rows) = columns(lines.iter().zip(fonts), style.align());
+    let extra = style.settings.measuring_extra(&style.measure_extra);
     let block = Block {
         columns,
         rows,
@@ -463,6 +456,7 @@ pub(crate) fn render_upright(
             valign: VAlign::Center,
             ..style.settings.clone()
         },
+        suffix: format!("{MEASURE_SUFFIX}{extra}"),
         resolution,
     };
     let Rendered { bitmap, size } = render_block(context, &block, lines, style)?;
@@ -504,25 +498,24 @@ fn render_block(
     lines: &[Line],
     style: &LabelStyle,
 ) -> Result<Rendered, RenderError> {
-    let extra = style.measure_extra.as_str();
     let fonts = block.fonts();
     let automatic = line::is_automatic(&fonts);
     let min = block.settings.min_size();
     let mut size = line::largest(&fonts, FontSize::AUTOMATIC);
     if automatic {
-        let smallest = block.layout(context, min, extra);
+        let smallest = block.layout(context, min);
         if smallest.width > block.space {
             return Err(TextError::FontSizeNotFound.into());
         }
         // text without ink would fit at every size (Q-251)
         let found = if smallest.has_ink() {
-            block.search(context, extra)
+            block.search(context)
         } else {
             None
         };
         size = found.unwrap_or(min);
     }
-    let mut layout = block.layout(context, size, extra);
+    let mut layout = block.layout(context, size);
     // `--vbox cap` and `--tight-lines`: smaller until no dot is shared (Q-139, Q-143)
     let mut drawn = block.draw(context, &layout, size, &mut Problems::strict());
     while let (Err(error), true) = (&drawn, automatic && block.settings.shrinks()) {
@@ -535,7 +528,7 @@ fn render_block(
             None if style.force => break,
             None => return Err(TextError::FontSizeNotFound.into()),
         }
-        layout = block.layout(context, size, extra);
+        layout = block.layout(context, size);
         drawn = block.draw(context, &layout, size, &mut Problems::strict());
     }
     context.events.extend(line::size_events(&fonts, size));

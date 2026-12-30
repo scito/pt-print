@@ -2,6 +2,8 @@
 //! `-r` and `--rotate-repeat` (FR-LAY-06, FR-LAY-07, M11.10, Q-134, Q-147): a text block is laid
 //! out unrotated, turned by `--angle` and, with `--rotate-repeat`, repeated along the label.
 
+use std::rc::Rc;
+
 use crate::bitmap::Bitmap;
 use crate::compose::{Attempt, Context, LabelStyle, RenderError, text_block, tolerated};
 use crate::font_size::FontSize;
@@ -46,11 +48,7 @@ pub(crate) fn render_rotated(
 ) -> Result<Rendered, RenderError> {
     // the faces first, so that their events stay whichever attempt is kept
     for line in lines {
-        context.face(
-            &line.font.font,
-            &line.font.symbol_fonts,
-            style.settings.ligatures,
-        )?;
+        context.line_font(&line.font, style.settings.ligatures)?;
     }
     if style.settings.angle == Angle::Half {
         return half_turn(context, lines, style, limit);
@@ -84,19 +82,10 @@ fn half_turn(
     }
     // the space of the first line
     let size = copy.size.unwrap_or(FontSize::AUTOMATIC);
-    let (font, symbols, size) = lines.first().map_or(
-        (
-            &style.settings.fonts.font,
-            &style.settings.fonts.symbol_fonts,
-            size,
-        ),
-        |line| {
-            let font = &line.font;
-            (&font.font, &font.symbol_fonts, font.size_at(size))
-        },
-    );
-    let face = context.face(font, symbols, style.settings.ligatures)?;
-    let space = context.engine.advance(&face, " ", size, style.resolution);
+    let first = lines.first().map(|line| Rc::clone(&line.font));
+    let first = first.unwrap_or_else(|| Rc::new(style.settings.fonts.clone()));
+    let font = context.line_font(&first, style.settings.ligatures)?;
+    let space = context.engine.advance(font.at(size, style.resolution), " ");
     let period = copy
         .bitmap
         .width()
