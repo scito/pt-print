@@ -7,7 +7,7 @@ use pt_print_core::{
     ConnectedPrinter, Event, FontFamily, InfoReport, LabelLengths, LongLabel, PairedDevice,
     Platform, PngWritten, PrinterError, RenderError, RenderEvent, SerialPortInfo, SerialPortKind,
     Strips, Symbol, SymbolGroup, TextError, TextEvent, UseCaseError, ValidationError, error_names,
-    escape_unicode, media_type_name, raw_dump, tape_color_name, text_color_name,
+    escape_unicode, media_type_name, raw_dump, tape_color_name, text_color_name, widths_name,
 };
 
 use crate::args::PROGRAM;
@@ -572,6 +572,14 @@ pub fn symbol_list(symbols: &[Symbol], verbose: bool) -> String {
     })
 }
 
+/// The default filter of `--list-fonts` left out `hidden` fonts (FR-EXT-13).
+pub fn hidden_fonts(hidden: usize) -> String {
+    match hidden {
+        1 => "1 font for other scripts is hidden, show it with :all".to_owned(),
+        _ => format!("{hidden} fonts for other scripts are hidden, show them with :all"),
+    }
+}
+
 /// Output of `--list-fonts` (FR-EXT-13): name, characters, group, widths, weights and source per
 /// line, separated by tabs, with `verbose` also the font file; `-` for what is not known.
 pub fn font_list(families: &[FontFamily], verbose: bool) -> String {
@@ -591,17 +599,9 @@ pub fn font_list(families: &[FontFamily], verbose: bool) -> String {
             family.name,
             joined(details.characters.clone(), None),
             details.group.name(),
-            match details.monospaced {
-                Some(true) => "mono",
-                Some(false) => "proportional",
-                None => "-",
-            },
+            details.monospaced.map_or("-", widths_name),
             joined(details.weights.clone(), details.italic.then_some("italic")),
-            if family.built_in {
-                "built-in"
-            } else {
-                "installed"
-            },
+            family.source(),
         );
         if verbose {
             let _ = match &details.path {
@@ -620,17 +620,26 @@ mod tests {
     use pt_print_core::{FontDetails, FontGroup};
 
     #[test]
+    fn fr_ext_13_hidden_fonts() {
+        assert_eq!(
+            hidden_fonts(1),
+            "1 font for other scripts is hidden, show it with :all"
+        );
+        assert_eq!(
+            hidden_fonts(97),
+            "97 fonts for other scripts are hidden, show them with :all"
+        );
+    }
+
+    #[test]
     fn fr_ext_13_columns() {
         let symbols = FontFamily {
             name: "Icons".into(),
             built_in: false,
             details: FontDetails {
-                monospaced: None,
                 group: FontGroup::Dingbats,
-                weights: Vec::new(),
-                italic: false,
-                characters: Vec::new(),
                 path: Some("/fonts/icons.ttf".into()),
+                ..FontDetails::default()
             },
         };
         let text = FontFamily {
@@ -642,7 +651,7 @@ mod tests {
                 weights: vec!["regular", "bold"],
                 italic: true,
                 characters: vec!["latin", "greek"],
-                path: None,
+                ..FontDetails::default()
             },
         };
         let fonts = [symbols, text];

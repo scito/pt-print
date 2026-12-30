@@ -8,8 +8,8 @@ use std::ffi::OsString;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
-    Align, Angle, Arguments, BtChannel, DataFile, Dither, Ends, FontSetting, FontSize, FrameStyle,
-    JobListBuilder, Length, Ligatures, LineDistribution, LineSpacing, MAX_CUT_EVERY,
+    Align, Angle, Arguments, BtChannel, DataFile, Dither, Ends, FontQuery, FontSetting, FontSize,
+    FrameStyle, JobListBuilder, Length, Ligatures, LineDistribution, LineSpacing, MAX_CUT_EVERY,
     MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, OptionId, Overlay, Platform, QrEcc, Sequence,
     SymbolFonts, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError,
     VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range,
@@ -79,7 +79,7 @@ pub enum Parsed {
     /// `--list-symbols` (FR-INF-03).
     ListSymbols(List),
     /// `--list-fonts` (FR-EXT-13).
-    ListFonts(List),
+    ListFonts(List, FontQuery),
     /// `--list-ports` (Windows, macOS; FR-PLT-02, Q-90).
     ListPorts,
     /// `--list-bluetooth` (Linux; FR-EXT-14).
@@ -99,6 +99,8 @@ pub struct List {
     pub force: bool,
     /// `--verbose`: further columns.
     pub verbose: bool,
+    /// `--quiet`: no notes.
+    pub quiet: bool,
     /// What the picture shows; `None` without `--preview`.
     pub picture: Option<Picture>,
 }
@@ -706,7 +708,10 @@ fn definition(platform: Platform) -> Command {
                 .allow_hyphen_values(false)
                 .help(
                     "List the fonts for --font, --code-font and --symbol-fonts, with <word> only \
-                     those with it in the name, e.g. mono; one line per family, with --force also \
+                     those with it in the name, e.g. mono; a word with a colon is a property, e.g. \
+                     :mono, :handwriting, :thai,lao or :chars=ÄÖ; without one for the script \
+                     only fonts for Latin letters and symbols, :all for all; one line per \
+                     family, with --force also \
                      its members; with --verbose also the files, with --preview also as a \
                      picture with the text of -t in the size of -s",
                 ),
@@ -886,7 +891,10 @@ where
         return list(&matches, "list-symbols").map(Parsed::ListSymbols);
     }
     if matches.contains_id("list-fonts") {
-        return list(&matches, "list-fonts").map(Parsed::ListFonts);
+        let words = matches.get_many::<String>("list-fonts");
+        let words: Vec<&str> = words.unwrap_or_default().map(String::as_str).collect();
+        let query = FontQuery::parse(&words).map_err(ArgsError::Validation)?;
+        return list(&matches, "list-fonts").map(|list| Parsed::ListFonts(list, query));
     }
     if matches.get_flag("list-connected-usb") {
         return Ok(Parsed::ListConnected);
@@ -922,12 +930,13 @@ fn list(matches: &ArgMatches, id: &str) -> Result<List, ArgsError> {
         values.map(String::as_str).collect()
     };
     let words = values(id).join(" ").trim().to_owned();
-    let (force, verbose) = (matches.get_flag("force"), matches.get_flag("verbose"));
+    let [force, verbose, quiet] = ["force", "verbose", "quiet"].map(|id| matches.get_flag(id));
     if !matches.get_flag("preview") {
         return Ok(List {
             words,
             force,
             verbose,
+            quiet,
             picture: None,
         });
     }
@@ -945,6 +954,7 @@ fn list(matches: &ArgMatches, id: &str) -> Result<List, ArgsError> {
         words,
         force,
         verbose,
+        quiet,
     })
 }
 

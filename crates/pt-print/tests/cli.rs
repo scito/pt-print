@@ -1602,6 +1602,30 @@ fn fr_ext_13_list_fonts() {
     let file = verbose.trim_end().rsplit('\t').next().unwrap();
     assert!(file.ends_with("RobotoMono-Regular.ttf"), "{verbose}");
 
+    // Q-235: filters
+    for (words, expected) in [
+        (&["robo", ":mono"][..], &["Roboto Mono"][..]),
+        (&["robo :Proportional", ":bold"], &["Roboto"]),
+        (&[":dingbats", ":emoji"], &["Noto Emoji"]),
+        (
+            &[":emoji,cyrillic", ":regular"],
+            &["Noto Emoji", "Roboto", "Roboto Mono"],
+        ),
+        (&[":chars=Ä🔋,"], &[]),
+        (&["noto", ":chars=🔋"], &["Noto Emoji"]),
+        (&[r":chars=\u03a9ß", ":mono"], &["Roboto Mono"]),
+    ] {
+        let found = run(&[&["--list-fonts"], words].concat());
+        assert_eq!(names(&found.stdout), expected, "{words:?}");
+        assert_eq!(found.code, u8::from(expected.is_empty()), "{words:?}");
+    }
+    let thai = run(&["--list-fonts", "Roboto", ":thai,lao"]);
+    assert_eq!(thai.stderr, "no font found for 'Roboto :thai,lao'\n");
+    let unknown = run(&["--list-fonts", ":mono,wide"]);
+    assert_eq!((unknown.code, unknown.stdout.as_str()), (1, ""));
+    let start = "pt-print: unknown property ':wide' for --list-fonts, use :latin, :greek, ";
+    assert!(unknown.stderr.starts_with(start), "{unknown:?}");
+
     let nothing = run(&["--list-fonts", "Comic", "x"]);
     assert_eq!(nothing.code, 1);
     assert_eq!(nothing.stderr, "no font found for 'Comic x'\n");

@@ -9,10 +9,10 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::embedded;
-use crate::font_details::FontDetails;
+use crate::font_details::{FontDetails, FontGroup};
 use fontique::{
     Collection, CollectionOptions, FamilyId, FamilyInfo, FontInfo, FontStyle, FontWeight,
     FontWidth, SourceKind,
@@ -265,6 +265,49 @@ pub struct FontFamily {
     pub built_in: bool,
     /// What is known about it.
     pub details: FontDetails,
+}
+
+impl FontFamily {
+    /// Its properties for the filters: characters, group, widths, weights and source.
+    pub fn properties(&self) -> Vec<&'static str> {
+        let details = &self.details;
+        let mut names = details.characters.clone();
+        names.push(details.group.name());
+        names.extend(details.monospaced.map(widths_name));
+        names.extend(&details.weights);
+        names.extend(details.italic.then_some(ITALIC));
+        names.push(self.source());
+        names
+    }
+
+    /// `built-in` or `installed`.
+    pub fn source(&self) -> &'static str {
+        SOURCES[usize::from(self.built_in)]
+    }
+}
+
+const SOURCES: [&str; 2] = ["installed", "built-in"];
+const WIDTHS: [&str; 2] = ["proportional", "mono"];
+const ITALIC: &str = "italic";
+
+/// `mono` or `proportional`.
+pub fn widths_name(monospaced: bool) -> &'static str {
+    WIDTHS[usize::from(monospaced)]
+}
+
+/// The names of [`FontFamily::properties`] except those of [`crate::character_properties`].
+pub fn font_properties() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&str>> = OnceLock::new();
+    NAMES.get_or_init(|| {
+        let groups = FontGroup::ALL.into_iter().map(FontGroup::name);
+        let weights = WEIGHTS.iter().map(|(name, _)| *name);
+        groups
+            .chain(WIDTHS.into_iter().rev())
+            .chain(weights)
+            .chain([ITALIC])
+            .chain(SOURCES)
+            .collect()
+    })
 }
 
 /// The families of `fonts` whose name contains every word of `query`, regardless of case; all of
@@ -929,6 +972,19 @@ mod tests {
                 ..file.details
             };
             assert_eq!(own.details, file, "{}", own.name);
+        }
+    }
+
+    #[test]
+    fn fr_ext_13_every_property_has_a_filter() {
+        for font in find_fonts(&mut test_fonts().with_embedded(), "", true) {
+            for name in font.properties() {
+                assert!(
+                    font_properties().contains(&name)
+                        ^ crate::character_properties().contains(&name),
+                    "{name}"
+                );
+            }
         }
     }
 

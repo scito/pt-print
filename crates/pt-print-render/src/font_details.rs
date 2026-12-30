@@ -3,6 +3,7 @@
 //! read from its file.
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use skrifa::instance::{LocationRef, Size};
 use skrifa::raw::TableProvider;
@@ -51,14 +52,24 @@ const KINDS: &[(&str, &str)] = &[("arrows", "←↑→"), ("math", "∀∑∫"),
 /// The kind of symbol and icon fonts and of those with one of [`KINDS`].
 const SYMBOLS: &str = "symbols";
 
+/// The names of the scripts and kinds of characters in [`FontDetails::characters`].
+pub fn character_properties() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&str>> = OnceLock::new();
+    NAMES.get_or_init(|| {
+        let names = CHARACTERS.iter().chain(KINDS).map(|(name, _)| *name);
+        names.chain([SYMBOLS]).collect()
+    })
+}
+
 /// The group of a font by its look.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FontGroup {
     /// Looks like written by hand.
     Handwriting,
     /// For titles and ornaments.
     Decorative,
     /// The file does not say it.
+    #[default]
     Unknown,
     /// With serifs.
     Serif,
@@ -69,6 +80,16 @@ pub enum FontGroup {
 }
 
 impl FontGroup {
+    /// All groups in their order in a picture.
+    pub const ALL: [Self; 6] = [
+        Self::Handwriting,
+        Self::Decorative,
+        Self::Unknown,
+        Self::Serif,
+        Self::Sans,
+        Self::Dingbats,
+    ];
+
     /// The name in the list.
     pub fn name(self) -> &'static str {
         match self {
@@ -83,7 +104,7 @@ impl FontGroup {
 }
 
 /// What is known about a font that `--font` chooses by a name.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FontDetails {
     /// Whether all characters have the same width; `None` without Latin letters.
     pub monospaced: Option<bool>,
@@ -97,19 +118,44 @@ pub struct FontDetails {
     pub characters: Vec<&'static str>,
     /// The font file; `None` for an embedded font.
     pub path: Option<PathBuf>,
+    /// The characters it has.
+    pub coverage: Coverage,
+}
+
+/// The characters of a font as ranges of code points, in ascending order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Coverage(Vec<(u32, u32)>);
+
+impl Coverage {
+    fn read(font: &FontRef<'_>) -> Self {
+        let mut codes: Vec<u32> = font.charmap().mappings().map(|(code, _)| code).collect();
+        codes.sort_unstable();
+        let mut ranges: Vec<(u32, u32)> = Vec::new();
+        for code in codes {
+            match ranges.last_mut() {
+                Some((_, last)) if code <= *last + 1 => *last = code,
+                _ => ranges.push((code, code)),
+            }
+        }
+        Self(ranges)
+    }
+
+    fn has(&self, character: char) -> bool {
+        let code = u32::from(character);
+        let after = self.0.partition_point(|&(first, _)| first <= code);
+        after > 0 && self.0[after - 1].1 >= code
+    }
 }
 
 impl FontDetails {
+    /// Whether the font has this character.
+    pub fn has(&self, character: char) -> bool {
+        self.coverage.has(character)
+    }
+
     /// Reads widths, group and characters of a face; weights and path are left empty.
     pub(crate) fn read(bytes: &[u8], index: u32) -> Self {
-        let mut details = Self {
-            monospaced: None,
-            group: FontGroup::Unknown,
-            weights: Vec::new(),
-            italic: false,
-            characters: Vec::new(),
-            path: None,
-        };
+        let mut details = Self::default();
         if let Ok(font) = FontRef::from_index(bytes, index) {
             let symbols_only = has_only_symbols(&font);
             details.monospaced = monospaced(&font);
@@ -119,6 +165,7 @@ impl FontDetails {
                 classified(&font)
             };
             details.characters = characters(&font, symbols_only);
+            details.coverage = Coverage::read(&font);
         }
         details
     }
@@ -236,6 +283,14 @@ mod tests {
             math.contains(&"math") && math.contains(&SYMBOLS),
             "{math:?}"
         );
+    }
+
+    #[test]
+    fn fr_ext_13_coverage() {
+        let roboto = read("Roboto-Regular");
+        assert!("Aaz 9ÄÖÜßΩЖ".chars().all(|c| roboto.has(c)));
+        assert!(!"→ก🔋\u{1}\u{10ffff}".chars().any(|c| roboto.has(c)));
+        assert!(read("NotoEmoji").has('🔋'));
     }
 
     #[test]

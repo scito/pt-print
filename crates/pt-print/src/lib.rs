@@ -18,8 +18,9 @@ use std::path::{Path, PathBuf};
 
 use pt_print_core::{
     Bitmap, BluetoothConnector, Clock, ConfigError, ConfigValues, DeviceDiscovery, Devices, Event,
-    FileImageSource, FontProvider, Outcome, OverviewError, Platform, Ports, PrepareError, Prepared,
-    Preview, Reporter, Spooler, SymbolList, debug_and_quiet, execute, parse_config, prepare,
+    FileImageSource, FontProvider, FontQuery, FoundFonts, Outcome, OverviewError, Platform, Ports,
+    PrepareError, Prepared, Preview, Reporter, Spooler, SymbolList, debug_and_quiet, execute,
+    parse_config, prepare,
 };
 
 pub use messages::exit;
@@ -97,19 +98,31 @@ fn list_symbols(list: &List, env: &mut Env<'_>) -> std::io::Result<u8> {
 
 /// `--list-fonts`: the families with all words in their name, without words all, with `--force`
 /// also their members (FR-EXT-13).
-fn list_fonts(list: &List, env: &mut Env<'_>) -> std::io::Result<u8> {
-    let found = pt_print_core::find_fonts(&mut *env.fonts, &list.words, list.force);
+fn list_fonts(list: &List, query: &FontQuery, env: &mut Env<'_>) -> std::io::Result<u8> {
+    let FoundFonts {
+        fonts: found,
+        hidden,
+    } = query.find(&mut *env.fonts, list.force);
     if found.is_empty() {
-        writeln!(env.stderr, "no font found for '{}'", list.words)?;
+        match hidden {
+            0 => writeln!(env.stderr, "no font found for '{}'", query.given())?,
+            _ => writeln!(env.stderr, "{}", messages::hidden_fonts(hidden))?,
+        }
         return Ok(exit::FAILURE);
     }
     let text = messages::font_list(&found, list.verbose);
-    match &list.picture {
+    let code = match &list.picture {
         Some(picture) => show_list(&text, env, |fonts| {
             pt_print_core::font_overview(&found, &picture.sample, picture.size, fonts)
-        }),
-        None => write!(env.stdout, "{text}").map(|()| exit::SUCCESS),
+        })?,
+        None => write!(env.stdout, "{text}").map(|()| exit::SUCCESS)?,
+    };
+    // after the list, which may be longer than the window
+    if hidden > 0 && !list.quiet && code == exit::SUCCESS {
+        env.stdout.flush()?;
+        writeln!(env.stderr, "{}", messages::hidden_fonts(hidden))?;
     }
+    Ok(code)
 }
 
 /// Shows a list with its picture and waits for Enter (FR-EXT-15); errors come before the list.
@@ -208,7 +221,7 @@ where
             return Ok(exit::SUCCESS);
         }
         Ok(Parsed::ListSymbols(list)) => return list_symbols(&list, env),
-        Ok(Parsed::ListFonts(list)) => return list_fonts(&list, env),
+        Ok(Parsed::ListFonts(list, query)) => return list_fonts(&list, &query, env),
         Ok(Parsed::ListConnected) => return list_connected(env),
         Ok(Parsed::ListBluetooth) => return list_bluetooth(env),
         Ok(Parsed::ListPorts) => {

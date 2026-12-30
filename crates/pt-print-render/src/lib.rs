@@ -50,8 +50,11 @@ pub use compose::{
 pub use contents::{Contents, Cut, Side, Size};
 pub use drawing::{DrawError, ViewBox, draw_stroke_in_range};
 pub use escape::{InvalidCharacter, Special, escape_unicode, special_part, unescape_unicode};
-pub use font::{AUTO_FONT, FontFamily, FontProvider, SystemFonts, find_fonts, is_font_file};
-pub use font_details::{FontDetails, FontGroup};
+pub use font::{
+    AUTO_FONT, FontData, FontError, FontFamily, FontProvider, FontSpec, SystemFonts, find_fonts,
+    font_properties, is_font_file, widths_name,
+};
+pub use font_details::{Coverage, FontDetails, FontGroup, character_properties};
 pub use font_size::FontSize;
 pub use frame::{FrameStyle, FrameTooSmall};
 pub use image::{Dither, FileImageSource, ImageSource, MAX_IMAGE_THRESHOLD};

@@ -11,6 +11,7 @@
 
 mod arguments;
 mod config;
+mod font_query;
 mod jobs;
 mod lists;
 mod lp;
@@ -26,6 +27,7 @@ mod validate;
 
 pub use arguments::{Arguments, OptionId, TransportKind, tape_of_width, tape_widths};
 pub use config::{ConfigError, ConfigValues, parse_config};
+pub use font_query::{FontQuery, FoundFonts};
 pub use jobs::JobListBuilder;
 pub use lists::{
     FONT_SAMPLE, SymbolList, check_symbol_picture, font_sample, list_symbols, symbol_picture,
@@ -53,8 +55,8 @@ pub use pt_print_render::{
     Ends, FontSetting, FontSize, FrameStyle, Job, Length, Ligatures, LineDistribution, LineSpacing,
     MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, Overlay, OverviewError, QrEcc, Symbol, SymbolFonts,
     SymbolGroup, VAlign, VBox, Vertical, VerticalSetting, ViewBox, cable_diameter_in_range,
-    column_gap_in_range, draw_stroke_in_range, escape_unicode, find_fonts, font_overview,
-    is_font_file, line_gap_in_range, max_len_in_range, measure_extra_valid,
+    column_gap_in_range, draw_stroke_in_range, escape_unicode, font_overview, is_font_file,
+    line_gap_in_range, max_len_in_range, measure_extra_valid, widths_name,
 };
 pub use pt_print_render::{
     FileImageSource, FontDetails, FontFamily, FontGroup, FontProvider, ImageSource, RenderError,

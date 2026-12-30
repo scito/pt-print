@@ -13,6 +13,7 @@ use pt_print_render::{
 
 use crate::arguments::{Arguments, OptionId, TransportKind};
 use crate::config::ConfigValues;
+use crate::font_query::valid_filters;
 use crate::jobs::{label_settings, split_escaped};
 use crate::platform::Platform;
 use crate::records::{Filler, MAX_RECORDS, Records, Source, UnknownPlaceholder};
@@ -221,6 +222,9 @@ pub enum ValidationError {
     /// V51 (FR-EXT-15): the picture of `--list-symbols` without a word and `--force`.
     #[error("Option --preview requires a word, a group or --force with --list-symbols")]
     PictureWithoutWord,
+    /// V57 (FR-EXT-13): an unknown filter of `--list-fonts`.
+    #[error("unknown property ':{0}' for --list-fonts, use {valid}", valid = valid_filters())]
+    UnknownFontProperty(String),
 }
 
 impl ValidationError {
@@ -246,6 +250,7 @@ impl ValidationError {
             Self::SequenceWithData => "V56",
             Self::FontSample => "V50",
             Self::PictureWithoutWord => "V51",
+            Self::UnknownFontProperty(_) => "V57",
             Self::TransportsExclusive(_) => "V7",
             Self::RequiresBluetooth(..) => "V8",
             Self::RequiresLp(_) => "V9",
