@@ -5,17 +5,16 @@
 use std::f64::consts::PI;
 
 use crate::bitmap::Bitmap;
-use crate::compose::{Context, LabelStyle, RenderError, RenderEvent, text_block};
+use crate::compose::{Context, LabelStyle, RenderError, text_block};
 use crate::font_size::FontSize;
 use crate::frame::Frame;
-use crate::layout_option::LayoutOption;
 use crate::length::Length;
-use crate::line::{Line, first_text};
+use crate::line::Line;
 use crate::max_len::{self, Limit};
 use crate::numeric::round_u32;
 use crate::rotate;
 use crate::settings::JobSettings;
-use crate::text::{Align, Rendered, TextError};
+use crate::text::{Align, LengthLimit, Rendered, TextError};
 use crate::vertical::{Angle, VAlign};
 
 /// Width of a fold mark: 0.3 mm (Q-130).
@@ -76,7 +75,7 @@ fn wrap_area(diameter: Option<Length>, length: u32, dpi: u32) -> u32 {
 /// go inside (FR-OUT-09).
 ///
 /// # Errors
-/// [`TextError::FlagTooShort`], [`TextError::LongerThanHalf`] (with `-f` a warning) and the
+/// [`TextError::FlagTooShort`], [`TextError::TooLong`] (with `-f` a warning) and the
 /// errors of the text block.
 pub(crate) fn render_flag(
     context: &mut Context<'_>,
@@ -130,19 +129,15 @@ fn copies(
 ) -> Result<(Bitmap, Bitmap, Option<FontSize>), RenderError> {
     let text = geometry.text;
     let half = copy_style(style, lines, JobSettings::default().angle);
-    let limit = half_limit(Length::Px(text));
+    let limit = half_limit(text, 1);
     let copy = match max_len::fit(context, &half, text, |context, style| {
         text_block(context, lines, style, Some(limit), false)
     })? {
         Ok(copy) => copy,
         Err(attempt) => {
             let copy = context.keep(attempt);
-            context.tolerate(TextError::LongerThanHalf {
-                line: first_text(lines),
-                length: copy.bitmap.width(),
-                half: text,
-                dpi: style.resolution.along,
-            })?;
+            let dpi = style.resolution.along;
+            context.tolerate(limit.too_long(lines, copy.bitmap.width(), dpi))?;
             copy
         }
     };
@@ -170,32 +165,10 @@ fn rotated_copies(
     geometry: Geometry,
 ) -> Result<(Bitmap, Bitmap, Option<FontSize>), RenderError> {
     let text = geometry.text;
-    let stretch = style.resolution.stretch();
-    // the unrotated block is rendered at the dpi across the tape (FR-LAY-06)
     let half = copy_style(style, lines, Angle::ThreeQuarters);
-    let limit = half_limit(Length::Px(text / stretch));
-    let start = context.events.len();
-    let as_half = |error: TextError| match error {
-        TextError::TooLong { line, length, .. } => TextError::LongerThanHalf {
-            line,
-            length: length.saturating_mul(stretch),
-            half: text,
-            dpi: style.resolution.along,
-        },
-        other => other,
-    };
-    let copy = match rotate::render_rotated(context, lines, &half, Some(limit)) {
-        Ok(copy) => copy,
-        Err(RenderError::Text(error)) => return Err(as_half(error).into()),
-        Err(error) => return Err(error),
-    };
-    for event in context.events.iter_mut().skip(start) {
-        if let RenderEvent::Forced(RenderError::Text(error)) = event
-            && matches!(error, TextError::TooLong { .. })
-        {
-            *error = as_half(error.clone());
-        }
-    }
+    // the unrotated block is rendered at the dpi across the tape (FR-LAY-06)
+    let limit = half_limit(text, style.resolution.stretch());
+    let copy = rotate::render_rotated(context, lines, &half, Some(limit))?;
     let along = match style.settings.valign {
         VAlign::Bottom => Align::Left,
         VAlign::Center => Align::Center,
@@ -206,12 +179,13 @@ fn rotated_copies(
     Ok((left, right, copy.size))
 }
 
-/// The limit of one copy: at most `length` long.
-fn half_limit(length: Length) -> Limit {
+/// The limit of one copy: the text space of a half in px ([`Limit::stretch`]).
+fn half_limit(text: u32, stretch: u32) -> Limit {
     Limit {
-        length,
-        option: LayoutOption::MaxLen,
+        length: Length::Px(text),
+        source: LengthLimit::HalfFlag,
         fixed: false,
+        stretch,
     }
 }
 

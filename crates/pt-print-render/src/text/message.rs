@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Events and errors of text, with their texts (FR-TXT, FR-CLI-14).
 
+use std::fmt;
+
 use crate::font_size::FontSize;
 use crate::layout_option::LayoutOption;
 use crate::length::{Length, px_to_mm};
@@ -92,46 +94,22 @@ pub enum TextError {
         /// The text line.
         line: usize,
     },
-    /// FR-LAY-02, FR-LAY-04 (M11.7, M11.8, Q-144 (2), Q-145 (2)): a text block longer than
-    /// `--max-length` or `--fixed-length`.
-    #[error(
-        "text '{line}' is longer than --{option}: {} mm ({length} px), --{option} {} mm ({max_px} px)",
-        mm(*length, *dpi),
-        max_len_mm(*max_len, *dpi)
-    )]
+    /// FR-LAY-02, FR-LAY-04, FR-LAY-08 (M11.7, M11.8, M11.11, Q-144 (2), Q-145 (2), Q-148 (3)):
+    /// a text block is too long.
+    #[error("text '{line}' is longer than {excess}")]
     TooLong {
         /// The first line of the block as given.
         line: String,
-        /// `--max-length` or `--fixed-length`.
-        option: LayoutOption,
-        /// Length of the block in px.
-        length: u32,
-        /// The limit as given.
-        max_len: Length,
-        /// The limit in px.
-        max_px: u32,
-        /// The dpi along the tape.
-        dpi: u32,
+        /// How long it is and may be.
+        excess: Excess,
     },
-    /// FR-LAY-05 (M11.9, Q-146 (2)): with `-W` a word longer than `--max-length` or `--fixed-length`.
-    #[error(
-        "word '{word}' is longer than --{option}: {} mm ({length} px), --{option} {} mm ({max_px} px)",
-        mm(*length, *dpi),
-        max_len_mm(*max_len, *dpi)
-    )]
+    /// FR-LAY-05, FR-LAY-08 (M11.9, Q-146 (2), Q-250): with `-W` a word is too long.
+    #[error("word '{word}' is longer than {excess}")]
     WordTooLong {
         /// The first word that is too long.
         word: String,
-        /// `--max-length` or `--fixed-length`.
-        option: LayoutOption,
-        /// Width of the word in px.
-        length: u32,
-        /// The limit as given.
-        max_len: Length,
-        /// The limit in px.
-        max_px: u32,
-        /// The dpi along the tape.
-        dpi: u32,
+        /// How long it is and may be.
+        excess: Excess,
     },
     /// FR-LAY-08 (M11.11, Q-148 (2)): no text space is left in the halves of a flag label.
     #[error(
@@ -147,22 +125,6 @@ pub enum TextError {
         /// The dpi along the tape.
         dpi: u32,
     },
-    /// FR-LAY-08 (M11.11, Q-148 (3)): a copy longer than the text space of its half.
-    #[error(
-        "text '{line}' is longer than half of the flag: {} mm ({length} px), half {} mm ({half} px)",
-        mm(*length, *dpi),
-        mm(*half, *dpi)
-    )]
-    LongerThanHalf {
-        /// The first line of the block as given.
-        line: String,
-        /// Length of the copy in px.
-        length: u32,
-        /// The text space of a half in px.
-        half: u32,
-        /// The dpi along the tape.
-        dpi: u32,
-    },
     /// FR-TXT-05.
     #[error("Font size {size} too large for {lines} lines")]
     TooLarge {
@@ -173,12 +135,54 @@ pub enum TextError {
     },
 }
 
+/// What limits the length of a text block (FR-LAY-02, FR-LAY-04, FR-LAY-08).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LengthLimit {
+    /// `--max-length`.
+    MaxLen,
+    /// `--fixed-length`.
+    FixedLen,
+    /// The text space in each half of a flag label.
+    HalfFlag,
+}
+
+/// A length and the limit that it exceeds; `Display` is the end of the message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Excess {
+    /// The length in px.
+    pub length: u32,
+    /// What limits it.
+    pub limit: LengthLimit,
+    /// The longest length allowed, as given.
+    pub max: Length,
+    /// The dpi along the tape.
+    pub dpi: u32,
+}
+
+impl fmt::Display for Excess {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (limit, short) = match self.limit {
+            LengthLimit::MaxLen => ("--max-length", "--max-length"),
+            LengthLimit::FixedLen => ("--fixed-length", "--fixed-length"),
+            LengthLimit::HalfFlag => ("half of the flag", "half"),
+        };
+        write!(
+            formatter,
+            "{limit}: {} mm ({} px), {short} {} mm ({} px)",
+            mm(self.length, self.dpi),
+            self.length,
+            max_len_mm(self.max, self.dpi),
+            self.max.to_px(self.dpi)
+        )
+    }
+}
+
 /// `px` along the tape in mm with one decimal place (FR-LAY-02).
 fn mm(px: u32, dpi: u32) -> String {
     format!("{:.1}", px_to_mm(px, dpi))
 }
 
-/// `--max-length` in mm with one decimal place: as given, or from px.
+/// The longest length in mm with one decimal place: as given, or from px.
 fn max_len_mm(max_len: Length, dpi: u32) -> String {
     match max_len {
         Length::CentiMm(centi) => format!("{:.1}", f64::from(centi) / 100.0),

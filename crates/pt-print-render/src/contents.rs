@@ -151,9 +151,7 @@ pub(crate) fn of_job(
 fn text_sides(error: &TextError, settings: &JobSettings, align: Align) -> Option<Vec<Side>> {
     let across = match error {
         TextError::TooLarge { .. } => true,
-        TextError::TooLong { .. }
-        | TextError::WordTooLong { .. }
-        | TextError::LongerThanHalf { .. } => false,
+        TextError::TooLong { .. } | TextError::WordTooLong { .. } => false,
         _ => return None,
     };
     // the block before it is turned: rows cut by --valign, columns by -a
@@ -243,6 +241,8 @@ fn cuts(image: &Bitmap, side: Side, (top, bottom): (u32, u32)) -> Vec<Cut> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Length;
+    use crate::text::{Excess, LengthLimit};
 
     #[test]
     fn fr_prv_01_sides_of_a_turned_block() {
@@ -267,11 +267,14 @@ mod tests {
             size: FontSize::points(40),
             lines: 1,
         };
-        let too_long = TextError::LongerThanHalf {
+        let too_long = TextError::TooLong {
             line: String::new(),
-            length: 2,
-            half: 1,
-            dpi: 180,
+            excess: Excess {
+                length: 2,
+                limit: LengthLimit::HalfFlag,
+                max: Length::Px(1),
+                dpi: 180,
+            },
         };
         let lost = |error, settings: JobSettings| text_sides(error, &settings, Align::Left);
         let top = JobSettings {

@@ -2870,7 +2870,7 @@ mod tests {
             assert_eq!(clipped.width(), 142);
             assert!(events.iter().any(|event| matches!(
                 event,
-                RenderEvent::Forced(RenderError::Text(TextError::LongerThanHalf { .. }))
+                RenderEvent::Forced(RenderError::Text(TextError::TooLong { .. }))
             )));
             // the outer ends keep their ink
             assert!((0..76).any(|y| clipped.get(0, y) || clipped.get(1, y)));

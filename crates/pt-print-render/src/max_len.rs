@@ -6,12 +6,11 @@
 use crate::bitmap::Bitmap;
 use crate::compose::{Attempt, Context, LabelStyle, RenderError, text_block};
 use crate::font_size::FontSize;
-use crate::layout_option::LayoutOption;
 use crate::length::Length;
 use crate::line::{Line, first_text};
 use crate::settings::JobSettings;
 use crate::size_search;
-use crate::text::{Align, Rendered, TextError};
+use crate::text::{Align, Excess, LengthLimit, Rendered, TextError};
 
 /// Range of `--max-length` and `--fixed-length` (FR-LAY-01, Q-130 (4), Q-145 (1)): 1–1000 mm in hundredths of a millimetre.
 const RANGE_CENTI_MM: std::ops::RangeInclusive<u32> = 100..=100_000;
@@ -31,10 +30,13 @@ pub(crate) type Fitted = Result<Rendered, Attempt<Rendered>>;
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Limit {
     pub length: Length,
-    /// The option it comes from, for messages.
-    pub option: LayoutOption,
+    /// Where it comes from, for messages.
+    pub source: LengthLimit,
     /// Whether the block is exactly that long, not at most.
     pub fixed: bool,
+    /// Dots of the label for each dot of the block: 2 for the half of a flag whose block is
+    /// rendered at the dpi across and stretched after turning, in high resolution.
+    pub stretch: u32,
 }
 
 impl Limit {
@@ -42,13 +44,15 @@ impl Limit {
     pub fn of(settings: &JobSettings) -> Option<Self> {
         let at_most = settings.max_len.map(|length| Self {
             length,
-            option: LayoutOption::MaxLen,
+            source: LengthLimit::MaxLen,
             fixed: false,
+            stretch: 1,
         });
         at_most.or(settings.fixed_len.map(|length| Self {
             length,
-            option: LayoutOption::FixedLen,
+            source: LengthLimit::FixedLen,
             fixed: true,
+            stretch: 1,
         }))
     }
 
@@ -60,15 +64,26 @@ impl Limit {
         }
     }
 
+    /// The limit in dots of a block with this `dpi`.
+    pub fn to_px(self, dpi: u32) -> u32 {
+        self.length.to_px(dpi) / self.stretch
+    }
+
     /// The error for a block of `length` px at `dpi` along the label.
     pub fn too_long(self, lines: &[Line], length: u32, dpi: u32) -> TextError {
         TextError::TooLong {
             line: first_text(lines),
-            option: self.option,
-            length,
-            max_len: self.length,
-            max_px: self.length.to_px(dpi),
-            dpi,
+            excess: self.excess(length, dpi),
+        }
+    }
+
+    /// A `length` in px at `dpi` that is longer than the limit.
+    pub fn excess(self, length: u32, dpi: u32) -> Excess {
+        Excess {
+            length: length.saturating_mul(self.stretch),
+            limit: self.source,
+            max: self.length,
+            dpi: dpi.saturating_mul(self.stretch),
         }
     }
 }
@@ -90,7 +105,7 @@ pub(crate) fn within_length(
     let Some(limit) = limit else {
         return render(context, style);
     };
-    let max_px = limit.length.to_px(style.resolution.along);
+    let max_px = limit.to_px(style.resolution.along);
     let block = match fit(context, style, max_px, render)? {
         Ok(block) => block,
         Err(attempt) => too_long(context, attempt, lines, style, limit)?,
@@ -148,7 +163,7 @@ fn too_long(
     style: &LabelStyle,
     limit: Limit,
 ) -> Result<Rendered, RenderError> {
-    let max_px = limit.length.to_px(style.resolution.along);
+    let max_px = limit.to_px(style.resolution.along);
     let block = context.keep(attempt);
     let dpi = style.resolution.along;
     context.tolerate(limit.too_long(lines, block.bitmap.width(), dpi))?;

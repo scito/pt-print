@@ -173,7 +173,6 @@ impl RenderError {
                     TextError::TooLarge { .. }
                         | TextError::TooLong { .. }
                         | TextError::WordTooLong { .. }
-                        | TextError::LongerThanHalf { .. }
                 )
         )
     }

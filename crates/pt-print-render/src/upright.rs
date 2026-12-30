@@ -305,7 +305,7 @@ impl Block<'_> {
 
     /// The limit in px at the dpi across the tape.
     fn limit_px(&self) -> Option<i64> {
-        let px = |limit: Limit| i64::from(limit.length.to_px(self.resolution.along));
+        let px = |limit: Limit| i64::from(limit.to_px(self.resolution.along));
         self.limit.map(px)
     }
 
@@ -456,11 +456,7 @@ pub(crate) fn render_upright(
     };
     let Rendered { bitmap, size } = render_block(context, &block, style)?;
     let bitmap = match fixed {
-        Some(limit) => fit_rows(
-            &bitmap,
-            limit.length.to_px(resolution.along),
-            along(style.align()),
-        ),
+        Some(limit) => fit_rows(&bitmap, limit.to_px(resolution.along), along(style.align())),
         None => bitmap,
     };
     let turned = if style.settings.angle == Angle::ThreeQuarters {
@@ -473,7 +469,7 @@ pub(crate) fn render_upright(
     let bitmap = match fixed {
         // exactly the length along the tape, also in high resolution
         Some(limit) => {
-            let length = limit.length.to_px(style.resolution.along);
+            let length = limit.to_px(style.resolution.along);
             max_len::fit_to(&label, length, Align::Left)
         }
         None => label,
@@ -541,7 +537,7 @@ fn render_block(
     if let Some(limit) = block.limit.filter(|_| !block.fits_along(&layout)) {
         let dpi = block.resolution.along;
         problems.report(limit.too_long(block.lines, bitmap.height(), dpi))?;
-        bitmap = fit_rows(&bitmap, limit.length.to_px(dpi), along(style.align()));
+        bitmap = fit_rows(&bitmap, limit.to_px(dpi), along(style.align()));
     }
     context.events.extend(problems.into_warnings());
     Ok(Rendered::new(bitmap, automatic.then_some(size)))

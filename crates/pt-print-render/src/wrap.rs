@@ -59,7 +59,7 @@ pub(crate) fn render_wrapped(
         let face = context.face(&font.font, &font.symbol_fonts, settings.ligatures)?;
         faces.push(face.with_direction(*direction));
     }
-    let limit_px = i64::from(limit.length.to_px(style.resolution.along));
+    let limit_px = i64::from(limit.to_px(style.resolution.along));
     let mut search = Wrapper::new(&hard, (&fonts, &faces, &directions), style);
     let (size, broken) = if line::is_automatic(&fonts) {
         match search.automatic(context.engine, limit_px) {
@@ -354,7 +354,7 @@ impl<'a> Wrapper<'a> {
         limit: Limit,
     ) -> Result<Rendered, RenderError> {
         let resolution = self.style.resolution;
-        let limit_px = limit.length.to_px(resolution.along);
+        let limit_px = limit.to_px(resolution.along);
         let mut longest = None;
         let mut first = None;
         let lines = self.hard.iter().zip(self.faces.iter().zip(self.fonts));
@@ -373,11 +373,7 @@ impl<'a> Wrapper<'a> {
         let (word, width) = first.unwrap_or_default();
         let error = TextError::WordTooLong {
             word,
-            option: limit.option,
-            length: width,
-            max_len: limit.length,
-            max_px: limit_px,
-            dpi: resolution.along,
+            excess: limit.excess(width, resolution.along),
         };
         let error = tolerated(error, self.style.force)?;
         let wide = i64::from(longest.unwrap_or(limit_px).max(limit_px));

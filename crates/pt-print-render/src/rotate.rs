@@ -102,7 +102,7 @@ fn half_turn(
         .width()
         .saturating_add(u32::try_from(space).unwrap_or(0))
         .max(1);
-    let length = limit.length.to_px(style.resolution.along);
+    let length = limit.to_px(style.resolution.along);
     Ok(copy.map(|bitmap| tile(&bitmap, period, length)))
 }
 
@@ -116,7 +116,7 @@ fn quarter_turn(
 ) -> Result<Rendered, RenderError> {
     // rendered at the dpi across the tape and stretched after turning, like images (FR-PRN-07)
     let resolution = Resolution::square(style.resolution.across);
-    let length_px = limit.map(|limit| limit.length.to_px(resolution.along));
+    let length_px = limit.map(|limit| limit.to_px(resolution.along));
     let unrotated = LabelStyle {
         print_width: length_px.unwrap_or(UNLIMITED),
         resolution,
@@ -162,11 +162,9 @@ fn quarter_turn(
     .stretch_along(style.resolution.stretch());
     let bitmap = match limit {
         // exactly the length along the tape, also in high resolution
-        Some(limit) if repeat || fixed => max_len::fit_to(
-            &turned,
-            limit.length.to_px(style.resolution.along),
-            Align::Left,
-        ),
+        Some(limit) if repeat || fixed => {
+            max_len::fit_to(&turned, limit.to_px(style.resolution.along), Align::Left)
+        }
         _ => turned,
     };
     Ok(Rendered::new(bitmap, size))
@@ -177,7 +175,7 @@ fn quarter_turn(
 fn blank(style: &LabelStyle, limit: Option<Limit>, size: Option<FontSize>) -> Rendered {
     let length = limit
         .filter(|limit| limit.fixed)
-        .map_or(0, |limit| limit.length.to_px(style.resolution.along));
+        .map_or(0, |limit| limit.to_px(style.resolution.along));
     Rendered::new(Bitmap::new(length, style.print_width), size)
 }
 
@@ -210,7 +208,7 @@ fn compact_block(
         }
         Err(error) => return Err(error),
     };
-    let length_px = limit.map(|limit| limit.length.to_px(style.resolution.along));
+    let length_px = limit.map(|limit| limit.to_px(style.resolution.along));
     match (limit, length_px) {
         // without ink it has no length (Q-248)
         (Some(limit), Some(length)) if bitmap.width() > 0 && bitmap.height() > length => {
@@ -312,7 +310,7 @@ fn too_long(
     context.tolerate(limit.too_long(lines, bitmap.height(), style.resolution.along))?;
     Ok(fit_rows(
         bitmap,
-        limit.length.to_px(style.resolution.along),
+        limit.to_px(style.resolution.along),
         style.settings.valign,
     ))
 }

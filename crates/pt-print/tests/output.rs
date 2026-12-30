@@ -909,6 +909,67 @@ fn fr_lay_09_vertical_config_keys() {
     );
 }
 
+/// Q-250: a word that is too long names half of the flag, as a text does.
+#[test]
+fn fr_lay_08_too_long_names_half_of_the_flag() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = "text 'Kommunikation' is longer than half of the flag: ";
+    let word = "word 'Kommunikation' is longer than half of the flag: ";
+    let (half, high) = ("half 7.8 mm (55 px)", "half 7.7 mm (109 px)");
+    for (options, start, half) in [
+        (&["--max-length", "20"][..], text, half),
+        (&["--fixed-length", "20"], text, half),
+        (&["--max-length", "20", "-H"], text, high),
+        (&["--max-length", "20", "-W"], word, half),
+        (&["--fixed-length", "20", "-W"], word, half),
+        (&["--fixed-length", "20", "-W", "-H"], word, high),
+    ] {
+        let args = [&["-F", "-s", "14"], options, &["Kommunikation"]].concat();
+        let outcome = write(&CliRunner::new(), dir.path(), &args);
+        assert_eq!(outcome.code, 1, "{options:?} {outcome:?}");
+        assert!(outcome.stderr.starts_with(start), "{options:?} {outcome:?}");
+        let end = format!("), {half}\n");
+        assert!(outcome.stderr.contains(&end), "{options:?} {outcome:?}");
+        let outcome = write(
+            &CliRunner::new(),
+            dir.path(),
+            &[&["-f"], &args[..]].concat(),
+        );
+        assert_eq!(outcome.code, 0, "{options:?} {outcome:?}");
+        let warning = outcome.stdout.lines().find(|line| line.contains("warning"));
+        let warning = warning.unwrap();
+        assert!(warning.starts_with(&format!("warning: {start}")));
+        assert!(warning.ends_with(&format!("), {half}, clipped")));
+    }
+}
+
+/// With `-r` the length of the unrotated block counts, named in dots of the label.
+#[test]
+fn fr_lay_08_rotated_text_longer_than_half_of_the_flag() {
+    let dir = tempfile::tempdir().unwrap();
+    let lines = ["-t", "a", "-n", "b", "-n", "c", "-n", "d"];
+    for (options, half) in [
+        (&["--max-length", "20"][..], "half 7.8 mm (55 px)"),
+        (&["--fixed-length", "20"], "half 7.8 mm (55 px)"),
+        (&["--fixed-length", "20", "-H"], "half 7.7 mm (109 px)"),
+    ] {
+        let args = [&["-F", "-r", "-s", "12"], options, &lines].concat();
+        let start = "text 'a' is longer than half of the flag: ";
+        let outcome = write(&CliRunner::new(), dir.path(), &args);
+        assert_eq!(outcome.code, 1, "{options:?} {outcome:?}");
+        assert!(outcome.stderr.starts_with(start), "{options:?} {outcome:?}");
+        assert!(outcome.stderr.contains(&format!("), {half}\n")));
+        let outcome = write(
+            &CliRunner::new(),
+            dir.path(),
+            &[&["-f"], &args[..]].concat(),
+        );
+        assert_eq!(outcome.code, 0, "{options:?} {outcome:?}");
+        assert!(outcome.stdout.contains(&format!("warning: {start}")));
+        assert!(outcome.stdout.contains(&format!("), {half}, clipped\n")));
+    }
+}
+
 /// Upside down one copy is at most as long as the length; the message names the option given.
 #[test]
 fn fr_lay_07_too_long_names_the_option() {

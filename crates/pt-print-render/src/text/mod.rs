@@ -28,7 +28,7 @@ pub use engine::{
 };
 pub(crate) use face::SymbolSource;
 pub use face::{Face, Ligatures};
-pub use message::{TextError, TextEvent};
+pub use message::{Excess, LengthLimit, TextError, TextEvent};
 
 /// Smallest font size in whole points tried by the automatic search (FR-TXT-04).
 pub const MIN_FONT_SIZE: u32 = 4;

@@ -56,6 +56,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - A formula that is only space, e.g. `--latex -t '-$\,$'`, no longer moves the text across the tape (FR-TXT-07, FR-TEX-03).
 - Text without ink in several columns, e.g. `pt-print --vertical --column-gap 1 ' ' -n ' '`, prints nothing; until now the search for the font size practically did not end (FR-LAY-09, Q-251). With `--fixed-length` it is blank tape of this length.
 - `--rotate-repeat --angle 180` with a text longer than `--fixed-length` names this option in the message, not `--max-length` (FR-LAY-07)
+- A word that is too long for a flag label (`-F -W`) is reported as `word '<word>' is longer than half of the flag: …`, as a text without `-W`, not with `--max-length` (FR-LAY-08, Q-250)
 
 ## [0.3.1] - 2026-12-28
 

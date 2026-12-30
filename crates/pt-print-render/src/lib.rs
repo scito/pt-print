@@ -87,8 +87,8 @@ pub use settings::{FontSetting, FontSettings, JobSettings, Setting};
 pub use symbol_fonts::SymbolFonts;
 pub use symbols::{Symbol, SymbolGroup, find_symbols, symbol_groups};
 pub use text::{
-    Align, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, Ligatures,
-    MAX_TEXT_THRESHOLD, MIN_FONT_SIZE, TextError, TextEvent,
+    Align, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, Excess, LengthLimit,
+    Ligatures, MAX_TEXT_THRESHOLD, MIN_FONT_SIZE, TextError, TextEvent,
 };
 pub use vertical::{
     Angle, LineDistribution, LineSpacing, VAlign, VBox, cable_diameter_in_range,
