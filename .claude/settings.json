@@ -19,17 +19,17 @@
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
-      "Bash(git show:*)"
+      "Bash(git show:*)",
+      "Bash(target/debug/pt-print:*)",
+      "Bash(target/release/pt-print:*)",
+      "Bash(git commit:*)"
     ],
     "ask": [
       "Bash(cargo test:*--ignored*)",
       "Bash(cargo insta accept:*)",
       "Bash(cargo insta review:*)",
       "Bash(cargo add:*)",
-      "Bash(cargo update:*)",
-      "Bash(target/debug/pt-print:*)",
-      "Bash(target/release/pt-print:*)",
-      "Bash(git commit:*)"
+      "Bash(cargo update:*)"
     ],
     "deny": [
       "Bash(git push:*)",
