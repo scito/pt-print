@@ -641,7 +641,7 @@ pt-print --sequence 100:500:100 'Box {n}' -Q 'https://example.com/box/{n}'
 - `--copies 2` prints the whole series twice. With `--multi-label`, a number can have several labels: `--multi-label --sequence 1:3 'Port {n}' -C 'Cable {n}'`.
 - `-P` shows the first 5 labels, `-w label.png` writes `label-1.png`, `label-2.png` ….
 - If the series stops with an error, e.g. because the tape is used up, a message says where: `stopped at {n} = 17 (17 of 24)`. Print the rest with `--sequence 17:24`. Label 16 can still be in the printer, printed but not cut: it comes out with the next label, perhaps together with a first print of label 17. If only one label is left, add `--auto-cut`, otherwise the new label is not cut off from them.
-- With `-v` a line after every label shows how far the series is: `printed {n} = 16 (16 of 24)`; `sent` instead of `printed` for printers that the program does not wait for. With `--copies` alone: `printed copy 2 of 3`.
+- With `-v` a line after every label shows how far the series is: `printed {n} = 16 (16 of 24)`; `sent` instead of `printed` for printers that the program does not wait for. With `--copies` alone: `printed copy 2 of 3`, and with `--cut-every` for a strip printed at once `printed copies 1-2 of 4`.
 - More than 1000 numbers need `-f`.
 
 This example is run by the tests:

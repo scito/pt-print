@@ -132,8 +132,16 @@ pub enum Event {
 pub enum DoneLabel {
     /// A record of `--sequence` or `--data`, with the copy if there are several.
     Record(RecordPlace),
-    /// A copy of a label that is no series: number and how many there are.
-    Copy(u32, u32),
+    /// Copies of a label that is no series: one, or those of a strip printed as one page
+    /// (Q-243).
+    Copies {
+        /// Number of the first copy, from 1.
+        first: u32,
+        /// Number of the last copy.
+        last: u32,
+        /// How many there are.
+        of: u32,
+    },
 }
 
 /// Receives [`Event`]s.
@@ -971,6 +979,8 @@ struct JobPages {
     order: Vec<usize>,
     copies: u32,
     strips: Strips,
+    /// The strips if every page is one of them (Q-149).
+    joined: Option<Strips>,
 }
 
 impl JobPages {
@@ -998,6 +1008,7 @@ impl JobPages {
             order: (0..labels.len()).collect(),
             copies: strips.copies,
             strips,
+            joined: None,
         }
     }
 
@@ -1028,6 +1039,7 @@ impl JobPages {
             order,
             copies: 1,
             strips: Strips::new(1, 1, 1),
+            joined: Some(strips),
         })
     }
 }
@@ -1119,7 +1131,10 @@ fn print_pages(
         let wait = reference || (bluetooth && last && !chain);
         print_page(session, &page, reporter, debug, wait, debug_on).map_err(located)?;
         if let Some(place_of) = progress
-            && let Some(label) = done_label(place_of, section, sections, several)
+            && let Some(label) = job
+                .joined
+                .map(|strips| done_strip(strips, index))
+                .or_else(|| done_label(place_of, section, sections, several))
         {
             reporter.report(Event::LabelDone {
                 label,
@@ -1148,7 +1163,21 @@ fn done_label(
         }
         None => copy
             .filter(|_| last)
-            .map(|(copy, copies)| DoneLabel::Copy(copy, copies)),
+            .map(|(copy, copies)| DoneLabel::Copies {
+                first: copy,
+                last: copy,
+                of: copies,
+            }),
+    }
+}
+
+/// The copies of the strip `index` (from 0) that is printed as one page (Q-243).
+fn done_strip(strips: Strips, index: u32) -> DoneLabel {
+    let before = index.saturating_mul(strips.size);
+    DoneLabel::Copies {
+        first: before.saturating_add(1),
+        last: before.saturating_add(strips.size).min(strips.copies),
+        of: strips.copies,
     }
 }
 

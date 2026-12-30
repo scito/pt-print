@@ -315,3 +315,47 @@ fn fr_prv_01_preview_shows_the_strips() {
         "{outcome:?}"
     );
 }
+
+/// The lines of `-v` (Q-243).
+fn progress(pages: usize, args: &[&str]) -> Vec<String> {
+    let (outcome, _) = print("PT-P710BT", pages, &[&["-v"], args].concat());
+    let lines = outcome.stdout.lines();
+    lines
+        .filter(|line| line.starts_with("printed "))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn fr_ext_19_a_line_per_strip() {
+    assert_eq!(
+        progress(2, &["--copies", "4", "--cut-every", "2"]),
+        ["printed copies 1-2 of 4", "printed copies 3-4 of 4"]
+    );
+    assert_eq!(
+        progress(3, &["--copies", "5", "--cut-every", "2"])[1..],
+        ["printed copies 3-4 of 5", "printed copy 5 of 5"]
+    );
+    assert_eq!(
+        progress(1, &["--copies", "3", "--cut-every", "0"]),
+        ["printed copies 1-3 of 3"]
+    );
+    assert_eq!(
+        progress(2, &["--copies", "2", "--cut-every", "1"]),
+        ["printed copy 1 of 2", "printed copy 2 of 2"]
+    );
+    // too long for one page: the printer reports every copy
+    let pads = ["-p", "100mm"].repeat(5);
+    let long = progress(
+        3,
+        &[&["--copies", "3", "--cut-every", "0"], &pads[..]].concat(),
+    );
+    assert_eq!(
+        long,
+        [
+            "printed copy 1 of 3",
+            "printed copy 2 of 3",
+            "printed copy 3 of 3"
+        ]
+    );
+}

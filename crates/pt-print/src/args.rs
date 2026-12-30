@@ -5,7 +5,6 @@
 //! combinations and values is in `pt-print-core` (NFR-12).
 
 use std::ffi::OsString;
-
 use std::ops::RangeInclusive;
 use std::str::FromStr;
 

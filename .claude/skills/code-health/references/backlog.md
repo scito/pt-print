@@ -6,7 +6,6 @@ State of 2026-12-30, commit db26092, from reading all production code. IDs are s
 
 | ID | What happens | Demanded | Place |
 |---|---|---|---|
-| E6 | `-v` with strips (`--cut-every` other than 1) prints no progress line | FR-EXT-19, Q-243: one line per strip | `done_label` in `core/printer.rs` |
 
 ## Refactorings
 

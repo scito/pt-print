@@ -35,7 +35,7 @@ Complexity as in `AGENTS.md`; "after" names the steps that must be done before.
 | M14.1 | E1, E2, R1 | **behavior** `fix: range of copies and timeout in the configuration file`: `copies` and `timeout` get the range of the command line when the file is read, and an unsigned type from there on (`ConfigValues`, `Arguments`, `Settings`); no `try_from(…).unwrap_or(1)` in `printer.rs` and `lp.rs`; product and sums in `image()` of `core/preview.rs` saturate in a wide enough type | Tests with 0, `u32::MAX` and one more for file and command line; `-P --copies 4000000000 --cut-every 0` does not panic; the error text is that of other values out of range (FR-CFG-02, FR-CFG-04) | medium: core and CLI; type of public fields | – | done |
 | M14.2 | E3, part of R18 | **behavior** `fix: --debug --compress without empty raster lines`: `pt_print_protocol::command` tells whether bytes are a raster line (`47` and `5A`); `DebugSink` asks it | Test with `--debug --compress`; no command byte left in core (metric "protocol byte" 0) | medium: protocol and core | – | done |
 | M14.3 | E4 | **behavior** `fix: --cut-every shows the value as given in the error`; look for the same mistake at the other callers of `strict_number` | Test with `0100` for every option with a number (D4) | low: CLI | – | done |
-| M14.4 | E6 | **behavior** `feat: -v shows a line for every strip` (Q-243): `printed copies 1-2 of 4`, `sent …` as for copies; a strip of one copy as before; first FR-EXT-19 | Tests for `--cut-every` 1, 2 with a remainder, 0, and with a strip too long for one page | medium: core and CLI | – | open |
+| M14.4 | E6 | **behavior** `feat: -v shows a line for every strip` (Q-243): `printed copies 1-2 of 4`, `sent …` as for copies; a strip of one copy as before; first FR-EXT-19 | Tests for `--cut-every` 1, 2 with a remainder, 0, and with a strip too long for one page | medium: core and CLI | – | done |
 | M14.5 | R22 | `docs: comments and status agree with the specification`: V5 and V6 in `args.rs` and `validate.rs`, doc comment of `margin_dots`, duplicate doc comment of `Parsed::ListBluetooth`, module docs of `vertical.rs` and `length.rs`, milestones and V numbers in `docs/architecture.md` | Metric "stale documentation" 0 | low: comments | – | open |
 | M14.6 | R23 | `chore: health.py in check.sh and the CI` (Q-246): without `--clippy`, a job of its own or a step of `lint` in `ci.yml`; architecture test that core and CLI contain no command bytes, if the metric is not enough | `scripts/check.sh --quick` runs it; a trial violation in a copy fails | low: scripts and CI | M14.2, M14.5 | open |
 
@@ -106,6 +106,7 @@ Made during the implementation, for the final report.
 | Step | Decision | Reason |
 |---|---|---|
 | M14.1 | Plain `u32` for `copies` instead of `NonZeroU32` | 0 is refused when the value is read, and `Strips::new` protects itself; a type of its own would need conversions at every place |
+| M14.4 | If the copies of a strip are printed as separate pages, `-v` keeps one line per copy | the printer reports every copy there; the answer to Q-243 was meant for strips that are one page |
 
 ## Where the findings on data structures and asymmetries are
 

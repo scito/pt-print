@@ -192,7 +192,10 @@ fn label_done(label: &DoneLabel, printed: bool) -> String {
     let verb = if printed { "printed" } else { "sent" };
     match label {
         DoneLabel::Record(place) => format!("{verb} {}", place.label()),
-        DoneLabel::Copy(copy, copies) => format!("{verb} copy {copy} of {copies}"),
+        DoneLabel::Copies { first, last, of } if first == last => {
+            format!("{verb} copy {first} of {of}")
+        }
+        DoneLabel::Copies { first, last, of } => format!("{verb} copies {first}-{last} of {of}"),
     }
 }
 
