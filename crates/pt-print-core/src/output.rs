@@ -403,6 +403,12 @@ impl Rendered {
         }
     }
 
+    /// The record of the label at `index` if `request` is a series (FR-EXT-08, FR-EXT-19).
+    pub fn place(&self, request: &LabelRequest, index: usize) -> Option<RecordPlace> {
+        let section = self.sections.get(index).copied().unwrap_or_default();
+        request.records.as_ref().and_then(|r| r.place(section))
+    }
+
     /// `error` with the record of the label at `index` if `request` is a series (FR-EXT-08);
     /// `copy`: its number and how many there are.
     pub fn located(

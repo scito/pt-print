@@ -353,6 +353,67 @@ fn fr_ext_08_print_error_names_the_number() {
     assert!(!stopped(&["--copies", "3", "x"], 1).contains("stopped"));
 }
 
+/// FR-EXT-19: with `-v` a line after every printed label, as `stopped at` names it.
+#[test]
+fn fr_ext_19_line_per_label() {
+    let lines = |args: &[&str], pages: usize, model: &str| {
+        let mock = MockTransport::new();
+        mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+        (0..pages).for_each(|_| page_completes(&mock));
+        let outcome = CliRunner::new()
+            .usb(model, &mock)
+            .invoke([args, &["-v"]].concat());
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        let done = outcome.stdout.lines();
+        done.filter(|line| line.starts_with("printed ") || line.starts_with("sent "))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let series = ["--sequence", "08:10", "{n}"];
+    assert_eq!(
+        lines(&series, 3, "PT-P710BT"),
+        [
+            "printed {n} = 08 (1 of 3)",
+            "printed {n} = 09 (2 of 3)",
+            "printed {n} = 10 (3 of 3)"
+        ]
+    );
+    assert_eq!(
+        lines(
+            &[&series[..2], &["{n}", "--copies", "2"]].concat(),
+            6,
+            "PT-P710BT"
+        )[2..4],
+        [
+            "printed {n} = 10 (3 of 3, copy 1 of 2)",
+            "printed {n} = 08 (1 of 3, copy 2 of 2)"
+        ]
+    );
+    // copies without a series, and several sections of one record with --multi-label
+    assert_eq!(
+        lines(&["--copies", "3", "x"], 3, "PT-P710BT"),
+        [
+            "printed copy 1 of 3",
+            "printed copy 2 of 3",
+            "printed copy 3 of 3"
+        ]
+    );
+    assert_eq!(
+        lines(
+            &["--multi-label", "--sequence", "1:2", "a{n}", "-C", "b{n}"],
+            4,
+            "PT-P710BT"
+        ),
+        ["printed {n} = 1 (1 of 2)", "printed {n} = 2 (2 of 2)"]
+    );
+    // a model without a reference is not waited for over USB
+    assert_eq!(lines(&series, 0, "PT-P700")[0], "sent {n} = 08 (1 of 3)");
+    // a single label, and without -v: no line
+    assert_eq!(lines(&["x"], 1, "PT-P710BT"), Vec::<String>::new());
+    let (outcome, _) = print(&series, 3);
+    assert!(!outcome.stdout.contains("printed {n}"), "{outcome:?}");
+}
+
 #[test]
 fn fr_prn_06_too_long_label_of_a_series() {
     let args = [

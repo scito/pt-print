@@ -323,18 +323,24 @@ pub struct RecordPlace {
     pub copy: Option<(u32, u32)>,
 }
 
+impl RecordPlace {
+    /// `{n} = 07 (7 of 24, copy 2 of 3)`, `line 5 (4 of 9)`: the record, as `stopped at` and the
+    /// line per label of `-v` name it (FR-EXT-08, FR-EXT-19).
+    pub fn label(&self) -> String {
+        let copy = self.copy.map_or_else(String::new, |(copy, copies)| {
+            format!(", copy {copy} of {copies}")
+        });
+        format!(
+            "{} ({} of {}{copy})",
+            self.record, self.number, self.records
+        )
+    }
+}
+
 impl std::fmt::Display for RecordPlace {
     /// `stopped at {n} = 07 (7 of 24, copy 2 of 3)`, `stopped at line 5 (4 of 9)`.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "stopped at {} ({} of {}",
-            self.record, self.number, self.records
-        )?;
-        if let Some((copy, copies)) = self.copy {
-            write!(f, ", copy {copy} of {copies}")?;
-        }
-        f.write_str(")")
+        write!(f, "stopped at {}", self.label())
     }
 }
 

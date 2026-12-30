@@ -745,7 +745,8 @@ fn definition(platform: Platform) -> Command {
                 .help(
                     "Show more: the properties of --list-supported, the search words of \
                      --list-symbols, the files of --list-fonts, USB ID and access with \
-                     --list-connected-usb, the build with --version",
+                     --list-connected-usb, the build with --version, a line per label of a series \
+                     or copies",
                 ),
             flag("debug", "debug").help("Enable debug output"),
             Arg::new("help").short('h').long("help").action(ArgAction::Help).help("Give this help list"),

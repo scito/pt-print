@@ -30,6 +30,7 @@ use crate::output::{
     write_labels, write_png,
 };
 use crate::preview::{self, LabelLengths, LongLabel, MinimumLength, Pieces, Strips, Tape, Usage};
+use crate::records::RecordPlace;
 use crate::request::{
     AUTO_BT_CHANNELS, Action, BtAddress, BtChannel, DEFAULT_MODEL, LabelRequest, OutputTarget,
     PrinterTarget, Settings, WidthSource,
@@ -116,6 +117,23 @@ pub enum Event {
     },
     /// `--debug`: an annotated command line or status (NFR-14 decoder).
     Wire(String),
+    /// `-v`: a label of a series or a copy is printed, or sent where the program does not wait
+    /// for the printer (FR-EXT-19).
+    LabelDone {
+        /// Which label.
+        label: DoneLabel,
+        /// Whether the printer reported it printed; otherwise it was sent.
+        printed: bool,
+    },
+}
+
+/// The label of [`Event::LabelDone`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DoneLabel {
+    /// A record of `--sequence` or `--data`, with the copy if there are several.
+    Record(RecordPlace),
+    /// A copy of a label that is no series: number and how many there are.
+    Copy(u32, u32),
 }
 
 /// Receives [`Event`]s.
@@ -751,7 +769,16 @@ fn print(
     let located = |section: u32, copy, error: PrinterError| {
         rendered.located(request, section as usize, copy, error)
     };
-    print_pages(session, &plan, reporter, debug, settings.debug, &located)
+    let place = |section: u32| rendered.place(request, section as usize);
+    let progress: Option<&dyn Fn(u32) -> Option<RecordPlace>> = settings.verbose.then_some(&place);
+    print_pages(
+        session,
+        &plan,
+        reporter,
+        (debug, settings.debug),
+        &located,
+        progress,
+    )
 }
 
 /// Where the tape is cut (FR-OUT-05, FR-CUT).
@@ -1039,9 +1066,9 @@ fn print_pages(
     session: &mut Session<'_>,
     plan: &Plan<'_>,
     reporter: &mut dyn Reporter,
-    debug: &RefCell<Vec<String>>,
-    debug_on: bool,
+    (debug, debug_on): (&RefCell<Vec<String>>, bool),
     located: &dyn Fn(u32, Option<(u32, u32)>, PrinterError) -> UseCaseError,
+    progress: Option<&dyn Fn(u32) -> Option<RecordPlace>>,
 ) -> Result<Outcome, UseCaseError> {
     let Plan {
         pages,
@@ -1091,9 +1118,38 @@ fn print_pages(
         // (FR-STS-02).
         let wait = reference || (bluetooth && last && !chain);
         print_page(session, &page, reporter, debug, wait, debug_on).map_err(located)?;
+        if let Some(place_of) = progress
+            && let Some(label) = done_label(place_of, section, sections, several)
+        {
+            reporter.report(Event::LabelDone {
+                label,
+                printed: wait,
+            });
+        }
         new_job = reference && strips.several() && cut_after;
     }
     Ok(Outcome::Printed { pages: total })
+}
+
+/// The label that the page of `section` completes for `-v` (FR-EXT-19): its record if the next
+/// section belongs to another one, or the copy after its last section; `None` for a single label.
+fn done_label(
+    place_of: &dyn Fn(u32) -> Option<RecordPlace>,
+    section: u32,
+    sections: u32,
+    copy: Option<(u32, u32)>,
+) -> Option<DoneLabel> {
+    let last = section + 1 == sections;
+    match place_of(section) {
+        Some(place) => {
+            let next = (!last).then(|| place_of(section + 1)).flatten();
+            let complete = next.is_none_or(|next| next.number != place.number);
+            complete.then_some(DoneLabel::Record(RecordPlace { copy, ..place }))
+        }
+        None => copy
+            .filter(|_| last)
+            .map(|(copy, copies)| DoneLabel::Copy(copy, copies)),
+    }
 }
 
 /// `--auto-cut` or `-C` before the first section (Q-92): auto cut in the first page, and whether

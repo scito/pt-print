@@ -4,11 +4,11 @@
 use std::fmt::Write as _;
 
 use pt_print_core::{
-    ConnectedPrinter, EmbeddedFont, Event, FontFamily, InfoReport, LabelLengths, LongLabel,
-    OptionId, PairedDevice, Platform, PngWritten, PrinterError, PrinterModel, RenderError,
-    RenderEvent, SerialPortInfo, SerialPortKind, Strips, Symbol, SymbolGroup, TextError, TextEvent,
-    UseCaseError, ValidationError, error_names, escape_unicode, media_type_name, raw_dump,
-    tape_color_name, text_color_name, widths_name,
+    ConnectedPrinter, DoneLabel, EmbeddedFont, Event, FontFamily, InfoReport, LabelLengths,
+    LongLabel, OptionId, PairedDevice, Platform, PngWritten, PrinterError, PrinterModel,
+    RenderError, RenderEvent, SerialPortInfo, SerialPortKind, Strips, Symbol, SymbolGroup,
+    TextError, TextEvent, UseCaseError, ValidationError, error_names, escape_unicode,
+    media_type_name, raw_dump, tape_color_name, text_color_name, widths_name,
 };
 
 use crate::args::PROGRAM;
@@ -155,25 +155,15 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         Event::UnsupportedDpi(dpi) => {
             Some((Stream::Err, format!("printer with {dpi} dpi not supported")))
         }
-        Event::MarginIgnored(name) => out(format!("--margin is not supported for {name}, ignored")),
-        Event::HalfCutIgnored(name) => {
-            out(format!("--halfcut is not supported for {name}, ignored"))
-        }
-        Event::FullWidthIgnored(name) => {
-            out(format!("--full-width is not supported for {name}, ignored"))
-        }
+        Event::MarginIgnored(name) => out(ignored("--margin", name)),
+        Event::HalfCutIgnored(name) => out(ignored("--halfcut", name)),
+        Event::FullWidthIgnored(name) => out(ignored("--full-width", name)),
         Event::FullWidthUnknownTape => {
             out("--full-width is not supported for this tape, ignored".to_owned())
         }
-        Event::CompensateCutIgnored(name) => out(format!(
-            "--compensate-cut is not supported for {name}, ignored"
-        )),
-        Event::CompressIgnored(name) => {
-            out(format!("--compress is not supported for {name}, ignored"))
-        }
-        Event::HighResolutionIgnored(name) => out(format!(
-            "--high-resolution is not supported for {name}, ignored"
-        )),
+        Event::CompensateCutIgnored(name) => out(ignored("--compensate-cut", name)),
+        Event::CompressIgnored(name) => out(ignored("--compress", name)),
+        Event::HighResolutionIgnored(name) => out(ignored("--high-resolution", name)),
         Event::HighResolutionNeedsLaminated(name) => out(format!(
             "--high-resolution needs laminated tape on {name}, ignored"
         )),
@@ -184,9 +174,25 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
             out(format!("max_pixels={max_px}, offset={offset}"))
         }
         Event::Wire(line) if debug => out(format!("debug: {line}")),
+        Event::LabelDone { label, printed } => out(label_done(label, *printed)),
         Event::Render(RenderEvent::UsingFontFile(_)) | Event::Offset { .. } | Event::Wire(_) => {
             None
         }
+    }
+}
+
+/// `--halfcut is not supported for PT-P710BT, ignored` (FR-PRN-05, FR-PRN-07 to FR-PRN-10).
+fn ignored(option: &str, name: &str) -> String {
+    format!("{option} is not supported for {name}, ignored")
+}
+
+/// `printed {n} = 07 (7 of 24)`, `sent line 5 (4 of 10, copy 2 of 3)`, `printed copy 2 of 3`
+/// (FR-EXT-19).
+fn label_done(label: &DoneLabel, printed: bool) -> String {
+    let verb = if printed { "printed" } else { "sent" };
+    match label {
+        DoneLabel::Record(place) => format!("{verb} {}", place.label()),
+        DoneLabel::Copy(copy, copies) => format!("{verb} copy {copy} of {copies}"),
     }
 }
 

@@ -641,6 +641,7 @@ pt-print --sequence 100:500:100 'Box {n}' -Q 'https://example.com/box/{n}'
 - `--copies 2` prints the whole series twice. With `--multi-label`, a number can have several labels: `--multi-label --sequence 1:3 'Port {n}' -C 'Cable {n}'`.
 - `-P` shows the first 5 labels, `-w label.png` writes `label-1.png`, `label-2.png` ….
 - If the series stops with an error, e.g. because the tape is used up, a message says where: `stopped at {n} = 17 (17 of 24)`. Print the rest with `--sequence 17:24`. Label 16 can still be in the printer, printed but not cut: it comes out with the next label, perhaps together with a first print of label 17. If only one label is left, add `--auto-cut`, otherwise the new label is not cut off from them.
+- With `-v` a line after every label shows how far the series is: `printed {n} = 16 (16 of 24)`; `sent` instead of `printed` for printers that the program does not wait for. With `--copies` alone: `printed copy 2 of 3`.
 - More than 1000 numbers need `-f`.
 
 This example is run by the tests:
@@ -937,7 +938,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--list-bluetooth` | Show the paired Bluetooth printers and their addresses (for -B) *(Linux only)* |
 | `--list-ports` | Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port) *(Windows and macOS only)* |
 | `-q, --quiet` | Print nothing but errors and the requested output |
-| `-v, --verbose` | Show more: the properties of --list-supported, the search words of --list-symbols, the files of --list-fonts, USB ID and access with --list-connected-usb, the build with --version |
+| `-v, --verbose` | Show more: the properties of --list-supported, the search words of --list-symbols, the files of --list-fonts, USB ID and access with --list-connected-usb, the build with --version, a line per label of a series or copies |
 | `--debug` | Enable debug output |
 | `-h, --help` | Give this help list |
 | `--usage` | Give a short usage message |

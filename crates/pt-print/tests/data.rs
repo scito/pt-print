@@ -228,6 +228,29 @@ fn fr_ext_09_printed_like_sections() {
     );
 }
 
+/// FR-EXT-19: with `-v` a line after every printed row, named by its line in the file.
+#[test]
+fn fr_ext_19_line_per_row() {
+    let mock = MockTransport::new();
+    mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+    for _ in 0..2 {
+        mock.respond(fixtures::phase_printing());
+        mock.respond(fixtures::printing_completed());
+        mock.respond(fixtures::phase_receiving());
+    }
+    let runner = CliRunner::new()
+        .stdin("a\nx\n\ny\n")
+        .usb("PT-P710BT", &mock);
+    let outcome = runner.invoke(["-s", "9", "-v", "--data", "-", "{a}"]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    let done: Vec<&str> = outcome
+        .stdout
+        .lines()
+        .filter(|line| line.starts_with("printed "))
+        .collect();
+    assert_eq!(done, ["printed line 2 (1 of 2)", "printed line 4 (2 of 2)"]);
+}
+
 /// The file is not read if there is no label.
 #[test]
 fn fr_ext_09_without_a_label() {

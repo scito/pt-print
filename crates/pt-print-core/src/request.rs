@@ -115,6 +115,8 @@ pub struct Settings {
     pub debug: bool,
     /// `-q`: no notes and warnings (FR-CLI-12).
     pub quiet: bool,
+    /// `-v`: a line for every printed label of a series or of copies (FR-EXT-19).
+    pub verbose: bool,
     /// `-f`: an image or text that does not fit is clipped with a warning (FR-CLI-14).
     pub force: bool,
     pub copies: i64,
@@ -251,6 +253,7 @@ mod tests {
             preview: false,
             debug: false,
             quiet: false,
+            verbose: false,
             force: false,
             copies: 1,
             timeout,
