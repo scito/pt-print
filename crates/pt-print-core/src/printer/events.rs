@@ -6,6 +6,7 @@ use pt_print_protocol::{Status, TransportError};
 use pt_print_render::RenderEvent;
 
 use super::connect::ConnectedPrinter;
+use crate::OptionId;
 use crate::preview::{LabelLengths, LongLabel};
 use crate::records::RecordPlace;
 
@@ -35,21 +36,17 @@ pub enum Event {
     UnknownTapeWidth(u8),
     /// The printer's resolution is neither 180 nor 360 dpi (FR-USB-03); width 0 px.
     UnsupportedDpi(u16),
-    /// `--margin` given for a model without reference (FR-PRN-05).
-    MarginIgnored(&'static str),
-    /// `--compress` given for a model without reference (FR-PRN-08).
-    CompressIgnored(&'static str),
-    /// `--halfcut` given for a model without half cutter (FR-PRN-09).
-    HalfCutIgnored(&'static str),
-    /// `--full-width` given for a model without a Brother reference (FR-OUT-08).
-    FullWidthIgnored(&'static str),
+    /// An option given that this model does not support (FR-PRN-05, FR-PRN-07 to FR-PRN-10,
+    /// FR-OUT-08).
+    OptionIgnored {
+        /// The option.
+        option: OptionId,
+        /// Model name.
+        model: &'static str,
+    },
     /// `--full-width` with a tape whose width in dots is not known, or heat shrink tube
     /// (FR-OUT-08).
     FullWidthUnknownTape,
-    /// `--compensate-cut` given for a model not known to lose a raster line (FR-PRN-10).
-    CompensateCutIgnored(&'static str),
-    /// `--high-resolution` given for a model without high resolution (FR-PRN-07).
-    HighResolutionIgnored(&'static str),
     /// `--high-resolution` on a model that prints it on laminated tape only, with other tape
     /// (FR-PRN-07).
     HighResolutionNeedsLaminated(&'static str),

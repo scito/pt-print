@@ -3,10 +3,11 @@
 
 use pt_print_protocol::DeviceInfo;
 use pt_print_protocol::device::DeviceFlags;
-use pt_print_protocol::session::Profile;
 use pt_print_render::{Bitmap, Ends, Length, Resolution};
 
-use super::events::{Event, Reporter};
+use super::events::Reporter;
+use super::models::{if_supported, supports};
+use crate::OptionId;
 use crate::output::with_columns;
 use crate::preview::MinimumLength;
 
@@ -30,7 +31,7 @@ pub(crate) fn minimum_label(
     let tape_cmm = u32::from(device.min_tape_cmm?);
     // the printer margin; a larger end is part of the image (Q-142)
     let margin = match margin {
-        Some(margin) if takes_margin(device) => printer_margin(margin, dpi),
+        Some(margin) if supports(device, OptionId::Margin) => printer_margin(margin, dpi),
         _ => default_margin(device),
     };
     Length::CentiMm(tape_cmm)
@@ -44,14 +45,9 @@ pub(crate) fn minimum_label(
 /// otherwise the ones the printer keeps by itself.
 pub(super) fn margins(device: &DeviceInfo, margin: Option<Ends>, dpi: u32) -> (u32, u32) {
     match margin {
-        Some(margin) if takes_margin(device) => margin.to_px(dpi),
+        Some(margin) if supports(device, OptionId::Margin) => margin.to_px(dpi),
         _ => (default_margin(device), default_margin(device)),
     }
-}
-
-/// Whether the printer takes `--margin` (`ESC i d`, FR-PRN-05).
-fn takes_margin(device: &DeviceInfo) -> bool {
-    Profile::of(device).is_reference()
 }
 
 /// The margin in dots without a margin command (Q-103, E28).
@@ -71,7 +67,7 @@ pub(super) fn with_margin_lines(
     device: &DeviceInfo,
     dpi: u32,
 ) -> Vec<Bitmap> {
-    match margin.filter(|_| takes_margin(device)) {
+    match margin.filter(|_| supports(device, OptionId::Margin)) {
         Some(margin) => labels
             .iter()
             .map(|label| margin_lines(label, margin, dpi))
@@ -104,11 +100,7 @@ pub(super) fn margin_dots(
     resolution: Resolution,
     reporter: &mut dyn Reporter,
 ) -> Option<u16> {
-    let margin = margin?;
-    if !takes_margin(device) {
-        reporter.report(Event::MarginIgnored(device.name));
-        return None;
-    }
+    let margin = margin.filter(|_| if_supported(true, OptionId::Margin, device, reporter))?;
     // 127 mm at 720 dpi is 3600 dots, far below u16::MAX (V21).
     Some(u16::try_from(printer_margin(margin, resolution.along)).unwrap_or(u16::MAX))
 }

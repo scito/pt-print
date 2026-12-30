@@ -2,8 +2,9 @@
 //! The models of `--list-supported -v` (FR-INF-02, FR-EXT-19).
 
 use pt_print_protocol::device::DeviceFlags;
-use pt_print_protocol::session::Profile;
+use pt_print_protocol::{DeviceInfo, Profile};
 
+use super::events::{Event, Reporter};
 use super::margins::minimum_label;
 use crate::OptionId;
 use crate::preview::MinimumLength;
@@ -39,28 +40,7 @@ pub fn supported_models() -> Vec<PrinterModel> {
         .iter()
         .filter(|device| !device.flags.contains(DeviceFlags::PLITE))
         .map(|device| {
-            let profile = Profile::of(device);
             let supported = device.is_supported();
-            let options = [
-                (
-                    OptionId::AutoCut,
-                    device.flags.contains(DeviceFlags::HAS_PRECUT),
-                ),
-                (
-                    OptionId::Halfcut,
-                    device.flags.contains(DeviceFlags::HALF_CUT),
-                ),
-                (
-                    OptionId::HighResolution,
-                    device.flags.contains(DeviceFlags::HIGH_RESOLUTION),
-                ),
-                (OptionId::Compress, profile.is_reference()),
-                (
-                    OptionId::CompensateCut,
-                    device.flags.contains(DeviceFlags::LOSES_LINE_AT_CUT),
-                ),
-                (OptionId::Margin, profile.is_reference()),
-            ];
             PrinterModel {
                 name: device.name,
                 vendor_id: pt_print_protocol::device::BROTHER_VENDOR_ID,
@@ -68,10 +48,9 @@ pub fn supported_models() -> Vec<PrinterModel> {
                 dpi: device.dpi,
                 print_head_px: device.max_px,
                 minimum: minimum_label(device, None, u32::from(device.dpi)),
-                options: options
+                options: MODEL_OPTIONS
                     .into_iter()
-                    .filter(|(_, has)| supported && *has)
-                    .map(|(option, _)| option)
+                    .filter(|option| supported && supports(device, *option))
                     .collect(),
                 high_resolution_laminated: device
                     .flags
@@ -80,6 +59,50 @@ pub fn supported_models() -> Vec<PrinterModel> {
             }
         })
         .collect()
+}
+
+/// The options of `--list-supported -v`: those that only some models support.
+const MODEL_OPTIONS: [OptionId; 6] = [
+    OptionId::AutoCut,
+    OptionId::Halfcut,
+    OptionId::HighResolution,
+    OptionId::Compress,
+    OptionId::CompensateCut,
+    OptionId::Margin,
+];
+
+/// Whether `device` can do what `option` asks for; options that do not depend on the model are
+/// supported by all.
+pub(super) fn supports(device: &DeviceInfo, option: OptionId) -> bool {
+    let has = |flag| device.flags.contains(flag);
+    match option {
+        OptionId::AutoCut => has(DeviceFlags::HAS_PRECUT),
+        OptionId::Halfcut => has(DeviceFlags::HALF_CUT),
+        OptionId::HighResolution => has(DeviceFlags::HIGH_RESOLUTION),
+        OptionId::CompensateCut => has(DeviceFlags::LOSES_LINE_AT_CUT),
+        // models with the reference profile (FR-PRN-05, FR-PRN-08)
+        OptionId::Compress | OptionId::Margin => Profile::of(device).is_reference(),
+        // the tape widths in dots are known (FR-OUT-08)
+        OptionId::FullWidth => device.has_brother_reference(),
+        _ => true,
+    }
+}
+
+/// `given` if `device` supports `option`; otherwise a warning that it is ignored.
+pub(super) fn if_supported(
+    given: bool,
+    option: OptionId,
+    device: &DeviceInfo,
+    reporter: &mut dyn Reporter,
+) -> bool {
+    let supported = supports(device, option);
+    if given && !supported {
+        reporter.report(Event::OptionIgnored {
+            option,
+            model: device.name,
+        });
+    }
+    given && supported
 }
 
 #[cfg(test)]

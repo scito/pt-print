@@ -22,7 +22,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R10 | D7 | One helper for errors that `-f` tolerates, one event `Forced(error)` | 2 | 2 | medium |
 | R11 | D15 | One `Limit` (option, length, fixed or maximum) and one search for the font size instead of 3–4 | 3 | 2 | low |
 | R12 | D15 | One layout flow for text and Markdown; drawing and measuring a line stays different | 3 | 3 | medium |
-| R14 | D12 | `supports(model, option)` and one event for ignored options | 2 | 1 | medium |
 | R15 | D13 | Split `render/text.rs` (faces, engine, messages, layout) and `compose.rs`; one list of parts instead of images, inverted and margins | 2 | 1 | low |
 | R16 | D5 | One table of names per value enum (about 10) for parsing, output and completion | 2 | 1 | medium |
 | R18 | D3, D11 | Protocol: enum instead of model names as text, tape name without fallback `36`, remove `PI_KIND`, `PI_LENGTH`; check whether `Compression::None`, `packbits::decode`, `margin_tenth_mm` are still wanted, production code does not use them | 2 | 1 | medium |

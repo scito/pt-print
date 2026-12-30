@@ -155,15 +155,13 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         Event::UnsupportedDpi(dpi) => {
             Some((Stream::Err, format!("printer with {dpi} dpi not supported")))
         }
-        Event::MarginIgnored(name) => out(ignored("--margin", name)),
-        Event::HalfCutIgnored(name) => out(ignored("--halfcut", name)),
-        Event::FullWidthIgnored(name) => out(ignored("--full-width", name)),
+        Event::OptionIgnored { option, model } => out(format!(
+            "--{} is not supported for {model}, ignored",
+            option.long()
+        )),
         Event::FullWidthUnknownTape => {
             out("--full-width is not supported for this tape, ignored".to_owned())
         }
-        Event::CompensateCutIgnored(name) => out(ignored("--compensate-cut", name)),
-        Event::CompressIgnored(name) => out(ignored("--compress", name)),
-        Event::HighResolutionIgnored(name) => out(ignored("--high-resolution", name)),
         Event::HighResolutionNeedsLaminated(name) => out(format!(
             "--high-resolution needs laminated tape on {name}, ignored"
         )),
@@ -179,11 +177,6 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
             None
         }
     }
-}
-
-/// `--halfcut is not supported for PT-P710BT, ignored` (FR-PRN-05, FR-PRN-07 to FR-PRN-10).
-fn ignored(option: &str, name: &str) -> String {
-    format!("{option} is not supported for {name}, ignored")
 }
 
 /// `printed {n} = 07 (7 of 24)`, `sent line 5 (4 of 10, copy 2 of 3)`, `printed copy 2 of 3`

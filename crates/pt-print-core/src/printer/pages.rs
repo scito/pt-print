@@ -9,7 +9,9 @@ use super::Outcome;
 use super::error::PrinterError;
 use super::events::{DoneLabel, Event, Reporter, Session, flush};
 use super::margins::DEFAULT_MARGIN_DOTS;
+use super::models::supports;
 use super::show::PrinterLabels;
+use crate::OptionId;
 use crate::output::UseCaseError;
 use crate::preview::Strips;
 use crate::records::RecordPlace;
@@ -103,7 +105,7 @@ impl Cutting {
     pub(super) fn cuts_at_the_start(&self, device: &DeviceInfo) -> bool {
         self.job.auto_cut()
             || self.cut_each.is_some()
-            || (self.precut && device.flags.contains(DeviceFlags::HAS_PRECUT))
+            || (self.precut && supports(device, OptionId::AutoCut))
     }
 }
 
@@ -387,54 +389,10 @@ fn precut(
     cut_each: Option<u8>,
 ) -> (bool, bool) {
     let precut = settings.precut || request.cut_before;
-    if precut
-        && strips.several()
-        && cut_each.is_none()
-        && device.flags.contains(DeviceFlags::HAS_PRECUT)
-    {
+    if precut && strips.several() && cut_each.is_none() && supports(device, OptionId::AutoCut) {
         return (false, true);
     }
     (precut, false)
-}
-
-/// `--compress` for reference models; a warning and `false` for the others (FR-PRN-08).
-pub(super) fn compress(
-    settings: &Settings,
-    device: &DeviceInfo,
-    reporter: &mut dyn Reporter,
-) -> bool {
-    if settings.compress && !Profile::of(device).is_reference() {
-        reporter.report(Event::CompressIgnored(device.name));
-        return false;
-    }
-    settings.compress
-}
-
-/// `--halfcut` for models with a half cutter; a warning and `false` for the others (FR-PRN-09).
-pub(super) fn half_cut(
-    settings: &Settings,
-    device: &DeviceInfo,
-    reporter: &mut dyn Reporter,
-) -> bool {
-    if settings.halfcut && !device.flags.contains(DeviceFlags::HALF_CUT) {
-        reporter.report(Event::HalfCutIgnored(device.name));
-        return false;
-    }
-    settings.halfcut
-}
-
-/// `--compensate-cut` for models that lose a raster line at the cut; a warning and `false` for
-/// the others (FR-PRN-10).
-pub(super) fn compensate_cut(
-    settings: &Settings,
-    device: &DeviceInfo,
-    reporter: &mut dyn Reporter,
-) -> bool {
-    if settings.compensate_cut && !device.flags.contains(DeviceFlags::LOSES_LINE_AT_CUT) {
-        reporter.report(Event::CompensateCutIgnored(device.name));
-        return false;
-    }
-    settings.compensate_cut
 }
 
 /// Adapter render image → protocol raster image (NFR-12).

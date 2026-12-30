@@ -20,6 +20,7 @@ use pt_print_protocol::{
     TransportError, tape,
 };
 
+use crate::OptionId;
 use crate::lp::Spooled;
 use crate::output::{PngWritten, Ports, UseCaseError, show, write_labels, write_png};
 use crate::preview::MinimumLength;
@@ -28,7 +29,8 @@ use crate::{lp, preview};
 use connect::{Connection, connect};
 use events::{DebugSink, Session, flush};
 use media::{Inserted, Media, resolution};
-use pages::{compensate_cut, compress, cut, half_cut, print_pages};
+use models::if_supported;
+use pages::{cut, print_pages};
 use show::{PrinterLabels, show_inserted};
 
 pub use connect::{
@@ -275,13 +277,14 @@ fn run_session(
     }
     check_tape(request, &status)?;
     let resolution = resolution(settings, &device, media.media_type, reporter);
+    let mut supported = |given, option| if_supported(given, option, &device, reporter);
     let mut pages = PageSettings {
         high_resolution: resolution.stretch() > 1,
-        compress: compress(settings, &device, reporter),
-        half_cut: half_cut(settings, &device, reporter),
+        compress: supported(settings.compress, OptionId::Compress),
+        half_cut: supported(settings.halfcut, OptionId::Halfcut),
         ..pages
     };
-    let compensate = compensate_cut(settings, &device, reporter);
+    let compensate = supported(settings.compensate_cut, OptionId::CompensateCut);
     let inserted = Inserted::new(request, &device, media, resolution, reporter);
     let across = inserted.surface.across;
     pages.tape_px = across.print_width + 2 * across.overlap;

@@ -9,6 +9,8 @@ use pt_print_render::{Ends, Resolution};
 
 use super::events::{Event, Reporter};
 use super::margins::minimum_label;
+use super::models::{if_supported, supports};
+use crate::OptionId;
 use crate::output::{Across, Lengths, Surface};
 use crate::preview::{self, Tape};
 use crate::request::{Action, LabelRequest, Settings};
@@ -144,7 +146,7 @@ fn across(
         overlap,
         edge,
         full_width_helps: !settings.full_width
-            && device.has_brother_reference()
+            && supports(device, OptionId::FullWidth)
             && edge > 0
             && print_width < u32::from(device.max_px),
     }
@@ -164,8 +166,7 @@ fn full_width(
     if !settings.full_width || print_width == 0 {
         return (print_width, 0);
     }
-    if !device.has_brother_reference() {
-        reporter.report(Event::FullWidthIgnored(device.name));
+    if !if_supported(true, OptionId::FullWidth, device, reporter) {
         return (print_width, 0);
     }
     let full = media.flat_tape().and_then(|tape| match device.dpi {
@@ -191,11 +192,8 @@ pub(super) fn resolution(
     reporter: &mut dyn Reporter,
 ) -> Resolution {
     let dpi = u32::from(device.dpi);
-    if !settings.high_resolution {
-        return Resolution::square(dpi);
-    }
-    if !device.flags.contains(DeviceFlags::HIGH_RESOLUTION) {
-        reporter.report(Event::HighResolutionIgnored(device.name));
+    let given = settings.high_resolution;
+    if !if_supported(given, OptionId::HighResolution, device, reporter) {
         return Resolution::square(dpi);
     }
     if device
