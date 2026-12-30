@@ -4,6 +4,8 @@
 
 use std::fmt::Write as _;
 
+use crate::tape::is_heat_shrink;
+
 /// Length of a status reply.
 pub const STATUS_LEN: usize = 32;
 
@@ -330,7 +332,7 @@ pub fn media_type_name(value: u8) -> &'static str {
         0x01 => "Laminated tape",
         0x03 => "Non-laminated tape",
         0x04 => "Fabric tape",
-        0x11 | 0x17 => "Heat-shrink tube",
+        _ if is_heat_shrink(value) => "Heat-shrink tube",
         0x13 => "Flexi tape",
         0x14 => "Flexible ID tape",
         0x15 => "Satin tape",

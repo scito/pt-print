@@ -169,11 +169,10 @@ fn full_width(
     if !if_supported(true, OptionId::FullWidth, device, reporter) {
         return (print_width, 0);
     }
-    let full = media.flat_tape().and_then(|tape| match device.dpi {
-        360 => tape.full_360,
-        _ => tape.full_180,
-    });
-    let Some(full) = full else {
+    let dots = media
+        .flat_tape()
+        .and_then(|tape| tape.at(device.dpi.into()));
+    let Some(full) = dots.and_then(|dots| dots.full) else {
         reporter.report(Event::FullWidthUnknownTape);
         return (print_width, 0);
     };

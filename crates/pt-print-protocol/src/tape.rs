@@ -8,15 +8,19 @@ pub struct TapeInfo {
     pub status_mm: u8,
     /// Width in mm as printed on the cassette: the tape that the status calls 4 mm is 3.5 mm wide.
     pub width_mm: &'static str,
-    /// Printable pixels at 180 dpi.
-    pub px_180: u16,
-    /// Printable pixels at 360 dpi.
-    pub px_360: u16,
-    /// Width of the tape itself in dots at 180 dpi (Brother references 2.3.2, FR-OUT-08); `None`
-    /// if they do not name it.
-    pub full_180: Option<u16>,
-    /// Width of the tape itself in dots at 360 dpi (Ref-P900 2.3.2).
-    pub full_360: Option<u16>,
+    /// The dots across the tape at 180 dpi (Brother references 2.3.2).
+    at_180: TapeDots,
+    /// The dots across the tape at 360 dpi (Ref-P900 2.3.2).
+    at_360: TapeDots,
+}
+
+/// The dots across a tape at one resolution.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TapeDots {
+    /// Printable pixels.
+    pub px: u16,
+    /// Width of the tape itself (FR-OUT-08); `None` if the references do not name it.
+    pub full: Option<u16>,
 }
 
 /// Dots of the print head of the 180 dpi models with a Brother reference (2.3.5).
@@ -26,10 +30,14 @@ const fn tape(status_mm: u8, width_mm: &'static str, px_180: u16, px_360: u16) -
     TapeInfo {
         status_mm,
         width_mm,
-        px_180,
-        px_360,
-        full_180: None,
-        full_360: None,
+        at_180: TapeDots {
+            px: px_180,
+            full: None,
+        },
+        at_360: TapeDots {
+            px: px_360,
+            full: None,
+        },
     }
 }
 
@@ -37,38 +45,47 @@ impl TapeInfo {
     /// The same tape with its whole width in dots (Brother references 2.3.2).
     const fn full(self, full_180: Option<u16>, full_360: u16) -> Self {
         Self {
-            full_180,
-            full_360: Some(full_360),
+            at_180: TapeDots {
+                full: full_180,
+                ..self.at_180
+            },
+            at_360: TapeDots {
+                full: Some(full_360),
+                ..self.at_360
+            },
             ..self
+        }
+    }
+
+    /// The dots across the tape at `dpi`; `None` if the table has no values for it.
+    #[must_use]
+    pub fn at(&self, dpi: u32) -> Option<TapeDots> {
+        match dpi {
+            180 => Some(self.at_180),
+            360 => Some(self.at_360),
+            _ => None,
         }
     }
 
     /// Printable pixels at `dpi`; `None` if the table has no value for it.
     #[must_use]
     pub fn px(&self, dpi: u16) -> Option<u16> {
-        match dpi {
-            180 => Some(self.px_180),
-            360 => Some(self.px_360),
-            _ => None,
-        }
+        self.at(dpi.into()).map(|dots| dots.px)
     }
 
     /// The whole width of the tape at 180 dpi, at most the print head (FR-OUT-08,
     /// `--force-tape-width`); `None` if it is not known.
     #[must_use]
     pub fn printable_180(&self) -> Option<u32> {
-        self.full_180.map(|full| u32::from(full.min(HEAD_180)))
+        let full = self.at_180.full?;
+        Some(u32::from(full.min(HEAD_180)))
     }
 
     /// The strip at each edge of the tape outside a label of `print_width` dots at `dpi`, from
     /// where `--vmargin` counts (FR-OUT-06, Q-167); 0 if the width of the tape is not known.
     #[must_use]
     pub fn edge(&self, dpi: u32, print_width: u32) -> u32 {
-        let full = match dpi {
-            180 => self.full_180,
-            360 => self.full_360,
-            _ => None,
-        };
+        let full = self.at(dpi).and_then(|dots| dots.full);
         full.map_or(0, |full| u32::from(full).saturating_sub(print_width) / 2)
     }
 }
@@ -92,7 +109,9 @@ pub fn find_by_mm(status_mm: u8) -> Option<&'static TapeInfo> {
 
 /// Finds the tape whose printable width at 180 dpi is `px_180` (`--force-tape-width`).
 pub fn find_by_px_180(px_180: u32) -> Option<&'static TapeInfo> {
-    TAPES.iter().find(|tape| u32::from(tape.px_180) == px_180)
+    TAPES
+        .iter()
+        .find(|tape| u32::from(tape.at_180.px) == px_180)
 }
 
 /// Whether the media type of the status is heat shrink tube: `11` or `17` (Ref. 4 "ESC i S").
@@ -154,18 +173,15 @@ mod tests {
 
     #[test]
     fn fr_out_06_edge() {
-        let edges = |dpi, width: fn(&TapeInfo) -> u16| -> Vec<u32> {
+        let edges = |dpi| -> Vec<u32> {
             TAPES
                 .iter()
-                .map(|tape| tape.edge(dpi, u32::from(width(tape))))
+                .map(|tape| tape.edge(dpi, u32::from(tape.at(dpi).unwrap().px)))
                 .collect()
         };
         // 3.5, 6, 9, 12, 18, 21 (not in the references), 24, 36 mm (only at 360 dpi)
-        assert_eq!(edges(180, |tape| tape.px_180), [0, 5, 6, 4, 4, 0, 21, 0]);
-        assert_eq!(
-            edges(360, |tape| tape.px_360),
-            [0, 10, 11, 10, 11, 0, 10, 29]
-        );
+        assert_eq!(edges(180), [0, 5, 6, 4, 4, 0, 21, 0]);
+        assert_eq!(edges(360), [0, 10, 11, 10, 11, 0, 10, 29]);
         // --full-width: nothing is left
         let tape = find_by_px_180(76).unwrap();
         assert_eq!((tape.status_mm, tape.edge(180, 84)), (12, 0));
@@ -188,23 +204,24 @@ mod tests {
         // 21 mm: not in the references; 100: no tape
         assert_eq!(whole(124), None);
         assert_eq!(whole(100), None);
-        let full: Vec<_> = TAPES.iter().filter_map(|tape| tape.full_360).collect();
+        let full: Vec<_> = TAPES.iter().filter_map(|tape| tape.at_360.full).collect();
         assert_eq!(full, [48, 84, 128, 170, 256, 340, 512]);
         // never narrower than the print width
         for tape in TAPES {
-            assert!(tape.full_180.is_none_or(|full| full >= tape.px_180));
-            assert!(tape.full_360.is_none_or(|full| full >= tape.px_360));
+            for dots in [tape.at_180, tape.at_360] {
+                assert!(dots.full.is_none_or(|full| full >= dots.px));
+            }
         }
     }
 
     #[test]
     fn appendix_b_12mm_and_24mm() {
         assert_eq!(
-            find_by_mm(12).map(|t| (t.px_180, t.px_360)),
+            find_by_mm(12).map(|t| (t.at_180.px, t.at_360.px)),
             Some((76, 150))
         );
         assert_eq!(
-            find_by_mm(24).map(|t| (t.px_180, t.px_360)),
+            find_by_mm(24).map(|t| (t.at_180.px, t.at_360.px)),
             Some((128, 320))
         );
         assert!(find_by_mm(5).is_none());

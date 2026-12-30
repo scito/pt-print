@@ -24,7 +24,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R39 | D1 | Measures of the lines and `LineInk` computed in one place (`engine.rs`, `markdown/render.rs`, `wrap.rs`, `upright.rs`, `block.rs`) | 2 | 1 | low: render |
 | R40 | D5 | Fonts parsed once into `FontSpec` instead of strings such as `base:bold:italic` that are put together and parsed again | 2 | 2 | low: render |
 | R41 | D13 | `render_with_margins`: first a list of elements with their settings, overlays and neighbours, then drawing; after R34 | 2 | 2 | low: render, golden images unchanged |
-| R42 | D3 | `TapeInfo` with the dots per resolution instead of four fields and a silent `_ => full_180` in `media.rs::full_width` | 2 | 1 | medium: protocol and core |
 | R43 | D1 | Global switches as a set by `OptionId` instead of fields in `GlobalOptions`, `switch_mut` and `Settings` | 2 | 2 | medium: core and CLI |
 | R45 | D8 | Lists and information options (`--list-...`) as one table with kind and `verbose` in `args.rs::parse` and `lib.rs` | 2 | 1 | low: CLI |
 | R46 | D3 | `WidthSource` split into a known width and a printer, so that `UseCaseError::NotImplemented` is not needed | 2 | 1 | medium: core and CLI |
