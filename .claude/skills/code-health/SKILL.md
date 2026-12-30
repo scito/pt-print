@@ -33,8 +33,10 @@ To see whether a change keeps the behaviour, compare with the last commit (about
 
 ```sh
 base=$(git log -1 --format=%H -- .claude/skills/code-health/baseline.json)
-git diff --stat "$base" -- 'crates/*/src'
+git diff --stat "$base" -- ':(glob)crates/*/src/**'
 ```
+
+The steps of a milestone update the baseline too: at its end take the commit before its first step as `base`.
 
 Read the changed production files completely and check them against D1–D16. The metrics do not cover D4, D5, D8, D12 and D15 at all. If the user asks for a full analysis, read all crates from the bottom up: transport, protocol, render, core, CLI.
 
