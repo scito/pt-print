@@ -228,10 +228,17 @@ fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
         ),
         // M12.2, Q-153
         "invert" => assign(&mut values.invert, value.as_bool()),
-        // M12.7, Q-179
+        // M12.7, Q-179; `true` is `--frame`, `false` `--no-frame` (FR-OUT-09, FR-CFG-05)
+        "frame" if value.as_bool() == Some(false) => {
+            values.frame = None;
+            true
+        }
         "frame" => assign(
             &mut values.frame,
-            value.as_str().and_then(FrameStyle::parse),
+            match value.as_bool() {
+                Some(_) => Some(FrameStyle::Square),
+                None => value.as_str().and_then(FrameStyle::parse),
+            },
         ),
         // M12.4, Q-155: `"auto"` is half the font size
         "vertical" => assign(&mut values.vertical, value.as_bool()),

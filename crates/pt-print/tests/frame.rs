@@ -192,10 +192,47 @@ fn fr_out_09_configuration_and_sections() {
             label(&["--multi-label", "--frame", text])
         );
     }
+    // `true` is `--frame`, `false` `--no-frame` (FR-CFG-05)
     std::fs::write(&config, "frame = true\n").unwrap();
+    assert_eq!(image(&["A"]), label(&["--multi-label", "--frame", "A"]));
+    std::fs::write(&config, "frame = false\n").unwrap();
+    assert_eq!(image(&["A"]), label(&["--multi-label", "A"]));
+    std::fs::write(&config, "frame = 1\n").unwrap();
     let (outcome, _) = png_with(&configured, "76", &["A"]);
     assert_eq!(outcome.code, 1, "{outcome:?}");
     assert!(outcome.stderr.contains("invalid value for 'frame'"));
+}
+
+/// `--show-config` shows `--no-frame` as `frame = false`, not the style of the file (FR-CFG-05).
+#[test]
+fn fr_cfg_05_show_config_no_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "frame = \"double\"\n").unwrap();
+    let outcome =
+        CliRunner::new()
+            .config_path(&config)
+            .invoke(["--show-config", "--no-frame", "A"]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert!(
+        outcome
+            .stdout
+            .ends_with("\nframe = false  # command line\n"),
+        "{outcome:?}"
+    );
+    // after the first print command it does not count
+    let outcome = CliRunner::new().config_path(&config).multi_label().invoke([
+        "--show-config",
+        "A",
+        "--no-frame",
+        "B",
+    ]);
+    assert!(
+        outcome
+            .stdout
+            .contains("\nframe = \"double\"  # config file\n"),
+        "{outcome:?}"
+    );
 }
 
 #[test]

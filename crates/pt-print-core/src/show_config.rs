@@ -145,8 +145,7 @@ fn default_value(default: &str) -> Option<Value> {
     table.remove("value")
 }
 
-/// The TOML value of a command-line value: a switch as boolean if the key takes one (not
-/// `--no-frame`); a text as the first of integer, number and string that the configuration file
+/// The TOML value of a command-line value: a switch as boolean if the key takes one; a text as the first of integer, number and string that the configuration file
 /// accepts for `key`, else as string.
 fn to_toml(key: &str, value: &GivenValue) -> Option<Value> {
     let text = match value {

@@ -39,8 +39,8 @@
 # bottom]; applies until the first --vmargin.
 # vmargin = "1:2px"
 # Frame around the label (--frame): "square", "round", "double", "dashed", "lines",
-# "thick-thin", "thin-thick", "thick-thin-round" or "thin-thick-round"; applies until the first
-# --frame or --no-frame.
+# "thick-thin", "thin-thick", "thick-thin-round" or "thin-thick-round", true (= "square") or
+# false (no frame); applies until the first --frame or --no-frame.
 # frame = "round"
 # White on black (--invert); applies until the first --invert or --no-invert.
 # invert = true

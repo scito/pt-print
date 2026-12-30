@@ -433,7 +433,7 @@ Default values for global options can be stored in a configuration file. Values 
 | `font-margin` | removed (M11.5, Q-128): `config file '<file>': key 'font-margin' was removed, use 'vmargin'`, exit 1 | – |
 | `vmargin` | a length as `margin` (number in mm or string with unit), a string `"<top>:<bottom>"` or an array of two lengths (`[1, 2]`, Q-142) | `--vmargin` before its first occurrence (M11.5) |
 | `invert` | `true`, `false` | `--invert`/`--no-invert` before their first occurrence (M12.2) |
-| `frame` | `square`, `round`, `double`, `dashed`, `lines`, `thick-thin`, `thin-thick`, `thick-thin-round`, `thin-thick-round` | `--frame` before the first `--frame` or `--no-frame` (M12.7) |
+| `frame` | `square`, `round`, `double`, `dashed`, `lines`, `thick-thin`, `thin-thick`, `thick-thin-round`, `thin-thick-round`, `true` (= `"square"`), `false` (no frame) | `--frame`/`--no-frame` before the first `--frame` or `--no-frame` (M12.7, FR-CFG-05) |
 | `text-threshold` | integer 1–100 or `"auto"` | `--text-threshold` (M9.10) |
 | `image-threshold` | integer 1–100 | `--image-threshold` before its first occurrence (FR-EXT-11) |
 | `dither` | `true` (= `"pairs"`), `false`, `"pairs"`, `"fine"` | `--dither`/`--no-dither` before their first occurrence (FR-EXT-11) |
@@ -501,7 +501,7 @@ Default values for global options can be stored in a configuration file. Values 
 #### FR-CFG-05 Effective configuration `--show-config` (FR-EXT-19, Q-241 (9))
 - Shows the configuration as TOML that can be copied into the file, on stdout, and prints nothing; exit 0. First a comment `# config file '<file>'` or `# no config file`, then one line per key in the order of the keys of the README: `<key> = <value>  # config file` or `# command line`.
 - Without `-v` only the keys with a value of the file or the command line; with `-v` all keys, the others with their default (`# default`) or, without one, as comment `# <key>: not set` (e.g. `bt-address`, `vmargin`, `align`). Keys of options the platform hides are left out.
-- Command line: the value of the option of the key, its `--no-…` switch (`false`), `-U`, `-B`, `-L` for `transport`, `--feed <px>` for `margin` as `"<px>px"`; words in full (`-a r` gives `"right"`). The value gets the TOML type that the file accepts for the key (integer, number, string; `8,5` gives `8.5`). Global options: the last one; options of FR-CLI-03 and FR-CLI-08, which apply from their position on: the last one before the first print command, as the keys (FR-CFG-02). `--no-frame` has no key value and is not shown.
+- Command line: the value of the option of the key, its `--no-…` switch (`false`), `-U`, `-B`, `-L` for `transport`, `--feed <px>` for `margin` as `"<px>px"`; words in full (`-a r` gives `"right"`). The value gets the TOML type that the file accepts for the key (integer, number, string; `8,5` gives `8.5`). Global options: the last one; options of FR-CLI-03 and FR-CLI-08, which apply from their position on: the last one before the first print command, as the keys (FR-CFG-02). `--no-frame` gives `frame = false`.
 - Runs after reading and checking the file (FR-CFG-04: an error of the file is reported, exit 1), before the rules of FR-CLI-06 and before any file of a print command is read. The lists of FR-CLI-05, `-h` and `-V` come first.
 - Layers (NFR-12): keys, defaults and output in `pt-print-core` (`show_config`, `CONFIG_KEYS`); the CLI collects the values of the command line. A test checks that a file with all defaults gives the same request as no file, one that the keys are those of the README.
 
@@ -973,7 +973,7 @@ Owner request (2026-12-19): the label uses the whole width of the tape instead o
 
 ### FR-OUT-09 Frame `--frame[=<style>]` (M12.7, Q-179; M12.8, Q-183)
 Owner request (2026-12-24): a frame around the label or a part of it, drawn by `pt-print`, so that it fits every length and tape width.
-- **Scope**: `--frame` applies to the following jobs up to `--no-frame`, the next `--frame` or the end of the label; one frame surrounds all of them together. Before the first of these options the configuration key `frame` applies (FR-CFG-02). With `-C` every section has a frame of its own (FR-CUT). `--frame` without a print command after it draws nothing; `--frame -p 40` is an empty frame to write in. Between a text block and its `-n`: V26.
+- **Scope**: `--frame` applies to the following jobs up to `--no-frame`, the next `--frame` or the end of the label; one frame surrounds all of them together. Before the first of these options the configuration key `frame` applies (FR-CFG-02): a style, `true` as `--frame` or `false` as `--no-frame` (FR-CFG-05, owner 2026-12-30). With `-C` every section has a frame of its own (FR-CUT). `--frame` without a print command after it draws nothing; `--frame -p 40` is an empty frame to write in. Between a text block and its `-n`: V26.
 - **Styles**, the value only with `=`, so that in `--frame Cellar` the text stays a text; other values: `invalid value for --frame: '<value>'`, exit 1:
   - `square` (without a value): one line, square corners;
   - `round`: one line, rounded corners with an outer radius of the thickness + 10 px, at most half the height or length of the frame;

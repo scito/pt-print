@@ -579,7 +579,7 @@ With `lines`, a symbol before and after the frame gives a label with a symbol at
 pt-print --force-tape-width 76 -w label.png --multi-label --draw-fill --draw-svg-path 'M13 0L2 14H10L7 24L20 9H12Z' --frame=lines -p 1 '230 V' -p 1 --no-frame --draw-svg-path 'M13 0L2 14H10L7 24L20 9H12Z'
 ```
 
-- `--frame-stroke <length>` sets the thickness of the lines in mm or px (default `2px`), with a thick and a thin line that of the thin one; the thick one is twice as thick. The configuration key `frame` sets a style for every label.
+- `--frame-stroke <length>` sets the thickness of the lines in mm or px (default `2px`), with a thick and a thin line that of the thin one; the thick one is twice as thick. The configuration key `frame` sets a style for every label, `true` is `"square"`, `false` no frame (as `--no-frame`).
 - The text gets smaller, because the lines and 4 px of space need room. On 3.5 mm tape only 12 of 24 px remain. A thick and a thin line need the most room, on 12 mm tape 52 of 76 px remain, on 3.5 mm tape nothing; `--frame-stroke 1px` makes them narrower.
 - `--frame -p 40` is an empty frame to write in.
 - With `-F` each half of the flag label has its own frame, with `-C` each label.
