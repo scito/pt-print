@@ -1328,11 +1328,13 @@ fn config_given(matches: &ArgMatches, platform: Platform) -> Vec<(OptionId, Give
             Scope::Setting => first_content,
             Scope::Content | Scope::Global => usize::MAX,
         };
-        let texts: Vec<Option<&str>> = if arg.get_action().takes_values() {
-            let values = matches.get_many::<String>(id(option)).into_iter().flatten();
-            values.map(|text| Some(text.as_str())).collect()
+        // an order-dependent switch has empty values, see `order_switch`
+        let switch = !arg.get_action().takes_values() || arg.get_num_args() == Some(0.into());
+        let texts: Vec<Option<&str>> = if switch {
+            vec![None; matches.indices_of(id(option)).map_or(0, Iterator::count)]
         } else {
-            vec![None]
+            let values = matches.get_many::<String>(id(option)).into_iter();
+            values.flatten().map(|text| Some(text.as_str())).collect()
         };
         let indices = matches.indices_of(id(option)).into_iter().flatten();
         for (index, text) in indices.zip(texts).filter(|(index, _)| *index < limit) {

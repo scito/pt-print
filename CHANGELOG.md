@@ -26,6 +26,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Text from right to left, e.g. Farsi, Arabic or Hebrew, prints in the right order with joined letters, also mixed with Latin text and numbers, and is aligned right without `-a`; it needs a font with these letters: `pt-print --font Vazirmatn 'پرینتر HP'`. `--direction auto|ltr|rtl` (key `direction`) sets the base direction. Not with `-m` and formulas (FR-EXT-18, Q-237).
 - `--no-<switch>` also with the short option of the switch: `--no-8` is `--no-chain`; likewise `--no-A`, `--no-F`, `--no-H`, `--no-M`, `--no-m`, `--no-P`, `--no-q`, `--no-r` and `--no-W` (FR-CLI-01, Q-209).
 - `scripts/deps.sh status` also shows built-in fonts with a newer release (NFR-11).
+- `--show-config` shows the effective configuration as TOML for the configuration file: the values of the file and the command line, with `-v` all keys with their defaults (FR-CFG-05, FR-EXT-19).
 - `-v` shows a line for every strip of `--cut-every` that is printed at once: `printed copies 1-2 of 4` (FR-EXT-19, Q-243).
 
 ### Changed

@@ -353,6 +353,26 @@ fn fr_ext_19_show_config() {
         again.stdout.contains("\nmarkdown = false  # config file\n"),
         "{again:?}"
     );
+    // every switch is a boolean, also the order-dependent ones
+    let switches = CliRunner::new().invoke([
+        "--show-config",
+        "--no-config",
+        "--tight-lines",
+        "-W",
+        "-r",
+        "--no-rotate",
+        "-m",
+        "--dither",
+    ]);
+    assert_eq!(
+        switches.stdout,
+        "# no config file\n\
+         dither = \"pairs\"  # command line\n\
+         tight-lines = true  # command line\n\
+         wrap = true  # command line\n\
+         rotate = false  # command line\n\
+         markdown = true  # command line\n"
+    );
     // -v: all keys; the rules of FR-CLI-06 are not checked
     let all = CliRunner::new().invoke(["--show-config", "-v", "--no-config", "-a", "c", "-a", "r"]);
     assert_eq!(all.code, 0, "{all:?}");
