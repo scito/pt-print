@@ -1,4 +1,7 @@
+!.claude/
+.claude/*
 !.claude/settings.json
+!.claude/skills/
 !.github/
 !.cargo/
 !.gitattributes

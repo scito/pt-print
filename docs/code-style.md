@@ -7,7 +7,7 @@ Rules for code, tests and Git (NFR-10). Where a rule is checked automatically, t
 | Rule | Why | Checked by |
 |---|---|---|
 | `rustfmt` with `rustfmt.toml` (edition 2024, width 100) | uniform diffs | CI `cargo fmt --check` |
-| Lints in `[workspace.lints]`: `clippy::pedantic` (warn), `unwrap_used`, `expect_used`, `panic` (deny), `unsafe_code` (forbid) | no hidden panics, no `unsafe` | CI `cargo clippy --all-targets --all-features -- -D warnings` |
+| Lints in `[workspace.lints]`: `clippy::pedantic` (warn), `unwrap_used`, `expect_used`, `panic` (deny), `unsafe_code` (deny; allowed only in `pt-print-transport/src/windows.rs`, ADR 0012) | no hidden panics, no `unsafe` | CI `cargo clippy --all-targets --all-features -- -D warnings` |
 | `unwrap`/`expect`/`panic!` allowed in tests only (`clippy.toml`) | readable tests | clippy |
 | Library crates: `#![deny(clippy::print_stdout, clippy::print_stderr, clippy::exit)]`, `#![warn(missing_docs)]` | libraries return values and errors, the CLI talks to the user | clippy, `cargo doc` with `-D warnings` |
 | Visibility: `pub(crate)` before `pub`; small public API per crate | layers stay replaceable | review |
@@ -16,6 +16,28 @@ Rules for code, tests and Git (NFR-10). Where a rule is checked automatically, t
 | Layer rules (ADR 0001) | see `docs/architecture.md` | `architecture-tests` |
 
 Naming: Rust API guidelines; test names start with the requirement ID (`fr_cli_01_…`, `v3_…`, `nfr_14_…`).
+
+## Design
+
+Rules against the patterns that made the code larger and less robust than necessary (review of 2026-12-30). They apply to new and changed code. Existing violations are counted by the skill `code-health` (`.claude/skills/code-health/`, metrics in brackets) and must not become more; a change that touches such a place removes it if that stays small.
+
+| ID | Rule | Why | Checked by |
+|---|---|---|---|
+| D1 | What the program knows about an option (name, key, default, range, order-dependent or not) is written once and looked up by `OptionId`; no new list or `match` of option names as text. Command line and configuration file are merged by one function | a new option touched up to 17 places; a forgotten one is noticed late or never | `code-health` (option name literal, option merge by hand) |
+| D2 | A value gets its range when it is read, from the command line and from the configuration file alike, and a type that can only hold this range. After that no `try_from(…).unwrap_or(1)`; arithmetic with user values is `checked_…` or `saturating_…` | `copies` in the configuration file above `u32` printed one label; a large `--copies` overflowed the preview | `code-health` (clamped conversion), tests with the limits |
+| D3 | No silent fallback: `_ =>` must not stand for "should not happen". Match enums completely; unknown text returns `None` or an error | a new option, model or tape width otherwise gets a wrong value instead of a compiler or test error | `code-health` (silent fallback), review |
+| D4 | An error shows the value as the user typed it, not after parsing | the specified text is `'<value>'`; `0100` was reported as `100` | review, tests |
+| D5 | Names of values (`auto`, `high`, `center`) stand in one table per enum, from which parsing, output and completion come; upper and lower case count the same everywhere or nowhere | `--font AUTO` worked, `--symbol-fonts Auto` was a font name | review, tests |
+| D6 | A function returns its results. Events (`RenderEvent`, `Event`) are messages for the user; the program does not read them back | the chosen font size was searched in the event list, which every trial run had to clean up | `code-health` (result from events) |
+| D7 | What `-f` tolerates (FR-CLI-14) goes through one helper that returns the error or records it (`Problems` in `vertical.rs`), not through an own `if !force` | the same three lines at 12 places, with different events | `code-health` (force by hand) |
+| D8 | Data whose order matters is one list of an enum or struct; no parallel lists that are linked by index | every insertion had to correct the indexes of the other lists | review |
+| D9 | Lengths are converted, rounded and formatted in one place (`Length` in `length.rs`, or a helper next to it) | 15 own conversions with 25.4, more than 50 `allow(clippy::cast_…)` | `code-health` (inch literal, cast allowed) |
+| D10 | Copying, filling and cropping pixels are methods of `Bitmap` | the bounds check is written, and can be wrong, only once | `code-health` (pixel loop) |
+| D11 | Command bytes are written, compared and explained only in `pt-print-protocol` (NFR-13); other crates ask it (e.g. "is this a raster line?") | `--debug` filtered `47` but not `5A`, and listed the empty raster lines | `code-health` (protocol byte) |
+| D12 | What a printer supports is asked by one function for model and option; one event reports an option that is ignored | six nearly equal functions, events and messages | review |
+| D13 | New functions have at most 60 lines, 5 parameters and a cognitive complexity of 15; files at most 800 lines of production code. More parameters become a struct, a larger file is split by responsibility before something is added | large functions hide the asymmetries listed here | `code-health --clippy` (size), review |
+| D14 | Comments follow the rules they name: if a rule `V…`, a milestone or an option is dropped or added, search for its mentions. A doc comment stands directly above its item | outdated comments are worse than none, also for agents | `code-health` (stale documentation) |
+| D15 | USB, Bluetooth, `lp`, file and preview share the steps they have in common, as do one label and several, text and Markdown; a new feature is tested for each that it applies to | most errors found were differences between two copies of one flow | review, tests |
 
 ## Errors and logging
 

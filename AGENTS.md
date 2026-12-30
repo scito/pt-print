@@ -75,6 +75,7 @@ cargo deny check                             # licenses, advisories, sources
 UPDATE_GOLDEN=1 cargo test                   # regenerate golden images and generated docs, then review them
 scripts/fr-coverage.sh                       # requirement -> test overview; required IDs in scripts/fr-required.txt
 scripts/check-runtime-deps.sh [binary]       # NFR-15 allowlist of the release binary (Linux, macOS, or DLL imports of a Windows .exe)
+.claude/skills/code-health/scripts/health.py [--clippy]   # counts violations of the design rules D1–D15 against the stored baseline (skill code-health)
 scripts/check.sh [--quick]                   # all CI checks locally, with summary (run before a push)
 scripts/release.sh [X.Y.Z]                   # release commit, tag vX.Y.Z, bump to the next version, asks whether to push (--no-push: no question, no push; --force: also without changelog entries, replaces an existing tag of the latest version); shows the expiration date of the COPR token in ~/.config/copr
 scripts/homebrew-formula.sh vX.Y.Z           # release in HomebrewFormula/pt-print.rb (finished program) and pt-print-source.rb; the repository is its own tap (run by homebrew.yml when a release is published; homebrew-tap.yml then installs both on macOS, also when they change and weekly)
@@ -94,6 +95,7 @@ reuse lint                                   # SPDX license information (REUSE)
 
 - No `unsafe`, except in `crates/pt-print-transport/src/windows.rs` (ADR 0012, every block with `// SAFETY:`); no `unwrap`/`expect`/`panic!` outside tests.
 - Every new source file starts with an SPDX license identifier line for `GPL-3.0-only` in a comment (after a shebang); files without comments are covered by `REUSE.toml`. `reuse lint` runs in CI.
+- Read the design rules D1–D15 (`docs/code-style.md`, "Design") before writing Rust code. Most common mistakes: knowledge about an option at a second place (D1), a silent `_ =>` fallback (D3), a fix for only one of USB, Bluetooth, `lp`, file and preview (D15).
 - Errors as types with `thiserror` in libraries, `anyhow` only in the binary.
 - A new option goes into the group of `--help` it belongs to, next to related options (FR-CLI-05), and its README section into the matching part of "Usage", not to the end.
 - User-facing messages exactly as specified (text, stderr/stdout, exit code).

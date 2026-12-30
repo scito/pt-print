@@ -1409,6 +1409,7 @@ Proposal; every dependency must meet the criteria from NFR-11, alternatives are 
 - **`CLAUDE.md`** in the root directory imports `AGENTS.md` (`@AGENTS.md`) and contains only Claude-specific additions, e.g. notes on tools and permissions. Project-wide settings for Claude Code (e.g. allowed commands such as `cargo test`) are in `.claude/settings.json` (checked in); personal settings in `.claude/settings.local.json` (not checked in).
 - Area-specific instructions MAY exist as `CLAUDE.md` in subdirectories (e.g. in the protocol crate or under `tests/`); Claude loads them when working there.
 - The specification challenge (NFR-09) MAY be stored as a reusable slash command under `.claude/commands/spec-challenge.md`.
+- The regular check of the code against the design rules (NFR-10) is the skill `.claude/skills/code-health/`.
 
 ### NFR-09 Procedure: challenge the specification before implementation
 - Before implementation starts (and before each milestone for its chapters), the specification is **challenged** to uncover implicit knowledge and contradictions.
@@ -1441,6 +1442,7 @@ Proposal; every dependency must meet the criteria from NFR-11, alternatives are 
 ### NFR-10 Code style and project rules
 - `docs/code-style.md` MUST describe the rules that apply in the project, each with a short justification and a reference to where they are checked automatically:
   - **Code style**: `rustfmt.toml`, lints centrally in `Cargo.toml` (`[workspace.lints]`, e.g. selected `clippy::pedantic`), naming, module structure, visibility (`pub(crate)` before `pub`).
+  - **Design**: rules against duplicated knowledge, silent fallbacks and overly large units (D1–D15), each with the way it is checked.
   - **Error handling and logging**: error types, context, exit codes, separation of log vs. user output, no `unwrap`/`expect`/`panic!` in production code.
   - **Tests**: test-driven, test names with FR ID, kinds and tools according to NFR-14 (unit, property, golden images, byte stream snapshots, `CliRunner`, hardware), handling of snapshots and goldens (`cargo insta review`), test data, status fixtures and fonts.
   - **Documentation**: `///` with examples, documentation in the same PR as the code, ADR obligation.
