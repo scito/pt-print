@@ -1,11 +1,11 @@
 ---
 name: code-health
-description: Checks the pt-print code against the design rules D1–D15 and looks for errors, duplicated knowledge, asymmetries and stale documentation; reports refactorings by benefit, risk and consequences. Use it whenever the user asks for a code review of the whole project, a health check, technical debt, refactoring or simplification ideas ("Code prüfen", "Vereinfachungen", "Inkonsistenzen"), at the end of a milestone and before a release, even if the skill is not named. Not for reviewing a single diff or pull request.
+description: Checks the pt-print code against the design rules D1–D16 and looks for errors, duplicated knowledge, asymmetries and stale documentation; reports refactorings by benefit, risk and consequences. Use it whenever the user asks for a code review of the whole project, a health check, technical debt, refactoring or simplification ideas ("Code prüfen", "Vereinfachungen", "Inkonsistenzen"), at the end of a milestone and before a release, even if the skill is not named. Not for reviewing a single diff or pull request.
 ---
 
 # Code health of pt-print
 
-The goal is simpler and more robust code with the same behaviour. The rules are in `docs/code-style.md`, section "Design" (D1–D15); read it first, this skill does not repeat it. Only analyse and report. Change production code only when the user picks a refactoring afterwards.
+The goal is simpler and more robust code with the same behaviour. The rules are in `docs/code-style.md`, section "Design" (D1–D16); read it first, this skill does not repeat it. Only analyse and report. Change production code only when the user picks a refactoring afterwards.
 
 ## Limits
 
@@ -21,6 +21,12 @@ The goal is simpler and more robust code with the same behaviour. The rules are 
 .claude/skills/code-health/scripts/health.py --list 'force by hand'   # the places of one metric
 ```
 
+To see whether a change keeps the behaviour, compare with the last commit (about 30 s, `--ref` for another one; it never prints):
+
+```sh
+.claude/skills/code-health/scripts/compare.py                # or --only=<part of a command line>, --all
+```
+
 `WORSE` marks a number above `baseline.json`. Look at the places before judging: the patterns are simple text searches, so a hit is a hint and not a finding, and a number that fell may only mean that the code is written differently.
 
 ## 2. Read what changed
@@ -30,7 +36,7 @@ base=$(git log -1 --format=%H -- .claude/skills/code-health/baseline.json)
 git diff --stat "$base" -- 'crates/*/src'
 ```
 
-Read the changed production files completely and check them against D1–D15. The metrics do not cover D4, D5, D8, D12 and D15 at all. If the user asks for a full analysis, read all crates from the bottom up: transport, protocol, render, core, CLI.
+Read the changed production files completely and check them against D1–D16. The metrics do not cover D4, D5, D8, D12 and D15 at all. If the user asks for a full analysis, read all crates from the bottom up: transport, protocol, render, core, CLI.
 
 ## 3. Look for errors
 
