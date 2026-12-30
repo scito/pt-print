@@ -6,12 +6,12 @@
 pub struct TapeInfo {
     /// Width in mm as reported in status byte 10.
     pub status_mm: u8,
+    /// Width in mm as printed on the cassette: the tape that the status calls 4 mm is 3.5 mm wide.
+    pub width_mm: &'static str,
     /// Printable pixels at 180 dpi.
     pub px_180: u16,
     /// Printable pixels at 360 dpi.
     pub px_360: u16,
-    /// Margin in tenths of a millimetre.
-    pub margin_tenth_mm: u16,
     /// Width of the tape itself in dots at 180 dpi (Brother references 2.3.2, FR-OUT-08); `None`
     /// if they do not name it.
     pub full_180: Option<u16>,
@@ -19,12 +19,12 @@ pub struct TapeInfo {
     pub full_360: Option<u16>,
 }
 
-const fn tape(status_mm: u8, px_180: u16, px_360: u16, margin_tenth_mm: u16) -> TapeInfo {
+const fn tape(status_mm: u8, width_mm: &'static str, px_180: u16, px_360: u16) -> TapeInfo {
     TapeInfo {
         status_mm,
+        width_mm,
         px_180,
         px_360,
-        margin_tenth_mm,
         full_180: None,
         full_360: None,
     }
@@ -37,21 +37,6 @@ impl TapeInfo {
             full_180,
             full_360: Some(full_360),
             ..self
-        }
-    }
-
-    /// Width in mm as printed on the cassette: the tape that the status calls 4 mm is 3.5 mm wide.
-    #[must_use]
-    pub fn width_mm(&self) -> &'static str {
-        match self.status_mm {
-            4 => "3.5",
-            6 => "6",
-            9 => "9",
-            12 => "12",
-            18 => "18",
-            21 => "21",
-            24 => "24",
-            _ => "36",
         }
     }
 
@@ -80,14 +65,14 @@ impl TapeInfo {
 
 /// All known tape widths.
 pub const TAPES: &[TapeInfo] = &[
-    tape(4, 24, 48, 5).full(Some(24), 48),
-    tape(6, 32, 64, 10).full(Some(42), 84),
-    tape(9, 52, 106, 10).full(Some(64), 128),
-    tape(12, 76, 150, 20).full(Some(84), 170),
-    tape(18, 120, 234, 30).full(Some(128), 256),
-    tape(21, 124, 248, 30),
-    tape(24, 128, 320, 30).full(Some(170), 340),
-    tape(36, 192, 454, 45).full(None, 512),
+    tape(4, "3.5", 24, 48).full(Some(24), 48),
+    tape(6, "6", 32, 64).full(Some(42), 84),
+    tape(9, "9", 52, 106).full(Some(64), 128),
+    tape(12, "12", 76, 150).full(Some(84), 170),
+    tape(18, "18", 120, 234).full(Some(128), 256),
+    tape(21, "21", 124, 248),
+    tape(24, "24", 128, 320).full(Some(170), 340),
+    tape(36, "36", 192, 454).full(None, 512),
 ];
 
 /// Finds the tape for a width from status byte 10.

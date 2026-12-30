@@ -227,7 +227,7 @@ fn check_tape(request: &LabelRequest, status: &Status) -> Result<(), PrinterErro
     Err(PrinterError::WrongTape {
         inserted_mm: status.media_width_mm(),
         heat_shrink,
-        required: required.width_mm(),
+        required: required.width_mm,
     })
 }
 

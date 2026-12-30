@@ -294,9 +294,9 @@ fn search_channel(
     Err(PrinterError::NoChannel)
 }
 
-/// Warning for Bluetooth models other than the tested one (FR-BT-02).
+/// Warning for Bluetooth models other than the default one, the only one tested (FR-BT-02).
 fn report_untested(model: &DeviceInfo, reporter: &mut dyn Reporter) {
-    if model.name != TESTED_BLUETOOTH_MODEL {
+    if model.name != DEFAULT_MODEL {
         reporter.report(Event::UntestedBluetoothModel(model.name));
     }
 }
@@ -330,6 +330,3 @@ fn is_incoming_port(connector: &mut dyn BluetoothConnector, port: &str) -> bool 
         })
     })
 }
-
-/// The only model tested over Bluetooth (FR-BT-02).
-const TESTED_BLUETOOTH_MODEL: &str = "PT-P710BT";

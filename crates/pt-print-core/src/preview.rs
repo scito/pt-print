@@ -215,7 +215,7 @@ impl Tape {
         Self {
             name: tape.map_or_else(
                 || "unknown tape".to_owned(),
-                |tape| format!("{} mm {kind}", tape.width_mm()),
+                |tape| format!("{} mm {kind}", tape.width_mm),
             ),
             model: None,
             colors: None,

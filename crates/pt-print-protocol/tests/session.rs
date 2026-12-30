@@ -6,9 +6,9 @@
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 
-use pt_print_protocol::device::find_by_name;
+use pt_print_protocol::device::{Profile, find_by_name};
 use pt_print_protocol::session::{
-    NoObserver, Page, PageSettings, PrintError, Profile, Session, StatusReadError,
+    NoObserver, Page, PageSettings, PrintError, Session, StatusReadError,
 };
 use pt_print_protocol::status::error_bit;
 use pt_print_protocol::testing::{STATUS_REQUEST, annotated, fixtures};
@@ -74,14 +74,14 @@ impl Rig {
 #[test]
 fn nfr_13_profiles() {
     assert_eq!(
-        Profile::of(&device("PT-P710BT")),
+        device("PT-P710BT").profile,
         Profile::Reference { auto_status: true }
     );
     assert_eq!(
-        Profile::of(&device("pt-p750w")),
+        device("pt-p750w").profile,
         Profile::Reference { auto_status: false }
     );
-    assert_eq!(Profile::of(&device("PT-P700")), Profile::Flags);
+    assert_eq!(device("PT-P700").profile, Profile::Flags);
 }
 
 #[test]

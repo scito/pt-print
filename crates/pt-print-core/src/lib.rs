@@ -82,5 +82,5 @@ pub use validate::{
 
 /// Names of all supported printers for `--list-supported` (FR-INF-02).
 pub fn supported_printers() -> impl Iterator<Item = &'static str> {
-    pt_print_protocol::device::supported_names()
+    pt_print_protocol::device::listed().map(|device| device.name)
 }

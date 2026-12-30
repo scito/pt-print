@@ -12,17 +12,6 @@
 /// Longest run or literal of one count byte.
 const MAX_RUN: usize = 128;
 
-/// Errors of [`decode`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum PackBitsError {
-    /// The reserved count byte `0x80`.
-    #[error("reserved count byte 0x80 at offset {0}")]
-    Reserved(usize),
-    /// The data ends inside a run or literal.
-    #[error("data ends inside a run at offset {0}")]
-    Truncated(usize),
-}
-
 /// One literal run of `data` (at most 128 bytes): `len - 1` followed by the bytes (FR-PRN-01).
 ///
 /// ```
@@ -112,36 +101,6 @@ pub fn max_encoded_len(n: usize) -> usize {
     n + n.div_ceil(MAX_RUN)
 }
 
-/// Expands PackBits data.
-///
-/// # Errors
-/// [`PackBitsError`] for the reserved count `0x80` or data that ends inside a run.
-pub fn decode(data: &[u8]) -> Result<Vec<u8>, PackBitsError> {
-    let mut out = Vec::new();
-    let mut index = 0;
-    while index < data.len() {
-        let count = data[index];
-        match count {
-            0x80 => return Err(PackBitsError::Reserved(index)),
-            0x00..=0x7F => {
-                let len = usize::from(count) + 1;
-                let bytes = data
-                    .get(index + 1..index + 1 + len)
-                    .ok_or(PackBitsError::Truncated(index))?;
-                out.extend_from_slice(bytes);
-                index += 1 + len;
-            }
-            0x81..=0xFF => {
-                let len = 257 - usize::from(count);
-                let byte = *data.get(index + 1).ok_or(PackBitsError::Truncated(index))?;
-                out.extend(std::iter::repeat_n(byte, len));
-                index += 2;
-            }
-        }
-    }
-    Ok(out)
-}
-
 fn flush_literal(out: &mut Vec<u8>, pending: &mut Vec<u8>) {
     if !pending.is_empty() {
         out.extend(literal(pending));
@@ -163,6 +122,46 @@ fn repeat_byte(len: usize) -> u8 {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// Errors of [`decode`].
+    #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+    enum PackBitsError {
+        /// The reserved count byte `0x80`.
+        #[error("reserved count byte 0x80 at offset {0}")]
+        Reserved(usize),
+        /// The data ends inside a run or literal.
+        #[error("data ends inside a run at offset {0}")]
+        Truncated(usize),
+    }
+
+    /// Expands PackBits data.
+    ///
+    /// An error for the reserved count `0x80` or data that ends inside a run.
+    fn decode(data: &[u8]) -> Result<Vec<u8>, PackBitsError> {
+        let mut out = Vec::new();
+        let mut index = 0;
+        while index < data.len() {
+            let count = data[index];
+            match count {
+                0x80 => return Err(PackBitsError::Reserved(index)),
+                0x00..=0x7F => {
+                    let len = usize::from(count) + 1;
+                    let bytes = data
+                        .get(index + 1..index + 1 + len)
+                        .ok_or(PackBitsError::Truncated(index))?;
+                    out.extend_from_slice(bytes);
+                    index += 1 + len;
+                }
+                0x81..=0xFF => {
+                    let len = 257 - usize::from(count);
+                    let byte = *data.get(index + 1).ok_or(PackBitsError::Truncated(index))?;
+                    out.extend(std::iter::repeat_n(byte, len));
+                    index += 2;
+                }
+            }
+        }
+        Ok(out)
+    }
 
     #[test]
     fn nfr_13_reference_example_ref_4_m() {

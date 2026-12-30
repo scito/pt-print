@@ -2,7 +2,7 @@
 //! The models of `--list-supported -v` (FR-INF-02, FR-EXT-19).
 
 use pt_print_protocol::device::DeviceFlags;
-use pt_print_protocol::{DeviceInfo, Profile};
+use pt_print_protocol::{DeviceInfo, device};
 
 use super::events::{Event, Reporter};
 use super::margins::minimum_label;
@@ -36,14 +36,12 @@ pub struct PrinterModel {
 /// The models of `--list-supported -v` in the order of the device table, without P-Lite entries
 /// (FR-INF-02, FR-EXT-19).
 pub fn supported_models() -> Vec<PrinterModel> {
-    pt_print_protocol::device::DEVICES
-        .iter()
-        .filter(|device| !device.flags.contains(DeviceFlags::PLITE))
+    device::listed()
         .map(|device| {
             let supported = device.is_supported();
             PrinterModel {
                 name: device.name,
-                vendor_id: pt_print_protocol::device::BROTHER_VENDOR_ID,
+                vendor_id: device::BROTHER_VENDOR_ID,
                 product_id: device.product_id,
                 dpi: device.dpi,
                 print_head_px: device.max_px,
@@ -81,7 +79,7 @@ pub(super) fn supports(device: &DeviceInfo, option: OptionId) -> bool {
         OptionId::HighResolution => has(DeviceFlags::HIGH_RESOLUTION),
         OptionId::CompensateCut => has(DeviceFlags::LOSES_LINE_AT_CUT),
         // models with the reference profile (FR-PRN-05, FR-PRN-08)
-        OptionId::Compress | OptionId::Margin => Profile::of(device).is_reference(),
+        OptionId::Compress | OptionId::Margin => device.profile.is_reference(),
         // the tape widths in dots are known (FR-OUT-08)
         OptionId::FullWidth => device.has_brother_reference(),
         _ => true,

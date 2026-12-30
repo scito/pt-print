@@ -95,66 +95,66 @@ pub fn line(image: &RasterImage, x: u32, max_px: u16, pin_offset: i16) -> Vec<u8
     buffer
 }
 
-/// Print area of a TZe tape on the 128-pin head (Ref. 2.3.5): pins of left margin, print area
-/// and right margin, in the order of the bytes of a raster line (MSB first).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PrintArea {
-    /// Width in mm as in status byte 10.
-    pub status_mm: u8,
-    /// Pins before the print area.
-    pub left: u16,
-    /// Pins of the print area.
-    pub pins: u16,
-    /// Pins after the print area.
-    pub right: u16,
-}
-
-/// Ref. 2.3.5, TZe tape, 180 dpi models (PT-E550W, PT-P750W, PT-P710BT).
-///
-/// Not used for printing: the tape table of the C version applies to all models (E13, Q-03); the
-/// table documents and tests the position of the print area.
-pub const REFERENCE_PRINT_AREAS: &[PrintArea] = &[
-    PrintArea {
-        status_mm: 4,
-        left: 52,
-        pins: 24,
-        right: 52,
-    },
-    PrintArea {
-        status_mm: 6,
-        left: 48,
-        pins: 32,
-        right: 48,
-    },
-    PrintArea {
-        status_mm: 9,
-        left: 39,
-        pins: 50,
-        right: 39,
-    },
-    PrintArea {
-        status_mm: 12,
-        left: 29,
-        pins: 70,
-        right: 29,
-    },
-    PrintArea {
-        status_mm: 18,
-        left: 8,
-        pins: 112,
-        right: 8,
-    },
-    PrintArea {
-        status_mm: 24,
-        left: 0,
-        pins: 128,
-        right: 0,
-    },
-];
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Print area of a TZe tape on the 128-pin head (Ref. 2.3.5): pins of left margin, print area
+    /// and right margin, in the order of the bytes of a raster line (MSB first).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    struct PrintArea {
+        /// Width in mm as in status byte 10.
+        status_mm: u8,
+        /// Pins before the print area.
+        left: u16,
+        /// Pins of the print area.
+        pins: u16,
+        /// Pins after the print area.
+        right: u16,
+    }
+
+    /// Ref. 2.3.5, TZe tape, 180 dpi models (PT-E550W, PT-P750W, PT-P710BT).
+    ///
+    /// Not used for printing: the tape table of the C version applies to all models (E13, Q-03); the
+    /// table documents and tests the position of the print area.
+    const REFERENCE_PRINT_AREAS: &[PrintArea] = &[
+        PrintArea {
+            status_mm: 4,
+            left: 52,
+            pins: 24,
+            right: 52,
+        },
+        PrintArea {
+            status_mm: 6,
+            left: 48,
+            pins: 32,
+            right: 48,
+        },
+        PrintArea {
+            status_mm: 9,
+            left: 39,
+            pins: 50,
+            right: 39,
+        },
+        PrintArea {
+            status_mm: 12,
+            left: 29,
+            pins: 70,
+            right: 29,
+        },
+        PrintArea {
+            status_mm: 18,
+            left: 8,
+            pins: 112,
+            right: 8,
+        },
+        PrintArea {
+            status_mm: 24,
+            left: 0,
+            pins: 128,
+            right: 0,
+        },
+    ];
 
     fn pins_set(line: &[u8]) -> Vec<usize> {
         // pin index in the order of the reference: byte 0 MSB = pin 0

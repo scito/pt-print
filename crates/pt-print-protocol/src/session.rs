@@ -15,10 +15,10 @@
 use std::time::Duration;
 
 use crate::command::{
-    ADVANCED_HALF_CUT, ADVANCED_HIGH_RESOLUTION, ADVANCED_NO_CHAIN, Command, Compression,
+    ADVANCED_HALF_CUT, ADVANCED_HIGH_RESOLUTION, ADVANCED_NO_CHAIN, Command,
     MEDIA_TYPE_HIGH_RESOLUTION, MODE_AUTO_CUT, PI_RECOVER, PI_WIDTH,
 };
-use crate::device::{DeviceFlags, DeviceInfo};
+use crate::device::{DeviceFlags, DeviceInfo, Profile};
 use crate::raster::{self, RasterImage};
 use crate::status::{STATUS_LEN, Status, StatusKind, phase_type};
 use crate::{Clock, Transport, TransportError};
@@ -29,35 +29,6 @@ pub const STATUS_POLL: Duration = Duration::from_millis(100);
 pub const P700_STATUS_FLUSH: Duration = Duration::from_secs(1);
 /// Longest wait for each status message while printing (FR-STS-02).
 pub const COMPLETION_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// Protocol profile of a model (NFR-13).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Profile {
-    /// Covered by the Brother reference: control codes per Ref. 2.1, wait for "printing
-    /// completed" on every transport (E22).
-    Reference {
-        /// Send `ESC i ! 00` (PT-P710BT only, E27; Ref. 4 "ESC i !").
-        auto_status: bool,
-    },
-    /// Not covered by the reference: commands by device flags like the C version (FR-PRN-02).
-    Flags,
-}
-
-impl Profile {
-    /// The profile of a device: PT-P710BT and PT-P750W follow the reference (NFR-13).
-    pub fn of(device: &DeviceInfo) -> Self {
-        match device.name {
-            "PT-P710BT" => Self::Reference { auto_status: true },
-            "PT-P750W" => Self::Reference { auto_status: false },
-            _ => Self::Flags,
-        }
-    }
-
-    /// Whether the model is covered by the reference (FR-PRN-05: `--margin`, E22: waiting).
-    pub fn is_reference(self) -> bool {
-        matches!(self, Self::Reference { .. })
-    }
-}
 
 /// Receives what goes over the wire, for `--debug` output and tests.
 pub trait Observer {
@@ -245,14 +216,13 @@ impl<O: Observer> Link<'_, O> {
 pub struct Session<'a, O = NoObserver> {
     link: Link<'a, O>,
     device: DeviceInfo,
-    profile: Profile,
 }
 
 impl<O> std::fmt::Debug for Session<'_, O> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Session")
             .field("device", &self.device.name)
-            .field("profile", &self.profile)
+            .field("profile", &self.device.profile)
             .finish_non_exhaustive()
     }
 }
@@ -273,24 +243,12 @@ impl<'a, O: Observer> Session<'a, O> {
             observer,
         };
         let error = link.send(&Command::InvalidateAndInitialize).err();
-        (
-            Self {
-                link,
-                device,
-                profile: Profile::of(&device),
-            },
-            error,
-        )
+        (Self { link, device }, error)
     }
 
     /// The device of this session.
     pub fn device(&self) -> &DeviceInfo {
         &self.device
-    }
-
-    /// The protocol profile of the device.
-    pub fn profile(&self) -> Profile {
-        self.profile
     }
 
     /// What was observed so far.
@@ -357,11 +315,11 @@ impl<'a, O: Observer> Session<'a, O> {
         }
         let flags = self.device.flags;
         let packbits = flags.contains(DeviceFlags::RASTER_PACKBITS);
-        let compress = settings.compress && self.profile.is_reference();
+        let compress = settings.compress && self.device.profile.is_reference();
         for command in self.control_codes(page) {
             self.link.send(&command).map_err(PrintError::Write)?;
             if command == Command::RasterMode
-                && self.profile == Profile::Flags
+                && self.device.profile == Profile::Flags
                 && flags.contains(DeviceFlags::P700_INIT)
             {
                 // P7 models answer raster mode with a status (C version); drop it.
@@ -392,7 +350,7 @@ impl<'a, O: Observer> Session<'a, O> {
         let flags = self.device.flags;
         let (lines, settings) = (page.image.length(), page.settings);
         let mut commands = Vec::new();
-        match self.profile {
+        match self.device.profile {
             Profile::Reference { auto_status } => {
                 // Ref. 2.1 (2): raster mode, notification, print information, various mode,
                 // advanced mode, margin, compression. E17, E27, E18, E19, FR-PRN-07, FR-PRN-05.
@@ -419,14 +377,14 @@ impl<'a, O: Observer> Session<'a, O> {
                     commands.push(Command::Margin(dots));
                 }
                 if settings.compress || flags.contains(DeviceFlags::RASTER_PACKBITS) {
-                    commands.push(Command::Compression(Compression::Tiff));
+                    commands.push(Command::TiffCompression);
                 }
             }
             Profile::Flags => {
                 // FR-PRN-02 steps 3–8 (C version).
                 let magic = flags.contains(DeviceFlags::D460BT_MAGIC);
                 if flags.contains(DeviceFlags::RASTER_PACKBITS) {
-                    commands.push(Command::Compression(Compression::Tiff));
+                    commands.push(Command::TiffCompression);
                 }
                 commands.push(if flags.contains(DeviceFlags::P700_INIT) {
                     Command::RasterMode

@@ -127,9 +127,7 @@ fn wrong_tape(inserted_mm: u8, heat_shrink: bool, required: &str) -> String {
     if heat_shrink {
         return format!("heat shrink tube in the printer, {required} mm tape required");
     }
-    let inserted = tape::find_by_mm(inserted_mm).map_or_else(
-        || inserted_mm.to_string(),
-        |tape| tape.width_mm().to_owned(),
-    );
+    let inserted = tape::find_by_mm(inserted_mm)
+        .map_or_else(|| inserted_mm.to_string(), |tape| tape.width_mm.to_owned());
     format!("{inserted} mm in the printer, {required} mm required")
 }

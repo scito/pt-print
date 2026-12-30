@@ -42,6 +42,26 @@ bitflags! {
     }
 }
 
+/// Protocol profile of a model (NFR-13).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Profile {
+    /// Covered by the Brother reference: control codes per Ref. 2.1, wait for "printing
+    /// completed" on every transport (E22).
+    Reference {
+        /// Send `ESC i ! 00` (PT-P710BT only, E27; Ref. 4 "ESC i !").
+        auto_status: bool,
+    },
+    /// Not covered by the reference: commands by device flags like the C version (FR-PRN-02).
+    Flags,
+}
+
+impl Profile {
+    /// Whether the model is covered by the reference (FR-PRN-05: `--margin`, E22: waiting).
+    pub fn is_reference(self) -> bool {
+        matches!(self, Self::Reference { .. })
+    }
+}
+
 /// One entry of the device table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeviceInfo {
@@ -55,6 +75,8 @@ pub struct DeviceInfo {
     pub dpi: u16,
     /// Protocol flags.
     pub flags: DeviceFlags,
+    /// Which control codes the device gets (NFR-13).
+    pub profile: Profile,
     /// Shift of the print area in pins.
     pub pin_offset: i16,
     /// Tape the printer feeds at least, margins included, in hundredths of a millimetre
@@ -71,6 +93,14 @@ pub struct DeviceInfo {
 }
 
 impl DeviceInfo {
+    /// The same device with the reference profile (NFR-13).
+    const fn reference(self, auto_status: bool) -> Self {
+        Self {
+            profile: Profile::Reference { auto_status },
+            ..self
+        }
+    }
+
     /// The same device with the minimum tape length in hundredths of a millimetre (Q-103).
     const fn min_tape(self, cmm: u16) -> Self {
         Self {
@@ -123,6 +153,7 @@ const fn device(
         max_px,
         dpi,
         flags,
+        profile: Profile::Flags,
         pin_offset,
         min_tape_cmm: None,
         min_timeout_s: None,
@@ -180,6 +211,7 @@ pub const DEVICES: &[DeviceInfo] = &[
         PB.union(P7).union(HR).union(HC),
         0,
     )
+    .reference(false)
     .min_tape(2450),
     device(0x2064, "PT-P700 (PLite Mode)", 128, 180, PL, 0),
     device(0x2065, "PT-P750W (PLite Mode)", 128, 180, PL, 0),
@@ -238,6 +270,7 @@ pub const DEVICES: &[DeviceInfo] = &[
         PB.union(PC).union(HR).union(LC),
         0,
     )
+    .reference(true)
     .min_tape(2450)
     .blank_start(2200),
     device(
@@ -313,9 +346,10 @@ pub fn find_by_name(name: &str) -> Option<&'static DeviceInfo> {
 }
 
 /// The model of a Bluetooth name such as `PT-P710BT1234` (FR-EXT-14): the longest name of
-/// [`supported_names`] that it starts with, ignoring case.
+/// [`listed`] that it starts with, ignoring case.
 pub fn model_of_bluetooth_name(name: &str) -> Option<&'static str> {
-    supported_names()
+    listed()
+        .map(|device| device.name)
         .filter(|model| {
             name.get(..model.len())
                 .is_some_and(|start| start.eq_ignore_ascii_case(model))
@@ -323,12 +357,12 @@ pub fn model_of_bluetooth_name(name: &str) -> Option<&'static str> {
         .max_by_key(|model| model.len())
 }
 
-/// Names for `--list-supported`: every entry except P-Lite entries, in table order (FR-INF-02).
-pub fn supported_names() -> impl Iterator<Item = &'static str> {
+/// The devices of `--list-supported`: every entry except P-Lite entries, in table order
+/// (FR-INF-02); also models that cannot print, see [`DeviceInfo::is_supported`].
+pub fn listed() -> impl Iterator<Item = &'static DeviceInfo> {
     DEVICES
         .iter()
         .filter(|device| !device.flags.contains(DeviceFlags::PLITE))
-        .map(|device| device.name)
 }
 
 #[cfg(test)]
@@ -370,7 +404,7 @@ mod tests {
 
     #[test]
     fn fr_inf_02_names_skip_plite() {
-        let names: Vec<_> = supported_names().collect();
+        let names: Vec<_> = listed().map(|device| device.name).collect();
         assert_eq!(names.len(), 28);
         assert!(names.iter().all(|name| !name.contains("PLite")));
         assert!(names.contains(&"PT-E550W"));

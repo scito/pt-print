@@ -12,12 +12,8 @@ use crate::status::Status;
 /// Number of invalidate bytes at the start of a job (Ref. 2.1, FR-USB-02).
 pub const INVALIDATE_LEN: usize = 100;
 
-/// `ESC i z` n1 flag: media type valid (Ref. 4 "ESC i z").
-pub const PI_KIND: u8 = 0x02;
-/// `ESC i z` n1 flag: media width valid.
+/// `ESC i z` n1 flag: media width valid (Ref. 4 "ESC i z").
 pub const PI_WIDTH: u8 = 0x04;
-/// `ESC i z` n1 flag: media length valid.
-pub const PI_LENGTH: u8 = 0x08;
 /// `ESC i z` n1 flag: printer recovery always on.
 pub const PI_RECOVER: u8 = 0x80;
 
@@ -35,15 +31,6 @@ pub const ADVANCED_HIGH_RESOLUTION: u8 = 0x40;
 /// `ESC i z` n2 for high resolution on models that print it on laminated tape only (Ref-P900,
 /// Ref-E5 4 "ESC i z"; FR-PRN-07).
 pub const MEDIA_TYPE_HIGH_RESOLUTION: u8 = 0x09;
-
-/// Compression of raster data (Ref. 4 "M").
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Compression {
-    /// `4D 00`.
-    None,
-    /// `4D 02`: TIFF PackBits.
-    Tiff,
-}
 
 /// A command to the printer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,8 +66,8 @@ pub enum Command {
     AdvancedMode(u8),
     /// `ESC i d n1 n2`: margin in dots (Ref. 2.3.3, 4 "ESC i d"; FR-PRN-05).
     Margin(u16),
-    /// `M n` (Ref. 4 "M").
-    Compression(Compression),
+    /// `M 02`: raster data in TIFF PackBits (Ref. 4 "M").
+    TiffCompression,
     /// `G n1 n2 d1…dk` with already encoded data (Ref. 4 "G").
     Raster(Vec<u8>),
     /// `Z`: a raster line with all pins 0, only with TIFF compression (Ref. 4 "Z"; FR-PRN-08).
@@ -136,8 +123,7 @@ impl Command {
                 let [low, high] = dots.to_le_bytes();
                 vec![0x1B, 0x69, 0x64, low, high]
             }
-            Self::Compression(Compression::None) => vec![0x4D, 0x00],
-            Self::Compression(Compression::Tiff) => vec![0x4D, 0x02],
+            Self::TiffCompression => vec![0x4D, 0x02],
             Self::Raster(data) => {
                 let [low, high] = u16::try_from(data.len()).unwrap_or(u16::MAX).to_le_bytes();
                 let mut bytes = vec![0x47, low, high];
@@ -372,10 +358,7 @@ mod tests {
             Command::Margin(900).encode(),
             [0x1B, 0x69, 0x64, 0x84, 0x03]
         );
-        assert_eq!(
-            Command::Compression(Compression::Tiff).encode(),
-            [0x4D, 0x02]
-        );
+        assert_eq!(Command::TiffCompression.encode(), [0x4D, 0x02]);
         assert_eq!(Command::Print.encode(), [0x0C]);
         assert_eq!(Command::PrintWithFeed.encode(), [0x1A]);
     }
@@ -400,9 +383,7 @@ mod tests {
             ));
             assert!(is_raster_line(&Command::raster_line(&line, true).encode()));
         }
-        assert!(!is_raster_line(
-            &Command::Compression(Compression::Tiff).encode()
-        ));
+        assert!(!is_raster_line(&Command::TiffCompression.encode()));
         // Ref. 4 "M" example, shortened to one line.
         let mut line = vec![0x00; 8];
         line.extend([0x22, 0x22, 0x23, 0xBA, 0xBF, 0xA2, 0x22, 0x2B]);
@@ -438,7 +419,7 @@ mod tests {
         assert_eq!(init.len(), 2);
         assert!(init[0].starts_with("00 × 100"));
         assert_eq!(annotate_write(&Command::D460btChain.encode()).len(), 1);
-        let mut two = Command::Compression(Compression::Tiff).encode();
+        let mut two = Command::TiffCompression.encode();
         two.extend(Command::PrintWithFeed.encode());
         assert_eq!(annotate_write(&two).len(), 2);
         assert!(annotate_write(&[0x99]).first().unwrap().contains("unknown"));

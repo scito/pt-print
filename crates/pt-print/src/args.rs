@@ -10,12 +10,13 @@ use std::str::FromStr;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
-    Align, Angle, Arguments, BtChannel, DataFile, Direction, Dither, Ends, FontQuery, FontSetting,
-    FontSize, FrameStyle, GivenValue, JobListBuilder, Length, Ligatures, LineDistribution,
-    LineSpacing, MAX_CUT_EVERY, MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, OptionId, Overlay,
-    Platform, QrEcc, Sequence, SymbolFonts, TapeInfo, TextFileKind, TransportKind, VAlign, VBox,
-    ValidationError, VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range,
-    draw_stroke_in_range, line_gap_in_range, max_len_in_range, measure_extra_valid, tape_of_width,
+    Align, Angle, Arguments, BtChannel, DEFAULT_MODEL, DataFile, Direction, Dither, Ends,
+    FontQuery, FontSetting, FontSize, FrameStyle, GivenValue, JobListBuilder, Length, Ligatures,
+    LineDistribution, LineSpacing, MAX_CUT_EVERY, MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD,
+    OptionId, Overlay, Platform, QrEcc, Sequence, SymbolFonts, TapeInfo, TextFileKind,
+    TransportKind, VAlign, VBox, ValidationError, VerticalSetting, ViewBox,
+    cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range, line_gap_in_range,
+    max_len_in_range, measure_extra_valid, tape_of_width,
 };
 
 /// Program name used in messages.
@@ -660,7 +661,10 @@ fn definition(platform: Platform) -> Command {
                 _ => "Print via Bluetooth to the paired printer on serial port <port> (e.g. COM5)",
             }),
             value("model", "model", "name")
-                .help("Printer model for Bluetooth and --tape-width (default PT-P710BT, see --list-supported)"),
+                .help(format!(
+                    "Printer model for Bluetooth and --tape-width (default {DEFAULT_MODEL}, see \
+                     --list-supported)"
+                )),
             value("timeout", "timeout", "seconds")
                 .help(
                 "Timeout waiting for the printer status; auto (default): 1, or a minimum known for the \

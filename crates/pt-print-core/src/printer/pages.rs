@@ -2,7 +2,7 @@
 //! The pages of a print job and where the tape is cut (FR-OUT-03, FR-OUT-05, FR-CUT).
 
 use pt_print_protocol::device::DeviceFlags;
-use pt_print_protocol::{DeviceInfo, Page, PageSettings, PrintError, Profile, RasterImage, raster};
+use pt_print_protocol::{DeviceInfo, Page, PageSettings, PrintError, RasterImage, raster};
 use pt_print_render::{Bitmap, Resolution, join};
 
 use super::Outcome;
@@ -50,7 +50,7 @@ impl Cutting {
         maximum: u32,
     ) -> Self {
         let settings = &request.settings;
-        let reference = Profile::of(device).is_reference();
+        let reference = device.profile.is_reference();
         let sections = u32::try_from(labels.len()).unwrap_or(u32::MAX);
         let strips = Strips::new(settings.copies, settings.cut_every, sections);
         let job = JobPages::new(labels, strips, reference, margin, maximum);
@@ -208,7 +208,7 @@ pub(super) fn print_pages(
         ..
     } = labels;
     let Cutting { job, cut_each, .. } = cutting;
-    let reference = session.profile().is_reference();
+    let reference = session.device().profile.is_reference();
     let chain = request.settings.chain;
     if cutting.cut_first {
         // FR-OUT-05, Q-123 (2): a cut of its own as the standalone -C, then the strips.
@@ -302,7 +302,7 @@ pub(super) fn cut(
         },
     };
     // Bluetooth always waits for the end of printing (FR-STS-02).
-    let wait = session.profile().is_reference() || bluetooth;
+    let wait = session.device().profile.is_reference() || bluetooth;
     print_page(session, &page, wait, reporter).map_err(|error| match error {
         PrinterError::Print(inner) | PrinterError::TooLarge(inner) => PrinterError::Cut(inner),
         other => other,
