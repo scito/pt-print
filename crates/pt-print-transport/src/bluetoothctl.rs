@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use crate::{PairedDevice, TransportError};
+use crate::{PairedDevice, PairedState, TransportError};
 
 const PROGRAM: &str = "bluetoothctl";
 
@@ -18,8 +18,72 @@ pub(crate) fn paired_devices(limit: Duration) -> Result<Vec<PairedDevice>, Trans
     query(command, limit)
 }
 
+/// The state of the paired device `address` from `bluetoothctl info` (FR-EXT-19); does not
+/// connect to it and gives up after `limit`.
+pub(crate) fn device_state(address: &str, limit: Duration) -> Result<PairedState, TransportError> {
+    let mut command = Command::new(PROGRAM);
+    command.args(["info", address]);
+    query_state(command, limit)
+}
+
+/// Runs `command` for at most `limit` and reads the state of a device from its output.
+fn query_state(command: Command, limit: Duration) -> Result<PairedState, TransportError> {
+    let (status, output, errors) = run(command, limit)?;
+    match state(&output) {
+        Some(state) if status.success() => Ok(state),
+        _ => Err(failure(status, &output, &errors)),
+    }
+}
+
+/// `Connected: yes`, `Trusted: yes` and the UUID of the Serial Port Profile (`00001101-…`) of
+/// `bluetoothctl info`; `None` without a line `Paired:`, e.g. for an unknown address
+/// (`Device <MAC> not available`).
+fn state(output: &str) -> Option<PairedState> {
+    output
+        .lines()
+        .any(|line| line.trim().starts_with("Paired:"))
+        .then(|| {
+            let yes = |key: &str| {
+                output
+                    .lines()
+                    .filter_map(|line| line.trim().strip_prefix(key))
+                    .any(|value| value.trim() == "yes")
+            };
+            PairedState {
+                connected: yes("Connected:"),
+                trusted: yes("Trusted:"),
+                serial_port: output.lines().any(|line| {
+                    line.trim().starts_with("UUID:")
+                        && line.contains("(00001101-0000-1000-8000-00805f9b34fb)")
+                }),
+            }
+        })
+}
+
 /// Runs `command` for at most `limit` and reads the devices from its output.
-fn query(mut command: Command, limit: Duration) -> Result<Vec<PairedDevice>, TransportError> {
+fn query(command: Command, limit: Duration) -> Result<Vec<PairedDevice>, TransportError> {
+    let (status, output, errors) = run(command, limit)?;
+    let devices: Vec<PairedDevice> = output.lines().filter_map(device).collect();
+    if status.success() && (!devices.is_empty() || output.trim().is_empty()) {
+        return Ok(devices);
+    }
+    Err(failure(status, &output, &errors))
+}
+
+/// The reason of a failed `bluetoothctl`: its last line, e.g. `No default controller available`.
+fn failure(status: std::process::ExitStatus, output: &str, errors: &str) -> TransportError {
+    let reason = [errors, output]
+        .iter()
+        .find_map(|text| text.lines().map(str::trim).rfind(|line| !line.is_empty()))
+        .map_or_else(|| format!("{PROGRAM} failed: {status}"), printable);
+    TransportError::Io(reason)
+}
+
+/// Runs `command` for at most `limit`: its exit status, output and errors.
+fn run(
+    mut command: Command,
+    limit: Duration,
+) -> Result<(std::process::ExitStatus, String, String), TransportError> {
     let failed = |error: io::Error| TransportError::Io(error.to_string());
     let mut child = command
         .stdin(Stdio::null())
@@ -50,18 +114,11 @@ fn query(mut command: Command, limit: Duration) -> Result<Vec<PairedDevice>, Tra
         ));
     };
     let status = child.wait().map_err(failed)?;
-    let output = String::from_utf8_lossy(&output);
-    let devices: Vec<PairedDevice> = output.lines().filter_map(device).collect();
-    if status.success() && (!devices.is_empty() || output.trim().is_empty()) {
-        return Ok(devices);
-    }
-    // e.g. `No default controller available`
-    let errors = String::from_utf8_lossy(&errors);
-    let reason = [&*errors, &*output]
-        .iter()
-        .find_map(|text| text.lines().map(str::trim).rfind(|line| !line.is_empty()))
-        .map_or_else(|| format!("{PROGRAM} failed: {status}"), printable);
-    Err(TransportError::Io(reason))
+    Ok((
+        status,
+        String::from_utf8_lossy(&output).into_owned(),
+        String::from_utf8_lossy(&errors).into_owned(),
+    ))
 }
 
 /// `Device <MAC> <name>`; other lines are no devices.
@@ -111,6 +168,46 @@ mod tests {
             ]
         );
         assert_eq!(shell("true"), Ok(Vec::new()));
+    }
+
+    /// FR-EXT-19: the state of `bluetoothctl info` (output of BlueZ 5.88, shortened).
+    #[test]
+    fn fr_ext_19_state() {
+        let state = |script: &str| {
+            let mut command = Command::new("sh");
+            command.args(["-c", script]);
+            query_state(command, Duration::from_secs(10))
+        };
+        let info = "printf 'Device B4:22:00:EB:CF:83 (public)\\n\\tPaired: yes\\n\\t\
+                    Trusted: yes\\n\\tConnected: no\\n\\tUUID: Serial Port               \
+                    (00001101-0000-1000-8000-00805f9b34fb)\\nDBG: cs_proxies is empty\\n\\t\
+                    BREDR.Connected: no\\n'";
+        assert_eq!(
+            state(info),
+            Ok(PairedState {
+                connected: false,
+                trusted: true,
+                serial_port: true,
+            })
+        );
+        assert_eq!(
+            state(
+                "printf 'Device 00:11:22:33:44:55 (public)\\n\\tPaired: yes\\n\\tConnected: yes\\n'"
+            ),
+            Ok(PairedState {
+                connected: true,
+                trusted: false,
+                serial_port: false,
+            })
+        );
+        assert_eq!(
+            reason_of(state("echo 'Device 00:00:00:00:00:01 not available'")),
+            "Device 00:00:00:00:00:01 not available"
+        );
+    }
+
+    fn reason_of(result: Result<PairedState, TransportError>) -> String {
+        result.unwrap_err().to_string()
     }
 
     #[test]

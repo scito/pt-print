@@ -219,6 +219,17 @@ impl CliRunner {
         self
     }
 
+    /// The state of a paired device from BlueZ (FR-EXT-19).
+    #[must_use]
+    pub fn paired_state(mut self, address: &str, state: pt_print_transport::PairedState) -> Self {
+        let connector = self
+            .bluetooth
+            .take()
+            .unwrap_or_else(|| MockConnector::failing(TransportError::NotFound));
+        self.bluetooth = Some(connector.with_state(address, state));
+        self
+    }
+
     /// The `(address, channel)` of every Bluetooth connection attempt.
     pub fn bluetooth_attempts(&self) -> Vec<(String, u8)> {
         self.bluetooth

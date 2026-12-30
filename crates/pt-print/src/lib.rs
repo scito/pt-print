@@ -191,10 +191,16 @@ fn list_connected(verbose: bool, env: &mut Env<'_>) -> std::io::Result<u8> {
 }
 
 /// `--list-bluetooth`: the paired printers (FR-EXT-14).
-fn list_bluetooth(env: &mut Env<'_>) -> std::io::Result<u8> {
+fn list_bluetooth(verbose: bool, env: &mut Env<'_>) -> std::io::Result<u8> {
     Ok(match pt_print_core::list_paired(&mut *env.bluetooth) {
         Ok(printers) => {
-            write!(env.stdout, "{}", messages::paired_list(&printers))?;
+            let states =
+                verbose.then(|| pt_print_core::paired_states(&mut *env.bluetooth, &printers));
+            write!(
+                env.stdout,
+                "{}",
+                messages::paired_list(&printers, states.as_deref())
+            )?;
             exit::SUCCESS
         }
         Err(error) => {
@@ -249,7 +255,7 @@ where
         Ok(Parsed::ListSymbols(list)) => return list_symbols(&list, env),
         Ok(Parsed::ListFonts(list, query)) => return list_fonts(&list, &query, env),
         Ok(Parsed::ListConnected { verbose }) => return list_connected(verbose, env),
-        Ok(Parsed::ListBluetooth) => return list_bluetooth(env),
+        Ok(Parsed::ListBluetooth { verbose }) => return list_bluetooth(verbose, env),
         Ok(Parsed::ListPorts) => {
             return Ok(match env.bluetooth.ports() {
                 Ok(ports) => {

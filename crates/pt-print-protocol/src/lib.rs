@@ -23,8 +23,9 @@ pub mod testing;
 pub use device::{BROTHER_VENDOR_ID, DEVICES, DeviceFlags, DeviceInfo};
 /// The transport interface the protocol runs over (NFR-14).
 pub use pt_print_transport::{
-    BluetoothConnector, Clock, DeviceDiscovery, PairedDevice, SerialPortInfo, SerialPortKind,
-    SystemClock, Transport, TransportError, UsbDeviceInfo, UsbDiscovery, bluetooth_connector,
+    BluetoothConnector, Clock, DeviceDiscovery, PairedDevice, PairedState, SerialPortInfo,
+    SerialPortKind, SystemClock, Transport, TransportError, UsbDeviceInfo, UsbDiscovery,
+    bluetooth_connector,
 };
 pub use raster::RasterImage;
 pub use session::{Observer, Page, PrintError, Printing, Profile, Session, StatusReadError};

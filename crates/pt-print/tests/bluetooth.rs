@@ -422,6 +422,37 @@ fn fr_ext_14_list_of_paired_printers() {
     }
 }
 
+/// FR-EXT-19: with `-v` the state of every printer from BlueZ, without a connection; nothing more
+/// for one whose state cannot be read.
+#[test]
+fn fr_ext_19_list_of_paired_printers_verbose() {
+    let state = |connected, trusted, serial_port| pt_print_transport::PairedState {
+        connected,
+        trusted,
+        serial_port,
+    };
+    let runner = paired(&[
+        ("EC:79:49:00:11:22", "PT-P710BT1234"),
+        ("EC:79:49:00:11:23", "PT-P900W5678"),
+        ("EC:79:49:00:11:24", "PT-E560BT1"),
+    ])
+    .paired_state("EC:79:49:00:11:22", state(false, true, true))
+    .paired_state("EC:79:49:00:11:23", state(true, false, false));
+    let outcome = runner.invoke(["--list-bluetooth", "-v"]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (0, ""),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        outcome.stdout,
+        "EC:79:49:00:11:22\tPT-P710BT1234\tnot connected\ttrusted\tserial port\n\
+         EC:79:49:00:11:23\tPT-P900W5678\tconnected\tnot trusted\tno serial port\n\
+         EC:79:49:00:11:24\tPT-E560BT1\n"
+    );
+    assert_eq!(runner.bluetooth_attempts().len(), 0);
+}
+
 #[test]
 fn fr_ext_14_bluetooth_not_available() {
     let error = TransportError::Io("bluetoothctl command not found".into());

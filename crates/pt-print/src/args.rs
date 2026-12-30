@@ -96,7 +96,11 @@ pub enum Parsed {
     /// `--list-ports` (Windows, macOS; FR-PLT-02, Q-90).
     ListPorts,
     /// `--list-bluetooth` (Linux; FR-EXT-14).
-    ListBluetooth,
+    /// `--list-bluetooth`, with `--verbose` the state of every printer (FR-EXT-14, FR-EXT-19).
+    ListBluetooth {
+        /// `--verbose`.
+        verbose: bool,
+    },
     /// Normal run.
     Run(Box<Arguments>),
 }
@@ -738,7 +742,7 @@ fn definition(platform: Platform) -> Command {
                 .alias("list-connected")
                 .help("Show the connected USB printers and their serial numbers, with --verbose also USB ID and access"),
             flag("list-bluetooth", "list-bluetooth")
-                .help("Show the paired Bluetooth printers and their addresses (for -B)"),
+                .help("Show the paired Bluetooth printers and their addresses (for -B), with --verbose also their state"),
             flag("list-ports", "list-ports")
                 .help("Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port)"),
             flag("quiet", "quiet")
@@ -749,7 +753,7 @@ fn definition(platform: Platform) -> Command {
                 .help(
                     "Show more: the properties of --list-supported, the search words of \
                      --list-symbols, the files of --list-fonts, USB ID and access with \
-                     --list-connected-usb, the build with --version, all keys with --show-config, \
+                     --list-connected-usb, the state of paired Bluetooth printers, the build with --version, all keys with --show-config, \
                      a line per label of a series or copies",
                 ),
             flag("debug", "debug").help("Enable debug output"),
@@ -955,7 +959,9 @@ where
         (
             "list-bluetooth",
             OptionId::ListBluetooth,
-            Parsed::ListBluetooth,
+            Parsed::ListBluetooth {
+                verbose: matches.get_flag("verbose"),
+            },
         ),
     ] {
         if matches.get_flag(id) {

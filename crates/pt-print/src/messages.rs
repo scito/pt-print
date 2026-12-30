@@ -5,9 +5,9 @@ use std::fmt::Write as _;
 
 use pt_print_core::{
     ConnectedPrinter, DoneLabel, EmbeddedFont, Event, FontFamily, InfoReport, LabelLengths,
-    LongLabel, OptionId, PairedDevice, Platform, PngWritten, PrinterError, PrinterModel,
-    RenderError, RenderEvent, SerialPortInfo, SerialPortKind, Strips, Symbol, SymbolGroup,
-    TextError, TextEvent, UseCaseError, ValidationError, error_names, escape_unicode,
+    LongLabel, OptionId, PairedDevice, PairedState, Platform, PngWritten, PrinterError,
+    PrinterModel, RenderError, RenderEvent, SerialPortInfo, SerialPortKind, Strips, Symbol,
+    SymbolGroup, TextError, TextEvent, UseCaseError, ValidationError, error_names, escape_unicode,
     media_type_name, raw_dump, tape_color_name, text_color_name, widths_name,
 };
 
@@ -419,7 +419,7 @@ fn printer_error(error: &PrinterError, platform: Platform) -> (String, u8) {
     let text = match error {
         PrinterError::Status(_) => format!("{error}\nptouch_getstatus() failed\n"),
         PrinterError::SeveralPairedPrinters(printers) => {
-            format!("{error}:\n{}", paired_list(printers))
+            format!("{error}:\n{}", paired_list(printers, None))
         }
         PrinterError::BluetoothPortNoStatus { port, .. } => format!(
             "{error}\nptouch_getstatus() failed\n\
@@ -468,11 +468,28 @@ pub fn port_hint(ports: &[SerialPortInfo]) -> String {
 }
 
 /// Output of `--list-bluetooth`: `<MAC>\t<name>` per printer (FR-EXT-14).
-pub fn paired_list(printers: &[PairedDevice]) -> String {
-    printers.iter().fold(String::new(), |mut text, printer| {
-        let _ = writeln!(text, "{}\t{}", printer.address, printer.name);
-        text
-    })
+/// With `states` (`-v`, FR-EXT-19) also whether each printer is connected, trusted and offers the
+/// Serial Port Profile; nothing more for one whose state is not known.
+pub fn paired_list(printers: &[PairedDevice], states: Option<&[Option<PairedState>]>) -> String {
+    printers
+        .iter()
+        .enumerate()
+        .fold(String::new(), |mut text, (index, printer)| {
+            let _ = write!(text, "{}\t{}", printer.address, printer.name);
+            if let Some(state) = states.and_then(|states| states.get(index).copied().flatten()) {
+                let word =
+                    |yes: bool, on: &'static str, off: &'static str| if yes { on } else { off };
+                let _ = write!(
+                    text,
+                    "\t{}\t{}\t{}",
+                    word(state.connected, "connected", "not connected"),
+                    word(state.trusted, "trusted", "not trusted"),
+                    word(state.serial_port, "serial port", "no serial port")
+                );
+            }
+            text.push('\n');
+            text
+        })
 }
 
 /// Output of `--list-ports`: one port per line (FR-PLT-02, Q-90).

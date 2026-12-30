@@ -31,8 +31,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use crate::{
-    BluetoothConnector, DeviceDiscovery, MockClock, PairedDevice, SerialPortInfo, Transport,
-    TransportError, UsbDeviceInfo,
+    BluetoothConnector, DeviceDiscovery, MockClock, PairedDevice, PairedState, SerialPortInfo,
+    Transport, TransportError, UsbDeviceInfo,
 };
 
 /// One prepared reaction to a `read` call.
@@ -381,6 +381,7 @@ pub struct MockConnector {
     attempts: Rc<RefCell<Vec<(String, u8)>>>,
     ports: Result<Vec<SerialPortInfo>, TransportError>,
     paired: Result<Vec<PairedDevice>, TransportError>,
+    states: Vec<(String, PairedState)>,
 }
 
 impl MockConnector {
@@ -392,6 +393,7 @@ impl MockConnector {
             attempts: Rc::default(),
             ports: Ok(Vec::new()),
             paired: Ok(Vec::new()),
+            states: Vec::new(),
         }
     }
 
@@ -403,6 +405,7 @@ impl MockConnector {
             attempts: Rc::default(),
             ports: Ok(Vec::new()),
             paired: Ok(Vec::new()),
+            states: Vec::new(),
         }
     }
 
@@ -431,6 +434,14 @@ impl MockConnector {
         self
     }
 
+    /// The state that [`BluetoothConnector::paired_state`] reports for `address`; other
+    /// addresses give an error (FR-EXT-19).
+    #[must_use]
+    pub fn with_state(mut self, address: &str, state: PairedState) -> Self {
+        self.states.push((address.to_owned(), state));
+        self
+    }
+
     /// The `(address, channel)` of every connection attempt; a serial port appears as
     /// `(port, 0)`.
     pub fn attempts(&self) -> Vec<(String, u8)> {
@@ -441,6 +452,18 @@ impl MockConnector {
 impl BluetoothConnector for MockConnector {
     fn paired(&mut self, _limit: Duration) -> Result<Vec<PairedDevice>, TransportError> {
         self.paired.clone()
+    }
+
+    fn paired_state(
+        &mut self,
+        address: &str,
+        _limit: Duration,
+    ) -> Result<PairedState, TransportError> {
+        self.states
+            .iter()
+            .find(|(known, _)| known == address)
+            .map(|(_, state)| *state)
+            .ok_or_else(|| TransportError::Io(format!("Device {address} not available")))
     }
 
     fn connect(

@@ -15,7 +15,7 @@ use pt_print_protocol::device::{
 use pt_print_protocol::session::{Observer, Page, PrintError, Profile, Session, StatusReadError};
 use pt_print_protocol::status::{MEDIA_TYPE_LAMINATED, error_bit};
 use pt_print_protocol::{
-    BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, PairedDevice, RasterImage,
+    BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, PairedDevice, PairedState, RasterImage,
     SerialPortKind, Status, StatusKind, TapeInfo, Transport, TransportError, UsbDeviceInfo, raster,
     tape,
 };
@@ -1398,6 +1398,19 @@ pub fn list_paired_within(
         return Err(PrinterError::NoPairedPrinter);
     }
     Ok(devices)
+}
+
+/// The state of every printer of `--list-bluetooth -v` from BlueZ, without connecting to it
+/// (FR-EXT-19); `None` for one whose state cannot be read. Each query gives up after the limit
+/// of the list (Q-230 (6)).
+pub fn paired_states(
+    connector: &mut dyn BluetoothConnector,
+    printers: &[PairedDevice],
+) -> Vec<Option<PairedState>> {
+    printers
+        .iter()
+        .map(|printer| connector.paired_state(&printer.address, PAIRED_LIMIT).ok())
+        .collect()
 }
 
 /// Connects to the printer on the given RFCOMM channel or searches it (FR-BT-01, FR-BT-03);

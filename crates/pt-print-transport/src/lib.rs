@@ -171,6 +171,22 @@ pub trait BluetoothConnector {
         ))
     }
 
+    /// The state of the paired device `address`, for `--list-bluetooth -v` (Linux, FR-EXT-19);
+    /// does not connect to it and gives up after `limit`.
+    ///
+    /// # Errors
+    /// [`TransportError`] if the state cannot be read or this build cannot do it.
+    fn paired_state(
+        &mut self,
+        address: &str,
+        limit: Duration,
+    ) -> Result<PairedState, TransportError> {
+        let _ = (address, limit);
+        Err(TransportError::Io(
+            "bluetooth support is not available in this build".to_owned(),
+        ))
+    }
+
     /// The serial ports of the system, for `--list-ports` and the hints of FR-PLT-02 (Q-90).
     ///
     /// # Errors
@@ -189,6 +205,18 @@ pub struct PairedDevice {
     pub address: String,
     /// The name of the device, without control characters.
     pub name: String,
+}
+
+/// What BlueZ knows about a paired device, without connecting to it (FR-EXT-19).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct PairedState {
+    /// Connected now, e.g. while another program prints.
+    pub connected: bool,
+    /// Trusted: the device may connect without asking.
+    pub trusted: bool,
+    /// The device offers the Serial Port Profile, which RFCOMM printing needs.
+    pub serial_port: bool,
 }
 
 /// A serial port of the system (FR-PLT-02, Q-90).

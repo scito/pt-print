@@ -946,10 +946,10 @@ The options of all platforms; an option that exists only on some platforms names
 | `--list-symbols [<word>...]` | Find built-in symbols by English words, e.g. battery, or list the group \<word\>; without \<word\>: show the groups, with --force all symbols; with --verbose also the search words, with --preview also as a picture |
 | `--list-fonts [<word>...]` | List the fonts for --font, --code-font and --symbol-fonts, with \<word\> only those with it in the name, e.g. mono; a word with a colon is a property, e.g. :mono, :handwriting, :thai,lao or :chars=ÄÖ; without one for the script only fonts for Latin letters and symbols, :all for all; one line per family, with --force also its members; with --verbose also the files, with --preview also as a picture with the text of -t in the size of -s |
 | `--list-connected-usb` (alias `--list-connected`) | Show the connected USB printers and their serial numbers, with --verbose also USB ID and access |
-| `--list-bluetooth` | Show the paired Bluetooth printers and their addresses (for -B) *(Linux only)* |
+| `--list-bluetooth` | Show the paired Bluetooth printers and their addresses (for -B), with --verbose also their state *(Linux only)* |
 | `--list-ports` | Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port) *(Windows and macOS only)* |
 | `-q, --quiet` | Print nothing but errors and the requested output |
-| `-v, --verbose` | Show more: the properties of --list-supported, the search words of --list-symbols, the files of --list-fonts, USB ID and access with --list-connected-usb, the build with --version, all keys with --show-config, a line per label of a series or copies |
+| `-v, --verbose` | Show more: the properties of --list-supported, the search words of --list-symbols, the files of --list-fonts, USB ID and access with --list-connected-usb, the state of paired Bluetooth printers, the build with --version, all keys with --show-config, a line per label of a series or copies |
 | `--debug` | Enable debug output |
 | `-h, --help` | Give this help list |
 | `--usage` | Give a short usage message |
@@ -1105,7 +1105,12 @@ $ pt-print --list-bluetooth
 EC:79:49:00:11:22	PT-P710BT1234
 ```
 
-It recognizes them by their name, so a renamed printer is missing; `bluetoothctl devices Paired` shows all paired devices.
+It recognizes them by their name, so a renamed printer is missing; `bluetoothctl devices Paired` shows all paired devices. With `-v` it also shows whether each printer is connected (e.g. to another program), trusted, and offers the serial port profile that printing needs; it does not connect to them:
+
+```console
+$ pt-print --list-bluetooth -v
+EC:79:49:00:11:22	PT-P710BT1234	not connected	trusted	serial port
+```
 
 With one paired printer `-B auto` finds it by itself and takes the model from its name (`--model` overrides it); with several it lists them and stops. Or print with the address. Without `-N` the RFCOMM channel is searched (channels 1-30), `-N <n>` skips the search:
 
@@ -1316,7 +1321,7 @@ State of the comparison: 2026-12-30 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Platforms | Linux, Windows 11, macOS | Linux | Linux |
 | Printers | 33 entries: those of `ptouch-print` plus PT-P900, PT-P950NW, PT-P910BT, with their properties (`--list-supported -v`); tested: PT-P710BT | 30 entries | PT-P710BT (PT-E550W, PT-P750W untested) |
 | USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected-usb`, alias `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
-| Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default, list of the paired printers (`--list-bluetooth`, Linux), the only paired one without its address (`-B auto`, Linux) | no | yes (PyBluez, RFCOMM) |
+| Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default, list of the paired printers with their state (`--list-bluetooth`, `-v`, Linux), the only paired one without its address (`-B auto`, Linux) | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Shell completion | Bash, Zsh, Fish and PowerShell, also fonts and connected printers | no | no |
 | Tape width | read from the printer, on request only a certain one (`--require-tape`); without a printer `--tape-width` in mm or `--force-tape-width` in px | read from the printer | given with `-T` |
