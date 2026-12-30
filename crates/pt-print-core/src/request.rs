@@ -19,6 +19,13 @@ pub const DEFAULT_COPIES: u32 = 1;
 pub const DEFAULT_CUT_EVERY: u32 = 1;
 /// Largest `--cut-every` (FR-OUT-05, as C).
 pub const MAX_CUT_EVERY: u32 = 99;
+
+/// Largest `--force-tape-width` in px (FR-CLI-02, Q-249).
+pub const MAX_FORCED_WIDTH_PX: u32 = 1000;
+/// Largest `--lp-dpi` (FR-LP-01, Q-249).
+pub const MAX_LP_DPI: u32 = 2400;
+/// Largest `--lp-width-px` (FR-LP-01, Q-249).
+pub const MAX_LP_WIDTH_PX: u32 = 2400;
 /// Default status timeout in seconds (FR-CLI-02); a device may need more (Q-110).
 pub const DEFAULT_TIMEOUT_S: u32 = 1;
 /// Default RFCOMM channel (FR-CLI-07, Q-63): the search of `-N auto`.

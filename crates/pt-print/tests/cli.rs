@@ -1283,6 +1283,15 @@ fn fr_cli_02_strict_numbers() {
         ("--timeout", " 1"),
         ("--force-tape-width", "0"),
         ("--force-tape-width", "76px"),
+        // Q-249
+        ("--force-tape-width", "1001"),
+        ("--force-tape-width", "4294967295"),
+        ("--lp-width-px", "0"),
+        ("--lp-width-px", "2401"),
+        ("--lp-width-px", "4294967295"),
+        ("--lp-dpi", "0"),
+        ("--lp-dpi", "2401"),
+        ("--lp-dpi", "4294967295"),
     ] {
         let outcome = run(&[option, value]);
         assert_eq!(

@@ -78,8 +78,8 @@ pub use records::{RecordName, RecordPlace, Records, Sequence, UnknownPlaceholder
 pub use request::{
     AUTO_BT_ADDRESS, AUTO_BT_CHANNELS, Action, BtAddress, BtChannel, DEFAULT_BT_CHANNEL,
     DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_FONT, DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX,
-    DEFAULT_MODEL, DEFAULT_TIMEOUT_S, LabelRequest, LpTarget, MAX_CUT_EVERY, OutputTarget,
-    PrinterTarget, Settings, WidthSource,
+    DEFAULT_MODEL, DEFAULT_TIMEOUT_S, LabelRequest, LpTarget, MAX_CUT_EVERY, MAX_FORCED_WIDTH_PX,
+    MAX_LP_DPI, MAX_LP_WIDTH_PX, OutputTarget, PrinterTarget, Settings, WidthSource,
 };
 pub use settings::{AUTO, NONE, font_size, setting};
 pub use show_config::{GivenValue, show_config};

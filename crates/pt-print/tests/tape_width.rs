@@ -283,6 +283,7 @@ fn q_199_margin_of_the_file_not_in_the_png() {
     // nor has the transport an effect (Q-190)
     assert_eq!(width(&["--tape-width", "12", "-p", "10px"]), 10);
     assert_eq!(width(&["--force-tape-width", "76", "-p", "10px"]), 10);
+    assert_eq!(width(&["--force-tape-width", "1000", "-p", "10px"]), 10);
     assert_eq!(
         width(&["--tape-width", "12", "--margin", "5", "-p", "10px"]),
         80

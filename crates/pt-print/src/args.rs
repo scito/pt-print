@@ -12,9 +12,10 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     AUTO, Align, Arguments, Auto, BtChannel, DEFAULT_MODEL, DataFile, Direction, Dither, Ends,
     FontQuery, FontSize, FrameStyle, GivenValue, GlobalOptions, JobListBuilder, Length, Ligatures,
-    LineDistribution, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, NONE, OptionId, Overlay, Platform, QrEcc,
-    Scope, Sequence, Setting, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError,
-    measure_extra_valid, setting, tape_of_width,
+    LineDistribution, MAX_CUT_EVERY, MAX_FORCED_WIDTH_PX, MAX_LP_DPI, MAX_LP_WIDTH_PX,
+    MAX_TEXT_THRESHOLD, NONE, OptionId, Overlay, Platform, QrEcc, Scope, Sequence, Setting,
+    TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError, measure_extra_valid,
+    setting, tape_of_width,
 };
 
 /// Program name used in messages.
@@ -944,9 +945,9 @@ fn number<T: FromStr + PartialOrd>(text: &str, range: &RangeInclusive<T>) -> Opt
     number.filter(|number| range.contains(number))
 }
 
-/// Strict positive integer (FR-CLI-10).
-fn strict_positive(matches: &ArgMatches, option: OptionId) -> Result<Option<u32>, ArgsError> {
-    read(matches, option, |text| number(text, &(1..=u32::MAX)))
+/// A number from 1 to `max` (FR-CLI-10).
+fn positive(matches: &ArgMatches, option: OptionId, max: u32) -> Result<Option<u32>, ArgsError> {
+    read(matches, option, |text| number(text, &(1..=max)))
 }
 
 /// `--font-size` of the pictures of a list.
@@ -1254,7 +1255,7 @@ fn global_options(matches: &ArgMatches) -> Result<GlobalOptions, ArgsError> {
     let mut global = GlobalOptions {
         measure_extra: measure_extra(matches)?,
         text_threshold: text_threshold(matches)?,
-        copies: strict_positive(matches, OptionId::Copies)?,
+        copies: positive(matches, OptionId::Copies, u32::MAX)?,
         timeout: timeout(matches)?,
         qr_ecc: qr_ecc(matches)?,
         cut_every: cut_every(matches)?,
@@ -1270,8 +1271,8 @@ fn global_options(matches: &ArgMatches) -> Result<GlobalOptions, ArgsError> {
             .cloned(),
         model: string(matches, OptionId::Model),
         usb_serial: usb_serial(matches)?,
-        lp_dpi: strict_positive(matches, OptionId::LpDpi)?,
-        lp_width_px: strict_positive(matches, OptionId::LpWidthPx)?,
+        lp_dpi: positive(matches, OptionId::LpDpi, MAX_LP_DPI)?,
+        lp_width_px: positive(matches, OptionId::LpWidthPx, MAX_LP_WIDTH_PX)?,
         lp_options: string(matches, OptionId::LpOptions),
         ..GlobalOptions::default()
     };
@@ -1298,7 +1299,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         // set by the caller, who knows stdin
         stdin_is_terminal: false,
         write_png: string(matches, OptionId::WritePng).map(Into::into),
-        force_tape_width: strict_positive(matches, OptionId::ForceTapeWidth)?,
+        force_tape_width: positive(matches, OptionId::ForceTapeWidth, MAX_FORCED_WIDTH_PX)?,
         tape_width: tape_width(matches, OptionId::TapeWidth)?,
         require_tape: tape_width(matches, OptionId::RequireTape)?,
         sequence: sequence(matches)?,

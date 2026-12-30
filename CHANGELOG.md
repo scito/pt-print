@@ -40,6 +40,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Arabic letters that the font lacks are an error, `no glyph for …`, instead of single letters from the built-in Noto Sans Math, which do not join (FR-TXT-03, FR-EXT-18).
 - `scripts/check.sh` repeats the errors of the failed checks at the end, with the log file in `target/check/` and the command to run the check again, and shows the failed tests of all test programs; it and `scripts/build.sh` end with a colored line that says whether they succeeded (NFR-02).
 - `scripts/deps.sh update --no-check` only updates `Cargo.lock` and the versions in `docs/dependencies.md`; the build scripts use it (on Windows the same steps), so that their tests no longer fail after an update (NFR-11).
+- `--force-tape-width` takes at most 1000 px, `--lp-width-px` and `--lp-dpi` at most 2400, also in the configuration file: `invalid value for …`, exit 1. Much larger values aborted the program, because the image did not fit into the memory (FR-CLI-02, FR-LP-01, FR-CFG-02, Q-249)
 
 ### Fixed
 

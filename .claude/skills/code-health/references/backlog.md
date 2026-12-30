@@ -6,7 +6,6 @@ State of 2026-12-30, after M14 and the full analysis of all crates. The entries 
 
 | ID | What happens | Demanded | Place |
 |---|---|---|---|
-| E9 | `--force-tape-width`, `--lp-width-px` and `--lp-dpi` up to 4294967295: `memory allocation of ... bytes failed`, exit 134 | `invalid value for …`, exit 1; limits 1000, 2400 and 2400 (Q-249) | `Bitmap::new`, `args.rs`, `config.rs` |
 | E13 | `--font 'auto code' A` prints in Roboto Mono: an internal name of the renderer is accepted from outside | `font 'auto code' not found`, exit 1 (FR-TXT-03) | `font.rs::AUTO_CODE_FONT` |
 
 ## Refactorings

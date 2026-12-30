@@ -18,7 +18,7 @@ use crate::arguments::TransportKind;
 use crate::global::{Auto, GlobalOptions};
 use crate::options::OptionId;
 use crate::platform::Platform;
-use crate::request::{BtChannel, MAX_CUT_EVERY};
+use crate::request::{BtChannel, MAX_CUT_EVERY, MAX_LP_DPI, MAX_LP_WIDTH_PX};
 use crate::settings::{AUTO, NONE, setting};
 use crate::validate::{is_bluetooth_value, margin_possible};
 
@@ -227,8 +227,8 @@ pub(crate) fn set(values: &mut ConfigValues, option: OptionId, value: &Value) ->
             &mut global.model,
             string(value).filter(|model| device::find_by_name(model).is_some()),
         ),
-        OptionId::LpDpi => assign(&mut global.lp_dpi, int(value, 1, u32::MAX)),
-        OptionId::LpWidthPx => assign(&mut global.lp_width_px, int(value, 1, u32::MAX)),
+        OptionId::LpDpi => assign(&mut global.lp_dpi, int(value, 1, MAX_LP_DPI)),
+        OptionId::LpWidthPx => assign(&mut global.lp_width_px, int(value, 1, MAX_LP_WIDTH_PX)),
         OptionId::LpOptions => assign(
             &mut global.lp_options,
             string(value).filter(|options| shlex::split(options).is_some()),

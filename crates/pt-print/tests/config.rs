@@ -201,15 +201,22 @@ fn fr_cfg_04_errors_exit_1() {
 
 /// The file has the range of the command line; before, more copies than that printed one label.
 #[test]
-fn fr_cfg_02_range_of_copies_and_timeout() {
-    for key in ["copies", "timeout"] {
-        let (_dir, file) = config(&format!("{key} = 4294967295\n"));
+fn fr_cfg_02_range_of_numbers() {
+    for (key, last) in [
+        ("copies", 4_294_967_295_u64),
+        ("timeout", 4_294_967_295),
+        // Q-249
+        ("lp-dpi", 2400),
+        ("lp-width-px", 2400),
+    ] {
+        let (_dir, file) = config(&format!("{key} = {last}\n"));
         let largest = CliRunner::new()
             .config_path(&file)
             .invoke(["--show-config"]);
         assert_eq!(largest.code, 0, "{largest:?}");
 
-        let (_dir, file) = config(&format!("{key} = 4294967296\n"));
+        let beyond = (last + 1).to_string();
+        let (_dir, file) = config(&format!("{key} = {beyond}\n"));
         let runner = CliRunner::new().config_path(&file);
         let outcome = runner.invoke(["-L", "A"]);
         assert_eq!(outcome.code, 1, "{outcome:?}");
@@ -218,10 +225,10 @@ fn fr_cfg_02_range_of_copies_and_timeout() {
         assert_eq!(runner.spooler().jobs().len(), 0);
 
         let option = format!("--{key}");
-        let outcome = CliRunner::new().invoke([option.as_str(), "4294967296", "-L", "A"]);
+        let outcome = CliRunner::new().invoke([&option, beyond.as_str(), "-L", "A"]);
         assert_eq!(
             outcome.stderr,
-            format!("pt-print: invalid value for --{key}: '4294967296'\n")
+            format!("pt-print: invalid value for --{key}: '{beyond}'\n")
         );
     }
 }

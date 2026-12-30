@@ -713,9 +713,9 @@ pt-print -L 'Layout test'
 pt-print -L --lp-options '-d Label_Printer -o fit-to-page' --lp-width-px 300 --copies 2 'Layout test'
 ```
 
-`--tape-width <mm>` (3.5, 6, 9, 12, 18, 21, 24 or 36) makes the label as if this tape were inserted in a PT-P710BT, or in the printer of `--model` (also from the configuration file). 36 mm needs a model with a wider print head, e.g. `--model PT-P900`. `--force-tape-width <px>` sets the width in pixels at 180 dpi instead. With both, the transport of the configuration file has no effect. `--margin` adds white columns before and after the label to the PNG; the `margin` of the configuration file does not, it only applies to printing and to the preview. When you print such a PNG, the printer adds its own margins.
+`--tape-width <mm>` (3.5, 6, 9, 12, 18, 21, 24 or 36) makes the label as if this tape were inserted in a PT-P710BT, or in the printer of `--model` (also from the configuration file). 36 mm needs a model with a wider print head, e.g. `--model PT-P900`. `--force-tape-width <px>` (1–1000) sets the width in pixels at 180 dpi instead. With both, the transport of the configuration file has no effect. `--margin` adds white columns before and after the label to the PNG; the `margin` of the configuration file does not, it only applies to printing and to the preview. When you print such a PNG, the printer adds its own margins.
 
-`-L` renders with `--lp-width-px` (default 203) as tape width at `--lp-dpi` (default 203), turns the image by 90° clockwise (label start first) and runs `lp [--lp-options] [-n copies] <file>`. The output of `lp` (e.g. `request id is …`) is shown unchanged.
+`-L` renders with `--lp-width-px` (1–2400, default 203) as tape width at `--lp-dpi` (1–2400, default 203), turns the image by 90° clockwise (label start first) and runs `lp [--lp-options] [-n copies] <file>`. The output of `lp` (e.g. `request id is …`) is shown unchanged.
 
 `-P` shows the label in the desktop's image viewer (`xdg-open`) and asks `Print this image? [Y|n]`; Enter or `y` prints, any other answer stops with "aborted" (exit code 1). It needs an interactive terminal and a graphical session; over SSH use `-w` and look at the PNG instead. `-w` and `-P` show the label as it lies on the tape, unrotated.
 

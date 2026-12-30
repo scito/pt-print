@@ -69,6 +69,16 @@ fn fr_lp_01_width_and_dpi() {
 }
 
 #[test]
+fn fr_lp_01_largest_width_and_dpi() {
+    let runner = CliRunner::new();
+    let largest = ["-L", "--lp-width-px", "2400", "--lp-dpi", "2400"];
+    let outcome = runner.invoke([&largest[..], &["-p", "10px", "-c"]].concat());
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    let spooled = Bitmap::from_png(&only_job(&runner).png).unwrap();
+    assert_eq!(spooled.width(), 2400);
+}
+
+#[test]
 fn fr_lp_02_options_and_copies() {
     let runner = CliRunner::new();
     let outcome = runner.invoke([

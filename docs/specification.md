@@ -119,7 +119,7 @@ flowchart TD
 | `-f` | `--force` | – | off | Errors of an image or text that does not fit become warnings, the label is clipped (M11.4, Q-131, FR-CLI-14); also a `--vmargin` without effect (Q-168) and a QR code with modules of 1 px (Q-181); with `--list-symbols` all symbols instead of the groups (FR-INF-03), with `--list-fonts` also the members of families (FR-EXT-13); no configuration key |
 | `-v` | `--verbose` | – | off | More details in the requested output: with `--list-symbols` the search words (FR-INF-03, Q-235), with `--list-fonts` the files (FR-EXT-13), with `--list-supported` one line per model (FR-INF-02), with `--version` the build (FR-CLI-05), with `--show-config` all keys (FR-CFG-05), with `--list-connected-usb` the USB ID and the access (FR-EXT-02), with `--list-bluetooth` the state (FR-EXT-14), with `--list-ports` the USB device or the Bluetooth address (FR-PLT-02), when printing a line for every label of a series or copy (FR-EXT-08). Ignored without a message where there are none; no configuration key (Q-241 (7)); with `-q` error V58, and it turns off a `quiet = true` of the configuration file (FR-CLI-12, FR-EXT-19) |
 
-Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and spaces; `--font-size` is a decimal number (M9.11, Q-129): digits with an optional decimal separator `.` or `,` (independent of the locale) and up to 2 decimal places, no unit, 0 or `auto` = automatic, otherwise 0.01–144; `--font-margin` and `--timeout` ≥ 0, `--copies` and `--force-tape-width` ≥ 1, all of them at most 4294967295, `--text-threshold` 1–100. Otherwise `invalid value for --<option>: '<value>'`, exit 1. Deviation from the C version, which uses `strtol` (invalid input silently yields 0 there, `12pt` yields 12, `--copies 0` prints 1 copy, `--timeout -1` waits infinitely). `-p` takes a length (FR-CLI-13, Q-94).
+Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and spaces; `--font-size` is a decimal number (M9.11, Q-129): digits with an optional decimal separator `.` or `,` (independent of the locale) and up to 2 decimal places, no unit, 0 or `auto` = automatic, otherwise 0.01–144; `--font-margin` and `--timeout` ≥ 0, `--copies` ≥ 1, all of them at most 4294967295, `--force-tape-width` 1–1000, `--lp-width-px` and `--lp-dpi` 1–2400 (Q-249), `--text-threshold` 1–100. Otherwise `invalid value for --<option>: '<value>'`, exit 1. Deviation from the C version, which uses `strtol` (invalid input silently yields 0 there, `12pt` yields 12, `--copies 0` prints 1 copy, `--timeout -1` waits infinitely). `-p` takes a length (FR-CLI-13, Q-94).
 
 ### FR-CLI-03 Print commands (order-dependent)
 
@@ -478,7 +478,7 @@ Default values for global options can be stored in a configuration file. Values 
 | `margin` | number in mm (up to 2 decimal places, 2–127) or string with unit such as `"2.5mm"`, `"20px"` (Q-94), or two values as a string `"3mm:10mm"` or an array `[3, 10]` (Q-142), or `"auto"`; px 14–1800 here, the range of the resolution in use is checked by V21 when printing (FR-PRN-07) | `--margin` |
 | `model` | string | `--model` |
 | `usb-serial` | string, `"auto"` = not set (Q-207) | `--usb-serial` (M9.7); without effect with another transport (FR-CFG-04) |
-| `lp-dpi`, `lp-width-px` | integer ≥ 1 | `--lp-dpi`, `--lp-width-px` |
+| `lp-dpi`, `lp-width-px` | integer 1–2400 | `--lp-dpi`, `--lp-width-px` |
 | `lp-options` | string | `--lp-options` |
 | `quiet` | boolean | `-q` (M8.3) |
 | `qr-ecc` | `low`, `medium`, `quartile`, `high` or `L`, `M`, `Q`, `H`, in any case | `--qr-ecc` (M8.4) |
@@ -935,7 +935,7 @@ Jobs are rendered in order and appended horizontally, with `--overlay` on top of
 - Write image as 1-bit/palette PNG; resolution = render dpi (with `--high-resolution` along the tape twice, FR-PRN-07).
 - Output `printing '<file>' requires X.X mm of tape` (length / resolution · 25.4).
 - Write error → `writing image '<file>' failed` on stderr, exit 1 (Q-52).
-- `--force-tape-width` less than 1 (since Q-96 also 0, which previously counted as "not set") or not a number → `pt-print: invalid value for --force-tape-width: '<n>'` on stderr, exit 1 (Q-53).
+- `--force-tape-width` less than 1 (since Q-96 also 0, which previously counted as "not set"), more than 1000 (Q-249) or not a number → `pt-print: invalid value for --force-tape-width: '<n>'` on stderr, exit 1 (Q-53).
 - Notices during rendering (`setting font size=`, `choosing font size=`, `ignoring setting font margin=`, `warning: font config not available`, the warning about the closest font (FR-TXT-03), with `--debug` `using font file '<path>'`) and the length on stdout, errors on stderr with exit 1 (Q-54).
 - No image (no jobs, no `-M`) → write nothing, exit 0.
 - `--tape-width <mm>` (M13.3, Q-190, Q-191): the label as if this tape (laminated) were inserted in the printer of `--model`, without `--model` the configuration key `model`, otherwise the PT-P710BT: print width (appendix B, at most the print head), dpi, `--full-width`, `--high-resolution` and `--vmargin` including their warnings. Notation as a length in mm or cm (FR-CLI-13), e.g. `12`, `3.5`, `3,5mm`, `1.2cm`. Any other width or notation, also px: `invalid value for --tape-width: '<value>' (3.5, 6, 9, 12, 18, 21, 24 or 36)`, exit 1. No configuration key.
@@ -1030,7 +1030,7 @@ Owner request (2026-12-28): draw an element on top of the previous one instead o
 - `-w` ignores `--cut-every` (one file per section, FR-CUT); `-L`: error V10. `--cut` alone (FR-CUT): without effect.
 
 ### FR-LP-01 Output via `lp` (`-L`)
-- No printer access via USB/Bluetooth. `print_width = --lp-width-px` (default 203), render dpi = `--lp-dpi` (default 203).
+- No printer access via USB/Bluetooth. `print_width = --lp-width-px` (default 203), render dpi = `--lp-dpi` (default 203), both 1–2400 (Q-249).
 - The image is rotated by 90° clockwise before output (Q-05): the tape width (`--lp-width-px`) becomes the page width, the label length runs in the feed direction, the start of the label (left image edge) comes first. `-w` and the preview (`-P`) show the unrotated image.
 - The rotated image is written as PNG (black on white) to a temporary directory and printed with `lp [--lp-options…] [-n <copies>] <file>` (`-n` only with `--copies > 1`). The directory is always deleted afterwards.
 - The output of `lp` on stdout (e.g. `request id is PT-12 (1 file(s))`) is passed through unchanged to stdout (Q-65).
