@@ -146,7 +146,7 @@ where
     R: FnMut(&mut Context<'_>, &[Line], &LabelStyle, bool) -> Result<Bitmap, RenderError>,
 {
     let text = geometry.text;
-    let half = copy_style(style, Length::Px(text), Vertical::default().angle);
+    let half = copy_style(style, lines, Length::Px(text), Vertical::default().angle);
     let copy = match max_len::fit(context, &half, text, |context, style| {
         render(context, lines, style, false)
     })? {
@@ -168,13 +168,15 @@ where
             copy
         }
     };
-    let mirrored = match style.align {
+    // the copies of a text from right to left stay at the outer ends too (FR-EXT-18)
+    let align = style.align();
+    let mirrored = match align {
         Align::Left => Align::Right,
         Align::Center => Align::Center,
         Align::Right => Align::Left,
     };
     Ok((
-        max_len::fit_to(&copy, text, style.align),
+        max_len::fit_to(&copy, text, align),
         max_len::fit_to(&copy, text, mirrored),
     ))
 }
@@ -195,7 +197,12 @@ where
     let text = geometry.text;
     let stretch = style.resolution.stretch();
     // the unrotated block is rendered at the dpi across the tape (FR-LAY-06)
-    let half = copy_style(style, Length::Px(text / stretch), Angle::ThreeQuarters);
+    let half = copy_style(
+        style,
+        lines,
+        Length::Px(text / stretch),
+        Angle::ThreeQuarters,
+    );
     let start = context.events.len();
     let as_half = |error: TextError| match error {
         TextError::TooLong { line, length, .. } => TextError::LongerThanHalf {
@@ -228,9 +235,10 @@ where
     Ok((left, right))
 }
 
-/// The style of one copy: a text block at most `length` long, not a flag.
-fn copy_style(style: &LabelStyle, length: Length, angle: Angle) -> LabelStyle {
-    LabelStyle {
+/// The style of one copy: a text block at most `length` long, not a flag; its `lines` from right
+/// to left are aligned right (FR-EXT-18).
+fn copy_style(style: &LabelStyle, lines: &[Line], length: Length, angle: Angle) -> LabelStyle {
+    let copy = LabelStyle {
         vertical: Vertical {
             flag: false,
             max_len: Some(length),
@@ -240,7 +248,8 @@ fn copy_style(style: &LabelStyle, length: Length, angle: Angle) -> LabelStyle {
             ..style.vertical
         },
         ..style.clone()
-    }
+    };
+    copy.with_direction(lines.iter().map(|line| line.text.as_str()))
 }
 
 /// Copies the black dots of `part` into `target` at (`x`, `y`).

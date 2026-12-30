@@ -111,10 +111,13 @@ Coverage in percent from which a dot of text is black, 1\-100 or auto (default: 
 .TP
 \fB\-\-ligatures\fR \fI<standard|all>\fR
 Ligatures of the texts: standard (those of the font such as fi, default), all (also its optional ones, e.g. ff and st in Roboto)
+.TP
+\fB\-\-direction\fR \fI<auto|ltr|rtl>\fR
+Base direction of the lines of the texts, for mixed text from right to left: auto (from the first letter, default), ltr, rtl
 .SS "TEXT LAYOUT (FOR ALL TEXTS, WITH --MULTI-LABEL FOR THE FOLLOWING ONES)"
 .TP
 \fB\-a\fR, \fB\-\-align\fR \fI<left|center|right>\fR
-Align the lines of the texts (default: left)
+Align the lines of the texts (default: left, right for text from right to left)
 .TP
 \fB\-\-valign\fR \fI<center|top|bottom>\fR
 top/bottom: set the lines of the texts as a compact block at that edge, before \-\-line\-distribution; center (default): as \-\-line\-distribution says

@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::bidi::Direction;
 use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError, RenderEvent, plain_text};
 use crate::font_size::FontSize;
@@ -53,13 +54,20 @@ pub(crate) fn render_wrapped(
         return plain_text(context, &plain(lines), style, false);
     };
     let hard = hard_lines(lines);
-    let fonts = line::fonts(&plain(lines));
+    let whole = plain(lines);
+    let fonts = line::fonts(&whole);
+    // the parts of a line keep its direction (FR-EXT-18)
+    let directions: Vec<Direction> = whole
+        .iter()
+        .map(|line| line.direction.resolved(&line.text))
+        .collect();
     let mut faces = Vec::with_capacity(fonts.len());
-    for font in &fonts {
-        faces.push(context.face(&font.font, &font.symbol_fonts, vertical.ligatures)?);
+    for (font, direction) in fonts.iter().zip(&directions) {
+        let face = context.face(&font.font, &font.symbol_fonts, vertical.ligatures)?;
+        faces.push(face.with_direction(*direction));
     }
     let limit_px = i64::from(limit.to_px(style.resolution.along));
-    let mut search = Wrapper::new(&hard, &fonts, &faces, style);
+    let mut search = Wrapper::new(&hard, (&fonts, &faces, &directions), style);
     let (size, broken) = if line::is_automatic(&fonts) {
         match search.automatic(context.engine, limit_px) {
             Some(found) => found,
@@ -101,6 +109,7 @@ fn plain(lines: &[Line]) -> Vec<Line> {
         let part = |text: &str| Line {
             text: text.to_owned(),
             font: Rc::clone(&line.font),
+            direction: line.direction,
         };
         line.text.split('\n').map(part).collect()
     };
@@ -113,6 +122,8 @@ struct Wrapper<'a> {
     /// The font and the face of every hard line.
     fonts: &'a [Rc<LineFont>],
     faces: &'a [Face],
+    /// The fixed direction of every hard line (FR-EXT-18).
+    directions: &'a [Direction],
     /// Whether the hard lines have different fonts or sizes (Q-214).
     mixed: bool,
     style: &'a LabelStyle,
@@ -125,8 +136,7 @@ struct Wrapper<'a> {
 impl<'a> Wrapper<'a> {
     fn new(
         hard: &'a HardLines,
-        fonts: &'a [Rc<LineFont>],
-        faces: &'a [Face],
+        (fonts, faces, directions): (&'a [Rc<LineFont>], &'a [Face], &'a [Direction]),
         style: &'a LabelStyle,
     ) -> Self {
         let extra = style.vertical.measuring_extra(&style.measure_extra);
@@ -139,6 +149,7 @@ impl<'a> Wrapper<'a> {
             hard,
             fonts,
             faces,
+            directions,
             mixed: line::is_mixed(fonts),
             style,
             measuring,
@@ -246,6 +257,7 @@ impl<'a> Wrapper<'a> {
                 .unwrap_or_default()
                 .join(" "),
             font: Rc::clone(&self.fonts[index]),
+            direction: self.directions[index],
         }
     }
 
@@ -405,7 +417,7 @@ impl<'a> Wrapper<'a> {
         context
             .events
             .push(RenderEvent::Text(TextEvent::Forced(error)));
-        Ok(max_len::fit_to(&bitmap, limit_px, self.style.align))
+        Ok(max_len::fit_to(&bitmap, limit_px, self.style.align()))
     }
 }
 

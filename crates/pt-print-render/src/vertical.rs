@@ -6,6 +6,7 @@
 
 use std::fmt;
 
+use crate::bidi::Direction;
 use crate::bitmap::Bitmap;
 use crate::drawing::ViewBox;
 use crate::font_size::{FontSize, hundredths, hundredths_of_number};
@@ -307,6 +308,8 @@ pub enum VerticalSetting {
     FrameStroke(Length),
     /// `--ligatures` (FR-TXT-06, M13.8).
     Ligatures(Ligatures),
+    /// `--direction` (FR-EXT-18).
+    Direction(Direction),
 }
 
 impl VerticalSetting {
@@ -353,6 +356,7 @@ impl VerticalSetting {
             Self::Frame(None) => "no-frame",
             Self::FrameStroke(_) => "frame-stroke",
             Self::Ligatures(_) => "ligatures",
+            Self::Direction(_) => "direction",
         }
     }
 }
@@ -420,6 +424,8 @@ pub struct Vertical {
     pub frame_stroke: Option<Length>,
     /// `--ligatures` (FR-TXT-06, M13.8).
     pub ligatures: Ligatures,
+    /// `--direction` (FR-EXT-18).
+    pub direction: Direction,
 }
 
 impl Vertical {
@@ -455,6 +461,7 @@ impl Vertical {
             VerticalSetting::Frame(style) => self.frame = style,
             VerticalSetting::FrameStroke(stroke) => self.frame_stroke = Some(stroke),
             VerticalSetting::Ligatures(ligatures) => self.ligatures = ligatures,
+            VerticalSetting::Direction(direction) => self.direction = direction,
         }
     }
 

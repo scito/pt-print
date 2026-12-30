@@ -367,6 +367,23 @@ pt-print --force-tape-width 76 -w label.png --ligatures all 'Stoff'
 
 A zero-width non-joiner between two letters prevents a single ligature: `$'f\u200ci'` in bash.
 
+#### Text from right to left (`--direction`)
+
+Farsi, Arabic and Hebrew print from right to left with joined letters, also mixed with Latin text and numbers, wrapped (`-W`), rotated (`-r`) and on flag labels (`-F`). The built-in fonts have no Arabic or Hebrew letters, so choose an installed font:
+
+```sh
+pt-print --font Vazirmatn 'پرینتر HP'
+pt-print --symbol-fonts 'Noto Sans Arabic,auto' 'پرینتر HP'   # Latin letters in Roboto
+```
+
+A font without Latin letters such as Noto Sans Arabic belongs in `--symbol-fonts`, as Latin letters and ASCII digits always come from `--font`.
+
+- Every line has the direction of its first letter; a line without letters such as `021 5555` stays as it is. `--direction rtl` or `ltr` (configuration key `direction`) sets it for all lines, e.g. for a Farsi line that starts with a Latin word.
+- Without `-a`, a text whose first letter is one from right to left is aligned right.
+- Within a line from right to left, groups of digits change their order, as in other programs: `021 5555` after a Farsi word prints as `5555 021`, also with a hyphen. A left-to-right mark before the number keeps them: `'تلفن \u200e021 5555'`.
+- Not with `-m` and formulas (`--latex`); with `--vertical`, Arabic letters are an error, as they would not be joined.
+- Hebrew vowel points may be misplaced, depending on the font (always a warning; right e.g. in Noto Sans Hebrew), and fonts in the Nastaliq style are not tested.
+
 #### Markdown (`-m`)
 
 With `-m` every line of a text block is inline Markdown; formatting never spans lines.
@@ -729,7 +746,7 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads.
 
-The keys are the long option names without `--`: `font`, `code-font`, `symbol-fonts`, `ligatures`, `font-size`, `text-threshold`, `image-threshold`, `dither`, `vmargin`, `invert`, `frame`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-length`, `fixed-length`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `cut-every`, `halfcut`, `high-resolution`, `compress`, `mirror`, `full-width`, `compensate-cut`, `multi-label`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Words are written in full here. Unknown keys and invalid values stop with an error naming the key.
+The keys are the long option names without `--`: `font`, `code-font`, `symbol-fonts`, `ligatures`, `direction`, `font-size`, `text-threshold`, `image-threshold`, `dither`, `vmargin`, `invert`, `frame`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-length`, `fixed-length`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `cut-every`, `halfcut`, `high-resolution`, `compress`, `mirror`, `full-width`, `compensate-cut`, `multi-label`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Words are written in full here. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`, or with its short option, e.g. `--no-m` or `--no-8` for `--no-chain` (upper and lower case differ: `--no-M` is `--no-middlemark`); `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
 
@@ -787,12 +804,13 @@ The options of all platforms; an option that exists only on some platforms names
 | `--max-font-size <pt>` | Largest automatic font size of the texts (0.01-144); none: no limit |
 | `--text-threshold <percent>` | Coverage in percent from which a dot of text is black, 1-100 or auto (default: 44, 36 with --high-resolution); smaller is heavier |
 | `--ligatures <standard\|all>` | Ligatures of the texts: standard (those of the font such as fi, default), all (also its optional ones, e.g. ff and st in Roboto) |
+| `--direction <auto\|ltr\|rtl>` | Base direction of the lines of the texts, for mixed text from right to left: auto (from the first letter, default), ltr, rtl |
 
 **Text layout (for all texts, with --multi-label for the following ones)**
 
 | Option | Description |
 |---|---|
-| `-a, --align <left\|center\|right>` | Align the lines of the texts (default: left) |
+| `-a, --align <left\|center\|right>` | Align the lines of the texts (default: left, right for text from right to left) |
 | `--valign <center\|top\|bottom>` | top/bottom: set the lines of the texts as a compact block at that edge, before --line-distribution; center (default): as --line-distribution says |
 | `--line-distribution <around\|evenly\|between\|stack>` | Distribute the free space across the tape for the texts: around (margins half a gap, default), evenly (margins as gaps), between (no margins), stack (lines at the font's line spacing) |
 | `--line-spacing <factor>` | Baseline distance of the texts as a factor of the font's line spacing (0.5-5, e.g. 1.2); auto: not set |
@@ -1278,7 +1296,7 @@ State of the comparison: 2026-12-30 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |
 | Shell completion | Bash, Zsh and Fish, also fonts and connected printers | no | no |
 | Tape width | read from the printer, on request only a certain one (`--require-tape`); without a printer `--tape-width` in mm or `--force-tape-width` in px | read from the printer | given with `-T` |
-| Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, Unicode characters by code point (`\u03a9`), sizes with decimals (`--font-size 8.5`), fonts and sizes per line (`--multi-label`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-length`, `--fixed-length`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
+| Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, Unicode characters by code point (`\u03a9`), text from right to left such as Farsi (`--direction`), sizes with decimals (`--font-size 8.5`), fonts and sizes per line (`--multi-label`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-length`, `--fixed-length`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
 | Images | PNG, optionally scaled down (`-I`), inline in Markdown, adjustable threshold for black (`--image-threshold`), gray tones as a pattern of dots (`--dither`, finer with `--dither=fine` in high resolution); higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Drawings | from SVG path data (`--draw-svg-path`), lines or filled; texts, images and drawings on top of each other, in black or cut out in white (`--overlay`) | no | no |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |

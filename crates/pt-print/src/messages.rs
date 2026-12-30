@@ -79,6 +79,11 @@ fn closest_font(font: &str, family: &str) -> String {
     )
 }
 
+/// The warning about Hebrew vowel points (FR-EXT-18).
+fn vowel_points(line: &str) -> String {
+    format!("warning: vowel points in '{line}' may be misplaced")
+}
+
 /// Text of an event, or `None` if it is not shown (debug-only events without `--debug`).
 pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
     let out = |text: String| Some((Stream::Out, text));
@@ -104,6 +109,7 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
             distribution.name(),
             valign.name()
         )),
+        Event::Render(RenderEvent::Text(TextEvent::VowelPoints(line))) => out(vowel_points(line)),
         // FR-CLI-14: `-f` turned an error into a warning
         Event::Render(RenderEvent::Text(TextEvent::Forced(error))) => match error {
             TextError::TooLarge { .. }

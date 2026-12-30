@@ -79,7 +79,7 @@ pub(crate) fn within_length(
         fit_to(
             &bitmap,
             limit.length.to_px(style.resolution.along),
-            style.align,
+            style.align(),
         )
     } else {
         bitmap
@@ -200,7 +200,7 @@ fn too_long(
     context
         .events
         .push(RenderEvent::Text(TextEvent::Forced(error)));
-    Ok(fit_to(&bitmap, max_px, style.align))
+    Ok(fit_to(&bitmap, max_px, style.align()))
 }
 
 /// `bitmap` with exactly `length` columns, placed by `align` (FR-LAY-02, FR-LAY-04): longer ones

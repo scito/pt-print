@@ -50,6 +50,7 @@ const RESTRICTED: &[(&str, &[&str])] = &[
     ("serialport", &["pt-print-transport"]),
     ("windows-sys", &["pt-print-transport"]),
     ("swash", &["pt-print-render"]),
+    ("unicode-bidi", &["pt-print-render"]),
     ("skrifa", &["pt-print-render"]),
     ("fontique", &["pt-print-render"]),
     // Embedded fonts, also a build dependency (FR-PLT-03, ADR 0021).

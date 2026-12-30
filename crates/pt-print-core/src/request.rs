@@ -81,7 +81,7 @@ pub struct Settings {
     pub font_size: FontSize,
     /// `--text-threshold` in percent; `None`: the default of the resolution (FR-TXT-06).
     pub text_threshold: Option<u8>,
-    pub align: Align,
+    pub align: Option<Align>,
     /// Vertical placement before the first of its options (FR-TXT-07).
     pub vertical: Vertical,
     /// `--measure-extra`: added to the measuring text with `--vbox measure` (Q-141).
@@ -231,7 +231,7 @@ mod tests {
             symbol_fonts: SymbolFonts::default(),
             font_size: FontSize::AUTOMATIC,
             text_threshold: None,
-            align: Align::Left,
+            align: None,
             vertical: Vertical::default(),
             measure_extra: String::new(),
             markdown: false,

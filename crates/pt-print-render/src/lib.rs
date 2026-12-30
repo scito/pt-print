@@ -8,6 +8,9 @@
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::exit)]
 #![warn(missing_docs)]
 
+mod bidi;
+#[cfg(test)]
+mod bidi_tests;
 mod bitmap;
 mod compose;
 mod contents;
@@ -42,6 +45,7 @@ mod upright;
 mod vertical;
 mod wrap;
 
+pub use bidi::Direction;
 pub use bitmap::{Bitmap, PngError};
 pub use compose::{
     ImageTooHigh, Label, LabelStyle, MarginTooSmall, Margins, RenderError, RenderEvent, join,

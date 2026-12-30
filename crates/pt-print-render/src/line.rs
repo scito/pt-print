@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use crate::bidi::Direction;
 use crate::compose::LabelStyle;
 use crate::font_size::FontSize;
 use crate::job::{FontSetting, TextBlock};
@@ -40,6 +41,8 @@ impl LineFont {
 pub(crate) struct Line {
     pub text: String,
     pub font: Rc<LineFont>,
+    /// `--direction`; fixed for the parts of a wrapped line (FR-EXT-18).
+    pub direction: Direction,
 }
 
 /// The lines of `block`; `style` has the font before the first setting inside of it.
@@ -65,6 +68,7 @@ pub(crate) fn lines_of(block: &TextBlock, style: &LabelStyle) -> Vec<Line> {
         lines.push(Line {
             text: text.clone(),
             font: Rc::clone(&font),
+            direction: style.vertical.direction,
         });
     }
     lines

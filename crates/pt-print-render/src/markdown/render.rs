@@ -6,6 +6,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use super::{Section, Style, is_rule, parse_line, parse_line_with_formulas};
+use crate::bidi::{self, Direction};
 use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError};
 use crate::font;
@@ -166,6 +167,7 @@ pub(crate) fn render_sections(
     compact: bool,
 ) -> Result<Bitmap, RenderError> {
     let (lines, rule_after, fonts) = parse_entries(entries, style.markdown, style.latex)?;
+    check_direction(&lines, style)?;
     let mut regular = Vec::with_capacity(fonts.len());
     for font in &fonts {
         regular.push(context.face(&font.font, &font.symbol_fonts, style.vertical.ligatures)?);
@@ -219,6 +221,28 @@ pub(crate) fn render_sections(
     let bitmap = render_at(context, &block, size, (style, compact), &mut problems)?;
     forced(context, problems);
     Ok(bitmap)
+}
+
+/// Text from right to left is an error: the sections of a line are set from left to right
+/// (FR-EXT-18, Q-237 (7)).
+fn check_direction(lines: &[Vec<Section>], style: &LabelStyle) -> Result<(), TextError> {
+    let option = if style.markdown { "markdown" } else { "latex" };
+    if style.vertical.direction == Direction::Rtl {
+        return Err(TextError::DirectionRtl { option });
+    }
+    let found = lines.iter().flatten().find_map(|section| match section {
+        Section::Text { text, .. } | Section::Formula { tex: text, .. } => {
+            Some(text).filter(|text| bidi::has_rtl_letters(text))
+        }
+        Section::Image { .. } => None,
+    });
+    match found {
+        Some(text) => Err(TextError::RightToLeft {
+            text: text.trim().to_owned(),
+            option,
+        }),
+        None => Ok(()),
+    }
 }
 
 /// Reports the font sizes of the lines (FR-TXT-04).
@@ -371,7 +395,7 @@ fn render_at(
         } else {
             &mut bitmap
         };
-        let mut x = i64::from(match style.align {
+        let mut x = i64::from(match style.align() {
             Align::Left => 0,
             Align::Center => (length - line.width) / 2,
             Align::Right => length - line.width,

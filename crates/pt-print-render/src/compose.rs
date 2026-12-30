@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::bidi;
 use crate::bitmap::Bitmap;
 use crate::contents::{self, Contents, Notes, Side};
 use crate::drawing::{self, DrawError, DrawStyle};
@@ -58,8 +59,8 @@ pub struct LabelStyle {
     pub font_size: FontSize,
     /// `--text-threshold` in percent; `None`: the default of the resolution (FR-TXT-06).
     pub text_threshold: Option<u8>,
-    /// `-a`.
-    pub align: Align,
+    /// `-a`; `None` if not given: by the direction of the text (FR-EXT-18).
+    pub align: Option<Align>,
     /// The vertical placement before the first of its options (FR-TXT-07).
     pub vertical: Vertical,
     /// `--measure-extra`: added to the measuring text with `--vbox measure` (Q-141).
@@ -78,6 +79,43 @@ pub struct LabelStyle {
 }
 
 impl LabelStyle {
+    /// The alignment in effect; without `-a` left, unless [`LabelStyle::with_direction`] or
+    /// [`LabelStyle::for_job`] chose another one.
+    pub(crate) fn align(&self) -> Align {
+        self.align.unwrap_or_default()
+    }
+
+    /// The style for a text block of `lines`: without `-a` a block from right to left is aligned
+    /// right (FR-EXT-18).
+    pub(crate) fn with_direction<'a>(self, lines: impl Iterator<Item = &'a str>) -> Self {
+        if self.align.is_none() && self.vertical.direction.is_rtl_block(lines) {
+            return Self {
+                align: Some(Align::Right),
+                ..self
+            };
+        }
+        self
+    }
+
+    /// The style of `job` at `index`: [`limited`](Self::limited) and with the alignment of its
+    /// text. With `--vertical` the start of the label stays the default; a flag label aligns only
+    /// the lines of its copies (`flag.rs`).
+    fn for_job(&self, job: &Job, index: usize) -> Cow<'_, Self> {
+        let limited = self.limited(index);
+        let vertical = &self.vertical;
+        match job {
+            Job::Text(block) if self.align.is_none() && !vertical.upright && !vertical.flag => {
+                let lines: Vec<String> = block.lines.iter().map(|line| plain(line)).collect();
+                Cow::Owned(
+                    limited
+                        .into_owned()
+                        .with_direction(lines.iter().map(String::as_str)),
+                )
+            }
+            _ => limited,
+        }
+    }
+
     /// The style of the job at `index` with its limit of [`LabelStyle::size_limits`].
     fn limited(&self, index: usize) -> Cow<'_, Self> {
         let limit = self.size_limits.iter().find(|(job, _)| *job == index);
@@ -421,7 +459,7 @@ pub fn render_with_margins(
     for (index, job) in jobs.iter().enumerate() {
         match job {
             Job::Align(next) => {
-                current.align = *next;
+                current.align = Some(*next);
                 continue;
             }
             Job::Vertical(setting) => {
@@ -459,11 +497,12 @@ pub fn render_with_margins(
         if vmargin_given && !matches!(job, Job::Cutmark | Job::Pad(_)) {
             current.check_margins(context.events)?;
         }
+        check_letters(&mut context, job, &current)?;
         let events = context.events.len();
         let (image, contents) = render_job(
             &mut context,
             job,
-            &current.limited(index),
+            &current.for_job(job, index),
             frame.as_ref(),
             qr_neighbours(jobs, index, style.vertical.invert, frame.as_ref()),
         )?;
@@ -503,6 +542,33 @@ fn ignored_distribution(job: &Job, style: &LabelStyle) -> Option<RenderEvent> {
         distribution,
         valign,
     }))
+}
+
+/// Letters that would print wrong (FR-EXT-18): with `--vertical` those of a joined script, an
+/// error, with `-f` a warning; Hebrew vowel points, a warning.
+fn check_letters(
+    context: &mut Context<'_>,
+    job: &Job,
+    style: &LabelStyle,
+) -> Result<(), RenderError> {
+    let Job::Text(block) = job else {
+        return Ok(());
+    };
+    for line in block.lines.iter().map(|line| plain(line)) {
+        if style.vertical.upright && line.chars().any(bidi::is_joined) {
+            let error = TextError::NotJoined { line: line.clone() };
+            if !style.force {
+                return Err(error.into());
+            }
+            let warning = RenderEvent::Text(TextEvent::Forced(error));
+            context.events.push(warning);
+        }
+        if bidi::has_vowel_points(&line) {
+            let warning = RenderEvent::Text(TextEvent::VowelPoints(line));
+            context.events.push(warning);
+        }
+    }
+    Ok(())
 }
 
 /// Characters no font has are an error, with `-f` a warning each (FR-TXT-03, FR-CLI-14, Q-210).
@@ -553,7 +619,7 @@ fn render_job(
     let contents = contents::of_job(
         job,
         &style.vertical,
-        style.align,
+        style.align(),
         &image,
         margins,
         context.events.get(events..).unwrap_or_default(),
@@ -718,6 +784,7 @@ fn text_block(
         let unescape = |line: &Line| Line {
             text: plain(&line.text.replace("\\$", "$")),
             font: Rc::clone(&line.font),
+            direction: line.direction,
         };
         unescaped = lines.iter().map(unescape).collect();
         &unescaped
@@ -742,11 +809,13 @@ pub(crate) fn plain_text(
         rows.push(Row {
             text: line.text.clone(),
             font: Rc::clone(&line.font),
-            face: context.face(
-                &line.font.font,
-                &line.font.symbol_fonts,
-                style.vertical.ligatures,
-            )?,
+            face: context
+                .face(
+                    &line.font.font,
+                    &line.font.symbol_fonts,
+                    style.vertical.ligatures,
+                )?
+                .with_direction(line.direction),
         });
     }
     let mut events = Vec::new();
@@ -1110,7 +1179,7 @@ impl LabelStyle {
         TextStyle {
             print_width: self.print_width,
             resolution: self.resolution,
-            align: self.align,
+            align: self.align(),
             vertical: self.vertical,
             measure_extra: &self.measure_extra,
             force: self.force,
@@ -1182,7 +1251,7 @@ impl LabelStyle {
             latex: false,
             font_size: FontSize::AUTOMATIC,
             text_threshold: None,
-            align: Align::Left,
+            align: None,
             vertical: Vertical::default(),
             measure_extra: String::new(),
             middlemark: false,
@@ -1679,7 +1748,7 @@ mod tests {
         fn fr_txt_05_alignment() {
             for (align, name) in [(Align::Center, "center"), (Align::Right, "right")] {
                 let style = LabelStyle {
-                    align,
+                    align: Some(align),
                     ..tape_12mm()
                 };
                 assert_golden(
@@ -1831,7 +1900,7 @@ mod tests {
         #[test]
         fn fr_md_06_alignment() {
             let style = LabelStyle {
-                align: Align::Right,
+                align: Some(Align::Right),
                 ..markdown()
             };
             assert_golden(
@@ -2062,7 +2131,7 @@ mod tests {
             let right = label(
                 &[text(&["Lang", "x"])],
                 &LabelStyle {
-                    align: Align::Right,
+                    align: Some(Align::Right),
                     ..style.clone()
                 },
             );
@@ -2076,7 +2145,7 @@ mod tests {
             let md_right = label(
                 &[text(&["**Lang**", "x"])],
                 &LabelStyle {
-                    align: Align::Right,
+                    align: Some(Align::Right),
                     ..md.clone()
                 },
             );
@@ -2787,7 +2856,7 @@ mod tests {
             for align in [Align::Left, Align::Center, Align::Right] {
                 let (clipped, events) = limited(&jobs, &[max], |style| {
                     style.force = true;
-                    style.align = align;
+                    style.align = Some(align);
                 });
                 let clipped = clipped.unwrap();
                 assert_eq!(clipped.width(), 35);
@@ -3095,7 +3164,7 @@ mod tests {
         fn upright(lines: &[&str], align: Align, settings: &[VerticalSetting]) -> Bitmap {
             let settings = [&[VerticalSetting::Upright(true)], settings].concat();
             let (label, _) = limited(&[text(lines)], &settings, |style| {
-                style.align = align;
+                style.align = Some(align);
                 style.font_size = FontSize::points(9);
             });
             label.unwrap()

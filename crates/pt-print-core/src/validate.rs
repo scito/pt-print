@@ -7,7 +7,7 @@ use std::ops::RangeInclusive;
 
 use pt_print_protocol::{DeviceInfo, device};
 use pt_print_render::{
-    Align, Angle, Ends, FontSetting, FontSize, InvalidCharacter, Job, Vertical, VerticalSetting,
+    Angle, Ends, FontSetting, FontSize, InvalidCharacter, Job, Vertical, VerticalSetting,
     is_font_file, overlay_group,
 };
 
@@ -436,8 +436,8 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         font_size: config.font_size.unwrap_or(FontSize::AUTOMATIC),
         // `None`: the default of the resolution in use (FR-TXT-06).
         text_threshold: text_threshold(args, config),
-        // Alignment before the first `-a` (Q-91).
-        align: config.align.unwrap_or(Align::Left),
+        // Alignment before the first `-a` (Q-91); without the key by the text (FR-EXT-18).
+        align: config.align,
         // The order-dependent settings before the first of their options (FR-CLI-03).
         vertical: vertical(config),
         measure_extra: measure_extra(args, config),
@@ -851,6 +851,7 @@ fn vertical(config: &ConfigValues) -> Vertical {
         // no configuration key (FR-OUT-09)
         frame_stroke: None,
         ligatures: config.ligatures.unwrap_or_default(),
+        direction: config.direction.unwrap_or_default(),
     }
 }
 
@@ -1210,7 +1211,7 @@ mod tests {
         ]);
         args.cut = true;
         args.copies = Some(2);
-        args.jobs = vec![Job::Align(Align::Center)];
+        args.jobs = vec![Job::Align(pt_print_render::Align::Center)];
         assert_eq!(action(&args), Action::Cut(PrinterTarget::Usb));
         // --info, -w and -L: no cut, nothing printed or written.
         let mut info = args.clone();

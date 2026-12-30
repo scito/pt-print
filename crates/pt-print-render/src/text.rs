@@ -20,10 +20,12 @@ use skrifa::raw::tables::head;
 use skrifa::string::StringId;
 use skrifa::{GlyphId, MetadataProvider, Tag};
 use swash::FontRef;
-use swash::shape::ShapeContext;
-use swash::text::Codepoint;
+use swash::shape::cluster::Glyph;
+use swash::shape::{Direction as ShapeDirection, ShapeContext};
+use swash::text::{Codepoint, Script};
 use swash::zeno::{Command, Fill, Format, Mask, Placement, Stroke, Transform, Vector};
 
+use crate::bidi::{self, Direction};
 use crate::bitmap::Bitmap;
 use crate::embedded::{self, RobotoStyle};
 use crate::font::FontData;
@@ -127,6 +129,8 @@ impl Ligatures {
 pub struct Face {
     data: FontData,
     ligatures: Ligatures,
+    /// The base direction of its lines (FR-EXT-18).
+    direction: Direction,
     /// The font as chosen, for messages (FR-TXT-03).
     name: Arc<str>,
     /// If this is Roboto Mono: the face of Roboto for characters it lacks (FR-TXT-03, Q-217).
@@ -260,6 +264,7 @@ impl Face {
         Some(Self {
             data,
             ligatures: Ligatures::default(),
+            direction: Direction::default(),
             name: "".into(),
             roboto,
             color,
@@ -280,6 +285,12 @@ impl Face {
     #[must_use]
     pub fn with_ligatures(self, ligatures: Ligatures) -> Self {
         Self { ligatures, ..self }
+    }
+
+    /// The same face for lines with this base direction (FR-EXT-18).
+    #[must_use]
+    pub(crate) fn with_direction(self, direction: Direction) -> Self {
+        Self { direction, ..self }
     }
 
     /// The same face with other fonts for characters it lacks (FR-TXT-03, Q-218).
@@ -319,6 +330,8 @@ impl Face {
         } else {
             let has = |face: &&Self| face.glyph_id(character).is_some();
             self.symbols.iter().find_map(|source| match source {
+                // single Arabic letters would not join (FR-EXT-18)
+                SymbolSource::Embedded if bidi::is_joined(character) => None,
                 SymbolSource::Embedded => embedded::symbol_face(character)
                     .or_else(|| embedded::roboto_face(self.roboto?).filter(has))
                     .or_else(|| embedded::emoji_face().filter(has)),
@@ -715,8 +728,23 @@ impl TextEngine {
         mut f: impl FnMut(&GlyphMask, i32, i32),
     ) {
         let mut pen = 0.0f32;
-        for (face, text) in face.parts(text) {
-            self.for_each_glyph_of_part(face, text, size, resolution, &mut pen, &mut f);
+        let at = (size, resolution);
+        if !bidi::needs_order(text, face.direction) {
+            let shaping = (face.ligatures, false, Script::Latin);
+            for (face, text) in face.parts(text) {
+                self.for_each_glyph_of_part(face, text, at, shaping, &mut pen, &mut f);
+            }
+            return;
+        }
+        for run in bidi::visual_runs(text, face.direction) {
+            let shaping = (face.ligatures, run.rtl, run.script);
+            let mut parts = face.parts(&run.text);
+            if run.rtl {
+                parts.reverse();
+            }
+            for (face, text) in parts {
+                self.for_each_glyph_of_part(face, text, at, shaping, &mut pen, &mut f);
+            }
         }
     }
 
@@ -726,8 +754,8 @@ impl TextEngine {
         &mut self,
         face: &Face,
         text: &str,
-        size: FontSize,
-        resolution: Resolution,
+        (size, resolution): (FontSize, Resolution),
+        (ligatures, rtl, script): (Ligatures, bool, Script),
         pen: &mut f32,
         f: &mut impl FnMut(&GlyphMask, i32, i32),
     ) {
@@ -743,16 +771,27 @@ impl TextEngine {
             .shape
             .builder(font)
             .size(px)
+            .script(script)
+            .direction(if rtl {
+                ShapeDirection::RightToLeft
+            } else {
+                ShapeDirection::LeftToRight
+            })
             .variations(variations.iter().copied())
-            .features((face.ligatures == Ligatures::All).then_some(("dlig", 1)))
+            .features((ligatures == Ligatures::All).then_some(("dlig", 1)))
             .build();
         shaper.add_str(text);
-        shaper.shape_with(|cluster| {
-            for glyph in cluster.glyphs {
-                glyphs.push((glyph.id, (*pen + glyph.x) * along, glyph.y));
-                *pen += glyph.advance;
-            }
-        });
+        // `swash` keeps the reading order of the clusters also from right to left (FR-EXT-18);
+        // within a cluster the glyphs stay in order, for the marks.
+        let mut clusters: Vec<Vec<Glyph>> = Vec::new();
+        shaper.shape_with(|cluster| clusters.push(cluster.glyphs.to_vec()));
+        if rtl {
+            clusters.reverse();
+        }
+        for glyph in clusters.into_iter().flatten() {
+            glyphs.push((glyph.id, (*pen + glyph.x) * along, glyph.y));
+            *pen += glyph.advance;
+        }
         let location = outline_font.axes().location(variations.iter().copied());
         let key = (face.key(), (px * 64.0).round() as u32);
         let hinting = self
@@ -1138,6 +1177,8 @@ pub enum TextEvent {
         /// The `--valign` that applies.
         valign: crate::vertical::VAlign,
     },
+    /// Hebrew vowel points in this line may be misplaced (FR-EXT-18).
+    VowelPoints(String),
     /// `-f`: an error that became a warning (FR-CLI-14, Q-131); with
     /// [`TextError::TooLarge`] the block is clipped.
     Forced(TextError),
@@ -1153,6 +1194,26 @@ pub enum TextError {
         character: char,
         /// The font as chosen, with its style.
         font: String,
+    },
+    /// FR-EXT-18: `--vertical` sets every letter on its own.
+    #[error("letters of '{line}' are not joined with --vertical")]
+    NotJoined {
+        /// The line as given.
+        line: String,
+    },
+    /// FR-EXT-18: the parts of Markdown and of texts with formulas are set from left to right.
+    #[error("right-to-left text '{text}' is not supported with --{option}")]
+    RightToLeft {
+        /// The part of the text.
+        text: String,
+        /// `markdown` or `latex`.
+        option: &'static str,
+    },
+    /// As [`TextError::RightToLeft`] for `--direction rtl`.
+    #[error("--direction rtl is not supported with --{option}")]
+    DirectionRtl {
+        /// `markdown` or `latex`.
+        option: &'static str,
     },
     /// FR-TXT-04.
     #[error("could not estimate needed font size")]

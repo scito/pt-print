@@ -467,7 +467,7 @@ pub(crate) fn render_upright(
     }
     .map(|(option, length)| (option, length, i64::from(length.to_px(resolution.along))));
     let fixed = style.vertical.max_len.is_none() && style.vertical.fixed_len.is_some();
-    let (columns, rows) = columns(lines, style.align);
+    let (columns, rows) = columns(lines, style.align());
     let block = Block {
         fonts: line::fonts(lines),
         faces,
@@ -489,9 +489,11 @@ pub(crate) fn render_upright(
     };
     let bitmap = render_block(context, &block, style)?;
     let bitmap = match limit {
-        Some((_, length, _)) if fixed => {
-            fit_rows(&bitmap, length.to_px(resolution.along), along(style.align))
-        }
+        Some((_, length, _)) if fixed => fit_rows(
+            &bitmap,
+            length.to_px(resolution.along),
+            along(style.align()),
+        ),
         _ => bitmap,
     };
     let turned = if style.vertical.angle == Angle::ThreeQuarters {
@@ -580,7 +582,7 @@ fn render_block(
             max_px: px,
             dpi: block.resolution.along,
         })?;
-        bitmap = fit_rows(&bitmap, px, along(style.align));
+        bitmap = fit_rows(&bitmap, px, along(style.align()));
     }
     let found = problems.into_found().into_iter();
     context

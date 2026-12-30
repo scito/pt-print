@@ -18,6 +18,10 @@
 # Ligatures of the texts (--ligatures): "standard" (default) or "all", also the optional ones of
 # the font; applies until the first --ligatures.
 # ligatures = "all"
+
+# Base direction of the lines of the texts (--direction): "auto" (default, from the first letter),
+# "ltr" or "rtl"; applies until the first --direction.
+# direction = "rtl"
 # Font size in points (-s), e.g. 8.5; 0 or "auto" = automatic (default); applies until the first
 # --font-size.
 # font-size = 0

@@ -208,5 +208,7 @@ V55
 # --data
 FR-EXT-09
 V56
+# --direction
+FR-EXT-18
 # --image-threshold, --dither
 FR-EXT-11

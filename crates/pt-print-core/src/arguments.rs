@@ -146,6 +146,8 @@ pub enum OptionId {
     LineGap,
     /// `--ligatures` (FR-TXT-06, M13.8).
     Ligatures,
+    /// `--direction` (FR-EXT-18).
+    Direction,
     /// `--vbox` (FR-TXT-07, M11.3).
     VBox,
     /// `--tight-lines` (FR-TXT-07, M11.6).
@@ -302,6 +304,7 @@ impl OptionId {
             Self::LineSpacing => "line-spacing",
             Self::LineGap => "line-gap",
             Self::Ligatures => "ligatures",
+            Self::Direction => "direction",
             Self::VBox => "vbox",
             Self::TightLines => "tight-lines",
             Self::NoTightLines => "no-tight-lines",

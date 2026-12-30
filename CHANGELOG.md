@@ -23,6 +23,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `--list-bluetooth` shows the paired Bluetooth printers with their addresses for `-B` (Linux; FR-EXT-14, Q-230).
 - `-B auto` prints to the only paired Bluetooth printer and takes the model from its name; the same with `transport = "bluetooth"` without `bt-address` in the configuration file, until now an error (Linux; FR-EXT-16, Q-230).
 - The Tab key completes options, values and file names in Bash, Zsh and Fish, also fonts, paired Bluetooth printers and serial numbers; the packages install it, for `cargo install` see "Shell completion" in the README (FR-EXT-12, Q-228).
+- Text from right to left, e.g. Farsi, Arabic or Hebrew, prints in the right order with joined letters, also mixed with Latin text and numbers, and is aligned right without `-a`; it needs a font with these letters: `pt-print --font Vazirmatn 'پرینتر HP'`. `--direction auto|ltr|rtl` (key `direction`) sets the base direction. Not with `-m` and formulas (FR-EXT-18, Q-237).
 - `--no-<switch>` also with the short option of the switch: `--no-8` is `--no-chain`; likewise `--no-A`, `--no-F`, `--no-H`, `--no-M`, `--no-m`, `--no-P`, `--no-q`, `--no-r` and `--no-W` (FR-CLI-01, Q-209).
 - `scripts/deps.sh status` also shows built-in fonts with a newer release (NFR-11).
 
@@ -33,6 +34,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - The built-in Roboto is version 3.016 instead of 2.138 (FR-PLT-03, ADR 0010); its license is OFL-1.1 instead of Apache-2.0. Letters differ by single dots; `● ○ ■` now come from Roboto and are smaller than before.
 - The built-in Roboto and Roboto Mono are the default also if these fonts are installed, so labels look the same everywhere (FR-TXT-03, FR-PLT-03, Q-222). `--font Roboto` chooses the installed font; `--font auto` and `--code-font auto` the built-in one, also with styles (`auto:bold`) and in the configuration file.
 - The error `no media (no tape or cover open)` also says what helps: close the cover, and if the error remains, switch the printer off and on (FR-STS-01, Q-233).
+- Arabic letters that the font lacks are an error, `no glyph for …`, instead of single letters from the built-in Noto Sans Math, which do not join (FR-TXT-03, FR-EXT-18).
 
 ### Fixed
 

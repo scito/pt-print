@@ -191,7 +191,7 @@ where
         }
         _ => block.bitmap,
     };
-    let across = max_len::fit_to(&bitmap, space, style.align);
+    let across = max_len::fit_to(&bitmap, space, style.align());
     let turned = if style.vertical.angle == Angle::Quarter {
         across.rotate_counterclockwise()
     } else {
@@ -342,7 +342,7 @@ fn too_wide(
     context
         .events
         .push(RenderEvent::Text(TextEvent::Forced(error)));
-    Ok(max_len::fit_to(&bitmap, space, style.align))
+    Ok(max_len::fit_to(&bitmap, space, style.align()))
 }
 
 /// [`TextError::TooLong`] for a block longer than the length along the label; with `-f` a

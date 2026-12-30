@@ -471,6 +471,55 @@ fn fr_txt_06_ligatures_option_and_config_key() {
 }
 
 #[test]
+fn fr_ext_18_direction_option_and_config_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(&config, "direction = \"rtl\"\n").unwrap();
+    let render = |runner: &CliRunner, args: &[&str]| {
+        let outcome = write(runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        read_label(dir.path())
+    };
+    let text = "021 5555";
+    let auto = render(&CliRunner::new(), &[text]);
+    let rtl = render(&CliRunner::new(), &[text, "--direction", "r"]);
+    assert_ne!(auto, rtl);
+    let with_config = || CliRunner::new().config_path(&config);
+    assert_eq!(render(&with_config(), &[text]), rtl);
+    assert_eq!(render(&with_config(), &["--direction", "auto", text]), auto);
+    let invalid = write(
+        &CliRunner::new(),
+        dir.path(),
+        &["--direction", "left", text],
+    );
+    assert_eq!(invalid.code, 1);
+    assert!(
+        invalid
+            .stderr
+            .contains("invalid value for --direction: 'left'"),
+        "{invalid:?}"
+    );
+}
+
+#[test]
+fn fr_ext_18_messages() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| write(&CliRunner::new(), dir.path(), args);
+    let markdown = run(&["-m", "-f", "سلام"]);
+    assert_eq!(markdown.code, 1);
+    let message = "right-to-left text 'سلام' is not supported with --markdown";
+    assert!(markdown.stderr.contains(message), "{markdown:?}");
+    let font = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fonts-rtl/NotoSansHebrew-Regular.ttf"
+    );
+    let points = run(&["--font", font, "שָׁלוֹם"]);
+    assert_eq!(points.code, 0, "{points:?}");
+    let message = "warning: vowel points in 'שָׁלוֹם' may be misplaced";
+    assert!(points.stdout.contains(message), "{points:?}");
+}
+
+#[test]
 fn fr_txt_07_vbox_config_key() {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config.toml");

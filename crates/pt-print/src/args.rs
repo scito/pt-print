@@ -8,10 +8,10 @@ use std::ffi::OsString;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
-    Align, Angle, Arguments, BtChannel, DataFile, Dither, Ends, FontQuery, FontSetting, FontSize,
-    FrameStyle, JobListBuilder, Length, Ligatures, LineDistribution, LineSpacing, MAX_CUT_EVERY,
-    MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, OptionId, Overlay, Platform, QrEcc, Sequence,
-    SymbolFonts, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError,
+    Align, Angle, Arguments, BtChannel, DataFile, Direction, Dither, Ends, FontQuery, FontSetting,
+    FontSize, FrameStyle, JobListBuilder, Length, Ligatures, LineDistribution, LineSpacing,
+    MAX_CUT_EVERY, MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, OptionId, Overlay, Platform, QrEcc,
+    Sequence, SymbolFonts, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError,
     VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range,
     line_gap_in_range, max_len_in_range, measure_extra_valid, tape_of_width,
 };
@@ -371,11 +371,15 @@ fn definition(platform: Platform) -> Command {
                 "Ligatures of the texts: standard (those of the font such as fi, default), \
                  all (also its optional ones, e.g. ff and st in Roboto)",
             ),
+            appended(value("direction", "direction", "auto|ltr|rtl")).help(
+                "Base direction of the lines of the texts, for mixed text from right to left: \
+                 auto (from the first letter, default), ltr, rtl",
+            ),
         ])
         .next_help_heading(TEXT_LAYOUT)
         .args([
             appended(value("align", "align", "left|center|right").short('a')).help(
-                "Align the lines of the texts (default: left)",
+                "Align the lines of the texts (default: left, right for text from right to left)",
             ),
             appended(value("valign", "valign", "center|top|bottom")).help(
                 "top/bottom: set the lines of the texts as a compact block at that edge, \
@@ -815,6 +819,7 @@ const OPTION_IDS: &[(&str, OptionId)] = &[
     ("line-spacing", OptionId::LineSpacing),
     ("line-gap", OptionId::LineGap),
     ("ligatures", OptionId::Ligatures),
+    ("direction", OptionId::Direction),
     ("vbox", OptionId::VBox),
     ("tight-lines", OptionId::TightLines),
     ("no-tight-lines", OptionId::NoTightLines),
@@ -1186,6 +1191,7 @@ pub(crate) fn words(option: &str) -> &'static [&'static str] {
         "valign" => &["center", "top", "bottom"],
         "line-distribution" => &["around", "evenly", "between", "stack"],
         "ligatures" => &["standard", "all"],
+        "direction" => &[AUTO, "ltr", "rtl"],
         "vbox" => &["ink", "measure", "font", "cap"],
         "frame" => &[
             "square",
@@ -1243,6 +1249,7 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "valign" => VAlign::parse(word).map(VerticalSetting::VAlign),
         "line-distribution" => LineDistribution::parse(word).map(VerticalSetting::Distribution),
         "ligatures" => Ligatures::parse(word).map(VerticalSetting::Ligatures),
+        "direction" => Direction::parse(word).map(VerticalSetting::Direction),
         "vbox" => VBox::parse(word).map(VerticalSetting::VBox),
         "tight-lines" => Some(VerticalSetting::TightLines(true)),
         // M11.7: `none` is no limit (Q-144 (1))
@@ -1409,6 +1416,7 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
         "line-spacing",
         "line-gap",
         "ligatures",
+        "direction",
         "vbox",
         "tight-lines",
         "no-tight-lines",

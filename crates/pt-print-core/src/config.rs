@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 
 use pt_print_protocol::device;
 use pt_print_render::{
-    Align, Angle, Dither, Ends, FontSize, FrameStyle, Length, Ligatures, LineDistribution,
-    LineSpacing, MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, QrEcc, SymbolFonts, VAlign, VBox,
-    cable_diameter_in_range, column_gap_in_range, line_gap_in_range, max_len_in_range,
-    measure_extra_valid,
+    Align, Angle, Direction, Dither, Ends, FontSize, FrameStyle, Length, Ligatures,
+    LineDistribution, LineSpacing, MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, QrEcc, SymbolFonts,
+    VAlign, VBox, cable_diameter_in_range, column_gap_in_range, line_gap_in_range,
+    max_len_in_range, measure_extra_valid,
 };
 use toml::{Table, Value};
 
@@ -197,6 +197,11 @@ fn set_vertical(values: &mut ConfigValues, key: &str, value: &Value) -> bool {
             &mut values.ligatures,
             value.as_str().and_then(Ligatures::parse),
         ),
+        // FR-EXT-18
+        "direction" => assign(
+            &mut values.direction,
+            value.as_str().and_then(Direction::parse),
+        ),
         // M11.6, Q-143
         "tight-lines" => assign(&mut values.tight_lines, value.as_bool()),
         // M11.9, Q-146
@@ -339,7 +344,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
         | "line-spacing" | "line-gap" | "max-length" | "max-font-size" | "min-font-size"
         | "fixed-length" | "wrap" | "rotate" | "rotate-repeat" | "angle" | "flag"
         | "fold-marks" | "cable-diameter" | "invert" | "frame" | "vertical" | "column-gap"
-        | "ligatures" => set_vertical(values, key, value),
+        | "ligatures" | "direction" => set_vertical(values, key, value),
         "copies" => assign(&mut values.copies, int(value, 1, i64::MAX)),
         "timeout" => assign(&mut values.timeout, int(value, 0, i64::MAX)),
         "markdown" => assign(&mut values.markdown, value.as_bool()),
@@ -534,6 +539,8 @@ pub struct ConfigValues {
     pub line_gap: Option<Length>,
     /// `ligatures` (FR-TXT-06, M13.8).
     pub ligatures: Option<Ligatures>,
+    /// `direction` (FR-EXT-18).
+    pub direction: Option<Direction>,
     /// `vbox` (FR-TXT-07, M11.3).
     pub vbox: Option<VBox>,
     /// `tight-lines` (FR-TXT-07, M11.6).
@@ -675,6 +682,7 @@ mod tests {
             line-spacing = 1.2
             line-gap = "3px"
             ligatures = "all"
+            direction = "rtl"
             vbox = "cap"
             tight-lines = true
             max-length = "60mm"
@@ -742,6 +750,7 @@ mod tests {
                 line_spacing: LineSpacing::parse("1.2"),
                 line_gap: Some(Length::Px(3)),
                 ligatures: Some(Ligatures::All),
+                direction: Some(Direction::Rtl),
                 vbox: Some(VBox::Cap),
                 tight_lines: Some(true),
                 max_len: Some(Length::mm(60)),
@@ -919,6 +928,7 @@ mod tests {
             "vbox = \"x-height\"",
             "ligatures = \"none\"",
             "ligatures = true",
+            "direction = \"right\"",
             "valign = \"Top\"",
             "line-distribution = \"spread\"",
             "line-spacing = 0.4",
