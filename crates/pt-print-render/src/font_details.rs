@@ -49,6 +49,13 @@ const CHARACTERS: &[(&str, &str)] = &[
 /// Kinds of characters that are no script; a font with one of them also has [`SYMBOLS`].
 const KINDS: &[(&str, &str)] = &[("arrows", "←↑→"), ("math", "∀∑∫"), ("emoji", "😀🔒")];
 
+/// Number of characters of a sample.
+const SAMPLE_LENGTH: usize = 12;
+const MIN_SAMPLE_LENGTH: usize = 4;
+
+/// Code points after the first typical character in which the sample is searched.
+const SAMPLE_BLOCK: u32 = 0x100;
+
 /// The kind of symbol and icon fonts and of those with one of [`KINDS`].
 const SYMBOLS: &str = "symbols";
 
@@ -148,6 +155,41 @@ impl Coverage {
 }
 
 impl FontDetails {
+    /// Some characters of the font for one of its [`FontDetails::characters`], e.g. the start of
+    /// the alphabet; `None` if it has hardly any.
+    pub fn sample(&self, property: &str) -> Option<String> {
+        if !self.characters.contains(&property) {
+            return None;
+        }
+        let codes = self
+            .coverage
+            .0
+            .iter()
+            .flat_map(|&(first, last)| first..=last);
+        let sample: String = if property == SYMBOLS {
+            codes
+                .filter(|&code| is_symbol(code))
+                .filter_map(char::from_u32)
+                .take(SAMPLE_LENGTH)
+                .collect()
+        } else {
+            let mut table = CHARACTERS.iter().chain(KINDS);
+            let first = table
+                .find(|(name, _)| *name == property)?
+                .1
+                .chars()
+                .next()?;
+            let block = u32::from(first)..u32::from(first) + SAMPLE_BLOCK;
+            codes
+                .filter(|code| block.contains(code))
+                .filter_map(char::from_u32)
+                .filter(|c| c.is_alphabetic() == first.is_alphabetic())
+                .take(SAMPLE_LENGTH)
+                .collect()
+        };
+        (sample.chars().count() >= MIN_SAMPLE_LENGTH).then_some(sample)
+    }
+
     /// Whether the font has this character.
     pub fn has(&self, character: char) -> bool {
         self.coverage.has(character)
@@ -217,20 +259,28 @@ fn has_only_symbols(font: &FontRef<'_>) -> bool {
     }
     let (mut symbols, mut letters) = (0_u32, 0_u32);
     for (code, _) in font.charmap().mappings() {
-        match code {
-            // the dotted circle carries the marks of many scripts
-            0x25CC => {}
-            0x2100..=0x2BFF
-            | 0xE000..=0xF8FF
-            | 0x1_CF00..=0x1_CFCF
-            | 0x1_D000..=0x1_D24F
-            | 0x1_F000..=0x1_FBFF
-            | 0xF_0000..=0x10_FFFD => symbols += 1,
-            _ if char::from_u32(code).is_some_and(char::is_alphabetic) => letters += 1,
-            _ => {}
+        if is_symbol(code) {
+            symbols += 1;
+        } else if char::from_u32(code).is_some_and(char::is_alphabetic) {
+            letters += 1;
         }
     }
     symbols > letters
+}
+
+/// Whether the character is a symbol or in a private area; not the dotted circle, which carries the
+/// marks of many scripts.
+fn is_symbol(code: u32) -> bool {
+    code != 0x25CC
+        && matches!(
+            code,
+            0x2100..=0x2BFF
+                | 0xE000..=0xF8FF
+                | 0x1_CF00..=0x1_CFCF
+                | 0x1_D000..=0x1_D24F
+                | 0x1_F000..=0x1_FBFF
+                | 0xF_0000..=0x10_FFFD
+        )
 }
 
 fn characters(font: &FontRef<'_>, symbols_only: bool) -> Vec<&'static str> {
@@ -291,6 +341,18 @@ mod tests {
         assert!("Aaz 9ÄÖÜßΩЖ".chars().all(|c| roboto.has(c)));
         assert!(!"→ก🔋\u{1}\u{10ffff}".chars().any(|c| roboto.has(c)));
         assert!(read("NotoEmoji").has('🔋'));
+    }
+
+    #[test]
+    fn fr_ext_15_sample_of_own_characters() {
+        let roboto = read("Roboto-Regular");
+        assert_eq!(roboto.sample("greek").unwrap(), "ΑΒΓΔΕΖΗΘΙΚΛΜ");
+        assert_eq!(roboto.sample("cyrillic").unwrap(), "АБВГДЕЖЗИЙКЛ");
+        assert_eq!(roboto.sample("thai"), None);
+        assert_eq!(roboto.sample("no property"), None);
+        let symbols = read("NotoSansSymbols2-Regular").sample("symbols").unwrap();
+        assert_eq!(symbols.chars().count(), 12);
+        assert!(read("NotoEmoji").sample("emoji").unwrap().starts_with('😀'));
     }
 
     #[test]

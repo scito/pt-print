@@ -4,10 +4,11 @@
 
 use crate::embedded::{self, RobotoStyle};
 use crate::font::{FontData, FontFamily, FontProvider, FontSpec};
+use crate::font_details::FontGroup;
 use crate::text::{Face, TextBox, TextEngine};
 use crate::{Bitmap, FontSize, Resolution, Symbol, SymbolGroup, escape_unicode};
 
-/// Most entries in a picture with one entry per row.
+/// Most symbols in a picture with one symbol per row.
 pub const MAX_OVERVIEW_ENTRIES: usize = 300;
 
 /// Largest width and height of a picture in px, as the length of the preview (FR-PRV-01).
@@ -16,7 +17,7 @@ pub const MAX_OVERVIEW_PX: u32 = 16_000;
 /// Size of symbols and samples without `-s`.
 const DEFAULT_SIZE: FontSize = FontSize::points(11);
 
-/// Size of names, codes and notes, whatever `-s` says.
+/// Size of codes, notes and the names of symbols, whatever `-s` says.
 const CAPTION_SIZE: FontSize = FontSize::points(10);
 
 /// White space around the picture, between two columns and between two rows in px.
@@ -188,10 +189,15 @@ impl Painter {
         self.cell(self.roboto.clone(), text, size)
     }
 
-    /// A name, code or note; all are as high as `Hg`, so that they stand on one line.
+    /// A name, code or note in the size of captions.
     fn caption(&mut self, text: &str) -> Cell {
-        let height = self.roboto("Hg", CAPTION_SIZE).ink;
-        let mut cell = self.roboto(text, CAPTION_SIZE);
+        self.line(text, CAPTION_SIZE)
+    }
+
+    /// A text in Roboto; all are as high as `Hg`, so that they stand on one line.
+    fn line(&mut self, text: &str, size: FontSize) -> Cell {
+        let height = self.roboto("Hg", size).ink;
+        let mut cell = self.roboto(text, size);
         cell.ink.top = cell.ink.top.min(height.top);
         cell.ink.bottom = cell.ink.bottom.max(height.bottom);
         cell
@@ -373,32 +379,37 @@ pub fn symbol_group_overview(
     painter.blocks(groups, true)
 }
 
-/// The picture of `--list-fonts`: every name in the embedded Roboto, next to it `sample` in the font
-/// itself in `size`, or a note if the font lacks a character of it. Characters are not taken from
-/// other fonts.
+/// The picture of `--list-fonts`: for every font its text of `sample` in the font itself, or a note
+/// if the font lacks a character of it, then its name in the embedded Roboto, both in `size`, below
+/// the names of the groups in several columns (Q-236). Characters are not taken from other fonts.
 ///
 /// # Errors
-/// [`OverviewError`] if there are too many fonts or the picture gets too large.
+/// [`OverviewError::TooLarge`] if the picture gets too large; the number of fonts is not limited.
 pub fn font_overview(
     families: &[FontFamily],
-    sample: &str,
+    sample: &dyn Fn(&FontFamily) -> String,
     size: FontSize,
     fonts: &mut dyn FontProvider,
 ) -> Result<Bitmap, OverviewError> {
-    check_number(families.len())?;
     let mut painter = Painter::new();
-    let rows: Vec<[Cell; 2]> = families
-        .iter()
-        .map(|family| {
-            let name = painter.caption(&family.name);
-            let sample = match sample_face(&family.name, sample, fonts) {
-                Ok(face) => painter.cell(Some(face), sample, entry_size(size)),
-                Err(note) => painter.caption(&note),
-            };
-            [name, sample]
-        })
-        .collect();
-    painter.table(&rows, false)
+    let mut groups = Vec::new();
+    for group in FontGroup::ALL {
+        let members = families.iter().filter(|font| font.details.group == group);
+        let rows: Vec<[Cell; 2]> = members
+            .map(|font| {
+                let sample = sample(font);
+                let text = match sample_face(&font.name, &sample, fonts) {
+                    Ok(face) => painter.cell(Some(face), &sample, entry_size(size)),
+                    Err(note) => painter.caption(&note),
+                };
+                [text, painter.line(&font.name, entry_size(size))]
+            })
+            .collect();
+        if !rows.is_empty() {
+            groups.push((group.name(), rows));
+        }
+    }
+    painter.blocks(groups, false)
 }
 
 /// The face of `family` if it has all characters of `sample`, otherwise the note in its place.
@@ -507,11 +518,15 @@ mod tests {
     #[test]
     fn fr_ext_15_fonts() {
         let mut fonts = test_fonts();
-        let mut families = find_fonts(&mut fonts, "roboto", false);
         // symbols only, and a family that cannot be loaded
-        families.extend([family("Noto Sans Symbols 2"), family("Gone")]);
-        let picture = font_overview(&families, SAMPLE, FontSize::AUTOMATIC, &mut fonts).unwrap();
+        let mut families = find_fonts(&mut fonts, "", false);
+        families.push(family("Gone"));
+        let sample = |_: &FontFamily| SAMPLE.to_owned();
+        let picture = font_overview(&families, &sample, FontSize::AUTOMATIC, &mut fonts).unwrap();
         assert_golden("fr-ext-15-fonts", &picture);
+        // Q-236: the names are as large as the text
+        let large = font_overview(&families, &sample, FontSize::points(20), &mut fonts).unwrap();
+        assert_golden("fr-ext-15-fonts-20pt", &large);
     }
 
     #[test]
@@ -549,7 +564,7 @@ mod tests {
         let families = [family("Roboto")];
         let error = font_overview(
             &families,
-            &"W".repeat(400),
+            &|_| "W".repeat(400),
             FontSize::MAX,
             &mut test_fonts(),
         );

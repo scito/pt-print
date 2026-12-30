@@ -32,32 +32,32 @@ pub fn list_symbols(words: &str, all: bool) -> SymbolList {
     }
 }
 
-/// Sample of the picture of `--list-fonts` without `-t` (Q-231 (9)).
+/// Sample of the picture of `--list-fonts` without `-t` for fonts with Latin letters (Q-231 (9)).
 pub const FONT_SAMPLE: &str = "Example text Aa Bb 1234567890";
 
 /// The sample for the picture of `--list-fonts`: the only one of `texts` (`-t`) with `\u` replaced
-/// (FR-TXT-01b), without `-t` [`FONT_SAMPLE`].
+/// (FR-TXT-01b), `None` without `-t`.
 ///
 /// ```
-/// use pt_print_core::{FONT_SAMPLE, font_sample};
+/// use pt_print_core::font_sample;
 ///
-/// assert_eq!(font_sample(&[], false).unwrap(), FONT_SAMPLE);
-/// assert_eq!(font_sample(&[r"10 k\u03a9"], false).unwrap(), "10 kΩ");
+/// assert_eq!(font_sample(&[], false).unwrap(), None);
+/// assert_eq!(font_sample(&[r"10 k\u03a9"], false).unwrap().unwrap(), "10 kΩ");
 /// ```
 ///
 /// # Errors
 /// V50 for several texts, `-n` (`newline`), a line break or an empty text, V49 for an invalid
 /// `\u`.
-pub fn font_sample(texts: &[&str], newline: bool) -> Result<String, ValidationError> {
+pub fn font_sample(texts: &[&str], newline: bool) -> Result<Option<String>, ValidationError> {
     match texts {
-        [] if !newline => Ok(FONT_SAMPLE.to_owned()),
+        [] if !newline => Ok(None),
         [text]
             if !newline
                 && !text.trim().is_empty()
                 && !text.contains(['\n', '\r'])
                 && !text.contains("\\n") =>
         {
-            Ok(unescape_unicode(text, false, false)?)
+            Ok(Some(unescape_unicode(text, false, false)?))
         }
         _ => Err(ValidationError::FontSample),
     }

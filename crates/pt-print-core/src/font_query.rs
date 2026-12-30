@@ -3,13 +3,17 @@
 //! (FR-EXT-13, Q-235, Q-236).
 
 use pt_print_render::{
-    FontFamily, FontProvider, character_properties, find_fonts, font_properties, unescape_unicode,
+    Bitmap, FontFamily, FontGroup, FontProvider, FontSize, OverviewError, character_properties,
+    find_fonts, font_overview, font_properties, unescape_unicode,
 };
 
-use crate::ValidationError;
+use crate::{FONT_SAMPLE, ValidationError};
 
 /// The filter without one for the characters: fonts for labels in Latin letters and symbols.
 const DEFAULT_FILTER: [&str; 2] = ["latin", "symbols"];
+
+/// The kind of characters of symbol fonts.
+const SYMBOLS: &str = DEFAULT_FILTER[1];
 
 /// Switches [`DEFAULT_FILTER`] off.
 const ALL: &str = "all";
@@ -129,6 +133,54 @@ impl FontQuery {
     }
 }
 
+impl FontQuery {
+    /// The picture of the fonts `found` in `size` with the text `sample` (`-t`), without it with one
+    /// that suits each font (FR-EXT-15).
+    ///
+    /// # Errors
+    /// [`OverviewError`] if the picture gets too large.
+    pub fn picture(
+        &self,
+        found: &[FontFamily],
+        sample: Option<&str>,
+        size: FontSize,
+        fonts: &mut dyn FontProvider,
+    ) -> Result<Bitmap, OverviewError> {
+        let sample = |font: &FontFamily| match sample {
+            Some(sample) => sample.to_owned(),
+            None => self.sample(font),
+        };
+        font_overview(found, &sample, size, fonts)
+    }
+
+    /// A text for the font: the characters or the script searched for, otherwise [`FONT_SAMPLE`],
+    /// for symbol fonts and for fonts without Latin letters some of their own characters.
+    fn sample(&self, font: &FontFamily) -> String {
+        let details = &font.details;
+        let searched = self.filters.iter().find_map(|filter| match filter {
+            Filter::Chars(characters) => Some(characters.clone()),
+            Filter::Any(names) => names
+                .iter()
+                .filter(|name| !DEFAULT_FILTER.contains(&name.as_str()))
+                .filter(|name| details.characters.contains(&name.as_str()))
+                .find_map(|name| details.sample(name)),
+        });
+        let own = || {
+            if details.group == FontGroup::Dingbats {
+                details.sample(SYMBOLS)
+            } else if FONT_SAMPLE.chars().all(|c| details.has(c)) {
+                None
+            } else {
+                let mut properties = details.characters.iter();
+                properties.find_map(|name| details.sample(name))
+            }
+        };
+        searched
+            .or_else(own)
+            .unwrap_or_else(|| FONT_SAMPLE.to_owned())
+    }
+}
+
 /// The value of `:chars=` at the start of `text`, if it is not empty.
 fn characters(text: &str) -> Option<&str> {
     let (name, value) = text.strip_prefix(':')?.split_at_checked(CHARS.len())?;
@@ -161,7 +213,7 @@ pub(crate) fn valid_filters() -> String {
 
 #[cfg(test)]
 mod tests {
-    use pt_print_render::{FontData, FontDetails, FontError, FontGroup, FontSpec};
+    use pt_print_render::{FontData, FontDetails, FontError, FontSpec, SystemFonts};
 
     use super::*;
 
@@ -260,6 +312,29 @@ mod tests {
         }
         assert_eq!(parse(&["a :chars=:b", "c"]).name, "a c");
         assert_eq!(parse(&["a", ":mono "]).given(), "a :mono");
+    }
+
+    #[test]
+    fn fr_ext_15_text_that_suits_the_font() {
+        let files = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fonts");
+        let mut fonts = SystemFonts::from_paths([files]);
+        for (values, sample) in [
+            (&["roboto"][..], FONT_SAMPLE),
+            (&["roboto", ":latin"], FONT_SAMPLE),
+            (&["roboto", ":mono", ":thai,greek"], "ΑΒΓΔΕΖΗΘΙΚΛΜ"),
+            (&["roboto", ":chars=ÄÖ"], "ÄÖ"),
+        ] {
+            let query = FontQuery::parse(values).unwrap();
+            let found = query.find(&mut fonts, false).fonts;
+            assert_eq!(query.sample(&found[0]), sample, "{values:?}");
+        }
+        // symbol fonts show what they have
+        let query = FontQuery::parse(&[":dingbats"]).unwrap();
+        for font in query.find(&mut fonts, false).fonts {
+            let sample = query.sample(&font);
+            assert!(sample.chars().all(|c| font.details.has(c)), "{sample}");
+            assert_ne!(sample, FONT_SAMPLE);
+        }
     }
 
     #[test]

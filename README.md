@@ -320,14 +320,14 @@ Without a filter for scripts or characters the list only has fonts for Latin let
 
 `-f` also lists the members of a family that have a name of their own, such as `Noto Sans Mono Black`; `-v` adds the font file.
 
-With `-P` a picture shows the same fonts with an example text as it prints, or with the text of `-t` in the size of `-s` (default 11 pt). A font that lacks a character of the text gets a note:
+With `-P` a picture shows the same fonts by group, each with the text of `-t` as it prints and its name, in the size of `-s` (default 11 pt). This is the quickest way to find a font for a label:
 
 ```sh
-pt-print --list-fonts mono -P
-pt-print --list-fonts mono -P -s 20 -t 'Rack 3'
+pt-print --list-fonts -P -t 'Rack 3'                     # all fonts for Latin letters
+pt-print --list-fonts :handwriting,decorative,unknown -P -t 'Rack 3' -s 20
 ```
 
-A picture has at most 300 entries; use a word or a filter to choose the fonts.
+A font that lacks a character of the text gets a note. Without `-t` there is an example text; symbol fonts and fonts for the script of a filter show some of their own characters. If the picture gets larger than 16,000 px, use a word, a filter or a smaller `-s`.
 
 The built-in fonts have the styles regular, `bold`, `italic` and `bold:italic`. `--font Roboto` is the installed Roboto, which can be another version and have more weights, e.g. `Roboto:light`; the built-in one stands in if it is not installed.
 
@@ -1289,7 +1289,7 @@ State of the comparison: 2026-12-30 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
 | Without printer | PNG (`-w`), preview (`-P`, also alone; from cut to cut with margins, blank tape, scales, tape used and font sizes), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
 | Configuration | file (`config.toml`), `--no-<switch>`, also with the short option (`--no-8`) | no | environment variable `PT_FONT_FILE` |
-| Fonts | system fonts; Roboto, Roboto Mono, the KaTeX fonts (formulas) and Noto fonts for symbols and emoji missing in the chosen font built in, or fonts of your choice for them (`--symbol-fonts`); search in the built-in symbols (`--list-symbols`); list of the available fonts with their scripts, groups and weights, with filters (`--list-fonts`, with `-P` as a picture); ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
+| Fonts | system fonts; Roboto, Roboto Mono, the KaTeX fonts (formulas) and Noto fonts for symbols and emoji missing in the chosen font built in, or fonts of your choice for them (`--symbol-fonts`); search in the built-in symbols (`--list-symbols`); list of the available fonts with their scripts, groups and weights, with filters (`--list-fonts`, with `-P` as a picture by group); ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
 | Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
 | Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
 | Installation | RPM (COPR), `.deb`, tarball (x86_64, aarch64), Windows ZIP, macOS tarball (arm64), Homebrew (finished program or from source); `scripts/build.sh --install`, `cargo install` | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |

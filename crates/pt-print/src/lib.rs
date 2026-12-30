@@ -113,7 +113,7 @@ fn list_fonts(list: &List, query: &FontQuery, env: &mut Env<'_>) -> std::io::Res
     let text = messages::font_list(&found, list.verbose);
     let code = match &list.picture {
         Some(picture) => show_list(&text, env, |fonts| {
-            pt_print_core::font_overview(&found, &picture.sample, picture.size, fonts)
+            query.picture(&found, picture.sample.as_deref(), picture.size, fonts)
         })?,
         None => write!(env.stdout, "{text}").map(|()| exit::SUCCESS)?,
     };

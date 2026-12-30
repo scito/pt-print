@@ -110,8 +110,8 @@ pub struct List {
 pub struct Picture {
     /// `--font-size`.
     pub size: FontSize,
-    /// The sample for fonts.
-    pub sample: String,
+    /// The sample for fonts, if `--text` is given.
+    pub sample: Option<String>,
 }
 
 /// Errors of the command-line layer.
@@ -943,7 +943,7 @@ fn list(matches: &ArgMatches, id: &str) -> Result<List, ArgsError> {
     let sample = if id == "list-fonts" {
         pt_print_core::font_sample(&values("text"), matches.contains_id("newline"))
     } else {
-        pt_print_core::check_symbol_picture(&words, force).map(|()| String::new())
+        pt_print_core::check_symbol_picture(&words, force).map(|()| None)
     };
     let size = values("font-size").pop().map(str::to_owned);
     Ok(List {
