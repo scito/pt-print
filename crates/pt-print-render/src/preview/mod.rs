@@ -443,17 +443,15 @@ impl<'a> Drawing<'a> {
         }
         let stretch = self.preview.resolution.stretch();
         let share = u8::try_from(255_u32.div_ceil(stretch.max(1))).unwrap_or(u8::MAX);
-        for y in 0..piece.label.height() {
+        for (x, y) in piece.label.black() {
             let row = (self.row(edge + y), self.row(edge + y + 1));
-            for x in (0..piece.label.width()).filter(|&x| piece.label.get(x, y)) {
-                let first = self.column(label + x);
-                if self.view.scale < stretch {
-                    // a pixel holds two dots of high resolution: gray if only one is black
-                    self.canvas.darken((first, first + 1), row, share);
-                } else {
-                    let last = self.column(label + x + 1);
-                    self.canvas.fill((first, last), row, INK);
-                }
+            let first = self.column(label + x);
+            if self.view.scale < stretch {
+                // a pixel holds two dots of high resolution: gray if only one is black
+                self.canvas.darken((first, first + 1), row, share);
+            } else {
+                let last = self.column(label + x + 1);
+                self.canvas.fill((first, last), row, INK);
             }
         }
         self.blank(start, margin);

@@ -1052,13 +1052,7 @@ pub(crate) fn join_lines_with(
         }
     }
     for line in lines {
-        for y in 0..line.height().min(target.height()) {
-            for x in 0..line.width().min(target.width()) {
-                if line.get(x, y) {
-                    target.set(x, y, true);
-                }
-            }
-        }
+        target.draw(line, 0, 0);
     }
     Ok(())
 }

@@ -37,11 +37,7 @@ pub fn padding(print_width: u32, length: u32) -> Bitmap {
 /// A black area of `length` pixels over the whole height: a vertical line or bar (FR-MRK-04).
 pub fn vline(height: u32, length: u32) -> Bitmap {
     let mut bitmap = Bitmap::new(length, height);
-    for y in 0..height {
-        for x in 0..length {
-            bitmap.set(x, y, true);
-        }
-    }
+    bitmap.fill(0, 0, length, height);
     bitmap
 }
 

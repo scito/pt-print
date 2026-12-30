@@ -836,15 +836,7 @@ fn with_margins(part: Bitmap, top: u32, bottom: u32) -> Bitmap {
     if top == 0 && bottom == 0 {
         return part;
     }
-    let mut moved = Bitmap::new(part.width(), part.height() + top + bottom);
-    for y in 0..part.height() {
-        for x in 0..part.width() {
-            if part.get(x, y) {
-                moved.set(x, y + top, true);
-            }
-        }
-    }
-    moved
+    part.placed(part.width(), part.height() + top + bottom, 0, top)
 }
 
 /// An image higher than the tape, or than the space between the `--vmargin` margins, is an
@@ -877,15 +869,7 @@ fn fit_image(
     } else {
         vec![Side::Bottom]
     };
-    let mut clipped = Bitmap::new(image.width(), print_width);
-    for y in 0..print_width {
-        for x in 0..image.width() {
-            if image.get(x, y + top) {
-                clipped.set(x, y, true);
-            }
-        }
-    }
-    Ok(clipped)
+    Ok(image.placed(image.width(), print_width, 0, -i64::from(top)))
 }
 
 /// The neighbours of the QR code at `index` (Q-88): the next job on each side that renders
@@ -1222,13 +1206,7 @@ pub fn join(parts: &[Bitmap]) -> Option<Bitmap> {
     let mut label = Bitmap::new(width, height);
     let mut offset = 0;
     for part in parts {
-        for y in 0..part.height() {
-            for x in 0..part.width() {
-                if part.get(x, y) {
-                    label.set(offset + x, y, true);
-                }
-            }
-        }
+        label.draw(part, offset, 0);
         offset += part.width();
     }
     Some(label)

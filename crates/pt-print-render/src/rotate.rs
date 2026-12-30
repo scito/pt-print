@@ -475,13 +475,7 @@ fn tile(copy: &Bitmap, period: u32, length: u32) -> Bitmap {
     let mut tiled = Bitmap::new(length, copy.height());
     let mut start = 0;
     while start < length {
-        for y in 0..copy.height() {
-            for x in (0..copy.width()).filter(|&x| copy.get(x, y)) {
-                if start + x < length {
-                    tiled.set(start + x, y, true);
-                }
-            }
-        }
+        tiled.draw(copy, start, 0);
         start = start.saturating_add(period);
     }
     tiled

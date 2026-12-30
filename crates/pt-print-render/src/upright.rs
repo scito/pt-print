@@ -393,14 +393,7 @@ impl Block<'_> {
                     })?;
                 }
             }
-            for y in 0..dots.height() {
-                for x in (0..dots.width()).filter(|&x| dots.get(x, y)) {
-                    let (x, y) = (left + i64::from(x), top + i64::from(y));
-                    if let (Ok(x), Ok(y)) = (u32::try_from(x), u32::try_from(y)) {
-                        bitmap.set(x, y, true);
-                    }
-                }
-            }
+            bitmap.draw(&dots, left, top);
             drawn.push((letter.column, letter.index, left, top, dots));
         }
         Ok(bitmap)
@@ -431,9 +424,8 @@ fn common_dot(a: &Bitmap, ax: i64, ay: i64, b: &Bitmap, bx: i64, by: i64) -> boo
     if ay >= by + i64::from(b.height()) || by >= ay + i64::from(a.height()) {
         return false;
     }
-    (0..a.height()).any(|y| {
-        (0..a.width()).any(|x| a.get(x, y) && black(i64::from(x) + ax - bx, i64::from(y) + ay - by))
-    })
+    a.black()
+        .any(|(x, y)| black(i64::from(x) + ax - bx, i64::from(y) + ay - by))
 }
 
 /// Renders a text block with upright letters along the tape (FR-LAY-09). `style.print_width` is

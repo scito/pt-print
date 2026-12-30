@@ -207,11 +207,6 @@ fn too_long(
 /// are cut at their end with `left`, at their start with `right`, evenly on both sides with
 /// `center`; shorter ones are padded with white after the block with `left`, before it with
 /// `right`, on both sides with `center`. An odd column is cut or added at the end.
-#[allow(
-    clippy::cast_possible_wrap,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_truncation
-)]
 pub(crate) fn fit_to(bitmap: &Bitmap, length: u32, align: Align) -> Bitmap {
     let difference = i64::from(length) - i64::from(bitmap.width());
     // where the block starts in the result; negative: cut at its start
@@ -220,16 +215,7 @@ pub(crate) fn fit_to(bitmap: &Bitmap, length: u32, align: Align) -> Bitmap {
         Align::Center => difference / 2,
         Align::Right => difference,
     };
-    let mut fitted = Bitmap::new(length, bitmap.height());
-    for y in 0..bitmap.height() {
-        for x in 0..bitmap.width() {
-            let target = i64::from(x) + offset;
-            if bitmap.get(x, y) && (0..i64::from(length)).contains(&target) {
-                fitted.set(target as u32, y, true);
-            }
-        }
-    }
-    fitted
+    bitmap.placed(length, bitmap.height(), offset, 0)
 }
 
 #[cfg(test)]

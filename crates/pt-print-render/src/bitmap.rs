@@ -76,48 +76,93 @@ impl Bitmap {
         self.pixels.iter().filter(|&&black| black).count()
     }
 
+    /// The positions of the black pixels, row by row.
+    pub fn black(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
+        let rows = (0..self.height).flat_map(|y| (0..self.width).map(move |x| (x, y)));
+        rows.zip(&self.pixels)
+            .filter_map(|(at, black)| black.then_some(at))
+    }
+
+    /// Makes the pixel black; positions outside the image, also negative ones, are ignored.
+    pub fn dot(&mut self, x: impl Into<i64>, y: impl Into<i64>) {
+        if let (Ok(x), Ok(y)) = (u32::try_from(x.into()), u32::try_from(y.into())) {
+            self.set(x, y, true);
+        }
+    }
+
+    /// Makes `width` × `height` pixels from (`x`, `y`) on black; what lies outside is cut off.
+    pub fn fill(&mut self, x: impl Into<i64>, y: impl Into<i64>, width: u32, height: u32) {
+        let inside = |from: i64, length: u32, size: u32| {
+            let end = (from + i64::from(length)).clamp(0, i64::from(size));
+            // both within the size of the image
+            u32::try_from(from.max(0)).unwrap_or(size)..u32::try_from(end).unwrap_or(0)
+        };
+        let (columns, rows) = (
+            inside(x.into(), width, self.width),
+            inside(y.into(), height, self.height),
+        );
+        for y in rows {
+            for x in columns.clone() {
+                self.set(x, y, true);
+            }
+        }
+    }
+
+    /// Draws the black pixels of `other` with its top left corner at (`x`, `y`); what lies outside
+    /// is cut off, its white pixels change nothing.
+    pub fn draw(&mut self, other: &Self, x: impl Into<i64>, y: impl Into<i64>) {
+        self.paint(other, x, y, true);
+    }
+
+    /// As [`draw`](Self::draw), in black or white.
+    fn paint(&mut self, other: &Self, x: impl Into<i64>, y: impl Into<i64>, black: bool) {
+        let (left, top) = (x.into(), y.into());
+        for (x, y) in other.black() {
+            let at = (left + i64::from(x), top + i64::from(y));
+            if let (Ok(x), Ok(y)) = (u32::try_from(at.0), u32::try_from(at.1)) {
+                self.set(x, y, black);
+            }
+        }
+    }
+
+    /// A white image of `width` × `height` with this one at (`x`, `y`): larger, moved or cut.
+    #[must_use]
+    pub fn placed(&self, width: u32, height: u32, x: impl Into<i64>, y: impl Into<i64>) -> Self {
+        let mut image = Self::new(width, height);
+        image.draw(self, x, y);
+        image
+    }
+
     /// The image turned by 90° clockwise: the left edge (label start) becomes the top edge and
     /// the height (tape width) becomes the width (FR-LP-01).
     #[must_use]
     pub fn rotate_clockwise(&self) -> Self {
-        let mut rotated = Self::new(self.height, self.width);
-        for y in 0..self.height {
-            for x in 0..self.width {
-                if self.get(x, y) {
-                    rotated.set(self.height - 1 - y, x, true);
-                }
-            }
-        }
-        rotated
+        self.mapped(self.height, self.width, |x, y| (self.height - 1 - y, x))
     }
 
     /// The image turned by 90° counterclockwise: the top edge becomes the left edge (label
     /// start), text reads from bottom to top (FR-LAY-06).
     #[must_use]
     pub fn rotate_counterclockwise(&self) -> Self {
-        let mut rotated = Self::new(self.height, self.width);
-        for y in 0..self.height {
-            for x in 0..self.width {
-                if self.get(x, y) {
-                    rotated.set(y, self.width - 1 - x, true);
-                }
-            }
-        }
-        rotated
+        self.mapped(self.height, self.width, |x, y| (y, self.width - 1 - x))
     }
 
     /// The image turned by 180° (FR-LAY-06).
     #[must_use]
     pub fn rotate_half(&self) -> Self {
-        let mut rotated = Self::new(self.width, self.height);
-        for y in 0..self.height {
-            for x in 0..self.width {
-                if self.get(x, y) {
-                    rotated.set(self.width - 1 - x, self.height - 1 - y, true);
-                }
-            }
+        self.mapped(self.width, self.height, |x, y| {
+            (self.width - 1 - x, self.height - 1 - y)
+        })
+    }
+
+    /// An image of `width` × `height` with every black pixel where `place` moves it.
+    fn mapped(&self, width: u32, height: u32, place: impl Fn(u32, u32) -> (u32, u32)) -> Self {
+        let mut mapped = Self::new(width, height);
+        for (x, y) in self.black() {
+            let (x, y) = place(x, y);
+            mapped.set(x, y, true);
         }
-        rotated
+        mapped
     }
 
     fn index(&self, x: u32, y: u32) -> Option<usize> {
@@ -162,10 +207,8 @@ impl Bitmap {
     fn packed_rows(&self) -> Vec<u8> {
         let row_len = self.width.div_ceil(8) as usize;
         let mut data = vec![0u8; row_len * self.height as usize];
-        for y in 0..self.height {
-            for x in (0..self.width).filter(|&x| self.get(x, y)) {
-                data[y as usize * row_len + x as usize / 8] |= 0x80 >> (x % 8);
-            }
+        for (x, y) in self.black() {
+            data[y as usize * row_len + x as usize / 8] |= 0x80 >> (x % 8);
         }
         data
     }
@@ -178,12 +221,8 @@ impl Bitmap {
             return self;
         }
         let mut stretched = Self::new(self.width.saturating_mul(factor), self.height);
-        for y in 0..self.height {
-            for x in (0..self.width).filter(|&x| self.get(x, y)) {
-                for copy in 0..factor {
-                    stretched.set(x * factor + copy, y, true);
-                }
-            }
+        for (x, y) in self.black() {
+            stretched.fill(x * factor, y, factor, 1);
         }
         stretched
     }
@@ -191,13 +230,7 @@ impl Bitmap {
     /// The image mirrored along the tape: column x becomes column `width − 1 − x` (FR-OUT-04).
     #[must_use]
     pub fn mirror_along(&self) -> Self {
-        let mut mirrored = Self::new(self.width, self.height);
-        for y in 0..self.height {
-            for x in (0..self.width).filter(|&x| self.get(x, y)) {
-                mirrored.set(self.width - 1 - x, y, true);
-            }
-        }
-        mirrored
+        self.mapped(self.width, self.height, |x, y| (self.width - 1 - x, y))
     }
 
     /// Black and white exchanged, `height` rows high: rows below the image count as white and
@@ -220,12 +253,7 @@ impl Bitmap {
     pub fn overlaid(&self, other: &Self, cut_out: bool) -> Self {
         let mut both = Self::new(self.width.max(other.width), self.height.max(other.height));
         for (image, black) in [(self, true), (other, !cut_out)] {
-            let start = (both.width - image.width) / 2;
-            for y in 0..image.height {
-                for x in (0..image.width).filter(|&x| image.get(x, y)) {
-                    both.set(start + x, y, black);
-                }
-            }
+            both.paint(image, (both.width - image.width) / 2, 0, black);
         }
         both
     }
@@ -237,17 +265,11 @@ impl Bitmap {
         if rows == 0 {
             return self;
         }
-        let mut extended = Self::new(self.width, self.height + 2 * rows);
-        for y in 0..extended.height {
-            for x in 0..self.width {
-                let black = if y < rows {
-                    top
-                } else if y < rows + self.height {
-                    self.get(x, y - rows)
-                } else {
-                    bottom
-                };
-                extended.set(x, y, black);
+        let height = self.height + 2 * rows;
+        let mut extended = self.placed(self.width, height, 0, rows);
+        for (black, first) in [(top, 0), (bottom, height - rows)] {
+            if black {
+                extended.fill(0, first, self.width, rows);
             }
         }
         extended
@@ -256,13 +278,8 @@ impl Bitmap {
     /// The image without the rows of [`with_overlap`](Self::with_overlap): what is on the tape.
     #[must_use]
     pub fn without_overlap(&self, rows: u32) -> Self {
-        let mut tape = Self::new(self.width, self.height.saturating_sub(2 * rows));
-        for y in 0..tape.height {
-            for x in (0..self.width).filter(|&x| self.get(x, y + rows)) {
-                tape.set(x, y, true);
-            }
-        }
-        tape
+        let height = self.height.saturating_sub(2 * rows);
+        self.placed(self.width, height, 0, -i64::from(rows))
     }
 
     /// Every row `factor` times: the preview of a high resolution label in its real proportions
@@ -273,12 +290,8 @@ impl Bitmap {
             return self;
         }
         let mut stretched = Self::new(self.width, self.height.saturating_mul(factor));
-        for y in 0..self.height {
-            for x in (0..self.width).filter(|&x| self.get(x, y)) {
-                for copy in 0..factor {
-                    stretched.set(x, y * factor + copy, true);
-                }
-            }
+        for (x, y) in self.black() {
+            stretched.fill(x, y * factor, 1, factor);
         }
         stretched
     }
@@ -320,6 +333,61 @@ mod tests {
         assert!(!bitmap.get(5, 5));
         assert_eq!(bitmap.count_black(), 1);
         assert_eq!(bitmap.to_ascii(), "...\n..#\n");
+    }
+
+    /// `.` and `#` as in [`Bitmap::to_ascii`].
+    fn image(rows: &[&str]) -> Bitmap {
+        let mut bitmap = Bitmap::new(
+            u32::try_from(rows[0].len()).unwrap(),
+            u32::try_from(rows.len()).unwrap(),
+        );
+        for (y, row) in (0..).zip(rows) {
+            for (x, _) in (0..).zip(row.bytes()).filter(|(_, byte)| *byte == b'#') {
+                bitmap.set(x, y, true);
+            }
+        }
+        bitmap
+    }
+
+    #[test]
+    fn nfr_10_draw_cuts_at_every_side() {
+        let part = image(&["##", "#."]);
+        for (x, y, expected) in [
+            (0, 0, ["##.", "#..", "..."]),
+            (-1, 0, ["#..", "...", "..."]),
+            (2, 0, ["..#", "..#", "..."]),
+            (1, -1, [".#.", "...", "..."]),
+            (1, 2, ["...", "...", ".##"]),
+            (-2, 5, ["...", "...", "..."]),
+        ] {
+            assert_eq!(part.placed(3, 3, x, y), image(&expected), "{x} {y}");
+        }
+        // white pixels change nothing
+        let mut target = image(&["..", ".#"]);
+        target.draw(&part, 0, 0);
+        assert_eq!(target, image(&["##", "##"]));
+        assert_eq!(part.black().collect::<Vec<_>>(), [(0, 0), (1, 0), (0, 1)]);
+    }
+
+    #[test]
+    fn nfr_10_fill_and_dot_cut_at_every_side() {
+        for (x, y, width, height, expected) in [
+            (1, 1, 1, 1, ["...", ".#.", "..."]),
+            (-1, -1, 2, 3, ["#..", "#..", "..."]),
+            (2, 1, 9, 9, ["...", "..#", "..#"]),
+            (0, 0, 0, 3, ["...", "...", "..."]),
+            (-5, 0, 2, 2, ["...", "...", "..."]),
+            (5, 5, 2, 2, ["...", "...", "..."]),
+        ] {
+            let mut bitmap = Bitmap::new(3, 3);
+            bitmap.fill(x, y, width, height);
+            assert_eq!(bitmap, image(&expected), "{x} {y} {width} {height}");
+        }
+        let mut bitmap = Bitmap::new(2, 1);
+        for (x, y) in [(-1, 0), (0, -1), (2, 0), (0, 1), (1, 0)] {
+            bitmap.dot(x, y);
+        }
+        assert_eq!(bitmap, image(&[".#"]));
     }
 
     #[test]

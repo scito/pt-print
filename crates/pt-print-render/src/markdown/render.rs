@@ -14,6 +14,7 @@ use crate::font_size::FontSize;
 use crate::line::{self, Line, LineFont};
 use crate::literal::plain;
 use crate::math::{Drawn, Formula, parse_plain};
+use crate::numeric::extent;
 use crate::resolution::Resolution;
 use crate::text::{Align, Face, MEASURE_SUFFIX, TextEngine, TextError, TextEvent, smaller};
 use crate::vertical::{self, Frame, LineDistribution, LineInk, Measures, Problems, VBox};
@@ -266,7 +267,6 @@ fn forced(context: &mut Context<'_>, problems: Problems) {
 /// Lays out and draws the lines at the automatic size `size` (FR-MD-04…07, FR-TXT-07).
 #[allow(
     clippy::cast_possible_wrap,
-    clippy::cast_sign_loss,
     clippy::cast_possible_truncation,
     clippy::too_many_lines
 )]
@@ -366,7 +366,7 @@ fn render_at(
     }
     let length = laid.iter().map(|line| line.width).max().unwrap_or(0).max(0);
 
-    let mut bitmap = Bitmap::new(length as u32, height_px);
+    let mut bitmap = Bitmap::new(extent(length), height_px);
     let pitch = print_width / count_i64;
     // FR-MD-04: the C position only for the layout of FR-TXT-05
     let rule_in_strip = style.vertical.distribution == LineDistribution::Around
@@ -390,7 +390,7 @@ fn render_at(
                 .height(),
         );
         let target = if overlap {
-            separate.push(Bitmap::new(length as u32, height_px));
+            separate.push(Bitmap::new(extent(length), height_px));
             separate.last_mut().unwrap_or(&mut bitmap)
         } else {
             &mut bitmap
@@ -408,7 +408,7 @@ fn render_at(
             });
             match part {
                 Part::Image(image) => {
-                    copy(target, image, x, baseline - i64::from(image.height()));
+                    target.draw(image, x, baseline - i64::from(image.height()));
                 }
                 Part::Text { text, face, .. } => {
                     context.engine.draw(
@@ -423,23 +423,24 @@ fn render_at(
                 }
                 Part::Formula { drawn, .. } => {
                     for &(dx, dy) in &drawn.dots {
-                        dot(target, x + i64::from(dx), baseline + i64::from(dy));
+                        target.dot(x + i64::from(dx), baseline + i64::from(dy));
                     }
                 }
             }
             if let Part::Text { style: s, .. } | Part::Formula { style: s, .. } = part {
                 if s.contains(Style::UNDERLINE) {
-                    fill(target, x, baseline + thick, width, thick);
+                    target.fill(x, baseline + thick, extent(width), extent(thick));
                 }
                 if s.contains(Style::STRIKE) {
-                    fill(target, x, baseline - x_height / 2 - thick / 2, width, thick);
+                    let y = baseline - x_height / 2 - thick / 2;
+                    target.fill(x, y, extent(width), extent(thick));
                 }
             }
             x += i64::from(*advance);
         }
     }
     vertical::join_lines_with(&mut bitmap, &separate, problems)?;
-    let mut rules = Bitmap::new(length as u32, height_px);
+    let mut rules = Bitmap::new(extent(length), height_px);
     for (index, line) in laid.iter().enumerate() {
         if !line.rule_after {
             continue;
@@ -458,7 +459,7 @@ fn render_at(
             (false, Some(end), Some(start)) => (end + start + 1) / 2,
             _ => (index as i64 + 1) * pitch,
         };
-        fill(&mut rules, 0, y - 1, i64::from(length), 2);
+        rules.fill(0, y - 1, extent(length), 2);
     }
     // Q-140: where lines may overlap, a rule must not overlap a text line either
     for (line, text) in separate.iter().enumerate() {
@@ -746,36 +747,6 @@ fn lay_out(
         width,
         rule_after,
     })
-}
-
-/// Fills `width` x `height` pixels from (`x`, `y`); pixels outside are ignored.
-#[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
-fn fill(bitmap: &mut Bitmap, x: i64, y: i64, width: i64, height: i64) {
-    for py in y.max(0)..y + height {
-        for px in x.max(0)..x + width {
-            bitmap.set(px as u32, py as u32, true);
-        }
-    }
-}
-
-/// Sets the dot (`x`, `y`) black; a dot outside is ignored.
-fn dot(bitmap: &mut Bitmap, x: i64, y: i64) {
-    if let (Ok(x), Ok(y)) = (u32::try_from(x), u32::try_from(y)) {
-        bitmap.set(x, y, true);
-    }
-}
-
-/// Copies the black pixels of `image` with its top left corner at (`x`, `y`).
-#[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
-fn copy(bitmap: &mut Bitmap, image: &Bitmap, x: i64, y: i64) {
-    for iy in 0..image.height() {
-        for ix in 0..image.width() {
-            let (px, py) = (x + i64::from(ix), y + i64::from(iy));
-            if image.get(ix, iy) && px >= 0 && py >= 0 {
-                bitmap.set(px as u32, py as u32, true);
-            }
-        }
-    }
 }
 
 #[cfg(test)]

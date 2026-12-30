@@ -903,11 +903,7 @@ impl TextEngine {
     }
 
     /// Draws `text` in black with the baseline origin at (`x`, `y`); no antialiasing.
-    #[allow(
-        clippy::too_many_arguments,
-        clippy::cast_possible_wrap,
-        clippy::cast_sign_loss
-    )]
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
         face: &Face,
@@ -925,10 +921,7 @@ impl TextEngine {
             }
         }
         self.for_each_dot(face, text, size, resolution, |dx, dy| {
-            let (px, py) = (x + dx, y + dy);
-            if px >= 0 && py >= 0 {
-                bitmap.set(px as u32, py as u32, true);
-            }
+            bitmap.dot(x + dx, y + dy);
         });
     }
 

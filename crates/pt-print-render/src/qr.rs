@@ -198,12 +198,8 @@ pub fn render_qr(
             if code[(column as usize, row as usize)] != Color::Dark {
                 continue;
             }
-            let (x0, y0) = ((before + column) * module, top + row * module);
-            for y in y0..y0 + module {
-                for x in x0..x0 + module {
-                    bitmap.set(x, y, true);
-                }
-            }
+            let (x, y) = ((before + column) * module, top + row * module);
+            bitmap.fill(x, y, module, module);
         }
     }
     Ok(RenderedQr { bitmap, module })

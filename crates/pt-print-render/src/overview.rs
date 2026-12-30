@@ -445,13 +445,7 @@ pub fn symbol_grid(symbols: &[Symbol]) -> Bitmap {
         let y = (size(height) - cell.ink.height()) / 2;
         painter.draw(&cell, &mut field, x, y);
         let (left, top) = (index % GRID_COLUMNS * width, index / GRID_COLUMNS * height);
-        for x in 0..width {
-            for y in 0..height {
-                if field.get(x, y) {
-                    grid.set(left + x, top + y, true);
-                }
-            }
-        }
+        grid.draw(&field, left, top);
     }
     grid
 }

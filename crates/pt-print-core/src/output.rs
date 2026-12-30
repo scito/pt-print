@@ -268,15 +268,7 @@ pub(crate) fn with_columns(label: &Bitmap, start: u32, end: u32) -> Bitmap {
     if start == 0 && end == 0 {
         return label.clone();
     }
-    let mut padded = Bitmap::new(label.width() + start + end, label.height());
-    for y in 0..label.height() {
-        for x in 0..label.width() {
-            if label.get(x, y) {
-                padded.set(x + start, y, true);
-            }
-        }
-    }
-    padded
+    label.placed(label.width() + start + end, label.height(), start, 0)
 }
 
 /// Resolution and length limits of the labels (FR-PRV-01, FR-PRN-06).

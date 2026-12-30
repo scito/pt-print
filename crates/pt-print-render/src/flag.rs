@@ -112,8 +112,8 @@ where
     };
     let mut flag = Bitmap::new(geometry.length, print_width);
     let second = geometry.length - geometry.text;
-    copy_into(&mut flag, &left, side, top);
-    copy_into(&mut flag, &right, second + side, top);
+    flag.draw(&left, side, top);
+    flag.draw(&right, second + side, top);
     if let Some(frame) = frame {
         frame.draw(geometry.text, |x, y| {
             flag.set(x, y, true);
@@ -243,15 +243,6 @@ fn copy_style(style: &LabelStyle, lines: &[Line], length: Length, angle: Angle) 
     copy.with_direction(lines.iter().map(|line| line.text.as_str()))
 }
 
-/// Copies the black dots of `part` into `target` at (`x`, `y`).
-fn copy_into(target: &mut Bitmap, part: &Bitmap, x: u32, y: u32) {
-    for row in 0..part.height() {
-        for column in (0..part.width()).filter(|&column| part.get(column, row)) {
-            target.set(x + column, y + row, true);
-        }
-    }
-}
-
 /// The fold marks at the inner ends of the halves, at the top and bottom edge of the tape.
 fn fold_marks(flag: &mut Bitmap, geometry: Geometry) {
     let height = flag.height();
@@ -259,9 +250,9 @@ fn fold_marks(flag: &mut Bitmap, geometry: Geometry) {
     let Geometry {
         length, half, mark, ..
     } = geometry;
-    for x in (half - mark..half).chain(length - half..length - half + mark) {
-        for y in (0..rows).chain(height - rows..height) {
-            flag.set(x, y, true);
+    for x in [half - mark, length - half] {
+        for y in [0, height - rows] {
+            flag.fill(x, y, mark, rows);
         }
     }
 }
