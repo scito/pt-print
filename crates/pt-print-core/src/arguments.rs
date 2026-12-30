@@ -15,23 +15,16 @@ use crate::records::Sequence;
 use crate::table::DataFile;
 
 /// The tape of `--tape-width`: its width in mm or cm as a length of FR-CLI-13 (FR-OUT-02, Q-190).
-/// The 3.5 mm tape is the one the status calls 4 mm.
 pub fn tape_of_width(value: &str) -> Option<&'static TapeInfo> {
-    let Some(Length::CentiMm(width)) = Length::parse(value) else {
-        return None;
-    };
-    TAPES.iter().find(|tape| match tape.status_mm {
-        4 => width == 350,
-        mm => width == u32::from(mm) * 100,
-    })
+    let width = Length::parse(value).filter(|width| matches!(width, Length::CentiMm(_)))?;
+    TAPES
+        .iter()
+        .find(|tape| Length::parse(tape.width_mm) == Some(width))
 }
 
 /// The values of `--tape-width` and `--require-tape` in mm (FR-OUT-02, FR-EXT-12).
-pub fn tape_widths() -> impl Iterator<Item = String> {
-    TAPES.iter().map(|tape| match tape.status_mm {
-        4 => "3.5".to_owned(),
-        mm => mm.to_string(),
-    })
+pub fn tape_widths() -> impl Iterator<Item = &'static str> {
+    TAPES.iter().map(|tape| tape.width_mm)
 }
 
 /// Output transport (FR-CLI-07).

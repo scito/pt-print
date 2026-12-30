@@ -235,6 +235,19 @@ pub struct FontData {
     pub closest_in: Option<String>,
 }
 
+impl FontData {
+    /// The first face of a font in memory with this weight.
+    pub fn new(bytes: impl Into<Arc<[u8]>>, weight: u16) -> Self {
+        Self {
+            bytes: bytes.into(),
+            index: 0,
+            path: None,
+            weight,
+            closest_in: None,
+        }
+    }
+}
+
 /// Finds fonts (NFR-14: injectable, tests use fonts from the repository).
 pub trait FontProvider {
     /// Loads the face for `spec`.
@@ -408,13 +421,7 @@ fn normalize(family: &str) -> String {
 /// The embedded face of `family` (FR-PLT-03); `None` for any other family.
 fn embedded_font(family: &str, weight: u16, slant: Slant) -> Option<FontData> {
     let bytes = embedded::font(&normalize(family), weight, slant != Slant::Normal)?;
-    Some(FontData {
-        bytes: bytes.into(),
-        index: 0,
-        path: None,
-        weight,
-        closest_in: None,
-    })
+    Some(FontData::new(bytes, weight))
 }
 
 fn load_file(path: &Path, weight: u16) -> Result<FontData, FontError> {
@@ -423,11 +430,8 @@ fn load_file(path: &Path, weight: u16) -> Result<FontData, FontError> {
         return Err(FontError::NotFound(path.display().to_string()));
     }
     Ok(FontData {
-        bytes: bytes.into(),
-        index: 0,
         path: Some(path.to_owned()),
-        weight,
-        closest_in: None,
+        ..FontData::new(bytes, weight)
     })
 }
 
@@ -459,11 +463,10 @@ fn find(collection: &mut Collection, family: &str, weight: u16, slant: Slant) ->
     };
     let blob = font.load(None)?;
     Some(FontData {
-        bytes: blob.as_ref().into(),
         index: font.index(),
         path,
-        weight,
         closest_in: closest.then(|| info.name().to_owned()),
+        ..FontData::new(blob.as_ref(), weight)
     })
 }
 

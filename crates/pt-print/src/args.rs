@@ -1285,6 +1285,7 @@ fn global_options(matches: &ArgMatches) -> Result<GlobalOptions, ArgsError> {
 
 fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, ArgsError> {
     let builder = job_list(matches)?;
+    let show_config = is_given(matches, OptionId::ShowConfig);
     Ok(Arguments {
         given: options()
             .filter(|option| is_given(matches, *option))
@@ -1314,8 +1315,12 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         transports: transports(matches),
         config_file: string(matches, OptionId::Config).map(Into::into),
         no_config: is_given(matches, OptionId::NoConfig),
-        show_config: is_given(matches, OptionId::ShowConfig),
-        config_given: config_given(matches, platform),
+        show_config,
+        config_given: if show_config {
+            config_given(matches, platform)
+        } else {
+            Vec::new()
+        },
         platform,
     })
 }

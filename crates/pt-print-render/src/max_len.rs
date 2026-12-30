@@ -111,13 +111,7 @@ pub(crate) fn fit(
     mut render: impl FnMut(&mut Context<'_>, &LabelStyle) -> Result<Rendered, RenderError>,
 ) -> Result<Fitted, RenderError> {
     let mut attempt = |context: &mut Context<'_>, max_font_size: Option<FontSize>| {
-        let limited = LabelStyle {
-            settings: JobSettings {
-                max_font_size,
-                ..style.settings.clone()
-            },
-            ..style.clone()
-        };
+        let limited = style.with_max_size(max_font_size);
         context.attempt(|context| render(context, &limited))
     };
     let fits = |attempt: &Attempt<Rendered>| attempt.value.bitmap.width() <= max_px;

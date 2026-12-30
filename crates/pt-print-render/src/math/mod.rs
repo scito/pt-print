@@ -13,6 +13,7 @@ use swash::zeno::{Command, Vector};
 pub use delimiters::split_lines;
 pub(crate) use delimiters::{formula_length, has_formula, parse_plain};
 
+use crate::drawing::map_points;
 use crate::font::{FontData, REGULAR_WEIGHT};
 use crate::font_size::FontSize;
 use crate::numeric::{round_i32, single};
@@ -112,15 +113,8 @@ pub(crate) struct FormulaFonts(HashMap<String, Option<Face>>);
 impl FormulaFonts {
     fn get(&mut self, name: &str) -> Option<&Face> {
         if !self.0.contains_key(name) {
-            let face = ratex::font(name).and_then(|bytes| {
-                Face::new(FontData {
-                    bytes,
-                    index: 0,
-                    path: None,
-                    weight: REGULAR_WEIGHT,
-                    closest_in: None,
-                })
-            });
+            let face =
+                ratex::font(name).and_then(|bytes| Face::new(FontData::new(bytes, REGULAR_WEIGHT)));
             self.0.insert(name.to_owned(), face);
         }
         self.0.get(name).and_then(Option::as_ref)
@@ -268,7 +262,7 @@ impl Formula {
                 }
                 Part::Outline(commands) => {
                     // y up, as the outlines of glyphs
-                    let commands = scaled(commands, em, -em);
+                    let commands = map_points(commands, |v| Vector::new(v.x * em, v.y * -em));
                     engine.for_each_dot_of_outline(
                         &commands,
                         resolution,
@@ -292,20 +286,6 @@ impl Formula {
         }
         drawn
     }
-}
-
-fn scaled(commands: &[Command], x: f32, y: f32) -> Vec<Command> {
-    let at = |v: Vector| Vector::new(v.x * x, v.y * y);
-    commands
-        .iter()
-        .map(|command| match *command {
-            Command::MoveTo(to) => Command::MoveTo(at(to)),
-            Command::LineTo(to) => Command::LineTo(at(to)),
-            Command::QuadTo(control, to) => Command::QuadTo(at(control), at(to)),
-            Command::CurveTo(first, second, to) => Command::CurveTo(at(first), at(second), at(to)),
-            Command::Close => Command::Close,
-        })
-        .collect()
 }
 
 #[cfg(test)]

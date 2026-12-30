@@ -3,7 +3,6 @@
 //! placeholders `{name}` (FR-EXT-08, FR-EXT-09, Q-223, Q-224).
 
 use std::borrow::Cow;
-use std::cell::Cell;
 use std::path::PathBuf;
 
 use pt_print_render::{Job, Special, literal, special_part};
@@ -147,7 +146,6 @@ impl<'a> Source<'a> {
                     values: values
                         .map(|(name, cell)| (name.as_str(), Cow::Borrowed(cell.as_str())))
                         .collect(),
-                    used: Cell::new(false),
                 }
             })),
         }
@@ -160,7 +158,6 @@ pub(crate) struct Filler<'a> {
     pub record: RecordName,
     /// The placeholders with their values.
     values: Vec<(&'a str, Cow<'a, str>)>,
-    used: Cell<bool>,
 }
 
 impl Filler<'_> {
@@ -169,13 +166,15 @@ impl Filler<'_> {
         Self {
             values: vec![(NUMBER, Cow::Owned(number.clone()))],
             record: RecordName::Number(number),
-            used: Cell::new(false),
         }
     }
 
-    /// Whether a placeholder was replaced.
-    pub fn used(&self) -> bool {
-        self.used.get()
+    /// A record without values: text can be filled with it only if it has no placeholders.
+    pub fn without_values() -> Self {
+        Self {
+            values: Vec::new(),
+            record: RecordName::Line(0),
+        }
     }
 
     /// The first placeholder, for messages.
@@ -240,7 +239,6 @@ impl Filler<'_> {
                 .map(|(name, _)| (*name).to_owned())
                 .collect(),
         })?;
-        self.used.set(true);
         Ok(value)
     }
 

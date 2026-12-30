@@ -10,7 +10,7 @@ use flate2::read::ZlibDecoder;
 use skrifa::string::StringId;
 use skrifa::{FontRef, MetadataProvider};
 
-use crate::font::FontData;
+use crate::font::{FontData, REGULAR_WEIGHT};
 use crate::text::Face;
 
 /// Heaviest weight for which the regular face is chosen, as in the font matching of CSS with the
@@ -142,16 +142,8 @@ type LazyFace = OnceLock<Option<Face>>;
 
 /// The face of an embedded font, decompressed on first use.
 fn lazy(face: &'static LazyFace, compressed: &[u8]) -> Option<&'static Face> {
-    face.get_or_init(|| {
-        Face::new(FontData {
-            bytes: decompress(compressed)?.into(),
-            index: 0,
-            path: None,
-            weight: 400,
-            closest_in: None,
-        })
-    })
-    .as_ref()
+    face.get_or_init(|| Face::new(FontData::new(decompress(compressed)?, REGULAR_WEIGHT)))
+        .as_ref()
 }
 
 /// The first embedded font for symbols that has `character` (FR-TXT-03, Q-213).

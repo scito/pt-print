@@ -96,7 +96,7 @@ With a table and a shared struct, the definitions for `clap` stay written by han
 |---|---|---|---|---|---|---|
 | M14.31 | R12 | `refactor: one layout flow for text and Markdown`: shrinking, `-f`, frame height, alignment and overlap once; measuring and drawing a line behind a trait; before it a reference program from the commit before, to compare the PNG files of about 100 command lines | Golden images and all comparisons identical | medium by the rules, highest risk of the plan: pixels | M14.26, M14.27 | done |
 | M14.32 | R28 | `refactor: smaller functions in the command line`: `try_run`, `event()`, reading numbers with one helper, one way to define switches whose order counts, temporary directory and `label.png` of preview and `lp` once | Help, man page and messages unchanged; no function above the limits of D13 in `lib.rs` and `messages.rs` | low: CLI | M14.21 | done |
-| M14.33 | R29 | `refactor: remaining repetitions in core and render`: 3.5 mm tape at one place, `find_by_px_180` once, no `Cell` in `records.rs`, `config_given()` only for `--show-config`; `FontData` with one constructor, lookup of the hinting cache once, `math::scaled` and `drawing::map_points` once, font settings applied once, fewer copies of `LabelStyle` | Golden images unchanged | low to medium: core and render | M14.23, M14.28 | open |
+| M14.33 | R29 | `refactor: remaining repetitions in core and render`: 3.5 mm tape at one place, `find_by_px_180` once, no `Cell` in `records.rs`, `config_given()` only for `--show-config`; `FontData` with one constructor, lookup of the hinting cache once, `math::scaled` and `drawing::map_points` once, font settings applied once, fewer copies of `LabelStyle` | Golden images unchanged | low to medium: core and render | M14.23, M14.28 | done |
 | M14.34 | – | `docs: M14 finished`: skill `code-health` over the whole code, new baseline, functions still above D13 in the backlog; `docs/architecture.md`, status in specification and `AGENTS.md`; list for a test on the device in `docs/device-tests.md` (USB, Bluetooth, `--cut-every`, `--compress`, `-v`) for the owner; report with skipped steps | `scripts/check.sh` complete without errors | low: documents | all | open |
 
 ## Decisions
@@ -145,6 +145,9 @@ Made during the implementation, for the final report.
 | M14.31 | Compared with the program of the commit before: 1132 random layouts besides the usual lists | The step with the highest risk for pixels; no image, message or exit code differs |
 | M14.32 | The definition of the options in `args.rs` (`definition`) stays one long function | It is a list without branches in the order of `--help`, and Q-244 (a) keeps `clap` hand-written; splitting it would only hide the order |
 | M14.32 | Preview and `lp` share the function that writes `label.png`, but keep their own names of the directory | The preview deletes its old directories by their name; it must not find those of `lp`, which may still be printing |
+| M14.33 | Whether a series has a placeholder at all is asked once, by filling the texts with a record without values, instead of a `Cell` that remembers it | The answer is the same for every record; a changeable record would have had to pass through all closures that split the texts |
+| M14.33 | Nothing was left to do for "font settings applied once" | Since M14.28 `FontSettings::apply` is the only place; `JobSettings::apply` and the lines of a block both use it |
+| M14.33 | The copies of `LabelStyle` stay copies, but come from `with_settings` and `with_max_size` | Sharing the parts by reference would have added a lifetime to most functions of the layout, without a measurable gain |
 
 ## Where the findings on data structures and asymmetries are
 

@@ -63,6 +63,18 @@ impl LabelStyle {
         self.settings.align.unwrap_or_default()
     }
 
+    /// A copy with other settings.
+    pub(crate) fn with_settings(&self, change: impl FnOnce(&mut JobSettings)) -> Self {
+        let mut style = self.clone();
+        change(&mut style.settings);
+        style
+    }
+
+    /// A copy with this largest automatic font size.
+    pub(crate) fn with_max_size(&self, size: Option<FontSize>) -> Self {
+        self.with_settings(|settings| settings.max_font_size = size)
+    }
+
     /// The style for a text block of `lines`: without `-a` a block from right to left is aligned
     /// right (FR-EXT-18).
     pub(crate) fn with_direction<'a>(mut self, lines: impl Iterator<Item = &'a str>) -> Self {
@@ -98,10 +110,8 @@ impl LabelStyle {
         let Some(&limit) = self.size_limits.get(&index) else {
             return Cow::Borrowed(self);
         };
-        let mut style = self.clone();
-        let max = style.settings.max_font_size;
-        style.settings.max_font_size = Some(max.map_or(limit, |max| max.min(limit)));
-        Cow::Owned(style)
+        let max = self.settings.max_font_size;
+        Cow::Owned(self.with_max_size(Some(max.map_or(limit, |max| max.min(limit)))))
     }
 }
 

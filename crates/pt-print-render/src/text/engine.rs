@@ -244,12 +244,7 @@ impl TextEngine {
             *pen += glyph.advance;
         }
         let location = outline_font.axes().location(variations.iter().copied());
-        let key = (face.key(), round_u32(px * 64.0));
-        let hinting = self
-            .hinting
-            .entry(key)
-            .or_insert_with(|| hinting_instance(&outlines, px, &location))
-            .as_ref();
+        let hinting = self.hinting(face, &outlines, px, &location);
         for (id, x, y) in glyphs {
             let Some(outline) = outlines.get(GlyphId::new(u32::from(id))) else {
                 continue;
@@ -261,6 +256,20 @@ impl TextEngine {
                 f(&mask, round_i32(x), -round_i32(y));
             }
         }
+    }
+
+    /// The hinting instance of `face` at `px`, made on first use; `None` if it is drawn unhinted.
+    fn hinting(
+        &mut self,
+        face: &Face,
+        outlines: &OutlineGlyphCollection<'_>,
+        px: f32,
+        location: &Location,
+    ) -> Option<&HintingInstance> {
+        self.hinting
+            .entry((face.key(), round_u32(px * 64.0)))
+            .or_insert_with(|| hinting_instance(outlines, px, location))
+            .as_ref()
     }
 
     /// The black dots of one glyph at `px` pixels relative to its origin, for formulas
@@ -283,12 +292,7 @@ impl TextEngine {
         };
         let px = pixel_size(&font, &outlines, px);
         let location = font.axes().location([("wght", face.weight())]);
-        let key = (face.key(), round_u32(px * 64.0));
-        let hinting = self
-            .hinting
-            .entry(key)
-            .or_insert_with(|| hinting_instance(&outlines, px, &location))
-            .as_ref();
+        let hinting = self.hinting(face, &outlines, px, &location);
         if let Some(commands) = outline_commands(&outline, hinting, px, &location, 1.0) {
             let hairline = if hairline > 0.0 { hairline * px } else { 1.0 };
             self.for_each_dot_of_outline(&commands, resolution, hairline, f);

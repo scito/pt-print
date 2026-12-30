@@ -526,14 +526,15 @@ fn labels(
         .iter()
         .filter_map(Entry::file)
         .any(|file| file.lines.is_none());
+    if let Some(first) = source.records().next()
+        && !unread
+        && split(Some(&Filler::without_values())).is_ok()
+    {
+        let placeholder = first.first();
+        return Err(ValidationError::NoPlaceholder(source.option(), placeholder));
+    }
     for filler in source.records() {
         let (sections, cut_before, cut_after) = split(Some(&filler))?;
-        if !filler.used() && !unread {
-            return Err(ValidationError::NoPlaceholder(
-                source.option(),
-                filler.first(),
-            ));
-        }
         records.names.push(filler.record);
         // every record has the same print commands
         records.sections = sections.len();

@@ -10,7 +10,6 @@ use crate::line::{self, Line};
 use crate::markdown;
 use crate::max_len::{self, Fitted, Limit};
 use crate::resolution::Resolution;
-use crate::settings::JobSettings;
 use crate::size_search;
 use crate::text::{Align, Rendered, TextError};
 use crate::vertical::{Angle, VAlign};
@@ -62,14 +61,10 @@ fn half_turn(
     style: &LabelStyle,
     limit: Option<Limit>,
 ) -> Result<Rendered, RenderError> {
-    let normal = |settings: JobSettings| LabelStyle {
-        settings: JobSettings {
-            rotate: false,
-            rotate_repeat: false,
-            ..settings
-        },
-        ..style.clone()
-    };
+    let normal = style.with_settings(|settings| {
+        settings.rotate = false;
+        settings.rotate_repeat = false;
+    });
     let block = |context: &mut Context<'_>, style: &LabelStyle| {
         max_len::within_length(context, lines, style, |context, style| {
             text_block(context, lines, style, false)
@@ -77,18 +72,14 @@ fn half_turn(
     };
     let (Some(limit), true) = (limit, style.settings.rotate_repeat) else {
         let turn = |bitmap: Bitmap| bitmap.rotate_half();
-        return Ok(block(context, &normal(style.settings.clone()))?.map(turn));
+        return Ok(block(context, &normal)?.map(turn));
     };
     // one copy at most as long as the length
-    let copy = block(
-        context,
-        &normal(JobSettings {
-            max_len: Some(limit.length),
-            fixed_len: None,
-            ..style.settings.clone()
-        }),
-    )?
-    .map(|bitmap| bitmap.rotate_half());
+    let short = normal.with_settings(|settings| {
+        settings.max_len = Some(limit.length);
+        settings.fixed_len = None;
+    });
+    let copy = block(context, &short)?.map(|bitmap| bitmap.rotate_half());
     // the space of the first line
     let size = copy.size.unwrap_or(FontSize::AUTOMATIC);
     let (font, symbols, size) = lines.first().map_or(
@@ -127,15 +118,13 @@ fn quarter_turn(
     let unrotated = LabelStyle {
         print_width: length_px.unwrap_or(UNLIMITED),
         resolution,
-        settings: JobSettings {
-            max_len: None,
-            fixed_len: None,
-            vmargin: Ends::default(),
-            rotate: false,
-            rotate_repeat: false,
-            ..style.settings.clone()
-        },
-        ..style.clone()
+        ..style.with_settings(|settings| {
+            settings.max_len = None;
+            settings.fixed_len = None;
+            settings.vmargin = Ends::default();
+            settings.rotate = false;
+            settings.rotate_repeat = false;
+        })
     };
     let space = style.print_width;
     let block =
@@ -347,16 +336,7 @@ fn repeated(
 /// `style` with the automatic font size limited to `size` (the size found); the same if no line
 /// has the automatic size.
 fn at_size(style: &LabelStyle, size: Option<FontSize>) -> LabelStyle {
-    if size.is_none() {
-        return style.clone();
-    }
-    LabelStyle {
-        settings: JobSettings {
-            max_font_size: size,
-            ..style.settings.clone()
-        },
-        ..style.clone()
-    }
+    style.with_max_size(size.or(style.settings.max_font_size))
 }
 
 /// `bitmap` with exactly `rows` rows, placed by `valign`: `top` keeps its start, `bottom` its

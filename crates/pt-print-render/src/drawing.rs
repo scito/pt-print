@@ -246,7 +246,7 @@ pub(crate) fn render_path(
             ((f64::from(p.y) - area.top) * scale + half) as f32,
         )
     };
-    let path: Vec<Command> = commands.iter().map(|c| map_points(*c, on_tape)).collect();
+    let path: Vec<Command> = map_points(&commands, on_tape);
     // Rounded, so that the last column is never empty; a line on the edge loses at most half a dot.
     let width = round_u32(length).max(1);
     let lines = flatten(&path, along as f32);
@@ -370,14 +370,16 @@ fn draw_lines(lines: &[Command], half: f32, along: u32, width: u32, height: u32)
     bitmap
 }
 
-fn map_points(command: Command, map: impl Fn(Vector) -> Vector) -> Command {
-    match command {
+/// The outline with every point replaced by `map`.
+pub(crate) fn map_points(commands: &[Command], map: impl Fn(Vector) -> Vector) -> Vec<Command> {
+    let mapped = |command: &Command| match *command {
         Command::MoveTo(p) => Command::MoveTo(map(p)),
         Command::LineTo(p) => Command::LineTo(map(p)),
         Command::QuadTo(c, p) => Command::QuadTo(map(c), map(p)),
         Command::CurveTo(c1, c2, p) => Command::CurveTo(map(c1), map(c2), map(p)),
         Command::Close => Command::Close,
-    }
+    };
+    commands.iter().map(mapped).collect()
 }
 
 /// A line or curve with its points.

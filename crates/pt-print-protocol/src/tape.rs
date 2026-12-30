@@ -19,6 +19,9 @@ pub struct TapeInfo {
     pub full_360: Option<u16>,
 }
 
+/// Dots of the print head of the 180 dpi models with a Brother reference (2.3.5).
+const HEAD_180: u16 = 128;
+
 const fn tape(status_mm: u8, width_mm: &'static str, px_180: u16, px_360: u16) -> TapeInfo {
     TapeInfo {
         status_mm,
@@ -48,6 +51,13 @@ impl TapeInfo {
             360 => Some(self.px_360),
             _ => None,
         }
+    }
+
+    /// The whole width of the tape at 180 dpi, at most the print head (FR-OUT-08,
+    /// `--force-tape-width`); `None` if it is not known.
+    #[must_use]
+    pub fn printable_180(&self) -> Option<u32> {
+        self.full_180.map(|full| u32::from(full.min(HEAD_180)))
     }
 
     /// The strip at each edge of the tape outside a label of `print_width` dots at `dpi`, from
@@ -88,17 +98,6 @@ pub fn find_by_px_180(px_180: u32) -> Option<&'static TapeInfo> {
 /// Whether the media type of the status is heat shrink tube: `11` or `17` (Ref. 4 "ESC i S").
 pub fn is_heat_shrink(media_type: u8) -> bool {
     matches!(media_type, 0x11 | 0x17)
-}
-
-/// Dots of the print head of the 180 dpi models with a Brother reference (2.3.5).
-const HEAD_180: u16 = 128;
-
-/// The whole width of the tape whose printable width at 180 dpi is `px_180`, at most the print
-/// head (FR-OUT-08, `--force-tape-width`); `None` if no tape of the table fits.
-pub fn full_width_of_180(px_180: u32) -> Option<u32> {
-    find_by_px_180(px_180)
-        .and_then(|tape| tape.full_180)
-        .map(|full| u32::from(full.min(HEAD_180)))
 }
 
 /// The longest label in raster lines (Brother references 2.3.4, spec FR-PRN-06, Q-120).
@@ -175,6 +174,7 @@ mod tests {
 
     #[test]
     fn fr_out_08_full_width() {
+        let whole = |px| find_by_px_180(px).and_then(TapeInfo::printable_180);
         for (px, full) in [
             (24, 24),
             (32, 42),
@@ -183,11 +183,11 @@ mod tests {
             (120, 128),
             (128, 128),
         ] {
-            assert_eq!(full_width_of_180(px), Some(full), "{px}");
+            assert_eq!(whole(px), Some(full), "{px}");
         }
         // 21 mm: not in the references; 100: no tape
-        assert_eq!(full_width_of_180(124), None);
-        assert_eq!(full_width_of_180(100), None);
+        assert_eq!(whole(124), None);
+        assert_eq!(whole(100), None);
         let full: Vec<_> = TAPES.iter().filter_map(|tape| tape.full_360).collect();
         assert_eq!(full, [48, 84, 128, 170, 256, 340, 512]);
         // never narrower than the print width

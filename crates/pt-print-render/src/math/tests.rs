@@ -5,14 +5,7 @@ use super::*;
 
 fn roboto() -> Face {
     let bytes = include_bytes!("../../../../tests/fonts/Roboto-Regular.ttf");
-    Face::new(FontData {
-        bytes: bytes[..].into(),
-        index: 0,
-        path: None,
-        weight: REGULAR_WEIGHT,
-        closest_in: None,
-    })
-    .unwrap()
+    Face::new(FontData::new(&bytes[..], REGULAR_WEIGHT)).unwrap()
 }
 
 fn formula(tex: &str) -> Result<Formula, MathError> {

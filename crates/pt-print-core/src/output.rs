@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use pt_print_protocol::{MaximumLength, tape};
+use pt_print_protocol::{MaximumLength, TapeInfo, tape};
 use pt_print_render::{
     Bitmap, FontProvider, FontSize, ImageSource, Label, LabelStyle, MM_PER_INCH, RenderError,
     RenderEvent, Resolution, TapePreview, render_with_margins,
@@ -237,7 +237,8 @@ fn without_printer(
         WidthSource::Forced(px) => {
             // FR-OUT-08: the width of a tape stands for the whole tape, any other is taken as it
             // is.
-            let full = tape::full_width_of_180(*px);
+            let known = tape::find_by_px_180(*px);
+            let full = known.and_then(TapeInfo::printable_180);
             // Without a printer high resolution needs no model check (FR-PRN-07).
             let resolution = if settings.high_resolution {
                 Resolution::high(FORCED_TAPE_DPI)
@@ -246,7 +247,6 @@ fn without_printer(
             };
             let print_width = full.filter(|_| settings.full_width).unwrap_or(*px);
             // FR-OUT-06: `--vmargin` counts from the edge of this tape.
-            let known = tape::find_by_px_180(*px);
             let edge = known.map_or(0, |tape| tape.edge(FORCED_TAPE_DPI, print_width));
             let across = Across {
                 edge,

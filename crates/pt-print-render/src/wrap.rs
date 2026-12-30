@@ -11,7 +11,7 @@ use crate::compose::{Context, LabelStyle, RenderError, plain_text, tolerated};
 use crate::font_size::FontSize;
 use crate::line::{self, Line};
 use crate::max_len::{self, Limit};
-use crate::settings::{FontSettings, JobSettings};
+use crate::settings::FontSettings;
 use crate::text::{Face, MEASURE_SUFFIX, Rendered, TextEngine, TextError};
 use crate::vertical::Measures;
 
@@ -88,14 +88,7 @@ pub(crate) fn render_wrapped(
             None => return search.word_too_long(context, size, limit),
         }
     };
-    let limited = LabelStyle {
-        settings: JobSettings {
-            max_font_size: Some(size),
-            ..style.settings.clone()
-        },
-        ..style.clone()
-    };
-    plain_text(context, &broken, &limited, false)
+    plain_text(context, &broken, &style.with_max_size(Some(size)), false)
 }
 
 /// The hard lines without wrapping, with whitespace as in the block.
@@ -397,13 +390,7 @@ impl<'a> Wrapper<'a> {
         });
         // at `--min-font-size` (automatic) or at `--font-size`
         let at_size = if line::is_automatic(self.fonts) {
-            LabelStyle {
-                settings: JobSettings {
-                    max_font_size: Some(size),
-                    ..self.style.settings.clone()
-                },
-                ..self.style.clone()
-            }
+            self.style.with_max_size(Some(size))
         } else {
             self.style.clone()
         };

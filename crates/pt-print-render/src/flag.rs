@@ -211,17 +211,13 @@ fn rotated_copies(
 /// The style of one copy: a text block at most `length` long, not a flag; its `lines` from right
 /// to left are aligned right (FR-EXT-18).
 fn copy_style(style: &LabelStyle, lines: &[Line], length: Length, angle: Angle) -> LabelStyle {
-    let copy = LabelStyle {
-        settings: JobSettings {
-            flag: false,
-            max_len: Some(length),
-            fixed_len: None,
-            rotate_repeat: false,
-            angle,
-            ..style.settings.clone()
-        },
-        ..style.clone()
-    };
+    let copy = style.with_settings(|settings| {
+        settings.flag = false;
+        settings.max_len = Some(length);
+        settings.fixed_len = None;
+        settings.rotate_repeat = false;
+        settings.angle = angle;
+    });
     copy.with_direction(lines.iter().map(|line| line.text.as_str()))
 }
 
