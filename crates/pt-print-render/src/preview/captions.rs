@@ -4,7 +4,8 @@
 //! has no place there goes to the header.
 
 use super::canvas::{Anchor, Fonts, round};
-use super::{SMALL, TapePreview, View, anchored, margin_anchors, measure, mm};
+use super::{SMALL, TapePreview, View, anchored, margin_anchors, measure};
+use crate::length::short_mm;
 
 /// Free space in px between two texts.
 const GAP: i32 = 10;
@@ -128,7 +129,7 @@ impl Captions {
             let columns = around(note.middle(), &note.text);
             if !lower.take(columns) {
                 if !upper.take(columns) {
-                    let place = mm(from, preview.resolution.along);
+                    let place = short_mm(from, preview.resolution.along);
                     captions
                         .header
                         .push(format!("at {place} mm: {}", note.text));

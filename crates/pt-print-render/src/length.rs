@@ -5,8 +5,40 @@
 use std::fmt;
 use std::ops::RangeInclusive;
 
+/// Millimetres per inch.
+pub const MM_PER_INCH: f64 = 25.4;
+
 /// Hundredths of a millimetre per inch.
 const CENTI_MM_PER_INCH: u64 = 2540;
+
+/// `px` dots at `dpi` in millimetres.
+///
+/// ```
+/// assert!((pt_print_render::px_to_mm(180, 360) - 12.7).abs() < 1e-9);
+/// ```
+pub fn px_to_mm(px: impl Into<f64>, dpi: u32) -> f64 {
+    px.into() * MM_PER_INCH / f64::from(dpi.max(1))
+}
+
+/// Dots per millimetre at `dpi`.
+pub fn px_per_mm(dpi: u32) -> f64 {
+    f64::from(dpi) / MM_PER_INCH
+}
+
+/// `12.3 mm (87 px)`: a length in both units (Q-97).
+///
+/// ```
+/// assert_eq!(pt_print_render::mm_and_px(87, 180), "12.3 mm (87 px)");
+/// ```
+pub fn mm_and_px(px: u32, dpi: u32) -> String {
+    format!("{:.1} mm ({px} px)", px_to_mm(px, dpi))
+}
+
+/// `dots` at `dpi` in mm with one decimal, without `.0`, as the preview shows lengths of tape.
+pub fn short_mm(dots: impl Into<f64>, dpi: u32) -> String {
+    let text = format!("{:.1}", px_to_mm(dots, dpi));
+    text.strip_suffix(".0").map_or(text.clone(), str::to_owned)
+}
 
 /// A length as given: millimetres with up to two decimal places, or pixels (dots).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,6 +101,14 @@ impl Length {
                     (u64::from(centi) * u64::from(dpi) + CENTI_MM_PER_INCH / 2) / CENTI_MM_PER_INCH;
                 u32::try_from(px).unwrap_or(u32::MAX)
             }
+        }
+    }
+
+    /// The length in dots at `dpi`, not rounded.
+    pub(crate) fn to_exact_px(self, dpi: u32) -> f64 {
+        match self {
+            Self::Px(px) => f64::from(px),
+            Self::CentiMm(centi) => f64::from(centi) / 100.0 * px_per_mm(dpi),
         }
     }
 
@@ -177,6 +217,16 @@ fn digits(text: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    proptest::proptest! {
+        /// Dots in mm and back are the same dots, as far as hundredths of a millimetre can tell
+        /// dots apart.
+        #[test]
+        fn fr_cli_13_there_and_back(px in 0_u32..100_000, dpi in 100_u32..=720) {
+            let centi = crate::numeric::round_u32(px_to_mm(px, dpi) * 100.0);
+            proptest::prop_assert_eq!(Length::CentiMm(centi).to_px(dpi), px);
+        }
+    }
 
     #[test]
     fn fr_cli_13_parse() {

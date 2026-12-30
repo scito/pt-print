@@ -30,8 +30,9 @@ use crate::bitmap::Bitmap;
 use crate::embedded::{self, RobotoStyle};
 use crate::font::FontData;
 use crate::font_size::FontSize;
-use crate::length::Length;
+use crate::length::{Length, px_to_mm};
 use crate::line::{self, LineFont};
+use crate::numeric::{round_i32, round_i64, round_u32, single};
 use crate::resolution::Resolution;
 use crate::vertical::{self, Frame, LineInk, Measures, Problems, VBox, Vertical};
 
@@ -681,9 +682,8 @@ impl std::fmt::Debug for TextEngine {
 
 /// The pixel size follows the resolution across the tape; along the tape the outlines are
 /// scaled by the stretch of the resolution before rasterization (FR-PRN-07).
-#[allow(clippy::cast_precision_loss)]
 fn stretch(resolution: Resolution) -> f32 {
-    resolution.stretch() as f32
+    single(resolution.stretch())
 }
 
 impl TextEngine {
@@ -749,7 +749,6 @@ impl TextEngine {
     }
 
     /// The glyphs of a part of a line in one face from `pen` on, which moves to its end.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn for_each_glyph_of_part(
         &mut self,
         face: &Face,
@@ -793,7 +792,7 @@ impl TextEngine {
             *pen += glyph.advance;
         }
         let location = outline_font.axes().location(variations.iter().copied());
-        let key = (face.key(), (px * 64.0).round() as u32);
+        let key = (face.key(), round_u32(px * 64.0));
         let hinting = self
             .hinting
             .entry(key)
@@ -807,14 +806,13 @@ impl TextEngine {
                 continue;
             };
             if let Some(mask) = GlyphMask::new(Mask::new(&commands[..]).render()) {
-                f(&mask, x.round() as i32, -(y.round() as i32));
+                f(&mask, round_i32(x), -round_i32(y));
             }
         }
     }
 
     /// The black dots of one glyph at `px` pixels relative to its origin, for formulas
     /// (FR-TEX-03): rasterized as text; strokes of `hairline` em become at least 1 dot thick.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub(crate) fn for_each_dot_of_glyph(
         &mut self,
         face: &Face,
@@ -833,7 +831,7 @@ impl TextEngine {
         };
         let px = pixel_size(&font, &outlines, px);
         let location = font.axes().location([("wght", face.weight())]);
-        let key = (face.key(), (px * 64.0).round() as u32);
+        let key = (face.key(), round_u32(px * 64.0));
         let hinting = self
             .hinting
             .entry(key)
@@ -993,7 +991,6 @@ impl TextEngine {
     /// descender + line gap, from the `OS/2` typo metrics if the font sets `USE_TYPO_METRICS`,
     /// otherwise from `hhea`), ascender and descender (rounded px, at the pixel size of
     /// [`measure`](Self::measure)), the top of `H` and the bottom of `z`.
-    #[allow(clippy::cast_possible_truncation)]
     pub(crate) fn font_measures(
         &mut self,
         face: &Face,
@@ -1016,9 +1013,9 @@ impl TextEngine {
         let location = font.axes().location([("wght", face.weight())]);
         let metrics = font.metrics(Size::new(px), &location);
         Measures {
-            normal: (metrics.ascent - metrics.descent + metrics.leading).round() as i64,
-            ascent: metrics.ascent.round() as i64,
-            descent: (-metrics.descent).round() as i64,
+            normal: round_i64(metrics.ascent - metrics.descent + metrics.leading),
+            ascent: round_i64(metrics.ascent),
+            descent: round_i64(-metrics.descent),
             cap_top,
             z_bottom,
             ..Measures::default()
@@ -1335,7 +1332,7 @@ pub enum TextError {
 
 /// `px` along the tape in mm with one decimal place (FR-LAY-02).
 fn mm(px: u32, dpi: u32) -> String {
-    format!("{:.1}", f64::from(px) * 25.4 / f64::from(dpi.max(1)))
+    format!("{:.1}", px_to_mm(px, dpi))
 }
 
 /// `--max-length` in mm with one decimal place: as given, or from px.

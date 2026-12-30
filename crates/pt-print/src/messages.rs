@@ -8,7 +8,7 @@ use pt_print_core::{
     LongLabel, OptionId, PairedDevice, PairedState, Platform, PngWritten, PrinterError,
     PrinterModel, RenderError, RenderEvent, SerialPortInfo, SerialPortKind, Strips, Symbol,
     SymbolGroup, TextError, TextEvent, UseCaseError, ValidationError, error_names, escape_unicode,
-    media_type_name, raw_dump, tape_color_name, text_color_name, widths_name,
+    media_type_name, mm_and_px, px_to_mm, raw_dump, tape_color_name, text_color_name, widths_name,
 };
 
 use crate::args::PROGRAM;
@@ -225,7 +225,7 @@ pub fn info(report: &InfoReport, debug: bool) -> String {
         report.minimum.map_or_else(String::new, |minimum| format!(
             "minimum label length = {} (the printer feeds at least {} of tape, margins \
              included)\n",
-            length(minimum.px, u32::from(report.dpi)),
+            mm_and_px(minimum.px, u32::from(report.dpi)),
             tape_mm(minimum.tape_cmm)
         )),
         status.media_type(),
@@ -242,14 +242,6 @@ pub fn info(report: &InfoReport, debug: bool) -> String {
         text.push_str(&raw_dump(status.raw()));
     }
     text
-}
-
-/// `12.3 mm (87 px)`: a length along the tape (Q-97).
-fn length(px: u32, dpi: u32) -> String {
-    format!(
-        "{:.1} mm ({px} px)",
-        f64::from(px) * 25.4 / f64::from(dpi.max(1))
-    )
 }
 
 /// `24.5 mm`, `27 mm`: the minimum tape length of a device (Q-103), without trailing zeros.
@@ -300,13 +292,13 @@ fn single_lengths(lengths: &LabelLengths) -> String {
         } else {
             "label".to_owned()
         };
-        let _ = writeln!(text, "{label} length: {}", length(px, lengths.dpi));
+        let _ = writeln!(text, "{label} length: {}", mm_and_px(px, lengths.dpi));
         if let Some(minimum) = lengths.minimum.filter(|minimum| px < minimum.px) {
             let _ = writeln!(
                 text,
                 "note: {label} is shorter than the minimum of {}; the printer feeds at least \
                  {} of tape, margins included",
-                length(minimum.px, lengths.dpi),
+                mm_and_px(minimum.px, lengths.dpi),
                 tape_mm(minimum.tape_cmm)
             );
         }
@@ -321,9 +313,12 @@ fn series_lengths(lengths: &LabelLengths) -> String {
     let count = sections.len();
     let shortest = sections.iter().copied().min().unwrap_or_default();
     let longest = sections.iter().copied().max().unwrap_or_default();
-    let mut text = format!("{count} labels, length: {}", length(shortest, lengths.dpi));
+    let mut text = format!(
+        "{count} labels, length: {}",
+        mm_and_px(shortest, lengths.dpi)
+    );
     if shortest < longest {
-        let _ = write!(text, " to {}", length(longest, lengths.dpi));
+        let _ = write!(text, " to {}", mm_and_px(longest, lengths.dpi));
     }
     text.push('\n');
     if let Some(minimum) = lengths.minimum {
@@ -333,7 +328,7 @@ fn series_lengths(lengths: &LabelLengths) -> String {
                 text,
                 "note: {short} of {count} labels are shorter than the minimum of {}; the printer \
                  feeds at least {} of tape for each, margins included",
-                length(minimum.px, lengths.dpi),
+                mm_and_px(minimum.px, lengths.dpi),
                 tape_mm(minimum.tape_cmm)
             );
         }
@@ -620,7 +615,7 @@ pub fn list_supported_models(models: &[PrinterModel]) -> String {
         let minimum = model.minimum.map_or_else(
             || "-".to_owned(),
             |minimum| {
-                let mm = f64::from(minimum.px) * 25.4 / f64::from(model.dpi.max(1));
+                let mm = px_to_mm(minimum.px, u32::from(model.dpi));
                 format!("minimum {mm:.1} mm")
             },
         );

@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::numeric::single;
 use ratex_layout::{FallbackGlyphMetrics, LayoutOptions};
 use ratex_types::color::Color;
 use ratex_types::display_item::DisplayItem;
@@ -108,14 +109,9 @@ pub(super) fn layout(
         translate(item, list.height, &mut elements)?;
     }
     Ok(Layout {
-        width: em(list.width),
+        width: single(list.width),
         elements,
     })
-}
-
-#[allow(clippy::cast_possible_truncation)]
-fn em(value: f64) -> f32 {
-    value as f32
 }
 
 /// Appends `item` to `elements`; the library counts y from the top of the formula, `baseline`
@@ -145,9 +141,9 @@ fn translate(
             elements.push(Element::Glyph {
                 font,
                 character: char::from_u32(char_code).unwrap_or(char::REPLACEMENT_CHARACTER),
-                x: em(x),
-                y: em(y - baseline),
-                scale: em(scale),
+                x: single(x),
+                y: single(y - baseline),
+                scale: single(scale),
             });
         }
         DisplayItem::Line {
@@ -160,10 +156,10 @@ fn translate(
         } => {
             black(color)?;
             elements.push(Element::Line {
-                x: em(x),
-                y: em(y - baseline),
-                width: em(width),
-                thickness: em(thickness),
+                x: single(x),
+                y: single(y - baseline),
+                width: single(width),
+                thickness: single(thickness),
             });
         }
         // only \colorbox and friends fill rectangles
@@ -176,7 +172,7 @@ fn translate(
             color,
         } => {
             black(color)?;
-            let at = |px: f64, py: f64| Vector::new(em(x + px), em(y + py - baseline));
+            let at = |px: f64, py: f64| Vector::new(single(x + px), single(y + py - baseline));
             // Every subpath is an outline of its own: their directions may differ.
             let mut outline = Vec::new();
             for command in commands {

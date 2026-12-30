@@ -6,7 +6,8 @@ use swash::zeno::{Command, PathData as _, Vector, validate_svg};
 
 use crate::bitmap::Bitmap;
 use crate::contents::Side;
-use crate::length::Length;
+use crate::length::{Length, MM_PER_INCH};
+use crate::numeric::round_u32;
 use crate::resolution::Resolution;
 
 /// Width of the stroke without `--draw-stroke` (Q-173 (1)).
@@ -220,7 +221,7 @@ pub(crate) fn render_path(
     let scale = f64::from(inner) / area.height();
     let along = style.resolution.stretch();
     let length = (area.right - area.left) * scale * f64::from(along) + f64::from(stroke * along);
-    let length_mm = length / f64::from(style.resolution.along.max(1)) * 25.4;
+    let length_mm = length / f64::from(style.resolution.along.max(1)) * MM_PER_INCH;
     // also if the numbers are too extreme for a scale
     if length_mm.is_nan() || length_mm > MAX_LENGTH_MM {
         return Err(DrawError::TooLong {
@@ -246,7 +247,7 @@ pub(crate) fn render_path(
     };
     let path: Vec<Command> = commands.iter().map(|c| map_points(*c, on_tape)).collect();
     // Rounded, so that the last column is never empty; a line on the edge loses at most half a dot.
-    let width = (length.round() as u32).max(1);
+    let width = round_u32(length).max(1);
     let lines = flatten(&path, along as f32);
     let bitmap = if style.fill {
         fill(&closed(&lines), along, width, space)

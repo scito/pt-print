@@ -2,6 +2,7 @@
 //! Cut mark, padding, middle mark and vertical line (FR-MRK-01…04).
 
 use crate::bitmap::Bitmap;
+use crate::length::Length;
 
 /// Length of the cut mark image in pixels (FR-MRK-01).
 const CUTMARK_LENGTH: u32 = 9;
@@ -12,11 +13,8 @@ const CUTMARK_X: u32 = 5;
 /// Period of the dash pattern; the last half of each period is black (FR-MRK-01).
 const DASH_PERIOD: u32 = 6;
 
-/// Millimetres per inch.
-const MM_PER_INCH: f64 = 25.4;
-
-/// Length of the middle mark in mm (FR-MRK-03).
-const MIDDLEMARK_MM: f64 = 1.0;
+/// Length of the middle mark (FR-MRK-03).
+const MIDDLEMARK: Length = Length::mm(1);
 
 fn dashed(position: u32) -> bool {
     position % DASH_PERIOD >= DASH_PERIOD / 2
@@ -48,9 +46,8 @@ pub fn vline(height: u32, length: u32) -> Bitmap {
 }
 
 /// Length of the middle mark in pixels: 1 mm at `dpi` (FR-MRK-03).
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn middlemark_length(dpi: u32) -> u32 {
-    (f64::from(dpi) / MM_PER_INCH * MIDDLEMARK_MM).round() as u32
+    MIDDLEMARK.to_px(dpi)
 }
 
 /// Draws the middle mark at the top and bottom edge in the middle of `image`; without an image a

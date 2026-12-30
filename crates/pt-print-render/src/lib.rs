@@ -31,6 +31,7 @@ pub mod markdown;
 pub mod marks;
 pub mod math;
 mod max_len;
+mod numeric;
 mod overview;
 mod preview;
 pub mod qr;
@@ -64,7 +65,7 @@ pub use font_size::FontSize;
 pub use frame::{FrameStyle, FrameTooSmall};
 pub use image::{Dither, FileImageSource, ImageSource, MAX_IMAGE_THRESHOLD};
 pub use job::{FontSetting, Job, Overlay, TextBlock, overlay_group};
-pub use length::{Ends, Length};
+pub use length::{Ends, Length, MM_PER_INCH, mm_and_px, px_per_mm, px_to_mm, short_mm};
 pub use literal::{literal, plain};
 pub use max_len::max_len_in_range;
 pub use overview::{

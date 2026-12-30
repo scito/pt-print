@@ -13,6 +13,7 @@ use crate::font_size::FontSize;
 use crate::length::Length;
 use crate::line::{self, Line, LineFont, first_text};
 use crate::max_len;
+use crate::numeric::{extent, round_i64};
 use crate::resolution::Resolution;
 use crate::rotate::fit_rows;
 use crate::text::{Align, Face, Ligatures, MEASURE_SUFFIX, TextBox, TextError, TextEvent, smaller};
@@ -346,7 +347,6 @@ impl Block<'_> {
 
     /// Draws the letters into an image of the whole block; letters of a column with a common dot
     /// are reported to `problems`.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn draw(
         &self,
         context: &mut Context<'_>,
@@ -354,8 +354,8 @@ impl Block<'_> {
         size: FontSize,
         problems: &mut Problems,
     ) -> Result<Bitmap, TextError> {
-        let width = layout.width.max(0) as u32;
-        let mut bitmap = Bitmap::new(width, layout.length().max(0) as u32);
+        let width = extent(layout.width);
+        let mut bitmap = Bitmap::new(width, extent(layout.length()));
         // the letters below a letter that may reach up to it: all later ones of its column
         let mut drawn: Vec<(usize, usize, i64, i64, Bitmap)> = Vec::new();
         for letter in &layout.letters {
@@ -367,7 +367,7 @@ impl Block<'_> {
                 continue;
             };
             let ink = letter.ink;
-            let mut dots = Bitmap::new(ink.width() as u32, ink.height() as u32);
+            let mut dots = Bitmap::new(extent(ink.width()), extent(ink.height()));
             context.engine.draw(
                 &self.faces[letter.column],
                 &mut dots,
@@ -396,8 +396,8 @@ impl Block<'_> {
             for y in 0..dots.height() {
                 for x in (0..dots.width()).filter(|&x| dots.get(x, y)) {
                     let (x, y) = (left + i64::from(x), top + i64::from(y));
-                    if x >= 0 && y >= 0 {
-                        bitmap.set(x as u32, y as u32, true);
+                    if let (Ok(x), Ok(y)) = (u32::try_from(x), u32::try_from(y)) {
+                        bitmap.set(x, y, true);
                     }
                 }
             }
@@ -408,9 +408,8 @@ impl Block<'_> {
 }
 
 /// Half of `size` in px, rounded: the default of `--column-gap` (Q-155).
-#[allow(clippy::cast_possible_truncation)]
 fn half(size: FontSize, dpi: u32) -> i64 {
-    (size.to_px(dpi) / 2.0).round() as i64
+    round_i64(size.to_px(dpi) / 2.0)
 }
 
 /// The baseline at twice the row `position`; between two rows their middle.

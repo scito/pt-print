@@ -15,6 +15,7 @@ pub(crate) use delimiters::{formula_length, has_formula, parse_plain};
 
 use crate::font::{FontData, REGULAR_WEIGHT};
 use crate::font_size::FontSize;
+use crate::numeric::{round_i32, single};
 use crate::resolution::Resolution;
 use crate::text::{Face, TextBox, TextEngine};
 use ratex::{CharMeasures, Element, Rejected};
@@ -227,10 +228,9 @@ impl Formula {
 
     /// The dots at `size` (FR-TEX-03): glyphs as text (FR-TXT-06), origins on whole dots, lines
     /// at least 1 dot thick, outlines filled with the same threshold.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     pub fn draw(&self, engine: &mut TextEngine, size: FontSize, resolution: Resolution) -> Drawn {
         let em = size.to_px(resolution.across);
-        let along = em * resolution.stretch() as f32;
+        let along = em * single(resolution.stretch());
         let mut dots = Vec::new();
         for part in &self.parts {
             match part {
@@ -242,7 +242,7 @@ impl Formula {
                     scale,
                     hairline,
                 } => {
-                    let (gx, gy) = ((x * along).round() as i32, (y * em).round() as i32);
+                    let (gx, gy) = (round_i32(x * along), round_i32(y * em));
                     engine.for_each_dot_of_glyph(
                         face,
                         *id,
@@ -259,10 +259,10 @@ impl Formula {
                     thickness,
                 } => {
                     let thick = (thickness * em).round().max(1.0);
-                    let top = (y * em - thick / 2.0).round() as i32;
-                    let start = (x * along).round() as i32;
-                    let end = ((x + width) * along).round() as i32;
-                    for dy in top..top + thick as i32 {
+                    let top = round_i32(y * em - thick / 2.0);
+                    let start = round_i32(x * along);
+                    let end = round_i32((x + width) * along);
+                    for dy in top..top + round_i32(thick) {
                         dots.extend((start..end).map(|dx| (dx, dy)));
                     }
                 }
@@ -280,7 +280,7 @@ impl Formula {
         }
         let mut drawn = Drawn {
             dots,
-            advance: (self.width * along).round() as i32,
+            advance: round_i32(self.width * along),
         };
         // a slanted first letter may start before the origin
         let before = -drawn.bounds().left.min(0);

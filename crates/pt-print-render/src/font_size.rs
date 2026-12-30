@@ -2,6 +2,7 @@
 //! Font sizes in points with up to two decimal places: `--font-size`, the configuration key
 //! `font-size` and the automatic font size (FR-CLI-02, FR-CFG-02, FR-TXT-04, M9.11, Q-129).
 
+use crate::numeric::{round_u32, single};
 use std::fmt;
 
 /// Hundredths of a point per point.
@@ -65,9 +66,7 @@ impl FontSize {
 
     /// The pixel size at `dpi`: `points · dpi / 72`.
     pub fn to_px(self, dpi: u32) -> f32 {
-        #[allow(clippy::cast_possible_truncation)]
-        let px = (f64::from(self.0) * f64::from(dpi) / f64::from(72 * CENTI_PT_PER_PT)) as f32;
-        px
+        single(f64::from(self.0) * f64::from(dpi) / f64::from(72 * CENTI_PT_PER_PT))
     }
 }
 
@@ -107,8 +106,7 @@ pub(crate) fn hundredths_of_number(number: f64, max: u32) -> Option<u32> {
     if !(0.0..=f64::from(max)).contains(&rounded) || (centi - rounded).abs() > 1e-6 {
         return None;
     }
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    Some(rounded as u32)
+    Some(round_u32(rounded))
 }
 
 /// `text` if it is a non-empty run of ASCII digits.

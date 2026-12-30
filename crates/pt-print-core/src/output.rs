@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use pt_print_protocol::{MaximumLength, tape};
 use pt_print_render::{
-    Bitmap, FontProvider, FontSize, ImageSource, Label, LabelStyle, RenderError, RenderEvent,
-    Resolution, render_with_margins,
+    Bitmap, FontProvider, FontSize, ImageSource, Label, LabelStyle, MM_PER_INCH, RenderError,
+    RenderEvent, Resolution, render_with_margins,
 };
 
 use crate::lp::{SpoolError, Spooler};
@@ -20,9 +20,6 @@ use crate::text_file::STDIN;
 
 /// Render dpi with `--force-tape-width` (E2: 180 dpi, as the C version renders text).
 pub const FORCED_TAPE_DPI: u32 = 180;
-
-/// Millimetres per inch.
-const MM_PER_INCH: f64 = 25.4;
 
 /// What the use cases need from the environment (NFR-14).
 pub struct Ports<'a> {
@@ -563,6 +560,8 @@ pub(crate) fn save_png(
     std::fs::write(path, png).map_err(|_| UseCaseError::WritePng(path.to_owned()))
 }
 
+/// Calculated in this order (FR-OUT-02), which decides how a tie is rounded: 135 px at 180 dpi are
+/// `19.0`, in [`px_to_mm`](pt_print_render::px_to_mm) `19.1`.
 fn length_mm(label: &Bitmap, dpi: u32) -> f64 {
     f64::from(label.width()) / f64::from(dpi) * MM_PER_INCH
 }

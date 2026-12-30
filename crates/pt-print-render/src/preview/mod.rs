@@ -13,6 +13,7 @@ use captions::Captions;
 use crate::bitmap::{Bitmap, PngError};
 use crate::compose::Margins;
 use crate::contents::{Cut, Side as Edge};
+use crate::length::{px_per_mm, short_mm};
 use crate::resolution::Resolution;
 
 const GROUND: Color = [0xf3, 0xf5, 0xf7];
@@ -73,8 +74,6 @@ const MAX_SCALE: u32 = 8;
 const COMFORTABLE: u32 = 2400;
 /// Length in px of the image that a smaller magnification keeps (Q-193 (2)).
 const MAX_LENGTH: u32 = 16_000;
-
-const MM_PER_INCH: f64 = 25.4;
 
 /// Thickness in px of the marks where something was cut off.
 const CLIPPED_MARK: i32 = 10;
@@ -184,18 +183,9 @@ impl TapePreview {
     }
 }
 
-/// `dots` in mm at `dpi` with one decimal, without `.0`.
-fn mm(dots: u32, dpi: u32) -> String {
-    let text = format!(
-        "{:.1}",
-        f64::from(dots) * MM_PER_INCH / f64::from(dpi.max(1))
-    );
-    text.strip_suffix(".0").map_or(text.clone(), str::to_owned)
-}
-
 /// The measure of `dots` along the tape.
 fn measure(dots: u32, resolution: Resolution) -> String {
-    format!("{} mm", mm(dots, resolution.along))
+    format!("{} mm", short_mm(dots, resolution.along))
 }
 
 /// Where the measures of the margins before and after a label stand: next to a cut away from it,
@@ -332,7 +322,7 @@ impl<'a> Drawing<'a> {
 
     /// Pixels per millimetre.
     fn per_mm(&self) -> f64 {
-        f64::from(self.preview.resolution.across) / MM_PER_INCH * f64::from(self.view.scale)
+        px_per_mm(self.preview.resolution.across) * f64::from(self.view.scale)
     }
 
     fn text(&mut self, text: &str, at: (i32, i32), anchor: Anchor, style: Type, color: Color) {
@@ -409,7 +399,7 @@ impl<'a> Drawing<'a> {
                 start += piece.length();
             }
         }
-        let total = mm(preview.length(), preview.resolution.along);
+        let total = short_mm(preview.length(), preview.resolution.along);
         let at = (self.view.columns.1, self.view.rows.1 + 88);
         self.text(&format!("total {total} mm"), at, Anchor::Right, TOTAL, TEXT);
     }
@@ -538,7 +528,7 @@ impl<'a> Drawing<'a> {
         if !self.view.magnified {
             return;
         }
-        let length = mm(to - from, self.preview.resolution.along);
+        let length = short_mm(to - from, self.preview.resolution.along);
         let text = format!("blank {length} mm");
         if self.fonts.width(&text, SMALL) + 24.0 < canvas_width(columns) {
             let middle = (
@@ -633,7 +623,7 @@ impl<'a> Drawing<'a> {
                 .fill((column - 9, column + 10), (y - 1, y + 2), MEASURE);
         }
         self.canvas.fill((column - 1, column + 2), (a, b), MEASURE);
-        let text = format!("{} mm", mm(dots, self.preview.resolution.across));
+        let text = format!("{} mm", short_mm(dots, self.preview.resolution.across));
         let at = (column - 14, i32::midpoint(a, b));
         self.text(&text, at, Anchor::Right, SMALL, MEASURE);
     }

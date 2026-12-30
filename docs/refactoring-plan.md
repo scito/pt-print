@@ -43,7 +43,7 @@ Complexity as in `AGENTS.md`; "after" names the steps that must be done before.
 
 | Step | Findings | Work | Done when | Complexity | After | Status |
 |---|---|---|---|---|---|---|
-| M14.7 | R2 | `refactor: one conversion between mm and px`: next to `Length` in render, used by core and CLI: px to mm, mm to px, rounding, `format_mm` with the number of decimals; replaces the constants and literals 25.4 | Metric "inch literal" 1; "cast allowed" clearly lower; property test there and back | medium: render, core, CLI; rounding | – | open |
+| M14.7 | R2 | `refactor: one conversion between mm and px`: next to `Length` in render, used by core and CLI: px to mm, mm to px, rounding, `format_mm` with the number of decimals; replaces the constants and literals 25.4 | Metric "inch literal" 1; "cast allowed" clearly lower; property test there and back | medium: render, core, CLI; rounding | – | done |
 | M14.8 | R3 | `refactor: Bitmap draws, fills and crops`: `draw(&other, x, y)` with signed position and clipping, `fill_rect`, `crop`; replaces the loops outside `bitmap.rs`, and those inside it where it gets simpler | Metric "pixel loop" 0 or the rest justified in the baseline commit; tests for clipping at all sides | low: render; edge cases | – | open |
 | M14.9 | R17 | `refactor: layout modes call the text renderer directly`: no type parameter `R` in `flag.rs` and `rotate.rs`; an alias for an `fn` pointer only if tests need another renderer | No `R: FnMut(&mut Context…` left | low: render | – | open |
 | M14.10 | R21 | `refactor: hundredths, escapes and word wrap once each`: one helper for decimal numbers with two places (`FontSize`, `LineSpacing`, `Length`), one reader of `\u…` in `escape.rs`, `partitions` in `wrap.rs` with one table for all numbers of lines | Property tests for parsing and showing; the result of `partitions` is equal to the old one in a test over random ranges | low: render | – | open |
@@ -109,6 +109,8 @@ Made during the implementation, for the final report.
 | M14.4 | If the copies of a strip are printed as separate pages, `-v` keeps one line per copy | the printer reports every copy there; the answer to Q-243 was meant for strips that are one page |
 | M14.5 | The status in `docs/architecture.md` refers to the header of the specification instead of repeating it | a second copy had become stale before; `health.py` compares it only if it is given |
 | M14.6 | No additional architecture test for command bytes | the metric "protocol byte" is 0 and is now checked in the CI |
+| M14.7 | The length in `requires … mm of tape` keeps its own order of calculation | FR-OUT-02 specifies it, and it rounds ties differently (135 px at 180 dpi: 19.0 instead of 19.1 mm); messages must not change |
+| M14.7 | The rounding helpers are in a module `numeric.rs` of their own | `length.rs` is about lengths with units; casts of positions and font sizes have none |
 
 ## Where the findings on data structures and asymmetries are
 

@@ -10,6 +10,7 @@ use crate::frame::Frame;
 use crate::length::Length;
 use crate::line::{Line, first_text};
 use crate::max_len;
+use crate::numeric::round_u32;
 use crate::rotate;
 use crate::text::{Align, TextError, TextEvent};
 use crate::vertical::{Angle, VAlign, Vertical};
@@ -60,20 +61,10 @@ impl Geometry {
 
 /// The wrap area: `round(π · diameter)` px along the tape, without a diameter a tenth of the
 /// length (Q-148 (2)).
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss
-)]
 fn wrap_area(diameter: Option<Length>, length: u32, dpi: u32) -> u32 {
-    let Some(diameter) = diameter else {
-        return length / 10;
-    };
-    let px = match diameter {
-        Length::CentiMm(centi) => f64::from(centi) / 100.0 / 25.4 * f64::from(dpi),
-        Length::Px(px) => f64::from(px),
-    };
-    (PI * px).round() as u32
+    diameter.map_or(length / 10, |diameter| {
+        round_u32(PI * diameter.to_exact_px(dpi))
+    })
 }
 
 /// Renders a text block as a flag label with `render` (its lines, the style, whether compact).

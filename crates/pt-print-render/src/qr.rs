@@ -7,6 +7,7 @@ use qrcode::types::QrError as LibraryError;
 use qrcode::{Color, EcLevel, QrCode};
 
 use crate::bitmap::Bitmap;
+use crate::length::px_to_mm;
 
 /// Error correction level of `--qr-ecc` (FR-QR-01).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -82,7 +83,7 @@ pub enum QrError {
 
 /// The size of a dot in mm with two decimals.
 fn dot_mm(dpi: u32) -> String {
-    format!("{:.2}", 25.4 / f64::from(dpi.max(1)))
+    format!("{:.2}", px_to_mm(1, dpi))
 }
 
 /// The space for a QR code across the tape and the white around it, which counts for the quiet

@@ -59,7 +59,8 @@ pub use pt_print_render::{
     LineDistribution, LineSpacing, MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, Overlay, OverviewError,
     QrEcc, Symbol, SymbolFonts, SymbolGroup, VAlign, VBox, Vertical, VerticalSetting, ViewBox,
     cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range, escape_unicode,
-    is_font_file, line_gap_in_range, max_len_in_range, measure_extra_valid, widths_name,
+    is_font_file, line_gap_in_range, max_len_in_range, measure_extra_valid, mm_and_px, px_to_mm,
+    widths_name,
 };
 pub use pt_print_render::{
     EmbeddedFont, FileImageSource, FontDetails, FontFamily, FontGroup, FontProvider, ImageSource,

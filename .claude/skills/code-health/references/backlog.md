@@ -13,7 +13,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 
 | ID | Rule | What | Benefit | Risk | Complexity |
 |---|---|---|---|---|---|
-| R2 | D9 | One helper for mm, px, dpi, rounding and formatting | 2 | 1 | medium |
 | R3 | D10 | `Bitmap::draw`, `fill_rect`, `crop` instead of the loops outside `bitmap.rs` | 2 | 1 | low |
 | R4 | D1 | `OptionId::ALL`; derive `OPTION_IDS`, `ORDERED`, the configuration keys and the defaults shown from one table | 3 | 2 | medium |
 | R5 | D1 | One struct for the fields that `Arguments` and `ConfigValues` share, with one `or()` | 3 | 2 | medium |

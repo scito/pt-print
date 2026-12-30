@@ -3,6 +3,7 @@
 
 use image::{ImageFormat, Luma};
 
+use crate::numeric::round_u32;
 use crate::resolution::Resolution;
 
 /// Luminance below which a pixel counts as black (FR-IMG-04).
@@ -33,9 +34,8 @@ pub enum PngError {
     Encode(#[from] png::EncodingError),
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn dots_per_metre(dpi: u32) -> u32 {
-    (f64::from(dpi) / METRES_PER_INCH).round() as u32
+    round_u32(f64::from(dpi) / METRES_PER_INCH)
 }
 
 impl Bitmap {

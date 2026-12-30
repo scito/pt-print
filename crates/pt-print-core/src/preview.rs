@@ -3,7 +3,10 @@
 
 use pt_print_protocol::status::{tape_color_name, text_color_name};
 use pt_print_protocol::{MaximumLength, TapeInfo};
-use pt_print_render::{Label, LostLine, Note, Piece, Resolution, Side, Size, TapePreview};
+use pt_print_render::{
+    Label, LostLine, Note, Piece, Resolution, Side, Size, TapePreview, mm_and_px, px_per_mm,
+    px_to_mm, short_mm,
+};
 
 use crate::output::{Ports, UseCaseError};
 use crate::request::{LabelRequest, Settings};
@@ -135,7 +138,6 @@ impl LongLabel {
 /// `label is too long: 1043.2 mm (7391 px), the maximum is 1000 mm (7086 px)`.
 impl std::fmt::Display for LongLabel {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mm = f64::from(self.px) * 25.4 / f64::from(self.dpi.max(1));
         let of = if self.maximum.heat_shrink {
             "the maximum for heat shrink tube"
         } else {
@@ -143,9 +145,9 @@ impl std::fmt::Display for LongLabel {
         };
         write!(
             f,
-            "{} is too long: {mm:.1} mm ({} px), {of} is {} mm ({} px)",
+            "{} is too long: {}, {of} is {} mm ({} px)",
             self.name(),
-            self.px,
+            mm_and_px(self.px, self.dpi),
             self.maximum.mm(),
             self.maximum.dots
         )
@@ -401,8 +403,7 @@ fn used(shown: &[Piece], pieces: Pieces) -> Used {
 /// `dots` in mm with one decimal, without `.0`.
 #[allow(clippy::cast_precision_loss)] // lengths of tape
 fn mm(dots: u64, dpi: u32) -> String {
-    let text = format!("{:.1}", dots as f64 * 25.4 / f64::from(dpi.max(1)));
-    text.strip_suffix(".0").map_or(text.clone(), str::to_owned)
+    short_mm(dots as f64, dpi)
 }
 
 /// `black on white`; `None` if the printer does not name both colors.
@@ -449,7 +450,7 @@ fn title(tape: &Tape, used: Used, resolution: Resolution) -> String {
 
 /// `1 mm = 7.09 px`, with high resolution across and along the tape.
 fn conversion(Resolution { across, along }: Resolution) -> String {
-    let factor = |dpi: u32| format!("{:.2} px", f64::from(dpi) / 25.4);
+    let factor = |dpi: u32| format!("{:.2} px", px_per_mm(dpi));
     if across == along {
         format!("1 mm = {}", factor(across))
     } else {
@@ -462,11 +463,7 @@ const MAX_NAMED_LABELS: usize = 4;
 
 /// The lengths of the labels, where the tape is cut and the conversion from mm to px.
 fn details(shown: &[Piece], pieces: Pieces, resolution: Resolution) -> String {
-    let length = |piece: &Piece| {
-        let px = piece.label.width();
-        let mm = f64::from(px) * 25.4 / f64::from(resolution.along.max(1));
-        format!("{mm:.1} mm ({px} px)")
-    };
+    let length = |piece: &Piece| mm_and_px(piece.label.width(), resolution.along);
     let labels = match shown {
         [piece] => format!("label {}", length(piece)),
         _ => match pieces.shown.filter(|&first| first < shown.len()) {
@@ -529,7 +526,7 @@ fn notes(label: &Label, resolution: Resolution) -> Vec<Note> {
                 format!("{} pt", sizes.join("/"))
             }
             Size::QrModule(px) => {
-                let mm = f64::from(px) * 25.4 / f64::from(resolution.across.max(1));
+                let mm = px_to_mm(px, resolution.across);
                 format!("module {mm:.2} mm ({px} px)")
             }
         };
