@@ -327,8 +327,8 @@ pub(crate) fn is_bluetooth_value(value: &str) -> bool {
     value == AUTO_BT_ADDRESS || is_valid_bluetooth_address(value)
 }
 
-/// V40: stdin is read by one `-i`, `-I`, `--text-file`, `--data` or positional `-` at most. V41: the
-/// positional `-` does not wait for input from a terminal.
+/// V40: stdin is read by one `-i`, `-I`, `--text-file`, `--data` or positional `-` at most. V41:
+/// the positional `-` does not wait for input from a terminal.
 fn check_stdin(args: &Arguments) -> Result<(), ValidationError> {
     let images = args.entries.iter().filter_map(|entry| match entry {
         Entry::Job(Job::Image { path, .. }) => Some(path),

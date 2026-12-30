@@ -82,9 +82,9 @@ pub enum Setting {
     VAlign(VAlign),
     /// `--line-distribution`.
     Distribution(LineDistribution),
-    /// `--line-spacing`; `None` for `normal` (not given, Q-138).
+    /// `--line-spacing`; `None` for `auto` (as not given, Q-138, Q-187).
     Spacing(Option<LineSpacing>),
-    /// `--line-gap`; `None` for `normal` (not given, Q-138).
+    /// `--line-gap`; `None` for `auto` (as not given, Q-138, Q-187).
     Gap(Option<Length>),
     /// `--vbox` (M11.3).
     VBox(VBox),
@@ -119,7 +119,7 @@ pub enum Setting {
     Invert(bool),
     /// `--vertical` (`true`) or `--no-vertical` (`false`, FR-LAY-09, M12.4).
     Upright(bool),
-    /// `--column-gap` (FR-LAY-09, M12.4); `None` for `normal` (half the font size).
+    /// `--column-gap` (FR-LAY-09, M12.4); `None` for `auto` (half the font size).
     ColumnGap(Option<Length>),
     /// `--draw-viewbox` (FR-EXT-06, M12.6); `None` for `none` (the bounding box of the path).
     DrawViewBox(Option<ViewBox>),

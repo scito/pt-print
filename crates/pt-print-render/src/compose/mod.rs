@@ -282,10 +282,10 @@ fn finish(
     })
 }
 
-/// Text, an image, a QR code, a vertical line or a drawing, rendered into the space between the `--vmargin` margins and
-/// placed below the top one (FR-OUT-06). `style` carries the alignment and the vertical
-/// placement in effect, `margins` the space at the top and bottom, with `--frame` up to the
-/// content of the frame (FR-OUT-09). Also the automatic font size of a text block.
+/// Text, an image, a QR code, a vertical line or a drawing, rendered into the space between the
+/// `--vmargin` margins and placed below the top one (FR-OUT-06). `style` carries the alignment and
+/// the vertical placement in effect, `margins` the space at the top and bottom, with `--frame` up
+/// to the content of the frame (FR-OUT-09). Also the automatic font size of a text block.
 fn between_margins(
     context: &mut Context<'_>,
     job: &Job,

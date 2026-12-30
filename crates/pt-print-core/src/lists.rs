@@ -63,8 +63,8 @@ pub fn font_sample(texts: &[&str], newline: bool) -> Result<Option<String>, Vali
     }
 }
 
-/// The picture of the symbols of [`list_symbols`] in `size`: `found` for `words`, without a word all
-/// symbols by group (FR-EXT-15).
+/// The picture of the symbols of [`list_symbols`] in `size`: `found` for `words`, without a word
+/// all symbols by group (FR-EXT-15).
 ///
 /// # Errors
 /// [`OverviewError`] if there are too many symbols or the picture gets too large.

@@ -30,7 +30,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R46 | D3 | `WidthSource` split into a known width and a printer, so that `UseCaseError::NotImplemented` is not needed | 2 | 1 | medium: core and CLI |
 | R47 | D8 | Iterator over the pieces of the preview with their positions instead of a running `start` | 1 | 1 | low: render |
 | R48 | D1 | Tape widths in `invalid_tape_width` and the help texts from `tape_widths()` | 1 | 1 | low: CLI |
-| R49 | D14 | Outdated comments: `core/lib.rs` (V1-V13, M2), `config.rs::ends`, `args.rs::Parsed::Text`, three times `None` for `normal` in `render/settings.rs` | 1 | 1 | low: comments only |
 | R50 | D5 | The color tables of appendix D say which colors are plain; now `core/preview.rs::colors` filters names as text (`Other`, `Heat-shrink Tube`, `Stencil`) | 2 | 1 | medium: protocol and core |
 
 Not a finding, although above D13: `args.rs::definition` (list of the options for `clap`, Q-244), `command::describe` (92 lines, one entry per command), the cognitive complexity 17 of the parser in `markdown/inline.rs`, and ID and strerror of `ValidationError` (R44: `id()` is a complete `match` that only tests use).

@@ -3,9 +3,9 @@
 //!
 //! The CLI (and later the GUI) collects what the user gave into [`Arguments`], merges it with the
 //! configuration file ([`ConfigValues`]) and calls [`resolve`]. `resolve` applies every rule about
-//! option combinations and values (FR-CLI-06: V1–V13, V21, V22) and returns a [`LabelRequest`]
-//! or a typed [`ValidationError`]. Use cases: [`execute`] runs any request (print, `--cut`, `--info`, PNG output; M3),
-//! [`write_png`] the PNG output without a printer (M2).
+//! option combinations and values (FR-CLI-06) and returns a [`LabelRequest`] or a typed
+//! [`ValidationError`]. Use cases: [`execute`] runs any request (print, `--cut`, `--info`, PNG
+//! output, preview, `lp`), [`write_png`] the PNG output without a printer.
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::exit)]
 #![warn(missing_docs)]
 

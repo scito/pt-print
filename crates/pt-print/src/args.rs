@@ -72,7 +72,7 @@ const INFORMATION: &str = "information and messages";
 /// What the command line asks for before any rule is applied.
 #[derive(Debug)]
 pub enum Parsed {
-    /// `--help`, `--usage`, `--version`: text for stdout.
+    /// `--help`: text for stdout.
     Text(String),
     /// `--usage`.
     Usage,

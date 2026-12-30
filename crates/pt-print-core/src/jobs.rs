@@ -11,9 +11,9 @@ use crate::records::Filler;
 use crate::settings::setting_option;
 use crate::{TextFile, TextFileKind, ValidationError};
 
-/// Collects the entries of the command line in order; text is split at real line breaks while adding. The `\n` of the
-/// command line is split by [`crate::resolve`], because with `--latex` it may belong to a formula
-/// (FR-TEX-01) and the configuration file can switch that on.
+/// Collects the entries of the command line in order; text is split at real line breaks while
+/// adding. The `\n` of the command line is split by [`crate::resolve`], because with `--latex` it
+/// may belong to a formula (FR-TEX-01) and the configuration file can switch that on.
 ///
 /// ```
 /// use pt_print_core::{Entry, Job, JobListBuilder};

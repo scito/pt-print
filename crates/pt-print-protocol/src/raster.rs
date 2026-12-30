@@ -115,8 +115,8 @@ mod tests {
 
     /// Ref. 2.3.5, TZe tape, 180 dpi models (PT-E550W, PT-P750W, PT-P710BT).
     ///
-    /// Not used for printing: the tape table of the C version applies to all models (E13, Q-03); the
-    /// table documents and tests the position of the print area.
+    /// Not used for printing: the tape table of the C version applies to all models (E13, Q-03);
+    /// the table documents and tests the position of the print area.
     const REFERENCE_PRINT_AREAS: &[PrintArea] = &[
         PrintArea {
             status_mm: 4,

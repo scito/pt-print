@@ -11,8 +11,8 @@ const DEFAULT_STROKE: Length = Length::Px(2);
 /// Space between the lines and the content in px across the tape (Q-179 (6)).
 const GAP: u32 = 4;
 
-/// Outer radius of rounded corners beyond the thickness of all lines; the corners of the content stay clear of the
-/// arc.
+/// Outer radius of rounded corners beyond the thickness of all lines; the corners of the content
+/// stay clear of the arc.
 const RADIUS: u32 = 10;
 
 /// The style of a frame (`--frame=<style>`, Q-179 (3)).

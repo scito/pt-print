@@ -134,8 +134,8 @@ impl FontQuery {
 }
 
 impl FontQuery {
-    /// The picture of the fonts `found` in `size` with the text `sample` (`-t`), without it with one
-    /// that suits each font (FR-EXT-15).
+    /// The picture of the fonts `found` in `size` with the text `sample` (`-t`), without it with
+    /// one that suits each font (FR-EXT-15).
     ///
     /// # Errors
     /// [`OverviewError`] if the picture gets too large.

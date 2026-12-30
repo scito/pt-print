@@ -55,8 +55,8 @@ fn bus_number(device: &nusb::DeviceInfo) -> u8 {
 }
 
 /// Whether this user may read and write the device node `/dev/bus/usb/<bus>/<device>` of a
-/// device of `vendor_id`, with `access(2)`, which counts groups and the ACLs of `uaccess` (FR-EXT-19).
-/// `None` for other devices and if the node cannot be checked.
+/// device of `vendor_id`, with `access(2)`, which counts groups and the ACLs of `uaccess`
+/// (FR-EXT-19). `None` for other devices and if the node cannot be checked.
 #[cfg(target_os = "linux")]
 fn access(device: &nusb::DeviceInfo, vendor_id: u16) -> Option<bool> {
     if device.vendor_id() != vendor_id {

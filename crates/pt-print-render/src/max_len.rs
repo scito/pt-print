@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! `--max-length` and `--fixed-length` for text blocks (FR-LAY-02, FR-LAY-04, M11.7, M11.8, Q-133 (2),
-//! Q-144, Q-145): the automatic font size is reduced until the block is at most that long; with
-//! `--fixed-length` the block is then padded to exactly that length.
+//! `--max-length` and `--fixed-length` for text blocks (FR-LAY-02, FR-LAY-04, M11.7, M11.8, Q-133
+//! (2), Q-144, Q-145): the automatic font size is reduced until the block is at most that long;
+//! with `--fixed-length` the block is then padded to exactly that length.
 
 use crate::bitmap::Bitmap;
 use crate::compose::{Attempt, Context, LabelStyle, RenderError, text_block};
@@ -12,7 +12,8 @@ use crate::settings::JobSettings;
 use crate::size_search;
 use crate::text::{Align, Excess, LengthLimit, Rendered, TextError};
 
-/// Range of `--max-length` and `--fixed-length` (FR-LAY-01, Q-130 (4), Q-145 (1)): 1–1000 mm in hundredths of a millimetre.
+/// Range of `--max-length` and `--fixed-length` (FR-LAY-01, Q-130 (4), Q-145 (1)): 1–1000 mm in
+/// hundredths of a millimetre.
 const RANGE_CENTI_MM: std::ops::RangeInclusive<u32> = 100..=100_000;
 
 /// Range of `--max-length` in px: up to the maximum label length at 360 dpi (FR-PRN-06).

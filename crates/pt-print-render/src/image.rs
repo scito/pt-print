@@ -66,7 +66,8 @@ impl Default for Conversion {
 /// Largest alpha value of libgd (fully transparent, FR-IMG-04).
 const GD_ALPHA_MAX: u32 = 127;
 
-/// Reads image and text files; the path `-` is stdin (FR-IMG-03, FR-TXT-08). Injectable for tests (NFR-14).
+/// Reads image and text files; the path `-` is stdin (FR-IMG-03, FR-TXT-08). Injectable for tests
+/// (NFR-14).
 pub trait ImageSource {
     /// The bytes of `path`.
     ///

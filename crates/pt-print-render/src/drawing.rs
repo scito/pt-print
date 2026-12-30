@@ -274,9 +274,9 @@ fn closed(lines: &[Command]) -> Vec<Command> {
     closed
 }
 
-/// The dots of the area of a closed path (non-zero rule): those whose middle lies inside; what lies outside
-/// the image is cut off. The rasterizer of `zeno` is not used: its products of 32 bits overflow
-/// with long lines, and with lines far outside the image (`-f`).
+/// The dots of the area of a closed path (non-zero rule): those whose middle lies inside; what lies
+/// outside the image is cut off. The rasterizer of `zeno` is not used: its products of 32 bits
+/// overflow with long lines, and with lines far outside the image (`-f`).
 #[allow(
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,

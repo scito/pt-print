@@ -57,8 +57,8 @@ pub enum Job {
 pub struct TextBlock {
     /// The lines; with Markdown or formulas they can contain values of [`crate::literal`].
     pub lines: Vec<String>,
-    /// `--font`, `--code-font`, `--symbol-fonts` and `--font-size` between the block and its `-n`, in order: each
-    /// applies from the line with this index on (Q-214).
+    /// `--font`, `--code-font`, `--symbol-fonts` and `--font-size` between the block and its `-n`,
+    /// in order: each applies from the line with this index on (Q-214).
     pub fonts: Vec<(usize, FontSetting)>,
 }
 

@@ -123,8 +123,8 @@ fn is_emoji(character: char) -> bool {
 }
 
 /// The length in bytes of the sequence at the start of `text` that is composed with joiners
-/// (`👨‍👩‍👧`) or tags (`🏴󠁧󠁢󠁷󠁬󠁳󠁿`), each part with an optional variation selector and skin tone; `None` if
-/// there is none. Whether the characters are emoji is not checked.
+/// (`👨‍👩‍👧`) or tags (`🏴󠁧󠁢󠁷󠁬󠁳󠁿`), each part with an optional variation selector and skin tone;
+/// `None` if there is none. Whether the characters are emoji is not checked.
 fn joined_sequence(text: &str) -> Option<usize> {
     let mut characters = text.char_indices().peekable();
     let mut joined = false;

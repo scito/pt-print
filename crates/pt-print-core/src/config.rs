@@ -341,7 +341,6 @@ fn symbol_fonts(value: &Value) -> Option<SymbolFonts> {
     }
 }
 
-/// A length (Q-94): a number in mm (`2`, `2.5`) or a string like `"2.5mm"` or `"20px"`.
 /// One or two lengths (Q-142): a length, a string `"<length>:<length>"` or an array of two.
 fn ends(value: &Value) -> Option<Ends> {
     match value {
