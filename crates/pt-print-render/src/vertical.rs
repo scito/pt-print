@@ -9,8 +9,9 @@ use std::fmt;
 
 use crate::bidi::Direction;
 use crate::bitmap::Bitmap;
+use crate::decimal::{Hundredths, hundredths, hundredths_of_number};
 use crate::drawing::ViewBox;
-use crate::font_size::{FontSize, hundredths, hundredths_of_number};
+use crate::font_size::FontSize;
 use crate::frame::FrameStyle;
 use crate::image::{Conversion, DEFAULT_IMAGE_THRESHOLD, Dither};
 use crate::length::{Ends, Length};
@@ -170,12 +171,7 @@ impl LineSpacing {
 impl fmt::Display for LineSpacing {
     /// `1`, `1.2`, `0.85`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (whole, fraction) = (self.0 / 100, self.0 % 100);
-        match fraction {
-            0 => write!(f, "{whole}"),
-            _ if fraction % 10 == 0 => write!(f, "{whole}.{}", fraction / 10),
-            _ => write!(f, "{whole}.{fraction:02}"),
-        }
+        Hundredths(self.0).fmt(f)
     }
 }
 

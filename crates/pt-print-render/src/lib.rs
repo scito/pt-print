@@ -14,6 +14,7 @@ mod bidi_tests;
 mod bitmap;
 mod compose;
 mod contents;
+mod decimal;
 mod drawing;
 mod embedded;
 mod escape;

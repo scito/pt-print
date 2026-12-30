@@ -5,6 +5,8 @@
 use std::fmt;
 use std::ops::RangeInclusive;
 
+use crate::decimal::{self, Hundredths, digits, hundredths};
+
 /// Millimetres per inch.
 pub const MM_PER_INCH: f64 = 25.4;
 
@@ -73,23 +75,11 @@ impl Length {
             return digits(number)?.parse().ok().map(Self::Px);
         }
         // Decimal places down to a hundredth of a millimetre.
-        let (number, places) = match lower.strip_suffix("cm") {
-            Some(number) => (number, 3),
-            None => (lower.strip_suffix("mm").unwrap_or(&lower), 2),
-        };
-        let (whole, fraction) = match number.find(['.', ',']) {
-            Some(at) => (&number[..at], digits(&number[at + 1..])?),
-            None => (number, "0"),
-        };
-        if fraction.len() > places {
-            return None;
+        match lower.strip_suffix("cm") {
+            Some(number) => decimal::parse(number, 3),
+            None => hundredths(lower.strip_suffix("mm").unwrap_or(&lower)),
         }
-        let whole: u32 = digits(whole)?.parse().ok()?;
-        let fraction: u32 = format!("{fraction:0<places$}").parse().ok()?;
-        whole
-            .checked_mul(if places == 3 { 1000 } else { 100 })?
-            .checked_add(fraction)
-            .map(Self::CentiMm)
+        .map(Self::CentiMm)
     }
 
     /// The length in pixels at `dpi`: `round(mm · dpi / 25.4)`.
@@ -127,14 +117,7 @@ impl fmt::Display for Length {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::Px(px) => write!(f, "{px}px"),
-            Self::CentiMm(centi) => {
-                let (whole, fraction) = (centi / 100, centi % 100);
-                match fraction {
-                    0 => write!(f, "{whole}mm"),
-                    _ if fraction % 10 == 0 => write!(f, "{whole}.{}mm", fraction / 10),
-                    _ => write!(f, "{whole}.{fraction:02}mm"),
-                }
-            }
+            Self::CentiMm(centi) => write!(f, "{}mm", Hundredths(centi)),
         }
     }
 }
@@ -207,11 +190,6 @@ impl fmt::Display for Ends {
             write!(f, "{}:{}", self.first, self.second)
         }
     }
-}
-
-/// `text` if it is a non-empty run of ASCII digits.
-fn digits(text: &str) -> Option<&str> {
-    (!text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())).then_some(text)
 }
 
 #[cfg(test)]

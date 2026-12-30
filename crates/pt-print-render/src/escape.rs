@@ -44,24 +44,10 @@ pub fn unescape_unicode(
             rest = &rest[length..];
             continue;
         }
-        let length = match c {
-            '`' if markdown => {
-                let run = rest.len() - rest.trim_start_matches('`').len();
-                code_span_length(rest).unwrap_or(run)
-            }
-            '!' if markdown => image_length(rest).unwrap_or(1),
-            '$' if latex => formula_length(rest).unwrap_or(1),
-            // an escaped marker opens nothing; a `\u` behind a backslash is still replaced
-            '\\' => match rest[1..].chars().next() {
-                Some(next)
-                    if (markdown && next.is_ascii_punctuation() || latex && next == '$')
-                        && unicode_escape(&rest[1..]).is_none() =>
-                {
-                    2
-                }
-                _ => 1,
-            },
-            _ => c.len_utf8(),
+        let length = match special_part(rest, markdown, latex) {
+            Some((_, length)) => length,
+            None if markdown && c == '!' => image_length(rest).unwrap_or(1),
+            None => c.len_utf8(),
         };
         out.push_str(&rest[..length]);
         rest = &rest[length..];
@@ -116,6 +102,7 @@ pub fn special_part(text: &str, markdown: bool, latex: bool) -> Option<(Special,
         '$' if latex => formula_length(text).map(|length| (Special::Verbatim, length)),
         '\\' => {
             let next = text[1..].chars().next()?;
+            // an escaped marker opens nothing
             let escapes = markdown && next.is_ascii_punctuation() || latex && next == '$';
             // a `\u` behind a backslash is still replaced
             (escapes && unicode_escape(&text[1..]).is_none()).then_some((Special::Verbatim, 2))
@@ -128,18 +115,16 @@ pub fn special_part(text: &str, markdown: bool, latex: bool) -> Option<(Special,
 /// its length; `None` if it is text.
 fn unicode_escape(text: &str) -> Option<(&str, usize)> {
     let rest = text.strip_prefix("\\u")?;
-    let digits = match rest.strip_prefix('{') {
-        Some(braced) => braced
-            .split_once('}')
-            .map(|(digits, _)| digits)
-            .filter(|digits| (1..=6).contains(&digits.len()))?,
-        None => rest.get(..4)?,
+    let (digits, length) = match rest.strip_prefix('{') {
+        Some(braced) => {
+            let digits = braced.split_once('}')?.0;
+            (digits, digits.len() + r"\u{}".len())
+        }
+        None => (rest.get(..4)?, r"\u0000".len()),
     };
-    let length = if rest.starts_with('{') {
-        digits.len() + 4
-    } else {
-        6
-    };
+    if !(1..=6).contains(&digits.len()) {
+        return None;
+    }
     digits
         .bytes()
         .all(|b| b.is_ascii_hexdigit())

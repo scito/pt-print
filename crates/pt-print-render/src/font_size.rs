@@ -2,11 +2,10 @@
 //! Font sizes in points with up to two decimal places: `--font-size`, the configuration key
 //! `font-size` and the automatic font size (FR-CLI-02, FR-CFG-02, FR-TXT-04, M9.11, Q-129).
 
-use crate::numeric::{round_u32, single};
 use std::fmt;
 
-/// Hundredths of a point per point.
-const CENTI_PT_PER_PT: u32 = 100;
+use crate::decimal::{HUNDRED, Hundredths, hundredths, hundredths_of_number};
+use crate::numeric::single;
 
 /// A font size in hundredths of a point (`8.5` → 850); 0 means automatic.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -21,7 +20,7 @@ impl FontSize {
 
     /// `n` whole points.
     pub const fn points(n: u32) -> Self {
-        Self(n * CENTI_PT_PER_PT)
+        Self(n * HUNDRED)
     }
 
     /// `n` hundredths of a point.
@@ -41,7 +40,7 @@ impl FontSize {
 
     /// The size in points.
     pub fn as_points(self) -> f64 {
-        f64::from(self.0) / f64::from(CENTI_PT_PER_PT)
+        f64::from(self.0) / f64::from(HUNDRED)
     }
 
     /// Parses `8`, `8.5`, `8,25` or `0` (automatic): digits with an optional decimal separator
@@ -66,52 +65,15 @@ impl FontSize {
 
     /// The pixel size at `dpi`: `points · dpi / 72`.
     pub fn to_px(self, dpi: u32) -> f32 {
-        single(f64::from(self.0) * f64::from(dpi) / f64::from(72 * CENTI_PT_PER_PT))
+        single(f64::from(self.0) * f64::from(dpi) / f64::from(72 * HUNDRED))
     }
 }
 
 impl fmt::Display for FontSize {
     /// `8`, `8.5`, `8.25`: `.` as decimal separator, without trailing zeros (FR-TXT-04).
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (whole, fraction) = (self.0 / CENTI_PT_PER_PT, self.0 % CENTI_PT_PER_PT);
-        match fraction {
-            0 => write!(f, "{whole}"),
-            _ if fraction % 10 == 0 => write!(f, "{whole}.{}", fraction / 10),
-            _ => write!(f, "{whole}.{fraction:02}"),
-        }
+        Hundredths(self.0).fmt(f)
     }
-}
-
-/// A decimal number in hundredths: digits with an optional decimal separator `.` or `,` and up
-/// to two decimal places, without sign, unit or spaces (FR-CLI-02, M9.11; also `--line-spacing`,
-/// FR-TXT-07).
-pub(crate) fn hundredths(text: &str) -> Option<u32> {
-    let (whole, fraction) = match text.find(['.', ',']) {
-        Some(at) => (&text[..at], digits(&text[at + 1..])?),
-        None => (text, "0"),
-    };
-    if fraction.len() > 2 {
-        return None;
-    }
-    let whole: u32 = digits(whole)?.parse().ok()?;
-    let fraction: u32 = format!("{fraction:0<2}").parse().ok()?;
-    whole.checked_mul(100)?.checked_add(fraction)
-}
-
-/// A number of the configuration file (TOML integer or float) in hundredths, 0 to `max`; `None`
-/// with more than two decimal places.
-pub(crate) fn hundredths_of_number(number: f64, max: u32) -> Option<u32> {
-    let centi = number * 100.0;
-    let rounded = centi.round();
-    if !(0.0..=f64::from(max)).contains(&rounded) || (centi - rounded).abs() > 1e-6 {
-        return None;
-    }
-    Some(round_u32(rounded))
-}
-
-/// `text` if it is a non-empty run of ASCII digits.
-fn digits(text: &str) -> Option<&str> {
-    (!text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())).then_some(text)
 }
 
 #[cfg(test)]

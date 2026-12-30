@@ -462,15 +462,15 @@ fn even(
 /// a hard line without words has one line of cost 0.
 fn partitions(
     ranges: &[Vec<Option<i64>>],
-    combine: impl Fn(i64, i64) -> i64 + Copy,
-    cost: impl Fn(i64) -> Option<i64> + Copy,
+    combine: impl Fn(i64, i64) -> i64,
+    cost: impl Fn(i64) -> Option<i64>,
 ) -> Vec<Option<i64>> {
     if ranges.is_empty() {
         return vec![Some(0)];
     }
-    (1..=ranges.len())
-        .map(|count| table(ranges, count, combine, cost).0[ranges.len()][count])
-        .collect()
+    let words = ranges.len();
+    let (mut best, _) = table(ranges, words, combine, cost);
+    best.swap_remove(words).split_off(1)
 }
 
 /// The breaks of one hard line into `count` lines: `(first word, end)` per line.
@@ -594,6 +594,34 @@ mod tests {
                     .collect()
             })
             .collect()
+    }
+
+    proptest::proptest! {
+        /// One table for all numbers of lines has the same costs as one table for each.
+        #[test]
+        fn fr_lay_05_partitions_of_any_words(
+            words in proptest::collection::vec(1_i64..20, 0..9),
+            limit in 1_i64..60,
+        ) {
+            let mut ranges = ranges(&words);
+            for width in ranges.iter_mut().flatten() {
+                *width = width.filter(|width| *width <= limit);
+            }
+            let cost = |width: i64| (width < limit).then(|| (limit - width).pow(2));
+            let single = |sum: bool| -> Vec<Option<i64>> {
+                let costs = (1..=words.len()).map(|count| {
+                    let best = if sum {
+                        table(&ranges, count, |a, b| a + b, cost).0
+                    } else {
+                        table(&ranges, count, i64::max, Some).0
+                    };
+                    best[words.len()][count]
+                });
+                if words.is_empty() { vec![Some(0)] } else { costs.collect() }
+            };
+            proptest::prop_assert_eq!(partitions(&ranges, i64::max, Some), single(false));
+            proptest::prop_assert_eq!(partitions(&ranges, |a, b| a + b, cost), single(true));
+        }
     }
 
     #[test]
