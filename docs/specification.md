@@ -115,7 +115,7 @@ flowchart TD
 | | `--timeout` | `<seconds>`, `auto` or `none` | `auto` = 1, or the minimum of the device (appendix A, Q-110) | Wait time for status response, `none` or 0 = infinite (M13.1, Q-187) |
 | `-q` | `--quiet` | – | off | No notices on success (M8.3, FR-CLI-12) |
 | `-f` | `--force` | – | off | Errors of an image or text that does not fit become warnings, the label is clipped (M11.4, Q-131, FR-CLI-14); also a `--vmargin` without effect (Q-168) and a QR code with modules of 1 px (Q-181); with `--list-symbols` all symbols instead of the groups (FR-INF-03), with `--list-fonts` also the members of families (FR-EXT-13); no configuration key |
-| `-v` | `--verbose` | – | off | More details in the requested output: with `--list-symbols` the search words (FR-INF-03, Q-235), with `--list-fonts` the files (FR-EXT-13), with `--list-supported` one line per model (FR-INF-02), with `--version` the build (FR-CLI-05), with `--list-connected-usb` the USB ID and the access (FR-EXT-02), when printing a line for every label of a series or copy (FR-EXT-08). Ignored without a message where there are none; no configuration key (Q-241 (7)); with `-q` error V58, and it turns off a `quiet = true` of the configuration file (FR-CLI-12, FR-EXT-19) |
+| `-v` | `--verbose` | – | off | More details in the requested output: with `--list-symbols` the search words (FR-INF-03, Q-235), with `--list-fonts` the files (FR-EXT-13), with `--list-supported` one line per model (FR-INF-02), with `--version` the build (FR-CLI-05), with `--show-config` all keys (FR-CFG-05), with `--list-connected-usb` the USB ID and the access (FR-EXT-02), when printing a line for every label of a series or copy (FR-EXT-08). Ignored without a message where there are none; no configuration key (Q-241 (7)); with `-q` error V58, and it turns off a `quiet = true` of the configuration file (FR-CLI-12, FR-EXT-19) |
 
 Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and spaces; `--font-size` is a decimal number (M9.11, Q-129): digits with an optional decimal separator `.` or `,` (independent of the locale) and up to 2 decimal places, no unit, 0 or `auto` = automatic, otherwise 0.01–144; `--font-margin` and `--timeout` ≥ 0, `--copies` and `--force-tape-width` ≥ 1, `--text-threshold` 1–100. Otherwise `invalid value for --<option>: '<value>'`, exit 1. Deviation from the C version, which uses `strtol` (invalid input silently yields 0 there, `12pt` yields 12, `--copies 0` prints 1 copy, `--timeout -1` waits infinitely). `-p` takes a length (FR-CLI-13, Q-94).
 
@@ -225,7 +225,7 @@ Help text header: `pt-print is a command line tool to print labels on Brother P-
 | printing and cutting | `--copies`, `--sequence`, `--data`, `--require-tape`, `-A`, `-8`, `--cut-every`, `--halfcut`, `--compensate-cut`, `-H` |
 | output and preview | `-w`, `--tape-width`, `--force-tape-width`, `-P` |
 | printer connection | `-U`, `--usb-serial`, `-B`/`--bt-address`, `-N`, `--bt-port`, `--model`, `--timeout`, `--compress`, `-L`, `--lp-dpi`, `--lp-width-px`, `--lp-options` |
-| configuration | `--config`, `--no-config`, the `--no-…` switches of FR-CFG-03 in the order of the groups above |
+| configuration | `--config`, `--no-config`, `--show-config`, the `--no-…` switches of FR-CFG-03 in the order of the groups above |
 | information and messages | `--info`, `--list-supported`, `--list-symbols`, `--list-fonts`, `--list-connected-usb`, `--list-bluetooth`, `--list-ports`, `-q`, `-v`, `--debug`, `-h`, `--usage`, `-V` |
 
 An order-dependent `--no-…` switch (e.g. `--no-wrap`) stands after its positive form. A new option is added to the group it belongs to, next to related options.
@@ -283,6 +283,7 @@ All options of this table are order-dependent like `-a` (Q-133 (1)): they apply 
 |---|---|---|---|---|
 | | `--config` | `<file>` | Read this configuration file instead of the default file | FR-CFG-01 |
 | | `--no-config` | – | Read no configuration file | FR-CFG-01 |
+| | `--show-config` | – | Show the effective configuration and print nothing (FR-EXT-19, Q-241 (9)) | FR-CFG-05 |
 | | `--no-markdown`, `--no-middlemark`, `--no-chain`, `--no-auto-cut` (Q-124; no alias `--no-precut`), `--no-preview`, `--no-debug`; with M8.3 `--no-quiet`; with M9.3 `--no-mirror`, with M9.8 `--no-high-resolution`, with M9.5 `--no-compress`, with M9.6 `--no-halfcut`, with M9.12 `--no-compensate-cut`, with M12.3 `--no-full-width`, with M12.5 `--no-latex`, with M13.5 `--no-multi-label` | – | Turn off a switch that is turned on in the configuration file; also with the short option, e.g. `--no-8` (FR-CLI-01, Q-209) | FR-CFG-03 |
 
 `--config` and `--no-config` together → `Options --config and --no-config can't be used together`, exit 1.
@@ -496,6 +497,13 @@ Default values for global options can be stored in a configuration file. Values 
 - `margin` from the file has no effect with `-w` (M13.3, Q-199): otherwise printing the PNG with `-i` or `-I` would add the margins a second time. It applies to the preview without a printer, which shows the label as printed (M13.4).
 
 ---
+
+#### FR-CFG-05 Effective configuration `--show-config` (FR-EXT-19, Q-241 (9))
+- Shows the configuration as TOML that can be copied into the file, on stdout, and prints nothing; exit 0. First a comment `# config file '<file>'` or `# no config file`, then one line per key in the order of the keys of the README: `<key> = <value>  # config file` or `# command line`.
+- Without `-v` only the keys with a value of the file or the command line; with `-v` all keys, the others with their default (`# default`) or, without one, as comment `# <key>: not set` (e.g. `bt-address`, `vmargin`, `align`). Keys of options the platform hides are left out.
+- Command line: the value of the option of the key, its `--no-…` switch (`false`), `-U`, `-B`, `-L` for `transport`, `--feed <px>` for `margin` as `"<px>px"`; words in full (`-a r` gives `"right"`). The value gets the TOML type that the file accepts for the key (integer, number, string; `8,5` gives `8.5`). Global options: the last one; options of FR-CLI-03 and FR-CLI-08, which apply from their position on: the last one before the first print command, as the keys (FR-CFG-02). `--no-frame` has no key value and is not shown.
+- Runs after reading and checking the file (FR-CFG-04: an error of the file is reported, exit 1), before the rules of FR-CLI-06 and before any file of a print command is read. The lists of FR-CLI-05, `-h` and `-V` come first.
+- Layers (NFR-12): keys, defaults and output in `pt-print-core` (`show_config`, `CONFIG_KEYS`); the CLI collects the values of the command line. A test checks that a file with all defaults gives the same request as no file, one that the keys are those of the README.
 
 ## 3. Text
 
@@ -2236,9 +2244,9 @@ Extension without a milestone (owner, 2026-12-30), decided, not implemented. Unt
 - **`--list-bluetooth -v`** (FR-EXT-14): from `bluetoothctl info <MAC>`, one call per printer with the limit of 2 s, the columns `connected`/`not connected`, `trusted`/`not trusted` and `serial port`/`no serial port` (UUID of the Serial Port Profile); no RFCOMM channel, as it needs a connection.
 - **`--list-ports -v`** (FR-PLT-02): what `serialport` reports: for USB ports `usb <vid>:<pid>` with manufacturer and product, for Bluetooth ports on Windows the address from the device instance ID. Tests with mocks and in CI, no device test.
 - **A line per label**: implemented, FR-EXT-08, FR-EXT-09 (not with `-w` and `-L`, whose lines name every file or job already).
-- **`--show-config`** (new option, group configuration): the effective configuration as TOML that can be copied into the file, every key with its value and a comment `# config file` or `# command line`; without `-v` only the keys that differ from the default, with `-v` all, those with `# default`. Order-dependent options with their value before the first print command, as the keys; only the keys of this platform. Runs after reading and checking the file (FR-CFG-04), before the checks of FR-CLI-06; prints nothing, exit 0.
+- **`--show-config`**: implemented, FR-CFG-05 (without `-v` the keys with a value of the file or the command line, also if it equals the default).
 - **Help text of `-v`**: `Show more: columns in the lists, the build with --version, a line per label`.
-- **Steps**, each implemented and committed alone: (a) `-q` with `-v` (implemented 2026-12-30, FR-CLI-12, V58); (b) `--list-supported` (implemented 2026-12-30, FR-INF-02); (c) `--version` (implemented 2026-12-30, FR-CLI-05); (d) `--list-connected-usb` (implemented 2026-12-30, FR-EXT-02); (e) the line per label (implemented 2026-12-30, FR-EXT-08); (f) `--show-config`; (g) `--list-bluetooth`; (h) `--list-ports`. (g) and (h) are of high complexity (code of one platform).
+- **Steps**, each implemented and committed alone: (a) `-q` with `-v` (implemented 2026-12-30, FR-CLI-12, V58); (b) `--list-supported` (implemented 2026-12-30, FR-INF-02); (c) `--version` (implemented 2026-12-30, FR-CLI-05); (d) `--list-connected-usb` (implemented 2026-12-30, FR-EXT-02); (e) the line per label (implemented 2026-12-30, FR-EXT-08); (f) `--show-config` (implemented 2026-12-30, FR-CFG-05); (g) `--list-bluetooth`; (h) `--list-ports`. (g) and (h) are of high complexity (code of one platform).
 
 ---
 

@@ -21,6 +21,7 @@ mod preview;
 mod printer;
 mod records;
 mod request;
+mod show_config;
 mod table;
 mod text_file;
 mod validate;
@@ -70,6 +71,7 @@ pub use request::{
     DEFAULT_MODEL, DEFAULT_TIMEOUT_S, LabelRequest, LpTarget, MAX_CUT_EVERY, OutputTarget,
     PrinterTarget, Settings, WidthSource,
 };
+pub use show_config::{CONFIG_KEYS, GivenValue, show_config};
 pub use table::{DataError, DataFile, Row, Table};
 pub use text_file::{PrepareError, Prepared, TextFile, TextFileError, TextFileKind, prepare};
 pub use validate::{

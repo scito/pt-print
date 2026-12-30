@@ -472,6 +472,11 @@ pub struct Arguments {
     pub config_file: Option<PathBuf>,
     /// `--no-config`.
     pub no_config: bool,
+    /// `--show-config` (FR-EXT-19).
+    pub show_config: bool,
+    /// The values of the command line for the keys of the configuration file, in command-line
+    /// order, for `--show-config` (FR-EXT-19).
+    pub config_given: Vec<(String, crate::GivenValue)>,
     /// The platform whose option set applies (chapter 18, V25).
     pub platform: Platform,
 }

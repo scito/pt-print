@@ -279,3 +279,96 @@ fn fr_cfg_03_short_option_of_the_font_size_wins() {
         "{outcome:?}"
     );
 }
+
+/// FR-EXT-19: `--show-config` shows the values of the file and of the command line and prints
+/// nothing; settings after the first print command do not count.
+#[test]
+fn fr_ext_19_show_config() {
+    let (_dir, path) = config("font = \"Roboto:bold\"\nmarkdown = true\ncopies = 2\n");
+    let outcome = CliRunner::new().config_path(&path).invoke([
+        "--show-config",
+        "-a",
+        "r",
+        "--no-markdown",
+        "--feed",
+        "20",
+        "-t",
+        "x",
+        "-a",
+        "c",
+        "--copies",
+        "3",
+    ]);
+    assert_eq!(
+        (outcome.code, outcome.stderr.as_str()),
+        (0, ""),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        outcome.stdout,
+        format!(
+            "# config file '{}'\n\
+             font = \"Roboto:bold\"  # config file\n\
+             align = \"right\"  # command line\n\
+             copies = 3  # command line\n\
+             markdown = false  # command line\n\
+             margin = \"20px\"  # command line\n",
+            path.display()
+        )
+    );
+    // the output can be used as the file
+    let (_dir2, copy) = config(&outcome.stdout);
+    let again = CliRunner::new()
+        .config_path(&copy)
+        .invoke(["--show-config"]);
+    assert_eq!(again.code, 0, "{again:?}");
+    assert!(
+        again.stdout.contains("\nmarkdown = false  # config file\n"),
+        "{again:?}"
+    );
+    // -v: all keys; the rules of FR-CLI-06 are not checked
+    let all = CliRunner::new().invoke(["--show-config", "-v", "--no-config", "-a", "c", "-a", "r"]);
+    assert_eq!(all.code, 0, "{all:?}");
+    assert!(
+        all.stdout
+            .starts_with("# no config file\nfont = \"auto\"  # default\n")
+    );
+    // without a print command the last value counts
+    assert!(
+        all.stdout.contains("\nalign = \"right\"  # command line\n"),
+        "{all:?}"
+    );
+    assert!(!all.stdout.contains("bt-port"), "{all:?}");
+    // a file with an error is reported
+    let (_dir3, bad) = config("colour = 1\n");
+    let outcome = CliRunner::new().config_path(&bad).invoke(["--show-config"]);
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+}
+
+/// FR-EXT-19: `--show-config` knows every key of the README.
+#[test]
+fn fr_ext_19_keys_of_the_readme() {
+    let readme = include_str!("../../../README.md");
+    let line = readme
+        .lines()
+        .find(|line| line.starts_with("The keys are the long option names without `--`: "))
+        .unwrap();
+    let list = line
+        .split(": ")
+        .nth(1)
+        .unwrap()
+        .split(". Keys of")
+        .next()
+        .unwrap();
+    let keys: Vec<&str> = list
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .filter(|word| !word.starts_with('"'))
+        .collect();
+    let known: Vec<&str> = pt_print_core::CONFIG_KEYS
+        .iter()
+        .map(|(key, _)| *key)
+        .collect();
+    assert_eq!(keys, known);
+}

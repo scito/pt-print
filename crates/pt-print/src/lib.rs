@@ -289,13 +289,16 @@ where
         }
     };
     arguments.stdin_is_terminal = env.stdin_is_terminal;
-    let config = match load_config(&arguments, env.config_path.as_deref(), env.platform) {
+    let (config, text) = match load_config(&arguments, env.config_path.as_deref(), env.platform) {
         Ok(loaded) => loaded,
         Err(error) => {
             writeln!(env.stderr, "{error}")?;
             return Ok(exit::FAILURE);
         }
     };
+    if arguments.show_config {
+        return show_config(&arguments, &config, text.as_deref(), env);
+    }
     let (debug, _) = debug_and_quiet(&arguments, &config);
     if debug {
         match &config.file {
@@ -321,14 +324,32 @@ where
     run_request(&prepared, env)
 }
 
+/// `--show-config` (FR-CFG-05): after reading and checking the file, before the rules of
+/// FR-CLI-06.
+fn show_config(
+    arguments: &pt_print_core::Arguments,
+    config: &ConfigValues,
+    text: Option<&str>,
+    env: &mut Env<'_>,
+) -> std::io::Result<u8> {
+    let shown = pt_print_core::show_config(
+        config.file.as_deref().zip(text),
+        &arguments.config_given,
+        env.platform,
+        arguments.verbose,
+    );
+    write!(env.stdout, "{shown}")?;
+    Ok(exit::SUCCESS)
+}
+
 /// Reads the configuration file (FR-CFG-01): `--config <file>`, else the default file if it
-/// exists; nothing with `--no-config`.
+/// exists; nothing with `--no-config`. Also its text, for `--show-config` (FR-EXT-19).
 fn load_config(
     arguments: &pt_print_core::Arguments,
     default: Option<&Path>,
     platform: Platform,
-) -> Result<ConfigValues, ConfigError> {
-    let none = ConfigValues::default();
+) -> Result<(ConfigValues, Option<String>), ConfigError> {
+    let none = (ConfigValues::default(), None);
     if arguments.no_config {
         // with --config too: resolve reports the conflict (FR-CLI-11)
         return Ok(none);
@@ -350,7 +371,8 @@ fn load_config(
             });
         }
     };
-    parse_config(file, &text, platform)
+    let values = parse_config(file, &text, platform)?;
+    Ok((values, Some(text)))
 }
 
 /// Prints events as they happen; remembers the first write error. Shares stdout with the

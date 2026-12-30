@@ -754,6 +754,16 @@ Defaults for the global options can be stored in a configuration file:
 
 A missing file is ignored; `--config <file>` reads another file, `--no-config` none. With `--debug`, `pt-print` names the file it reads; `pt-print --version -v` shows the path of the default file.
 
+`pt-print --show-config` shows the values that apply, from the file and from the options given with it, as TOML with where each value comes from, and prints nothing; `-v` adds every other key with its default. The output can be copied into the file:
+
+```
+$ pt-print --show-config -a center --copies 2
+# config file '/home/me/.config/pt-print/config.toml'
+font = "Roboto:bold"  # config file
+align = "center"  # command line
+copies = 2  # command line
+```
+
 The keys are the long option names without `--`: `font`, `code-font`, `symbol-fonts`, `ligatures`, `direction`, `font-size`, `text-threshold`, `image-threshold`, `dither`, `vmargin`, `invert`, `frame`, `align`, `valign`, `line-distribution`, `line-spacing`, `line-gap`, `vbox`, `tight-lines`, `max-length`, `fixed-length`, `wrap`, `rotate`, `rotate-repeat`, `angle`, `vertical`, `column-gap`, `flag`, `cable-diameter`, `fold-marks`, `max-font-size`, `min-font-size`, `measure-extra`, `qr-ecc`, `copies`, `timeout`, `markdown`, `latex`, `middlemark`, `chain`, `auto-cut`, `cut-every`, `halfcut`, `high-resolution`, `compress`, `mirror`, `full-width`, `compensate-cut`, `multi-label`, `preview`, `debug`, `quiet`, `transport` (`"usb"`, `"bluetooth"` or `"lp"`), `bt-address`, `bt-channel`, `bt-port`, `usb-serial`, `margin`, `model`, `lp-dpi`, `lp-width-px` and `lp-options`. Keys of options a platform does not have (`bt-address` and `bt-channel` on Windows and macOS, `bt-port` on Linux, `lp-*` and `transport = "lp"` on Windows) are ignored there, so one file can serve several platforms. Print commands (`-t`, `-i`, …), `--cut`, `--info`, `-w` and `--force-tape-width` are not allowed. Words are written in full here. Unknown keys and invalid values stop with an error naming the key.
 
 The command line wins over the file. A switch that the file turns on is turned off with `--no-<switch>`, e.g. `--no-markdown`, or with its short option, e.g. `--no-m` or `--no-8` for `--no-chain` (upper and lower case differ: `--no-M` is `--no-middlemark`); `-U`, `-B` or `-L` replace `transport`. A commented example with all keys is [`docs/config.example.toml`](docs/config.example.toml); for a Bluetooth printer:
@@ -910,6 +920,7 @@ The options of all platforms; an option that exists only on some platforms names
 |---|---|
 | `--config <file>` | Read this configuration file |
 | `--no-config` | Do not read a configuration file |
+| `--show-config` | Show the effective configuration as TOML with where each value comes from, with --verbose also the defaults; prints nothing |
 | `--no-multi-label` | Switch off multi-label from the configuration |
 | `--no-markdown` (alias `--no-m`) | Switch off markdown from the configuration |
 | `--no-latex` | Switch off latex from the configuration |
@@ -938,7 +949,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--list-bluetooth` | Show the paired Bluetooth printers and their addresses (for -B) *(Linux only)* |
 | `--list-ports` | Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port) *(Windows and macOS only)* |
 | `-q, --quiet` | Print nothing but errors and the requested output |
-| `-v, --verbose` | Show more: the properties of --list-supported, the search words of --list-symbols, the files of --list-fonts, USB ID and access with --list-connected-usb, the build with --version, a line per label of a series or copies |
+| `-v, --verbose` | Show more: the properties of --list-supported, the search words of --list-symbols, the files of --list-fonts, USB ID and access with --list-connected-usb, the build with --version, all keys with --show-config, a line per label of a series or copies |
 | `--debug` | Enable debug output |
 | `-h, --help` | Give this help list |
 | `--usage` | Give a short usage message |

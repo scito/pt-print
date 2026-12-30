@@ -9,11 +9,11 @@ use std::ffi::OsString;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     Align, Angle, Arguments, BtChannel, DataFile, Direction, Dither, Ends, FontQuery, FontSetting,
-    FontSize, FrameStyle, JobListBuilder, Length, Ligatures, LineDistribution, LineSpacing,
-    MAX_CUT_EVERY, MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, OptionId, Overlay, Platform, QrEcc,
-    Sequence, SymbolFonts, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError,
-    VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range,
-    line_gap_in_range, max_len_in_range, measure_extra_valid, tape_of_width,
+    FontSize, FrameStyle, GivenValue, JobListBuilder, Length, Ligatures, LineDistribution,
+    LineSpacing, MAX_CUT_EVERY, MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, OptionId, Overlay,
+    Platform, QrEcc, Sequence, SymbolFonts, TapeInfo, TextFileKind, TransportKind, VAlign, VBox,
+    ValidationError, VerticalSetting, ViewBox, cable_diameter_in_range, column_gap_in_range,
+    draw_stroke_in_range, line_gap_in_range, max_len_in_range, measure_extra_valid, tape_of_width,
 };
 
 /// Program name used in messages.
@@ -671,6 +671,10 @@ fn definition(platform: Platform) -> Command {
         .args([
             value("config", "config", "file").help("Read this configuration file"),
             flag("no-config", "no-config").help("Do not read a configuration file"),
+            flag("show-config", "show-config").help(
+                "Show the effective configuration as TOML with where each value comes from, \
+                 with --verbose also the defaults; prints nothing",
+            ),
             flag("no-multi-label", "no-multi-label")
                 .help("Switch off multi-label from the configuration"),
             flag("no-markdown", "no-markdown")
@@ -745,8 +749,8 @@ fn definition(platform: Platform) -> Command {
                 .help(
                     "Show more: the properties of --list-supported, the search words of \
                      --list-symbols, the files of --list-fonts, USB ID and access with \
-                     --list-connected-usb, the build with --version, a line per label of a series \
-                     or copies",
+                     --list-connected-usb, the build with --version, all keys with --show-config, \
+                     a line per label of a series or copies",
                 ),
             flag("debug", "debug").help("Enable debug output"),
             Arg::new("help").short('h').long("help").action(ArgAction::Help).help("Give this help list"),
@@ -1511,6 +1515,118 @@ fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
     commands
 }
 
+/// The options of FR-CLI-03 and FR-CLI-08 that apply from their position on; for
+/// `--show-config` their value before the first print command counts (FR-EXT-19).
+const ORDERED: &[&str] = &[
+    "align",
+    "font",
+    "code-font",
+    "symbol-fonts",
+    "font-size",
+    "valign",
+    "line-distribution",
+    "line-spacing",
+    "line-gap",
+    "ligatures",
+    "direction",
+    "vbox",
+    "tight-lines",
+    "vmargin",
+    "max-length",
+    "max-font-size",
+    "min-font-size",
+    "fixed-length",
+    "wrap",
+    "rotate",
+    "rotate-repeat",
+    "angle",
+    "flag",
+    "fold-marks",
+    "cable-diameter",
+    "invert",
+    "frame",
+    "vertical",
+    "column-gap",
+    "image-threshold",
+    "dither",
+];
+
+/// The values of the command line for the keys of the configuration file (`--show-config`,
+/// FR-EXT-19), in command-line order: a key's own option, its `--no-…` switch, the transport of
+/// `-U`, `-B` and `-L`, and `--feed` for `margin`. An option of [`ORDERED`] counts only before the
+/// first print command.
+fn config_given(matches: &ArgMatches, platform: Platform) -> Vec<(String, GivenValue)> {
+    let command = command_for(platform);
+    let first_print = print_commands(matches)
+        .iter()
+        .filter(|(_, command)| {
+            !matches!(
+                command,
+                PrintCommand::Align(_)
+                    | PrintCommand::Font(_)
+                    | PrintCommand::CodeFont(_)
+                    | PrintCommand::SymbolFonts(_)
+                    | PrintCommand::FontSize(_)
+                    | PrintCommand::Vertical(..)
+                    | PrintCommand::Cut
+            )
+        })
+        .map(|(index, _)| *index)
+        .min()
+        .unwrap_or(usize::MAX);
+    let mut found: Vec<(usize, String, GivenValue)> = Vec::new();
+    let mut add = |key: &str, id: &str, value: &dyn Fn(Option<&str>) -> GivenValue| {
+        // not every key has an option of this name on every platform
+        let Some(arg) = command.get_arguments().find(|arg| arg.get_id() == id) else {
+            return;
+        };
+        if !is_given(matches, id) {
+            return;
+        }
+        let indices: Vec<usize> = matches.indices_of(id).map_or_default(Iterator::collect);
+        let limit = if ORDERED.contains(&key) {
+            first_print
+        } else {
+            usize::MAX
+        };
+        if arg.get_action().takes_values() {
+            let values = matches.get_many::<String>(id).into_iter().flatten();
+            for (index, text) in indices.iter().zip(values) {
+                if *index < limit {
+                    found.push((*index, key.to_owned(), value(Some(text))));
+                }
+            }
+        } else {
+            for index in indices.iter().filter(|index| **index < limit) {
+                found.push((*index, key.to_owned(), value(None)));
+            }
+        }
+    };
+    for &(key, _) in pt_print_core::CONFIG_KEYS {
+        add(key, key, &|text| match text {
+            Some(text) => GivenValue::Text(full_word(key, text).to_owned()),
+            None => GivenValue::Switch(true),
+        });
+        add(key, &format!("no-{key}"), &|_| GivenValue::Switch(false));
+    }
+    add("margin", "feed", &|text| {
+        GivenValue::Text(format!("{}px", text.unwrap_or_default()))
+    });
+    for (id, transport) in [
+        ("usb", "usb"),
+        ("bt-address", "bluetooth"),
+        ("bt-port", "bluetooth"),
+        ("lp", "lp"),
+    ] {
+        add("transport", id, &|_| GivenValue::Text(transport.to_owned()));
+    }
+    found.sort_by_key(|(index, ..)| *index);
+    found
+        .into_iter()
+        .map(|(_, key, value)| (key, value))
+        .collect()
+}
+
 fn transports(matches: &ArgMatches) -> Vec<TransportKind> {
     let mut found: Vec<(usize, TransportKind)> = Vec::new();
     for (id, kind) in [
@@ -1639,6 +1755,8 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         lp_options: string(matches, "lp-options"),
         config_file: string(matches, "config").map(Into::into),
         no_config: is_given(matches, "no-config"),
+        show_config: is_given(matches, "show-config"),
+        config_given: config_given(matches, platform),
         platform,
     })
 }
@@ -1685,6 +1803,7 @@ mod tests {
                     "list-fonts",
                     "list-supported",
                     "list-symbols",
+                    "show-config",
                     "usage",
                     "verbose",
                     "version"

@@ -173,7 +173,7 @@ pub fn parse_config(
 }
 
 /// The option of a key that some platform hides.
-fn hidden_key(key: &str) -> Option<OptionId> {
+pub(crate) fn hidden_key(key: &str) -> Option<OptionId> {
     Some(match key {
         "bt-address" => OptionId::BtAddress,
         "bt-channel" => OptionId::BtChannel,
@@ -319,7 +319,7 @@ fn dither(value: &Value) -> Option<Dither> {
 }
 
 /// Sets one key; `None` for an unknown key, `Some(false)` for a wrong type or value.
-fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
+pub(crate) fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
     if let Some(word) = value.as_str()
         && set_word(values, key, word)
     {
