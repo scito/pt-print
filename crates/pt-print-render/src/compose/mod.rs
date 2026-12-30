@@ -2035,6 +2035,16 @@ mod tests {
             settings: &[Setting],
             change: impl FnOnce(&mut LabelStyle),
         ) -> (Result<Bitmap, String>, Vec<RenderEvent>) {
+            let (label, events) = limited_or_none(jobs, settings, change);
+            (label.map(Option::unwrap), events)
+        }
+
+        /// As [`limited`], `None` if there is nothing to print.
+        fn limited_or_none(
+            jobs: &[Job],
+            settings: &[Setting],
+            change: impl FnOnce(&mut LabelStyle),
+        ) -> (Result<Option<Bitmap>, String>, Vec<RenderEvent>) {
             let mut fonts = SystemFonts::from_paths([concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../tests/fonts"
@@ -2049,7 +2059,6 @@ mod tests {
                 &mut OneImage(test_png()),
                 &mut events,
             )
-            .map(|label| label.unwrap())
             .map_err(|error| error.to_string());
             (result, events)
         }
@@ -2646,6 +2655,54 @@ mod tests {
             let jobs = [text(&[" "]), Job::Pad(Length::Px(3))];
             let (label, _) = limited(&jobs, &[upright], |_| {});
             assert_eq!(label.unwrap().width(), 3);
+        }
+
+        #[test]
+        fn fr_lay_06_text_without_ink() {
+            // Q-248: no length, as without -r; only --fixed-length gives blank tape. Quick, as no
+            // ink limits the size
+            use crate::vertical::Angle;
+            let mm = |mm| Some(Length::mm(mm));
+            let size = |points| Setting::Font(FontSetting::Size(FontSize::points(points)));
+            for rotation in [Setting::Rotate(true), Setting::RotateRepeat(true)] {
+                for angle in [Angle::Quarter, Angle::Half, Angle::ThreeQuarters] {
+                    let with = |job: Job, settings: &[Setting]| {
+                        let first = [rotation.clone(), Setting::Angle(angle)];
+                        let settings = [&first, settings].concat();
+                        let (label, _) = limited_or_none(&[job], &settings, |_| {});
+                        label
+                            .unwrap()
+                            .map(|label| (label.width(), label.count_black()))
+                    };
+                    for lines in [&[""][..], &[" "], &["", "  "]] {
+                        let blank = |settings: &[Setting]| with(text(lines), settings);
+                        let case = format!("{rotation:?} {angle:?} {lines:?}");
+                        assert_eq!(blank(&[Setting::MaxLen(mm(30))]), None, "{case}");
+                        let short = [Setting::MaxLen(mm(1)), size(8)];
+                        assert_eq!(blank(&short), None, "{case}");
+                        let fixed = blank(&[Setting::FixedLen(mm(30))]);
+                        assert_eq!(fixed, Some((213, 0)), "{case}");
+                        if rotation == Setting::Rotate(true) {
+                            assert_eq!(blank(&[]), None, "{case}");
+                            assert_eq!(blank(&[size(20)]), None, "{case}");
+                        }
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn fr_lay_06_little_ink_is_no_blank_text() {
+            // Q-248: a dot without ink at the smallest size is still text
+            let rotate = Setting::Rotate(true);
+            let min = Setting::MinFontSize(FontSize::points(1));
+            let dot = |settings: &[Setting]| {
+                let max = Setting::MaxFontSize(Some(FontSize::points(60)));
+                let settings = [settings, &[rotate.clone(), max]].concat();
+                limited(&[text(&["."])], &settings, |_| {}).0.unwrap()
+            };
+            assert!(dot(&[]).count_black() > 0);
+            assert_eq!(dot(&[min]), dot(&[]));
         }
 
         #[test]

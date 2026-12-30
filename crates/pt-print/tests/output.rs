@@ -718,6 +718,31 @@ fn fr_lay_08_flag_config_keys_and_messages() {
 }
 
 #[test]
+fn fr_lay_06_text_without_ink_prints_nothing() {
+    // Q-248: as without -r no label and no file; --fixed-length is blank tape of this length
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out.png");
+    let run = |args: &[&str]| {
+        let outcome = write(&CliRunner::new(), dir.path(), args);
+        assert_eq!((outcome.code, outcome.stderr.as_str()), (0, ""), "{args:?}");
+        outcome.stdout
+    };
+    for args in [
+        &[" "][..],
+        &["-r", " "],
+        &["-r", ""],
+        &["-r", "--max-length", "30", " "],
+        &["--rotate-repeat", "--max-length", "30", " "],
+    ] {
+        assert!(!run(args).contains("requires"), "{args:?}");
+        assert!(!out.exists(), "{args:?}");
+    }
+    run(&["-r", "--fixed-length", "30", " "]);
+    let label = read_label(dir.path());
+    assert_eq!((label.width(), label.count_black()), (213, 0));
+}
+
+#[test]
 fn fr_lay_06_rotate_config_keys_and_messages() {
     // M11.10: the keys apply before the first option; the key angle alone is no error (V33);
     // V16 also from the file; too long with and without -f

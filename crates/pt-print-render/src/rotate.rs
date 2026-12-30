@@ -17,6 +17,10 @@ use crate::vertical::{Angle, VAlign};
 /// The "tape" of an unrotated block without a length: no limit along the label.
 const UNLIMITED: u32 = 1 << 20;
 
+/// The larger size at which a text is tried that has no ink at `--min-font-size`: at 4 pt or less
+/// a dot can disappear, at this size nothing with ink does.
+const VISIBLE_SIZE: u32 = 40;
+
 /// The compact unrotated block.
 struct Block {
     bitmap: Bitmap,
@@ -80,6 +84,9 @@ fn half_turn(
         settings.fixed_len = None;
     });
     let copy = block(context, &short)?.map(|bitmap| bitmap.rotate_half());
+    if copy.bitmap.width() == 0 {
+        return Ok(blank(style, Some(limit), copy.size));
+    }
     // the space of the first line
     let size = copy.size.unwrap_or(FontSize::AUTOMATIC);
     let (font, symbols, size) = lines.first().map_or(
@@ -129,6 +136,10 @@ fn quarter_turn(
     let space = style.print_width;
     let block =
         context.attempt(|context| compact_block(context, lines, &unrotated, space, limit))?;
+    if block.value.bitmap.width() == 0 {
+        let size = context.keep(block).size;
+        return Ok(blank(style, limit, size));
+    }
     let repeat = style.settings.rotate_repeat;
     let fixed = limit.is_some_and(|limit| limit.fixed);
     let Rendered { bitmap, size } = match length_px {
@@ -168,6 +179,15 @@ fn quarter_turn(
     Ok(Rendered::new(bitmap, size))
 }
 
+/// A block without ink (Q-248): no length, as without `-r`; with `--fixed-length` blank tape of
+/// this length.
+fn blank(style: &LabelStyle, limit: Option<Limit>, size: Option<FontSize>) -> Rendered {
+    let length = limit
+        .filter(|limit| limit.fixed)
+        .map_or(0, |limit| limit.length.to_px(style.resolution.along));
+    Rendered::new(Bitmap::new(length, style.print_width), size)
+}
+
 /// The compact unrotated block at the largest size at which it fits across the tape (`space`)
 /// and, with a length, along it.
 fn compact_block(
@@ -199,11 +219,14 @@ fn compact_block(
     };
     let length_px = limit.map(|limit| limit.length.to_px(style.resolution.along));
     match (limit, length_px) {
-        (Some(limit), Some(length)) if bitmap.height() > length => Ok(Block {
-            bitmap: too_long(context, &bitmap, lines, style, limit)?,
-            size,
-            cut: true,
-        }),
+        // without ink it has no length (Q-248)
+        (Some(limit), Some(length)) if bitmap.width() > 0 && bitmap.height() > length => {
+            Ok(Block {
+                bitmap: too_long(context, &bitmap, lines, style, limit)?,
+                size,
+                cut: true,
+            })
+        }
         _ => Ok(Block {
             bitmap,
             size,
@@ -214,7 +237,8 @@ fn compact_block(
 
 /// The search of [`max_len::fit`] for the width across the tape, compact. It only tries sizes up
 /// to a little above the one estimated from a render at `--min-font-size`, as the ink width
-/// grows almost in proportion to the size and large sizes are slow to measure.
+/// grows almost in proportion to the size and large sizes are slow to measure. Without ink that
+/// limits the size (Q-248) it is the smallest one, or that of the largest line with its own size.
 fn search(
     context: &mut Context<'_>,
     lines: &[Line],
@@ -232,25 +256,25 @@ fn search(
         lines.to_vec()
     };
     let estimated = line::is_automatic(&fonts) && (!growing.is_empty() || lines.is_empty());
-    let min = style.settings.min_size();
-    let probe = if estimated {
-        let smallest = at_size(style, Some(min));
-        Some(context.probe(|context| text_block(context, &growing, &smallest, true))?)
-    } else {
-        None
-    };
     let compact =
         |context: &mut Context<'_>, style: &LabelStyle| text_block(context, lines, style, true);
-    let Some(probe) = probe else {
-        return max_len::fit(context, style, space, compact);
-    };
-    let width = probe.bitmap.width();
-    if width == 0 {
+    if !estimated {
         return max_len::fit(context, style, space, compact);
     }
-    let estimate = u64::from(min.as_centi_points()) * u64::from(space) / u64::from(width);
-    let estimate = FontSize::centi_points(u32::try_from(estimate).unwrap_or(u32::MAX));
-    let mut cap = size_search::above(estimate, min);
+    let min = style.settings.min_size();
+    let mut cap = line::largest(&fonts, min);
+    for size in [min, FontSize::points(VISIBLE_SIZE).max(min)] {
+        let probed = at_size(style, Some(size));
+        let probe = context.probe(|context| text_block(context, &growing, &probed, true))?;
+        let width = probe.bitmap.width();
+        if width > 0 {
+            let size = probe.size.unwrap_or(size);
+            let estimate = u64::from(size.as_centi_points()) * u64::from(space) / u64::from(width);
+            let estimate = FontSize::centi_points(u32::try_from(estimate).unwrap_or(u32::MAX));
+            cap = size_search::above(estimate, min);
+            break;
+        }
+    }
     if let Some(max) = style.settings.max_font_size {
         cap = cap.min(max);
     }

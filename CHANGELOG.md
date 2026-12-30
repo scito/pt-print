@@ -41,6 +41,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Fixed
 
+- Text without ink, e.g. `pt-print -r ' '`, prints nothing with `-r` and `--rotate-repeat`, as without them; until now it printed up to 37 cm of blank tape after more than a minute (FR-LAY-06, FR-LAY-07, Q-248). With `--fixed-length` it stays blank tape of this length.
 - The warning about the closest font and, with `--debug`, `using font file` are also shown if `--max-length` or `--fixed-length` reduces the font size; until now they were missing (FR-TXT-03).
 - `--cut-every` with an invalid value shows it as given, `'0100'` instead of `'100'` (FR-OUT-05).
 - `--debug` with `--compress` no longer prints a line for every empty raster line (FR-PRN-08, Q-59).

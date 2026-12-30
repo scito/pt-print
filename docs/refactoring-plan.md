@@ -148,7 +148,7 @@ Made during the implementation, for the final report.
 | M14.33 | Whether a series has a placeholder at all is asked once, by filling the texts with a record without values, instead of a `Cell` that remembers it | The answer is the same for every record; a changeable record would have had to pass through all closures that split the texts |
 | M14.33 | Nothing was left to do for "font settings applied once" | Since M14.28 `FontSettings::apply` is the only place; `JobSettings::apply` and the lines of a block both use it |
 | M14.33 | The copies of `LabelStyle` stay copies, but come from `with_settings` and `with_max_size` | Sharing the parts by reference would have added a lifetime to most functions of the layout, without a measurable gain |
-| M14.34 | What a rotated text without ink prints is the question Q-248 and not changed | The specification does not say it, and it is older than M14; found by the comparison of random command lines |
+| M14.34 | What a rotated text without ink prints is the question Q-248 and not changed in M14 | The specification does not say it, and it is older than M14; found by the comparison of random command lines |
 | M14.34 | Eleven functions stay above the 60 lines of D13, listed as R31 in the backlog | Each does one thing in a fixed order; splitting them only for the number would hide the flow. They are split when they are changed anyway |
 
 ## Where the findings on data structures and asymmetries are
