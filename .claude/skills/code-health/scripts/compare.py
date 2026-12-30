@@ -179,7 +179,7 @@ def run(program, line, empty_path):
             return {"exit code": f"no end after {TIMEOUT} s".encode()}
         if "-P" in line and done.returncode == 0:
             # the viewer runs on its own; without a label there is no picture
-            end = time.monotonic() + (2 if b"label length:" in done.stdout or b" labels, length:" in done.stdout else 0)
+            end = time.monotonic() + (10 if b"length: " in done.stdout else 0)
             while not (directory / "preview.png").exists() and time.monotonic() < end:
                 time.sleep(0.01)
         result = {"exit code": str(done.returncode).encode()}
