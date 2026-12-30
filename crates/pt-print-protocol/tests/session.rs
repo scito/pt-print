@@ -7,7 +7,9 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 
 use pt_print_protocol::device::find_by_name;
-use pt_print_protocol::session::{NoObserver, Page, PrintError, Profile, Session, StatusReadError};
+use pt_print_protocol::session::{
+    NoObserver, Page, PageSettings, PrintError, Profile, Session, StatusReadError,
+};
 use pt_print_protocol::status::error_bit;
 use pt_print_protocol::testing::{STATUS_REQUEST, annotated, fixtures};
 use pt_print_protocol::{DeviceInfo, RasterImage};
@@ -22,19 +24,14 @@ fn label() -> RasterImage {
 fn page(image: &RasterImage) -> Page<'_> {
     Page {
         image,
-        tape_px: 76,
-        media_type: 0x01,
-        width_mm: 12,
         first: true,
         continued: false,
-        chain: false,
-        precut: false,
-        auto_cut: false,
-        margin_dots: None,
-        high_resolution: false,
-        cut_each: None,
-        compress: false,
-        half_cut: false,
+        settings: PageSettings {
+            tape_px: 76,
+            media_type: 0x01,
+            width_mm: 12,
+            ..PageSettings::default()
+        },
     }
 }
 
@@ -59,9 +56,8 @@ impl Rig {
     /// Runs `body` on a started session; returns the snapshot of the byte stream.
     fn run(&self, name: &str, body: impl FnOnce(&mut Session<'_>)) -> String {
         let mut transport = self.mock.clone();
-        let mut observer = NoObserver;
         let (mut session, error) =
-            Session::start(&mut transport, &self.clock, &mut observer, device(name));
+            Session::start(&mut transport, &self.clock, NoObserver, device(name));
         assert_eq!(error, None);
         body(&mut session);
         session.close().unwrap();
@@ -135,9 +131,12 @@ fn nfr_14_reference_chain_precut_margin() {
     let snapshot = rig.run("PT-P710BT", |session| {
         let page = Page {
             continued: true,
-            chain: true,
-            precut: true,
-            margin_dots: Some(14),
+            settings: PageSettings {
+                chain: true,
+                precut: true,
+                margin_dots: Some(14),
+                ..page(&image).settings
+            },
             ..page(&image)
         };
         session.print_page(&page).unwrap().without_waiting();
@@ -152,7 +151,10 @@ fn fr_prn_08_compressed_raster_lines() {
     let rig = Rig::new();
     let compressed = rig.run("PT-P710BT", |session| {
         let page = Page {
-            compress: true,
+            settings: PageSettings {
+                compress: true,
+                ..page(&image).settings
+            },
             ..page(&image)
         };
         session.print_page(&page).unwrap().without_waiting();
@@ -169,7 +171,10 @@ fn fr_prn_08_flag_profiles_ignore_compress() {
         });
         let compressed = Rig::new().run(name, |session| {
             let page = Page {
-                compress: true,
+                settings: PageSettings {
+                    compress: true,
+                    ..page(&image).settings
+                },
                 ..page(&image)
             };
             session.print_page(&page).unwrap().without_waiting();
@@ -186,7 +191,10 @@ fn nfr_14_reference_pt_p750w_without_auto_status() {
     let snapshot = rig.run("PT-P750W", |session| {
         // PT-P750W has no precut flag: --auto-cut sends nothing
         let page = Page {
-            precut: true,
+            settings: PageSettings {
+                precut: true,
+                ..page(&image).settings
+            },
             ..page(&image)
         };
         session.print_page(&page).unwrap().wait_completed().unwrap();
@@ -221,10 +229,13 @@ fn nfr_14_flag_profiles_one_page() {
         snapshot.push('\n');
         snapshot.push_str(&rig.run(name, |session| {
             let page = Page {
-                tape_px,
-                chain: true,
                 continued: true,
-                precut: true,
+                settings: PageSettings {
+                    tape_px,
+                    chain: true,
+                    precut: true,
+                    ..page(&image).settings
+                },
                 ..page(&image)
             };
             session.print_page(&page).unwrap().without_waiting();
@@ -454,7 +465,10 @@ fn fr_prn_03_precut_only_with_flag() {
         rig.run(name, |session| {
             session
                 .print_page(&Page {
-                    precut: true,
+                    settings: PageSettings {
+                        precut: true,
+                        ..page(&image).settings
+                    },
                     ..page(&image)
                 })
                 .unwrap()
@@ -474,7 +488,10 @@ fn q_60_auto_cut_per_page_only_with_reference_profile() {
         rig.run(name, |session| {
             session
                 .print_page(&Page {
-                    auto_cut: true,
+                    settings: PageSettings {
+                        auto_cut: true,
+                        ..page(&image).settings
+                    },
                     ..page(&image)
                 })
                 .unwrap()
@@ -493,9 +510,12 @@ fn fr_prn_07_reference_high_resolution_before_the_margin() {
     let image = label();
     let snapshot = rig.run("PT-P710BT", |session| {
         let page = Page {
-            precut: true,
-            margin_dots: Some(28),
-            high_resolution: true,
+            settings: PageSettings {
+                precut: true,
+                margin_dots: Some(28),
+                high_resolution: true,
+                ..page(&image).settings
+            },
             ..page(&image)
         };
         session.print_page(&page).unwrap().without_waiting();
@@ -536,9 +556,12 @@ fn fr_prn_07_chain_bit_as_the_c_version() {
         ("PT-P900", false, vec![vec![0x1B, 0x69, 0x4B, 0x48]]),
     ] {
         let page = Page {
-            chain,
             continued: chain,
-            high_resolution: true,
+            settings: PageSettings {
+                chain,
+                high_resolution: true,
+                ..page(&image).settings
+            },
             ..page(&image)
         };
         assert_eq!(
@@ -549,8 +572,11 @@ fn fr_prn_07_chain_bit_as_the_c_version() {
     }
     // Without high resolution nothing changes: no ESC i K, the chain command of DM models.
     let page = Page {
-        chain: true,
         continued: true,
+        settings: PageSettings {
+            chain: true,
+            ..page(&image).settings
+        },
         ..page(&image)
     };
     assert_eq!(advanced_modes("PT-P710BT", &page), Vec::<Vec<u8>>::new());
@@ -572,7 +598,10 @@ fn fr_prn_07_media_type_09_on_laminated_only_models() {
         let rig = Rig::new();
         rig.run(name, |session| {
             let page = Page {
-                high_resolution,
+                settings: PageSettings {
+                    high_resolution,
+                    ..page(&image).settings
+                },
                 ..page(&image)
             };
             session.print_page(&page).unwrap().without_waiting();

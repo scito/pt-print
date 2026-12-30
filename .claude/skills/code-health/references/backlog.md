@@ -22,7 +22,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R10 | D7 | One helper for errors that `-f` tolerates, one event `Forced(error)` | 2 | 2 | medium |
 | R11 | D15 | One `Limit` (option, length, fixed or maximum) and one search for the font size instead of 3–4 | 3 | 2 | low |
 | R12 | D15 | One layout flow for text and Markdown; drawing and measuring a line stays different | 3 | 3 | medium |
-| R13 | D13 | Split `core/printer.rs`: connecting, printing and cutting, margins and resolution, preview adapter; `print` and `show_inserted` share their steps | 3 | 1 | low |
 | R14 | D12 | `supports(model, option)` and one event for ignored options | 2 | 1 | medium |
 | R15 | D13 | Split `render/text.rs` (faces, engine, messages, layout) and `compose.rs`; one list of parts instead of images, inverted and margins | 2 | 1 | low |
 | R16 | D5 | One table of names per value enum (about 10) for parsing, output and completion | 2 | 1 | medium |

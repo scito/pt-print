@@ -89,7 +89,7 @@ sequenceDiagram
 
 ### Printing, `--cut`, `--info`, `-w` with a printer (M3; Bluetooth M5)
 
-The printer is opened either by USB discovery (first device of the device table) or, with `-B`, by the `BluetoothConnector` (RFCOMM to the paired address, device profile from `--model`, FR-BT-02). Everything after opening is the same for both. The modules of `core::printer` follow these steps: `connect` finds and opens the printer, `media` takes the width and the resolution from the status, `margins` the margins and the minimum length, `pages` sends the pages and cuts, `show` draws the preview; `events` and `error` are what the CLI gets to see.
+The printer is opened either by USB discovery (first device of the device table) or, with `-B`, by the `BluetoothConnector` (RFCOMM to the paired address, device profile from `--model`, FR-BT-02). Everything after opening is the same for both. The modules of `core::printer` follow these steps: `connect` finds and opens the printer, `media` takes the width and the resolution from the status, `margins` the margins and the minimum length, `pages` sends the pages and cuts, `show` prepares the labels for printing and draws their preview; `events` and `error` are what the CLI gets to see.
 
 ```mermaid
 sequenceDiagram
@@ -141,7 +141,7 @@ sequenceDiagram
     core-->>cli: Outcome::Spooled → lp output unchanged on stdout (Q-65)
 ```
 
-What lies around the label is decided in `core`: `Shown` in `printer::show` takes margins, blank tape and cuts from the same `Cutting` that prints, so that the preview and the print job do not diverge. `render::preview` only draws lengths in dots and knows no printer (FR-PRV-01, Q-192). What the preview says about a label besides its lengths comes with its image as `Contents`: `render::contents` takes the sizes with their columns and the errors that `-f` turned into warnings from the `RenderEvent`s of each job, and finds the black dots at the sides that were cut. `preview::captions` finds places for the sizes above the label before the image is created, as the rest goes to its header. The tape used is computed in `core::preview` from the strips of the same `Cutting`.
+What lies around the label is decided in `core`: `PrinterLabels` in `printer::show` renders the labels and holds margins, blank tape and cuts for both the preview and the print job, so that the preview and the print job do not diverge. `render::preview` only draws lengths in dots and knows no printer (FR-PRV-01, Q-192). What the preview says about a label besides its lengths comes with its image as `Contents`: `render::contents` takes the sizes with their columns and the errors that `-f` turned into warnings from the `RenderEvent`s of each job, and finds the black dots at the sides that were cut. `preview::captions` finds places for the sizes above the label before the image is created, as the rest goes to its header. The tape used is computed in `core::preview` from the strips of the same `Cutting`.
 
 The preview shares stdout and stdin with the rest of the CLI (`RefCell` in `run_request`), because `main` locks both streams once.
 

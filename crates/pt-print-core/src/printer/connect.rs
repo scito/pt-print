@@ -2,22 +2,22 @@
 //! Finding and opening the printer: USB, Bluetooth and serial ports (FR-USB-01, FR-BT, FR-PLT-02,
 //! FR-EXT-02, FR-EXT-14, FR-EXT-16).
 
-use std::cell::RefCell;
 use std::time::Duration;
 
 use pt_print_protocol::device::{
     DeviceFlags, find_by_name, find_by_usb_id, model_of_bluetooth_name,
 };
-use pt_print_protocol::session::Session;
 use pt_print_protocol::{
-    BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, PairedDevice, PairedState,
-    SerialPortKind, Transport, TransportError, UsbDeviceInfo,
+    BluetoothConnector, DeviceDiscovery, DeviceInfo, PairedDevice, PairedState, SerialPortKind,
+    Transport, TransportError, UsbDeviceInfo,
 };
 
 use super::Devices;
 use super::error::PrinterError;
-use super::events::{DebugSink, Event, Reporter, flush};
-use crate::request::{AUTO_BT_CHANNELS, BtAddress, BtChannel, DEFAULT_MODEL, Settings};
+use super::events::{DebugSink, Event, Reporter, Session, flush};
+use crate::request::{
+    AUTO_BT_CHANNELS, BtAddress, BtChannel, DEFAULT_MODEL, PrinterTarget, Settings,
+};
 
 /// A printer of the device table on USB (FR-USB-01, FR-EXT-02 `--list-connected-usb`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,39 +117,53 @@ pub fn paired_states(
         .collect()
 }
 
-/// Connects to the printer on the given RFCOMM channel or searches it (FR-BT-01, FR-BT-03);
-/// returns the channel used as well.
-pub(super) fn open_rfcomm(
-    devices: &mut Devices<'_>,
-    (address, model): (String, &'static DeviceInfo),
-    channel: BtChannel,
+/// An open connection to a printer.
+pub(super) struct Connection {
+    pub(super) device: DeviceInfo,
+    pub(super) transport: Box<dyn Transport>,
+    /// The RFCOMM channel used, also when found by `-N auto` (FR-BT-03).
+    pub(super) channel: Option<u32>,
+}
+
+/// Finds and opens the printer of `target`.
+pub(super) fn connect(
+    target: &PrinterTarget,
     settings: &Settings,
-    debug: &RefCell<Vec<String>>,
+    devices: &mut Devices<'_>,
     reporter: &mut dyn Reporter,
-) -> Result<(DeviceInfo, Box<dyn Transport>, u32), PrinterError> {
-    match channel {
-        BtChannel::Fixed(channel) => {
-            let (device, transport) =
-                open_bluetooth(devices.bluetooth, &address, channel, model, reporter)?;
-            Ok((device, transport, channel))
+) -> Result<Connection, PrinterError> {
+    match target {
+        PrinterTarget::Usb => open_usb(devices.discovery, settings.usb_serial.as_deref(), reporter),
+        PrinterTarget::Bluetooth {
+            address,
+            channel,
+            model,
+        } => {
+            let (address, model) = bluetooth_printer(devices.bluetooth, address, *model)?;
+            report_untested(model, reporter);
+            match channel {
+                BtChannel::Fixed(channel) => Ok(Connection {
+                    device: *model,
+                    transport: open_channel(devices.bluetooth, &address, *channel, reporter)?,
+                    channel: Some(*channel),
+                }),
+                BtChannel::Auto => search_channel(devices, &address, model, settings, reporter),
+            }
         }
-        BtChannel::Auto => {
-            let probe = Probe {
-                clock: devices.clock,
-                debug,
-                enabled: settings.debug,
-                timeout_s: settings.status_timeout(model),
-            };
-            let (channel, transport) =
-                search_channel(devices.bluetooth, &address, model, &probe, reporter)?;
-            Ok((*model, transport, channel))
+        PrinterTarget::BluetoothPort { port, model } => {
+            report_untested(model, reporter);
+            Ok(Connection {
+                device: **model,
+                transport: open_bluetooth_port(devices.bluetooth, port, reporter)?,
+                channel: None,
+            })
         }
     }
 }
 
 /// Address and device profile of the Bluetooth printer (FR-BT-02); with `auto` those of the only
 /// paired printer, where a `model` given takes precedence over its name (FR-EXT-16).
-pub(super) fn bluetooth_printer(
+fn bluetooth_printer(
     connector: &mut dyn BluetoothConnector,
     address: &BtAddress,
     model: Option<&'static DeviceInfo>,
@@ -180,11 +194,11 @@ fn serial_matches(usb: &UsbDeviceInfo, serial: &str) -> bool {
 
 /// Finds the first device of the table (FR-USB-01), with `--usb-serial` the first one with this
 /// serial number (FR-EXT-02), and opens it.
-pub(super) fn open_usb(
+fn open_usb(
     discovery: &mut dyn DeviceDiscovery,
     serial: Option<&str>,
     reporter: &mut dyn Reporter,
-) -> Result<(DeviceInfo, Box<dyn Transport>), PrinterError> {
+) -> Result<Connection, PrinterError> {
     let devices = discovery.devices().map_err(PrinterError::Enumerate)?;
     for usb in devices {
         let Some(device) = find_by_usb_id(usb.vendor_id, usb.product_id) else {
@@ -205,22 +219,24 @@ pub(super) fn open_usb(
             name: device.name,
             error,
         })?;
-        return Ok((*device, transport));
+        return Ok(Connection {
+            device: *device,
+            transport,
+            channel: None,
+        });
     }
     Err(serial.map_or(PrinterError::NotFound, |serial| {
         PrinterError::SerialNotFound(serial.to_owned())
     }))
 }
 
-/// Connects over RFCOMM with the device profile of `--model` (FR-BT-01, FR-BT-02).
-fn open_bluetooth(
+/// Connects to an RFCOMM channel (FR-BT-01).
+fn open_channel(
     connector: &mut dyn BluetoothConnector,
     address: &str,
     channel: u32,
-    model: &'static DeviceInfo,
     reporter: &mut dyn Reporter,
-) -> Result<(DeviceInfo, Box<dyn Transport>), PrinterError> {
-    report_untested(model, reporter);
+) -> Result<Box<dyn Transport>, PrinterError> {
     reporter.report(Event::Connecting {
         address: address.to_owned(),
         channel,
@@ -235,18 +251,9 @@ fn open_bluetooth(
             "invalid RFCOMM channel {channel}"
         )))
     })?;
-    let transport = connector
+    connector
         .connect(address, rfcomm_channel)
-        .map_err(connect_error)?;
-    Ok((*model, transport))
-}
-
-/// What a channel probe needs besides the connector (FR-BT-03).
-struct Probe<'a> {
-    clock: &'a dyn Clock,
-    debug: &'a RefCell<Vec<String>>,
-    enabled: bool,
-    timeout_s: u32,
+        .map_err(connect_error)
 }
 
 /// `-N auto` (FR-BT-03): tries channels 1–30 until one answers the status request (init and
@@ -254,44 +261,33 @@ struct Probe<'a> {
 /// a missing or invalid status go on to the next channel (Q-81); any other connection error
 /// stops. Each channel waits at least 1 s, also with `--timeout 0` (Q-80).
 fn search_channel(
-    connector: &mut dyn BluetoothConnector,
+    devices: &mut Devices<'_>,
     address: &str,
     model: &'static DeviceInfo,
-    probe: &Probe<'_>,
+    settings: &Settings,
     reporter: &mut dyn Reporter,
-) -> Result<(u32, Box<dyn Transport>), PrinterError> {
-    report_untested(model, reporter);
-    let timeout_s = probe.timeout_s.max(1);
-    for rfcomm_channel in AUTO_BT_CHANNELS {
-        let channel = u32::from(rfcomm_channel);
-        reporter.report(Event::Connecting {
-            address: address.to_owned(),
-            channel,
-        });
-        let mut transport = match connector.connect(address, rfcomm_channel) {
+) -> Result<Connection, PrinterError> {
+    let timeout_s = settings.status_timeout(model).max(1);
+    for channel in AUTO_BT_CHANNELS.map(u32::from) {
+        let mut transport = match open_channel(devices.bluetooth, address, channel, reporter) {
             Ok(transport) => transport,
-            Err(TransportError::Refused(_)) => continue,
-            Err(error) => {
-                return Err(PrinterError::Connect {
-                    address: address.to_owned(),
-                    channel,
-                    error,
-                });
-            }
+            Err(PrinterError::Connect {
+                error: TransportError::Refused(_),
+                ..
+            }) => continue,
+            Err(error) => return Err(error),
         };
-        let answered = {
-            let mut observer = DebugSink {
-                lines: probe.debug,
-                enabled: probe.enabled,
-            };
-            let (mut session, _) =
-                Session::start(transport.as_mut(), probe.clock, &mut observer, *model);
-            session.request_status(timeout_s).is_ok()
-        };
-        flush(reporter, probe.debug);
+        let sink = DebugSink::new(settings.debug);
+        let (mut session, _) = Session::start(transport.as_mut(), devices.clock, sink, *model);
+        let answered = session.request_status(timeout_s).is_ok();
+        flush(&mut session, reporter);
         if answered {
             reporter.report(Event::FoundChannel(channel));
-            return Ok((channel, transport));
+            return Ok(Connection {
+                device: *model,
+                transport,
+                channel: Some(channel),
+            });
         }
         let _ = transport.close();
     }
@@ -305,13 +301,11 @@ fn report_untested(model: &DeviceInfo, reporter: &mut dyn Reporter) {
     }
 }
 
-pub(super) fn open_bluetooth_port(
+fn open_bluetooth_port(
     connector: &mut dyn BluetoothConnector,
     port: &str,
-    model: &'static DeviceInfo,
     reporter: &mut dyn Reporter,
-) -> Result<(DeviceInfo, Box<dyn Transport>), PrinterError> {
-    report_untested(model, reporter);
+) -> Result<Box<dyn Transport>, PrinterError> {
     reporter.report(Event::ConnectingPort(port.to_owned()));
     let failed = |error| PrinterError::OpenPort {
         port: port.to_owned(),
@@ -322,8 +316,7 @@ pub(super) fn open_bluetooth_port(
             "incoming port, use the outgoing port".to_owned(),
         )));
     }
-    let transport = connector.open_port(port).map_err(failed)?;
-    Ok((*model, transport))
+    connector.open_port(port).map_err(failed)
 }
 
 /// Windows accepts no data on the incoming port of a paired printer, so every write would wait

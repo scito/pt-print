@@ -67,7 +67,7 @@ pub fn supported_models() -> Vec<PrinterModel> {
                 product_id: device.product_id,
                 dpi: device.dpi,
                 print_head_px: device.max_px,
-                minimum: minimum_label(device, profile, None, u32::from(device.dpi)),
+                minimum: minimum_label(device, None, u32::from(device.dpi)),
                 options: options
                     .into_iter()
                     .filter(|(_, has)| supported && *has)

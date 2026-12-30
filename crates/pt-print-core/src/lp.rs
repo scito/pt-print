@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Use case "print via `lp`" (FR-LP-01, FR-LP-02).
 
-use pt_print_render::Resolution;
-
-use crate::output::{Across, Lengths, Ports, UseCaseError, images, note_too_long, render};
-use crate::preview::{self, Pieces, Tape};
-use crate::printer::{Reporter, forward};
+use crate::output::{Drawn, Ports, UseCaseError, lp_surface};
+use crate::printer::Reporter;
 use crate::request::{LabelRequest, LpTarget};
 
 /// Hands a PNG to the print spooler (port; the CLI runs `lp`, NFR-14).
@@ -54,37 +51,16 @@ pub(crate) fn print(
     ports: &mut Ports<'_>,
     reporter: &mut dyn Reporter,
 ) -> Result<Option<Spooled>, UseCaseError> {
-    let mut events = Vec::new();
-    // --high-resolution is V10 with -L; from the configuration it has no effect (FR-PRN-07).
-    let resolution = Resolution::square(lp.dpi);
-    let labels = render(
-        request,
-        Across::new(lp.width_px),
-        resolution,
-        ports,
-        &mut events,
-    );
-    forward(reporter, events);
-    let rendered = labels?;
-    if rendered.labels.is_empty() {
+    // --high-resolution is V10 with -L; from the configuration it has no effect (FR-PRN-07), as
+    // --margin.
+    let surface = lp_surface(lp);
+    let resolution = surface.lengths.resolution;
+    let Some(drawn) = Drawn::new(request, surface, None, ports, reporter)? else {
         return Ok(None);
-    }
-    let labels = images(&rendered.labels);
-    // Without a printer status: tape (FR-PRN-06).
-    let lengths = Lengths::new(resolution, None, None);
-    note_too_long(request, &labels, lengths, reporter);
-    let tape = Tape::of_width(lp.width_px);
-    let pieces = Pieces {
-        shown: preview::labels_shown(request),
-        ..Pieces::default()
     };
-    preview::confirm(
-        &request.settings,
-        || preview::image(&rendered.labels, &tape, pieces, resolution),
-        &lengths.of(request, &labels),
-        ports,
-    )?;
-    let pngs = labels
+    drawn.confirm(ports, reporter)?;
+    let pngs = drawn
+        .images
         .iter()
         .map(|label| {
             label
@@ -102,8 +78,9 @@ pub(crate) fn print(
             for (index, png) in pngs.iter().enumerate() {
                 let result = ports.spooler.print(png, &lp.options);
                 let copy = (copies > 1).then_some((copy, copies));
-                output
-                    .extend(result.map_err(|error| rendered.located(request, index, copy, error))?);
+                output.extend(
+                    result.map_err(|error| drawn.rendered.located(request, index, copy, error))?,
+                );
             }
         }
     }

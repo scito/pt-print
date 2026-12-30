@@ -24,14 +24,13 @@ const DM_MARGIN_DOTS: u32 = 1;
 /// `dpi` along the tape, also the default margin in high resolution (FR-PRN-07).
 pub(crate) fn minimum_label(
     device: &DeviceInfo,
-    profile: Profile,
     margin: Option<Ends>,
     dpi: u32,
 ) -> Option<MinimumLength> {
     let tape_cmm = u32::from(device.min_tape_cmm?);
     // the printer margin; a larger end is part of the image (Q-142)
     let margin = match margin {
-        Some(margin) if profile.is_reference() => printer_margin(margin, dpi),
+        Some(margin) if takes_margin(device) => printer_margin(margin, dpi),
         _ => default_margin(device),
     };
     Length::CentiMm(tape_cmm)
@@ -45,9 +44,14 @@ pub(crate) fn minimum_label(
 /// otherwise the ones the printer keeps by itself.
 pub(super) fn margins(device: &DeviceInfo, margin: Option<Ends>, dpi: u32) -> (u32, u32) {
     match margin {
-        Some(margin) if Profile::of(device).is_reference() => margin.to_px(dpi),
+        Some(margin) if takes_margin(device) => margin.to_px(dpi),
         _ => (default_margin(device), default_margin(device)),
     }
+}
+
+/// Whether the printer takes `--margin` (`ESC i d`, FR-PRN-05).
+fn takes_margin(device: &DeviceInfo) -> bool {
+    Profile::of(device).is_reference()
 }
 
 /// The margin in dots without a margin command (Q-103, E28).
@@ -64,10 +68,10 @@ fn default_margin(device: &DeviceInfo) -> u32 {
 pub(super) fn with_margin_lines(
     labels: Vec<Bitmap>,
     margin: Option<Ends>,
-    profile: Profile,
+    device: &DeviceInfo,
     dpi: u32,
 ) -> Vec<Bitmap> {
-    match margin.filter(|_| profile.is_reference()) {
+    match margin.filter(|_| takes_margin(device)) {
         Some(margin) => labels
             .iter()
             .map(|label| margin_lines(label, margin, dpi))
@@ -97,12 +101,11 @@ fn margin_lines(label: &Bitmap, margin: Ends, dpi: u32) -> Bitmap {
 pub(super) fn margin_dots(
     margin: Option<Ends>,
     device: &DeviceInfo,
-    profile: Profile,
     resolution: Resolution,
     reporter: &mut dyn Reporter,
 ) -> Option<u16> {
     let margin = margin?;
-    if !profile.is_reference() {
+    if !takes_margin(device) {
         reporter.report(Event::MarginIgnored(device.name));
         return None;
     }

@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The pages of a print job and where the tape is cut (FR-OUT-03, FR-OUT-05, FR-CUT).
 
-use std::cell::RefCell;
-
 use pt_print_protocol::device::DeviceFlags;
-use pt_print_protocol::session::{Page, PrintError, Profile, Session};
-use pt_print_protocol::{DeviceInfo, RasterImage, raster};
-use pt_print_render::{Bitmap, join};
+use pt_print_protocol::{DeviceInfo, Page, PageSettings, PrintError, Profile, RasterImage, raster};
+use pt_print_render::{Bitmap, Resolution, join};
 
 use super::Outcome;
 use super::error::PrinterError;
-use super::events::{DoneLabel, Event, Reporter, flush};
+use super::events::{DoneLabel, Event, Reporter, Session, flush};
 use super::margins::DEFAULT_MARGIN_DOTS;
+use super::show::PrinterLabels;
 use crate::output::UseCaseError;
 use crate::preview::Strips;
 use crate::records::RecordPlace;
@@ -20,8 +18,13 @@ use crate::request::{LabelRequest, Settings};
 /// Where the `LC` models lose a raster line with auto cut, in dots after the cut, and how many
 /// lines to send twice for it: at the printer dpi and with high resolution (measured on the
 /// PT-P710BT, 180 dpi; FR-PRN-10, Q-150, device tests Z1-Z12).
-pub(super) const LOST_LINE: (u32, u32) = (161, 1);
-pub(super) const LOST_LINES_HIGH_RESOLUTION: (u32, u32) = (320, 2);
+pub(super) fn lost_line(resolution: Resolution) -> (u32, u32) {
+    if resolution.stretch() > 1 {
+        (320, 2)
+    } else {
+        (161, 1)
+    }
+}
 
 /// Where the tape is cut (FR-OUT-05, FR-CUT).
 pub(super) struct Cutting {
@@ -73,6 +76,26 @@ impl Cutting {
             1
         };
         strips + u32::from(self.cut_first)
+    }
+
+    /// `--compensate-cut` (FR-PRN-10): if the pages are sent with auto cut, each gets the raster
+    /// line twice that the printer loses when it stops to cut, unless the page ends before that
+    /// place or would get longer than `maximum` (FR-PRN-06).
+    pub(super) fn compensate(&mut self, resolution: Resolution, margin: Option<u16>, maximum: u32) {
+        if !(self.precut || self.job.auto_cut()) {
+            return;
+        }
+        let (place, count) = lost_line(resolution);
+        // A place in the margin needs no compensation.
+        let Some(line) = place.checked_sub(margin.map_or(DEFAULT_MARGIN_DOTS, u32::from)) else {
+            return;
+        };
+        for image in &mut self.job.images {
+            let doubled = image.with_lines_doubled(line, count);
+            if doubled.length() <= maximum {
+                *image = doubled;
+            }
+        }
     }
 
     /// Whether the first page of `device` has auto cut, which cuts off the blank tape between
@@ -154,9 +177,7 @@ impl JobPages {
             joined: Some(strips),
         })
     }
-}
 
-impl JobPages {
     /// Number of pages of the job.
     fn total(&self) -> u32 {
         self.copies
@@ -164,59 +185,59 @@ impl JobPages {
     }
 
     /// Auto cut in every page (Q-60, Q-92), also without `--auto-cut`.
-    fn auto_cut(&self) -> bool {
+    pub(super) fn auto_cut(&self) -> bool {
         self.total() > 1 && !self.strips.several()
     }
 }
 
-/// What the page loop needs (FR-OUT-03, FR-OUT-05).
-#[allow(clippy::struct_excessive_bools)] // independent switches of the request and transport
-pub(super) struct Plan<'p> {
-    pub(super) pages: &'p PageInput,
-    pub(super) job: &'p JobPages,
-    pub(super) margin: Option<u16>,
-    pub(super) cut_each: Option<u8>,
-    pub(super) precut: bool,
-    /// The first page starts a new job (after the cut of `cut_first`, reference models).
-    pub(super) new_job: bool,
-    pub(super) chain: bool,
-    pub(super) reference: bool,
-    pub(super) bluetooth: bool,
-}
-
-/// Sends every copy of every section (FR-OUT-03), cut as `-C` and `--cut-every` say (FR-CUT,
-/// FR-OUT-05). `located` adds the record to an error, from its section and copy (FR-EXT-08).
+/// Prints the labels (FR-PRN, FR-OUT-03): the cut before them, then every copy of every section,
+/// cut as `-C` and `--cut-every` say (FR-CUT, FR-OUT-05). `settings` say how the pages are sent.
 pub(super) fn print_pages(
     session: &mut Session<'_>,
-    plan: &Plan<'_>,
+    labels: &PrinterLabels<'_>,
+    settings: PageSettings,
+    bluetooth: bool,
     reporter: &mut dyn Reporter,
-    (debug, debug_on): (&RefCell<Vec<String>>, bool),
-    located: &dyn Fn(u32, Option<(u32, u32)>, PrinterError) -> UseCaseError,
-    progress: Option<&dyn Fn(u32) -> Option<RecordPlace>>,
 ) -> Result<Outcome, UseCaseError> {
-    let Plan {
-        pages,
-        job,
-        margin,
-        cut_each,
-        precut,
-        new_job,
-        chain,
-        reference,
-        bluetooth,
-    } = *plan;
+    let PrinterLabels {
+        request,
+        rendered,
+        cutting,
+        ..
+    } = labels;
+    let Cutting { job, cut_each, .. } = cutting;
+    let reference = session.profile().is_reference();
+    let chain = request.settings.chain;
+    if cutting.cut_first {
+        // FR-OUT-05, Q-123 (2): a cut of its own as the standalone -C, then the strips.
+        cut(
+            session,
+            PageSettings { chain, ..settings },
+            bluetooth,
+            reporter,
+        )?;
+    }
+    let settings = PageSettings {
+        // -C after the last section cuts even with --chain (Q-92).
+        chain: chain && !request.cut_after,
+        precut: cutting.precut,
+        auto_cut: job.auto_cut(),
+        cut_each: *cut_each,
+        margin_dots: labels.margin,
+        ..settings
+    };
     let strips = job.strips;
     let sections = u32::try_from(job.order.len()).unwrap_or(u32::MAX);
     let total = job.total();
-    let mut new_job = new_job;
+    // after a cut of its own the first page starts a new job
+    let mut new_job = reference && cutting.cut_first;
     for (index, &page) in (0..total).zip(job.order.iter().cycle()) {
-        let image = &job.images[page];
         let last = index + 1 == total;
         let (copy, section) = (index / sections, index % sections);
         // -C cuts between sections, --cut-every between copies (FR-CUT, FR-OUT-05).
         let cut_after = !last && (section + 1 < sections || strips.ends_strip(copy));
         let continued = if last {
-            chain
+            settings.chain
         } else if reference {
             // Strips of one copy: auto cut in every page (Q-60, Q-92); longer strips: one job
             // per strip, ended with 1A (Q-121 (a)).
@@ -226,28 +247,31 @@ pub(super) fn print_pages(
             cut_each.is_some() || !cut_after
         };
         let several = (job.copies > 1).then_some((copy + 1, job.copies));
-        let located = |error| located(section, several, error);
+        // FR-EXT-08: an error names the record
+        let located =
+            |error: PrinterError| rendered.located(request, section as usize, several, error);
         if new_job {
             let next = session.next_job().map_err(PrinterError::Print);
             next.map_err(located)?;
         }
         let page = Page {
+            image: &job.images[page],
             first: index == 0 || new_job,
-            auto_cut: job.auto_cut(),
-            cut_each,
-            ..pages.page(image, index, continued, chain, precut, margin)
+            continued,
+            settings,
         };
         // Reference models wait after every page, with --chain after the last one too (E22,
         // Q-118); over Bluetooth the others wait after the last one, except with --chain
         // (FR-STS-02).
-        let wait = reference || (bluetooth && last && !chain);
-        print_page(session, &page, reporter, debug, wait, debug_on).map_err(located)?;
-        if let Some(place_of) = progress
-            && let Some(label) = job
-                .joined
+        let wait = reference || (bluetooth && last && !settings.chain);
+        print_page(session, &page, wait, reporter).map_err(located)?;
+        let place = |section: u32| rendered.place(request, section as usize);
+        let done = || {
+            job.joined
                 .map(|strips| done_strip(strips, index))
-                .or_else(|| done_label(place_of, section, sections, several))
-        {
+                .or_else(|| done_label(&place, section, sections, several))
+        };
+        if let Some(label) = request.settings.verbose.then(done).flatten() {
             reporter.report(Event::LabelDone {
                 label,
                 printed: wait,
@@ -256,6 +280,65 @@ pub(super) fn print_pages(
         new_job = reference && strips.several() && cut_after;
     }
     Ok(Outcome::Printed { pages: total })
+}
+
+/// Cuts at once (FR-CUT): one white raster line of the print width, then 1A (E26).
+pub(super) fn cut(
+    session: &mut Session<'_>,
+    settings: PageSettings,
+    bluetooth: bool,
+    reporter: &mut dyn Reporter,
+) -> Result<(), PrinterError> {
+    let page = Page {
+        image: &RasterImage::blank(1, settings.tape_px),
+        first: true,
+        continued: false,
+        // A cut of its own is a full cut (FR-PRN-09).
+        settings: PageSettings {
+            half_cut: false,
+            ..settings
+        },
+    };
+    // Bluetooth always waits for the end of printing (FR-STS-02).
+    let wait = session.profile().is_reference() || bluetooth;
+    print_page(session, &page, wait, reporter).map_err(|error| match error {
+        PrinterError::Print(inner) | PrinterError::TooLarge(inner) => PrinterError::Cut(inner),
+        other => other,
+    })
+}
+
+fn print_page(
+    session: &mut Session<'_>,
+    page: &Page<'_>,
+    wait: bool,
+    reporter: &mut dyn Reporter,
+) -> Result<(), PrinterError> {
+    let device = *session.device();
+    if page.image.height() <= page.settings.tape_px {
+        reporter.report(Event::ImageSize {
+            length: page.image.length(),
+            height: page.image.height(),
+        });
+        if session.observer().enabled {
+            reporter.report(Event::Offset {
+                max_px: device.max_px,
+                offset: raster::offset(device.max_px, page.image.height(), device.pin_offset),
+            });
+        }
+    }
+    let result = match session.print_page(page) {
+        Ok(printing) if wait => printing.wait_completed(),
+        Ok(printing) => {
+            printing.without_waiting();
+            Ok(())
+        }
+        Err(error) => Err(error),
+    };
+    flush(session, reporter);
+    result.map_err(|error| match error {
+        PrintError::ImageTooLarge { .. } => PrinterError::TooLarge(error),
+        other => PrinterError::Print(other),
+    })
 }
 
 /// The label that the page of `section` completes for `-v` (FR-EXT-19): its record if the next
@@ -314,156 +397,13 @@ fn precut(
     (precut, false)
 }
 
-/// Cuts at once (FR-CUT): one white raster line of `print_width`, then 1A (E26).
-pub(super) fn cut(
-    session: &mut Session<'_>,
-    pages: &PageInput,
-    settings: &Settings,
-    reporter: &mut dyn Reporter,
-    debug: &RefCell<Vec<String>>,
-    wait: bool,
-) -> Result<(), PrinterError> {
-    let image = RasterImage::blank(1, pages.tape_px);
-    // A cut of its own is a full cut (FR-PRN-09).
-    let page = Page {
-        half_cut: false,
-        ..pages.page(&image, 0, false, settings.chain, false, None)
-    };
-    print_page(session, &page, reporter, debug, wait, settings.debug).map_err(|error| match error {
-        PrinterError::Print(inner) | PrinterError::TooLarge(inner) => PrinterError::Cut(inner),
-        other => other,
-    })
-}
-
-#[allow(clippy::struct_excessive_bools)] // independent switches of the request
-pub(super) struct PageInput {
-    pub(super) tape_px: u32,
-    pub(super) media_type: u8,
-    pub(super) width_mm: u8,
-    pub(super) high_resolution: bool,
-    pub(super) compress: bool,
-    pub(super) half_cut: bool,
-    pub(super) compensate_cut: bool,
-}
-
-impl PageInput {
-    /// `--compress`, `--halfcut` and `--compensate-cut` where the device has them, with their
-    /// warnings (FR-PRN-08, FR-PRN-09, FR-PRN-10).
-    pub(super) fn switches(
-        &mut self,
-        settings: &Settings,
-        device: &DeviceInfo,
-        profile: Profile,
-        reporter: &mut dyn Reporter,
-    ) {
-        self.compress = compress(settings, device, profile, reporter);
-        self.half_cut = half_cut(settings, device, reporter);
-        self.compensate_cut = compensate_cut(settings, device, reporter);
-    }
-
-    /// `--compensate-cut` (FR-PRN-10): if the pages of `job` are sent with auto cut, each gets
-    /// the raster line twice that the printer loses when it stops to cut, unless the page ends
-    /// before that place or would get longer than `maximum` (FR-PRN-06).
-    pub(super) fn compensated(
-        &self,
-        mut job: JobPages,
-        precut: bool,
-        margin: Option<u16>,
-        maximum: u32,
-    ) -> JobPages {
-        if !self.compensate_cut || !(precut || job.auto_cut()) {
-            return job;
-        }
-        let (place, count) = if self.high_resolution {
-            LOST_LINES_HIGH_RESOLUTION
-        } else {
-            LOST_LINE
-        };
-        // A place in the margin needs no compensation.
-        let Some(line) = place.checked_sub(margin.map_or(DEFAULT_MARGIN_DOTS, u32::from)) else {
-            return job;
-        };
-        for image in &mut job.images {
-            let doubled = image.with_lines_doubled(line, count);
-            if doubled.length() <= maximum {
-                *image = doubled;
-            }
-        }
-        job
-    }
-
-    fn page<'i>(
-        &self,
-        image: &'i RasterImage,
-        index: u32,
-        continued: bool,
-        chain: bool,
-        precut: bool,
-        margin_dots: Option<u16>,
-    ) -> Page<'i> {
-        Page {
-            image,
-            tape_px: self.tape_px,
-            media_type: self.media_type,
-            width_mm: self.width_mm,
-            first: index == 0,
-            continued,
-            chain,
-            precut,
-            auto_cut: false,
-            margin_dots,
-            high_resolution: self.high_resolution,
-            cut_each: None,
-            compress: self.compress,
-            half_cut: self.half_cut,
-        }
-    }
-}
-
-fn print_page(
-    session: &mut Session<'_>,
-    page: &Page<'_>,
-    reporter: &mut dyn Reporter,
-    debug: &RefCell<Vec<String>>,
-    wait: bool,
-    debug_on: bool,
-) -> Result<(), PrinterError> {
-    let device = *session.device();
-    if page.image.height() <= page.tape_px {
-        reporter.report(Event::ImageSize {
-            length: page.image.length(),
-            height: page.image.height(),
-        });
-        if debug_on {
-            reporter.report(Event::Offset {
-                max_px: device.max_px,
-                offset: raster::offset(device.max_px, page.image.height(), device.pin_offset),
-            });
-        }
-    }
-    let result = match session.print_page(page) {
-        Ok(printing) if wait => printing.wait_completed(),
-        Ok(printing) => {
-            printing.without_waiting();
-            Ok(())
-        }
-        Err(error) => Err(error),
-    };
-    flush(reporter, debug);
-    result.map_err(|error| match error {
-        PrintError::ImageTooLarge { .. } => PrinterError::TooLarge(error),
-        other => PrinterError::Print(other),
-    })
-}
-
 /// `--compress` for reference models; a warning and `false` for the others (FR-PRN-08).
-fn compress(
+pub(super) fn compress(
     settings: &Settings,
     device: &DeviceInfo,
-    profile: Profile,
     reporter: &mut dyn Reporter,
 ) -> bool {
-    if settings.compress && !profile.is_reference() {
+    if settings.compress && !Profile::of(device).is_reference() {
         reporter.report(Event::CompressIgnored(device.name));
         return false;
     }
@@ -471,7 +411,11 @@ fn compress(
 }
 
 /// `--halfcut` for models with a half cutter; a warning and `false` for the others (FR-PRN-09).
-fn half_cut(settings: &Settings, device: &DeviceInfo, reporter: &mut dyn Reporter) -> bool {
+pub(super) fn half_cut(
+    settings: &Settings,
+    device: &DeviceInfo,
+    reporter: &mut dyn Reporter,
+) -> bool {
     if settings.halfcut && !device.flags.contains(DeviceFlags::HALF_CUT) {
         reporter.report(Event::HalfCutIgnored(device.name));
         return false;
@@ -481,7 +425,11 @@ fn half_cut(settings: &Settings, device: &DeviceInfo, reporter: &mut dyn Reporte
 
 /// `--compensate-cut` for models that lose a raster line at the cut; a warning and `false` for
 /// the others (FR-PRN-10).
-fn compensate_cut(settings: &Settings, device: &DeviceInfo, reporter: &mut dyn Reporter) -> bool {
+pub(super) fn compensate_cut(
+    settings: &Settings,
+    device: &DeviceInfo,
+    reporter: &mut dyn Reporter,
+) -> bool {
     if settings.compensate_cut && !device.flags.contains(DeviceFlags::LOSES_LINE_AT_CUT) {
         reporter.report(Event::CompensateCutIgnored(device.name));
         return false;

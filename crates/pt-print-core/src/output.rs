@@ -6,16 +6,16 @@ use std::path::{Path, PathBuf};
 use pt_print_protocol::{MaximumLength, tape};
 use pt_print_render::{
     Bitmap, FontProvider, FontSize, ImageSource, Label, LabelStyle, MM_PER_INCH, RenderError,
-    RenderEvent, Resolution, render_with_margins,
+    RenderEvent, Resolution, TapePreview, render_with_margins,
 };
 
 use crate::lp::{SpoolError, Spooler};
 use crate::preview::{
     self, LabelLengths, MinimumLength, Pieces, Preview, PreviewError, Strips, Tape,
 };
-use crate::printer::{Event, Reporter, forward, inserted_tape};
+use crate::printer::{Event, Reporter, inserted_tape};
 use crate::records::{RecordPlace, Records};
-use crate::request::{Action, LabelRequest, Settings, WidthSource};
+use crate::request::{Action, LabelRequest, LpTarget, Settings, WidthSource};
 use crate::text_file::STDIN;
 
 /// Render dpi with `--force-tape-width` (E2: 180 dpi, as the C version renders text).
@@ -122,8 +122,8 @@ pub fn write_png(
     let Action::WritePng { path, width } = &request.action else {
         return Err(UseCaseError::NotImplemented("this output"));
     };
-    let (across, lengths, tape) = without_printer(width, &request.settings, reporter)?;
-    write_labels(request, path, across, lengths, &tape, ports, reporter)
+    let surface = without_printer(width, request, reporter)?;
+    write_labels(request, path, surface, ports, reporter)
 }
 
 /// Shows the label of a [`Action::Preview`] request with a tape width in pixels (FR-PRV-01,
@@ -134,22 +134,88 @@ pub(crate) fn show(
     ports: &mut Ports<'_>,
     reporter: &mut dyn Reporter,
 ) -> Result<(), UseCaseError> {
-    let (across, lengths, tape) = without_printer(width, &request.settings, reporter)?;
-    let resolution = lengths.resolution;
-    let mut events = Vec::new();
-    let labels = render(request, across, resolution, ports, &mut events);
-    forward(reporter, events);
-    let labels = labels?.labels;
-    if labels.is_empty() {
+    let surface = without_printer(width, request, reporter)?;
+    let margins = margins(request, &surface);
+    let Some(drawn) = Drawn::new(request, surface, margins, ports, reporter)? else {
         return Ok(());
-    }
-    let pieces = Pieces {
-        margins: request.settings.margin.map(|m| m.to_px(resolution.along)),
-        shown: preview::labels_shown(request),
-        ..Pieces::default()
     };
-    let image = preview::image(&labels, &tape, pieces, resolution);
-    preview::show(&image, &lengths.of(request, &images(&labels)), ports)
+    preview::show(&drawn.preview(), &drawn.lengths(), ports)
+}
+
+/// `--margin` in dots along the tape, part of the image without a printer (Q-191 (4)).
+fn margins(request: &LabelRequest, surface: &Surface) -> Option<(u32, u32)> {
+    let along = surface.lengths.resolution.along;
+    request.settings.margin.map(|margin| margin.to_px(along))
+}
+
+/// What the labels are rendered for.
+#[derive(Debug, Clone)]
+pub(crate) struct Surface {
+    pub across: Across,
+    pub lengths: Lengths,
+    pub tape: Tape,
+}
+
+/// The labels of a request that no printer of ours prints: for a file, `lp` or the preview.
+pub(crate) struct Drawn<'a> {
+    request: &'a LabelRequest,
+    surface: Surface,
+    pub rendered: Rendered,
+    /// Margins of the preview.
+    margins: Option<(u32, u32)>,
+    /// The images as they are written.
+    pub images: Vec<Bitmap>,
+}
+
+impl<'a> Drawn<'a> {
+    /// Renders the labels; `None` if there is nothing to render.
+    pub fn new(
+        request: &'a LabelRequest,
+        surface: Surface,
+        margins: Option<(u32, u32)>,
+        ports: &mut Ports<'_>,
+        reporter: &mut dyn Reporter,
+    ) -> Result<Option<Self>, UseCaseError> {
+        let rendered = render(request, &surface, ports, reporter)?;
+        let images = images(&rendered.labels);
+        Ok((!images.is_empty()).then_some(Self {
+            request,
+            surface,
+            rendered,
+            margins,
+            images,
+        }))
+    }
+
+    fn preview(&self) -> TapePreview {
+        let pieces = Pieces {
+            margins: self.margins,
+            shown: preview::labels_shown(self.request),
+            ..Pieces::default()
+        };
+        let Surface { lengths, tape, .. } = &self.surface;
+        preview::image(&self.rendered.labels, tape, pieces, lengths.resolution)
+    }
+
+    fn lengths(&self) -> LabelLengths {
+        self.surface.lengths.of(self.request, &self.images)
+    }
+
+    /// Before the output: a note for every label longer than a printer prints (FR-PRN-06), or
+    /// the question of `--preview`, which shows it with the lengths (FR-PRV-01).
+    pub fn confirm(
+        &self,
+        ports: &mut Ports<'_>,
+        reporter: &mut dyn Reporter,
+    ) -> Result<(), UseCaseError> {
+        let (settings, lengths) = (&self.request.settings, self.lengths());
+        if !settings.preview {
+            for label in lengths.too_long() {
+                reporter.report(Event::LongerThanMaximum(label));
+            }
+        }
+        preview::confirm(settings, || self.preview(), &lengths, ports)
+    }
 }
 
 /// The images of `labels`.
@@ -160,9 +226,10 @@ pub(crate) fn images(labels: &[Label]) -> Vec<Bitmap> {
 /// The label across the tape and its limits for a width that needs no printer.
 fn without_printer(
     width: &WidthSource,
-    settings: &Settings,
+    request: &LabelRequest,
     reporter: &mut dyn Reporter,
-) -> Result<(Across, Lengths, Tape), UseCaseError> {
+) -> Result<Surface, UseCaseError> {
+    let settings = &request.settings;
     // Without a printer status: tape (FR-PRN-06).
     let limits = |resolution| Lengths::new(resolution, None, None);
     match width {
@@ -185,22 +252,33 @@ fn without_printer(
                 full_width_helps: full.is_some_and(|full| full > print_width),
                 ..Across::new(print_width)
             };
-            let tape = match tape::find_by_px_180(*px) {
+            let tape = match known {
                 Some(known) => Tape::new(Some(known), false, edge),
                 None => Tape::of_width(*px),
             };
-            Ok((across, limits(resolution), tape))
+            Ok(Surface {
+                across,
+                lengths: limits(resolution),
+                tape,
+            })
         }
-        WidthSource::Tape { tape, model } => Ok(inserted_tape(settings, model, tape, reporter)),
-        WidthSource::Lp(lp) => Ok((
-            Across::new(lp.width_px),
-            limits(Resolution::square(lp.dpi)),
-            Tape::of_width(lp.width_px),
-        )),
+        WidthSource::Tape { tape, model } => {
+            Ok(inserted_tape(request, model, tape, reporter).surface)
+        }
+        WidthSource::Lp(lp) => Ok(lp_surface(lp)),
         // Needs the printer: handled by `crate::execute`.
         WidthSource::Printer(_) => Err(UseCaseError::NotImplemented(
             "the tape width without a printer",
         )),
+    }
+}
+
+/// The label for `lp`: only the width is known (FR-LP-01).
+pub(crate) fn lp_surface(lp: &LpTarget) -> Surface {
+    Surface {
+        across: Across::new(lp.width_px),
+        lengths: Lengths::new(Resolution::square(lp.dpi), None, None),
+        tape: Tape::of_width(lp.width_px),
     }
 }
 
@@ -209,44 +287,23 @@ fn without_printer(
 pub(crate) fn write_labels(
     request: &LabelRequest,
     path: &Path,
-    across: Across,
-    lengths: Lengths,
-    tape: &Tape,
+    mut surface: Surface,
     ports: &mut Ports<'_>,
     reporter: &mut dyn Reporter,
 ) -> Result<Vec<PngWritten>, UseCaseError> {
-    let settings = &request.settings;
-    let resolution = lengths.resolution;
     // The file shows the tape, without the overlap (FR-OUT-08).
-    let across = Across {
-        overlap: 0,
-        ..across
-    };
-    let mut events = Vec::new();
-    let labels = render(request, across, resolution, ports, &mut events);
-    forward(reporter, events);
-    let labels = labels?.labels;
-    if labels.is_empty() {
+    surface.across.overlap = 0;
+    let resolution = surface.lengths.resolution;
+    let margins = margins(request, &surface);
+    let Some(mut drawn) = Drawn::new(request, surface, margins, ports, reporter)? else {
         return Ok(Vec::new());
-    }
-    let margins = settings.margin.map(|margin| margin.to_px(resolution.along));
-    let (before, after) = margins.unwrap_or_default();
-    let files: Vec<Bitmap> = labels
-        .iter()
-        .map(|label| with_columns(&label.image, before, after))
-        .collect();
-    note_too_long(request, &files, lengths, reporter);
-    let pieces = Pieces {
-        margins,
-        shown: preview::labels_shown(request),
-        ..Pieces::default()
     };
-    preview::confirm(
-        settings,
-        || preview::image(&labels, tape, pieces, resolution),
-        &lengths.of(request, &files),
-        ports,
-    )?;
+    let (before, after) = margins.unwrap_or_default();
+    for image in &mut drawn.images {
+        *image = with_columns(image, before, after);
+    }
+    drawn.confirm(ports, reporter)?;
+    let files = drawn.images;
     let mut written = Vec::with_capacity(files.len());
     for (index, label) in files.iter().enumerate() {
         let path = if files.len() == 1 {
@@ -312,22 +369,6 @@ impl Lengths {
     }
 }
 
-/// `-w`, `-L` without `--preview`: a note for every label longer than a printer prints
-/// (FR-PRN-06); the preview shows it with the lengths.
-pub(crate) fn note_too_long(
-    request: &LabelRequest,
-    labels: &[Bitmap],
-    lengths: Lengths,
-    reporter: &mut dyn Reporter,
-) {
-    if request.settings.preview {
-        return;
-    }
-    for label in lengths.of(request, labels).too_long() {
-        reporter.report(Event::LongerThanMaximum(label));
-    }
-}
-
 /// `label.png` → `label-2.png`; without an extension `label` → `label-2` (FR-CUT).
 pub(crate) fn section_path(path: &Path, number: usize) -> PathBuf {
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
@@ -341,21 +382,38 @@ pub(crate) fn section_path(path: &Path, number: usize) -> PathBuf {
 /// Renders every section of `request` into one label each (FR-OUT-01, FR-CUT); sections that
 /// render nothing are left out. With `--full-width` every label has `across.overlap` rows more
 /// beyond each edge of the tape (FR-OUT-08). The records of a series get the same automatic font
-/// sizes (FR-EXT-08).
+/// sizes (FR-EXT-08). What happened is reported, also before an error.
 ///
 /// # Errors
 /// [`UseCaseError::Render`], in a series in [`UseCaseError::AtRecord`].
 pub(crate) fn render(
     request: &LabelRequest,
-    across: Across,
-    resolution: Resolution,
+    surface: &Surface,
+    ports: &mut Ports<'_>,
+    reporter: &mut dyn Reporter,
+) -> Result<Rendered, UseCaseError> {
+    let style = label_style(
+        &request.settings,
+        surface.across,
+        surface.lengths.resolution,
+    );
+    let mut events = Vec::new();
+    let rendered = render_sections(request, &style, ports, &mut events);
+    for event in events {
+        reporter.report(Event::Render(event));
+    }
+    rendered
+}
+
+fn render_sections(
+    request: &LabelRequest,
+    style: &LabelStyle,
     ports: &mut Ports<'_>,
     events: &mut Vec<RenderEvent>,
 ) -> Result<Rendered, UseCaseError> {
-    let style = label_style(&request.settings, across, resolution);
     let mut rendered = Rendered::default();
     if let Some(records) = &request.records {
-        for (section, (label, own)) in series(request, records, &style, ports)?
+        for (section, (label, own)) in series(request, records, style, ports)?
             .into_iter()
             .enumerate()
         {
@@ -370,7 +428,7 @@ pub(crate) fn render(
         return Ok(rendered);
     }
     for (section, jobs) in request.sections.iter().enumerate() {
-        let label = render_with_margins(jobs, &style, ports.fonts, ports.images, events)?;
+        let label = render_with_margins(jobs, style, ports.fonts, ports.images, events)?;
         rendered.push(section, label);
     }
     Ok(rendered)
@@ -407,8 +465,7 @@ impl Rendered {
         copy: Option<(u32, u32)>,
         error: impl Into<UseCaseError>,
     ) -> UseCaseError {
-        let section = self.sections.get(index).copied().unwrap_or_default();
-        let place = request.records.as_ref().and_then(|r| r.place(section));
+        let place = self.place(request, index);
         at_record(
             error.into(),
             place.map(|place| RecordPlace { copy, ..place }),

@@ -28,6 +28,8 @@ pub use pt_print_transport::{
     UsbPortDetails, bluetooth_connector,
 };
 pub use raster::RasterImage;
-pub use session::{Observer, Page, PrintError, Printing, Profile, Session, StatusReadError};
+pub use session::{
+    Observer, Page, PageSettings, PrintError, Printing, Profile, Session, StatusReadError,
+};
 pub use status::{Status, StatusError, StatusKind};
 pub use tape::{MaximumLength, TAPES, TapeInfo};

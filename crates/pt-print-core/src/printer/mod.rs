@@ -15,35 +15,26 @@ mod models;
 mod pages;
 mod show;
 
-use std::cell::RefCell;
-
-use pt_print_protocol::session::{Profile, Session, StatusReadError};
 use pt_print_protocol::{
-    BluetoothConnector, Clock, DeviceDiscovery, DeviceInfo, Status, StatusKind, TransportError,
-    tape,
+    BluetoothConnector, Clock, DeviceDiscovery, PageSettings, Status, StatusKind, StatusReadError,
+    TransportError, tape,
 };
-use pt_print_render::{Ends, Resolution};
 
 use crate::lp::Spooled;
-use crate::output::{
-    Lengths, PngWritten, Ports, UseCaseError, images, render, show, write_labels, write_png,
-};
+use crate::output::{PngWritten, Ports, UseCaseError, show, write_labels, write_png};
 use crate::preview::MinimumLength;
-use crate::records::RecordPlace;
 use crate::request::{Action, LabelRequest, OutputTarget, PrinterTarget, WidthSource};
 use crate::{lp, preview};
-use connect::{bluetooth_printer, open_bluetooth_port, open_rfcomm, open_usb};
-use events::{DebugSink, flush};
-use margins::{margin_dots, with_margin_lines};
-use media::{Media, across, resolution, tape_width_px};
-use pages::{Cutting, PageInput, Plan, cut, print_pages};
-use show::{Shown, show_inserted};
+use connect::{Connection, connect};
+use events::{DebugSink, Session, flush};
+use media::{Inserted, Media, resolution};
+use pages::{compensate_cut, compress, cut, half_cut, print_pages};
+use show::{PrinterLabels, show_inserted};
 
 pub use connect::{
     ConnectedPrinter, list_connected, list_paired, list_paired_within, paired_states,
 };
 pub use error::PrinterError;
-pub(crate) use events::forward;
 pub use events::{DoneLabel, Event, Reporter};
 pub(crate) use margins::minimum_label;
 pub(crate) use media::inserted_tape;
@@ -143,67 +134,54 @@ pub fn execute(
     if matches!(request.action, Action::WritePng { .. } | Action::Print(_)) {
         preview::check_question(&request.settings, ports)?;
     }
-    let debug = RefCell::new(Vec::new());
-    // `channel`: the RFCOMM channel used, also when found by `-N auto` (FR-BT-03).
-    let (device, mut transport, channel) = match target {
-        PrinterTarget::Usb => {
-            let serial = request.settings.usb_serial.as_deref();
-            let (device, transport) = open_usb(devices.discovery, serial, reporter)?;
-            (device, transport, None)
-        }
-        PrinterTarget::Bluetooth {
-            address,
-            channel,
-            model,
-        } => {
-            let printer = bluetooth_printer(devices.bluetooth, address, *model)?;
-            let settings = &request.settings;
-            let (device, transport, channel) =
-                open_rfcomm(devices, printer, *channel, settings, &debug, reporter)?;
-            (device, transport, Some(channel))
-        }
-        PrinterTarget::BluetoothPort { port, model } => {
-            let (device, transport) =
-                open_bluetooth_port(devices.bluetooth, port, model, reporter)?;
-            (device, transport, None)
-        }
-    };
-    let bluetooth = !matches!(target, PrinterTarget::Usb);
-    let mut observer = DebugSink {
-        lines: &debug,
-        enabled: request.settings.debug,
-    };
-    let (mut session, init_error) =
-        Session::start(transport.as_mut(), devices.clock, &mut observer, device);
+    let Connection {
+        device,
+        mut transport,
+        channel,
+    } = connect(target, &request.settings, devices, reporter)?;
+    let sink = DebugSink::new(request.settings.debug);
+    let (mut session, init_error) = Session::start(transport.as_mut(), devices.clock, sink, device);
     if let Some(error) = init_error {
         reporter.report(Event::InitFailed(error));
     }
-    let mut result = run_session(request, &mut session, ports, reporter, &debug, bluetooth);
-    // A serial port that accepts no data fails when the request is sent (Q-164).
-    let serial_port = matches!(target, PrinterTarget::BluetoothPort { .. });
-    if let Err(UseCaseError::Printer(PrinterError::Status(error))) = &result
-        && (matches!(error, StatusReadError::Timeout(_))
-            || (serial_port && *error == StatusReadError::Transport(TransportError::Timeout)))
-    {
-        // A wrong channel or a second connection both end here (device tests B1, B7, B10).
-        let error = error.clone();
-        match (target, channel) {
-            (PrinterTarget::Bluetooth { .. }, Some(channel)) => {
-                result = Err(PrinterError::BluetoothNoStatus { error, channel }.into());
-            }
-            (PrinterTarget::BluetoothPort { port, .. }, _) => {
-                result = Err(PrinterError::BluetoothPortNoStatus {
-                    error,
-                    port: port.clone(),
-                }
-                .into());
-            }
-            _ => {}
-        }
-    }
+    let bluetooth = !matches!(target, PrinterTarget::Usb);
+    let result = run_session(request, &mut session, bluetooth, ports, reporter)
+        .map_err(|error| without_status(error, target, channel));
+    flush(&mut session, reporter);
     let _ = session.close();
-    flush(reporter, &debug);
     result
+}
+
+/// No status reply over Bluetooth names the channel or the port: a wrong channel or a second
+/// connection both end there (device tests B1, B7, B10).
+fn without_status(
+    error: UseCaseError,
+    target: &PrinterTarget,
+    channel: Option<u32>,
+) -> UseCaseError {
+    let UseCaseError::Printer(PrinterError::Status(status)) = error else {
+        return error;
+    };
+    let no_reply = matches!(status, StatusReadError::Timeout(_));
+    match (target, channel) {
+        (PrinterTarget::Bluetooth { .. }, Some(channel)) if no_reply => {
+            PrinterError::BluetoothNoStatus {
+                error: status,
+                channel,
+            }
+        }
+        // A serial port that accepts no data fails when the request is sent (Q-164).
+        (PrinterTarget::BluetoothPort { port, .. }, _)
+            if no_reply || status == StatusReadError::Transport(TransportError::Timeout) =>
+        {
+            PrinterError::BluetoothPortNoStatus {
+                error: status,
+                port: port.clone(),
+            }
+        }
+        _ => PrinterError::Status(status),
+    }
+    .into()
 }
 
 /// The status before the job (FR-USB-03); an error, a turned off printer or an invalid status
@@ -213,13 +191,12 @@ fn printer_status(
     session: &mut Session<'_>,
     request: &LabelRequest,
     reporter: &mut dyn Reporter,
-    debug: &RefCell<Vec<String>>,
 ) -> Result<Status, PrinterError> {
     let timeout = request.settings.status_timeout(session.device());
     let status = session
         .request_status(timeout)
         .map_err(PrinterError::Status);
-    flush(reporter, debug);
+    flush(session, reporter);
     let status = status?;
     let tolerated = status.errors() != 0
         && match request.action {
@@ -252,68 +229,32 @@ fn check_tape(request: &LabelRequest, status: &Status) -> Result<(), PrinterErro
     })
 }
 
-/// `--margin` for the printer; with `-w` it is a part of the image instead (Q-191 (4)).
-fn printer_margins(request: &LabelRequest) -> Option<Ends> {
-    match request.action {
-        Action::WritePng { .. } => None,
-        _ => request.settings.margin,
-    }
-}
-
-/// The lengths of labels on the inserted tape.
-fn lengths_at(
-    request: &LabelRequest,
-    device: &DeviceInfo,
-    status: &Status,
-    resolution: Resolution,
-) -> Lengths {
-    let profile = Profile::of(device);
-    let minimum = minimum_label(device, profile, printer_margins(request), resolution.along);
-    Lengths::new(resolution, minimum, Some(status.media_type()))
-}
-
 fn run_session(
     request: &LabelRequest,
     session: &mut Session<'_>,
+    bluetooth: bool,
     ports: &mut Ports<'_>,
     reporter: &mut dyn Reporter,
-    debug: &RefCell<Vec<String>>,
-    bluetooth: bool,
 ) -> Result<Outcome, UseCaseError> {
     let settings = &request.settings;
-    let status = printer_status(session, request, reporter, debug)?;
+    let status = printer_status(session, request, reporter)?;
     let device = *session.device();
-    let tape_px = tape_width_px(&device, &status, reporter);
+    let media = Media::of(&device, &status, reporter);
     match &request.action {
         Action::Info(_) => {
             return Ok(Outcome::Info(InfoReport {
                 dpi: device.dpi,
                 max_px: device.max_px,
-                tape_px,
-                minimum: lengths_at(
-                    request,
-                    &device,
-                    &status,
-                    Resolution::square(u32::from(device.dpi)),
-                )
-                .minimum,
+                tape_px: media.print_width,
+                minimum: minimum_label(&device, settings.margin, u32::from(device.dpi)),
                 status,
             }));
         }
         Action::WritePng { path, .. } => {
             check_tape(request, &status)?;
-            let resolution = resolution(settings, &device, status.media_type(), reporter);
-            let lengths = lengths_at(request, &device, &status, resolution);
-            let across = across(settings, &device, Media::of(&status), tape_px, reporter);
-            let shown = Shown {
-                device: &device,
-                media: Media::of(&status),
-                across,
-                resolution,
-            };
-            let tape = shown.tape();
-            let written = write_labels(request, path, across, lengths, &tape, ports, reporter)?;
-            return Ok(Outcome::Png(written));
+            let resolution = resolution(settings, &device, media.media_type, reporter);
+            let surface = Inserted::new(request, &device, media, resolution, reporter).surface;
+            return write_labels(request, path, surface, ports, reporter).map(Outcome::Png);
         }
         _ => {}
     }
@@ -321,141 +262,41 @@ fn run_session(
     if let Some(text) = pt_print_protocol::status::error_text(status.errors()) {
         return Err(PrinterError::NotReady(text).into());
     }
-    let pages = PageInput {
-        tape_px,
+    let pages = PageSettings {
+        tape_px: media.print_width,
         media_type: status.media_type(),
         width_mm: status.media_width_mm(),
-        high_resolution: false,
-        compress: false,
-        half_cut: false,
-        compensate_cut: false,
+        chain: settings.chain,
+        ..PageSettings::default()
     };
     if let Action::Cut(_) = request.action {
-        // Bluetooth always waits for the end of printing (FR-STS-02).
-        let wait = session.profile().is_reference() || bluetooth;
-        cut(session, &pages, settings, reporter, debug, wait)?;
+        cut(session, pages, bluetooth, reporter)?;
         return Ok(Outcome::Cut);
     }
     check_tape(request, &status)?;
-    let printer = Printer {
-        device,
-        status,
-        bluetooth,
+    let resolution = resolution(settings, &device, media.media_type, reporter);
+    let mut pages = PageSettings {
+        high_resolution: resolution.stretch() > 1,
+        compress: compress(settings, &device, reporter),
+        half_cut: half_cut(settings, &device, reporter),
+        ..pages
     };
-    print(request, session, &printer, pages, ports, reporter, debug)
-}
-
-/// The printer of a print job.
-struct Printer {
-    device: DeviceInfo,
-    status: Status,
-    bluetooth: bool,
-}
-
-/// Renders the labels, shows the preview and prints them (FR-PRN, FR-OUT-03, FR-PRV-01).
-fn print(
-    request: &LabelRequest,
-    session: &mut Session<'_>,
-    printer: &Printer,
-    mut pages: PageInput,
-    ports: &mut Ports<'_>,
-    reporter: &mut dyn Reporter,
-    debug: &RefCell<Vec<String>>,
-) -> Result<Outcome, UseCaseError> {
-    let settings = &request.settings;
-    let Printer {
-        device,
-        status,
-        bluetooth,
-    } = printer;
-    let profile = session.profile();
-    let reference = profile.is_reference();
-    let tape_px = pages.tape_px;
-    let resolution = resolution(settings, device, status.media_type(), reporter);
-    pages.high_resolution = resolution.stretch() > 1;
-    pages.switches(settings, device, profile, reporter);
-    let mut lengths = lengths_at(request, device, status, resolution);
-    let across = across(settings, device, Media::of(status), tape_px, reporter);
+    let compensate = compensate_cut(settings, &device, reporter);
+    let inserted = Inserted::new(request, &device, media, resolution, reporter);
+    let across = inserted.surface.across;
     pages.tape_px = across.print_width + 2 * across.overlap;
-    let mut events = Vec::new();
-    let labels = render(request, across, resolution, ports, &mut events);
-    forward(reporter, events);
-    let rendered = labels?;
-    let labels = with_margin_lines(
-        images(&rendered.labels),
-        settings.margin,
-        profile,
-        resolution.along,
-    );
-    if labels.is_empty() {
+    let Some(mut labels) = PrinterLabels::new(request, inserted, ports, reporter)? else {
         return Ok(Outcome::Printed { pages: 0 });
-    }
-    let maximum = lengths.maximum.dots;
-    // FR-PRN-06: before the preview and before anything is sent.
-    if let Some(label) = lengths.of(request, &labels).too_long().next() {
-        let index = label.number.map_or(0, |number| number - 1);
-        return Err(rendered.located(request, index, None, PrinterError::TooLong(label)));
-    }
-    let margin = margin_dots(settings.margin, device, profile, resolution, reporter);
-    let cutting = Cutting::new(request, device, &labels, margin, maximum);
-    lengths.strips = cutting.copies.several().then_some(cutting.copies);
-    let shown = Shown {
-        device,
-        media: Media::of(status),
-        across,
-        resolution,
     };
-    preview::confirm(
-        settings,
-        || shown.image(request, &rendered.labels, &cutting),
-        &lengths.of(request, &labels),
-        ports,
-    )?;
-    let Cutting {
-        job,
-        cut_each,
-        precut,
-        cut_first,
-        ..
-    } = cutting;
-    let job = pages.compensated(job, precut, margin, maximum);
+    preview::confirm(settings, || labels.preview(), &labels.lengths, ports)?;
+    if compensate {
+        let maximum = labels.lengths.maximum.dots;
+        labels
+            .cutting
+            .compensate(resolution, labels.margin, maximum);
+    }
     if !settings.preview {
-        reporter.report(Event::LabelLengths(lengths.of(request, &labels)));
+        reporter.report(Event::LabelLengths(labels.lengths.clone()));
     }
-    if cut_first {
-        // FR-OUT-05, Q-123 (2): a cut of its own as the standalone -C, then the strips.
-        cut(
-            session,
-            &pages,
-            settings,
-            reporter,
-            debug,
-            reference || *bluetooth,
-        )?;
-    }
-    let plan = Plan {
-        pages: &pages,
-        job: &job,
-        margin,
-        cut_each,
-        precut,
-        new_job: reference && cut_first,
-        // -C after the last section cuts even with --chain (Q-92).
-        chain: settings.chain && !request.cut_after,
-        reference,
-        bluetooth: *bluetooth,
-    };
-    let located = |section: u32, copy, error: PrinterError| {
-        rendered.located(request, section as usize, copy, error)
-    };
-    let place = |section: u32| rendered.place(request, section as usize);
-    let progress: Option<&dyn Fn(u32) -> Option<RecordPlace>> = settings.verbose.then_some(&place);
-    print_pages(
-        session,
-        &plan,
-        reporter,
-        (debug, settings.debug),
-        &located,
-        progress,
-    )
+    print_pages(session, &labels, pages, bluetooth, reporter)
 }

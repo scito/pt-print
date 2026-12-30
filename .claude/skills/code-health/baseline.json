@@ -12,7 +12,7 @@
   "option name literal": 8.3,
   "long file": 4,
   "stale documentation": 0,
-  "clippy too_many_lines": 29,
-  "clippy too_many_arguments": 26,
+  "clippy too_many_lines": 28,
+  "clippy too_many_arguments": 18,
   "clippy cognitive_complexity": 3
 }

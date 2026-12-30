@@ -3,34 +3,15 @@
 //! FR-OUT-08, FR-PRN-07).
 
 use pt_print_protocol::device::DeviceFlags;
-use pt_print_protocol::session::Profile;
 use pt_print_protocol::status::{MEDIA_TYPE_LAMINATED, error_bit};
 use pt_print_protocol::{DeviceInfo, Status, TapeInfo, tape};
-use pt_print_render::Resolution;
+use pt_print_render::{Ends, Resolution};
 
 use super::events::{Event, Reporter};
 use super::margins::minimum_label;
-use super::show::Shown;
-use crate::output::{Across, Lengths};
-use crate::preview::Tape;
-use crate::request::Settings;
-
-/// Printable pixels of the tape: tape table by dpi, at most `max_px` (FR-USB-03).
-pub(super) fn tape_width_px(
-    device: &DeviceInfo,
-    status: &Status,
-    reporter: &mut dyn Reporter,
-) -> u32 {
-    let width_mm = status.media_width_mm();
-    let Some(info) = tape::find_by_mm(width_mm) else {
-        // Without a tape there is nothing to report (Q-151).
-        if width_mm != 0 || status.errors() & error_bit::NO_MEDIA == 0 {
-            reporter.report(Event::UnknownTapeWidth(width_mm));
-        }
-        return 0;
-    };
-    printable_px(device, info, reporter)
-}
+use crate::output::{Across, Lengths, Surface};
+use crate::preview::{self, Tape};
+use crate::request::{Action, LabelRequest, Settings};
 
 /// Printable pixels of `tape` in `device`, at most the print head.
 fn printable_px(device: &DeviceInfo, tape: &TapeInfo, reporter: &mut dyn Reporter) -> u32 {
@@ -43,25 +24,56 @@ fn printable_px(device: &DeviceInfo, tape: &TapeInfo, reporter: &mut dyn Reporte
 
 /// The label for `--tape-width`: as if `tape` (laminated) were inserted in `device`
 /// (FR-OUT-02, Q-190).
-pub(crate) fn inserted_tape(
-    settings: &Settings,
-    device: &DeviceInfo,
+pub(crate) fn inserted_tape<'a>(
+    request: &LabelRequest,
+    device: &'a DeviceInfo,
     tape: &'static TapeInfo,
     reporter: &mut dyn Reporter,
-) -> (Across, Lengths, Tape) {
-    let media = Media::inserted(tape);
-    let print_width = printable_px(device, tape, reporter);
-    let resolution = resolution(settings, device, media.media_type, reporter);
-    let across = across(settings, device, media, print_width, reporter);
-    let minimum = minimum_label(device, Profile::of(device), None, resolution.along);
-    let lengths = Lengths::new(resolution, minimum, Some(media.media_type));
-    let shown = Shown {
-        device,
-        media,
-        across,
-        resolution,
-    };
-    (across, lengths, shown.tape())
+) -> Inserted<'a> {
+    let media = Media::inserted(device, tape, reporter);
+    let resolution = resolution(&request.settings, device, media.media_type, reporter);
+    Inserted::new(request, device, media, resolution, reporter)
+}
+
+/// The tape in a printer and what the labels are rendered for.
+pub(crate) struct Inserted<'a> {
+    pub(super) device: &'a DeviceInfo,
+    pub surface: Surface,
+}
+
+impl<'a> Inserted<'a> {
+    pub(super) fn new(
+        request: &LabelRequest,
+        device: &'a DeviceInfo,
+        media: Media,
+        resolution: Resolution,
+        reporter: &mut dyn Reporter,
+    ) -> Self {
+        let across = across(&request.settings, device, media, reporter);
+        let minimum = minimum_label(device, printer_margins(request), resolution.along);
+        let heat_shrink = tape::is_heat_shrink(media.media_type);
+        let tape = Tape {
+            model: Some(device.name),
+            colors: media
+                .colors
+                .and_then(|(text, tape)| preview::colors(text, tape)),
+            ..Tape::new(media.tape, heat_shrink, across.edge)
+        };
+        let surface = Surface {
+            across,
+            lengths: Lengths::new(resolution, minimum, Some(media.media_type)),
+            tape,
+        };
+        Self { device, surface }
+    }
+}
+
+/// `--margin` for the printer; with `-w` it is a part of the image instead (Q-191 (4)).
+fn printer_margins(request: &LabelRequest) -> Option<Ends> {
+    match request.action {
+        Action::WritePng { .. } => None,
+        _ => request.settings.margin,
+    }
 }
 
 /// The tape in the printer.
@@ -70,6 +82,8 @@ pub(crate) fn inserted_tape(
 pub(super) struct Media {
     /// `None` without a tape or with an unknown one.
     pub(super) tape: Option<&'static TapeInfo>,
+    /// Printable pixels of the tape: tape table by dpi, at most the print head (FR-USB-03).
+    pub(super) print_width: u32,
     /// Media type as in the status.
     pub(super) media_type: u8,
     /// Colors of text and tape as in the status.
@@ -77,18 +91,27 @@ pub(super) struct Media {
 }
 
 impl Media {
-    pub(super) fn of(status: &Status) -> Self {
+    /// The tape of the status; an unknown width is reported (FR-USB-03).
+    pub(super) fn of(device: &DeviceInfo, status: &Status, reporter: &mut dyn Reporter) -> Self {
+        let width_mm = status.media_width_mm();
+        let tape = tape::find_by_mm(width_mm);
+        // Without a tape there is nothing to report (Q-151).
+        if tape.is_none() && (width_mm != 0 || status.errors() & error_bit::NO_MEDIA == 0) {
+            reporter.report(Event::UnknownTapeWidth(width_mm));
+        }
         Self {
-            tape: tape::find_by_mm(status.media_width_mm()),
+            tape,
+            print_width: tape.map_or(0, |tape| printable_px(device, tape, reporter)),
             media_type: status.media_type(),
             colors: Some((status.text_color(), status.tape_color())),
         }
     }
 
     /// `tape` for `--tape-width`: laminated.
-    pub(super) fn inserted(tape: &'static TapeInfo) -> Self {
+    fn inserted(device: &DeviceInfo, tape: &'static TapeInfo, reporter: &mut dyn Reporter) -> Self {
         Self {
             tape: Some(tape),
+            print_width: printable_px(device, tape, reporter),
             media_type: MEDIA_TYPE_LAMINATED,
             colors: None,
         }
@@ -106,14 +129,13 @@ const OVERLAP_180: u16 = 2;
 
 /// The label across the tape: its width and overlap (FR-OUT-08) and the strip outside it at each
 /// edge of the tape, from where `--vmargin` counts (FR-OUT-06, Q-167).
-pub(super) fn across(
+fn across(
     settings: &Settings,
     device: &DeviceInfo,
     media: Media,
-    print_width: u32,
     reporter: &mut dyn Reporter,
 ) -> Across {
-    let (print_width, overlap) = full_width(settings, device, media, print_width, reporter);
+    let (print_width, overlap) = full_width(settings, device, media, reporter);
     let edge = media
         .flat_tape()
         .map_or(0, |tape| tape.edge(u32::from(device.dpi), print_width));
@@ -135,9 +157,9 @@ fn full_width(
     settings: &Settings,
     device: &DeviceInfo,
     media: Media,
-    print_width: u32,
     reporter: &mut dyn Reporter,
 ) -> (u32, u32) {
+    let print_width = media.print_width;
     // 0: no tape or an unknown one, already reported (FR-USB-03)
     if !settings.full_width || print_width == 0 {
         return (print_width, 0);

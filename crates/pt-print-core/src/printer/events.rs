@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! What the user should see: events, their receiver and the lines of `--debug` (NFR-14).
 
-use std::cell::RefCell;
-
 use pt_print_protocol::session::Observer;
 use pt_print_protocol::{Status, TransportError};
 use pt_print_render::RenderEvent;
@@ -115,30 +113,36 @@ impl Reporter for Vec<Event> {
     }
 }
 
-pub(crate) fn forward(reporter: &mut dyn Reporter, events: Vec<RenderEvent>) {
-    for event in events {
-        reporter.report(Event::Render(event));
-    }
-}
+/// A session that collects its lines for `--debug`.
+pub(super) type Session<'a> = pt_print_protocol::Session<'a, DebugSink>;
 
-pub(super) fn flush(reporter: &mut dyn Reporter, debug: &RefCell<Vec<String>>) {
-    let lines: Vec<String> = debug.borrow_mut().drain(..).collect();
-    for line in lines {
+/// Passes on the lines of `--debug` so far.
+pub(super) fn flush(session: &mut Session<'_>, reporter: &mut dyn Reporter) {
+    for line in std::mem::take(&mut session.observer().lines) {
         reporter.report(Event::Wire(line));
     }
 }
 
 /// Collects annotated commands and statuses for `--debug` (NFR-14 decoder, Q-59).
-pub(super) struct DebugSink<'a> {
-    pub(super) lines: &'a RefCell<Vec<String>>,
+#[derive(Debug, Default)]
+pub(super) struct DebugSink {
     pub(super) enabled: bool,
+    lines: Vec<String>,
 }
 
-impl Observer for DebugSink<'_> {
+impl DebugSink {
+    pub(super) fn new(enabled: bool) -> Self {
+        Self {
+            enabled,
+            lines: Vec::new(),
+        }
+    }
+}
+
+impl Observer for DebugSink {
     fn sent(&mut self, bytes: &[u8]) {
         if self.enabled && !pt_print_protocol::command::is_raster_line(bytes) {
             self.lines
-                .borrow_mut()
                 .extend(pt_print_protocol::command::annotate_write(bytes));
         }
     }
@@ -146,14 +150,13 @@ impl Observer for DebugSink<'_> {
     fn received(&mut self, status: &Status) {
         if self.enabled {
             self.lines
-                .borrow_mut()
                 .push(pt_print_protocol::command::annotate_read(status.raw()));
         }
     }
 
     fn discarded(&mut self, bytes: &[u8]) {
         if self.enabled {
-            self.lines.borrow_mut().push(format!(
+            self.lines.push(format!(
                 "dropped: {}",
                 pt_print_protocol::command::annotate_read(bytes)
             ));

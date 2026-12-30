@@ -75,6 +75,20 @@ pub struct NoObserver;
 
 impl Observer for NoObserver {}
 
+impl<O: Observer + ?Sized> Observer for &mut O {
+    fn sent(&mut self, bytes: &[u8]) {
+        (**self).sent(bytes);
+    }
+
+    fn received(&mut self, status: &Status) {
+        (**self).received(status);
+    }
+
+    fn discarded(&mut self, bytes: &[u8]) {
+        (**self).discarded(bytes);
+    }
+}
+
 /// Why no status reply could be read (FR-USB-03). The CLI adds `ptouch_getstatus() failed`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum StatusReadError {
@@ -145,36 +159,30 @@ pub enum PrintError {
     Timeout,
 }
 
-/// One page to print.
-#[derive(Debug, Clone, Copy)]
+/// What all pages of a print job have in common.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)] // independent switches of the protocol
-pub struct Page<'i> {
-    /// The label.
-    pub image: &'i RasterImage,
+pub struct PageSettings {
     /// Printable pixels of the tape (FR-USB-03).
     pub tape_px: u32,
     /// Media type from the status before the job (status byte 11).
     pub media_type: u8,
     /// Media width in mm from the status before the job (status byte 10).
     pub width_mm: u8,
-    /// First page of the job (`ESC i z` n9, Ref. 4).
-    pub first: bool,
-    /// More pages follow or `--chain`: end with `0C` instead of `1A` (FR-PRN-04, FR-OUT-03).
-    pub continued: bool,
     /// `--chain` (PT-D460BT family chain command, FR-PRN-02 step 8).
     pub chain: bool,
     /// `--auto-cut` (FR-PRN-03, E19).
     pub precut: bool,
-    /// Cut after this page: `ESC i M 40` with the reference profile, regardless of `PC`
+    /// Cut after every page: `ESC i M 40` with the reference profile, regardless of `PC`
     /// (`--copies` > 1, Q-60). Ignored by the flags profile.
     pub auto_cut: bool,
+    /// `--cut-every` on models with flag `CA`: auto cut and `ESC i A n` (FR-OUT-05).
+    pub cut_each: Option<u8>,
     /// `--margin` in dots; only sent with the reference profile (FR-PRN-05).
     pub margin_dots: Option<u16>,
     /// `--high-resolution`, already checked against the device (FR-PRN-07): `ESC i K` with
     /// bit 6; the image has twice the raster lines.
     pub high_resolution: bool,
-    /// `--cut-every` on models with flag `CA`: auto cut and `ESC i A n` (FR-OUT-05).
-    pub cut_each: Option<u8>,
     /// `--halfcut`, already checked against the device (FR-PRN-09): `ESC i K` with bit 2.
     pub half_cut: bool,
     /// `--compress`, already checked against the profile (FR-PRN-08): `4D 02`, compressed lines
@@ -182,10 +190,23 @@ pub struct Page<'i> {
     pub compress: bool,
 }
 
-impl Page<'_> {
+/// One page to print.
+#[derive(Debug, Clone, Copy)]
+pub struct Page<'i> {
+    /// The label.
+    pub image: &'i RasterImage,
+    /// First page of the job (`ESC i z` n9, Ref. 4).
+    pub first: bool,
+    /// More pages follow or `--chain`: end with `0C` instead of `1A` (FR-PRN-04, FR-OUT-03).
+    pub continued: bool,
+    /// The same for all pages of the job.
+    pub settings: PageSettings,
+}
+
+impl PageSettings {
     /// `ESC i K` for high resolution (bit 6) and half cut (bit 2), plus bit 3 (no chain) without
     /// `--chain` (FR-PRN-07, FR-PRN-09; as the C version, Q-118 (5)); `None` without both.
-    fn advanced_mode(&self) -> Option<Command> {
+    fn advanced_mode(self) -> Option<Command> {
         let mut mode = 0;
         if self.high_resolution {
             mode |= ADVANCED_HIGH_RESOLUTION;
@@ -200,13 +221,13 @@ impl Page<'_> {
     }
 }
 
-struct Link<'a> {
+struct Link<'a, O> {
     transport: &'a mut dyn Transport,
     clock: &'a dyn Clock,
-    observer: &'a mut dyn Observer,
+    observer: O,
 }
 
-impl Link<'_> {
+impl<O: Observer> Link<'_, O> {
     fn send(&mut self, command: &Command) -> Result<(), TransportError> {
         let bytes = command.encode();
         self.observer.sent(&bytes);
@@ -221,13 +242,13 @@ impl Link<'_> {
 }
 
 /// An open print job on one printer; see the module documentation.
-pub struct Session<'a> {
-    link: Link<'a>,
+pub struct Session<'a, O = NoObserver> {
+    link: Link<'a, O>,
     device: DeviceInfo,
     profile: Profile,
 }
 
-impl std::fmt::Debug for Session<'_> {
+impl<O> std::fmt::Debug for Session<'_, O> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Session")
             .field("device", &self.device.name)
@@ -236,14 +257,14 @@ impl std::fmt::Debug for Session<'_> {
     }
 }
 
-impl<'a> Session<'a> {
+impl<'a, O: Observer> Session<'a, O> {
     /// Starts a job: sends invalidate + initialize as one packet (FR-USB-02).
     ///
     /// The second value is the write error, if any; the C version only reports it and goes on.
     pub fn start(
         transport: &'a mut dyn Transport,
         clock: &'a dyn Clock,
-        observer: &'a mut dyn Observer,
+        observer: O,
         device: DeviceInfo,
     ) -> (Self, Option<TransportError>) {
         let mut link = Link {
@@ -270,6 +291,11 @@ impl<'a> Session<'a> {
     /// The protocol profile of the device.
     pub fn profile(&self) -> Profile {
         self.profile
+    }
+
+    /// What was observed so far.
+    pub fn observer(&mut self) -> &mut O {
+        &mut self.link.observer
     }
 
     /// Requests the status and reads the reply (FR-USB-03, Ref. 4 "ESC i S").
@@ -320,18 +346,18 @@ impl<'a> Session<'a> {
     ///
     /// # Errors
     /// [`PrintError::ImageTooLarge`] before anything is sent; [`PrintError::Write`].
-    pub fn print_page(&mut self, page: &Page<'_>) -> Result<Printing<'_, 'a>, PrintError> {
-        let image = page.image;
-        if image.height() > page.tape_px {
+    pub fn print_page(&mut self, page: &Page<'_>) -> Result<Printing<'_, 'a, O>, PrintError> {
+        let (image, settings) = (page.image, page.settings);
+        if image.height() > settings.tape_px {
             return Err(PrintError::ImageTooLarge {
                 length: image.length(),
                 height: image.height(),
-                tape_px: page.tape_px,
+                tape_px: settings.tape_px,
             });
         }
         let flags = self.device.flags;
         let packbits = flags.contains(DeviceFlags::RASTER_PACKBITS);
-        let compress = page.compress && self.profile.is_reference();
+        let compress = settings.compress && self.profile.is_reference();
         for command in self.control_codes(page) {
             self.link.send(&command).map_err(PrintError::Write)?;
             if command == Command::RasterMode
@@ -364,7 +390,7 @@ impl<'a> Session<'a> {
 
     fn control_codes(&self, page: &Page<'_>) -> Vec<Command> {
         let flags = self.device.flags;
-        let lines = page.image.length();
+        let (lines, settings) = (page.image.length(), page.settings);
         let mut commands = Vec::new();
         match self.profile {
             Profile::Reference { auto_status } => {
@@ -376,23 +402,23 @@ impl<'a> Session<'a> {
                 }
                 commands.push(Command::PrintInformation {
                     valid: PI_WIDTH | PI_RECOVER,
-                    media_type: page.media_type,
-                    width_mm: page.width_mm,
+                    media_type: settings.media_type,
+                    width_mm: settings.width_mm,
                     raster_lines: lines,
                     page: u8::from(!page.first),
                 });
-                if page.auto_cut
-                    || page.cut_each.is_some()
-                    || (page.precut && flags.contains(DeviceFlags::HAS_PRECUT))
+                if settings.auto_cut
+                    || settings.cut_each.is_some()
+                    || (settings.precut && flags.contains(DeviceFlags::HAS_PRECUT))
                 {
                     commands.push(Command::VariousMode(MODE_AUTO_CUT));
                 }
-                commands.extend(page.cut_each.map(Command::CutEach));
-                commands.extend(page.advanced_mode());
-                if let Some(dots) = page.margin_dots {
+                commands.extend(settings.cut_each.map(Command::CutEach));
+                commands.extend(settings.advanced_mode());
+                if let Some(dots) = settings.margin_dots {
                     commands.push(Command::Margin(dots));
                 }
-                if page.compress || flags.contains(DeviceFlags::RASTER_PACKBITS) {
+                if settings.compress || flags.contains(DeviceFlags::RASTER_PACKBITS) {
                     commands.push(Command::Compression(Compression::Tiff));
                 }
             }
@@ -409,7 +435,7 @@ impl<'a> Session<'a> {
                 });
                 if flags.contains(DeviceFlags::USE_INFO_CMD) {
                     // Ref-P900, Ref-E5 4 "ESC i z": media type 09 for high resolution.
-                    let laminated = page.high_resolution
+                    let laminated = settings.high_resolution
                         && flags.contains(DeviceFlags::HIGH_RESOLUTION_LAMINATED);
                     commands.push(Command::PrintInformation {
                         valid: 0,
@@ -418,7 +444,7 @@ impl<'a> Session<'a> {
                         } else {
                             0
                         },
-                        width_mm: page.width_mm,
+                        width_mm: settings.width_mm,
                         raster_lines: lines,
                         page: if magic { 0x02 } else { 0x00 },
                     });
@@ -427,16 +453,16 @@ impl<'a> Session<'a> {
                     commands.push(Command::D460btMagic);
                 }
                 // FR-OUT-05: ESC i A works with auto cut on (as C).
-                if page.cut_each.is_some()
-                    || (page.precut && flags.contains(DeviceFlags::HAS_PRECUT))
+                if settings.cut_each.is_some()
+                    || (settings.precut && flags.contains(DeviceFlags::HAS_PRECUT))
                 {
                     commands.push(Command::VariousMode(MODE_AUTO_CUT));
                 }
-                commands.extend(page.cut_each.map(Command::CutEach));
+                commands.extend(settings.cut_each.map(Command::CutEach));
                 // FR-PRN-02 step 8: `ESC i K` replaces the chain command (FR-PRN-07).
-                if let Some(advanced) = page.advanced_mode() {
+                if let Some(advanced) = settings.advanced_mode() {
                     commands.push(advanced);
-                } else if magic && page.chain {
+                } else if magic && settings.chain {
                     commands.push(Command::D460btChain);
                 }
             }
@@ -466,17 +492,17 @@ impl<'a> Session<'a> {
 
 /// A page that was sent and is being printed. Holds the session, so nothing else can be sent.
 #[must_use = "wait for the page or end it explicitly"]
-pub struct Printing<'s, 'a> {
-    session: &'s mut Session<'a>,
+pub struct Printing<'s, 'a, O = NoObserver> {
+    session: &'s mut Session<'a, O>,
 }
 
-impl std::fmt::Debug for Printing<'_, '_> {
+impl<O> std::fmt::Debug for Printing<'_, '_, O> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Printing").finish_non_exhaustive()
     }
 }
 
-impl Printing<'_, '_> {
+impl<O: Observer> Printing<'_, '_, O> {
     /// Ends the page without waiting (models without reference over USB, E12, or with `--chain`,
     /// Q-118).
     pub fn without_waiting(self) {}
@@ -521,7 +547,10 @@ impl Printing<'_, '_> {
 }
 
 /// Polls until a status arrives or `limit` has passed on the clock.
-fn read_within(link: &mut Link<'_>, limit: Duration) -> Result<Option<Vec<u8>>, PrintError> {
+fn read_within<O: Observer>(
+    link: &mut Link<'_, O>,
+    limit: Duration,
+) -> Result<Option<Vec<u8>>, PrintError> {
     let deadline = link.clock.now() + limit;
     loop {
         match link.read(STATUS_POLL) {
