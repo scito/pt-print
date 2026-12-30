@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use crate::{PairedDevice, PairedState, TransportError};
+use crate::{PairedDevice, PairedState, TransportError, printable};
 
 const PROGRAM: &str = "bluetoothctl";
 
@@ -128,11 +128,6 @@ fn device(line: &str) -> Option<PairedDevice> {
         address: address.to_owned(),
         name: printable(name),
     })
-}
-
-/// Without control characters: the other device chooses its name.
-fn printable(text: &str) -> String {
-    text.chars().filter(|c| !c.is_control()).collect()
 }
 
 #[cfg(test)]

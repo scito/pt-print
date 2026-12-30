@@ -84,3 +84,8 @@ pub use validate::{
 pub fn supported_printers() -> impl Iterator<Item = &'static str> {
     pt_print_protocol::device::listed().map(|device| device.name)
 }
+
+/// The USB devices of the system, to look for printers in (FR-USB-01).
+pub fn usb_discovery() -> UsbDiscovery {
+    UsbDiscovery::new(pt_print_protocol::device::BROTHER_VENDOR_ID)
+}

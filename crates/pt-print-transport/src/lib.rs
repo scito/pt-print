@@ -154,9 +154,7 @@ pub trait BluetoothConnector {
     /// [`TransportError`] if the port could not be opened.
     fn open_port(&mut self, port: &str) -> Result<Box<dyn Transport>, TransportError> {
         let _ = port;
-        Err(TransportError::Io(
-            "bluetooth serial ports are not available in this build".to_owned(),
-        ))
+        Err(not_in_this_build("bluetooth serial ports are"))
     }
 
     /// The paired devices of any kind, for `--list-bluetooth` (Linux, FR-EXT-14); does not connect
@@ -166,9 +164,7 @@ pub trait BluetoothConnector {
     /// [`TransportError`] if the devices cannot be listed or this build cannot do it.
     fn paired(&mut self, limit: Duration) -> Result<Vec<PairedDevice>, TransportError> {
         let _ = limit;
-        Err(TransportError::Io(
-            "bluetooth support is not available in this build".to_owned(),
-        ))
+        Err(not_in_this_build("bluetooth support is"))
     }
 
     /// The state of the paired device `address`, for `--list-bluetooth -v` (Linux, FR-EXT-19);
@@ -182,9 +178,7 @@ pub trait BluetoothConnector {
         limit: Duration,
     ) -> Result<PairedState, TransportError> {
         let _ = (address, limit);
-        Err(TransportError::Io(
-            "bluetooth support is not available in this build".to_owned(),
-        ))
+        Err(not_in_this_build("bluetooth support is"))
     }
 
     /// The serial ports of the system, for `--list-ports` and the hints of FR-PLT-02 (Q-90).
@@ -192,10 +186,19 @@ pub trait BluetoothConnector {
     /// # Errors
     /// [`TransportError`] if the ports cannot be listed or this build has no serial ports.
     fn ports(&mut self) -> Result<Vec<SerialPortInfo>, TransportError> {
-        Err(TransportError::Io(
-            "bluetooth serial ports are not available in this build".to_owned(),
-        ))
+        Err(not_in_this_build("bluetooth serial ports are"))
     }
+}
+
+/// `what` with its verb is not available in this build.
+fn not_in_this_build(what: &str) -> TransportError {
+    TransportError::Io(format!("{what} not available in this build"))
+}
+
+/// `text` of a device without control characters: the device chooses it.
+#[cfg_attr(not(feature = "bluetooth"), allow(dead_code))]
+fn printable(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control()).collect()
 }
 
 /// A device paired with this computer (FR-EXT-14).
@@ -278,9 +281,7 @@ pub struct NoBluetooth;
 
 impl BluetoothConnector for NoBluetooth {
     fn connect(&mut self, _: &str, _: u8) -> Result<Box<dyn Transport>, TransportError> {
-        Err(TransportError::Io(
-            "bluetooth support is not available in this build".to_owned(),
-        ))
+        Err(not_in_this_build("bluetooth support is"))
     }
 }
 

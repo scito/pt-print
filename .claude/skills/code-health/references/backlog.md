@@ -24,7 +24,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R12 | D15 | One layout flow for text and Markdown; drawing and measuring a line stays different | 3 | 3 | medium |
 | R15 | D13 | Split `render/text.rs` (faces, engine, messages, layout) and `compose.rs`; one list of parts instead of images, inverted and margins | 2 | 1 | low |
 | R16 | D5 | One table of names per value enum (about 10) for parsing, output and completion | 2 | 1 | medium |
-| R19 | – | Transport: `io_error` and the filter for control characters once; vendor ID passed in instead of `0x04f9` | 1 | 1 | medium |
 | R20 | – | Remove `impl ByteStream for Device` in `windows.rs`, unused since Bluetooth ports go through `serialport` | 1 | 1 | high (platform code), approved in Q-245 |
 | R24 | D1 | Full option table from which clap definitions, configuration and completion are generated | 3 | 3 | high (ADR); R4 with R5 is the simpler way (Q-244) |
 | R25 | D8 | `BTreeMap` for `LabelStyle::size_limits` and `Label::font_sizes` instead of `Vec<(usize, FontSize)>` with linear search | 1 | 1 | low |

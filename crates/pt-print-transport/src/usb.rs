@@ -25,15 +25,20 @@ const ENDPOINT_IN: u8 = 0x81;
 const WRITE_WAIT: Duration = Duration::from_secs(1);
 
 /// USB devices of the system (FR-USB-01).
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct UsbDiscovery {
+    vendor_id: u16,
     devices: Vec<nusb::DeviceInfo>,
 }
 
 impl UsbDiscovery {
-    /// Creates the discovery; nothing is enumerated until [`DeviceDiscovery::devices`].
-    pub fn new() -> Self {
-        Self::default()
+    /// Creates the discovery; nothing is enumerated until [`DeviceDiscovery::devices`]. Only for
+    /// devices of `vendor_id` it is checked whether this user may use them.
+    pub fn new(vendor_id: u16) -> Self {
+        Self {
+            vendor_id,
+            devices: Vec::new(),
+        }
     }
 }
 
@@ -50,12 +55,11 @@ fn bus_number(device: &nusb::DeviceInfo) -> u8 {
 }
 
 /// Whether this user may read and write the device node `/dev/bus/usb/<bus>/<device>` of a
-/// Brother device, with `access(2)`, which counts groups and the ACLs of `uaccess` (FR-EXT-19).
+/// device of `vendor_id`, with `access(2)`, which counts groups and the ACLs of `uaccess` (FR-EXT-19).
 /// `None` for other devices and if the node cannot be checked.
 #[cfg(target_os = "linux")]
-fn access(device: &nusb::DeviceInfo) -> Option<bool> {
-    // Brother, the vendor of all printers of the device table
-    if device.vendor_id() != 0x04f9 {
+fn access(device: &nusb::DeviceInfo, vendor_id: u16) -> Option<bool> {
+    if device.vendor_id() != vendor_id {
         return None;
     }
     node_access(std::path::Path::new(&format!(
@@ -80,7 +84,7 @@ fn node_access(node: &std::path::Path) -> Option<bool> {
 
 /// Not checked on macOS (FR-EXT-19).
 #[cfg(target_os = "macos")]
-fn access(_device: &nusb::DeviceInfo) -> Option<bool> {
+fn access(_device: &nusb::DeviceInfo, _vendor_id: u16) -> Option<bool> {
     None
 }
 
@@ -117,7 +121,7 @@ impl DeviceDiscovery for UsbDiscovery {
                 address: device.device_address(),
                 // Linux: sysfs, macOS: IOKit; cached by the enumeration (FR-EXT-02).
                 serial: device.serial_number().map(str::to_owned),
-                access: access(device),
+                access: access(device, self.vendor_id),
             })
             .collect())
     }

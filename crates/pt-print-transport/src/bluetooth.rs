@@ -8,7 +8,6 @@
 //! Not covered by automatic tests (needs hardware); see `docs/device-tests.md`. The stream
 //! handling is tested in [`crate::stream`].
 
-use std::io;
 use std::time::Duration;
 
 use bluer::Address;
@@ -16,7 +15,7 @@ use bluer::rfcomm::{SocketAddr, Stream};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::runtime::{Builder, Runtime};
 
-use crate::stream::{ByteStream, StreamTransport};
+use crate::stream::{ByteStream, StreamTransport, io_error};
 use crate::{BluetoothConnector, PairedDevice, PairedState, Transport, TransportError};
 
 /// Connects to paired printers over RFCOMM (FR-BT-01).
@@ -92,16 +91,5 @@ impl ByteStream for Rfcomm {
         runtime
             .block_on(stream.shutdown())
             .map_err(|error| io_error(&error))
-    }
-}
-
-fn io_error(error: &io::Error) -> TransportError {
-    match error.kind() {
-        io::ErrorKind::PermissionDenied => TransportError::PermissionDenied(error.to_string()),
-        io::ErrorKind::ConnectionRefused => TransportError::Refused(error.to_string()),
-        io::ErrorKind::BrokenPipe
-        | io::ErrorKind::ConnectionReset
-        | io::ErrorKind::ConnectionAborted => TransportError::Disconnected,
-        _ => TransportError::Io(error.to_string()),
     }
 }

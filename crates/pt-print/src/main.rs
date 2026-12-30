@@ -28,7 +28,7 @@ fn main() -> ExitCode {
     let stdin_is_terminal = std::io::stdin().is_terminal();
     let mut stdin = std::io::stdin().lock();
     let mut fonts = pt_print_core::SystemFonts::system();
-    let mut discovery = pt_print_core::UsbDiscovery::new();
+    let mut discovery = pt_print_core::usb_discovery();
     let mut bluetooth = pt_print_core::bluetooth_connector();
     let clock = pt_print_core::SystemClock::new();
     let mut viewer = pt_print::preview::SystemViewer;

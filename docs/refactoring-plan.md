@@ -57,7 +57,7 @@ Complexity as in `AGENTS.md`; "after" names the steps that must be done before.
 | M14.13 | R14 | `refactor: one question for what a printer supports`: `supports(model, option)`, one event for an ignored option instead of six; also used by `--list-supported -v` | Messages unchanged (tests in `crates/pt-print/tests`) | medium: core and CLI | M14.11 | done |
 | M14.14 | R18 | `refactor: protocol without names as text`: enum instead of comparing model names in `Profile::of`; one constant for `PT-P710BT`; tape name without fallback `36`; `supported_names`, `is_supported` and `find_by_name` agree; remove `PI_KIND`, `PI_LENGTH`, `Compression::None`, if nothing uses them; `packbits::decode` stays for tests only, `REFERENCE_PRINT_AREAS` as test data; `margin_tenth_mm` stays only if it documents the reference | Byte snapshots and `--list-supported` unchanged | medium: protocol and core | M14.2 | done |
 | M14.15 | R30 | `refactor: status and time limit once in the session`: one evaluation of a status response instead of three, one mechanism for time limits, `PrintError` and `PrinterError` without overlap | Session tests unchanged | medium: protocol and core; time behavior | M14.14 | done |
-| M14.16 | R19 | `refactor: transport without repetitions`: `io_error` and the filter for control characters once, vendor ID passed in by the caller instead of `0x04f9`, `StreamTransport` with `Clock`, one text for "not available in this build", `MockConnector::new`/`failing` once; without changing the traits | Clippy also for the Windows target | medium: transport, core | – | open |
+| M14.16 | R19 | `refactor: transport without repetitions`: `io_error` and the filter for control characters once, vendor ID passed in by the caller instead of `0x04f9`, `StreamTransport` with `Clock`, one text for "not available in this build", `MockConnector::new`/`failing` once; without changing the traits | Clippy also for the Windows target | medium: transport, core | – | done |
 | M14.17 | R20 | `refactor: remove the unused ByteStream of the Windows device` (Q-245) | Clippy for the Windows target; ADR 0012 still correct | high by rule (code of one platform), approved by the owner | – | open |
 
 ### Phase 4: options
@@ -118,6 +118,7 @@ Made during the implementation, for the final report.
 | M14.14 | M14.14: `listed()` instead of `supported_names()` | The list of `--list-supported` also has models that cannot print, so the old name contradicted `is_supported()`; the output is unchanged |
 | M14.15 | M14.15: the limit for the status is measured on the clock, no longer by counting attempts | One mechanism for both limits (`read_until`); the time is the same (21 attempts of 100 ms with 2 s, test unchanged), FR-USB-03 says so now |
 | M14.15 | M14.15: `StopReason` replaces the three variants that `PrintError` and `PrinterError` both had | Two tests name the new type, texts and exit codes are the same |
+| M14.16 | M14.16: `io_error` is shared, but the serial port keeps three cases of its own | Timeout and "not found" have another text with Bluetooth on Linux; joining them would have changed messages |
 
 ## Where the findings on data structures and asymmetries are
 

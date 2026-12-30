@@ -14,9 +14,10 @@ use std::time::Duration;
 use serialport::ErrorKind;
 
 use crate::device_path::SystemPort;
-use crate::stream::{ByteStream, StreamTransport};
+use crate::stream::{self, ByteStream, StreamTransport};
 use crate::{
     BluetoothConnector, SerialPortInfo, SerialPortKind, Transport, TransportError, UsbPortDetails,
+    printable,
 };
 
 /// Line speed of the port. A Bluetooth port ignores it, but `serialport` needs one.
@@ -108,7 +109,7 @@ fn port_list(ports: Vec<serialport::SerialPortInfo>, known: &[SystemPort]) -> Ve
 
 /// A text of the device without control characters; `None` if nothing is left.
 fn text(value: &str) -> Option<String> {
-    let text: String = value.chars().filter(|c| !c.is_control()).collect();
+    let text = printable(value);
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
 }
@@ -181,16 +182,13 @@ fn port_error(error: serialport::Error) -> TransportError {
     }
 }
 
+/// [`stream::io_error`] and what only a serial port reports.
 fn io_error(error: &io::Error) -> TransportError {
     match error.kind() {
         // `serialport` on Windows: a write that timed out wrote 0 bytes (Q-164)
         io::ErrorKind::TimedOut | io::ErrorKind::WriteZero => TransportError::Timeout,
-        io::ErrorKind::PermissionDenied => TransportError::PermissionDenied(error.to_string()),
         io::ErrorKind::NotFound => TransportError::NotFound,
-        io::ErrorKind::BrokenPipe
-        | io::ErrorKind::ConnectionReset
-        | io::ErrorKind::ConnectionAborted => TransportError::Disconnected,
-        _ => TransportError::Io(error.to_string()),
+        _ => stream::io_error(error),
     }
 }
 

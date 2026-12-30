@@ -15,8 +15,8 @@ use clap_complete::engine::{
 };
 use clap_complete::env::{CompleteEnv, EnvCompleter, Fish, Shells, Zsh};
 use pt_print_core::{
-    BluetoothConnector, DeviceDiscovery, FontProvider, Platform, SystemFonts, UsbDiscovery,
-    bluetooth_connector, list_connected, list_paired_within, supported_printers, tape_widths,
+    BluetoothConnector, DeviceDiscovery, FontProvider, Platform, SystemFonts, bluetooth_connector,
+    list_connected, list_paired_within, supported_printers, tape_widths, usb_discovery,
 };
 
 use crate::args::{self, PROGRAM};
@@ -89,7 +89,7 @@ fn with_values(arg: Arg) -> Arg {
                 .value_delimiter(',')
                 .add(ArgValueCandidates::new(|| with_auto(system_fonts())));
         }
-        "usb-serial" => || with_auto(within(|| serial_numbers(&mut UsbDiscovery::new()))),
+        "usb-serial" => || with_auto(within(|| serial_numbers(&mut usb_discovery()))),
         "bt-address" => || with_auto(within(|| paired_printers(bluetooth_connector().as_mut()))),
         "bt-port" => || within(|| serial_ports(bluetooth_connector().as_mut())),
         "tape-width" | "require-tape" => || tape_widths().map(CompletionCandidate::new).collect(),

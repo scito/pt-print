@@ -478,8 +478,9 @@ pub struct UsbDiscovery {
 }
 
 impl UsbDiscovery {
-    /// Creates the discovery; nothing is enumerated until [`DeviceDiscovery::devices`].
-    pub fn new() -> Self {
+    /// Creates the discovery; nothing is enumerated until [`DeviceDiscovery::devices`]. The vendor
+    /// ID is only needed on other systems.
+    pub fn new(_vendor_id: u16) -> Self {
         Self::default()
     }
 }

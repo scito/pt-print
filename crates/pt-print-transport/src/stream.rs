@@ -4,9 +4,10 @@
 //! The printer's 32-byte status replies may arrive in pieces. [`StreamTransport`] collects bytes
 //! until a read buffer is full, so the protocol layer sees whole replies as over USB.
 
-use std::time::{Duration, Instant};
+use std::io;
+use std::time::Duration;
 
-use crate::{Transport, TransportError};
+use crate::{Clock, SystemClock, Transport, TransportError};
 
 /// Bytes read from the stream per call.
 const CHUNK: usize = 64;
@@ -35,31 +36,53 @@ pub trait ByteStream {
 /// [`Transport`] over a [`ByteStream`]: no write size limit; a read returns only when the
 /// buffer can be filled completely (FR-BT-01).
 #[derive(Debug)]
-pub struct StreamTransport<S> {
+pub struct StreamTransport<S, C = SystemClock> {
     stream: S,
+    clock: C,
     pending: Vec<u8>,
 }
 
 impl<S: ByteStream> StreamTransport<S> {
     /// Wraps a connected stream.
     pub fn new(stream: S) -> Self {
+        Self::with_clock(stream, SystemClock::new())
+    }
+}
+
+impl<S: ByteStream, C: Clock> StreamTransport<S, C> {
+    /// Wraps a connected stream; `clock` measures the timeouts of reading.
+    pub fn with_clock(stream: S, clock: C) -> Self {
         Self {
             stream,
+            clock,
             pending: Vec::new(),
         }
     }
 }
 
-impl<S: ByteStream> Transport for StreamTransport<S> {
+/// An error of the system on a stream.
+#[cfg_attr(not(feature = "bluetooth"), allow(dead_code))]
+pub(crate) fn io_error(error: &io::Error) -> TransportError {
+    match error.kind() {
+        io::ErrorKind::PermissionDenied => TransportError::PermissionDenied(error.to_string()),
+        io::ErrorKind::ConnectionRefused => TransportError::Refused(error.to_string()),
+        io::ErrorKind::BrokenPipe
+        | io::ErrorKind::ConnectionReset
+        | io::ErrorKind::ConnectionAborted => TransportError::Disconnected,
+        _ => TransportError::Io(error.to_string()),
+    }
+}
+
+impl<S: ByteStream, C: Clock> Transport for StreamTransport<S, C> {
     fn write(&mut self, data: &[u8]) -> Result<(), TransportError> {
         self.stream.write_all(data)
     }
 
     /// Fills `buf` completely; bytes that arrived before a timeout are kept for the next read.
     fn read(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize, TransportError> {
-        let start = Instant::now();
+        let deadline = self.clock.now() + timeout;
         while self.pending.len() < buf.len() {
-            let remaining = timeout.saturating_sub(start.elapsed());
+            let remaining = deadline.saturating_sub(self.clock.now());
             if remaining.is_zero() {
                 return Err(TransportError::Timeout);
             }
@@ -85,6 +108,7 @@ mod tests {
     use std::collections::VecDeque;
 
     use super::*;
+    use crate::MockClock;
 
     /// Plays back chunks; an empty queue is a timeout.
     #[derive(Default)]
@@ -92,6 +116,8 @@ mod tests {
         reads: VecDeque<Result<Vec<u8>, TransportError>>,
         written: Vec<u8>,
         closed: bool,
+        /// Every read takes `.1` on this clock.
+        slow: Option<(MockClock, Duration)>,
     }
 
     impl ByteStream for Chunks {
@@ -101,6 +127,9 @@ mod tests {
         }
 
         fn read_some(&mut self, buf: &mut [u8], _: Duration) -> Result<usize, TransportError> {
+            if let Some((clock, duration)) = &self.slow {
+                clock.advance(*duration);
+            }
             let chunk = self
                 .reads
                 .pop_front()
@@ -149,6 +178,24 @@ mod tests {
         assert_eq!(t.read(&mut buf, TIMEOUT), Err(TransportError::Timeout));
         assert_eq!(t.read(&mut buf, TIMEOUT), Ok(32));
         assert_eq!(buf.to_vec(), status);
+    }
+
+    #[test]
+    fn fr_bt_01_timeout_counts_for_the_whole_reply() {
+        let clock = MockClock::new();
+        let stream = Chunks {
+            reads: (0..32).map(|byte| Ok(vec![byte])).collect(),
+            slow: Some((clock.clone(), TIMEOUT / 10)),
+            ..Chunks::default()
+        };
+        let mut t = StreamTransport::with_clock(stream, clock.clone());
+        let mut buf = [0u8; 32];
+        for _ in 0..3 {
+            assert_eq!(t.read(&mut buf, TIMEOUT), Err(TransportError::Timeout));
+        }
+        assert_eq!(clock.now(), TIMEOUT * 3);
+        assert_eq!(t.read(&mut buf, TIMEOUT), Ok(32));
+        assert_eq!((buf[0], buf[31]), (0, 31));
     }
 
     #[test]

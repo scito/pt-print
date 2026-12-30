@@ -387,20 +387,17 @@ pub struct MockConnector {
 impl MockConnector {
     /// Connections succeed with `transport`.
     pub fn new(transport: MockTransport) -> Self {
-        Self {
-            result: Ok(transport),
-            channels: Vec::new(),
-            attempts: Rc::default(),
-            ports: Ok(Vec::new()),
-            paired: Ok(Vec::new()),
-            states: Vec::new(),
-        }
+        Self::with_result(Ok(transport))
     }
 
     /// Connections fail with `error`.
     pub fn failing(error: TransportError) -> Self {
+        Self::with_result(Err(error))
+    }
+
+    fn with_result(result: Result<MockTransport, TransportError>) -> Self {
         Self {
-            result: Err(error),
+            result,
             channels: Vec::new(),
             attempts: Rc::default(),
             ports: Ok(Vec::new()),
