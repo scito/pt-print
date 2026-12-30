@@ -9,10 +9,10 @@
   "protocol byte": 0,
   "cast allowed": 28,
   "size lint allowed": 4,
-  "option name literal": 2.2,
+  "option name literal": 2.1,
   "long file": 1,
   "stale documentation": 0,
-  "clippy too_many_lines": 16,
+  "clippy too_many_lines": 13,
   "clippy too_many_arguments": 15,
-  "clippy cognitive_complexity": 2
+  "clippy cognitive_complexity": 1
 }

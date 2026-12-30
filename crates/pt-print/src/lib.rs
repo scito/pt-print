@@ -7,6 +7,7 @@
 
 pub mod args;
 pub mod completion;
+mod label_file;
 pub mod lp;
 mod messages;
 pub mod preview;
@@ -17,15 +18,15 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use pt_print_core::{
-    Bitmap, BluetoothConnector, Clock, ConfigError, ConfigValues, DeviceDiscovery, Devices, Event,
-    FileImageSource, FontProvider, FontQuery, FoundFonts, Outcome, OverviewError, Platform, Ports,
-    PrepareError, Prepared, Preview, Reporter, Spooler, SymbolList, debug_and_quiet, execute,
-    parse_config, prepare,
+    Arguments, Bitmap, BluetoothConnector, Clock, ConfigError, ConfigValues, DeviceDiscovery,
+    Devices, Event, FileImageSource, FontProvider, FontQuery, FoundFonts, Outcome, OverviewError,
+    Platform, Ports, Prepared, Preview, Reporter, Settings, Spooler, SymbolList, debug_and_quiet,
+    execute, parse_config, prepare,
 };
 
 pub use messages::exit;
 
-use crate::args::{ArgsError, List, Parsed};
+use crate::args::{List, Parsed};
 use crate::preview::{ConsolePreview, ImageViewer, is_graphical};
 
 /// Everything the CLI touches outside the process (NFR-14).
@@ -227,73 +228,57 @@ fn version(verbose: bool, env: &mut Env<'_>) -> std::io::Result<u8> {
     Ok(exit::SUCCESS)
 }
 
+/// `--list-ports`: the serial ports (FR-PLT-02).
+fn list_ports(verbose: bool, env: &mut Env<'_>) -> std::io::Result<u8> {
+    Ok(match env.bluetooth.ports() {
+        Ok(ports) => {
+            write!(env.stdout, "{}", messages::port_list(&ports, verbose))?;
+            exit::SUCCESS
+        }
+        Err(error) => {
+            writeln!(env.stderr, "could not list serial ports: {error}")?;
+            exit::NO_PRINTER
+        }
+    })
+}
+
+/// `--list-supported`: the supported printers (FR-INF-02).
+fn list_supported(verbose: bool) -> String {
+    if verbose {
+        messages::list_supported_models(&pt_print_core::supported_models())
+    } else {
+        messages::list_supported(pt_print_core::supported_printers())
+    }
+}
+
 fn try_run<I, T>(args: I, env: &mut Env<'_>) -> std::io::Result<u8>
 where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
 {
-    let parsed = args::parse(args, env.platform);
-    let mut arguments = match parsed {
-        Ok(Parsed::Text(text)) => {
-            write!(env.stdout, "{text}")?;
-            return Ok(exit::SUCCESS);
-        }
-        Ok(Parsed::Version { verbose }) => return version(verbose, env),
-        Ok(Parsed::Usage) => {
-            write!(env.stdout, "{}", args::usage(env.platform))?;
-            return Ok(exit::SUCCESS);
-        }
-        Ok(Parsed::ListSupported { verbose }) => {
-            let text = if verbose {
-                messages::list_supported_models(&pt_print_core::supported_models())
-            } else {
-                messages::list_supported(pt_print_core::supported_printers())
-            };
-            write!(env.stdout, "{text}")?;
-            return Ok(exit::SUCCESS);
-        }
+    let text = match args::parse(args, env.platform) {
+        Ok(Parsed::Run(arguments)) => return run_arguments(*arguments, env),
         Ok(Parsed::ListSymbols(list)) => return list_symbols(&list, env),
         Ok(Parsed::ListFonts(list, query)) => return list_fonts(&list, &query, env),
         Ok(Parsed::ListConnected { verbose }) => return list_connected(verbose, env),
         Ok(Parsed::ListBluetooth { verbose }) => return list_bluetooth(verbose, env),
-        Ok(Parsed::ListPorts { verbose }) => {
-            return Ok(match env.bluetooth.ports() {
-                Ok(ports) => {
-                    write!(env.stdout, "{}", messages::port_list(&ports, verbose))?;
-                    exit::SUCCESS
-                }
-                Err(error) => {
-                    writeln!(env.stderr, "could not list serial ports: {error}")?;
-                    exit::NO_PRINTER
-                }
-            });
-        }
-        Ok(Parsed::Run(arguments)) => arguments,
-        Err(ArgsError::Syntax(error)) => {
-            write!(env.stderr, "{}", messages::syntax_error(&error))?;
-            return Ok(exit::USAGE);
-        }
-        Err(ArgsError::InvalidValue { option, value }) => {
-            writeln!(
-                env.stderr,
-                "{}: invalid value for {option}: '{value}'",
-                args::PROGRAM
-            )?;
-            return Ok(exit::FAILURE);
-        }
-        Err(ArgsError::InvalidTapeWidth { option, value }) => {
-            writeln!(
-                env.stderr,
-                "{}",
-                messages::invalid_tape_width(option, &value)
-            )?;
-            return Ok(exit::FAILURE);
-        }
-        Err(ArgsError::Validation(error)) => {
-            writeln!(env.stderr, "{}", messages::validation_error(&error))?;
-            return Ok(exit::FAILURE);
+        Ok(Parsed::ListPorts { verbose }) => return list_ports(verbose, env),
+        Ok(Parsed::Version { verbose }) => return version(verbose, env),
+        Ok(Parsed::ListSupported { verbose }) => list_supported(verbose),
+        Ok(Parsed::Usage) => args::usage(env.platform),
+        Ok(Parsed::Text(text)) => text,
+        Err(error) => {
+            let (text, code) = messages::args_error(&error);
+            write!(env.stderr, "{text}")?;
+            return Ok(code);
         }
     };
+    write!(env.stdout, "{text}")?;
+    Ok(exit::SUCCESS)
+}
+
+/// Reads the configuration file, applies the rules and runs the request.
+fn run_arguments(mut arguments: Arguments, env: &mut Env<'_>) -> std::io::Result<u8> {
     arguments.stdin_is_terminal = env.stdin_is_terminal;
     let (config, text) = match load_config(&arguments, env.config_path.as_deref(), env.platform) {
         Ok(loaded) => loaded,
@@ -315,25 +300,19 @@ where
     }
     // FR-TXT-08: text files are read here, images while rendering.
     let mut files = FileImageSource::new(&mut *env.stdin);
-    let prepared = match prepare(&arguments, &config, &mut files) {
-        Ok(prepared) => prepared,
+    match prepare(&arguments, &config, &mut files) {
+        Ok(prepared) => run_request(&prepared, env),
         Err(error) => {
-            let text = match &error {
-                PrepareError::Validation(error) => messages::validation_error(error),
-                PrepareError::TextFile(error) => error.to_string(),
-                PrepareError::Data(error) => error.to_string(),
-            };
-            writeln!(env.stderr, "{text}")?;
-            return Ok(exit::FAILURE);
+            writeln!(env.stderr, "{}", messages::prepare_error(&error))?;
+            Ok(exit::FAILURE)
         }
-    };
-    run_request(&prepared, env)
+    }
 }
 
 /// `--show-config` (FR-CFG-05): after reading and checking the file, before the rules of
 /// FR-CLI-06.
 fn show_config(
-    arguments: &pt_print_core::Arguments,
+    arguments: &Arguments,
     config: &ConfigValues,
     text: Option<&str>,
     env: &mut Env<'_>,
@@ -351,7 +330,7 @@ fn show_config(
 /// Reads the configuration file (FR-CFG-01): `--config <file>`, else the default file if it
 /// exists; nothing with `--no-config`. Also its text, for `--show-config` (FR-EXT-19).
 fn load_config(
-    arguments: &pt_print_core::Arguments,
+    arguments: &Arguments,
     default: Option<&Path>,
     platform: Platform,
 ) -> Result<(ConfigValues, Option<String>), ConfigError> {
@@ -422,8 +401,6 @@ impl Read for SharedStdin<'_, '_> {
 /// Runs the request and maps the outcome to output and exit code.
 fn run_request(prepared: &Prepared, env: &mut Env<'_>) -> std::io::Result<u8> {
     let request = &prepared.request;
-    let debug = request.settings.debug;
-    let quiet = request.settings.quiet;
     let graphical = is_graphical_on(env);
     let stdout: RefCell<&mut dyn Write> = RefCell::new(&mut *env.stdout);
     // FR-CLI-01: an image that the positional `-` already read comes again from stdin.
@@ -436,8 +413,8 @@ fn run_request(prepared: &Prepared, env: &mut Env<'_>) -> std::io::Result<u8> {
     let mut reporter = StreamReporter {
         stdout: &stdout,
         stderr: &mut *env.stderr,
-        debug,
-        quiet,
+        debug: request.settings.debug,
+        quiet: request.settings.quiet,
         error: None,
     };
     let result = {
@@ -467,21 +444,7 @@ fn run_request(prepared: &Prepared, env: &mut Env<'_>) -> std::io::Result<u8> {
         return Err(error);
     }
     match result {
-        Ok(Outcome::Png(written)) => {
-            if !quiet {
-                for written in &written {
-                    writeln!(env.stdout, "{}", messages::png_written(written))?;
-                }
-            }
-        }
-        Ok(Outcome::Info(report)) => write!(env.stdout, "{}", messages::info(&report, debug))?,
-        // Q-65: unchanged, e.g. `request id is PT-12 (1 file(s))`.
-        Ok(Outcome::Spooled(Some(spooled))) => {
-            if !quiet {
-                env.stdout.write_all(&spooled.output)?;
-            }
-        }
-        Ok(Outcome::Cut | Outcome::Shown | Outcome::Printed { .. } | Outcome::Spooled(None)) => {}
+        Ok(outcome) => write_outcome(&outcome, &request.settings, &mut *env.stdout)?,
         Err(error) => {
             let (text, code) = messages::use_case_error(&error, env.platform);
             write!(env.stderr, "{text}")?;
@@ -494,4 +457,25 @@ fn run_request(prepared: &Prepared, env: &mut Env<'_>) -> std::io::Result<u8> {
         }
     }
     Ok(exit::SUCCESS)
+}
+
+/// What is shown at the end of a successful call.
+fn write_outcome(
+    outcome: &Outcome,
+    settings: &Settings,
+    stdout: &mut dyn Write,
+) -> std::io::Result<()> {
+    match outcome {
+        Outcome::Info(report) => write!(stdout, "{}", messages::info(report, settings.debug)),
+        Outcome::Png(written) if !settings.quiet => written
+            .iter()
+            .try_for_each(|written| writeln!(stdout, "{}", messages::png_written(written))),
+        // Q-65: unchanged, e.g. `request id is PT-12 (1 file(s))`.
+        Outcome::Spooled(Some(spooled)) if !settings.quiet => stdout.write_all(&spooled.output),
+        Outcome::Png(_)
+        | Outcome::Spooled(_)
+        | Outcome::Cut
+        | Outcome::Shown
+        | Outcome::Printed { .. } => Ok(()),
+    }
 }

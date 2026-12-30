@@ -174,8 +174,8 @@ fn appended(arg: Arg) -> Arg {
     arg.action(ArgAction::Append)
 }
 
-/// An order-dependent switch without a value, like `--cutmark`: one index per occurrence
-/// (FR-CLI-03).
+/// An option without a value whose place counts, like `--cutmark` (FR-CLI-03). Append without a
+/// value gives one index per occurrence; Count keeps only the last one.
 fn order_switch(id: &'static str, help: &'static str) -> Arg {
     Arg::new(id)
         .long(id)
@@ -326,26 +326,12 @@ fn definition(platform: Platform) -> Command {
                     "Draw the next text, image or other content on top of the previous one \
                      instead of after it, both centered: black (default), or white to cut it out",
                 ),
-            // Append without value: one index per occurrence keeps the order (Count keeps only
-            // the last index).
-            Arg::new("cutmark")
-                .short('c')
-                .long("cutmark")
-                .action(ArgAction::Append)
-                .num_args(0)
-                .default_missing_value("")
-                .help("Print a mark where the tape should be cut"),
-            // Append without value, like --cutmark: one index per occurrence (Q-92).
-            Arg::new("cut")
-                .short('C')
-                .long("cut")
-                .action(ArgAction::Append)
-                .num_args(0)
-                .default_missing_value("")
-                .help(
-                    "Cut the tape here; without anything to print: cut immediately; between texts \
-                     and other content only with --multi-label",
-                ),
+            order_switch("cutmark", "Print a mark where the tape should be cut").short('c'),
+            order_switch(
+                "cut",
+                "Cut the tape here; without anything to print: cut immediately; between texts \
+                 and other content only with --multi-label",
+            ).short('C'),
             flag("multi-label").help(
                 "Print several labels, cut between them with --cut; settings such as --align or \
                  --frame then apply from their position on instead of to the whole label",
@@ -421,22 +407,12 @@ fn definition(platform: Platform) -> Command {
                 "Added to the baseline distance of the texts: mm (default, e.g. 1.5), cm or \
                  px (e.g. 4px); 0-20 mm or 0-300 px; auto: not set",
             ),
-            // Append without value, like --cutmark: one index per occurrence (FR-CLI-03).
-            Arg::new("tight-lines")
-                .long("tight-lines")
-                .action(ArgAction::Append)
-                .num_args(0)
-                .default_missing_value("")
-                .help(
-                    "Set the lines of the texts closer: descenders may reach down to \
-                     the capitals of the next line, larger automatic font size",
-                ),
-            Arg::new("no-tight-lines")
-                .long("no-tight-lines")
-                .action(ArgAction::Append)
-                .num_args(0)
-                .default_missing_value("")
-                .help("Switch off --tight-lines"),
+            order_switch(
+                "tight-lines",
+                "Set the lines of the texts closer: descenders may reach down to the capitals \
+                 of the next line, larger automatic font size",
+            ),
+            order_switch("no-tight-lines", "Switch off --tight-lines"),
             appended(value("vbox", "ink|measure|font|cap")).help(
                 "Line box of the texts for font size and position: ink (default), \
                  measure (measuring text), font (ascender to descender), cap (capitals, \
@@ -453,24 +429,12 @@ fn definition(platform: Platform) -> Command {
                 "Fixed length of the texts, padded by -a, the font gets smaller: mm \
                  (default), cm or px, e.g. 60 or 300px; 1-1000 mm; none: off",
             ),
-            // Append without value, like --cutmark: one index per occurrence (FR-CLI-03).
-            Arg::new("wrap")
-                .short('W')
-                .long("wrap")
-                .action(ArgAction::Append)
-                .num_args(0)
-                .default_missing_value("")
-                .help(
-                    "Wrap the lines of the texts into --max-length or --fixed-length, as \
-                     large as possible",
-                ),
-            Arg::new("no-wrap")
-                .long("no-wrap")
-                .alias("no-W")
-                .action(ArgAction::Append)
-                .num_args(0)
-                .default_missing_value("")
-                .help("Switch off --wrap"),
+            order_switch(
+                "wrap",
+                "Wrap the lines of the texts into --max-length or --fixed-length, as large as \
+                 possible",
+            ).short('W'),
+            order_switch("no-wrap", "Switch off --wrap").alias("no-W"),
             order_switch("rotate", "Rotate the texts by --angle").short('r'),
             order_switch("no-rotate", "Switch off --rotate").alias("no-r"),
             order_switch(
@@ -923,23 +887,37 @@ fn string(matches: &ArgMatches, option: OptionId) -> Option<String> {
     matches.get_one::<String>(id(option)).cloned()
 }
 
-/// `--usb-serial`: not empty (FR-EXT-02); `auto` has no abbreviations (Q-207).
-fn usb_serial(matches: &ArgMatches) -> Result<Option<Auto<String>>, ArgsError> {
-    match string(matches, OptionId::UsbSerial) {
-        Some(value) if value.is_empty() => Err(ArgsError::InvalidValue {
-            option: OptionId::UsbSerial,
-            value,
-        }),
-        Some(value) if value == AUTO => Ok(Some(Auto::Auto)),
-        serial => Ok(serial.map(Auto::Fixed)),
-    }
+/// The last value of an option as `read` understands it, `None` for an invalid one; the error names
+/// the value as given (FR-CLI-10).
+fn read<T>(
+    matches: &ArgMatches,
+    option: OptionId,
+    read: impl FnOnce(&str) -> Option<T>,
+) -> Result<Option<T>, ArgsError> {
+    string(matches, option)
+        .map(|value| read(&value).ok_or(ArgsError::InvalidValue { option, value }))
+        .transpose()
 }
 
-/// The last value of an option, completed if it abbreviates a word (Q-187).
-fn word_given(matches: &ArgMatches, option: OptionId) -> Option<&str> {
-    matches
-        .get_one::<String>(id(option))
-        .map(|value| full_word(option, value))
+/// [`read`] for an option with the word `auto`, also abbreviated (Q-187).
+fn read_or_auto<T>(
+    matches: &ArgMatches,
+    option: OptionId,
+    other: impl FnOnce(&str) -> Option<T>,
+) -> Result<Option<Auto<T>>, ArgsError> {
+    read(matches, option, |text| match full_word(option, text) {
+        AUTO => Some(Auto::Auto),
+        _ => other(text).map(Auto::Fixed),
+    })
+}
+
+/// `--usb-serial`: not empty (FR-EXT-02); `auto` has no abbreviations (Q-207).
+fn usb_serial(matches: &ArgMatches) -> Result<Option<Auto<String>>, ArgsError> {
+    read(matches, OptionId::UsbSerial, |text| match text {
+        "" => None,
+        AUTO => Some(Auto::Auto),
+        serial => Some(Auto::Fixed(serial.to_owned())),
+    })
 }
 
 /// Last command-line index of an argument (for "last one wins" between switch pairs).
@@ -958,20 +936,9 @@ fn switch(matches: &ArgMatches, on: OptionId, off: OptionId) -> Option<bool> {
     }
 }
 
-/// Strict integer in `range`: digits only, no sign (FR-CLI-10, Q-96). The error names the value as
-/// given.
-fn strict_number<T: FromStr + PartialOrd>(
-    matches: &ArgMatches,
-    option: OptionId,
-    range: RangeInclusive<T>,
-) -> Result<Option<T>, ArgsError> {
-    string(matches, option)
-        .map(|value| strict_digits(&value, &range).ok_or(ArgsError::InvalidValue { option, value }))
-        .transpose()
-}
-
-/// The number of `text` if it consists of digits only and lies in `range` (FR-CLI-10).
-fn strict_digits<T: FromStr + PartialOrd>(text: &str, range: &RangeInclusive<T>) -> Option<T> {
+/// The number of `text` if it consists of digits only, without a sign, and lies in `range`
+/// (FR-CLI-10, Q-96).
+fn number<T: FromStr + PartialOrd>(text: &str, range: &RangeInclusive<T>) -> Option<T> {
     let digits = text.bytes().all(|byte| byte.is_ascii_digit());
     let number = digits.then(|| text.parse().ok()).flatten();
     number.filter(|number| range.contains(number))
@@ -979,7 +946,7 @@ fn strict_digits<T: FromStr + PartialOrd>(text: &str, range: &RangeInclusive<T>)
 
 /// Strict positive integer (FR-CLI-10).
 fn strict_positive(matches: &ArgMatches, option: OptionId) -> Result<Option<u32>, ArgsError> {
-    strict_number(matches, option, 1..=u32::MAX)
+    read(matches, option, |text| number(text, &(1..=u32::MAX)))
 }
 
 /// `--font-size` of the pictures of a list.
@@ -991,73 +958,54 @@ fn font_size(value: String) -> Result<FontSize, ArgsError> {
 
 /// `--qr-ecc`: `low`, `medium`, `quartile` or `high` in any case, also abbreviated (FR-QR-01).
 fn qr_ecc(matches: &ArgMatches) -> Result<Option<QrEcc>, ArgsError> {
-    string(matches, OptionId::QrEcc)
-        .map(|text| {
-            QrEcc::parse(full_word(OptionId::QrEcc, &text.to_ascii_lowercase())).ok_or(
-                ArgsError::InvalidValue {
-                    option: OptionId::QrEcc,
-                    value: text,
-                },
-            )
-        })
-        .transpose()
+    let option = OptionId::QrEcc;
+    read(matches, option, |text| {
+        QrEcc::parse(full_word(option, &text.to_ascii_lowercase()))
+    })
 }
 
 /// `-N`: a channel ≥ 1 or `auto` (FR-BT-01, FR-BT-03).
 fn bt_channel(matches: &ArgMatches) -> Result<Option<BtChannel>, ArgsError> {
-    if word_given(matches, OptionId::BtChannel) == Some(AUTO) {
-        return Ok(Some(BtChannel::Auto));
-    }
-    Ok(strict_positive(matches, OptionId::BtChannel)?.map(BtChannel::Fixed))
+    let channel = |text: &str| number(text, &(1..=u32::MAX));
+    let channel = read_or_auto(matches, OptionId::BtChannel, channel)?;
+    Ok(channel.map(|channel| channel.fixed().map_or(BtChannel::Auto, BtChannel::Fixed)))
 }
 
 /// `--cut-every`: 0–99, `none` = 0 (FR-OUT-05).
 fn cut_every(matches: &ArgMatches) -> Result<Option<u32>, ArgsError> {
-    if word_given(matches, OptionId::CutEvery) == Some(NONE) {
-        return Ok(Some(0));
-    }
-    strict_number(matches, OptionId::CutEvery, 0..=MAX_CUT_EVERY)
+    let option = OptionId::CutEvery;
+    read(matches, option, |text| match full_word(option, text) {
+        NONE => Some(0),
+        _ => number(text, &(0..=MAX_CUT_EVERY)),
+    })
 }
 
 /// `--text-threshold`: 1–100 (FR-TXT-06) or `auto`.
 fn text_threshold(matches: &ArgMatches) -> Result<Option<Auto<u8>>, ArgsError> {
-    if word_given(matches, OptionId::TextThreshold) == Some(AUTO) {
-        return Ok(Some(Auto::Auto));
-    }
-    let threshold = strict_number(matches, OptionId::TextThreshold, 1..=MAX_TEXT_THRESHOLD)?;
-    Ok(threshold.map(Auto::Fixed))
+    read_or_auto(matches, OptionId::TextThreshold, |text| {
+        number(text, &(1..=MAX_TEXT_THRESHOLD))
+    })
 }
 
 /// `--timeout`: seconds, `none` = 0 (no limit), or `auto` (FR-CLI-02).
 fn timeout(matches: &ArgMatches) -> Result<Option<Auto<u32>>, ArgsError> {
-    Ok(match word_given(matches, OptionId::Timeout) {
-        Some(AUTO) => Some(Auto::Auto),
-        Some(NONE) => Some(Auto::Fixed(0)),
-        _ => strict_number(matches, OptionId::Timeout, 0..=u32::MAX)?.map(Auto::Fixed),
+    let option = OptionId::Timeout;
+    read_or_auto(matches, option, |text| match full_word(option, text) {
+        NONE => Some(0),
+        _ => number(text, &(0..=u32::MAX)),
     })
 }
 
 /// `--measure-extra`: at most 100 characters, no line break (Q-141).
 fn measure_extra(matches: &ArgMatches) -> Result<Option<String>, ArgsError> {
-    match string(matches, OptionId::MeasureExtra) {
-        Some(value) if !measure_extra_valid(&value) => Err(ArgsError::InvalidValue {
-            option: OptionId::MeasureExtra,
-            value,
-        }),
-        value => Ok(value),
-    }
+    read(matches, OptionId::MeasureExtra, |text| {
+        measure_extra_valid(text).then(|| text.to_owned())
+    })
 }
 
 /// `--sequence <from>:<to>[:<step>]` (FR-EXT-08).
 fn sequence(matches: &ArgMatches) -> Result<Option<Sequence>, ArgsError> {
-    string(matches, OptionId::Sequence)
-        .map(|value| {
-            Sequence::parse(&value).ok_or(ArgsError::InvalidValue {
-                option: OptionId::Sequence,
-                value,
-            })
-        })
-        .transpose()
+    read(matches, OptionId::Sequence, Sequence::parse)
 }
 
 /// `--tape-width <mm>`, `--require-tape <mm>`: a tape of the table (FR-OUT-02, FR-EXT-10, Q-190).
@@ -1072,19 +1020,11 @@ fn tape_width(
 
 /// `--margin <length>` or `--feed <px>` (= `--margin <px>px`, Q-107), the later one wins.
 fn margin(matches: &ArgMatches) -> Result<Option<Auto<Ends>>, ArgsError> {
-    let margin = string(matches, OptionId::Margin)
-        .map(|value| match full_word(OptionId::Margin, &value) {
-            AUTO => Ok(Auto::Auto),
-            _ => Ends::parse(&value)
-                .map(Auto::Fixed)
-                .ok_or(ArgsError::InvalidValue {
-                    option: OptionId::Margin,
-                    value,
-                }),
-        })
-        .transpose()?;
+    let margin = read_or_auto(matches, OptionId::Margin, Ends::parse)?;
     // `--feed` keeps one value (Q-142)
-    let feed = strict_number(matches, OptionId::Feed, 0..=u32::MAX)?;
+    let feed = read(matches, OptionId::Feed, |text| {
+        number(text, &(0..=u32::MAX))
+    })?;
     let feed = feed.map(|px| Auto::Fixed(Ends::both(Length::Px(px))));
     Ok(
         if last_index(matches, OptionId::Feed) > last_index(matches, OptionId::Margin) {

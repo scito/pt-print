@@ -6,6 +6,8 @@ use std::process::{Command, Stdio};
 
 use pt_print_core::{SpoolError, Spooler};
 
+use crate::label_file::{self, DIR_PREFIX};
+
 /// Runs the CUPS command `lp`.
 #[derive(Debug, Clone)]
 pub struct LpCommand {
@@ -36,12 +38,8 @@ impl Spooler for LpCommand {
     fn print(&mut self, png: &[u8], args: &[String]) -> Result<Vec<u8>, SpoolError> {
         let failed = |error: std::io::Error| SpoolError::Failed(error.to_string());
         // Deleted when dropped, also on errors (FR-LP-01).
-        let dir = tempfile::Builder::new()
-            .prefix("pt-print-")
-            .tempdir()
-            .map_err(failed)?;
-        let file = dir.path().join("label.png");
-        std::fs::write(&file, png).map_err(failed)?;
+        let parent = std::env::temp_dir();
+        let (_dir, file) = label_file::write(&parent, DIR_PREFIX, png).map_err(failed)?;
         let output = Command::new(&self.program)
             .args(args)
             .arg(&file)

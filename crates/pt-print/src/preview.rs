@@ -10,6 +10,7 @@ use std::time::{Duration, SystemTime};
 use pt_print_core::{LabelLengths, Preview, PreviewError};
 use tempfile::TempDir;
 
+use crate::label_file::{self, FILE_NAME};
 use crate::messages;
 
 /// Question on stdout; Enter, `y` and `Y` confirm (default yes).
@@ -17,9 +18,6 @@ pub const QUESTION: &str = "Print this image? [Y|n] ";
 
 /// Start of the names of the temporary directories, one per preview.
 const DIR_PREFIX: &str = "pt-print-preview-";
-
-/// The image in such a directory.
-const FILE_NAME: &str = "label.png";
 
 /// Age from which the next preview deletes the image of an earlier one (Q-238).
 const MAX_AGE: Duration = Duration::from_hours(24);
@@ -109,12 +107,7 @@ impl ConsolePreview<'_, '_> {
     fn open(&mut self, png: &[u8]) -> Result<TempDir, PreviewError> {
         let viewer = |error: std::io::Error| PreviewError::Viewer(error.to_string());
         remove_old(self.temp_dir, SystemTime::now());
-        let dir = tempfile::Builder::new()
-            .prefix(DIR_PREFIX)
-            .tempdir_in(self.temp_dir)
-            .map_err(viewer)?;
-        let file = dir.path().join(FILE_NAME);
-        std::fs::write(&file, png).map_err(viewer)?;
+        let (dir, file) = label_file::write(self.temp_dir, DIR_PREFIX, png).map_err(viewer)?;
         self.viewer.open(&file).map_err(PreviewError::Viewer)?;
         Ok(dir)
     }

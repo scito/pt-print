@@ -5,13 +5,14 @@ use std::fmt::Write as _;
 
 use pt_print_core::{
     ConnectedPrinter, DoneLabel, EmbeddedFont, Event, FontFamily, InfoReport, LabelLengths,
-    LongLabel, OptionId, PairedDevice, PairedState, Platform, PngWritten, PrinterError,
-    PrinterModel, RenderError, RenderEvent, SerialPortInfo, SerialPortKind, StopReason, Strips,
-    Symbol, SymbolGroup, TextEvent, UseCaseError, ValidationError, error_names, escape_unicode,
-    media_type_name, mm_and_px, px_to_mm, raw_dump, tape_color_name, text_color_name, widths_name,
+    LongLabel, OptionId, PairedDevice, PairedState, Platform, PngWritten, PrepareError,
+    PrinterError, PrinterModel, RenderError, RenderEvent, SerialPortInfo, SerialPortKind,
+    StopReason, Strips, Symbol, SymbolGroup, TextEvent, UseCaseError, ValidationError, error_names,
+    escape_unicode, media_type_name, mm_and_px, px_to_mm, raw_dump, tape_color_name,
+    text_color_name, widths_name,
 };
 
-use crate::args::PROGRAM;
+use crate::args::{ArgsError, PROGRAM};
 
 /// Exit codes (chapter 10).
 pub mod exit {
@@ -49,13 +50,36 @@ pub fn validation_error(error: &ValidationError) -> String {
     }
 }
 
+/// The message of an error on the command line, ending with a newline, and the exit code
+/// (FR-CLI-01, FR-CLI-10).
+pub fn args_error(error: &ArgsError) -> (String, u8) {
+    let text = match error {
+        ArgsError::Syntax(error) => return (syntax_error(error), exit::USAGE),
+        ArgsError::InvalidValue { option, value } => {
+            format!("{PROGRAM}: invalid value for {option}: '{value}'")
+        }
+        ArgsError::InvalidTapeWidth { option, value } => invalid_tape_width(*option, value),
+        ArgsError::Validation(error) => validation_error(error),
+    };
+    (format!("{text}\n"), exit::FAILURE)
+}
+
+/// The message of an error before the request is complete.
+pub fn prepare_error(error: &PrepareError) -> String {
+    match error {
+        PrepareError::Validation(error) => validation_error(error),
+        PrepareError::TextFile(error) => error.to_string(),
+        PrepareError::Data(error) => error.to_string(),
+    }
+}
+
 /// Not a width of `--tape-width` or `--require-tape` (FR-OUT-02, Q-191 (7)).
-pub fn invalid_tape_width(option: OptionId, value: &str) -> String {
+fn invalid_tape_width(option: OptionId, value: &str) -> String {
     format!("{PROGRAM}: invalid value for {option}: '{value}' (3.5, 6, 9, 12, 18, 21, 24 or 36)")
 }
 
 /// Syntax error with the hint to `--help`/`--usage` (FR-CLI-01).
-pub fn syntax_error(error: &clap::Error) -> String {
+fn syntax_error(error: &clap::Error) -> String {
     let rendered = error.render().to_string();
     let first = rendered.lines().next().unwrap_or_default();
     let text = first.strip_prefix("error: ").unwrap_or(first);
@@ -85,37 +109,41 @@ fn vowel_points(line: &str) -> String {
     format!("warning: vowel points in '{line}' may be misplaced")
 }
 
+/// Text of an event while rendering, or `None` if it is not shown.
+fn render_event(event: &RenderEvent, debug: bool) -> Option<String> {
+    Some(match event {
+        RenderEvent::FontLookupUnavailable => "warning: font config not available".to_owned(),
+        RenderEvent::ClosestFont { font, family } => closest_font(font, family),
+        RenderEvent::UsingFontFile(path) if debug => {
+            format!("using font file '{}'", path.display())
+        }
+        RenderEvent::UsingFontFile(_) => return None,
+        RenderEvent::Text(TextEvent::SettingFontSize(size)) => format!("setting font size={size}"),
+        RenderEvent::Text(TextEvent::ChoosingFontSize(size)) => {
+            format!("choosing font size={size}")
+        }
+        RenderEvent::Text(TextEvent::DistributionIgnored {
+            distribution,
+            valign,
+        }) => format!(
+            "warning: --line-distribution {} ignored, --valign {} applies",
+            distribution.name(),
+            valign.name()
+        ),
+        RenderEvent::Text(TextEvent::VowelPoints(line)) => vowel_points(line),
+        // FR-CLI-14: `-f` turned an error into a warning
+        RenderEvent::Forced(error) => {
+            let clipped = if error.is_clipped() { ", clipped" } else { "" };
+            format!("warning: {error}{clipped}")
+        }
+    })
+}
+
 /// Text of an event, or `None` if it is not shown (debug-only events without `--debug`).
 pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
     let out = |text: String| Some((Stream::Out, text));
     match event {
-        Event::Render(RenderEvent::FontLookupUnavailable) => {
-            out("warning: font config not available".to_owned())
-        }
-        Event::Render(RenderEvent::ClosestFont { font, family }) => out(closest_font(font, family)),
-        Event::Render(RenderEvent::UsingFontFile(path)) if debug => {
-            out(format!("using font file '{}'", path.display()))
-        }
-        Event::Render(RenderEvent::Text(TextEvent::SettingFontSize(size))) => {
-            out(format!("setting font size={size}"))
-        }
-        Event::Render(RenderEvent::Text(TextEvent::ChoosingFontSize(size))) => {
-            out(format!("choosing font size={size}"))
-        }
-        Event::Render(RenderEvent::Text(TextEvent::DistributionIgnored {
-            distribution,
-            valign,
-        })) => out(format!(
-            "warning: --line-distribution {} ignored, --valign {} applies",
-            distribution.name(),
-            valign.name()
-        )),
-        Event::Render(RenderEvent::Text(TextEvent::VowelPoints(line))) => out(vowel_points(line)),
-        // FR-CLI-14: `-f` turned an error into a warning
-        Event::Render(RenderEvent::Forced(error)) => {
-            let clipped = if error.is_clipped() { ", clipped" } else { "" };
-            out(format!("warning: {error}{clipped}"))
-        }
+        Event::Render(event) => out(render_event(event, debug)?),
         Event::Found(printer) => Some((
             Stream::Err,
             format!(
@@ -162,9 +190,7 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         }
         Event::Wire(line) if debug => out(format!("debug: {line}")),
         Event::LabelDone { label, printed } => out(label_done(label, *printed)),
-        Event::Render(RenderEvent::UsingFontFile(_)) | Event::Offset { .. } | Event::Wire(_) => {
-            None
-        }
+        Event::Offset { .. } | Event::Wire(_) => None,
     }
 }
 
