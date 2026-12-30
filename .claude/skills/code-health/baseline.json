@@ -10,7 +10,7 @@
   "cast allowed": 32,
   "size lint allowed": 5,
   "option name literal": 2.2,
-  "long file": 4,
+  "long file": 2,
   "stale documentation": 0,
   "clippy too_many_lines": 19,
   "clippy too_many_arguments": 18,
