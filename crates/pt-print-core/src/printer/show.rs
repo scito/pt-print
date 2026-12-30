@@ -113,7 +113,7 @@ impl<'a> PrinterLabels<'a> {
             }),
             lost: loses_line.then_some(LostLine { at, count }),
             compensated: settings.compensate_cut,
-            shown: preview::labels_shown(request),
+            shown: rendered.shown(request),
         };
         preview::image(&labels, &surface.tape, pieces, resolution)
     }

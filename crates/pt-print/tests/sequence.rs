@@ -489,6 +489,44 @@ fn fr_ext_08_preview_shows_the_first_labels() {
     );
 }
 
+/// Empty labels are left out; they do not make room for those of the next records.
+#[test]
+fn fr_ext_08_preview_counts_records_not_labels() {
+    let dir = tempfile::tempdir().unwrap();
+    let rows_tsv = dir.path().join("rows.tsv");
+    let table = |rows: &[&str]| std::fs::write(&rows_tsv, rows.join("\n")).unwrap();
+    let table_path = rows_tsv.to_str().unwrap();
+    // a width given, and the tape of a printer
+    for surface in [
+        &["--force-tape-width", "76"][..],
+        &["--tape-width", "12"],
+        &["--tape-width", "24", "--model", "PT-P750W"],
+    ] {
+        let width = |args: &[&str]| {
+            let runner = CliRunner::new().interactive().stdin("\n");
+            let outcome = runner.invoke([&["-P", "-s", "12"], surface, args].concat());
+            assert_eq!(outcome.code, 0, "{outcome:?}");
+            rgb(&runner.viewer().opened()[0]).width()
+        };
+        let label = ["--multi-label", "Port {n}", "-C", " "];
+        let five = width(&[&["--sequence", "11:15"], &label[..]].concat());
+        assert_eq!(
+            width(&[&["--sequence", "11:30"], &label[..]].concat()),
+            five,
+            "{surface:?}"
+        );
+        // a record without a label is none of the five
+        table(&["a", "Port 11", "Port 12", "Port 13", "Port 14", "Port 15"]);
+        let five = width(&["--data", table_path, "{a}"]);
+        table(&[
+            "a", "Port 11", " ", "Port 12", "Port 13", "Port 14", "Port 15", "Port 16",
+        ]);
+        assert_eq!(width(&["--data", table_path, "{a}"]), five, "{surface:?}");
+        table(&["a", "Port 11", "Port 12", " ", "Port 13"]);
+        assert!(width(&["--data", table_path, "{a}"]) < five, "{surface:?}");
+    }
+}
+
 #[test]
 fn fr_ext_08_without_a_label() {
     let mock = MockTransport::new();

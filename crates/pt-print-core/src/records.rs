@@ -266,6 +266,9 @@ fn placeholder(text: &str) -> Option<&str> {
     (!name.contains('{')).then_some(name)
 }
 
+/// Records of a series that the preview shows (FR-EXT-08).
+const PREVIEWED: usize = 5;
+
 /// The records of a series; the sections of [`crate::LabelRequest`] are those of the first
 /// record, then those of the second one, and so on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -277,9 +280,24 @@ pub struct Records {
 }
 
 impl Records {
+    /// The index of the record with this section.
+    fn index(&self, section: usize) -> usize {
+        section / self.sections.max(1)
+    }
+
+    /// How many of the labels with these sections belong to the first [`PREVIEWED`] records that
+    /// have a label.
+    pub(crate) fn labels_shown(&self, sections: &[usize]) -> usize {
+        sections
+            .chunk_by(|&a, &b| self.index(a) == self.index(b))
+            .take(PREVIEWED)
+            .map(<[_]>::len)
+            .sum()
+    }
+
     /// The record of the section with this index.
     pub(crate) fn place(&self, section: usize) -> Option<RecordPlace> {
-        let index = section / self.sections.max(1);
+        let index = self.index(section);
         Some(RecordPlace {
             record: self.names.get(index)?.clone(),
             number: index + 1,
@@ -354,6 +372,22 @@ mod tests {
     fn fill(text: &str, markdown: bool, latex: bool) -> Result<String, UnknownPlaceholder> {
         let filled = Filler::number("7".into()).fill(text, markdown, latex);
         filled.map(|text| pt_print_render::plain(&text))
+    }
+
+    #[test]
+    fn fr_ext_08_labels_shown() {
+        let shown = |sections: usize, labels: &[usize]| {
+            let names = Vec::new();
+            Records { names, sections }.labels_shown(labels)
+        };
+        assert_eq!(shown(1, &[0, 1, 2]), 3);
+        assert_eq!(shown(1, &[0, 1, 2, 3, 4, 5, 6]), 5);
+        // the second section of every record is empty, or only that of the first one
+        assert_eq!(shown(2, &[0, 2, 4, 6, 8, 10, 12]), 5);
+        assert_eq!(shown(2, &[0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]), 9);
+        // records without a label
+        assert_eq!(shown(1, &[1, 3, 5, 7, 9, 11]), 5);
+        assert_eq!(shown(2, &[]), 0);
     }
 
     #[test]

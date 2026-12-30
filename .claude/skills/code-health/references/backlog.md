@@ -8,7 +8,6 @@ State of 2026-12-30, after M14 and the full analysis of all crates. The entries 
 |---|---|---|---|
 | E9 | `--force-tape-width`, `--lp-width-px` and `--lp-dpi` up to 4294967295: `memory allocation of ... bytes failed`, exit 134 | `invalid value for …`, exit 1; limits 1000, 2400 and 2400 (Q-249) | `Bitmap::new`, `args.rs`, `config.rs` |
 | E11 | A status with a wrong header while waiting for the end of printing: `read error: got 32 instead of 32 bytes` | A text that names the cause (FR-USB-03, FR-STS-02) | `PrintError::BadStatus` in `session.rs` |
-| E12 | The preview of a series shows 10 records instead of 5 if one of its two labels is empty (`--sequence 11:30 -t 'N{n}' -C -t ' '`) | The first 5 records (FR-EXT-08) | `core/preview.rs::labels_shown` |
 | E13 | `--font 'auto code' A` prints in Roboto Mono: an internal name of the renderer is accepted from outside | `font 'auto code' not found`, exit 1 (FR-TXT-03) | `font.rs::AUTO_CODE_FONT` |
 
 ## Refactorings

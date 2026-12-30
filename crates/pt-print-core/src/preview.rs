@@ -9,7 +9,7 @@ use pt_print_render::{
 };
 
 use crate::output::{Ports, UseCaseError};
-use crate::request::{LabelRequest, Settings};
+use crate::request::Settings;
 
 /// Shows the image and asks whether to go on (port; the CLI implements it, NFR-14).
 pub trait Preview {
@@ -257,15 +257,6 @@ pub(crate) struct Pieces {
     pub compensated: bool,
     /// Only the first labels are shown (FR-EXT-08); `None`: all.
     pub shown: Option<usize>,
-}
-
-/// Records of a series that the preview shows (FR-EXT-08).
-const RECORDS_SHOWN: usize = 5;
-
-/// How many labels of a series the preview shows, see [`Pieces::shown`].
-pub(crate) fn labels_shown(request: &LabelRequest) -> Option<usize> {
-    let records = request.records.as_ref()?;
-    Some(RECORDS_SHOWN * records.sections)
 }
 
 /// How much tape a print job uses besides its labels (Q-192 (6)).
@@ -692,6 +683,25 @@ mod tests {
             }),
             ..Pieces::default()
         }
+    }
+
+    #[test]
+    fn fr_ext_08_header_names_the_labels_shown() {
+        let labels = vec![label(100, Contents::default()); 7];
+        let details = |shown| {
+            let pieces = Pieces {
+                shown,
+                ..Pieces::default()
+            };
+            let preview = preview(&labels, pieces);
+            (preview.pieces.len(), preview.details)
+        };
+        let (pieces, text) = details(Some(5));
+        assert_eq!(pieces, 5);
+        assert!(text.starts_with("7 labels, the first 5 shown · "), "{text}");
+        let (pieces, text) = details(Some(7));
+        assert_eq!(pieces, 7);
+        assert!(text.starts_with("7 labels · "), "{text}");
     }
 
     fn preview(labels: &[Label], pieces: Pieces) -> TapePreview {

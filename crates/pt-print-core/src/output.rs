@@ -191,7 +191,7 @@ impl<'a> Drawn<'a> {
     fn preview(&self) -> TapePreview {
         let pieces = Pieces {
             margins: self.margins,
-            shown: preview::labels_shown(self.request),
+            shown: self.rendered.shown(self.request),
             ..Pieces::default()
         };
         let Surface { lengths, tape, .. } = &self.surface;
@@ -449,6 +449,12 @@ impl Rendered {
             self.labels.push(label);
             self.sections.push(section);
         }
+    }
+
+    /// How many labels the preview shows if `request` is a series (FR-EXT-08).
+    pub fn shown(&self, request: &LabelRequest) -> Option<usize> {
+        let records = request.records.as_ref()?;
+        Some(records.labels_shown(&self.sections))
     }
 
     /// The record of the label at `index` if `request` is a series (FR-EXT-08, FR-EXT-19).
