@@ -10,12 +10,12 @@ use swash::text::{ClusterBreak, Codepoint};
 use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError};
 use crate::font_size::FontSize;
-use crate::line::{self, Line, LineFont};
+use crate::line::{self, Line};
 use crate::max_len::{self, Limit};
 use crate::numeric::{extent, round_i64};
 use crate::resolution::Resolution;
 use crate::rotate::fit_rows;
-use crate::settings::JobSettings;
+use crate::settings::{FontSettings, JobSettings};
 use crate::size_search::{self, smaller};
 use crate::text::{Align, Face, Ligatures, MEASURE_SUFFIX, Rendered, TextBox, TextError};
 use crate::vertical::{
@@ -57,7 +57,7 @@ impl Layout {
 /// What stays the same at every font size.
 struct Block<'a> {
     /// The font and the face of every column.
-    fonts: Vec<Rc<LineFont>>,
+    fonts: Vec<Rc<FontSettings>>,
     faces: Vec<Face>,
     lines: &'a [Line],
     columns: Vec<Column>,
@@ -442,7 +442,7 @@ pub(crate) fn render_upright(
             ),
         settings: JobSettings {
             valign: VAlign::Center,
-            ..style.settings
+            ..style.settings.clone()
         },
         resolution,
     };

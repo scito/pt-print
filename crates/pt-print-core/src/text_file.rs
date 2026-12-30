@@ -218,7 +218,7 @@ mod tests {
         let resolved = |stdin: &[u8]| {
             let mut builder = JobListBuilder::new();
             builder.text_file("-", TextFileKind::Detect);
-            builder.font(FontSetting::Font("X".into()));
+            builder.setting(crate::Setting::Font(FontSetting::Font("X".into())));
             builder.newline("c");
             let arguments = Arguments {
                 global: GlobalOptions {

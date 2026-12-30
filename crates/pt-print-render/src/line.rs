@@ -7,63 +7,28 @@ use std::rc::Rc;
 use crate::bidi::Direction;
 use crate::compose::{LabelStyle, RenderEvent};
 use crate::font_size::FontSize;
-use crate::job::{FontSetting, TextBlock};
+use crate::job::TextBlock;
 use crate::literal::plain;
-use crate::symbol_fonts::SymbolFonts;
+use crate::settings::FontSettings;
 use crate::text::TextEvent;
-
-/// `--font`, `--code-font`, `--symbol-fonts` and `--font-size` of a line.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct LineFont {
-    /// `--font`.
-    pub font: String,
-    /// `--code-font`.
-    pub code_font: String,
-    /// `--symbol-fonts`.
-    pub symbol_fonts: SymbolFonts,
-    /// `--font-size`; [`FontSize::AUTOMATIC`]: the common size of all such lines.
-    pub size: FontSize,
-}
-
-impl LineFont {
-    /// The size of the line if the automatic size of the block is `automatic`.
-    pub(crate) fn size_at(&self, automatic: FontSize) -> FontSize {
-        if self.size.is_automatic() {
-            automatic
-        } else {
-            self.size
-        }
-    }
-}
 
 /// A line of a text block.
 #[derive(Debug, Clone)]
 pub(crate) struct Line {
     pub text: String,
-    pub font: Rc<LineFont>,
+    pub font: Rc<FontSettings>,
     /// `--direction`; fixed for the parts of a wrapped line (FR-EXT-18).
     pub direction: Direction,
 }
 
 /// The lines of `block`; `style` has the font before the first setting inside of it.
 pub(crate) fn lines_of(block: &TextBlock, style: &LabelStyle) -> Vec<Line> {
-    let mut font = Rc::new(LineFont {
-        font: style.font.clone(),
-        code_font: style.code_font.clone(),
-        symbol_fonts: style.symbol_fonts.clone(),
-        size: style.font_size,
-    });
+    let mut font = Rc::new(style.settings.fonts.clone());
     let mut settings = block.fonts.iter().peekable();
     let mut lines = Vec::with_capacity(block.lines.len());
     for (index, text) in block.lines.iter().enumerate() {
         while let Some((_, setting)) = settings.next_if(|(from, _)| *from <= index) {
-            let next = Rc::make_mut(&mut font);
-            match setting {
-                FontSetting::Font(font) => next.font.clone_from(font),
-                FontSetting::CodeFont(font) => next.code_font.clone_from(font),
-                FontSetting::SymbolFonts(fonts) => next.symbol_fonts.clone_from(fonts),
-                FontSetting::Size(size) => next.size = *size,
-            }
+            Rc::make_mut(&mut font).apply(setting.clone());
         }
         lines.push(Line {
             text: text.clone(),
@@ -82,22 +47,22 @@ pub(crate) fn first_text(lines: &[Line]) -> String {
 }
 
 /// The fonts of `lines`.
-pub(crate) fn fonts(lines: &[Line]) -> Vec<Rc<LineFont>> {
+pub(crate) fn fonts(lines: &[Line]) -> Vec<Rc<FontSettings>> {
     lines.iter().map(|line| Rc::clone(&line.font)).collect()
 }
 
 /// Whether a line has the automatic size.
-pub(crate) fn is_automatic(fonts: &[Rc<LineFont>]) -> bool {
+pub(crate) fn is_automatic(fonts: &[Rc<FontSettings>]) -> bool {
     fonts.is_empty() || fonts.iter().any(|font| font.size.is_automatic())
 }
 
 /// Whether the lines have different fonts or sizes.
-pub(crate) fn is_mixed(fonts: &[Rc<LineFont>]) -> bool {
+pub(crate) fn is_mixed(fonts: &[Rc<FontSettings>]) -> bool {
     fonts.windows(2).any(|pair| pair[0] != pair[1])
 }
 
 /// The largest size of the lines, for messages.
-pub(crate) fn largest(fonts: &[Rc<LineFont>], automatic: FontSize) -> FontSize {
+pub(crate) fn largest(fonts: &[Rc<FontSettings>], automatic: FontSize) -> FontSize {
     let sizes = fonts.iter().map(|font| font.size_at(automatic));
     sizes
         .max_by_key(|size| size.as_centi_points())
@@ -106,7 +71,7 @@ pub(crate) fn largest(fonts: &[Rc<LineFont>], automatic: FontSize) -> FontSize {
 
 /// One value per line, which lines with the same font and size share: `value` gets their indices.
 pub(crate) fn by_font<T: Clone>(
-    fonts: &[Rc<LineFont>],
+    fonts: &[Rc<FontSettings>],
     mut value: impl FnMut(&[usize]) -> T,
 ) -> Vec<T> {
     let mut values: Vec<T> = Vec::with_capacity(fonts.len());
@@ -125,7 +90,7 @@ pub(crate) fn by_font<T: Clone>(
 
 /// The sizes of the lines in their order, each once: `setting font size=N` for `--font-size`,
 /// `choosing font size=N` for the automatic one (FR-TXT-04).
-pub(crate) fn size_events(fonts: &[Rc<LineFont>], automatic: FontSize) -> Vec<RenderEvent> {
+pub(crate) fn size_events(fonts: &[Rc<FontSettings>], automatic: FontSize) -> Vec<RenderEvent> {
     let mut events: Vec<RenderEvent> = Vec::new();
     for font in fonts {
         let event = RenderEvent::Text(if font.size.is_automatic() {
@@ -143,9 +108,10 @@ pub(crate) fn size_events(fonts: &[Rc<LineFont>], automatic: FontSize) -> Vec<Re
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::symbol_fonts::SymbolFonts;
 
-    fn font(name: &str, points: u32) -> Rc<LineFont> {
-        Rc::new(LineFont {
+    fn font(name: &str, points: u32) -> Rc<FontSettings> {
+        Rc::new(FontSettings {
             font: name.into(),
             code_font: String::new(),
             symbol_fonts: SymbolFonts::default(),

@@ -9,12 +9,11 @@ use super::context::Context;
 use super::message::{MarginTooSmall, RenderError};
 use crate::font_size::FontSize;
 use crate::frame::Frame;
-use crate::job::{FontSetting, Job};
+use crate::job::Job;
 use crate::literal::plain;
 use crate::qr::QrEcc;
 use crate::resolution::Resolution;
 use crate::settings::JobSettings;
-use crate::symbol_fonts::SymbolFonts;
 use crate::text::{Align, TextStyle};
 
 /// Global settings for rendering a label.
@@ -34,22 +33,12 @@ pub struct LabelStyle {
     /// Render resolution (E1: printer dpi; 180 with `--force-tape-width`; `--lp-dpi` for `lp`;
     /// along the tape twice with `--high-resolution`, FR-PRN-07).
     pub resolution: Resolution,
-    /// `--font`.
-    pub font: String,
-    /// `--code-font` (FR-MD-07).
-    pub code_font: String,
-    /// `--symbol-fonts` (FR-TXT-03).
-    pub symbol_fonts: SymbolFonts,
     /// `-m`: text blocks are Markdown (FR-MD).
     pub markdown: bool,
     /// `--latex`: `$…$` in text blocks is a formula (FR-TEX).
     pub latex: bool,
-    /// `--font-size`.
-    pub font_size: FontSize,
     /// `--text-threshold` in percent; `None`: the default of the resolution (FR-TXT-06).
     pub text_threshold: Option<u8>,
-    /// `-a`; `None` if not given: by the direction of the text (FR-EXT-18).
-    pub align: Option<Align>,
     /// The order-dependent settings before the first of their options (FR-CLI-03).
     pub settings: JobSettings,
     /// `--measure-extra`: added to the measuring text with `--vbox measure` (Q-141).
@@ -71,17 +60,14 @@ impl LabelStyle {
     /// The alignment in effect; without `-a` left, unless [`LabelStyle::with_direction`] or
     /// [`LabelStyle::for_job`] chose another one.
     pub(crate) fn align(&self) -> Align {
-        self.align.unwrap_or_default()
+        self.settings.align.unwrap_or_default()
     }
 
     /// The style for a text block of `lines`: without `-a` a block from right to left is aligned
     /// right (FR-EXT-18).
-    pub(crate) fn with_direction<'a>(self, lines: impl Iterator<Item = &'a str>) -> Self {
-        if self.align.is_none() && self.settings.direction.is_rtl_block(lines) {
-            return Self {
-                align: Some(Align::Right),
-                ..self
-            };
+    pub(crate) fn with_direction<'a>(mut self, lines: impl Iterator<Item = &'a str>) -> Self {
+        if self.settings.align.is_none() && self.settings.direction.is_rtl_block(lines) {
+            self.settings.align = Some(Align::Right);
         }
         self
     }
@@ -93,7 +79,9 @@ impl LabelStyle {
         let limited = self.limited(index);
         let settings = &self.settings;
         match job {
-            Job::Text(block) if self.align.is_none() && !settings.upright && !settings.flag => {
+            Job::Text(block)
+                if self.settings.align.is_none() && !settings.upright && !settings.flag =>
+            {
                 let lines: Vec<String> = block.lines.iter().map(|line| plain(line)).collect();
                 Cow::Owned(
                     limited
@@ -114,17 +102,6 @@ impl LabelStyle {
         let max = style.settings.max_font_size;
         style.settings.max_font_size = Some(max.map_or(limit, |max| max.min(limit)));
         Cow::Owned(style)
-    }
-
-    /// Applies `--font`, `--code-font`, `--symbol-fonts` or `--font-size`; it replaces the earlier value of the
-    /// same option (Q-212).
-    pub(super) fn apply_font(&mut self, setting: &FontSetting) {
-        match setting {
-            FontSetting::Font(font) => self.font.clone_from(font),
-            FontSetting::CodeFont(font) => self.code_font.clone_from(font),
-            FontSetting::SymbolFonts(fonts) => self.symbol_fonts.clone_from(fonts),
-            FontSetting::Size(size) => self.font_size = *size,
-        }
     }
 }
 
@@ -226,13 +203,16 @@ impl LabelStyle {
             print_width: self.print_width,
             resolution: self.resolution,
             align: self.align(),
-            settings: self.settings,
+            settings: &self.settings,
             measure_extra: &self.measure_extra,
             force: self.force,
             compact: false,
         }
     }
 }
+
+#[cfg(test)]
+use crate::settings::{FontSetting, Setting};
 
 #[cfg(test)]
 impl LabelStyle {
@@ -244,14 +224,9 @@ impl LabelStyle {
             edge: 0,
             full_width_helps: false,
             resolution: Resolution::square(180),
-            font: "Roboto".into(),
-            code_font: "Roboto Mono".into(),
-            symbol_fonts: SymbolFonts::default(),
             markdown: false,
             latex: false,
-            font_size: FontSize::AUTOMATIC,
             text_threshold: None,
-            align: None,
             settings: JobSettings::default(),
             measure_extra: String::new(),
             middlemark: false,
@@ -260,5 +235,17 @@ impl LabelStyle {
             force: false,
             size_limits: BTreeMap::new(),
         }
+        .with([
+            Setting::Font(FontSetting::Font("Roboto".into())),
+            Setting::Font(FontSetting::CodeFont("Roboto Mono".into())),
+        ])
+    }
+
+    /// The style with these settings before the first job.
+    pub(crate) fn with(mut self, settings: impl IntoIterator<Item = Setting>) -> Self {
+        for setting in settings {
+            self.settings.apply(setting);
+        }
+        self
     }
 }

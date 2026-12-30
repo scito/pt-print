@@ -4,8 +4,6 @@
 
 use std::fmt;
 
-use crate::numeric::round_u32;
-
 /// Hundredths per whole.
 pub(crate) const HUNDRED: u32 = 100;
 
@@ -29,17 +27,6 @@ pub(crate) fn parse(text: &str, places: usize) -> Option<u32> {
 /// [`parse`] with two places: a number in hundredths.
 pub(crate) fn hundredths(text: &str) -> Option<u32> {
     parse(text, 2)
-}
-
-/// A number of the configuration file (TOML integer or float) in hundredths, 0 to `max`; `None`
-/// with more than two decimal places.
-pub(crate) fn hundredths_of_number(number: f64, max: u32) -> Option<u32> {
-    let centi = number * f64::from(HUNDRED);
-    let rounded = centi.round();
-    if !(0.0..=f64::from(max)).contains(&rounded) || (centi - rounded).abs() > 1e-6 {
-        return None;
-    }
-    Some(round_u32(rounded))
 }
 
 /// `text` if it is a non-empty run of ASCII digits.
@@ -76,7 +63,8 @@ mod tests {
             prop_assert_eq!(hundredths(&shown), Some(centi));
             prop_assert_eq!(hundredths(&shown.replace('.', ",")), Some(centi));
             let small = centi % 100_000;
-            prop_assert_eq!(hundredths_of_number(f64::from(small) / 100.0, 100_000), Some(small));
+            // a float of the configuration file
+            prop_assert_eq!(hundredths(&(f64::from(small) / 100.0).to_string()), Some(small));
         }
 
         /// Any text: digits, at most one separator between digits, at most `places` places.

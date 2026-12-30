@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use pt_print_protocol::{DeviceInfo, TapeInfo};
-use pt_print_render::{Align, Ends, FontSize, Job, JobSettings, QrEcc, SymbolFonts};
+use pt_print_render::{Ends, Job, JobSettings, QrEcc};
 
 use crate::records::Records;
 
@@ -76,14 +76,8 @@ pub struct LabelRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools, missing_docs)]
 pub struct Settings {
-    pub font: String,
-    pub code_font: String,
-    pub symbol_fonts: SymbolFonts,
-    /// [`FontSize::AUTOMATIC`] = automatic (FR-TXT-04).
-    pub font_size: FontSize,
     /// `--text-threshold` in percent; `None`: the default of the resolution (FR-TXT-06).
     pub text_threshold: Option<u8>,
-    pub align: Option<Align>,
     /// The order-dependent settings before the first of their options (FR-CLI-03).
     pub job: JobSettings,
     /// `--measure-extra`: added to the measuring text with `--vbox measure` (Q-141).
@@ -237,12 +231,7 @@ mod tests {
 
     fn settings(timeout: Option<u32>) -> Settings {
         Settings {
-            font: String::new(),
-            code_font: String::new(),
-            symbol_fonts: SymbolFonts::default(),
-            font_size: FontSize::AUTOMATIC,
             text_threshold: None,
-            align: None,
             job: JobSettings::default(),
             measure_extra: String::new(),
             markdown: false,

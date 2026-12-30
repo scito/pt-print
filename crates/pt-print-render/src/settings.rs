@@ -4,16 +4,80 @@
 
 use crate::bidi::Direction;
 use crate::drawing::ViewBox;
+use crate::font::AUTO_FONT;
 use crate::font_size::FontSize;
 use crate::frame::FrameStyle;
 use crate::image::{Conversion, DEFAULT_IMAGE_THRESHOLD, Dither};
 use crate::length::{Ends, Length};
-use crate::text::{Ligatures, MIN_FONT_SIZE};
+use crate::symbol_fonts::SymbolFonts;
+use crate::text::{Align, Ligatures, MIN_FONT_SIZE};
 use crate::vertical::{Angle, LineDistribution, LineSpacing, VAlign, VBox};
 
+/// One of the order-dependent options of the font (FR-CLI-03, Q-212).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FontSetting {
+    /// `--font` (FR-TXT-03).
+    Font(String),
+    /// `--code-font` (FR-MD-07).
+    CodeFont(String),
+    /// `--symbol-fonts` (FR-TXT-03, Q-218).
+    SymbolFonts(SymbolFonts),
+    /// `--font-size` (FR-TXT-04).
+    Size(FontSize),
+}
+
+/// The font of a line (FR-TXT-03, Q-214).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FontSettings {
+    /// `--font`.
+    pub font: String,
+    /// `--code-font`.
+    pub code_font: String,
+    /// `--symbol-fonts`.
+    pub symbol_fonts: SymbolFonts,
+    /// `--font-size`; [`FontSize::AUTOMATIC`]: the common size of all such lines.
+    pub size: FontSize,
+}
+
+impl Default for FontSettings {
+    fn default() -> Self {
+        Self {
+            font: AUTO_FONT.to_owned(),
+            code_font: AUTO_FONT.to_owned(),
+            symbol_fonts: SymbolFonts::default(),
+            size: FontSize::AUTOMATIC,
+        }
+    }
+}
+
+impl FontSettings {
+    /// Applies an option; it replaces the earlier value of the same option (Q-212).
+    pub(crate) fn apply(&mut self, setting: FontSetting) {
+        match setting {
+            FontSetting::Font(font) => self.font = font,
+            FontSetting::CodeFont(font) => self.code_font = font,
+            FontSetting::SymbolFonts(fonts) => self.symbol_fonts = fonts,
+            FontSetting::Size(size) => self.size = size,
+        }
+    }
+
+    /// The size of the line if the automatic size of the block is `automatic`.
+    pub(crate) fn size_at(&self, automatic: FontSize) -> FontSize {
+        if self.size.is_automatic() {
+            automatic
+        } else {
+            self.size
+        }
+    }
+}
+
 /// One of the order-dependent options with its value (FR-CLI-03).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Setting {
+    /// `--font`, `--code-font`, `--symbol-fonts` or `--font-size` (Q-212).
+    Font(FontSetting),
+    /// `-a` (FR-TXT-05, Q-91).
+    Align(Align),
     /// `--valign`.
     VAlign(VAlign),
     /// `--line-distribution`.
@@ -77,11 +141,14 @@ pub enum Setting {
     Direction(Direction),
 }
 
-/// The order-dependent settings in effect for a print command (FR-CLI-03), except the font, its size
-/// and `-a`, which are jobs of their own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The order-dependent settings in effect for a print command (FR-CLI-03).
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct JobSettings {
+    /// `--font`, `--code-font`, `--symbol-fonts` and `--font-size`.
+    pub fonts: FontSettings,
+    /// `-a`; `None` if not given: by the direction of the text (FR-EXT-18).
+    pub align: Option<Align>,
     /// `--valign`.
     pub valign: VAlign,
     /// `--line-distribution`.
@@ -147,6 +214,8 @@ pub struct JobSettings {
 impl Default for JobSettings {
     fn default() -> Self {
         Self {
+            fonts: FontSettings::default(),
+            align: None,
             valign: VAlign::default(),
             distribution: LineDistribution::default(),
             line_spacing: None,
@@ -185,6 +254,8 @@ impl JobSettings {
     /// Applies an option of the command line; it replaces the earlier value of the same option.
     pub fn apply(&mut self, setting: Setting) {
         match setting {
+            Setting::Font(setting) => self.fonts.apply(setting),
+            Setting::Align(align) => self.align = Some(align),
             Setting::VAlign(valign) => self.valign = valign,
             Setting::Distribution(distribution) => self.distribution = distribution,
             Setting::Spacing(spacing) => self.line_spacing = spacing,

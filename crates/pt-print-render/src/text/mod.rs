@@ -15,9 +15,8 @@ use std::rc::Rc;
 use crate::bitmap::Bitmap;
 use crate::compose::RenderEvent;
 use crate::font_size::FontSize;
-use crate::line::LineFont;
 use crate::resolution::Resolution;
-use crate::settings::JobSettings;
+use crate::settings::{FontSettings, JobSettings};
 use crate::size_search::smaller;
 use crate::vertical::{LineInk, LineSpace, Measures, Problems, VBox};
 use crate::words::named;
@@ -62,7 +61,7 @@ pub struct TextStyle<'a> {
     /// `-a`.
     pub align: Align,
     /// `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap` (FR-TXT-07).
-    pub settings: JobSettings,
+    pub settings: &'a JobSettings,
     /// `--measure-extra`: added to the measuring text with `--vbox measure` (Q-141).
     pub measure_extra: &'a str,
     /// `-f`: errors of a block that does not fit become warnings (FR-CLI-14).
@@ -76,11 +75,11 @@ pub struct TextStyle<'a> {
 /// A line of a text block without Markdown and its face.
 pub(crate) struct Row {
     pub text: String,
-    pub font: Rc<LineFont>,
+    pub font: Rc<FontSettings>,
     pub face: Face,
 }
 
-pub(super) fn fonts_of(rows: &[Row]) -> Vec<Rc<LineFont>> {
+pub(super) fn fonts_of(rows: &[Row]) -> Vec<Rc<FontSettings>> {
     rows.iter().map(|row| Rc::clone(&row.font)).collect()
 }
 
@@ -269,9 +268,9 @@ fn render_lines(
         lines: rows.len().max(1),
     };
     let placement = vertical::place_with(
-        &style.settings,
+        style.settings,
         &inks,
-        &LineSpace::new(&style.settings, print_width, &measures, &heights, across),
+        &LineSpace::new(style.settings, print_width, &measures, &heights, across),
         too_large(),
         problems,
     )?;
@@ -330,7 +329,7 @@ mod tests {
             print_width,
             resolution: Resolution::square(180),
             align: Align::Left,
-            settings: JobSettings::default(),
+            settings: Box::leak(Box::default()),
             measure_extra: "",
             force: false,
             compact: false,
@@ -339,7 +338,7 @@ mod tests {
 
     /// Lines in Roboto at `size`.
     fn rows(lines: &[&str], size: FontSize) -> Vec<Row> {
-        let font = Rc::new(LineFont {
+        let font = Rc::new(FontSettings {
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),
             symbol_fonts: crate::SymbolFonts::default(),

@@ -7,7 +7,7 @@
   "inch literal": 2,
   "pixel loop": 0,
   "protocol byte": 0,
-  "cast allowed": 32,
+  "cast allowed": 31,
   "size lint allowed": 5,
   "option name literal": 2.2,
   "long file": 2,

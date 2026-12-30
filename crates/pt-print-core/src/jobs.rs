@@ -2,7 +2,7 @@
 //! Builds the job list from the print commands in command-line order (FR-CLI-03, FR-TXT-01/02).
 
 use pt_print_render::{
-    Align, FontSetting, Job, Length, Overlay, Setting, TextBlock, math, plain, unescape_unicode,
+    FontSetting, Job, Length, Overlay, Setting, TextBlock, math, plain, unescape_unicode,
 };
 
 use crate::options::OptionId;
@@ -80,12 +80,12 @@ impl JobListBuilder {
         let (before, settings) = self.jobs.split_at_mut(index + 1);
         let other = settings
             .iter()
-            .find(|job| !matches!(job, Job::Font(_)))
+            .find(|job| !matches!(job, Job::Setting(Setting::Font(_))))
             .and_then(setting_option);
         self.setting_inside_block = self.setting_inside_block.or(other);
         if let Some(Job::Text(block)) = before.last_mut() {
             let fonts = settings.iter().filter_map(|job| match job {
-                Job::Font(setting) => Some(setting.clone()),
+                Job::Setting(Setting::Font(setting)) => Some(setting.clone()),
                 _ => None,
             });
             // an earlier `-n` has taken over the first ones
@@ -114,21 +114,10 @@ impl JobListBuilder {
         &self.cuts
     }
 
-    /// `-a`: alignment of the following text blocks until the next `-a` (FR-TXT-05, Q-91).
-    pub fn align(&mut self, align: Align) {
-        self.jobs.push(Job::Align(align));
-    }
-
-    /// `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`: for the following text
-    /// blocks until the next one of the same option (FR-TXT-07, M11.2).
+    /// A setting for the following print commands until the next one of the same option
+    /// (FR-CLI-03).
     pub fn setting(&mut self, setting: Setting) {
         self.jobs.push(Job::Setting(setting));
-    }
-
-    /// `--font`, `--code-font`, `--font-size`: for the following text blocks until the next one of
-    /// the same option (FR-CLI-03, Q-212).
-    pub fn font(&mut self, setting: FontSetting) {
-        self.jobs.push(Job::Font(setting));
     }
 
     /// `-i` / `-I`.
@@ -290,6 +279,7 @@ pub(crate) fn split_escaped(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pt_print_render::Align;
 
     fn text(lines: &[&str]) -> Job {
         Job::Text(lines.iter().map(|&line| line.to_owned()).collect())
@@ -380,12 +370,15 @@ mod tests {
     fn q_194_newline_after_a_setting_continues_the_block() {
         let mut builder = JobListBuilder::new();
         builder.text("a");
-        builder.align(Align::Right);
+        builder.setting(Setting::Align(Align::Right));
         builder.newline("b");
         assert_eq!(builder.setting_inside_block(), Some(OptionId::Align));
         assert_eq!(
             builder.build(),
-            vec![text(&["a", "b"]), Job::Align(Align::Right)]
+            vec![
+                text(&["a", "b"]),
+                Job::Setting(Setting::Align(Align::Right))
+            ]
         );
     }
 
@@ -395,21 +388,21 @@ mod tests {
         let size = FontSetting::Size(pt_print_render::FontSize::points(8));
         let mut builder = JobListBuilder::new();
         builder.text(r"a\nb");
-        builder.font(font("X"));
+        builder.setting(Setting::Font(font("X")));
         builder.newline(r"c\nd");
-        builder.font(size.clone());
+        builder.setting(Setting::Font(size.clone()));
         builder.newline("e");
         builder.newline("f");
-        builder.font(font("Y"));
+        builder.setting(Setting::Font(font("Y")));
         assert_eq!(builder.setting_inside_block(), None);
         let jobs = builder.build();
         // they stay in the list for the following text blocks
         assert_eq!(
             jobs[1..],
             [
-                Job::Font(font("X")),
-                Job::Font(size.clone()),
-                Job::Font(font("Y"))
+                Job::Setting(Setting::Font(font("X"))),
+                Job::Setting(Setting::Font(size.clone())),
+                Job::Setting(Setting::Font(font("Y")))
             ]
         );
         let block = |job: &Job| match job {
@@ -427,8 +420,8 @@ mod tests {
     fn q_214_other_setting_among_fonts() {
         let mut builder = JobListBuilder::new();
         builder.text("a");
-        builder.font(FontSetting::Font("X".into()));
-        builder.align(Align::Right);
+        builder.setting(Setting::Font(FontSetting::Font("X".into())));
+        builder.setting(Setting::Align(Align::Right));
         builder.newline("b");
         assert_eq!(builder.setting_inside_block(), Some(OptionId::Align));
     }
@@ -438,18 +431,24 @@ mod tests {
         let invert = |on| Job::Setting(Setting::Invert(on));
         let jobs = [
             text(&["a"]),
-            Job::Align(Align::Right),
+            Job::Setting(Setting::Align(Align::Right)),
             Job::Cutmark,
             invert(false),
-            Job::Align(Align::Right),
+            Job::Setting(Setting::Align(Align::Right)),
         ];
         assert_eq!(
             label_settings(&jobs),
-            Ok(vec![Job::Align(Align::Right), invert(false)])
+            Ok(vec![
+                Job::Setting(Setting::Align(Align::Right)),
+                invert(false)
+            ])
         );
         let twice = |a, b| label_settings(&[a, text(&["a"]), b]);
         assert_eq!(
-            twice(Job::Align(Align::Left), Job::Align(Align::Right)),
+            twice(
+                Job::Setting(Setting::Align(Align::Left)),
+                Job::Setting(Setting::Align(Align::Right))
+            ),
             Err(OptionId::Align)
         );
         assert_eq!(twice(invert(true), invert(false)), Err(OptionId::Invert));

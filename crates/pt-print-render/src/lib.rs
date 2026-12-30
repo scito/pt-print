@@ -71,7 +71,7 @@ pub use frame::{FrameStyle, FrameTooSmall};
 pub use image::{
     DEFAULT_IMAGE_THRESHOLD, Dither, FileImageSource, ImageSource, MAX_IMAGE_THRESHOLD,
 };
-pub use job::{FontSetting, Job, Overlay, TextBlock, overlay_group};
+pub use job::{Job, Overlay, TextBlock, overlay_group};
 pub use layout_option::LayoutOption;
 pub use length::{Ends, Length, MM_PER_INCH, mm_and_px, px_per_mm, px_to_mm, short_mm};
 pub use literal::{literal, plain};
@@ -82,7 +82,7 @@ pub use overview::{
 pub use preview::{LostLine, Note, Piece, TapePreview};
 pub use qr::{QrEcc, QrError};
 pub use resolution::Resolution;
-pub use settings::{JobSettings, Setting};
+pub use settings::{FontSetting, FontSettings, JobSettings, Setting};
 pub use symbol_fonts::SymbolFonts;
 pub use symbols::{Symbol, SymbolGroup, find_symbols, symbol_groups};
 pub use text::{

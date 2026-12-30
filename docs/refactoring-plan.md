@@ -86,7 +86,7 @@ With a table and a shared struct, the definitions for `clap` stay written by han
 
 | Step | Findings | Work | Done when | Complexity | After | Status |
 |---|---|---|---|---|---|---|
-| M14.28 | R6 | `refactor: JobSettings instead of Vertical`: all order-dependent settings, also font, sizes and alignment, in one struct and one enum `Setting`, applied at one place; `fold_marks` stored positively; no two types `Frame`; first the renaming, then the merging, in two commits | Golden images unchanged; one `match` per setting for applying it | medium: render, core, CLI; order (FR-CLI-03) | M14.19, M14.25 | open |
+| M14.28 | R6 | `refactor: JobSettings instead of Vertical`: all order-dependent settings, also font, sizes and alignment, in one struct and one enum `Setting`, applied at one place; `fold_marks` stored positively; no two types `Frame`; first the renaming, then the merging, in two commits | Golden images unchanged; one `match` per setting for applying it | medium: render, core, CLI; order (FR-CLI-03) | M14.19, M14.25 | done |
 | M14.29 | R27 | `refactor: rules on combinations of options in core`: V15–V18, V30–V32, V36 move from render to `core::validate`; render keeps only what protects itself | Tests on these rules unchanged | medium: render and core | M14.28 | open |
 | M14.30 | R7 | `refactor: print commands, cuts and text files in one list`: no `cuts: Vec<usize>` and `text_files` with job index, no correction of indexes in `one_or_more_labels`, `replace_with_image`, `sections`, `check_overlays`, `open_block` | Tests on `-C`, `--multi-label`, `--overlay`, `--text-file` unchanged | medium: core and CLI | M14.28 | open |
 
@@ -131,6 +131,11 @@ Made during the implementation, for the final report.
 | M14.25 | M14.25: attempts have events of their own (`Context::attempt`, `keep`, `replace`, `probe`), and `Rendered` holds image and size; events are not part of `Rendered` | This keeps the order of the messages exactly. Returning the events would report the fonts of Markdown sections before the font size instead of after it |
 | M14.26 | M14.26: module `size_search` with one grid and one second stage, but three ways to search the whole points: upwards, by bisection, downwards | Upwards is specified (FR-TXT-04, as the C version). Bisection and downwards save measuring large sizes and whole renders. A property test shows that all three find the same size |
 | M14.27 | M14.27: the one event is `RenderEvent::Forced(RenderError)`; whether the CLI adds `, clipped` comes from `RenderError::is_clipped()` | The events for images, margins, QR codes and drawings held errors as well. `Problems` stays for text layout, where a problem at one size is not reported if a smaller size fits |
+| M14.28 | `JobSettings` has a hand-written `Default` with all defaults, `fold_marks: bool` is `true` there | `Option<bool>` would have had two representations of the same state (not given, given as the default) |
+| M14.28 | The options of the font are a group of their own, `FontSettings`, with one `apply` | Between a text block and its `-n` only they are allowed (Q-214), and every line has its own; one function applies them in both places |
+| M14.28 | `Setting` and `JobSettings` are no longer `Copy` | They hold names of fonts now; the price are some `clone()` in tests and where a style is changed |
+| M14.28 | `vertical::Frame` is called `LineSpace` | `Frame` is the border of `--frame` |
+| M14.28 | `FontSize::from_number` and `LineSpacing::from_number` are removed | The configuration file reads numbers through the same function as the command line; the test of all hundredths now checks this way |
 
 ## Where the findings on data structures and asymmetries are
 

@@ -60,10 +60,10 @@ pub use pt_print_protocol::{
 };
 pub use pt_print_render::{
     Align, Angle, Bitmap, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION,
-    Direction, Dither, Ends, FontSetting, FontSize, FrameStyle, Job, JobSettings, Length,
-    Ligatures, LineDistribution, LineSpacing, MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, Overlay,
-    OverviewError, QrEcc, Setting, Symbol, SymbolFonts, SymbolGroup, VAlign, VBox, ViewBox,
-    cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range, escape_unicode,
+    Direction, Dither, Ends, FontSetting, FontSettings, FontSize, FrameStyle, Job, JobSettings,
+    Length, Ligatures, LineDistribution, LineSpacing, MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD,
+    Overlay, OverviewError, QrEcc, Setting, Symbol, SymbolFonts, SymbolGroup, VAlign, VBox,
+    ViewBox, cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range, escape_unicode,
     is_font_file, line_gap_in_range, max_len_in_range, measure_extra_valid, mm_and_px, px_to_mm,
     widths_name,
 };
@@ -78,7 +78,7 @@ pub use request::{
     DEFAULT_MODEL, DEFAULT_TIMEOUT_S, LabelRequest, LpTarget, MAX_CUT_EVERY, OutputTarget,
     PrinterTarget, Settings, WidthSource,
 };
-pub use settings::{AUTO, NONE, setting};
+pub use settings::{AUTO, NONE, font_size, setting};
 pub use show_config::{GivenValue, show_config};
 pub use table::{DataError, DataFile, Row, Table};
 pub use text_file::{PrepareError, Prepared, TextFile, TextFileError, TextFileKind, prepare};

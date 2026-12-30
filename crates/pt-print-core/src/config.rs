@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 
 use pt_print_protocol::device;
 use pt_print_render::{
-    Align, Dither, Ends, FontSize, FrameStyle, JobSettings, Length, MAX_TEXT_THRESHOLD, QrEcc,
-    Setting, SymbolFonts, measure_extra_valid,
+    Dither, Ends, FontSetting, FrameStyle, JobSettings, Length, MAX_TEXT_THRESHOLD, QrEcc, Setting,
+    SymbolFonts, measure_extra_valid,
 };
 use toml::{Table, Value};
 
@@ -97,7 +97,7 @@ pub enum ConfigError {
 ///     Platform::Linux,
 /// )
 /// .unwrap();
-/// assert_eq!(values.font.as_deref(), Some("Roboto:bold"));
+/// assert_eq!(values.job.fonts.font, "Roboto:bold");
 /// assert_eq!(values.global.copies, Some(2));
 /// assert_eq!(
 ///     parse_config(Path::new("c.toml"), "colour = 1", Platform::Linux)
@@ -176,14 +176,6 @@ pub(crate) fn set(values: &mut ConfigValues, option: OptionId, value: &Value) ->
         return assign(switch, value.as_bool());
     }
     match option {
-        OptionId::Font => assign(&mut values.font, string(value)),
-        OptionId::CodeFont => assign(&mut values.code_font, string(value)),
-        OptionId::SymbolFonts => assign(&mut values.symbol_fonts, symbol_fonts(value)),
-        OptionId::FontSize => assign(
-            &mut values.font_size,
-            or_auto(value, font_size).map(|size| size.fixed().unwrap_or(FontSize::AUTOMATIC)),
-        ),
-        OptionId::Align => assign(&mut values.align, value.as_str().and_then(Align::parse)),
         OptionId::TextThreshold => assign(
             &mut global.text_threshold,
             or_auto(value, |value| int(value, 1, MAX_TEXT_THRESHOLD)),
@@ -241,21 +233,30 @@ pub(crate) fn set(values: &mut ConfigValues, option: OptionId, value: &Value) ->
             &mut global.lp_options,
             string(value).filter(|options| shlex::split(options).is_some()),
         ),
-        // the settings of FR-TXT-07
+        // the settings of FR-CLI-03
         _ => {
-            let setting = file_setting(option, value);
-            if let Some(setting) = setting {
-                values.job.apply(setting);
-            }
-            setting.is_some()
+            let Some(setting) = file_setting(option, value) else {
+                return false;
+            };
+            values.job.apply(setting);
+            true
         }
     }
 }
 
-/// The setting of a key of FR-TXT-07: a switch, a number or a string with the value of the option
+/// The setting of a key of FR-CLI-03: a switch, a number or a string with the value of the option
 /// (only whole words, Q-188 (1)).
 fn file_setting(option: OptionId, value: &Value) -> Option<Setting> {
     let text = match (option, value) {
+        // any text, a font that does not exist is an error later
+        (OptionId::Font, _) => return string(value).map(FontSetting::Font).map(Setting::Font),
+        (OptionId::CodeFont, _) => {
+            return string(value).map(FontSetting::CodeFont).map(Setting::Font);
+        }
+        (OptionId::SymbolFonts, _) => {
+            let fonts = symbol_fonts(value).map(FontSetting::SymbolFonts);
+            return fonts.map(Setting::Font);
+        }
         // M11.5, Q-142
         (OptionId::VMargin, _) => return ends(value).map(Setting::VMargin),
         // `true` is the option without a value (FR-OUT-09, FR-EXT-11)
@@ -275,7 +276,10 @@ fn file_setting(option: OptionId, value: &Value) -> Option<Setting> {
         (OptionId::Angle | OptionId::ImageThreshold, _) => return None,
         // numbers, besides `"auto"` and `"none"`
         (
-            OptionId::LineSpacing | OptionId::MaxFontSize | OptionId::MinFontSize,
+            OptionId::LineSpacing
+            | OptionId::FontSize
+            | OptionId::MaxFontSize
+            | OptionId::MinFontSize,
             Value::String(text),
         ) if ![AUTO, NONE].contains(&text.as_str()) => return None,
         (_, Value::String(text)) => text.clone(),
@@ -358,16 +362,6 @@ fn length(value: &Value) -> Option<Length> {
     Length::parse(&text)
 }
 
-/// A font size (Q-129): a TOML integer or float, 0 or 0.01–144 with up to two decimal places.
-#[allow(clippy::cast_precision_loss)]
-fn font_size(value: &Value) -> Option<FontSize> {
-    match value {
-        Value::Integer(number) => FontSize::from_number(*number as f64),
-        Value::Float(number) => FontSize::from_number(*number),
-        _ => None,
-    }
-}
-
 /// An integer in `min..=max`, converted to the field type.
 fn int<T: TryFrom<i64> + Into<i64>>(value: &Value, min: i64, max: T) -> Option<T> {
     value
@@ -399,17 +393,7 @@ pub struct ConfigValues {
     pub global: GlobalOptions,
     /// `transport`.
     pub transport: Option<TransportKind>,
-    /// `font` (FR-TXT-03).
-    pub font: Option<String>,
-    /// `code-font` (FR-MD-07).
-    pub code_font: Option<String>,
-    /// `symbol-fonts` (FR-TXT-03, Q-218).
-    pub symbol_fonts: Option<SymbolFonts>,
-    /// `font-size` (FR-TXT-04).
-    pub font_size: Option<FontSize>,
-    /// `align` (FR-TXT-05).
-    pub align: Option<Align>,
-    /// The other settings before the first of their options (FR-CLI-03).
+    /// The settings before the first of their options (FR-CLI-03).
     pub job: JobSettings,
 }
 
@@ -417,7 +401,8 @@ pub struct ConfigValues {
 mod tests {
     use super::*;
     use pt_print_render::{
-        Angle, Direction, Ligatures, LineDistribution, LineSpacing, VAlign, VBox,
+        Align, Angle, Direction, FontSettings, FontSize, Ligatures, LineDistribution, LineSpacing,
+        VAlign, VBox,
     };
 
     fn parse(text: &str) -> Result<ConfigValues, ConfigError> {
@@ -449,11 +434,13 @@ mod tests {
     #[test]
     fn fr_cfg_02_symbol_fonts() {
         // Q-218
-        let fonts = |value: &str| parse(&format!("symbol-fonts = {value}")).map(|v| v.symbol_fonts);
-        assert_eq!(fonts("\"auto\"").unwrap(), Some(SymbolFonts::default()));
+        let fonts = |value: &str| {
+            parse(&format!("symbol-fonts = {value}")).map(|v| v.job.fonts.symbol_fonts)
+        };
+        assert_eq!(fonts("\"auto\"").unwrap(), SymbolFonts::default());
         assert_eq!(
             fonts("\"A:bold, auto\"").unwrap(),
-            SymbolFonts::from_list(["A:bold", "auto"])
+            SymbolFonts::from_list(["A:bold", "auto"]).unwrap()
         );
         for invalid in ["\"\"", "\"A,,B\"", "[]", "[\"\"]", "[1]", "true"] {
             assert!(fonts(invalid).is_err(), "{invalid}");
@@ -533,11 +520,6 @@ mod tests {
             values,
             ConfigValues {
                 file: Some("c.toml".into()),
-                font: Some("Roboto:bold".into()),
-                code_font: Some("Noto Sans Mono".into()),
-                symbol_fonts: SymbolFonts::from_list(["a,b.ttf", "auto"]),
-                font_size: Some(FontSize::AUTOMATIC),
-                align: Some(Align::Center),
                 transport: Some(TransportKind::Bluetooth),
                 global: GlobalOptions {
                     text_threshold: Some(Auto::Fixed(40)),
@@ -572,6 +554,13 @@ mod tests {
                     bt_port: None
                 },
                 job: JobSettings {
+                    fonts: FontSettings {
+                        font: "Roboto:bold".into(),
+                        code_font: "Noto Sans Mono".into(),
+                        symbol_fonts: SymbolFonts::from_list(["a,b.ttf", "auto"]).unwrap(),
+                        size: FontSize::AUTOMATIC,
+                    },
+                    align: Some(Align::Center),
                     image_threshold: Some(70),
                     dither: Dither::Pairs,
                     valign: VAlign::Top,
@@ -665,7 +654,7 @@ mod tests {
              timeout = \"none\"\ncut-every = \"none\"\nqr-ecc = \"high\"",
         )
         .unwrap();
-        assert_eq!(values.font_size, Some(FontSize::AUTOMATIC));
+        assert_eq!(values.job.fonts.size, FontSize::AUTOMATIC);
         assert_eq!(
             (values.global.text_threshold, values.global.margin),
             (Some(Auto::Auto), Some(Auto::Auto))
@@ -763,12 +752,15 @@ mod tests {
     fn fr_cfg_02_font_size_with_decimals() {
         // M9.11, Q-129: TOML integer or float with up to two decimal places
         for (text, size) in [
+            ("font-size = 0.0", FontSize::AUTOMATIC),
+            ("font-size = 0.1", FontSize::centi_points(10)),
             ("font-size = 8", FontSize::points(8)),
+            ("font-size = 8.0", FontSize::points(8)),
             ("font-size = 8.5", FontSize::centi_points(850)),
             ("font-size = 8.25", FontSize::centi_points(825)),
             ("font-size = 144", FontSize::MAX),
         ] {
-            assert_eq!(parse(text).unwrap().font_size, Some(size), "{text}");
+            assert_eq!(parse(text).unwrap().job.fonts.size, size, "{text}");
         }
     }
 
@@ -781,6 +773,8 @@ mod tests {
         assert_eq!((auto.job.line_spacing, auto.job.line_gap), (None, None));
         assert_eq!(values.job.line_spacing, LineSpacing::parse("2"));
         assert_eq!(values.job.line_gap, Some(Length::CentiMm(150)));
+        let decimal = parse("line-spacing = 1.5").unwrap();
+        assert_eq!(decimal.job.line_spacing, LineSpacing::parse("1.5"));
         for text in [
             "valign = \"middle\"",
             "vbox = \"x-height\"",
@@ -834,7 +828,11 @@ mod tests {
             ("font-size = -1", "font-size"),
             ("font-size = \"5\"", "font-size"),
             ("font-size = 8.125", "font-size"),
+            ("font-size = 144.01", "font-size"),
             ("font-size = 145", "font-size"),
+            ("font-size = nan", "font-size"),
+            ("font-size = inf", "font-size"),
+            ("line-spacing = 0.4", "line-spacing"),
             ("align = \"c\"", "align"),
             ("copies = 0", "copies"),
             ("copies = 4294967296", "copies"),

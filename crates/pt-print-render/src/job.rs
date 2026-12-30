@@ -4,10 +4,7 @@
 use std::path::PathBuf;
 
 use crate::Length;
-use crate::font_size::FontSize;
-use crate::settings::Setting;
-use crate::symbol_fonts::SymbolFonts;
-use crate::text::Align;
+use crate::settings::{FontSetting, Setting};
 use crate::words::named;
 
 /// How `--overlay` draws the next element on top of the previous one (FR-OUT-10).
@@ -50,15 +47,9 @@ pub enum Job {
     /// The next print command is drawn on top of the previous one (`--overlay`, FR-OUT-10); keeps
     /// its place among the print commands, renders nothing itself.
     Overlay(Overlay),
-    /// Alignment of the following text blocks until the next one (`-a`, FR-TXT-05, Q-91); renders
-    /// nothing.
-    Align(Align),
     /// An order-dependent setting for the following print commands until the next one of the same
     /// option (FR-CLI-03); renders nothing.
     Setting(Setting),
-    /// `--font`, `--code-font`, `--symbol-fonts` or `--font-size` for the following text blocks until the next one of
-    /// the same option (FR-CLI-03, Q-212); renders nothing.
-    Font(FontSetting),
 }
 
 /// The lines of a text block (FR-TXT-01).
@@ -86,23 +77,10 @@ impl FromIterator<String> for TextBlock {
     }
 }
 
-/// One of the order-dependent options of the font (FR-CLI-03, Q-212).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FontSetting {
-    /// `--font` (FR-TXT-03).
-    Font(String),
-    /// `--code-font` (FR-MD-07).
-    CodeFont(String),
-    /// `--symbol-fonts` (FR-TXT-03, Q-218).
-    SymbolFonts(SymbolFonts),
-    /// `--font-size` (FR-TXT-04).
-    Size(FontSize),
-}
-
 impl Job {
     /// Whether the job has a place among the print commands (not a setting).
     pub fn is_visible(&self) -> bool {
-        !matches!(self, Self::Align(_) | Self::Setting(_) | Self::Font(_))
+        !matches!(self, Self::Setting(_))
     }
 }
 
@@ -136,6 +114,7 @@ pub fn overlay_group(jobs: &[Job], index: usize) -> (usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::text::Align;
 
     #[test]
     fn fr_out_10_overlay_group() {
@@ -145,9 +124,9 @@ mod tests {
             line(),
             line(),
             over(),
-            Job::Align(Align::Right),
+            Job::Setting(Setting::Align(Align::Right)),
             line(),
-            Job::Align(Align::Left),
+            Job::Setting(Setting::Align(Align::Left)),
             over(),
             line(),
             line(),

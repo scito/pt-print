@@ -13,11 +13,12 @@ use crate::font;
 use crate::font_size::FontSize;
 use crate::image;
 use crate::layout_option::LayoutOption;
-use crate::line::{self, Line, LineFont};
+use crate::line::{self, Line};
 use crate::literal::plain;
 use crate::math::{Drawn, Formula, parse_plain};
 use crate::numeric::extent;
 use crate::resolution::Resolution;
+use crate::settings::FontSettings;
 use crate::size_search::smaller;
 use crate::text::{Align, Face, MEASURE_SUFFIX, Rendered, TextEngine, TextError};
 use crate::vertical::{self, LineDistribution, LineInk, LineSpace, Measures, Problems, VBox};
@@ -63,7 +64,7 @@ impl Variant {
     }
 
     /// `<font>`, `<font>:bold`, `<font>:italic`, `<font>:bold:italic` (FR-MD-06, FR-MD-07).
-    fn font(self, font: &LineFont) -> String {
+    fn font(self, font: &FontSettings) -> String {
         let base = if self.code {
             font::code_font(&font.code_font)
         } else {
@@ -111,7 +112,7 @@ impl Measuring {
 struct Block {
     lines: Vec<Vec<Section>>,
     rule_after: Vec<bool>,
-    fonts: Vec<Rc<LineFont>>,
+    fonts: Vec<Rc<FontSettings>>,
     measuring: Vec<Measuring>,
     /// The regular face of the font of each line.
     regular: Vec<Face>,
@@ -494,7 +495,7 @@ fn parse_entries(
     entries: &[Line],
     markdown: bool,
     latex: bool,
-) -> Result<(Vec<Vec<Section>>, Vec<bool>, Vec<Rc<LineFont>>), MarkdownError> {
+) -> Result<(Vec<Vec<Section>>, Vec<bool>, Vec<Rc<FontSettings>>), MarkdownError> {
     let mut lines: Vec<Vec<Section>> = Vec::new();
     let mut rule_after: Vec<bool> = Vec::new();
     let mut fonts = Vec::new();
@@ -551,7 +552,7 @@ fn local_path(path: &str) -> Result<&str, MarkdownError> {
 fn measuring_runs(
     context: &mut Context<'_>,
     lines: &[Vec<Section>],
-    fonts: &[Rc<LineFont>],
+    fonts: &[Rc<FontSettings>],
     style: &LabelStyle,
 ) -> Result<Vec<Measuring>, RenderError> {
     lines
@@ -632,7 +633,7 @@ fn font_size(
 fn formulas(
     context: &mut Context<'_>,
     sections: &[Section],
-    font: &LineFont,
+    font: &FontSettings,
 ) -> Result<Vec<Rc<Formula>>, RenderError> {
     sections
         .iter()
@@ -649,7 +650,7 @@ fn formulas(
 fn runs(
     context: &mut Context<'_>,
     sections: &[Section],
-    (font, style): (&LineFont, &LabelStyle),
+    (font, style): (&FontSettings, &LabelStyle),
     variant: impl Fn(Style) -> Variant,
 ) -> Result<Vec<(Face, String)>, RenderError> {
     let mut runs: Vec<(Variant, String)> = Vec::new();
@@ -679,7 +680,7 @@ fn lay_out(
     context: &mut Context<'_>,
     sections: Vec<Section>,
     rule_after: bool,
-    (font, size): (&LineFont, FontSize),
+    (font, size): (&FontSettings, FontSize),
     image_height: i64,
     style: &LabelStyle,
 ) -> Result<LaidOut, RenderError> {
@@ -794,7 +795,7 @@ mod tests {
 
     #[test]
     fn fr_md_06_variant_font_names() {
-        let font = LineFont {
+        let font = FontSettings {
             font: "Roboto".into(),
             code_font: "Roboto Mono".into(),
             symbol_fonts: crate::SymbolFonts::default(),
@@ -807,7 +808,7 @@ mod tests {
         assert_eq!(name(Style::BOLD | Style::ITALIC), "Roboto:bold:italic");
         assert_eq!(name(Style::CODE | Style::BOLD), "Roboto Mono:bold");
         // Q-222: `auto` is another font for code
-        let font = LineFont {
+        let font = FontSettings {
             font: "auto".into(),
             code_font: "auto".into(),
             ..font

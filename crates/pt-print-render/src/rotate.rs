@@ -47,9 +47,8 @@ pub(crate) fn render_rotated(
             style.settings.ligatures,
         )?;
     }
-    let settings = style.settings;
-    let limit = Limit::of(&settings);
-    if settings.angle == Angle::Half {
+    let limit = Limit::of(&style.settings);
+    if style.settings.angle == Angle::Half {
         return half_turn(context, lines, style, limit);
     }
     quarter_turn(context, lines, style, limit)
@@ -78,7 +77,7 @@ fn half_turn(
     };
     let (Some(limit), true) = (limit, style.settings.rotate_repeat) else {
         let turn = |bitmap: Bitmap| bitmap.rotate_half();
-        return Ok(block(context, &normal(style.settings))?.map(turn));
+        return Ok(block(context, &normal(style.settings.clone()))?.map(turn));
     };
     // one copy at most as long as the length
     let copy = block(
@@ -86,19 +85,23 @@ fn half_turn(
         &normal(JobSettings {
             max_len: Some(limit.length),
             fixed_len: None,
-            ..style.settings
+            ..style.settings.clone()
         }),
     )?
     .map(|bitmap| bitmap.rotate_half());
     // the space of the first line
     let size = copy.size.unwrap_or(FontSize::AUTOMATIC);
-    let (font, symbols, size) =
-        lines
-            .first()
-            .map_or((&style.font, &style.symbol_fonts, size), |line| {
-                let font = &line.font;
-                (&font.font, &font.symbol_fonts, font.size_at(size))
-            });
+    let (font, symbols, size) = lines.first().map_or(
+        (
+            &style.settings.fonts.font,
+            &style.settings.fonts.symbol_fonts,
+            size,
+        ),
+        |line| {
+            let font = &line.font;
+            (&font.font, &font.symbol_fonts, font.size_at(size))
+        },
+    );
     let face = context.face(font, symbols, style.settings.ligatures)?;
     let space = context.engine.advance(&face, " ", size, style.resolution);
     let period = copy
@@ -130,7 +133,7 @@ fn quarter_turn(
             vmargin: Ends::default(),
             rotate: false,
             rotate_repeat: false,
-            ..style.settings
+            ..style.settings.clone()
         },
         ..style.clone()
     };
@@ -350,7 +353,7 @@ fn at_size(style: &LabelStyle, size: Option<FontSize>) -> LabelStyle {
     LabelStyle {
         settings: JobSettings {
             max_font_size: size,
-            ..style.settings
+            ..style.settings.clone()
         },
         ..style.clone()
     }

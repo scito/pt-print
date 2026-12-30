@@ -114,7 +114,7 @@ pub(crate) fn fit(
         let limited = LabelStyle {
             settings: JobSettings {
                 max_font_size,
-                ..style.settings
+                ..style.settings.clone()
             },
             ..style.clone()
         };

@@ -9,9 +9,9 @@ use std::rc::Rc;
 use crate::bidi::Direction;
 use crate::compose::{Context, LabelStyle, RenderError, plain_text, tolerated};
 use crate::font_size::FontSize;
-use crate::line::{self, Line, LineFont};
+use crate::line::{self, Line};
 use crate::max_len::{self, Limit};
-use crate::settings::JobSettings;
+use crate::settings::{FontSettings, JobSettings};
 use crate::text::{Face, MEASURE_SUFFIX, Rendered, TextEngine, TextError};
 use crate::vertical::Measures;
 
@@ -91,7 +91,7 @@ pub(crate) fn render_wrapped(
     let limited = LabelStyle {
         settings: JobSettings {
             max_font_size: Some(size),
-            ..style.settings
+            ..style.settings.clone()
         },
         ..style.clone()
     };
@@ -115,7 +115,7 @@ fn plain(lines: &[Line]) -> Vec<Line> {
 struct Wrapper<'a> {
     hard: &'a HardLines,
     /// The font and the face of every hard line.
-    fonts: &'a [Rc<LineFont>],
+    fonts: &'a [Rc<FontSettings>],
     faces: &'a [Face],
     /// The fixed direction of every hard line (FR-EXT-18).
     directions: &'a [Direction],
@@ -131,7 +131,7 @@ struct Wrapper<'a> {
 impl<'a> Wrapper<'a> {
     fn new(
         hard: &'a HardLines,
-        (fonts, faces, directions): (&'a [Rc<LineFont>], &'a [Face], &'a [Direction]),
+        (fonts, faces, directions): (&'a [Rc<FontSettings>], &'a [Face], &'a [Direction]),
         style: &'a LabelStyle,
     ) -> Self {
         let extra = style.settings.measuring_extra(&style.measure_extra);
@@ -208,7 +208,8 @@ impl<'a> Wrapper<'a> {
         engine: &mut TextEngine,
         limit: i64,
     ) -> Option<(FontSize, Vec<Line>)> {
-        let settings = self.style.settings;
+        let style = self.style;
+        let settings = &style.settings;
         let size = engine.find_size(
             i64::from(self.style.print_width),
             settings.min_size(),
@@ -291,7 +292,8 @@ impl<'a> Wrapper<'a> {
         if self.mixed {
             return self.automatic_mixed(engine, limit);
         }
-        let settings = self.style.settings;
+        let style = self.style;
+        let settings = &style.settings;
         let want = i64::from(self.style.print_width);
         let mut best: Option<(FontSize, usize)> = None;
         for lines in self.hard.len()..=self.most_lines() {
@@ -398,7 +400,7 @@ impl<'a> Wrapper<'a> {
             LabelStyle {
                 settings: JobSettings {
                     max_font_size: Some(size),
-                    ..self.style.settings
+                    ..self.style.settings.clone()
                 },
                 ..self.style.clone()
             }

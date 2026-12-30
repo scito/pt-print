@@ -11,10 +11,10 @@ use std::str::FromStr;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
     AUTO, Align, Arguments, Auto, BtChannel, DEFAULT_MODEL, DataFile, Direction, Dither, Ends,
-    FontQuery, FontSetting, FontSize, FrameStyle, GivenValue, GlobalOptions, JobListBuilder,
-    Length, Ligatures, LineDistribution, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, NONE, OptionId,
-    Overlay, Platform, QrEcc, Scope, Sequence, Setting, SymbolFonts, TapeInfo, TextFileKind,
-    TransportKind, VAlign, VBox, ValidationError, measure_extra_valid, setting, tape_of_width,
+    FontQuery, FontSize, FrameStyle, GivenValue, GlobalOptions, JobListBuilder, Length, Ligatures,
+    LineDistribution, MAX_CUT_EVERY, MAX_TEXT_THRESHOLD, NONE, OptionId, Overlay, Platform, QrEcc,
+    Scope, Sequence, Setting, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError,
+    measure_extra_valid, setting, tape_of_width,
 };
 
 /// Program name used in messages.
@@ -982,17 +982,11 @@ fn strict_positive(matches: &ArgMatches, option: OptionId) -> Result<Option<u32>
     strict_number(matches, option, 1..=u32::MAX)
 }
 
-/// `--font-size`: `auto` or 0 (automatic) or 0.01–144 with up to two decimal places (FR-CLI-02, Q-129).
+/// `--font-size` of the pictures of a list.
 fn font_size(value: String) -> Result<FontSize, ArgsError> {
-    let size = if full_word(OptionId::FontSize, &value) == AUTO {
-        Some(FontSize::AUTOMATIC)
-    } else {
-        FontSize::parse(&value)
-    };
-    size.ok_or(ArgsError::InvalidValue {
-        option: OptionId::FontSize,
-        value,
-    })
+    let option = OptionId::FontSize;
+    pt_print_core::font_size(full_word(option, &value))
+        .ok_or(ArgsError::InvalidValue { option, value })
 }
 
 /// `--qr-ecc`: `low`, `medium`, `quartile` or `high` in any case, also abbreviated (FR-QR-01).
@@ -1147,7 +1141,7 @@ fn full_word(option: OptionId, value: &str) -> &str {
     }
 }
 
-/// An option of FR-TXT-07: unknown or out-of-range values are invalid.
+/// An order-dependent option (FR-CLI-03): unknown or out-of-range values are invalid.
 fn order_setting(option: OptionId, value: String) -> Result<Setting, ArgsError> {
     setting(option, full_word(option, &value)).ok_or(ArgsError::InvalidValue { option, value })
 }
@@ -1309,18 +1303,6 @@ fn job_list(matches: &ArgMatches) -> Result<JobListBuilder, ArgsError> {
             OptionId::DrawSvgPath => builder.svg_path(&value),
             OptionId::Overlay => builder.overlay(overlay(value)?),
             OptionId::Cut => builder.cut(),
-            OptionId::Align => {
-                let align = Align::parse(full_word(option, &value));
-                builder.align(align.ok_or(ArgsError::InvalidValue { option, value })?);
-            }
-            OptionId::Font => builder.font(FontSetting::Font(value)),
-            OptionId::CodeFont => builder.font(FontSetting::CodeFont(value)),
-            OptionId::SymbolFonts => {
-                let fonts =
-                    SymbolFonts::parse(&value).ok_or(ArgsError::InvalidValue { option, value })?;
-                builder.font(FontSetting::SymbolFonts(fonts));
-            }
-            OptionId::FontSize => builder.font(FontSetting::Size(font_size(value)?)),
             option => builder.setting(order_setting(option, value)?),
         }
     }
@@ -1493,7 +1475,9 @@ mod tests {
             let jobs = run(args, Platform::Linux).jobs;
             jobs.into_iter()
                 .filter_map(|job| match job {
-                    pt_print_core::Job::Font(FontSetting::Size(size)) => Some(size),
+                    pt_print_core::Job::Setting(Setting::Font(
+                        pt_print_core::FontSetting::Size(size),
+                    )) => Some(size),
                     _ => None,
                 })
                 .collect()

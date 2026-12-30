@@ -4,19 +4,23 @@
 use crate::compose::{LabelStyle, RenderEvent, render_label};
 use crate::font::SystemFonts;
 use crate::image::FileImageSource;
-use crate::settings::Setting;
+use crate::settings::{FontSetting, Setting};
 use crate::testing::assert_golden;
 use crate::{Align, Angle, Bitmap, Direction, FontSize, Job, Length, SymbolFonts};
 
 fn style(settings: &[Setting]) -> LabelStyle {
     let mut style = LabelStyle {
         print_width: 76,
-        font: "Roboto".into(),
-        symbol_fonts: SymbolFonts::parse("Noto Sans Arabic,Noto Sans Hebrew,auto").unwrap(),
         ..LabelStyle::default_for_tests()
-    };
+    }
+    .with([
+        Setting::Font(FontSetting::Font("Roboto".into())),
+        Setting::Font(FontSetting::SymbolFonts(
+            SymbolFonts::parse("Noto Sans Arabic,Noto Sans Hebrew,auto").unwrap(),
+        )),
+    ]);
     for setting in settings {
-        style.settings.apply(*setting);
+        style.settings.apply(setting.clone());
     }
     style
 }
@@ -92,10 +96,7 @@ fn fr_ext_18_lines_and_alignment() {
     assert_golden("fr-ext-18-lines", &block);
     // the block is aligned right, the line of digits is not swapped
     assert!(white(&block, true).0 > 20 && white(&block, true).1 <= 2);
-    let left = LabelStyle {
-        align: Some(Align::Left),
-        ..style(&[])
-    };
+    let left = style(&[]).with([Setting::Align(Align::Left)]);
     assert!(white(&label(&lines, &left), true).0 <= 2);
     let digits = |settings| label(&["021 5555"], &style(settings));
     assert_ne!(digits(&[]), digits(&[DIRECTION_RTL]));
@@ -124,10 +125,7 @@ fn fr_ext_18_layout_modes() {
     let (start, end) = white(&flag, false);
     assert!(start <= 3 && end <= 3, "{start} {end}");
     let fixed = [Setting::FixedLen(mm(60))];
-    let small = LabelStyle {
-        font_size: FontSize::points(10),
-        ..style(&fixed)
-    };
+    let small = style(&fixed).with([Setting::Font(FontSetting::Size(FontSize::points(10)))]);
     let (start, end) = white(&label(&["سلام"], &small), true);
     assert!(start > 100 && end <= 2, "{start} {end}");
 }
@@ -136,14 +134,9 @@ fn fr_ext_18_layout_modes() {
 fn fr_ext_18_wrapped_lines_keep_the_direction() {
     // a wrapped line that starts with Latin text stays in the direction of its hard line
     let wrap = [Setting::Wrap(true), Setting::MaxLen(Some(Length::Px(120)))];
-    let wrapped = LabelStyle {
-        font_size: FontSize::points(9),
-        ..style(&wrap)
-    };
-    let hard = LabelStyle {
-        font_size: FontSize::points(9),
-        ..style(&[DIRECTION_RTL])
-    };
+    let wrapped = style(&wrap).with([Setting::Font(FontSetting::Size(FontSize::points(9)))]);
+    let hard =
+        style(&[DIRECTION_RTL]).with([Setting::Font(FontSetting::Size(FontSize::points(9)))]);
     assert_eq!(
         label(&["سلام دنیا HP شبکه"], &wrapped),
         label(&["سلام دنیا", "HP شبکه"], &hard)
@@ -199,26 +192,21 @@ fn fr_ext_18_letters_that_print_wrong() {
 #[test]
 fn fr_ext_18_no_single_letters_of_embedded_fonts() {
     let roboto = LabelStyle {
-        font: "auto".into(),
         print_width: 76,
         ..LabelStyle::default_for_tests()
-    };
+    }
+    .with([Setting::Font(FontSetting::Font("auto".into()))]);
     let error = render(&["سلام"], &roboto).0.unwrap_err();
     assert!(error.starts_with("no glyph for 'س' (U+0633)"), "{error}");
     // another font may supply them, then they are joined
-    let supplied = LabelStyle {
-        symbol_fonts: SymbolFonts::parse("Noto Sans Arabic,auto").unwrap(),
-        ..roboto
-    };
-    let arabic = LabelStyle {
-        font: "Noto Sans Arabic".into(),
-        font_size: FontSize::points(8),
-        ..supplied.clone()
-    };
-    let supplied = LabelStyle {
-        font_size: FontSize::points(8),
-        ..supplied
-    };
+    let supplied = roboto.with([Setting::Font(FontSetting::SymbolFonts(
+        SymbolFonts::parse("Noto Sans Arabic,auto").unwrap(),
+    ))]);
+    let arabic = supplied.clone().with([
+        Setting::Font(FontSetting::Font("Noto Sans Arabic".into())),
+        Setting::Font(FontSetting::Size(FontSize::points(8))),
+    ]);
+    let supplied = supplied.with([Setting::Font(FontSetting::Size(FontSize::points(8)))]);
     let (supplied, arabic) = (label(&["سلام"], &supplied), label(&["سلام"], &arabic));
     assert_eq!(supplied.width(), arabic.width());
 }

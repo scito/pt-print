@@ -7,7 +7,7 @@ use std::fmt;
 
 use crate::bitmap::Bitmap;
 use crate::compose::{RenderError, RenderEvent, tolerated};
-use crate::decimal::{Hundredths, hundredths, hundredths_of_number};
+use crate::decimal::{Hundredths, hundredths};
 use crate::length::Length;
 use crate::settings::JobSettings;
 use crate::text::TextError;
@@ -110,13 +110,6 @@ impl LineSpacing {
     /// ```
     pub fn parse(text: &str) -> Option<Self> {
         hundredths(text).map(Self).filter(|s| s.in_range())
-    }
-
-    /// The factor from a number of the configuration file (TOML integer or float).
-    pub fn from_number(number: f64) -> Option<Self> {
-        hundredths_of_number(number, Self::MAX.0)
-            .map(Self)
-            .filter(|s| s.in_range())
     }
 
     /// The factor in hundredths (`1.2` → 120).
@@ -903,8 +896,6 @@ mod tests {
         for text in ["0.49", "5.01", "0", "-1", "1x", "1.234", ""] {
             assert_eq!(LineSpacing::parse(text), None, "{text}");
         }
-        assert_eq!(LineSpacing::from_number(1.5), LineSpacing::parse("1.5"));
-        assert_eq!(LineSpacing::from_number(0.4), None);
         assert!(line_gap_in_range(Length::mm(20)));
         assert!(line_gap_in_range(Length::Px(0)));
         assert!(line_gap_in_range(Length::Px(300)));

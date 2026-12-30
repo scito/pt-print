@@ -282,24 +282,24 @@ mod tests {
             lost(&too_large, JobSettings::default()),
             Some(vec![Side::Top, Side::Bottom])
         );
-        assert_eq!(lost(&too_large, top), Some(vec![Side::Bottom]));
-        assert_eq!(lost(&too_long, top), Some(vec![Side::End]));
+        assert_eq!(lost(&too_large, top.clone()), Some(vec![Side::Bottom]));
+        assert_eq!(lost(&too_long, top.clone()), Some(vec![Side::End]));
         // -r: across the tape lies the length of the text
         let rotated = JobSettings {
             rotate: true,
             angle: Angle::Quarter,
-            ..top
+            ..top.clone()
         };
-        assert_eq!(lost(&too_large, rotated), Some(vec![Side::Top]));
+        assert_eq!(lost(&too_large, rotated.clone()), Some(vec![Side::Top]));
         assert_eq!(lost(&too_long, rotated), Some(vec![Side::End]));
         // --vertical: -a goes along the label, from its end with 270 degrees
         let upright = JobSettings {
             upright: true,
             angle: Angle::Quarter,
-            ..top
+            ..top.clone()
         };
-        assert_eq!(lost(&too_large, upright), Some(vec![Side::Bottom]));
-        assert_eq!(lost(&too_long, upright), Some(vec![Side::End]));
+        assert_eq!(lost(&too_large, upright.clone()), Some(vec![Side::Bottom]));
+        assert_eq!(lost(&too_long, upright.clone()), Some(vec![Side::End]));
         let other = JobSettings {
             angle: Angle::ThreeQuarters,
             ..upright

@@ -99,18 +99,10 @@ pub fn render_with_margins(
     let mut font_sizes = BTreeMap::new();
     for (index, job) in jobs.iter().enumerate() {
         match job {
-            Job::Align(next) => {
-                current.align = Some(*next);
-                continue;
-            }
             Job::Setting(setting) => {
                 frame_changed |= matches!(setting, Setting::Frame(_));
-                current.settings.apply(*setting);
+                current.settings.apply(setting.clone());
                 vmargin_given |= matches!(setting, Setting::VMargin(_));
-                continue;
-            }
-            Job::Font(setting) => {
-                current.apply_font(setting);
                 continue;
             }
             Job::Overlay(ink) => {
@@ -535,14 +527,16 @@ fn qr_neighbours(jobs: &[Job], index: usize, invert: bool, frame: Option<&Frame>
 
 #[cfg(test)]
 mod tests {
+    use std::slice::from_ref;
+
     use super::*;
     use crate::Length;
     use crate::compose::context::load_face;
     use crate::font::{FontError, FontSpec, SystemFonts};
     use crate::image::FileImageSource;
-    use crate::job::FontSetting;
     use crate::qr::QrEcc;
     use crate::resolution::Resolution;
+    use crate::settings::FontSetting;
     use crate::settings::JobSettings;
     use crate::text::Align;
 
@@ -602,10 +596,10 @@ mod tests {
     #[test]
     fn fr_txt_03_event_for_the_closest_font_with_a_length() {
         let style = LabelStyle {
-            font: "Robot".into(),
             print_width: 76,
             ..style()
-        };
+        }
+        .with([Setting::Font(FontSetting::Font("Robot".into()))]);
         let closest = RenderEvent::ClosestFont {
             font: "Robot".into(),
             family: "Roboto".into(),
@@ -617,7 +611,7 @@ mod tests {
         ] {
             let mut events = Vec::new();
             let jobs = [
-                Job::Setting(setting),
+                Job::Setting(setting.clone()),
                 Job::Text(vec!["Hello".into()].into()),
             ];
             render_label(
@@ -1060,10 +1054,7 @@ mod tests {
         #[test]
         fn fr_txt_05_alignment() {
             for (align, name) in [(Align::Center, "center"), (Align::Right, "right")] {
-                let style = LabelStyle {
-                    align: Some(align),
-                    ..tape_12mm()
-                };
+                let style = tape_12mm().with([Setting::Align(align)]);
                 assert_golden(
                     &format!("fr-txt-05-align-{name}"),
                     &label(&[text(&["Hallo Welt", "x"])], &style),
@@ -1073,11 +1064,10 @@ mod tests {
 
         #[test]
         fn fr_txt_04_fixed_size_and_style() {
-            let style = LabelStyle {
-                font: "Roboto:bold:italic".into(),
-                font_size: FontSize::points(20),
-                ..tape_12mm()
-            };
+            let style = tape_12mm().with([
+                Setting::Font(FontSetting::Font("Roboto:bold:italic".into())),
+                Setting::Font(FontSetting::Size(FontSize::points(20))),
+            ]);
             assert_golden(
                 "fr-txt-04-fixed-bold-italic",
                 &label(&[text(&["Fix"])], &style),
@@ -1125,7 +1115,7 @@ mod tests {
                 path: "x.png".into(),
                 scaled: true,
             };
-            let normal = label(std::slice::from_ref(&image), &tape_12mm());
+            let normal = label(from_ref(&image), &tape_12mm());
             let stretched = label(&[image], &high(tape_12mm()));
             assert_eq!(stretched, normal.stretch_along(2));
             assert_golden(
@@ -1214,10 +1204,7 @@ mod tests {
 
         #[test]
         fn fr_md_06_alignment() {
-            let style = LabelStyle {
-                align: Some(Align::Right),
-                ..markdown()
-            };
+            let style = markdown().with([Setting::Align(Align::Right)]);
             assert_golden(
                 "fr-md-06-align-right",
                 &label(&[text(&["**Hallo** Welt", "_x_"])], &style),
@@ -1374,10 +1361,7 @@ mod tests {
                 format!("{events:?}")
             };
             assert_ne!(size(&["a"]), size(&[r"a $\frac{\frac{a}{b}}{c}$"]));
-            let fixed = LabelStyle {
-                font_size: FontSize::points(25),
-                ..latex()
-            };
+            let fixed = latex().with([Setting::Font(FontSetting::Size(FontSize::points(25)))]);
             let jobs = [text(&[r"$\frac{\frac{a}{b}}{\frac{c}{d}}$"])];
             let mut fonts = SystemFonts::from_paths([concat!(
                 env!("CARGO_MANIFEST_DIR"),
@@ -1417,14 +1401,17 @@ mod tests {
             );
             let aligned = [
                 Job::QrCode("x".into()),
-                Job::Align(Align::Center),
+                Job::Setting(Setting::Align(Align::Center)),
                 Job::Text(vec!["y".into()].into()),
-                Job::Align(Align::Right),
+                Job::Setting(Setting::Align(Align::Right)),
             ];
             assert_eq!(qr_neighbours(&aligned, 0, false, None), n(false, true));
             assert_eq!(
                 qr_neighbours(
-                    &[Job::Align(Align::Right), Job::QrCode("x".into())],
+                    &[
+                        Job::Setting(Setting::Align(Align::Right)),
+                        Job::QrCode("x".into())
+                    ],
                     1,
                     false,
                     None
@@ -1439,16 +1426,13 @@ mod tests {
             let style = tape_12mm();
             let jobs = [
                 text(&["Lang", "x"]),
-                Job::Align(Align::Right),
+                Job::Setting(Setting::Align(Align::Right)),
                 text(&["Lang", "x"]),
             ];
             let left = label(&[text(&["Lang", "x"])], &style);
             let right = label(
                 &[text(&["Lang", "x"])],
-                &LabelStyle {
-                    align: Some(Align::Right),
-                    ..style.clone()
-                },
+                &style.clone().with([Setting::Align(Align::Right)]),
             );
             assert_ne!(left, right);
             assert_eq!(label(&jobs, &style), join(&[left, right]).unwrap());
@@ -1459,18 +1443,24 @@ mod tests {
             };
             let md_right = label(
                 &[text(&["**Lang**", "x"])],
-                &LabelStyle {
-                    align: Some(Align::Right),
-                    ..md.clone()
-                },
+                &md.clone().with([Setting::Align(Align::Right)]),
             );
             assert_eq!(
-                label(&[Job::Align(Align::Right), text(&["**Lang**", "x"])], &md),
+                label(
+                    &[
+                        Job::Setting(Setting::Align(Align::Right)),
+                        text(&["**Lang**", "x"])
+                    ],
+                    &md
+                ),
                 md_right
             );
             // An -a without a following text block changes nothing.
             assert_eq!(
-                label(&[text(&["a"]), Job::Align(Align::Center)], &style),
+                label(
+                    &[text(&["a"]), Job::Setting(Setting::Align(Align::Center))],
+                    &style
+                ),
                 label(&[text(&["a"])], &style)
             );
         }
@@ -1478,7 +1468,7 @@ mod tests {
         fn vertical_style(setting: &[Setting], markdown: bool) -> LabelStyle {
             let mut settings = JobSettings::default();
             for setting in setting {
-                settings.apply(*setting);
+                settings.apply(setting.clone());
             }
             LabelStyle {
                 markdown,
@@ -1489,12 +1479,14 @@ mod tests {
 
         #[test]
         fn q_212_fonts_of_blocks() {
-            let mono = || Job::Font(FontSetting::Font("Roboto Mono".into()));
-            let size = |points| Job::Font(FontSetting::Size(FontSize::points(points)));
-            let styled = |font: &str, font_size| LabelStyle {
-                font: font.into(),
-                font_size,
-                ..tape_12mm()
+            let mono = || Job::Setting(Setting::Font(FontSetting::Font("Roboto Mono".into())));
+            let size =
+                |points| Job::Setting(Setting::Font(FontSetting::Size(FontSize::points(points))));
+            let styled = |font: &str, font_size| {
+                tape_12mm().with([
+                    Setting::Font(FontSetting::Font(font.into())),
+                    Setting::Font(FontSetting::Size(font_size)),
+                ])
             };
             let auto = FontSize::AUTOMATIC;
             let one = |line: &str, font: &str, font_size| {
@@ -1508,7 +1500,7 @@ mod tests {
                 text(&["B2"]),
                 size(9),
                 text(&["C3"]),
-                Job::Font(FontSetting::Font("Roboto".into())),
+                Job::Setting(Setting::Font(FontSetting::Font("Roboto".into()))),
                 size(0),
                 text(&["D4"]),
             ];
@@ -1524,7 +1516,7 @@ mod tests {
                 markdown: true,
                 ..tape_12mm()
             };
-            let code = Job::Font(FontSetting::CodeFont("Roboto".into()));
+            let code = Job::Setting(Setting::Font(FontSetting::CodeFont("Roboto".into())));
             let plain = label(&[text(&["`x1`"])], &markdown);
             let jobs = [text(&["`x1`"]), code, text(&["`x1`"])];
             let both = label(&jobs, &markdown);
@@ -1558,7 +1550,7 @@ mod tests {
             };
             let title = || sized(&[("Title", 0), ("Subtitle", 8)]);
             let with = |settings: &[Setting], job: Job| {
-                let settings = settings.iter().copied().map(Job::Setting);
+                let settings = settings.iter().cloned().map(Job::Setting);
                 label(&settings.chain([job]).collect::<Vec<_>>(), &wide)
             };
             assert_golden("q-214-title", &with(&[], title()));
@@ -1591,10 +1583,7 @@ mod tests {
         #[test]
         fn fr_txt_03_invisible_characters_and_accents() {
             // Q-210: left out if no font has them; an accent joins its letter
-            let mono = LabelStyle {
-                font: "Roboto Mono".into(),
-                ..tape_12mm()
-            };
+            let mono = tape_12mm().with([Setting::Font(FontSetting::Font("Roboto Mono".into()))]);
             for style in [tape_12mm(), mono] {
                 for (given, same) in [
                     ("⚠\u{fe0f}a", "⚠a"),
@@ -1620,10 +1609,8 @@ mod tests {
                     &tape_12mm(),
                 ),
             );
-            let mono = LabelStyle {
-                font: "Roboto Mono:bold".into(),
-                ..tape_12mm()
-            };
+            let mono =
+                tape_12mm().with([Setting::Font(FontSetting::Font("Roboto Mono:bold".into()))]);
             assert_golden("q-217-roboto-mono", &label(&[text(&["CO₂ 20 ℃ ⅓"])], &mono));
         }
 
@@ -1635,15 +1622,13 @@ mod tests {
                 &label(&[text(&["A → B ⇄ C", "✓ ⚠ ⚙ 🔒"])], &tape_12mm()),
             );
             // the same with every font, also with -m, --vertical and in formulas
-            let mono = LabelStyle {
-                font: "Roboto Mono".into(),
-                font_size: FontSize::points(12),
-                ..tape_12mm()
-            };
-            let roboto = LabelStyle {
-                font: "Roboto".into(),
-                ..mono.clone()
-            };
+            let mono = tape_12mm().with([
+                Setting::Font(FontSetting::Font("Roboto Mono".into())),
+                Setting::Font(FontSetting::Size(FontSize::points(12))),
+            ]);
+            let roboto = mono
+                .clone()
+                .with([Setting::Font(FontSetting::Font("Roboto".into()))]);
             let symbols = || text(&["✓⚠"]);
             assert_eq!(label(&[symbols()], &mono), label(&[symbols()], &roboto));
             for (markdown, latex, upright, line) in [
@@ -1673,10 +1658,9 @@ mod tests {
                     markdown,
                     ..wide.clone()
                 };
-                let fixed = LabelStyle {
-                    font_size: FontSize::points(12),
-                    ..style.clone()
-                };
+                let fixed = style
+                    .clone()
+                    .with([Setting::Font(FontSetting::Size(FontSize::points(12)))]);
                 let plain = [text(&["Title", "Subtitle"])];
                 let auto = sized(&[("Title", 0), ("Subtitle", 0)]);
                 assert_eq!(label(&[auto], &style), label(&plain, &style));
@@ -1721,11 +1705,11 @@ mod tests {
             use crate::Ligatures;
             let all = Setting::Ligatures(Ligatures::All);
             let differs = |lines: &[&str], settings: &[Setting], markdown: bool| {
-                let code_font = |settings: &[Setting]| LabelStyle {
-                    code_font: "Roboto".into(),
-                    ..vertical_style(settings, markdown)
+                let code_font = |settings: &[Setting]| {
+                    vertical_style(settings, markdown)
+                        .with([Setting::Font(FontSetting::CodeFont("Roboto".into()))])
                 };
-                let with = [settings, &[all]].concat();
+                let with = [settings, from_ref(&all)].concat();
                 label(&[text(lines)], &code_font(settings))
                     != label(&[text(lines)], &code_font(&with))
             };
@@ -1768,10 +1752,7 @@ mod tests {
             ] {
                 assert_golden(
                     &format!("fr-txt-07-{name}"),
-                    &label(
-                        std::slice::from_ref(&lines),
-                        &vertical_style(&settings, false),
-                    ),
+                    &label(from_ref(&lines), &vertical_style(&settings, false)),
                 );
             }
         }
@@ -1823,14 +1804,17 @@ mod tests {
             let top = Setting::VAlign(V::Top);
             let jobs = [
                 text(&["a", "b"]),
-                Job::Setting(stack),
+                Job::Setting(stack.clone()),
                 text(&["a", "b"]),
-                Job::Setting(top),
+                Job::Setting(top.clone()),
                 text(&["a", "b"]),
             ];
             let parts = [
                 label(&[text(&["a", "b"])], &style),
-                label(&[text(&["a", "b"])], &vertical_style(&[stack], false)),
+                label(
+                    &[text(&["a", "b"])],
+                    &vertical_style(from_ref(&stack), false),
+                ),
                 label(&[text(&["a", "b"])], &vertical_style(&[stack, top], false)),
             ];
             assert_eq!(label(&jobs, &style), join(&parts).unwrap());
@@ -1889,10 +1873,8 @@ mod tests {
                 "/../../tests/fonts"
             )]);
             let mut baselines = |vbox| {
-                let style = LabelStyle {
-                    font_size: FontSize::points(20),
-                    ..vertical_style(&[Setting::VBox(vbox)], false)
-                };
+                let style = vertical_style(&[Setting::VBox(vbox)], false)
+                    .with([Setting::Font(FontSetting::Size(FontSize::points(20)))]);
                 let mut images = Vec::new();
                 for word in ["HHH", "aaa"] {
                     let image = render_label(
@@ -2085,7 +2067,8 @@ mod tests {
             let max = Setting::MaxLen(Some(crate::Length::mm(20)));
             let jobs = [text(&["Rack 3 Port 12"])];
             for markdown in [false, true] {
-                let (label, events) = limited(&jobs, &[max], |style| style.markdown = markdown);
+                let (label, events) =
+                    limited(&jobs, from_ref(&max), |style| style.markdown = markdown);
                 let label = label.unwrap();
                 // 20 mm at 180 dpi
                 assert!(label.width() <= 142, "{}", label.width());
@@ -2093,7 +2076,7 @@ mod tests {
                 let bigger = FontSize::centi_points(size.as_centi_points() + 10);
                 let (wider, _) = limited(&jobs, &[], |style| {
                     style.markdown = markdown;
-                    style.font_size = bigger;
+                    style.settings.fonts.size = bigger;
                 });
                 assert!(wider.unwrap().width() > 142, "{size} is the largest");
                 // only the events of the last attempt
@@ -2128,13 +2111,15 @@ mod tests {
             // Q-144 (2): at --min-font-size or with --font-size; -f clips by -a
             let max = Setting::MaxLen(Some(crate::Length::mm(5)));
             let jobs = [text(&["Rack 3 Port 12"])];
-            let (error, _) = limited(&jobs, &[max], |_| {});
+            let (error, _) = limited(&jobs, from_ref(&max), |_| {});
             assert_eq!(
                 error.unwrap_err(),
                 "text 'Rack 3 Port 12' is longer than --max-length: 8.9 mm (63 px), --max-length 5.0 mm \
                  (35 px)"
             );
-            let (error, _) = limited(&jobs, &[max], |style| style.font_size = FontSize::points(8));
+            let (error, _) = limited(&jobs, from_ref(&max), |style| {
+                style.settings.fonts.size = FontSize::points(8);
+            });
             assert!(
                 error
                     .unwrap_err()
@@ -2143,16 +2128,18 @@ mod tests {
             // the height first (Q-144 (5))
             let (error, _) = limited(
                 &[text(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"])],
-                &[max],
+                from_ref(&max),
                 |_| {},
             );
             assert_eq!(error.unwrap_err(), "10 lines do not fit on a tape of 76 px");
-            let (whole, _) = limited(&jobs, &[], |style| style.font_size = FontSize::points(4));
+            let (whole, _) = limited(&jobs, &[], |style| {
+                style.settings.fonts.size = FontSize::points(4);
+            });
             let whole = whole.unwrap();
             for align in [Align::Left, Align::Center, Align::Right] {
-                let (clipped, events) = limited(&jobs, &[max], |style| {
+                let (clipped, events) = limited(&jobs, from_ref(&max), |style| {
                     style.force = true;
-                    style.align = Some(align);
+                    style.settings.align = Some(align);
                 });
                 let clipped = clipped.unwrap();
                 assert_eq!(clipped.width(), 35);
@@ -2177,7 +2164,7 @@ mod tests {
         fn fr_lay_04_fixed_len() {
             // M11.8: limited as --max-length, then padded to exactly the length by -a (Q-145 (4))
             let fixed = |length| Setting::FixedLen(Some(Length::mm(length)));
-            let align = |align| Job::Align(align);
+            let align = |align| Job::Setting(Setting::Align(align));
             assert_golden(
                 "fr-lay-04-fixed-len",
                 &label(
@@ -2239,12 +2226,12 @@ mod tests {
                 "fr-lay-05-wrap",
                 &label(
                     &[
-                        Job::Setting(wrap),
+                        Job::Setting(wrap.clone()),
                         Job::Setting(max(30)),
                         text(&["Server Rack Room 3"]),
                         Job::Cutmark,
                         Job::Setting(max(20)),
-                        Job::Align(Align::Center),
+                        Job::Setting(Setting::Align(Align::Center)),
                         text(&["Patch Panel Port 12 Floor 2"]),
                         Job::Cutmark,
                         // hard lines stay apart
@@ -2264,8 +2251,11 @@ mod tests {
                 }
                 runs
             };
-            let (label, events) =
-                limited(&[text(&["Server Rack Room 3"])], &[wrap, max(30)], |_| {});
+            let (label, events) = limited(
+                &[text(&["Server Rack Room 3"])],
+                &[wrap.clone(), max(30)],
+                |_| {},
+            );
             let label = label.unwrap();
             assert!(label.width() <= 213);
             assert_eq!(lines_of(&label), 2);
@@ -2275,13 +2265,17 @@ mod tests {
             assert!(size_of(&plain) < size_of(&events));
             // --fixed-length pads, --font-size takes the fewest lines that fit
             let fixed = Setting::FixedLen(Some(Length::mm(40)));
-            let (label, _) = limited(&[text(&["Server Rack Room 3"])], &[wrap, fixed], |_| {});
+            let (label, _) = limited(
+                &[text(&["Server Rack Room 3"])],
+                &[wrap.clone(), fixed],
+                |_| {},
+            );
             assert_eq!(label.unwrap().width(), 283);
             let (label, _) = limited(
                 &[text(&["Server Rack Room 3"])],
                 &[wrap, max(30)],
                 |style| {
-                    style.font_size = FontSize::points(8);
+                    style.settings.fonts.size = FontSize::points(8);
                 },
             );
             assert_eq!(lines_of(&label.unwrap()), 1);
@@ -2293,13 +2287,15 @@ mod tests {
             let wrap = Setting::Wrap(true);
             let max = Setting::MaxLen(Some(Length::mm(10)));
             let jobs = [text(&["Hi Kommunikationsverteiler 3"])];
-            let (error, _) = limited(&jobs, &[wrap, max], |_| {});
+            let (error, _) = limited(&jobs, &[wrap.clone(), max.clone()], |_| {});
             assert_eq!(
                 error.unwrap_err(),
                 "word 'Kommunikationsverteiler' is longer than --max-length: 15.7 mm (111 px), \
                  --max-length 10.0 mm (71 px)"
             );
-            let (clipped, events) = limited(&jobs, &[wrap, max], |style| style.force = true);
+            let (clipped, events) = limited(&jobs, &[wrap.clone(), max.clone()], |style| {
+                style.force = true;
+            });
             assert_eq!(clipped.unwrap().width(), 71);
             assert_eq!(size_of(&events), Some(FontSize::points(4)));
             assert!(events.iter().any(|event| matches!(
@@ -2307,11 +2303,11 @@ mod tests {
                 RenderEvent::Forced(RenderError::Text(TextError::WordTooLong { .. }))
             )));
             let tall: Vec<&str> = vec!["a"; 12];
-            let (error, _) = limited(&[text(&tall)], &[wrap, max], |_| {});
+            let (error, _) = limited(&[text(&tall)], &[wrap.clone(), max.clone()], |_| {});
             assert_eq!(error.unwrap_err(), "12 lines do not fit on a tape of 76 px");
             // every word fits, but the lines they need do not; also with a line in another size
             let words = ["word"; 30].join(" ");
-            let (error, _) = limited(&[text(&[&words])], &[wrap, max], |_| {});
+            let (error, _) = limited(&[text(&[&words])], &[wrap.clone(), max.clone()], |_| {});
             assert_eq!(error.unwrap_err(), "10 lines do not fit on a tape of 76 px");
             let mixed = sized(&[(&words, 0), ("b", 5)]);
             let (error, _) = limited(&[mixed], &[wrap, max], |_| {});
@@ -2330,10 +2326,10 @@ mod tests {
                 "fr-lay-06-rotate",
                 &label(
                     &[
-                        Job::Setting(rotate),
+                        Job::Setting(rotate.clone()),
                         text(&["Rack 3"]),
                         Job::Cutmark,
-                        Job::Align(Align::Center),
+                        Job::Setting(Setting::Align(Align::Center)),
                         text(&["Rack", "3"]),
                         Job::Cutmark,
                         Job::Setting(angle(Angle::ThreeQuarters)),
@@ -2349,24 +2345,35 @@ mod tests {
                 ),
             );
             let jobs = [text(&["Rack 3", "Port"])];
-            let (quarter, events) = limited(&jobs, &[rotate], |_| {});
+            let (quarter, events) = limited(&jobs, from_ref(&rotate), |_| {});
             let quarter = quarter.unwrap();
             assert_eq!(quarter.height(), 76);
             // the largest size of the grid: 0.1 pt more does not fit across the tape
             let size = size_of(&events).unwrap();
             let larger = FontSize::centi_points(size.as_centi_points() + 10);
-            let (error, _) = limited(&jobs, &[rotate, Setting::MinFontSize(larger)], |_| {});
+            let (error, _) = limited(
+                &jobs,
+                &[rotate.clone(), Setting::MinFontSize(larger)],
+                |_| {},
+            );
             assert_eq!(error.unwrap_err(), "could not estimate needed font size");
             // 270 is 90 upside down; 180 is the normal block upside down
-            let (three, _) = limited(&jobs, &[rotate, angle(Angle::ThreeQuarters)], |_| {});
+            let (three, _) = limited(
+                &jobs,
+                &[rotate.clone(), angle(Angle::ThreeQuarters)],
+                |_| {},
+            );
             assert_eq!(three.unwrap(), quarter.rotate_half());
-            let (half, _) = limited(&jobs, &[rotate, angle(Angle::Half)], |_| {});
+            let (half, _) = limited(&jobs, &[rotate.clone(), angle(Angle::Half)], |_| {});
             let (normal, _) = limited(&jobs, &[], |_| {});
             assert_eq!(half.unwrap(), normal.unwrap().rotate_half());
             // --vmargin stays at the edges of the tape
             let (margins, _) = limited(
                 &jobs,
-                &[rotate, Setting::VMargin(crate::Ends::both(Length::Px(10)))],
+                &[
+                    rotate.clone(),
+                    Setting::VMargin(crate::Ends::both(Length::Px(10))),
+                ],
                 |_| {},
             );
             let margins = margins.unwrap();
@@ -2383,7 +2390,7 @@ mod tests {
                 (Resolution::high(180), false, 283),
                 (Resolution::square(180), true, 142),
             ] {
-                let (label, _) = limited(&jobs, &[rotate, fixed(20)], |style| {
+                let (label, _) = limited(&jobs, &[rotate.clone(), fixed(20)], |style| {
                     style.resolution = resolution;
                     style.markdown = markdown;
                 });
@@ -2398,23 +2405,24 @@ mod tests {
             let rotate = Setting::Rotate(true);
             let max = |mm| Setting::MaxLen(Some(Length::mm(mm)));
             let jobs = [text(&["Rack", "3", "Port", "12"])];
-            let (label, _) = limited(&jobs, &[rotate, max(20)], |_| {});
+            let (label, _) = limited(&jobs, &[rotate.clone(), max(20)], |_| {});
             assert!(label.unwrap().width() <= 142);
-            let (error, _) = limited(&jobs, &[rotate, max(3)], |_| {});
+            let (error, _) = limited(&jobs, &[rotate.clone(), max(3)], |_| {});
             assert_eq!(
                 error.unwrap_err(),
                 "text 'Rack' is longer than --max-length: 6.2 mm (44 px), --max-length 3.0 mm (21 px)"
             );
-            let (clipped, events) = limited(&jobs, &[rotate, max(3)], |style| style.force = true);
+            let (clipped, events) =
+                limited(&jobs, &[rotate.clone(), max(3)], |style| style.force = true);
             assert_eq!(clipped.unwrap().width(), 21);
             assert!(events.iter().any(|event| matches!(
                 event,
                 RenderEvent::Forced(RenderError::Text(TextError::TooLong { .. }))
             )));
-            let size = |style: &mut LabelStyle| style.font_size = FontSize::points(30);
-            let (error, _) = limited(&[text(&["Rack 3"])], &[rotate], size);
+            let size = |style: &mut LabelStyle| style.settings.fonts.size = FontSize::points(30);
+            let (error, _) = limited(&[text(&["Rack 3"])], from_ref(&rotate), size);
             assert_eq!(error.unwrap_err(), "Font size 30 too large for 1 lines");
-            let (clipped, events) = limited(&[text(&["Rack 3"])], &[rotate], |style| {
+            let (clipped, events) = limited(&[text(&["Rack 3"])], from_ref(&rotate), |style| {
                 size(style);
                 style.force = true;
             });
@@ -2426,7 +2434,7 @@ mod tests {
             // the warning stays when --fixed-length lays the block out again
             let (clipped, events) = limited(
                 &[text(&["Rack 3"])],
-                &[rotate, Setting::FixedLen(Some(Length::mm(20)))],
+                &[rotate.clone(), Setting::FixedLen(Some(Length::mm(20)))],
                 |style| {
                     size(style);
                     style.force = true;
@@ -2449,8 +2457,8 @@ mod tests {
         fn upright(lines: &[&str], align: Align, settings: &[Setting]) -> Bitmap {
             let settings = [&[Setting::Upright(true)], settings].concat();
             let (label, _) = limited(&[text(lines)], &settings, |style| {
-                style.align = Some(align);
-                style.font_size = FontSize::points(9);
+                style.settings.align = Some(align);
+                style.settings.fonts.size = FontSize::points(9);
             });
             label.unwrap()
         }
@@ -2481,7 +2489,7 @@ mod tests {
                 photo.clone(),
                 Job::Cutmark,
                 Job::Setting(Setting::Spacing(None)),
-                Job::Align(Align::Center),
+                Job::Setting(Setting::Align(Align::Center)),
                 photo,
                 Job::Cutmark,
                 Job::Setting(Setting::Distribution(LineDistribution::Between)),
@@ -2501,7 +2509,7 @@ mod tests {
             let length = block.width();
             assert_eq!(ink(&block).0, 0, "from the first");
             assert_eq!(ink(&block).1, length - 1, "to the last dot");
-            let start = |align| ink(&upright(&["HHHH"], align, &[fixed])).0;
+            let start = |align| ink(&upright(&["HHHH"], align, from_ref(&fixed))).0;
             assert_eq!(start(Align::Left), 0);
             assert_eq!(start(Align::Center), (213 - length) / 2);
             assert_eq!(start(Align::Right), 213 - length);
@@ -2547,9 +2555,9 @@ mod tests {
             let measure = Setting::VBox(VBox::Measure);
             let (label, _) = limited(
                 &[text(&["HHHHH"])],
-                &[Setting::Upright(true), measure],
+                &[Setting::Upright(true), measure.clone()],
                 |style| {
-                    style.font_size = FontSize::points(9);
+                    style.settings.fonts.size = FontSize::points(9);
                     style.measure_extra = "ÄÖÜ".into();
                 },
             );
@@ -2558,7 +2566,7 @@ mod tests {
             let fixed = Setting::FixedLen(Some(Length::mm(40)));
             for vbox in [VBox::Ink, VBox::Cap] {
                 let between = Setting::Distribution(LineDistribution::Between);
-                let settings = [fixed, between, Setting::VBox(vbox)];
+                let settings = [fixed.clone(), between, Setting::VBox(vbox)];
                 let label = upright(&["ÄHHp"], Align::Left, &settings);
                 let (first, last, ..) = ink(&label);
                 assert!(first <= 8 && last >= 283 - 12, "{vbox:?} {first} {last}");
@@ -2583,15 +2591,15 @@ mod tests {
             let upright = Setting::Upright(true);
             let max = |mm| Setting::MaxLen(Some(Length::mm(mm)));
             let jobs = [text(&["Rack", "A12"])];
-            let (free, events) = limited(&jobs, &[upright], |_| {});
+            let (free, events) = limited(&jobs, from_ref(&upright), |_| {});
             let free_size = size_of(&events).unwrap();
             let (_, _, top, bottom) = ink(&free.unwrap());
             assert!(bottom - top >= 70, "as wide as the tape: {top} {bottom}");
-            let (label, events) = limited(&jobs, &[upright, max(20)], |_| {});
+            let (label, events) = limited(&jobs, &[upright.clone(), max(20)], |_| {});
             assert!(label.unwrap().width() <= 142);
             assert!(size_of(&events).unwrap() < free_size);
             let vmargin = Setting::VMargin(crate::Ends::both(Length::Px(10)));
-            let (label, _) = limited(&jobs, &[upright, vmargin], |_| {});
+            let (label, _) = limited(&jobs, &[upright.clone(), vmargin], |_| {});
             let (_, _, top, bottom) = ink(&label.unwrap());
             assert!(top >= 10 && bottom < 66, "{top} {bottom}");
             // exactly --fixed-length, also in high resolution
@@ -2599,30 +2607,31 @@ mod tests {
                 [(Resolution::square(180), 142), (Resolution::high(180), 283)]
             {
                 let fixed = Setting::FixedLen(Some(Length::mm(20)));
-                let (label, _) = limited(&jobs, &[upright, fixed], |style| {
+                let (label, _) = limited(&jobs, &[upright.clone(), fixed], |style| {
                     style.resolution = resolution;
                 });
                 let label = label.unwrap();
                 assert_eq!((label.width(), label.height()), (width, 76));
             }
-            let (error, _) = limited(&jobs, &[upright, max(2)], |_| {});
+            let (error, _) = limited(&jobs, &[upright.clone(), max(2)], |_| {});
             let error = error.unwrap_err();
             assert!(
                 error.starts_with("text 'Rack' is longer than --max-length: "),
                 "{error}"
             );
-            let size =
-                |points| move |style: &mut LabelStyle| style.font_size = FontSize::points(points);
-            let (error, _) = limited(&jobs, &[upright], size(40));
+            let size = |points| {
+                move |style: &mut LabelStyle| style.settings.fonts.size = FontSize::points(points)
+            };
+            let (error, _) = limited(&jobs, from_ref(&upright), size(40));
             assert_eq!(error.unwrap_err(), "Font size 40 too large for 2 lines");
             let gap = Setting::ColumnGap(Some(Length::Px(80)));
-            let (error, _) = limited(&jobs, &[upright, gap], |_| {});
+            let (error, _) = limited(&jobs, &[upright.clone(), gap], |_| {});
             assert_eq!(error.unwrap_err(), "could not estimate needed font size");
             let half = Setting::Spacing(LineSpacing::parse("0.5"));
-            let (error, _) = limited(&jobs, &[upright, half], size(12));
+            let (error, _) = limited(&jobs, &[upright.clone(), half.clone()], size(12));
             assert_eq!(error.unwrap_err(), "letters 3 and 4 of 'Rack' overlap");
             // -f: warnings, clipped
-            let (label, events) = limited(&jobs, &[upright, half, max(5)], |style| {
+            let (label, events) = limited(&jobs, &[upright.clone(), half, max(5)], |style| {
                 size(40)(style);
                 style.force = true;
             });
@@ -2650,8 +2659,8 @@ mod tests {
                 "fr-lay-07-rotate-repeat",
                 &label(
                     &[
-                        Job::Setting(repeat),
-                        Job::Setting(max),
+                        Job::Setting(repeat.clone()),
+                        Job::Setting(max.clone()),
                         text(&["Rack 3"]),
                         Job::Cutmark,
                         text(&["Rack", "3"]),
@@ -2664,11 +2673,11 @@ mod tests {
             );
             let rotate = Setting::Rotate(true);
             let width = |lines: &[&str]| {
-                let (label, _) = limited(&[text(lines)], &[rotate], |_| {});
+                let (label, _) = limited(&[text(lines)], from_ref(&rotate), |_| {});
                 label.unwrap().width()
             };
             let period = width(&["Rack", "3", "Rack", "3"]) - width(&["Rack", "3"]);
-            let (label, _) = limited(&[text(&["Rack", "3"])], &[repeat, max], |_| {});
+            let (label, _) = limited(&[text(&["Rack", "3"])], &[repeat.clone(), max], |_| {});
             let label = label.unwrap();
             assert_eq!(label.width(), 283);
             for x in 0..label.width() - period {
@@ -2692,11 +2701,11 @@ mod tests {
                 "fr-lay-08-flag",
                 &label(
                     &[
-                        Job::Setting(flag),
+                        Job::Setting(flag.clone()),
                         Job::Setting(max(50)),
                         text(&["Rack 3"]),
                         Job::Cutmark,
-                        Job::Align(Align::Right),
+                        Job::Setting(Setting::Align(Align::Right)),
                         Job::Setting(Setting::CableDiameter(Some(Length::mm(4)))),
                         text(&["Rack 3"]),
                         Job::Cutmark,
@@ -2708,7 +2717,7 @@ mod tests {
                 ),
             );
             // exactly the length; the copies the same, mirrored by -a
-            let (label, _) = limited(&[text(&["Rack 3"])], &[flag, max(50)], |_| {});
+            let (label, _) = limited(&[text(&["Rack 3"])], &[flag.clone(), max(50)], |_| {});
             let label = label.unwrap();
             // 50 mm = 354 px, w = 35, h = 159, m = 2, 1 mm = 7, t = 150
             assert_eq!((label.width(), label.height()), (354, 76));
@@ -2737,7 +2746,7 @@ mod tests {
             let (margins, _) = limited(
                 &[text(&["Rack 3"])],
                 &[
-                    flag,
+                    flag.clone(),
                     max(50),
                     Setting::VMargin(crate::Ends::both(Length::Px(10))),
                 ],
@@ -2775,7 +2784,11 @@ mod tests {
             let max = |mm| Setting::MaxLen(Some(Length::mm(mm)));
             let (error, _) = limited(
                 &[text(&["x"])],
-                &[flag, max(20), Setting::CableDiameter(Some(Length::mm(10)))],
+                &[
+                    flag.clone(),
+                    max(20),
+                    Setting::CableDiameter(Some(Length::mm(10))),
+                ],
                 |_| {},
             );
             assert_eq!(
@@ -2783,14 +2796,14 @@ mod tests {
                 "flag label of 20.0 mm (142 px) is too short for a wrap area of 31.5 mm (223 px)"
             );
             let jobs = [text(&["Kommunikation"])];
-            let size = |style: &mut LabelStyle| style.font_size = FontSize::points(12);
-            let (error, _) = limited(&jobs, &[flag, max(20)], size);
+            let size = |style: &mut LabelStyle| style.settings.fonts.size = FontSize::points(12);
+            let (error, _) = limited(&jobs, &[flag.clone(), max(20)], size);
             assert!(
                 error
                     .unwrap_err()
                     .starts_with("text 'Kommunikation' is longer than half of the flag: "),
             );
-            let (clipped, events) = limited(&jobs, &[flag, max(20)], |style| {
+            let (clipped, events) = limited(&jobs, &[flag.clone(), max(20)], |style| {
                 size(style);
                 style.force = true;
             });
@@ -2858,25 +2871,28 @@ mod tests {
             let lines = ["Hgj", "Agy", "Tpq", "Lyg"];
             assert_golden(
                 "fr-txt-07-tight-lines",
-                &label(&[text(&lines)], &vertical_style(&[tight], false)),
+                &label(&[text(&lines)], &vertical_style(from_ref(&tight), false)),
             );
             assert_golden(
                 "fr-txt-07-tight-lines-stack",
                 &label(
                     &[text(&lines)],
-                    &vertical_style(&[tight, Setting::Distribution(D::Stack)], false),
+                    &vertical_style(&[tight.clone(), Setting::Distribution(D::Stack)], false),
                 ),
             );
             assert_golden(
                 "fr-txt-07-tight-lines-markdown",
-                &label(&[text(&["**Hg**", "Ay"])], &vertical_style(&[tight], true)),
+                &label(
+                    &[text(&["**Hg**", "Ay"])],
+                    &vertical_style(from_ref(&tight), true),
+                ),
             );
             // larger on a 128 px tape; never smaller; no effect with `cap`
-            assert!(chosen_size(&lines, &[tight], 128) > chosen_size(&lines, &[], 128));
-            assert!(chosen_size(&lines, &[tight], 76) >= chosen_size(&lines, &[], 76));
+            assert!(chosen_size(&lines, from_ref(&tight), 128) > chosen_size(&lines, &[], 128));
+            assert!(chosen_size(&lines, from_ref(&tight), 76) >= chosen_size(&lines, &[], 76));
             let cap = Setting::VBox(VBox::Cap);
             assert_eq!(
-                chosen_size(&lines, &[cap, tight], 128),
+                chosen_size(&lines, &[cap.clone(), tight], 128),
                 chosen_size(&lines, &[cap], 128)
             );
         }
@@ -2888,19 +2904,21 @@ mod tests {
             let tight = Setting::TightLines(true);
             let lines = ["ggjj", "Äg"];
             let plain = ["ggjj", "Hg"];
-            assert!(chosen_size(&lines, &[tight], 76) < chosen_size(&plain, &[tight], 76));
+            assert!(
+                chosen_size(&lines, from_ref(&tight), 76)
+                    < chosen_size(&plain, from_ref(&tight), 76)
+            );
             let mut fonts = SystemFonts::from_paths([concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../tests/fonts"
             )]);
-            let size = chosen_size(&plain, &[tight], 76);
+            let size = chosen_size(&plain, from_ref(&tight), 76);
             for markdown in [false, true] {
                 let error = render_label(
                     &[text(&lines)],
-                    &LabelStyle {
-                        font_size: FontSize::parse(&size.to_string()).unwrap(),
-                        ..vertical_style(&[tight], markdown)
-                    },
+                    &vertical_style(from_ref(&tight), markdown).with([Setting::Font(
+                        FontSetting::Size(FontSize::parse(&size.to_string()).unwrap()),
+                    )]),
                     &mut fonts,
                     &mut OneImage(test_png()),
                     &mut Vec::new(),
@@ -2976,7 +2994,7 @@ mod tests {
             assert_golden("fr-out-07-invert", &label(&jobs, &tape_12mm()));
             // exactly the normal image with black and white exchanged
             for job in [text(&["Hg"]), image()] {
-                let normal = label(std::slice::from_ref(&job), &tape_12mm());
+                let normal = label(from_ref(&job), &tape_12mm());
                 let inverted = label(&[invert(true), job], &tape_12mm());
                 assert_eq!(inverted, normal.inverted(76));
             }
@@ -3097,10 +3115,8 @@ mod tests {
                 ("top", VAlign::Top),
                 ("bottom", VAlign::Bottom),
             ] {
-                let style = LabelStyle {
-                    font_size: FontSize::points(30),
-                    ..vertical_style(&[Setting::VAlign(valign)], false)
-                };
+                let style = vertical_style(&[Setting::VAlign(valign)], false)
+                    .with([Setting::Font(FontSetting::Size(FontSize::points(30)))]);
                 let jobs = [text(&["Hg", "Hg"])];
                 let mut fonts = SystemFonts::from_paths([concat!(
                     env!("CARGO_MANIFEST_DIR"),
@@ -3123,11 +3139,7 @@ mod tests {
                             ..style.clone()
                         },
                     );
-                    assert_eq!(
-                        warnings(&events),
-                        std::slice::from_ref(&too_large),
-                        "{name}"
-                    );
+                    assert_eq!(warnings(&events), from_ref(&too_large), "{name}");
                     assert_eq!(image.height(), 76);
                     if !markdown {
                         assert_golden(&format!("fr-cli-14-too-large-{name}"), &image);
@@ -3148,10 +3160,8 @@ mod tests {
                     second: 2
                 }]
             );
-            let cap = LabelStyle {
-                font_size: FontSize::points(16),
-                ..vertical_style(&[Setting::VBox(crate::VBox::Cap)], true)
-            };
+            let cap = vertical_style(&[Setting::VBox(crate::VBox::Cap)], true)
+                .with([Setting::Font(FontSetting::Size(FontSize::points(16)))]);
             let (_, events) = forced(&[text(&["Hg", "---", "Äb"])], &cap);
             assert!(
                 warnings(&events).contains(&TextError::RuleOverlaps { line: 1 }),

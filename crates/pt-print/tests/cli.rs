@@ -9,7 +9,7 @@ mod common;
 
 use common::CliRunner;
 use pt_print::args::{Parsed, parse};
-use pt_print_core::{Arguments, Auto, Ends, FontSetting, FontSize, Job, Length};
+use pt_print_core::{Arguments, Auto, Ends, FontSetting, FontSize, Job, Length, Setting};
 
 fn run(args: &[&str]) -> common::Outcome {
     CliRunner::new().invoke(args.iter().copied())
@@ -347,8 +347,8 @@ fn fr_cli_01_abbreviations_and_aliases() {
     assert_eq!(
         args.jobs,
         [
-            Job::Font(FontSetting::Size(FontSize::points(12))),
-            Job::Font(FontSetting::Font("F".into())),
+            Job::Setting(Setting::Font(FontSetting::Size(FontSize::points(12)))),
+            Job::Setting(Setting::Font(FontSetting::Font("F".into()))),
         ]
     );
     assert_eq!(args.write_png, Some("x.png".into()));
@@ -371,22 +371,22 @@ fn q_91_align_applies_from_its_position() {
         args.jobs,
         vec![
             text(&["a", "b"]),
-            Job::Align(Align::Center),
+            Job::Setting(Setting::Align(Align::Center)),
             text(&["x", "y"]),
             text(&["z"]),
-            Job::Align(Align::Right),
+            Job::Setting(Setting::Align(Align::Right)),
             Job::Image {
                 path: "p.png".into(),
                 scaled: false
             },
             text(&["w"]),
-            Job::Align(Align::Left),
+            Job::Setting(Setting::Align(Align::Left)),
         ]
     );
     // -n after an -a starts a new block when there is no text block to extend.
     assert_eq!(
         arguments(&["-a", "c", "-n", "x"]).jobs,
-        vec![Job::Align(Align::Center), text(&["x"])]
+        vec![Job::Setting(Setting::Align(Align::Center)), text(&["x"])]
     );
 }
 
@@ -407,14 +407,14 @@ fn q_212_fonts_apply_from_their_position() {
         "auto",
         "c",
     ]);
-    let font = |name: &str| Job::Font(FontSetting::Font(name.into()));
-    let size = |size| Job::Font(FontSetting::Size(size));
+    let font = |name: &str| Job::Setting(Setting::Font(FontSetting::Font(name.into())));
+    let size = |size| Job::Setting(Setting::Font(FontSetting::Size(size)));
     assert_eq!(
         args.jobs,
         [
             font("A"),
             text(&["a"]),
-            Job::Font(FontSetting::CodeFont("M".into())),
+            Job::Setting(Setting::Font(FontSetting::CodeFont("M".into()))),
             size(FontSize::points(8)),
             text(&["b"]),
             font("B"),
@@ -1253,7 +1253,7 @@ fn fr_cli_02_font_size_with_decimals() {
         let args = arguments(&["--font-size", value, "-t", "x"]);
         assert_eq!(
             args.jobs.first(),
-            Some(&Job::Font(FontSetting::Size(size))),
+            Some(&Job::Setting(Setting::Font(FontSetting::Size(size)))),
             "{value}"
         );
     }
@@ -1302,7 +1302,9 @@ fn fr_cli_02_strict_numbers() {
     assert_eq!(
         (args.jobs.first(), args.global.copies, args.global.timeout),
         (
-            Some(&Job::Font(FontSetting::Size(FontSize::AUTOMATIC))),
+            Some(&Job::Setting(Setting::Font(FontSetting::Size(
+                FontSize::AUTOMATIC
+            )))),
             Some(2),
             Some(Auto::Fixed(0))
         )
@@ -1365,7 +1367,7 @@ fn q_187_abbreviated_words() {
 #[test]
 fn q_187_auto_and_none_replace_the_configuration() {
     use pt_print_core::{ConfigValues, GlobalOptions, resolve};
-    let config = ConfigValues {
+    let mut config = ConfigValues {
         global: GlobalOptions {
             text_threshold: Some(Auto::Fixed(60)),
             margin: Some(Auto::Fixed(Ends::both(Length::mm(5)))),
@@ -1373,9 +1375,9 @@ fn q_187_auto_and_none_replace_the_configuration() {
             cut_every: Some(2),
             ..GlobalOptions::default()
         },
-        font_size: Some(FontSize::points(8)),
         ..ConfigValues::default()
     };
+    config.job.fonts.size = FontSize::points(8);
     let settings = |args: &[&str]| resolve(&arguments(args), &config).unwrap().settings;
     let file = settings(&["x"]);
     assert_eq!((file.text_threshold, file.timeout), (Some(60), Some(7)));
@@ -1392,7 +1394,7 @@ fn q_187_auto_and_none_replace_the_configuration() {
     assert_eq!(
         request.sections,
         [vec![
-            Job::Font(FontSetting::Size(FontSize::AUTOMATIC)),
+            Job::Setting(Setting::Font(FontSetting::Size(FontSize::AUTOMATIC))),
             text(&["x"])
         ]]
     );

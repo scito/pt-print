@@ -4,7 +4,7 @@
 
 use std::fmt;
 
-use crate::decimal::{HUNDRED, Hundredths, hundredths, hundredths_of_number};
+use crate::decimal::{HUNDRED, Hundredths, hundredths};
 use crate::numeric::single;
 
 /// A font size in hundredths of a point (`8.5` → 850); 0 means automatic.
@@ -58,11 +58,6 @@ impl FontSize {
         hundredths(text).map(Self).filter(|size| *size <= Self::MAX)
     }
 
-    /// The size from a number of the configuration file (TOML integer or float).
-    pub fn from_number(number: f64) -> Option<Self> {
-        hundredths_of_number(number, Self::MAX.0).map(Self)
-    }
-
     /// The pixel size at `dpi`: `points · dpi / 72`.
     pub fn to_px(self, dpi: u32) -> f32 {
         single(f64::from(self.0) * f64::from(dpi) / f64::from(72 * HUNDRED))
@@ -113,19 +108,6 @@ mod tests {
             "99999999999",
         ] {
             assert_eq!(FontSize::parse(text), None, "{text}");
-        }
-    }
-
-    #[test]
-    fn fr_cfg_02_from_number() {
-        assert_eq!(FontSize::from_number(0.0), Some(FontSize::AUTOMATIC));
-        assert_eq!(FontSize::from_number(8.0), Some(FontSize(800)));
-        assert_eq!(FontSize::from_number(8.5), Some(FontSize(850)));
-        assert_eq!(FontSize::from_number(8.25), Some(FontSize(825)));
-        assert_eq!(FontSize::from_number(0.1), Some(FontSize(10)));
-        assert_eq!(FontSize::from_number(144.0), Some(FontSize::MAX));
-        for number in [8.125, -1.0, 144.01, f64::NAN, f64::INFINITY] {
-            assert_eq!(FontSize::from_number(number), None, "{number}");
         }
     }
 

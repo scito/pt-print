@@ -20,9 +20,9 @@ use crate::options::OptionId;
 use crate::platform::Platform;
 use crate::records::{Filler, MAX_RECORDS, Records, Source, UnknownPlaceholder};
 use crate::request::{
-    AUTO_BT_ADDRESS, Action, BtAddress, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES,
-    DEFAULT_CUT_EVERY, DEFAULT_FONT, DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL,
-    LabelRequest, LpTarget, OutputTarget, PrinterTarget, Settings, WidthSource,
+    AUTO_BT_ADDRESS, Action, BtAddress, DEFAULT_BT_CHANNEL, DEFAULT_COPIES, DEFAULT_CUT_EVERY,
+    DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, LabelRequest, LpTarget, OutputTarget,
+    PrinterTarget, Settings, WidthSource,
 };
 use crate::settings::setting_option;
 use crate::text_file::{STDIN, TextFileKind};
@@ -446,21 +446,10 @@ fn settings(
     }
     check_quiet_and_verbose(args.global.quiet == Some(true), args.verbose)?;
     Ok(Settings {
-        // The font before the first of its options (FR-CLI-03, Q-212).
-        font: config.font.as_deref().unwrap_or(DEFAULT_FONT).to_owned(),
-        code_font: config
-            .code_font
-            .as_deref()
-            .unwrap_or(DEFAULT_CODE_FONT)
-            .to_owned(),
-        symbol_fonts: config.symbol_fonts.clone().unwrap_or_default(),
-        font_size: config.font_size.unwrap_or(FontSize::AUTOMATIC),
         // `None`: the default of the resolution in use (FR-TXT-06).
         text_threshold: global.text_threshold.and_then(Auto::fixed),
-        // Alignment before the first `-a` (Q-91); without the key by the text (FR-EXT-18).
-        align: config.align,
-        // The order-dependent settings before the first of their options (FR-CLI-03).
-        job: config.job,
+        // The order-dependent settings before the first of their options (FR-CLI-03, Q-91, Q-212).
+        job: config.job.clone(),
         measure_extra: global.measure_extra.clone().unwrap_or_default(),
         markdown: global.markdown.unwrap_or(false),
         latex: global.latex.unwrap_or(false),
@@ -568,16 +557,19 @@ fn has_font_file(jobs: &[Job], config: &ConfigValues) -> bool {
             .take(first_text)
             .any(|job| setting_option(job) == Some(option))
     };
+    let fonts = &config.job.fonts;
     let from_file = [
-        (OptionId::Font, &config.font),
-        (OptionId::CodeFont, &config.code_font),
+        (OptionId::Font, &fonts.font),
+        (OptionId::CodeFont, &fonts.code_font),
     ]
     .into_iter()
     .filter(|(option, _)| !replaced(*option))
-    .filter_map(|(_, font)| font.as_ref());
+    .map(|(_, font)| font);
     jobs.iter()
         .filter_map(|job| match job {
-            Job::Font(FontSetting::Font(font) | FontSetting::CodeFont(font)) => Some(font),
+            Job::Setting(Setting::Font(FontSetting::Font(font) | FontSetting::CodeFont(font))) => {
+                Some(font)
+            }
             _ => None,
         })
         .chain(from_file)
@@ -845,7 +837,7 @@ fn check_removed(args: &Arguments) -> Result<(), ValidationError> {
 /// after the configuration keys and the options before it (FR-CLI-03, Q-143, Q-144 (3),
 /// Q-147).
 fn check_blocks(jobs: &[Job], settings: &Settings) -> Result<(), ValidationError> {
-    let (mut current, markdown, latex) = (settings.job, settings.markdown, settings.latex);
+    let (mut current, markdown, latex) = (settings.job.clone(), settings.markdown, settings.latex);
     let mut rotated = false;
     let mut flag = false;
     let mut upright = false;
@@ -855,7 +847,7 @@ fn check_blocks(jobs: &[Job], settings: &Settings) -> Result<(), ValidationError
         match job {
             Job::Setting(setting) => {
                 angle |= matches!(setting, Setting::Angle(_));
-                current.apply(*setting);
+                current.apply(setting.clone());
             }
             // V48 (M13.6, Q-197 (3))
             Job::Text(_) if current.flag && overlay_group(jobs, index) != (index, index) => {
@@ -1120,8 +1112,8 @@ mod tests {
             request.action,
             Action::Print(OutputTarget::Printer(PrinterTarget::Usb))
         );
-        assert_eq!(request.settings.font, "auto");
-        assert_eq!(request.settings.code_font, "auto");
+        assert_eq!(request.settings.job.fonts.font, "auto");
+        assert_eq!(request.settings.job.fonts.code_font, "auto");
         assert_eq!(
             (request.settings.copies, request.settings.timeout),
             (1, None)
@@ -1163,7 +1155,7 @@ mod tests {
         ]);
         args.cut = true;
         args.global.copies = Some(2);
-        args.jobs = vec![Job::Align(pt_print_render::Align::Center)];
+        args.jobs = vec![Job::Setting(Setting::Align(pt_print_render::Align::Center))];
         assert_eq!(action(&args), Action::Cut(PrinterTarget::Usb));
         // --info, -w and -L: no cut, nothing printed or written.
         let mut info = args.clone();
@@ -1188,7 +1180,7 @@ mod tests {
                     markdown: Some(true),
                     ..GlobalOptions::default()
                 },
-                jobs: vec![Job::Font(FontSetting::Font(font.into()))],
+                jobs: vec![Job::Setting(Setting::Font(FontSetting::Font(font.into())))],
                 ..linux()
             };
             assert_eq!(err(&args), ValidationError::MarkdownFontFile, "{font}");
@@ -1198,12 +1190,16 @@ mod tests {
                 markdown: Some(true),
                 ..GlobalOptions::default()
             },
-            jobs: vec![Job::Font(FontSetting::CodeFont("mono.ttf".into()))],
+            jobs: vec![Job::Setting(Setting::Font(FontSetting::CodeFont(
+                "mono.ttf".into(),
+            )))],
             ..linux()
         };
         assert_eq!(err(&args), ValidationError::MarkdownFontFile);
         let args = Arguments {
-            jobs: vec![Job::Font(FontSetting::Font("x.ttf".into()))],
+            jobs: vec![Job::Setting(Setting::Font(FontSetting::Font(
+                "x.ttf".into(),
+            )))],
             ..linux()
         };
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
@@ -1212,12 +1208,10 @@ mod tests {
     #[test]
     fn v4_font_file_of_the_configuration() {
         // Q-212: the key counts unless --font replaces it for every text block
-        let config = ConfigValues {
-            font: Some("x.ttf".into()),
-            ..ConfigValues::default()
-        };
+        let mut config = ConfigValues::default();
+        config.job.fonts.font = "x.ttf".into();
         let text = || Job::Text(vec!["x".into()].into());
-        let font = || Job::Font(FontSetting::Font("Roboto".into()));
+        let font = || Job::Setting(Setting::Font(FontSetting::Font("Roboto".into())));
         let resolved = |jobs: Vec<Job>, multi_label| {
             let args = Arguments {
                 global: GlobalOptions {
@@ -1703,15 +1697,15 @@ mod tests {
 
     #[test]
     fn fr_cfg_03_command_line_wins() {
-        let config = ConfigValues {
+        let mut config = ConfigValues {
             global: GlobalOptions {
                 markdown: Some(true),
                 copies: Some(3),
                 ..GlobalOptions::default()
             },
-            font: Some("DejaVu Sans".into()),
             ..ConfigValues::default()
         };
+        config.job.fonts.font = "DejaVu Sans".into();
         let args = Arguments {
             global: GlobalOptions {
                 markdown: Some(false),
@@ -1721,7 +1715,7 @@ mod tests {
             ..linux()
         };
         let settings = resolve(&args, &config).unwrap().settings;
-        assert_eq!(settings.font, "DejaVu Sans");
+        assert_eq!(settings.job.fonts.font, "DejaVu Sans");
         assert!(!settings.markdown);
         assert_eq!(settings.copies, 2);
     }

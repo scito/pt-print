@@ -85,10 +85,10 @@ pub(crate) fn render_flag(
     top: u32,
     frame: Option<&Frame>,
 ) -> Result<Rendered, RenderError> {
-    let settings = style.settings;
+    let settings = &style.settings;
     let dpi = style.resolution.along;
     // V16 keeps -F without a length out; then a tenth of nothing is no flag
-    let length = Limit::of(&settings).map_or(0, |limit| limit.length.to_px(dpi));
+    let length = Limit::of(settings).map_or(0, |limit| limit.length.to_px(dpi));
     let wrap = wrap_area(settings.cable_diameter, length, dpi);
     let geometry = Geometry::new(length, wrap, settings.fold_marks, dpi)?;
     let side = frame.map_or(0, Frame::side);
@@ -218,7 +218,7 @@ fn copy_style(style: &LabelStyle, lines: &[Line], length: Length, angle: Angle) 
             fixed_len: None,
             rotate_repeat: false,
             angle,
-            ..style.settings
+            ..style.settings.clone()
         },
         ..style.clone()
     };
