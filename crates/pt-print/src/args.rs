@@ -81,34 +81,60 @@ pub enum Parsed {
         /// `--verbose`.
         verbose: bool,
     },
-    /// `--list-supported`, with `--verbose` one line per model (FR-INF-02, FR-EXT-19).
-    ListSupported {
+    /// A list without words to search for, with `--verbose` its details (FR-EXT-19).
+    ListPrinters {
+        /// What it shows.
+        printers: Printers,
         /// `--verbose`.
         verbose: bool,
     },
     /// `--list-symbols` (FR-INF-03).
     ListSymbols(List),
-    /// `--list-connected-usb`, with `--verbose` the USB ID and the access (FR-EXT-02, FR-EXT-19).
-    ListConnected {
-        /// `--verbose`.
-        verbose: bool,
-    },
     /// `--list-fonts` (FR-EXT-13).
     ListFonts(List, FontQuery),
-    /// `--list-ports` (Windows, macOS; FR-PLT-02, Q-90).
-    ListPorts {
-        /// `-v`: the details of every port (FR-EXT-19).
-        verbose: bool,
-    },
-    /// `--list-bluetooth`, with `--verbose` the state of every printer (Linux; FR-EXT-14,
-    /// FR-EXT-19).
-    ListBluetooth {
-        /// `--verbose`.
-        verbose: bool,
-    },
     /// Normal run.
     Run(Box<Arguments>),
 }
+
+/// What a list without words to search for shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Printers {
+    /// `--list-supported`, with `--verbose` one line per model (FR-INF-02).
+    Supported,
+    /// `--list-connected-usb`, with `--verbose` the USB ID and the access (FR-EXT-02).
+    ConnectedUsb,
+    /// `--list-ports` (Windows, macOS; FR-PLT-02, Q-90).
+    Ports,
+    /// `--list-bluetooth`, with `--verbose` the state of every printer (Linux; FR-EXT-14).
+    Bluetooth,
+}
+
+/// What an option that only shows a list lists.
+#[derive(Debug, Clone, Copy)]
+enum Listed {
+    Printers(Printers),
+    Symbols,
+    Fonts,
+}
+
+/// The options that only show a list; the first one of them that is given counts.
+const LISTS: [(OptionId, Listed); 6] = [
+    (
+        OptionId::ListSupported,
+        Listed::Printers(Printers::Supported),
+    ),
+    (OptionId::ListSymbols, Listed::Symbols),
+    (OptionId::ListFonts, Listed::Fonts),
+    (
+        OptionId::ListConnectedUsb,
+        Listed::Printers(Printers::ConnectedUsb),
+    ),
+    (OptionId::ListPorts, Listed::Printers(Printers::Ports)),
+    (
+        OptionId::ListBluetooth,
+        Listed::Printers(Printers::Bluetooth),
+    ),
+];
 
 /// A list to search, with a picture if `--preview` is given (FR-EXT-15).
 #[derive(Debug)]
@@ -789,46 +815,9 @@ where
     if is_given(&matches, OptionId::Version) {
         return Ok(Parsed::Version { verbose });
     }
-    let lists = [
-        OptionId::ListSupported,
-        OptionId::ListSymbols,
-        OptionId::ListFonts,
-        OptionId::ListConnectedUsb,
-        OptionId::ListBluetooth,
-        OptionId::ListPorts,
-    ];
-    // V58 before the lists (FR-CLI-12, FR-EXT-19); the help and the version come first.
-    if lists.iter().any(|list| is_given(&matches, *list)) {
-        pt_print_core::check_quiet_and_verbose(is_given(&matches, OptionId::Quiet), verbose)
-            .map_err(ArgsError::Validation)?;
-    }
-    if is_given(&matches, OptionId::ListSupported) {
-        return Ok(Parsed::ListSupported { verbose });
-    }
-    if is_given(&matches, OptionId::ListSymbols) {
-        return list(&matches, OptionId::ListSymbols).map(Parsed::ListSymbols);
-    }
-    if is_given(&matches, OptionId::ListFonts) {
-        let words = matches.get_many::<String>(id(OptionId::ListFonts));
-        let words: Vec<&str> = words.unwrap_or_default().map(String::as_str).collect();
-        let query = FontQuery::parse(&words).map_err(ArgsError::Validation)?;
-        return list(&matches, OptionId::ListFonts).map(|list| Parsed::ListFonts(list, query));
-    }
-    if is_given(&matches, OptionId::ListConnectedUsb) {
-        return Ok(Parsed::ListConnected { verbose });
-    }
-    for (option, parsed) in [
-        (OptionId::ListPorts, Parsed::ListPorts { verbose }),
-        (OptionId::ListBluetooth, Parsed::ListBluetooth { verbose }),
-    ] {
-        if is_given(&matches, option) {
-            // V25: hidden on the other platforms, but parsed to name it.
-            return if platform.supports(option) {
-                Ok(parsed)
-            } else {
-                Err(ArgsError::Validation(ValidationError::NotSupported(option)))
-            };
-        }
+    let mut lists = LISTS.into_iter();
+    if let Some((option, listed)) = lists.find(|(option, _)| is_given(&matches, *option)) {
+        return list(&matches, platform, option, listed);
     }
     if is_given(&matches, OptionId::Usage) {
         return Ok(Parsed::Usage);
@@ -836,9 +825,36 @@ where
     to_arguments(&matches, platform).map(|args| Parsed::Run(Box::new(args)))
 }
 
+/// The list of `option`, one of [`LISTS`].
+fn list(
+    matches: &ArgMatches,
+    platform: Platform,
+    option: OptionId,
+    listed: Listed,
+) -> Result<Parsed, ArgsError> {
+    let verbose = is_given(matches, OptionId::Verbose);
+    // V58 (FR-CLI-12, FR-EXT-19)
+    pt_print_core::check_quiet_and_verbose(is_given(matches, OptionId::Quiet), verbose)
+        .map_err(ArgsError::Validation)?;
+    // V25: hidden on the other platforms, but parsed to name it
+    if !platform.supports(option) {
+        return Err(ArgsError::Validation(ValidationError::NotSupported(option)));
+    }
+    match listed {
+        Listed::Printers(printers) => Ok(Parsed::ListPrinters { printers, verbose }),
+        Listed::Symbols => search(matches, option).map(Parsed::ListSymbols),
+        Listed::Fonts => {
+            let words = matches.get_many::<String>(id(option)).unwrap_or_default();
+            let words: Vec<&str> = words.map(String::as_str).collect();
+            let query = FontQuery::parse(&words).map_err(ArgsError::Validation)?;
+            search(matches, option).map(|list| Parsed::ListFonts(list, query))
+        }
+    }
+}
+
 /// The words of `list` and its picture. Other options are ignored, `-t` and `-s` too
 /// without `--preview` (FR-EXT-15, Q-231 (8)).
-fn list(matches: &ArgMatches, list: OptionId) -> Result<List, ArgsError> {
+fn search(matches: &ArgMatches, list: OptionId) -> Result<List, ArgsError> {
     let values = |option: OptionId| -> Vec<&str> {
         let values = matches.get_many::<String>(id(option)).unwrap_or_default();
         values.map(String::as_str).collect()
@@ -1472,7 +1488,10 @@ mod tests {
         for option in ["--list-connected", "--list-connected-usb"] {
             assert!(matches!(
                 parse(["pt-print", option], Platform::Linux),
-                Ok(Parsed::ListConnected { verbose: false })
+                Ok(Parsed::ListPrinters {
+                    printers: Printers::ConnectedUsb,
+                    verbose: false
+                })
             ));
         }
         // No alias for the old name (Q-124).

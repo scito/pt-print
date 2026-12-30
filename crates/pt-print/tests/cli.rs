@@ -9,7 +9,7 @@ mod common;
 
 use common::CliRunner;
 use pt_print::args::{Parsed, parse};
-use pt_print_core::{Arguments, Auto, Ends, FontSetting, FontSize, Job, Length, Setting};
+use pt_print_core::{Arguments, Auto, Ends, FontSetting, FontSize, Job, Length, Platform, Setting};
 
 fn run(args: &[&str]) -> common::Outcome {
     CliRunner::new().invoke(args.iter().copied())
@@ -22,7 +22,7 @@ fn run_multi(args: &[&str]) -> common::Outcome {
 
 fn arguments(args: &[&str]) -> Arguments {
     let command_line = std::iter::once("pt-print").chain(args.iter().copied());
-    match parse(command_line, pt_print_core::Platform::Linux).expect("valid command line") {
+    match parse(command_line, Platform::Linux).expect("valid command line") {
         Parsed::Run(arguments) => *arguments,
         other => panic!("unexpected {other:?}"),
     }
@@ -1509,6 +1509,41 @@ fn fr_cli_05_list_supported_has_precedence() {
     assert!(outcome.stdout.ends_with('\n'));
 }
 
+/// FR-CLI-05: of several lists the first one in this order is shown, wherever its option is;
+/// `--usage` comes after them.
+#[test]
+fn fr_cli_05_one_of_several_lists() {
+    let order = [
+        "--list-supported",
+        "--list-symbols",
+        "--list-fonts",
+        "--list-connected-usb",
+        "--list-ports",
+        "--list-bluetooth",
+        "--usage",
+    ];
+    for platform in [Platform::Linux, Platform::Windows] {
+        let shown = |args: &[&str]| {
+            let runner = CliRunner::new().platform(platform);
+            let outcome = runner.invoke(args.iter().copied());
+            (outcome.code, outcome.stdout, outcome.stderr)
+        };
+        for (place, first) in order.iter().enumerate() {
+            let alone = shown(&[first]);
+            for second in &order[place + 1..] {
+                assert_ne!(alone, shown(&[second]), "{first} {second}");
+                assert_eq!(alone, shown(&[second, first]), "{first} {second}");
+            }
+        }
+    }
+    // V58 before V25, and the version before both
+    let runner = CliRunner::new().platform(Platform::Linux);
+    let outcome = runner.invoke(["--list-ports", "-q", "-v"]);
+    outcome.assert_einval("Options --quiet and --verbose can't be used together");
+    let outcome = runner.invoke(["--list-ports", "-q", "-v", "--version"]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+}
+
 #[test]
 fn fr_inf_03_list_symbols() {
     // Q-221: before all validations; every word has to match
@@ -1846,7 +1881,7 @@ fn fr_img_03_help_mentions_stdin() {
 /// The groups of `--help` follow the way to the label, on every platform (Q-159).
 #[test]
 fn fr_cli_05_help_groups() {
-    for platform in pt_print_core::Platform::ALL {
+    for platform in Platform::ALL {
         let outcome = CliRunner::new().platform(platform).invoke(["--help"]);
         let groups: Vec<&str> = outcome
             .stdout
@@ -1876,7 +1911,7 @@ fn fr_cli_05_help_groups() {
 /// `--feed` (C name) works but is not in the help (Q-205).
 #[test]
 fn fr_cli_05_help_without_feed() {
-    for platform in pt_print_core::Platform::ALL {
+    for platform in Platform::ALL {
         for option in ["-h", "--help"] {
             let help = CliRunner::new().platform(platform).invoke([option]).stdout;
             assert!(!help.contains("--feed"), "{help}");

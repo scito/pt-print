@@ -26,7 +26,7 @@ use pt_print_core::{
 
 pub use messages::exit;
 
-use crate::args::{List, Parsed};
+use crate::args::{List, Parsed, Printers};
 use crate::preview::{ConsolePreview, ImageViewer, is_graphical};
 
 /// Everything the CLI touches outside the process (NFR-14).
@@ -75,27 +75,48 @@ where
     }
 }
 
+/// A text for stdout, or an error for stderr with the exit code.
+type Shown = Result<String, (String, u8)>;
+
+/// Writes the text or the error and returns the exit code.
+fn show(shown: Shown, env: &mut Env<'_>) -> std::io::Result<u8> {
+    match shown {
+        Ok(text) => {
+            write!(env.stdout, "{text}")?;
+            Ok(exit::SUCCESS)
+        }
+        Err((text, code)) => {
+            write!(env.stderr, "{text}")?;
+            Ok(code)
+        }
+    }
+}
+
+/// An error message on a line of its own, with the exit code `code`.
+fn failed(error: &dyn std::fmt::Display, code: u8) -> (String, u8) {
+    (format!("{error}\n"), code)
+}
+
 /// `--list-symbols`: the symbols for the words, without words the groups or with `--force` all
 /// symbols (FR-INF-03).
 fn list_symbols(list: &List, env: &mut Env<'_>) -> std::io::Result<u8> {
     let words = &list.words;
     let found = match pt_print_core::list_symbols(words, list.force) {
         SymbolList::Groups(groups) => {
-            write!(env.stdout, "{}", messages::symbol_groups(groups))?;
-            return Ok(exit::SUCCESS);
+            return show(Ok(messages::symbol_groups(groups)), env);
         }
         SymbolList::Symbols(found) => found,
     };
     if found.is_empty() {
-        writeln!(env.stderr, "no symbol found for '{words}'")?;
-        return Ok(exit::FAILURE);
+        let error = format!("no symbol found for '{words}'");
+        return show(Err(failed(&error, exit::FAILURE)), env);
     }
     let text = messages::symbol_list(&found, list.verbose);
     match &list.picture {
         Some(picture) => show_list(&text, env, |_| {
             pt_print_core::symbol_picture(words, &found, picture.size)
         }),
-        None => write!(env.stdout, "{text}").map(|()| exit::SUCCESS),
+        None => show(Ok(text), env),
     }
 }
 
@@ -107,18 +128,18 @@ fn list_fonts(list: &List, query: &FontQuery, env: &mut Env<'_>) -> std::io::Res
         hidden,
     } = query.find(&mut *env.fonts, list.force);
     if found.is_empty() {
-        match hidden {
-            0 => writeln!(env.stderr, "no font found for '{}'", query.given())?,
-            _ => writeln!(env.stderr, "{}", messages::hidden_fonts(hidden))?,
-        }
-        return Ok(exit::FAILURE);
+        let error = match hidden {
+            0 => format!("no font found for '{}'", query.given()),
+            _ => messages::hidden_fonts(hidden),
+        };
+        return show(Err(failed(&error, exit::FAILURE)), env);
     }
     let text = messages::font_list(&found, list.verbose);
     let code = match &list.picture {
         Some(picture) => show_list(&text, env, |fonts| {
             query.picture(&found, picture.sample.as_deref(), picture.size, fonts)
         })?,
-        None => write!(env.stdout, "{text}").map(|()| exit::SUCCESS)?,
+        None => show(Ok(text), env)?,
     };
     // after the list, which may be longer than the window
     if hidden > 0 && !list.quiet && code == exit::SUCCESS {
@@ -157,10 +178,7 @@ fn show_list(
     };
     match shown {
         Ok(()) => Ok(exit::SUCCESS),
-        Err(error) => {
-            writeln!(env.stderr, "{error}")?;
-            Ok(exit::FAILURE)
-        }
+        Err(error) => show(Err(failed(&error, exit::FAILURE)), env),
     }
 }
 
@@ -169,50 +187,41 @@ fn is_graphical_on(env: &Env<'_>) -> bool {
     !env.platform.checks_graphical_environment() || is_graphical(env.vars)
 }
 
-/// `--list-connected-usb`: the connected printers (FR-EXT-02).
-fn list_connected(verbose: bool, env: &mut Env<'_>) -> std::io::Result<u8> {
-    Ok(match pt_print_core::list_connected(&mut *env.discovery) {
-        Ok(printers) if printers.is_empty() => {
-            writeln!(env.stderr, "{}", pt_print_core::PrinterError::NotFound)?;
-            exit::NO_PRINTER
+/// A list without words to search for.
+fn list_printers(listed: Printers, verbose: bool, env: &mut Env<'_>) -> Shown {
+    Ok(match listed {
+        Printers::Supported if verbose => {
+            messages::list_supported_models(&pt_print_core::supported_models())
         }
-        Ok(printers) => {
-            write!(
-                env.stdout,
-                "{}",
-                messages::connected_list(&printers, verbose)
-            )?;
-            exit::SUCCESS
+        Printers::Supported => messages::list_supported(pt_print_core::supported_printers()),
+        Printers::ConnectedUsb => {
+            let printers = pt_print_core::list_connected(&mut *env.discovery)
+                .map_err(|error| failed(&error, exit::NO_PRINTER))?;
+            if printers.is_empty() {
+                let error = pt_print_core::PrinterError::NotFound;
+                return Err(failed(&error, exit::NO_PRINTER));
+            }
+            messages::connected_list(&printers, verbose)
         }
-        Err(error) => {
-            writeln!(env.stderr, "{error}")?;
-            exit::NO_PRINTER
+        Printers::Ports => {
+            let ports = env.bluetooth.ports().map_err(|error| {
+                let error = format!("could not list serial ports: {error}");
+                failed(&error, exit::NO_PRINTER)
+            })?;
+            messages::port_list(&ports, verbose)
         }
-    })
-}
-
-/// `--list-bluetooth`: the paired printers (FR-EXT-14).
-fn list_bluetooth(verbose: bool, env: &mut Env<'_>) -> std::io::Result<u8> {
-    Ok(match pt_print_core::list_paired(&mut *env.bluetooth) {
-        Ok(printers) => {
+        Printers::Bluetooth => {
+            let printers = pt_print_core::list_paired(&mut *env.bluetooth)
+                .map_err(|error| failed(&error, exit::NO_PRINTER))?;
             let states =
                 verbose.then(|| pt_print_core::paired_states(&mut *env.bluetooth, &printers));
-            write!(
-                env.stdout,
-                "{}",
-                messages::paired_list(&printers, states.as_deref())
-            )?;
-            exit::SUCCESS
-        }
-        Err(error) => {
-            writeln!(env.stderr, "{error}")?;
-            exit::NO_PRINTER
+            messages::paired_list(&printers, states.as_deref())
         }
     })
 }
 
 /// `--version`, with `-v` the build (FR-CLI-05, FR-EXT-19).
-fn version(verbose: bool, env: &mut Env<'_>) -> std::io::Result<u8> {
+fn version(verbose: bool, env: &Env<'_>) -> String {
     let build = verbose.then(|| messages::Build {
         target: env!("PT_PRINT_TARGET"),
         rustc: env!("PT_PRINT_RUSTC"),
@@ -220,35 +229,7 @@ fn version(verbose: bool, env: &mut Env<'_>) -> std::io::Result<u8> {
         unicode: pt_print_core::UNICODE_VERSION,
         config_path: env.config_path.clone(),
     });
-    write!(
-        env.stdout,
-        "{}",
-        messages::version(env!("PT_PRINT_VERSION"), build.as_ref())
-    )?;
-    Ok(exit::SUCCESS)
-}
-
-/// `--list-ports`: the serial ports (FR-PLT-02).
-fn list_ports(verbose: bool, env: &mut Env<'_>) -> std::io::Result<u8> {
-    Ok(match env.bluetooth.ports() {
-        Ok(ports) => {
-            write!(env.stdout, "{}", messages::port_list(&ports, verbose))?;
-            exit::SUCCESS
-        }
-        Err(error) => {
-            writeln!(env.stderr, "could not list serial ports: {error}")?;
-            exit::NO_PRINTER
-        }
-    })
-}
-
-/// `--list-supported`: the supported printers (FR-INF-02).
-fn list_supported(verbose: bool) -> String {
-    if verbose {
-        messages::list_supported_models(&pt_print_core::supported_models())
-    } else {
-        messages::list_supported(pt_print_core::supported_printers())
-    }
+    messages::version(env!("PT_PRINT_VERSION"), build.as_ref())
 }
 
 fn try_run<I, T>(args: I, env: &mut Env<'_>) -> std::io::Result<u8>
@@ -256,25 +237,17 @@ where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
 {
-    let text = match args::parse(args, env.platform) {
+    let shown = match args::parse(args, env.platform) {
         Ok(Parsed::Run(arguments)) => return run_arguments(*arguments, env),
         Ok(Parsed::ListSymbols(list)) => return list_symbols(&list, env),
         Ok(Parsed::ListFonts(list, query)) => return list_fonts(&list, &query, env),
-        Ok(Parsed::ListConnected { verbose }) => return list_connected(verbose, env),
-        Ok(Parsed::ListBluetooth { verbose }) => return list_bluetooth(verbose, env),
-        Ok(Parsed::ListPorts { verbose }) => return list_ports(verbose, env),
-        Ok(Parsed::Version { verbose }) => return version(verbose, env),
-        Ok(Parsed::ListSupported { verbose }) => list_supported(verbose),
-        Ok(Parsed::Usage) => args::usage(env.platform),
-        Ok(Parsed::Text(text)) => text,
-        Err(error) => {
-            let (text, code) = messages::args_error(&error);
-            write!(env.stderr, "{text}")?;
-            return Ok(code);
-        }
+        Ok(Parsed::ListPrinters { printers, verbose }) => list_printers(printers, verbose, env),
+        Ok(Parsed::Version { verbose }) => Ok(version(verbose, env)),
+        Ok(Parsed::Usage) => Ok(args::usage(env.platform)),
+        Ok(Parsed::Text(text)) => Ok(text),
+        Err(error) => Err(messages::args_error(&error)),
     };
-    write!(env.stdout, "{text}")?;
-    Ok(exit::SUCCESS)
+    show(shown, env)
 }
 
 /// Reads the configuration file, applies the rules and runs the request.
@@ -282,13 +255,11 @@ fn run_arguments(mut arguments: Arguments, env: &mut Env<'_>) -> std::io::Result
     arguments.stdin_is_terminal = env.stdin_is_terminal;
     let (config, text) = match load_config(&arguments, env.config_path.as_deref(), env.platform) {
         Ok(loaded) => loaded,
-        Err(error) => {
-            writeln!(env.stderr, "{error}")?;
-            return Ok(exit::FAILURE);
-        }
+        Err(error) => return show(Err(failed(&error, exit::FAILURE)), env),
     };
     if arguments.show_config {
-        return show_config(&arguments, &config, text.as_deref(), env);
+        let shown = show_config(&arguments, &config, text.as_deref(), env.platform);
+        return show(Ok(shown), env);
     }
     let (debug, _) = debug_and_quiet(&arguments, &config);
     if debug {
@@ -303,8 +274,8 @@ fn run_arguments(mut arguments: Arguments, env: &mut Env<'_>) -> std::io::Result
     match prepare(&arguments, &config, &mut files) {
         Ok(prepared) => run_request(&prepared, env),
         Err(error) => {
-            writeln!(env.stderr, "{}", messages::prepare_error(&error))?;
-            Ok(exit::FAILURE)
+            let error = messages::prepare_error(&error);
+            show(Err(failed(&error, exit::FAILURE)), env)
         }
     }
 }
@@ -315,16 +286,14 @@ fn show_config(
     arguments: &Arguments,
     config: &ConfigValues,
     text: Option<&str>,
-    env: &mut Env<'_>,
-) -> std::io::Result<u8> {
-    let shown = pt_print_core::show_config(
+    platform: Platform,
+) -> String {
+    pt_print_core::show_config(
         config.file.as_deref().zip(text),
         &arguments.config_given,
-        env.platform,
+        platform,
         arguments.verbose,
-    );
-    write!(env.stdout, "{shown}")?;
-    Ok(exit::SUCCESS)
+    )
 }
 
 /// Reads the configuration file (FR-CFG-01): `--config <file>`, else the default file if it
