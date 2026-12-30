@@ -6,7 +6,6 @@ State of 2026-12-30, after M14 and the full analysis of all crates. The entries 
 
 | ID | What happens | Demanded | Place |
 |---|---|---|---|
-| E7 | `--vertical --column-gap 1 ' ' -n ' '` (automatic size, also with `--fixed-length`) runs on: stopped after 15 s in the release build, overflow panic in `zeno` after 27 s in the debug build. The guard asks for `width == 0`, but the width is the gap | Nothing is printed, the smallest size (Q-251) | `upright.rs`, guard `smallest.width == 0` and `Block::search` |
 | E9 | `--force-tape-width`, `--lp-width-px` and `--lp-dpi` up to 4294967295: `memory allocation of ... bytes failed`, exit 134 | `invalid value for …`, exit 1; limits 1000, 2400 and 2400 (Q-249) | `Bitmap::new`, `args.rs`, `config.rs` |
 | E10 | `--rotate-repeat --angle 180 --fixed-length 10 -s 30 LANGERTEXT`: the message names `--max-length` | The option given (FR-LAY-04, FR-LAY-07) | `rotate.rs::half_turn` |
 | E11 | A status with a wrong header while waiting for the end of printing: `read error: got 32 instead of 32 bytes` | A text that names the cause (FR-USB-03, FR-STS-02) | `PrintError::BadStatus` in `session.rs` |

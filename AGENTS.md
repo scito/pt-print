@@ -6,7 +6,7 @@ Instructions for AI agents working in this repository. Maintained according to N
 
 `pt-print` prints labels on Brother P-Touch printers via USB, Bluetooth (RFCOMM) or `lp` (CUPS), or writes them as PNG. It is a Rust reimplementation of `ptouch-print` (C) and `pt-p710bt-label-maker` (Python). The command line of `ptouch-print` is kept.
 
-**Status:** M1–M14 are implemented; M12.8 has no device test yet, M14 none on Windows (S7). **M15** (second part of the simplification of the code, `docs/refactoring-plan.md`): planned M15.1–M15.22, all questions answered; done M15.1; next M15.2; skipped none. Update this line in the commit of each step. The header of `docs/specification.md` holds the status of each milestone and the open questions on later versions. Sub-steps of a milestone are implemented and committed individually. Hardware checklists in `docs/device-tests.md` are run by the owner. Implementation of a milestone starts only once no question for its chapters is open (NFR-09).
+**Status:** M1–M14 are implemented; M12.8 has no device test yet, M14 none on Windows (S7). **M15** (second part of the simplification of the code, `docs/refactoring-plan.md`): planned M15.1–M15.22, all questions answered; done M15.1–M15.2; next M15.3; skipped none. Update this line in the commit of each step. The header of `docs/specification.md` holds the status of each milestone and the open questions on later versions. Sub-steps of a milestone are implemented and committed individually. Hardware checklists in `docs/device-tests.md` are run by the owner. Implementation of a milestone starts only once no question for its chapters is open (NFR-09).
 
 Priority: the **PT-P710BT** is the only test device. Features are implemented for it first and verified on it.
 

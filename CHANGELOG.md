@@ -54,6 +54,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - A font in color such as Noto Color Emoji no longer prints empty spaces: characters it has only in color count as missing and come from the built-in fonts (FR-TXT-03, Q-218).
 - `--font 'Noto Emoji'` is found although Noto Color Emoji is installed too; the built-in font stands in, also with weights such as `:bold` (FR-PLT-03, Q-218).
 - A formula that is only space, e.g. `--latex -t '-$\,$'`, no longer moves the text across the tape (FR-TXT-07, FR-TEX-03).
+- Text without ink in several columns, e.g. `pt-print --vertical --column-gap 1 ' ' -n ' '`, prints nothing; until now the search for the font size practically did not end (FR-LAY-09, Q-251). With `--fixed-length` it is blank tape of this length.
 
 ## [0.3.1] - 2026-12-28
 

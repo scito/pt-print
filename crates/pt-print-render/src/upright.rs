@@ -53,6 +53,10 @@ impl Layout {
     fn length(&self) -> i64 {
         self.bottom - self.top
     }
+
+    fn has_ink(&self) -> bool {
+        self.letters.iter().any(|letter| letter.ink.is_some())
+    }
 }
 
 /// What stays the same at every font size.
@@ -200,8 +204,9 @@ impl Block<'_> {
             .map(|(line, ink)| line + i64::from(ink.bottom))
             .max();
         Layout {
+            // without ink the gaps do not count (Q-251)
+            width: inked().next().map_or(0, |_| x),
             letters: placed,
-            width: x,
             top: top.unwrap_or(0),
             bottom: bottom.unwrap_or(0),
         }
@@ -500,11 +505,13 @@ fn render_block(
         if smallest.width > block.space {
             return Err(TextError::FontSizeNotFound.into());
         }
-        size = if smallest.width == 0 {
-            min // nothing to see
+        // text without ink would fit at every size (Q-251)
+        let found = if smallest.has_ink() {
+            block.search(context, extra)
         } else {
-            block.search(context, extra).unwrap_or(min)
+            None
         };
+        size = found.unwrap_or(min);
     }
     let mut layout = block.layout(context, size, extra);
     // `--vbox cap` and `--tight-lines`: smaller until no dot is shared (Q-139, Q-143)

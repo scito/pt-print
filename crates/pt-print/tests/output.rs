@@ -742,6 +742,49 @@ fn fr_lay_06_text_without_ink_prints_nothing() {
     assert_eq!((label.width(), label.count_black()), (213, 0));
 }
 
+/// Q-251: as with `-r`, also with several columns, whose gap has a width but no ink.
+#[test]
+fn fr_lay_09_text_without_ink_prints_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out.png");
+    let run = |args: &[&str]| {
+        let outcome = write(
+            &CliRunner::new(),
+            dir.path(),
+            &[&["--vertical"], args].concat(),
+        );
+        assert_eq!((outcome.code, outcome.stderr.as_str()), (0, ""), "{args:?}");
+        outcome.stdout
+    };
+    let columns = ["-t", " ", "-n", "  "];
+    for options in [
+        &[][..],
+        &["--column-gap", "1"],
+        // wider than the tape
+        &["--column-gap", "20"],
+        &["--column-gap", "20", "-s", "20"],
+        &["--column-gap", "1", "--angle", "270"],
+        &["--column-gap", "1", "--max-length", "30"],
+        &["--column-gap", "1", "-H"],
+    ] {
+        for text in [&columns[..], &["-t", "", "-n", ""], &["-t", " "]] {
+            let stdout = run(&[options, text].concat());
+            assert!(!stdout.contains("requires"), "{options:?} {text:?}");
+            assert!(!out.exists(), "{options:?} {text:?}");
+            if !options.contains(&"-s") {
+                assert_eq!(stdout, "choosing font size=4\n", "{options:?} {text:?}");
+            }
+        }
+        let length = if options.contains(&"-H") { 425 } else { 213 };
+        if !options.contains(&"--max-length") {
+            run(&[options, &["--fixed-length", "30"], &columns].concat());
+            let label = read_label(dir.path());
+            assert_eq!((label.width(), label.count_black()), (length, 0));
+            std::fs::remove_file(&out).unwrap();
+        }
+    }
+}
+
 #[test]
 fn fr_lay_06_rotate_config_keys_and_messages() {
     // M11.10: the keys apply before the first option; the key angle alone is no error (V33);
