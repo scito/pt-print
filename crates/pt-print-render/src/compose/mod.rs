@@ -469,7 +469,7 @@ mod tests {
     use super::*;
     use crate::Length;
     use crate::compose::context::load_face;
-    use crate::font::{FontError, FontSpec, SystemFonts};
+    use crate::font::{FontError, FontSpec, NamedFont, SystemFonts};
     use crate::image::FileImageSource;
     use crate::qr::QrEcc;
     use crate::resolution::Resolution;
@@ -514,7 +514,7 @@ mod tests {
     fn fr_txt_03_event_for_the_closest_font() {
         let mut events = Vec::new();
         load_face(
-            "Robot:bold",
+            &NamedFont::text("Robot:bold").unwrap(),
             &mut Closest(SystemFonts::default()),
             &mut events,
         )

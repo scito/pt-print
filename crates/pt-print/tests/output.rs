@@ -1362,6 +1362,30 @@ fn fr_txt_03_symbol_fonts() {
     };
     assert_ne!(formula("Noto Emoji:bold"), formula("auto"));
 
+    // only `auto` stands for an embedded font (E13); a style is named as given, also in bold code
+    for (args, message) in [
+        (
+            &["--font", "auto code", "a"][..],
+            "font 'auto code' not found\n",
+        ),
+        (
+            &["--font", "auto code:bold", "a"],
+            "font 'auto code' not found\n",
+        ),
+        (
+            &["-m", "--code-font", "auto code", "`a`"],
+            "font 'auto code' not found\n",
+        ),
+        (
+            &["-m", "--code-font", "auto:fat", "**`a`**"],
+            "unknown font style 'fat' in 'auto:fat'\n",
+        ),
+    ] {
+        let outcome = write(&CliRunner::new(), dir.path(), args);
+        assert_eq!(outcome.code, 1, "{outcome:?}");
+        assert!(outcome.stderr.starts_with(message), "{outcome:?}");
+    }
+
     // only the given fonts, so also no Roboto for Roboto Mono
     for (args, message) in [
         (
@@ -1375,6 +1399,10 @@ fn fr_txt_03_symbol_fonts() {
         (
             ["--symbol-fonts", "Roboto:fat", "a"],
             "unknown font style 'fat' in 'Roboto:fat'\n",
+        ),
+        (
+            ["--symbol-fonts", "auto code", "a"],
+            "font 'auto code' not found\n",
         ),
         (
             ["--symbol-fonts", "auto:bold", "a"],

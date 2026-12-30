@@ -28,7 +28,7 @@ const WEIGHTS: &[(&str, u16)] = &[
     ("regular", 400),
     ("medium", 500),
     ("semibold", 600),
-    ("bold", 700),
+    ("bold", BOLD_WEIGHT),
     ("extrabold", 800),
     ("black", 900),
 ];
@@ -36,11 +36,8 @@ const WEIGHTS: &[(&str, u16)] = &[
 /// The value of `--font` and `--code-font` for the embedded Roboto or Roboto Mono (Q-222).
 pub const AUTO_FONT: &str = "auto";
 
-/// [`AUTO_FONT`] of `--code-font` within the renderer, so that a value names one font.
-const AUTO_CODE_FONT: &str = "auto code";
-
 /// An embedded family that `auto` stands for (FR-PLT-03).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EmbeddedFamily {
     /// `--font auto`.
     Roboto,
@@ -56,55 +53,16 @@ impl EmbeddedFamily {
             Self::RobotoMono => "Roboto Mono",
         }
     }
-
-    fn of(family: &str) -> Option<Self> {
-        if family.eq_ignore_ascii_case(AUTO_FONT) {
-            Some(Self::Roboto)
-        } else if family == AUTO_CODE_FONT {
-            Some(Self::RobotoMono)
-        } else {
-            None
-        }
-    }
-}
-
-/// Family and styles of a font value; the styles start with `:` or are empty.
-fn split_styles(font: &str) -> (&str, &str) {
-    font.split_at(font.find(':').unwrap_or(font.len()))
-}
-
-/// The value of `--code-font` as the renderer looks it up: `auto` is Roboto Mono.
-pub(crate) fn code_font(font: &str) -> String {
-    match split_styles(font) {
-        (family, styles) if family.eq_ignore_ascii_case(AUTO_FONT) => {
-            format!("{AUTO_CODE_FONT}{styles}")
-        }
-        _ => font.to_owned(),
-    }
-}
-
-/// The font for messages: `Roboto:bold` for `auto:bold` (FR-TXT-03).
-pub(crate) fn display_name(font: &str) -> String {
-    let (family, styles) = split_styles(font);
-    match EmbeddedFamily::of(family) {
-        Some(embedded) => format!("{}{styles}", embedded.name()),
-        None => font.to_owned(),
-    }
-}
-
-/// The value as given by the user, for errors about it.
-fn display_value(font: &str) -> String {
-    match font.strip_prefix(AUTO_CODE_FONT) {
-        Some(styles) => format!("{AUTO_FONT}{styles}"),
-        None => font.to_owned(),
-    }
 }
 
 /// Weight of a name without weight style.
 pub const REGULAR_WEIGHT: u16 = 400;
 
+/// Weight of the style `bold`.
+const BOLD_WEIGHT: u16 = 700;
+
 /// Slant of a font (FR-TXT-03).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum Slant {
     /// Upright.
     #[default]
@@ -116,7 +74,7 @@ pub enum Slant {
 }
 
 /// The value of `--font` (or `--code-font`), parsed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FontSpec {
     /// A font file.
     File(PathBuf),
@@ -167,7 +125,7 @@ pub fn is_font_file(font: &str) -> bool {
 }
 
 impl FontSpec {
-    /// Parses a font value (FR-TXT-03).
+    /// Parses a font value (FR-TXT-03); `auto` is Roboto.
     ///
     /// ```
     /// use pt_print_render::font::{FontSpec, Slant};
@@ -182,6 +140,11 @@ impl FontSpec {
     /// # Errors
     /// [`FontError::UnknownStyle`] for an unknown style.
     pub fn parse(value: &str) -> Result<Self, FontError> {
+        Self::parse_with(value, EmbeddedFamily::Roboto)
+    }
+
+    /// Parses a font value with the family that `auto` stands for.
+    fn parse_with(value: &str, auto: EmbeddedFamily) -> Result<Self, FontError> {
         if is_font_file(value) {
             return Ok(Self::File(value.into()));
         }
@@ -200,22 +163,81 @@ impl FontSpec {
             } else {
                 return Err(FontError::UnknownStyle {
                     style: style.to_owned(),
-                    font: display_value(value),
+                    font: value.to_owned(),
                 });
             }
         }
-        Ok(match EmbeddedFamily::of(&family) {
-            Some(family) => Self::Embedded {
+        Ok(if family.eq_ignore_ascii_case(AUTO_FONT) {
+            Self::Embedded {
+                family: auto,
+                weight,
+                slant,
+            }
+        } else {
+            Self::Name {
                 family,
                 weight,
                 slant,
-            },
-            None => Self::Name {
-                family,
-                weight,
-                slant,
-            },
+            }
         })
+    }
+
+    /// Weight and slant; a file has none.
+    fn style(&mut self) -> Option<(&mut u16, &mut Slant)> {
+        match self {
+            Self::File(_) => None,
+            Self::Name { weight, slant, .. } | Self::Embedded { weight, slant, .. } => {
+                Some((weight, slant))
+            }
+        }
+    }
+}
+
+/// A font to look up with its name for messages (FR-TXT-03).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct NamedFont {
+    pub spec: FontSpec,
+    /// The value as given, with the name of the family for `auto`, and the styles added.
+    pub name: String,
+}
+
+impl NamedFont {
+    /// The value of `--font` or a font of `--symbol-fonts`: `auto` is Roboto.
+    pub fn text(value: &str) -> Result<Self, FontError> {
+        Self::new(value, EmbeddedFamily::Roboto)
+    }
+
+    /// The value of `--code-font`: `auto` is Roboto Mono (FR-MD-07).
+    pub fn code(value: &str) -> Result<Self, FontError> {
+        Self::new(value, EmbeddedFamily::RobotoMono)
+    }
+
+    fn new(value: &str, auto: EmbeddedFamily) -> Result<Self, FontError> {
+        let spec = FontSpec::parse_with(value, auto)?;
+        let name = match &spec {
+            FontSpec::Embedded { family, .. } => {
+                format!("{}{}", family.name(), &value[AUTO_FONT.len()..])
+            }
+            FontSpec::File(_) | FontSpec::Name { .. } => value.to_owned(),
+        };
+        Ok(Self { spec, name })
+    }
+
+    /// The font in bold and in italic, for the sections of Markdown (FR-MD-06). There are no files
+    /// in Markdown (V4).
+    pub fn with_styles(mut self, bold: bool, italic: bool) -> Self {
+        let Some((weight, slant)) = self.spec.style() else {
+            return self;
+        };
+        if bold {
+            *weight = BOLD_WEIGHT;
+            self.name.push_str(":bold");
+        }
+        if italic {
+            *slant = Slant::Italic;
+            self.name.push_str(":italic");
+        }
+        self
     }
 }
 
@@ -1039,32 +1061,32 @@ mod tests {
                 ("auto:italic", "Roboto:italic"),
                 ("auto:bold:italic", "Roboto:bold:italic"),
             ] {
-                for (value, name) in [
-                    (value.to_owned(), name.to_owned()),
-                    (code_font(value), name.replace("Roboto", "Roboto Mono")),
+                for (named, name) in [
+                    (NamedFont::text(value), name.to_owned()),
+                    (
+                        NamedFont::code(value),
+                        name.replace("Roboto", "Roboto Mono"),
+                    ),
                 ] {
-                    let font = fonts.load(&FontSpec::parse(&value).unwrap()).unwrap();
+                    let named = named.unwrap();
+                    let font = fonts.load(&named.spec).unwrap();
                     assert_eq!(font.path, None, "{value}");
                     let file = test_fonts().load(&FontSpec::parse(&name).unwrap()).unwrap();
                     assert!(font.bytes == file.bytes, "{value}");
-                    assert_eq!(display_name(&value), name);
+                    assert_eq!(named.name, name);
                 }
             }
         }
         // other values stay as they are, a file named auto is a file
-        for value in ["Roboto:bold", "./auto", "Automobile"] {
-            assert_eq!(
-                (code_font(value), display_name(value)),
-                (value.into(), value.into())
-            );
-            assert!(!matches!(
-                FontSpec::parse(value).unwrap(),
-                FontSpec::Embedded { .. }
-            ));
+        for value in ["Roboto:bold", "./auto", "Automobile", "auto code"] {
+            let named = NamedFont::code(value).unwrap();
+            assert_eq!(named, NamedFont::text(value).unwrap());
+            assert_eq!(named.name, value);
+            assert!(!matches!(named.spec, FontSpec::Embedded { .. }));
         }
-        for value in ["auto:fat".to_owned(), code_font("auto:fat")] {
+        for named in [NamedFont::text("auto:fat"), NamedFont::code("auto:fat")] {
             assert_eq!(
-                FontSpec::parse(&value).unwrap_err().to_string(),
+                named.unwrap_err().to_string(),
                 "unknown font style 'fat' in 'auto:fat'"
             );
         }

@@ -10,7 +10,7 @@ use crate::bidi::{self, Direction};
 use crate::bitmap::Bitmap;
 use crate::block::{LaidOut, Lines, Place, Placed, render_block};
 use crate::compose::{Context, LabelStyle, RenderError, RenderEvent};
-use crate::font;
+use crate::font::{FontError, NamedFont};
 use crate::font_size::FontSize;
 use crate::image;
 use crate::layout_option::LayoutOption;
@@ -71,22 +71,20 @@ impl Variant {
         style: &LabelStyle,
     ) -> Result<Face, RenderError> {
         context.face(
-            &self.font(font),
+            &self.font(font)?,
             &font.symbol_fonts,
             style.settings.ligatures,
         )
     }
 
-    /// `<font>`, `<font>:bold`, `<font>:italic`, `<font>:bold:italic` (FR-MD-06, FR-MD-07).
-    fn font(self, font: &FontSettings) -> String {
-        let base = if self.code {
-            font::code_font(&font.code_font)
+    /// `--font` or `--code-font`, in bold and in italic (FR-MD-06, FR-MD-07).
+    fn font(self, font: &FontSettings) -> Result<NamedFont, FontError> {
+        let regular = if self.code {
+            NamedFont::code(&font.code_font)
         } else {
-            font.font.clone()
+            NamedFont::text(&font.font)
         };
-        let bold = if self.bold { ":bold" } else { "" };
-        let italic = if self.italic { ":italic" } else { "" };
-        format!("{base}{bold}{italic}")
+        Ok(regular?.with_styles(self.bold, self.italic))
     }
 }
 
@@ -625,19 +623,23 @@ mod tests {
             symbol_fonts: crate::SymbolFonts::default(),
             size: FontSize::AUTOMATIC,
         };
-        let name = |s: Style| Variant::of(s).font(&font);
-        assert_eq!(name(Style::PLAIN), "Roboto");
-        assert_eq!(name(Style::BOLD | Style::UNDERLINE), "Roboto:bold");
-        assert_eq!(name(Style::ITALIC), "Roboto:italic");
-        assert_eq!(name(Style::BOLD | Style::ITALIC), "Roboto:bold:italic");
-        assert_eq!(name(Style::CODE | Style::BOLD), "Roboto Mono:bold");
+        let name = |s: Style, name: &str| {
+            let font = Variant::of(s).font(&font).unwrap();
+            // the variant is the font of this name
+            assert_eq!(font, NamedFont::text(name).unwrap());
+        };
+        name(Style::PLAIN, "Roboto");
+        name(Style::BOLD | Style::UNDERLINE, "Roboto:bold");
+        name(Style::ITALIC, "Roboto:italic");
+        name(Style::BOLD | Style::ITALIC, "Roboto:bold:italic");
+        name(Style::CODE | Style::BOLD, "Roboto Mono:bold");
         // Q-222: `auto` is another font for code
         let font = FontSettings {
             font: "auto".into(),
             code_font: "auto".into(),
             ..font
         };
-        let name = |s: Style| font::display_name(&Variant::of(s).font(&font));
+        let name = |s: Style| Variant::of(s).font(&font).unwrap().name;
         assert_eq!(name(Style::BOLD), "Roboto:bold");
         assert_eq!(name(Style::CODE | Style::ITALIC), "Roboto Mono:italic");
     }
