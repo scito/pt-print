@@ -130,7 +130,8 @@ impl Used {
     fn check(&self, jobs: &[Job]) -> Result<(), ValidationError> {
         let first = |wanted: &[OptionId]| {
             jobs.iter()
-                .filter_map(setting_option)
+                .filter_map(Job::setting)
+                .map(setting_option)
                 .find(|option| wanted.contains(option))
         };
         if !self.rotated && first(&[OptionId::Angle]).is_some() {

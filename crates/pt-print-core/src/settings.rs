@@ -3,10 +3,10 @@
 //! command line and the configuration file alike, and back to the option, for messages.
 
 use pt_print_render::{
-    Align, Angle, Direction, Dither, Ends, FontSetting, FontSize, FrameStyle, Job, Length,
-    Ligatures, LineDistribution, LineSpacing, MAX_IMAGE_THRESHOLD, Setting, SymbolFonts, VAlign,
-    VBox, ViewBox, cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range,
-    line_gap_in_range, max_len_in_range,
+    Align, Angle, Direction, Dither, Ends, FontSetting, FontSize, FrameStyle, Length, Ligatures,
+    LineDistribution, LineSpacing, MAX_IMAGE_THRESHOLD, Setting, SymbolFonts, VAlign, VBox,
+    ViewBox, cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range, line_gap_in_range,
+    max_len_in_range,
 };
 
 use crate::options::OptionId;
@@ -124,15 +124,11 @@ pub fn setting(option: OptionId, text: &str) -> Option<Setting> {
     }
 }
 
-/// The option of a job that is a setting for the following print commands and renders nothing;
-/// `None` for print commands (V26, V44).
-pub(crate) fn setting_option(job: &Job) -> Option<OptionId> {
+/// The option of a setting, for messages (V26, V44).
+pub(crate) fn setting_option(setting: &Setting) -> OptionId {
     use OptionId as Id;
     let switch = |on: bool, yes, no| if on { yes } else { no };
-    let Job::Setting(setting) = job else {
-        return None;
-    };
-    Some(match setting {
+    match setting {
         Setting::Align(_) => Id::Align,
         Setting::Font(FontSetting::Font(_)) => Id::Font,
         Setting::Font(FontSetting::CodeFont(_)) => Id::CodeFont,
@@ -168,5 +164,5 @@ pub(crate) fn setting_option(job: &Job) -> Option<OptionId> {
         Setting::FrameStroke(_) => Id::FrameStroke,
         Setting::Ligatures(_) => Id::Ligatures,
         Setting::Direction(_) => Id::Direction,
-    })
+    }
 }

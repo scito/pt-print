@@ -5,17 +5,18 @@ use pt_print_render::{
     FontSetting, Job, Length, Overlay, Setting, TextBlock, math, plain, unescape_unicode,
 };
 
+use crate::entry::Entry;
 use crate::options::OptionId;
 use crate::records::Filler;
 use crate::settings::setting_option;
 use crate::{TextFile, TextFileKind, ValidationError};
 
-/// Collects jobs in order; text is split at real line breaks while adding. The `\n` of the
+/// Collects the entries of the command line in order; text is split at real line breaks while adding. The `\n` of the
 /// command line is split by [`crate::resolve`], because with `--latex` it may belong to a formula
 /// (FR-TEX-01) and the configuration file can switch that on.
 ///
 /// ```
-/// use pt_print_core::{Job, JobListBuilder};
+/// use pt_print_core::{Entry, Job, JobListBuilder};
 ///
 /// let mut builder = JobListBuilder::new();
 /// builder.text("foo\nbar");
@@ -23,20 +24,17 @@ use crate::{TextFile, TextFileKind, ValidationError};
 /// builder.newline("baz");
 /// assert_eq!(
 ///     builder.build(),
-///     vec![
+///     [
 ///         Job::Text(vec!["foo".into(), "bar".into()].into()),
 ///         Job::Cutmark,
 ///         Job::Text(vec!["baz".into()].into()),
 ///     ]
+///     .map(Entry::from)
 /// );
 /// ```
 #[derive(Debug, Clone, Default)]
 pub struct JobListBuilder {
-    jobs: Vec<Job>,
-    /// `-C` between print commands: number of jobs before each cut (Q-92).
-    cuts: Vec<usize>,
-    /// The blocks from files and stdin (FR-TXT-08, FR-CLI-01).
-    text_files: Vec<TextFile>,
+    entries: Vec<Entry>,
     /// The first setting between a text block and its `-n` (V26).
     setting_inside_block: Option<OptionId>,
 }
@@ -50,52 +48,48 @@ impl JobListBuilder {
     /// `-t` or a positional argument: always starts a new text block with any number of lines
     /// (FR-TXT-01, FR-CLI-01, M11.1).
     pub fn text(&mut self, text: &str) {
-        self.jobs.push(Job::Text(lines(text).collect()));
+        self.job(Job::Text(lines(text).collect()));
     }
 
     /// `--text-file` or a positional argument: a new text block with the content of a file, which
-    /// [`crate::prepare`] reads (FR-TXT-08, FR-CLI-01); an empty line holds its place.
+    /// [`crate::prepare`] reads (FR-TXT-08, FR-CLI-01).
     pub fn text_file(&mut self, path: impl Into<std::path::PathBuf>, kind: TextFileKind) {
-        self.text("");
-        self.text_files.push(TextFile {
-            job: self.jobs.len().saturating_sub(1),
+        self.entries.push(Entry::File(TextFile {
             path: path.into(),
             kind,
-            lines: 0,
-        });
-    }
-
-    /// The blocks from files and stdin in order.
-    pub fn text_files(&self) -> &[TextFile] {
-        &self.text_files
+            lines: None,
+            rest: TextBlock::default(),
+        }));
     }
 
     /// `-n`: appends to the last print command if it is a text block, else starts one
     /// (FR-TXT-02). The options of the font between them apply from this line on (Q-214); another
     /// setting is an error only with `--multi-label` (V26), so [`crate::resolve`] reports it.
     pub fn newline(&mut self, text: &str) {
-        let Some(index) = self.open_block() else {
-            return self.text(text);
-        };
-        let (before, settings) = self.jobs.split_at_mut(index + 1);
-        let other = settings
+        // the last print command, unless a `-C` follows it
+        let last = self
+            .entries
             .iter()
-            .find(|job| !matches!(job, Job::Setting(Setting::Font(_))))
-            .and_then(setting_option);
+            .rposition(|entry| entry.setting().is_none());
+        let (before, after) = self.entries.split_at_mut(last.map_or(0, |index| index + 1));
+        let block = match before.last_mut() {
+            Some(Entry::Job(Job::Text(block))) => block,
+            Some(Entry::File(file)) => &mut file.rest,
+            _ => return self.text(text),
+        };
+        let settings = || after.iter().filter_map(Entry::setting);
+        let other = settings().find(|setting| !matches!(setting, Setting::Font(_)));
+        let other = other.map(setting_option);
         self.setting_inside_block = self.setting_inside_block.or(other);
-        if let Some(Job::Text(block)) = before.last_mut() {
-            let fonts = settings.iter().filter_map(|job| match job {
-                Job::Setting(Setting::Font(setting)) => Some(setting.clone()),
-                _ => None,
-            });
-            // an earlier `-n` has taken over the first ones
-            let new: Vec<_> = fonts.skip(block.fonts.len()).collect();
-            let line = block.lines.len();
-            block
-                .fonts
-                .extend(new.into_iter().map(|setting| (line, setting)));
-            block.lines.extend(lines(text));
-        }
+        let fonts = settings().filter_map(|setting| match setting {
+            Setting::Font(setting) => Some(setting.clone()),
+            _ => None,
+        });
+        // an earlier `-n` has taken over the first ones
+        let new = fonts.skip(block.fonts.len());
+        let line = block.lines.len();
+        block.fonts.extend(new.map(|setting| (line, setting)));
+        block.lines.extend(lines(text));
     }
 
     /// The first setting between a text block and an `-n` that continues it, other
@@ -104,25 +98,20 @@ impl JobListBuilder {
         self.setting_inside_block
     }
 
-    /// `-C` between print commands: cut here (FR-CUT, Q-92); a following `-n` starts a new block.
+    /// `-C`: cut here (FR-CUT, Q-92); a following `-n` starts a new block.
     pub fn cut(&mut self) {
-        self.cuts.push(self.jobs.len());
-    }
-
-    /// Positions of the cuts: the number of jobs before each `-C`, in order (Q-92).
-    pub fn cuts(&self) -> &[usize] {
-        &self.cuts
+        self.entries.push(Entry::Cut);
     }
 
     /// A setting for the following print commands until the next one of the same option
     /// (FR-CLI-03).
     pub fn setting(&mut self, setting: Setting) {
-        self.jobs.push(Job::Setting(setting));
+        self.job(Job::Setting(setting));
     }
 
     /// `-i` / `-I`.
     pub fn image(&mut self, path: impl Into<std::path::PathBuf>, scaled: bool) {
-        self.jobs.push(Job::Image {
+        self.job(Job::Image {
             path: path.into(),
             scaled,
         });
@@ -130,46 +119,42 @@ impl JobListBuilder {
 
     /// `-c`.
     pub fn cutmark(&mut self) {
-        self.jobs.push(Job::Cutmark);
+        self.job(Job::Cutmark);
     }
 
     /// `-p` (FR-MRK-02); the range is checked later (V27).
     pub fn pad(&mut self, length: Length) {
-        self.jobs.push(Job::Pad(length));
+        self.job(Job::Pad(length));
     }
 
     /// `--vline` (FR-MRK-04); the range is checked later (V35).
     pub fn vline(&mut self, length: Length) {
-        self.jobs.push(Job::VLine(length));
+        self.job(Job::VLine(length));
     }
 
     /// `-Q` (FR-QR-01); the content is checked when rendering.
     pub fn qrcode(&mut self, content: &str) {
-        self.jobs.push(Job::QrCode(content.to_owned()));
+        self.job(Job::QrCode(content.to_owned()));
     }
 
     /// `--draw-svg-path` (FR-EXT-06); the path data is checked when rendering.
     pub fn svg_path(&mut self, data: &str) {
-        self.jobs.push(Job::SvgPath(data.to_owned()));
+        self.job(Job::SvgPath(data.to_owned()));
     }
 
     /// `--overlay` (FR-OUT-10): the next print command is drawn on top of the previous one; a
     /// following `-n` starts a new block. Its place is checked later (V46, V47).
     pub fn overlay(&mut self, overlay: Overlay) {
-        self.jobs.push(Job::Overlay(overlay));
+        self.job(Job::Overlay(overlay));
+    }
+
+    fn job(&mut self, job: Job) {
+        self.entries.push(Entry::Job(job));
     }
 
     /// The finished list.
-    pub fn build(self) -> Vec<Job> {
-        self.jobs
-    }
-
-    /// The text block an `-n` would continue: the last job that is not `-a`, if it is a text
-    /// block and no `-C` follows it.
-    fn open_block(&self) -> Option<usize> {
-        let index = self.jobs.iter().rposition(Job::is_visible)?;
-        let cut_after = self.cuts.last().is_some_and(|&cut| cut > index);
-        (matches!(self.jobs.get(index), Some(Job::Text(_))) && !cut_after).then_some(index)
+    pub fn build(self) -> Vec<Entry> {
+        self.entries
     }
 }
 
@@ -183,41 +168,35 @@ fn lines(text: &str) -> impl Iterator<Item = String> + '_ {
 ///
 /// # Errors
 /// The first option that is given with different values; the positive form of a switch.
-pub(crate) fn label_settings(jobs: &[Job]) -> Result<Vec<Job>, OptionId> {
-    let option = |job: &Job| setting_option(job).map(OptionId::switched_on);
-    let mut settings: Vec<Job> = Vec::new();
-    for job in jobs {
-        let Some(setting) = option(job) else {
-            continue;
-        };
-        match settings
-            .iter()
-            .find(|earlier| option(earlier) == Some(setting))
-        {
-            None => settings.push(job.clone()),
-            Some(earlier) if earlier == job => {}
-            Some(_) => return Err(setting),
+pub(crate) fn label_settings(entries: &[Entry]) -> Result<Vec<Setting>, OptionId> {
+    let option = |setting: &Setting| setting_option(setting).switched_on();
+    let mut settings: Vec<Setting> = Vec::new();
+    for setting in entries.iter().filter_map(Entry::setting) {
+        let mut earlier = settings.iter();
+        match earlier.find(|earlier| option(earlier) == option(setting)) {
+            None => settings.push(setting.clone()),
+            Some(earlier) if earlier == setting => {}
+            Some(_) => return Err(option(setting)),
         }
     }
     Ok(settings)
 }
 
 /// Splits the lines of the text blocks at `\n` (backslash + n, FR-TXT-01); with `latex` not
-/// inside a formula, whose escapes depend on `markdown` (FR-TEX-01). Lines from `files` are not split
+/// inside a formula, whose escapes depend on `markdown` (FR-TEX-01). Lines from files are not split
 /// (FR-TXT-08). Then replaces the placeholders of `record` in all lines, QR codes and image paths
-/// (FR-EXT-08), and `\uHHHH` and `\u{H…}` in the lines that were split (Q-211). The number of jobs
-/// stays.
+/// (FR-EXT-08), and `\uHHHH` and `\u{H…}` in the lines that were split (Q-211). The
+/// cuts stay.
 ///
 /// # Errors
 /// [`ValidationError::InvalidCharacter`] for a `\u` that is no character for a label,
 /// [`ValidationError::UnknownPlaceholder`].
 pub(crate) fn split_escaped(
-    jobs: &[Job],
-    files: &[TextFile],
+    entries: &[Entry],
     latex: bool,
     markdown: bool,
     record: Option<&Filler>,
-) -> Result<Vec<Job>, ValidationError> {
+) -> Result<Vec<Entry>, ValidationError> {
     let fill = |line: String| match record {
         Some(record) => record.fill(&line, markdown, latex),
         None => Ok(line),
@@ -240,38 +219,43 @@ pub(crate) fn split_escaped(
             line.split("\\n").map(str::to_owned).collect()
         }
     };
-    jobs.iter()
-        .enumerate()
-        .map(|(index, job)| match job {
-            Job::Text(block) => {
-                let from_file = files
-                    .iter()
-                    .find(|file| file.job == index)
-                    .map_or(0, |file| file.lines);
-                let mut lines = Vec::with_capacity(block.lines.len());
-                // where each line starts after the split
-                let mut starts = Vec::with_capacity(block.lines.len());
-                for (index, line) in block.lines.iter().enumerate() {
-                    starts.push(lines.len());
-                    if index < from_file {
-                        lines.push(finish(fill(line.clone())?));
-                    } else {
-                        for line in split(line) {
-                            lines.push(finish(unescape_unicode(&fill(line)?, markdown, latex)?));
-                        }
-                    }
+    // the first lines of a block are `from_file`
+    let split_block = |block: &TextBlock, from_file: usize| {
+        let mut lines = Vec::with_capacity(block.lines.len());
+        // where each line starts after the split
+        let mut starts = Vec::with_capacity(block.lines.len());
+        for (at, line) in block.lines.iter().enumerate() {
+            starts.push(lines.len());
+            if at < from_file {
+                lines.push(finish(fill(line.clone())?));
+            } else {
+                for line in split(line) {
+                    lines.push(finish(unescape_unicode(&fill(line)?, markdown, latex)?));
                 }
-                let moved = |(line, setting): &(usize, FontSetting)| {
-                    let start = starts.get(*line).copied().unwrap_or(lines.len());
-                    (start, setting.clone())
-                };
-                let fonts = block.fonts.iter().map(moved).collect();
-                Ok(Job::Text(TextBlock { lines, fonts }))
             }
-            job => Ok(match record {
-                Some(record) => record.fill_job(job)?,
-                None => job.clone(),
-            }),
+        }
+        let moved = |(line, setting): &(usize, FontSetting)| {
+            let start = starts.get(*line).copied().unwrap_or(lines.len());
+            (start, setting.clone())
+        };
+        let fonts = block.fonts.iter().map(moved).collect();
+        Ok::<_, ValidationError>(Job::Text(TextBlock { lines, fonts }))
+    };
+    entries
+        .iter()
+        .map(|entry| {
+            Ok(Entry::Job(match entry {
+                Entry::Cut => return Ok(Entry::Cut),
+                Entry::File(text_file) => {
+                    let read = text_file.lines.as_ref().map_or(0, Vec::len);
+                    split_block(&text_file.block(), read)?
+                }
+                Entry::Job(Job::Text(block)) => split_block(block, 0)?,
+                Entry::Job(job) => match record {
+                    Some(record) => record.fill_job(job)?,
+                    None => job.clone(),
+                },
+            }))
         })
         .collect()
 }
@@ -285,15 +269,19 @@ mod tests {
         Job::Text(lines.iter().map(|&line| line.to_owned()).collect())
     }
 
+    fn entries<const N: usize>(jobs: [Job; N]) -> Vec<Entry> {
+        jobs.map(Entry::from).to_vec()
+    }
+
     /// The lines of the first block after both splits.
     fn lines(input: &str, latex: bool) -> Vec<String> {
         let mut builder = JobListBuilder::new();
         builder.text(input);
-        match split_escaped(&builder.build(), &[], latex, false, None)
+        match split_escaped(&builder.build(), latex, false, None)
             .unwrap()
             .swap_remove(0)
         {
-            Job::Text(block) => block.lines,
+            Entry::Job(Job::Text(block)) => block.lines,
             other => panic!("{other:?}"),
         }
     }
@@ -324,7 +312,7 @@ mod tests {
         let mut builder = JobListBuilder::new();
         builder.text("a");
         builder.text("b");
-        assert_eq!(builder.build(), vec![text(&["a"]), text(&["b"])]);
+        assert_eq!(builder.build(), entries([text(&["a"]), text(&["b"])]));
     }
 
     #[test]
@@ -337,7 +325,7 @@ mod tests {
         builder.image("x.png", true);
         assert_eq!(
             builder.build(),
-            vec![
+            entries([
                 text(&["a", "b", "c"]),
                 Job::Pad(Length::Px(5)),
                 text(&["d"]),
@@ -345,7 +333,7 @@ mod tests {
                     path: "x.png".into(),
                     scaled: true
                 },
-            ]
+            ])
         );
     }
 
@@ -360,7 +348,7 @@ mod tests {
             .build()
             .iter()
             .map(|job| match job {
-                Job::Text(block) => block.lines.len(),
+                Entry::Job(Job::Text(block)) => block.lines.len(),
                 _ => 0,
             })
             .collect();
@@ -375,10 +363,10 @@ mod tests {
         assert_eq!(builder.setting_inside_block(), Some(OptionId::Align));
         assert_eq!(
             builder.build(),
-            vec![
+            entries([
                 text(&["a", "b"]),
                 Job::Setting(Setting::Align(Align::Right))
-            ]
+            ])
         );
     }
 
@@ -399,19 +387,19 @@ mod tests {
         // they stay in the list for the following text blocks
         assert_eq!(
             jobs[1..],
-            [
+            entries([
                 Job::Setting(Setting::Font(font("X"))),
                 Job::Setting(Setting::Font(size.clone())),
                 Job::Setting(Setting::Font(font("Y")))
-            ]
+            ])
         );
-        let block = |job: &Job| match job {
-            Job::Text(block) => block.clone(),
+        let block = |entry: &Entry| match entry {
+            Entry::Job(Job::Text(block)) => block.clone(),
             other => panic!("{other:?}"),
         };
         assert_eq!(block(&jobs[0]).fonts, [(1, font("X")), (2, size.clone())]);
         // `\n` lines inherit the font of their text
-        let split = block(&split_escaped(&jobs, &[], false, false, None).unwrap()[0]);
+        let split = block(&split_escaped(&jobs, false, false, None).unwrap()[0]);
         assert_eq!(split.lines, ["a", "b", "c", "d", "e", "f"]);
         assert_eq!(split.fonts, [(2, font("X")), (4, size)]);
     }
@@ -429,21 +417,18 @@ mod tests {
     #[test]
     fn q_194_settings_of_the_only_label() {
         let invert = |on| Job::Setting(Setting::Invert(on));
-        let jobs = [
+        let jobs = entries([
             text(&["a"]),
             Job::Setting(Setting::Align(Align::Right)),
             Job::Cutmark,
             invert(false),
             Job::Setting(Setting::Align(Align::Right)),
-        ];
+        ]);
         assert_eq!(
             label_settings(&jobs),
-            Ok(vec![
-                Job::Setting(Setting::Align(Align::Right)),
-                invert(false)
-            ])
+            Ok(vec![Setting::Align(Align::Right), Setting::Invert(false)])
         );
-        let twice = |a, b| label_settings(&[a, text(&["a"]), b]);
+        let twice = |a, b| label_settings(&entries([a, text(&["a"]), b]));
         assert_eq!(
             twice(
                 Job::Setting(Setting::Align(Align::Left)),

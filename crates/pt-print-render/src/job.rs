@@ -78,9 +78,17 @@ impl FromIterator<String> for TextBlock {
 }
 
 impl Job {
+    /// The setting, if the job is one.
+    pub fn setting(&self) -> Option<&Setting> {
+        match self {
+            Self::Setting(setting) => Some(setting),
+            _ => None,
+        }
+    }
+
     /// Whether the job has a place among the print commands (not a setting).
     pub fn is_visible(&self) -> bool {
-        !matches!(self, Self::Setting(_))
+        self.setting().is_none()
     }
 }
 

@@ -88,7 +88,7 @@ With a table and a shared struct, the definitions for `clap` stay written by han
 |---|---|---|---|---|---|---|
 | M14.28 | R6 | `refactor: JobSettings instead of Vertical`: all order-dependent settings, also font, sizes and alignment, in one struct and one enum `Setting`, applied at one place; `fold_marks` stored positively; no two types `Frame`; first the renaming, then the merging, in two commits | Golden images unchanged; one `match` per setting for applying it | medium: render, core, CLI; order (FR-CLI-03) | M14.19, M14.25 | done |
 | M14.29 | R27 | `refactor: rules on combinations of options in core`: V15–V18, V30–V32, V36 move from render to `core::validate`; render keeps only what protects itself | Tests on these rules unchanged | medium: render and core | M14.28 | done |
-| M14.30 | R7 | `refactor: print commands, cuts and text files in one list`: no `cuts: Vec<usize>` and `text_files` with job index, no correction of indexes in `one_or_more_labels`, `replace_with_image`, `sections`, `check_overlays`, `open_block` | Tests on `-C`, `--multi-label`, `--overlay`, `--text-file` unchanged | medium: core and CLI | M14.28 | open |
+| M14.30 | R7 | `refactor: print commands, cuts and text files in one list`: no `cuts: Vec<usize>` and `text_files` with job index, no correction of indexes in `one_or_more_labels`, `replace_with_image`, `sections`, `check_overlays`, `open_block` | Tests on `-C`, `--multi-label`, `--overlay`, `--text-file` unchanged | medium: core and CLI | M14.28 | done |
 
 ### Phase 7: layout flow, rest, end
 
@@ -138,6 +138,8 @@ Made during the implementation, for the final report.
 | M14.28 | `FontSize::from_number` and `LineSpacing::from_number` are removed | The configuration file reads numbers through the same function as the command line; the test of all hundredths now checks this way |
 | M14.29 | The rules on text blocks are a module of their own, `core::block_rules`, with one list in the order in effect | `validate.rs` is the longest file of the core; as a list the order (first violation wins) is visible |
 | M14.29 | The unit test `fr_lay_03_limits` moved with the rules and checks the violated rule instead of the single methods | The methods are gone; the same cases are checked. In addition 900 random combinations of options gave the same message and image as before |
+| M14.30 | The list holds `Entry` (`Job`, `File` or `Cut`) of the core; `Job` of render gets no variants for them | Render knows neither files nor cuts (layers); `Arguments::jobs()` gives the rules the list without cuts |
+| M14.30 | A `TextFile` holds the lines of the file and those of the following `-n` separately | No empty line as a placeholder that has to be removed and counted, and no shifted line numbers of the fonts |
 
 ## Where the findings on data structures and asymmetries are
 

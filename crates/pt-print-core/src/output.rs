@@ -630,7 +630,7 @@ mod tests {
         if !text.is_empty() {
             jobs.text(text);
         }
-        arguments.jobs = jobs.build();
+        arguments.entries = jobs.build();
         resolve(&arguments, &ConfigValues::default()).unwrap()
     }
 

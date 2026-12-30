@@ -197,7 +197,7 @@ fn fr_cli_01_positional_arguments_are_text_in_order() {
         "Hallo", "-c", "Welt", "-n", "zwei", "-p", "10", "-t", "x", "-p", "2,5", "-p", "30px",
     ]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             text(&["Hallo"]),
             Job::Cutmark,
@@ -227,7 +227,7 @@ fn fr_mrk_04_vline_in_order() {
         "B",
     ]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             text(&["A"]),
             line(1),
@@ -270,7 +270,7 @@ fn fr_cli_01_positional_png_is_an_image_like_capital_i() {
         "logo.png", "-n", "x", "A.PNG", "Raum", "b.Png", "-t", "c.png",
     ]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             image("logo.png"),
             text(&["x"]),
@@ -282,12 +282,12 @@ fn fr_cli_01_positional_png_is_an_image_like_capital_i() {
     );
     // -n after a positional image behaves like after -I.
     assert_eq!(
-        arguments(&["-I", "logo.png", "-n", "x"]).jobs,
+        arguments(&["-I", "logo.png", "-n", "x"]).jobs(),
         vec![image("logo.png"), text(&["x"])]
     );
     // Only the ending counts; also after --.
     assert_eq!(
-        arguments(&["png", "x.png.zip", "--", "-.png", ".png"]).jobs,
+        arguments(&["png", "x.png.zip", "--", "-.png", ".png"]).jobs(),
         vec![
             text(&["png"]),
             text(&["x.png.zip"]),
@@ -300,20 +300,23 @@ fn fr_cli_01_positional_png_is_an_image_like_capital_i() {
 #[test]
 fn fr_cli_01_double_dash() {
     let args = arguments(&["-t", "a", "--", "-5V", "-n"]);
-    assert_eq!(args.jobs, vec![text(&["a"]), text(&["-5V"]), text(&["-n"])]);
+    assert_eq!(
+        args.jobs(),
+        vec![text(&["a"]), text(&["-5V"]), text(&["-n"])]
+    );
 }
 
 #[test]
 fn fr_cli_01_option_values_may_start_with_dash() {
     let args = arguments(&["-t", "-5V", "-n", "--x"]);
-    assert_eq!(args.jobs, vec![text(&["-5V", "--x"])]);
+    assert_eq!(args.jobs(), vec![text(&["-5V", "--x"])]);
 }
 
 #[test]
 fn fr_cli_01_short_forms_and_combined_flags() {
     let args = arguments(&["-tA", "-cM", "--text=B", "-i", "a.png", "-Ib.png", "-c"]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             text(&["A"]),
             Job::Cutmark,
@@ -345,7 +348,7 @@ fn fr_cli_01_abbreviations_and_aliases() {
     ]);
     assert_eq!(args.global.middlemark, Some(true));
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         [
             Job::Setting(Setting::Font(FontSetting::Size(FontSize::points(12)))),
             Job::Setting(Setting::Font(FontSetting::Font("F".into()))),
@@ -368,7 +371,7 @@ fn q_91_align_applies_from_its_position() {
         "-n", "w", "-a", "l",
     ]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             text(&["a", "b"]),
             Job::Setting(Setting::Align(Align::Center)),
@@ -385,7 +388,7 @@ fn q_91_align_applies_from_its_position() {
     );
     // -n after an -a starts a new block when there is no text block to extend.
     assert_eq!(
-        arguments(&["-a", "c", "-n", "x"]).jobs,
+        arguments(&["-a", "c", "-n", "x"]).jobs(),
         vec![Job::Setting(Setting::Align(Align::Center)), text(&["x"])]
     );
 }
@@ -410,7 +413,7 @@ fn q_212_fonts_apply_from_their_position() {
     let font = |name: &str| Job::Setting(Setting::Font(FontSetting::Font(name.into())));
     let size = |size| Job::Setting(Setting::Font(FontSetting::Size(size)));
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         [
             font("A"),
             text(&["a"]),
@@ -451,7 +454,7 @@ fn fr_txt_07_vertical_options_apply_from_their_position() {
         "d",
     ]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             text(&["a"]),
             Job::Setting(Setting::VAlign(VAlign::Top)),
@@ -469,7 +472,7 @@ fn fr_txt_07_vbox_applies_from_its_position() {
     use pt_print_core::{Setting, VBox};
     let args = arguments(&["a", "--vbox", "measure", "b", "--vbox", "ink", "c"]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             text(&["a"]),
             Job::Setting(Setting::VBox(VBox::Measure)),
@@ -486,7 +489,7 @@ fn fr_txt_06_ligatures_apply_from_their_position() {
     use pt_print_core::{Ligatures, Setting};
     let args = arguments(&["a", "--ligatures", "all", "b", "--ligatures=s", "c"]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             text(&["a"]),
             Job::Setting(Setting::Ligatures(Ligatures::All)),
@@ -503,7 +506,7 @@ fn fr_txt_07_tight_lines_applies_from_its_position() {
     use pt_print_core::Setting;
     let args = arguments(&["a", "--tight-lines", "b", "--no-tight-lines", "c"]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             text(&["a"]),
             Job::Setting(Setting::TightLines(true)),
@@ -534,7 +537,7 @@ fn fr_cli_08_limits_apply_from_their_position() {
         "c",
     ]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             text(&["a"]),
             Job::Setting(Setting::MaxLen(Some(Length::Px(300)))),
@@ -547,7 +550,7 @@ fn fr_cli_08_limits_apply_from_their_position() {
         ]
     );
     assert_eq!(
-        arguments(&["--max-length", "1000", "--max-length", "14172px", "x"]).jobs[..2],
+        arguments(&["--max-length", "1000", "--max-length", "14172px", "x"]).jobs()[..2],
         [
             Job::Setting(Setting::MaxLen(Some(Length::mm(1000)))),
             Job::Setting(Setting::MaxLen(Some(Length::Px(14172)))),
@@ -569,7 +572,7 @@ fn fr_lay_04_fixed_len_applies_from_its_position() {
         "c",
     ]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             text(&["a"]),
             Job::Setting(Setting::FixedLen(Some(Length::mm(40)))),
@@ -586,7 +589,7 @@ fn fr_lay_05_wrap_applies_from_its_position() {
     use pt_print_core::Setting;
     let args = arguments(&["a", "-W", "b", "--no-wrap", "c", "--wrap", "d"]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             text(&["a"]),
             Job::Setting(Setting::Wrap(true)),
@@ -654,7 +657,7 @@ fn fr_lay_06_rotate_applies_from_its_position() {
         "d",
     ]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             text(&["a"]),
             Job::Setting(Setting::Rotate(true)),
@@ -769,7 +772,7 @@ fn fr_lay_09_vertical_applies_from_its_position() {
         "c",
     ]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             text(&["a"]),
             Job::Setting(Setting::Upright(true)),
@@ -882,7 +885,7 @@ fn fr_lay_08_flag_applies_from_its_position() {
         "b",
     ]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             Job::Setting(Setting::Flag(true)),
             Job::Setting(Setting::CableDiameter(Some(Length::mm(5)))),
@@ -1075,7 +1078,7 @@ fn q_138_auto_values() {
     use pt_print_core::Setting;
     let args = arguments(&["--line-spacing", "auto", "--line-gap", "a", "x"]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![
             Job::Setting(Setting::Spacing(None)),
             Job::Setting(Setting::Gap(None)),
@@ -1252,7 +1255,7 @@ fn fr_cli_02_font_size_with_decimals() {
     ] {
         let args = arguments(&["--font-size", value, "-t", "x"]);
         assert_eq!(
-            args.jobs.first(),
+            args.jobs().first(),
             Some(&Job::Setting(Setting::Font(FontSetting::Size(size)))),
             "{value}"
         );
@@ -1300,7 +1303,7 @@ fn fr_cli_02_strict_numbers() {
         "x",
     ]);
     assert_eq!(
-        (args.jobs.first(), args.global.copies, args.global.timeout),
+        (args.jobs().first(), args.global.copies, args.global.timeout),
         (
             Some(&Job::Setting(Setting::Font(FontSetting::Size(
                 FontSize::AUTOMATIC
@@ -1326,10 +1329,10 @@ fn q_187_abbreviated_words() {
         ("--pad", "1.5cm", "15"),
         ("--vmargin", "0.1cm:2mm", "1:2"),
     ] {
-        let jobs = |value| arguments(&[option, value, "-t", "x"]).jobs;
+        let jobs = |value| arguments(&[option, value, "-t", "x"]).jobs();
         assert_eq!(jobs(short), jobs(long), "{option} {short}");
     }
-    let frame = |value: &str| arguments(&[&format!("--frame={value}"), "x"]).jobs;
+    let frame = |value: &str| arguments(&[&format!("--frame={value}"), "x"]).jobs();
     assert_eq!(frame("r"), frame("round"));
     // a whole word wins over the longer one it starts
     assert_ne!(frame("thick-thin"), frame("thick-thin-round"));
@@ -1781,10 +1784,12 @@ fn v41_stdin_is_a_terminal() {
 fn fr_cli_01_positional_text_files() {
     use pt_print_core::TextFileKind::{Detect, Markdown, Text};
     let files = |args: &[&str]| -> Vec<_> {
-        arguments(args)
-            .text_files
-            .into_iter()
-            .map(|file| (file.job, file.path.to_str().unwrap().to_owned(), file.kind))
+        let entries = arguments(args).entries;
+        entries
+            .iter()
+            .enumerate()
+            .filter_map(|(index, entry)| Some((index, entry.file()?)))
+            .map(|(index, file)| (index, file.path.to_str().unwrap().to_owned(), file.kind))
             .collect()
     };
     let file = |job, path: &str, kind| (job, path.to_owned(), kind);

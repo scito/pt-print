@@ -7,12 +7,12 @@ use std::path::PathBuf;
 use pt_print_protocol::{TAPES, TapeInfo};
 use pt_print_render::{Job, Length};
 
+use crate::entry::Entry;
 use crate::global::GlobalOptions;
 use crate::options::OptionId;
 use crate::platform::Platform;
 use crate::records::Sequence;
 use crate::table::DataFile;
-use crate::text_file::TextFile;
 
 /// The tape of `--tape-width`: its width in mm or cm as a length of FR-CLI-13 (FR-OUT-02, Q-190).
 /// The 3.5 mm tape is the one the status calls 4 mm.
@@ -75,11 +75,9 @@ pub struct Arguments {
     pub given: BTreeSet<OptionId>,
     /// The options that the configuration file has too.
     pub global: GlobalOptions,
-    /// The print commands in order (FR-CLI-03), see [`crate::JobListBuilder`].
-    pub jobs: Vec<Job>,
-    /// The text blocks from files and stdin in order (FR-TXT-08, FR-CLI-01); read by
-    /// [`crate::prepare`].
-    pub text_files: Vec<TextFile>,
+    /// The print commands, settings and cuts in order (FR-CLI-03), see
+    /// [`crate::JobListBuilder`].
+    pub entries: Vec<Entry>,
     /// Whether stdin is a terminal (V41).
     pub stdin_is_terminal: bool,
     /// `-w`.
@@ -103,8 +101,6 @@ pub struct Arguments {
     pub force: bool,
     /// `-C`.
     pub cut: bool,
-    /// Positions of `-C` between print commands: the number of jobs before each (Q-92).
-    pub cuts: Vec<usize>,
     /// `--info`.
     pub info: bool,
     /// Every transport option given (`-U`, `-B`, `-L`), for V7; the last one is used.
@@ -123,6 +119,11 @@ pub struct Arguments {
 }
 
 impl Arguments {
+    /// The print commands and settings in order, without the cuts; a file is a text block.
+    pub fn jobs(&self) -> Vec<Job> {
+        self.entries.iter().filter_map(Entry::job).collect()
+    }
+
     /// Whether the option was given.
     pub fn has(&self, option: OptionId) -> bool {
         self.given.contains(&option)

@@ -13,7 +13,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 
 | ID | Rule | What | Benefit | Risk | Complexity |
 |---|---|---|---|---|---|
-| R7 | D8 | Jobs, cuts and text files in one ordered list instead of three with indexes | 2 | 2 | medium |
 | R12 | D15 | One layout flow for text and Markdown; drawing and measuring a line stays different | 3 | 3 | medium |
 | R24 | D1 | Full option table from which clap definitions, configuration and completion are generated | 3 | 3 | high (ADR); R4 with R5 is the simpler way (Q-244) |
 | R28 | D13, D15 | CLI: `try_run` and `event()` smaller, numbers read by one helper, one way for switches whose order counts, temporary directory with `label.png` once | 2 | 1 | low |

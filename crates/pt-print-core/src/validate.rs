@@ -11,6 +11,7 @@ use pt_print_render::{Ends, FontSetting, FontSize, InvalidCharacter, Job, Settin
 use crate::arguments::{Arguments, TransportKind};
 use crate::block_rules::check_blocks;
 use crate::config::ConfigValues;
+use crate::entry::Entry;
 use crate::font_query::valid_filters;
 use crate::global::{Auto, GlobalOptions};
 use crate::jobs::{label_settings, split_escaped};
@@ -329,14 +330,14 @@ pub(crate) fn is_bluetooth_value(value: &str) -> bool {
 /// V40: stdin is read by one `-i`, `-I`, `--text-file`, `--data` or positional `-` at most. V41: the
 /// positional `-` does not wait for input from a terminal.
 fn check_stdin(args: &Arguments) -> Result<(), ValidationError> {
-    let images = args.jobs.iter().filter_map(|job| match job {
-        Job::Image { path, .. } => Some(path),
+    let images = args.entries.iter().filter_map(|entry| match entry {
+        Entry::Job(Job::Image { path, .. }) => Some(path),
         _ => None,
     });
-    let files = args.text_files.iter().map(|file| &file.path);
+    let files = || args.entries.iter().filter_map(Entry::file);
     let data = args.data.iter().map(|data| &data.path);
     if images
-        .chain(files)
+        .chain(files().map(|file| &file.path))
         .chain(data)
         .filter(|path| path.as_os_str() == STDIN)
         .count()
@@ -344,12 +345,7 @@ fn check_stdin(args: &Arguments) -> Result<(), ValidationError> {
     {
         return Err(ValidationError::StdinTwice);
     }
-    if args.stdin_is_terminal
-        && args
-            .text_files
-            .iter()
-            .any(|file| file.kind == TextFileKind::Detect)
-    {
+    if args.stdin_is_terminal && files().any(|file| file.kind == TextFileKind::Detect) {
         return Err(ValidationError::StdinIsTerminal);
     }
     Ok(())
@@ -396,7 +392,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     check_transport_options(args, transport, forced)?;
     let model = model(&global)?;
     let settings = settings(args, config, &global, transport)?;
-    check_blocks(&args.jobs, &settings)?;
+    check_blocks(&args.jobs(), &settings)?;
     let action = action(args, &global, transport, model)?;
     labels(args, settings, action)
 }
@@ -411,7 +407,7 @@ fn check_given(args: &Arguments) -> Result<(), ValidationError> {
     if let Some(option) = given.find(|option| !args.platform.supports(*option)) {
         return Err(ValidationError::NotSupported(option));
     }
-    check_overlays(&args.jobs, &args.cuts)
+    check_overlays(&args.entries)
 }
 
 /// V4, V27, V35, V56, V40, V41: the print commands.
@@ -420,10 +416,11 @@ fn check_texts(
     config: &ConfigValues,
     global: &GlobalOptions,
 ) -> Result<(), ValidationError> {
-    if global.markdown == Some(true) && has_font_file(&args.jobs, config) {
+    let jobs = args.jobs();
+    if global.markdown == Some(true) && has_font_file(&jobs, config) {
         return Err(ValidationError::MarkdownFontFile);
     }
-    check_job_lengths(&args.jobs)?;
+    check_job_lengths(&jobs)?;
     if args.sequence.is_some() && args.data.is_some() {
         return Err(ValidationError::SequenceWithData);
     }
@@ -490,8 +487,8 @@ fn labels(
 ) -> Result<LabelRequest, ValidationError> {
     let (latex, markdown) = (settings.latex, settings.markdown);
     let split = |record: Option<&Filler>| {
-        let jobs = split_escaped(&args.jobs, &args.text_files, latex, markdown, record)?;
-        Ok::<_, ValidationError>(sections(&jobs, &args.cuts))
+        let entries = split_escaped(&args.entries, latex, markdown, record)?;
+        Ok::<_, ValidationError>(sections(&entries))
     };
     let table = args.data.as_ref().and_then(|data| data.table.as_ref());
     let source = args.sequence.map(Source::Sequence);
@@ -524,7 +521,11 @@ fn labels(
         sections: 1,
     };
     // the first pass of `prepare` does not know yet what the files contain
-    let unread = args.text_files.iter().any(|file| file.lines == 0);
+    let unread = args
+        .entries
+        .iter()
+        .filter_map(Entry::file)
+        .any(|file| file.lines.is_none());
     for filler in source.records() {
         let (sections, cut_before, cut_after) = split(Some(&filler))?;
         if !filler.used() && !unread {
@@ -553,7 +554,8 @@ fn has_font_file(jobs: &[Job], config: &ConfigValues) -> bool {
     let replaced = |option: OptionId| {
         jobs.iter()
             .take(first_text)
-            .any(|job| setting_option(job) == Some(option))
+            .filter_map(Job::setting)
+            .any(|setting| setting_option(setting) == option)
     };
     let fonts = &config.job.fonts;
     let from_file = [
@@ -575,21 +577,18 @@ fn has_font_file(jobs: &[Job], config: &ConfigValues) -> bool {
 }
 
 /// V46, V47: `--overlay` stands between two print commands of the same label (FR-OUT-10).
-fn check_overlays(jobs: &[Job], cuts: &[usize]) -> Result<(), ValidationError> {
+fn check_overlays(entries: &[Entry]) -> Result<(), ValidationError> {
     let mut below = false;
     let mut overlay = false;
-    for (index, job) in jobs.iter().enumerate() {
-        if cuts.contains(&index) {
-            if overlay {
-                break;
+    for entry in entries {
+        match entry {
+            Entry::Cut | Entry::Job(Job::Overlay(_)) if overlay => break,
+            Entry::Cut => below = false,
+            Entry::Job(Job::Overlay(_)) if !below => {
+                return Err(ValidationError::NothingBelowOverlay);
             }
-            below = false;
-        }
-        match job {
-            Job::Overlay(_) if overlay => break,
-            Job::Overlay(_) if !below => return Err(ValidationError::NothingBelowOverlay),
-            Job::Overlay(_) => overlay = true,
-            job if job.is_visible() => (below, overlay) = (true, false),
+            Entry::Job(Job::Overlay(_)) => overlay = true,
+            entry if entry.is_print_command() => (below, overlay) = (true, false),
             _ => {}
         }
     }
@@ -612,40 +611,36 @@ fn one_or_more_labels(
             None => Ok(Cow::Borrowed(args)),
         };
     }
-    let visible = |index: &usize| args.jobs.get(*index).is_some_and(Job::is_visible);
-    let (Some(first), Some(last)) = (
-        (0..args.jobs.len()).find(visible),
-        (0..args.jobs.len()).rfind(visible),
-    ) else {
-        label_settings(&args.jobs).map_err(ValidationError::DifferentValues)?;
-        return Ok(Cow::Borrowed(args));
-    };
-    if args.cuts.iter().any(|&cut| cut > first && cut <= last) {
+    let labels = args
+        .entries
+        .split(|entry| *entry == Entry::Cut)
+        .filter(|part| part.iter().any(Entry::is_print_command));
+    if labels.count() > 1 {
         return Err(ValidationError::CutWithoutMultiLabel);
     }
-    let mut label = args.clone();
-    label.jobs = label_settings(&args.jobs).map_err(ValidationError::DifferentValues)?;
-    let settings = label.jobs.len();
-    let visible_jobs = args.jobs.iter().filter(|job| job.is_visible());
-    label
-        .jobs
-        .extend(visible_jobs.cloned().map(|job| match job {
-            // the settings apply to the whole label, not from a line on
-            Job::Text(block) => Job::Text(block.lines.into()),
-            job => job,
-        }));
-    // the places among the print commands stay the same
-    let moved = |index: usize| {
-        let before = args.jobs.iter().take(index);
-        settings + before.filter(|job| job.is_visible()).count()
-    };
-    for cut in &mut label.cuts {
-        *cut = moved(*cut);
-    }
-    for file in &mut label.text_files {
-        file.job = moved(file.job);
-    }
-    Ok(Cow::Owned(label))
+    let settings = label_settings(&args.entries).map_err(ValidationError::DifferentValues)?;
+    let others = args
+        .entries
+        .iter()
+        .filter(|entry| entry.setting().is_none());
+    // the settings apply to the whole label, not from a line on
+    let others = others.cloned().map(|mut entry| {
+        match &mut entry {
+            Entry::Job(Job::Text(block)) => block.fonts.clear(),
+            Entry::File(file) => file.rest.fonts.clear(),
+            Entry::Job(_) | Entry::Cut => {}
+        }
+        entry
+    });
+    let entries = settings
+        .into_iter()
+        .map(Entry::from)
+        .chain(others)
+        .collect();
+    Ok(Cow::Owned(Arguments {
+        entries,
+        ..args.clone()
+    }))
 }
 
 /// V42, V1, V2, V52. The option for the tape width without a printer, if there is one.
@@ -674,34 +669,29 @@ fn check_tape_width(
 /// Whether there are print commands besides `-a` and the options of FR-TXT-07; without them
 /// `-C` cuts at once (FR-CUT, Q-92).
 fn has_print_commands(args: &Arguments) -> bool {
-    args.jobs.iter().any(Job::is_visible)
+    args.entries.iter().any(Entry::is_print_command)
 }
 
-/// Splits the jobs at the cuts into sections (FR-CUT, Q-92): sections without visible jobs are
+/// Splits the entries at the cuts into sections (FR-CUT, Q-92): sections without print commands are
 /// dropped (so `-C -C` is one cut), each section starts with the settings of the earlier ones:
 /// the alignment (Q-91) and the other settings stay in effect.
 /// Returns the sections and whether a cut stands before the first and after the last one.
-fn sections(jobs: &[Job], cuts: &[usize]) -> (Vec<Vec<Job>>, bool, bool) {
-    let visible = Job::is_visible;
-    let (Some(first), Some(last)) = (
-        jobs.iter().position(visible),
-        jobs.iter().rposition(visible),
-    ) else {
-        return (vec![jobs.to_vec()], false, false);
-    };
+fn sections(entries: &[Entry]) -> (Vec<Vec<Job>>, bool, bool) {
+    let jobs = |entries: &[Entry]| entries.iter().filter_map(Entry::job).collect::<Vec<_>>();
+    if !entries.iter().any(Entry::is_print_command) {
+        return (vec![jobs(entries)], false, false);
+    }
     let mut sections = Vec::new();
     let mut settings: Vec<Job> = Vec::new();
-    let mut start = 0;
-    for end in cuts.iter().copied().chain([jobs.len()]) {
-        let part = jobs.get(start..end).unwrap_or_default();
-        if part.iter().any(visible) {
-            sections.push(settings.iter().chain(part).cloned().collect());
+    for part in entries.split(|entry| *entry == Entry::Cut) {
+        if part.iter().any(Entry::is_print_command) {
+            sections.push([settings.clone(), jobs(part)].concat());
         }
-        settings.extend(part.iter().filter(|job| !visible(job)).cloned());
-        start = end.max(start);
+        settings.extend(jobs(part).into_iter().filter(|job| !job.is_visible()));
     }
-    let cut_before = cuts.iter().any(|&cut| cut <= first);
-    let cut_after = cuts.iter().any(|&cut| cut > last);
+    let not_setting = |entry: &&Entry| entry.setting().is_none();
+    let cut_before = entries.iter().find(not_setting) == Some(&Entry::Cut);
+    let cut_after = entries.iter().rfind(not_setting) == Some(&Entry::Cut);
     (sections, cut_before, cut_after)
 }
 
@@ -710,8 +700,9 @@ fn sections(jobs: &[Job], cuts: &[usize]) -> (Vec<Vec<Job>>, bool, bool) {
 /// Q-178).
 fn merged(args: &Arguments, config: &ConfigValues) -> GlobalOptions {
     let markdown_file = args
-        .text_files
+        .entries
         .iter()
+        .filter_map(Entry::file)
         .any(|file| file.kind == TextFileKind::Markdown);
     let own = GlobalOptions {
         markdown: args.global.markdown.or(markdown_file.then_some(true)),
@@ -1043,7 +1034,7 @@ mod tests {
         ]);
         args.cut = true;
         args.global.copies = Some(2);
-        args.jobs = vec![Job::Setting(Setting::Align(pt_print_render::Align::Center))];
+        args.entries = vec![Setting::Align(pt_print_render::Align::Center).into()];
         assert_eq!(action(&args), Action::Cut(PrinterTarget::Usb));
         // --info, -w and -L: no cut, nothing printed or written.
         let mut info = args.clone();
@@ -1068,7 +1059,9 @@ mod tests {
                     markdown: Some(true),
                     ..GlobalOptions::default()
                 },
-                jobs: vec![Job::Setting(Setting::Font(FontSetting::Font(font.into())))],
+                entries: [Job::Setting(Setting::Font(FontSetting::Font(font.into())))]
+                    .map(Entry::from)
+                    .to_vec(),
                 ..linux()
             };
             assert_eq!(err(&args), ValidationError::MarkdownFontFile, "{font}");
@@ -1078,16 +1071,20 @@ mod tests {
                 markdown: Some(true),
                 ..GlobalOptions::default()
             },
-            jobs: vec![Job::Setting(Setting::Font(FontSetting::CodeFont(
+            entries: [Job::Setting(Setting::Font(FontSetting::CodeFont(
                 "mono.ttf".into(),
-            )))],
+            )))]
+            .map(Entry::from)
+            .to_vec(),
             ..linux()
         };
         assert_eq!(err(&args), ValidationError::MarkdownFontFile);
         let args = Arguments {
-            jobs: vec![Job::Setting(Setting::Font(FontSetting::Font(
+            entries: [Job::Setting(Setting::Font(FontSetting::Font(
                 "x.ttf".into(),
-            )))],
+            )))]
+            .map(Entry::from)
+            .to_vec(),
             ..linux()
         };
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
@@ -1107,7 +1104,7 @@ mod tests {
                     multi_label: Some(multi_label),
                     ..GlobalOptions::default()
                 },
-                jobs,
+                entries: jobs.into_iter().map(Entry::from).collect(),
                 ..linux()
             };
             resolve(&args, &config).map(|_| ())
@@ -1129,7 +1126,7 @@ mod tests {
                 .collect(),
         );
         let mut args = Arguments {
-            jobs: vec![five],
+            entries: [five].map(Entry::from).to_vec(),
             ..linux()
         };
         assert!(resolve(&args, &ConfigValues::default()).is_ok());
@@ -1538,7 +1535,7 @@ mod tests {
             (Length::Px(1001), false),
         ] {
             let args = Arguments {
-                jobs: vec![Job::Pad(pad)],
+                entries: [Job::Pad(pad)].map(Entry::from).to_vec(),
                 ..linux()
             };
             let result = resolve(&args, &ConfigValues::default());
@@ -1562,7 +1559,7 @@ mod tests {
             (Length::Px(1001), false),
         ] {
             let args = Arguments {
-                jobs: vec![Job::VLine(line)],
+                entries: [Job::VLine(line)].map(Entry::from).to_vec(),
                 ..linux()
             };
             let result = resolve(&args, &ConfigValues::default());

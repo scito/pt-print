@@ -1354,8 +1354,6 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
             })
             .collect(),
         global: global_options(matches)?,
-        cuts: builder.cuts().to_vec(),
-        text_files: builder.text_files().to_vec(),
         // set by the caller, who knows stdin
         stdin_is_terminal: false,
         write_png: string(matches, OptionId::WritePng).map(Into::into),
@@ -1368,7 +1366,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
             table: None,
         }),
         setting_inside_block: builder.setting_inside_block(),
-        jobs: builder.build(),
+        entries: builder.build(),
         verbose: is_given(matches, OptionId::Verbose),
         cut: is_given(matches, OptionId::Cut),
         info: is_given(matches, OptionId::Info),
@@ -1472,7 +1470,7 @@ mod tests {
     #[test]
     fn q_208_short_option_of_the_font_size() {
         let sizes = |args: &[&str]| -> Vec<FontSize> {
-            let jobs = run(args, Platform::Linux).jobs;
+            let jobs = run(args, Platform::Linux).jobs();
             jobs.into_iter()
                 .filter_map(|job| match job {
                     pt_print_core::Job::Setting(Setting::Font(
@@ -1505,7 +1503,7 @@ mod tests {
             let expected = run(&[new, "60", "x"], Platform::Linux);
             for option in old {
                 let args = run(&[option, "60", "x"], Platform::Linux);
-                assert_eq!(args.jobs, expected.jobs, "{option}");
+                assert_eq!(args.jobs(), expected.jobs(), "{option}");
                 assert_eq!(args.given, expected.given, "{option}");
             }
         }

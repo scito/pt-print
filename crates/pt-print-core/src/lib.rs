@@ -12,6 +12,7 @@
 mod arguments;
 mod block_rules;
 mod config;
+mod entry;
 mod font_query;
 mod global;
 mod jobs;
@@ -32,6 +33,7 @@ mod validate;
 
 pub use arguments::{Arguments, TransportKind, tape_of_width, tape_widths};
 pub use config::{ConfigError, ConfigValues, parse_config};
+pub use entry::Entry;
 pub use font_query::{FontQuery, FoundFonts};
 pub use global::{Auto, GlobalOptions};
 pub use jobs::JobListBuilder;

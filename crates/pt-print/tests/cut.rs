@@ -77,16 +77,21 @@ fn read(path: &Path) -> Bitmap {
 
 #[test]
 fn q_92_cut_positions_and_newline() {
+    use pt_print_core::Entry;
     let args = arguments(&["a", "-C", "-n", "b", "-C", "-C", "-p", "3px"]);
     assert_eq!(
-        args.jobs,
+        args.jobs(),
         vec![text(&["a"]), text(&["b"]), Job::Pad(Length::Px(3))]
     );
-    assert_eq!(args.cuts, [1, 2, 2]);
+    // the number of jobs before each cut
+    let jobs = |entries: &[Entry]| entries.iter().filter_map(Entry::job).count();
+    let cuts = (0..args.entries.len()).filter(|&at| args.entries[at] == Entry::Cut);
+    let cuts: Vec<usize> = cuts.map(|at| jobs(&args.entries[..at])).collect();
+    assert_eq!(cuts, [1, 2, 2]);
     assert!(args.cut);
     // -a after a cut: the -n does not continue the block before the cut (no V26).
     let args = arguments(&["a", "-C", "-a", "c", "-n", "b"]);
-    assert_eq!(args.jobs.len(), 3);
+    assert_eq!(args.jobs().len(), 3);
 }
 
 #[test]
