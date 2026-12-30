@@ -5,6 +5,7 @@
 use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError, RenderEvent, text_block};
 use crate::font_size::FontSize;
+use crate::layout_option::LayoutOption;
 use crate::length::{Ends, Length};
 use crate::line::{self, Line, first_text};
 use crate::markdown;
@@ -26,7 +27,7 @@ const ESTIMATE_MARGIN: u32 = 2 * POINT;
 /// The length of a text block: the option and its value.
 #[derive(Debug, Clone, Copy)]
 struct Limit {
-    option: &'static str,
+    option: LayoutOption,
     length: Length,
 }
 
@@ -62,11 +63,11 @@ pub(crate) fn render_rotated(
     let vertical = style.vertical;
     let limit = match (vertical.max_len, vertical.fixed_len) {
         (Some(length), _) => Some(Limit {
-            option: "max-length",
+            option: LayoutOption::MaxLen,
             length,
         }),
         (None, Some(length)) => Some(Limit {
-            option: "fixed-length",
+            option: LayoutOption::FixedLen,
             length,
         }),
         (None, None) => None,

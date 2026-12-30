@@ -45,6 +45,25 @@ pub enum TransportKind {
     Lp,
 }
 
+impl TransportKind {
+    /// All transports.
+    const ALL: [Self; 3] = [Self::Usb, Self::Bluetooth, Self::Lp];
+
+    /// The value of the key `transport` (FR-CFG-02).
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Usb => "usb",
+            Self::Bluetooth => "bluetooth",
+            Self::Lp => "lp",
+        }
+    }
+
+    /// The transport of a value of the key `transport`.
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.name() == value)
+    }
+}
+
 /// Everything given on the command line, syntactically valid, before the rules are applied.
 ///
 /// `None` means "not given"; the value then comes from the configuration file or the default.
@@ -99,7 +118,7 @@ pub struct Arguments {
     pub multi_label: Option<bool>,
     /// The first setting between a text block and its `-n`, see
     /// [`crate::JobListBuilder::setting_inside_block`] (V26).
-    pub setting_inside_block: Option<&'static str>,
+    pub setting_inside_block: Option<OptionId>,
     /// `--mirror` / `--no-mirror` (FR-OUT-04).
     pub mirror: Option<bool>,
     /// `--high-resolution` / `--no-high-resolution` (FR-PRN-07).

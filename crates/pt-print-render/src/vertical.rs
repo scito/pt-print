@@ -309,55 +309,6 @@ pub enum VerticalSetting {
     Direction(Direction),
 }
 
-impl VerticalSetting {
-    /// The long name of the option, for messages (V26).
-    pub fn option(&self) -> &'static str {
-        match self {
-            Self::VAlign(_) => "valign",
-            Self::Distribution(_) => "line-distribution",
-            Self::Spacing(_) => "line-spacing",
-            Self::Gap(_) => "line-gap",
-            Self::VBox(_) => "vbox",
-            Self::VMargin(_) => "vmargin",
-            Self::TightLines(true) => "tight-lines",
-            Self::TightLines(false) => "no-tight-lines",
-            Self::MaxLen(_) => "max-length",
-            Self::MaxFontSize(_) => "max-font-size",
-            Self::MinFontSize(_) => "min-font-size",
-            Self::FixedLen(_) => "fixed-length",
-            Self::Wrap(true) => "wrap",
-            Self::Wrap(false) => "no-wrap",
-            Self::Rotate(true) => "rotate",
-            Self::Rotate(false) => "no-rotate",
-            Self::RotateRepeat(true) => "rotate-repeat",
-            Self::RotateRepeat(false) => "no-rotate-repeat",
-            Self::Angle(_) => "angle",
-            Self::Flag(true) => "flag",
-            Self::Flag(false) => "no-flag",
-            Self::FoldMarks(true) => "fold-marks",
-            Self::FoldMarks(false) => "no-fold-marks",
-            Self::CableDiameter(_) => "cable-diameter",
-            Self::Invert(true) => "invert",
-            Self::Invert(false) => "no-invert",
-            Self::Upright(true) => "vertical",
-            Self::Upright(false) => "no-vertical",
-            Self::ColumnGap(_) => "column-gap",
-            Self::DrawViewBox(_) => "draw-viewbox",
-            Self::DrawStroke(_) => "draw-stroke",
-            Self::ImageThreshold(_) => "image-threshold",
-            Self::Dither(Dither::Off) => "no-dither",
-            Self::Dither(Dither::Pairs | Dither::Fine) => "dither",
-            Self::DrawFill(true) => "draw-fill",
-            Self::DrawFill(false) => "no-draw-fill",
-            Self::Frame(Some(_)) => "frame",
-            Self::Frame(None) => "no-frame",
-            Self::FrameStroke(_) => "frame-stroke",
-            Self::Ligatures(_) => "ligatures",
-            Self::Direction(_) => "direction",
-        }
-    }
-}
-
 /// The order-dependent settings in effect for a print command (FR-CLI-03), except the font, its size
 /// and `-a`, which are jobs of their own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -532,20 +483,6 @@ impl Vertical {
     /// Whether `-F` applies without `--max-length` or `--fixed-length` (V16, Q-148 (1)).
     pub fn flag_without_length(&self) -> bool {
         self.flag && self.max_len.is_none() && self.fixed_len.is_none()
-    }
-
-    /// The first option that `--vertical` can't be combined with (V36).
-    pub fn upright_conflict(&self, markdown: bool, latex: bool) -> Option<&'static str> {
-        [
-            (self.rotate, "rotate"),
-            (self.rotate_repeat, "rotate-repeat"),
-            (self.wrap, "wrap"),
-            (self.flag, "flag"),
-            (markdown, "markdown"),
-            (latex, "latex"),
-        ]
-        .into_iter()
-        .find_map(|(applies, option)| (self.upright && applies).then_some(option))
     }
 
     /// Whether `-F` meets `--rotate-repeat` (V17).
@@ -1305,9 +1242,6 @@ mod tests {
         assert_eq!(v.size_conflict(), None);
         v.apply(VerticalSetting::MaxFontSize(None));
         assert_eq!(v.max_font_size, None);
-        assert_eq!(VerticalSetting::MaxLen(None).option(), "max-length");
-        assert_eq!(VerticalSetting::FixedLen(None).option(), "fixed-length");
-        assert_eq!(VerticalSetting::Wrap(false).option(), "no-wrap");
         // V16
         v.apply(VerticalSetting::Wrap(true));
         assert!(v.wrap_without_length());
@@ -1321,10 +1255,6 @@ mod tests {
         assert!(v.length_conflict());
         v.apply(VerticalSetting::FixedLen(None));
         assert!(!v.length_conflict());
-        assert_eq!(
-            VerticalSetting::MinFontSize(FontSize::points(3)).option(),
-            "min-font-size"
-        );
     }
 
     #[test]
@@ -1365,11 +1295,6 @@ mod tests {
         v.apply(VerticalSetting::Gap(None));
         v.apply(VerticalSetting::TightLines(false));
         assert_eq!(v.distance(&m, &m, 180), None);
-        assert_eq!(VerticalSetting::TightLines(true).option(), "tight-lines");
-        assert_eq!(
-            VerticalSetting::TightLines(false).option(),
-            "no-tight-lines"
-        );
     }
 
     #[test]

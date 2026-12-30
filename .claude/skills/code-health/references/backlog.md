@@ -25,7 +25,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R16 | D5 | One table of names per value enum (about 10) for parsing, output and completion | 2 | 1 | medium |
 | R24 | D1 | Full option table from which clap definitions, configuration and completion are generated | 3 | 3 | high (ADR); R4 with R5 is the simpler way (Q-244) |
 | R25 | D8 | `BTreeMap` for `LabelStyle::size_limits` and `Label::font_sizes` instead of `Vec<(usize, FontSize)>` with linear search | 1 | 1 | low |
-| R26 | D1 | Options named by an enum in `ValidationError`, `ArgsError`, events and the reports of render, not partly by text; the number `V…` once instead of in `id()`, comment and text | 2 | 1 | medium |
 | R27 | – | Rules V15–V18, V30–V32, V36 from the methods of `Vertical` in render to `core::validate`, where all others are | 2 | 1 | medium |
 | R28 | D13, D15 | CLI: `try_run` and `event()` smaller, numbers read by one helper, one way for switches whose order counts, temporary directory with `label.png` once | 2 | 1 | low |
 | R29 | D15 | Core and render: 3.5 mm tape three times, `find_by_px_180` twice, `Cell` in `records.rs`, `config_given()` in every run; `FontData` built 4–5 times, hinting cache looked up twice, `math::scaled` and `drawing::map_points`, font settings applied twice | 1 | 1 | medium |

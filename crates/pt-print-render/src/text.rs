@@ -30,6 +30,7 @@ use crate::bitmap::Bitmap;
 use crate::embedded::{self, RobotoStyle};
 use crate::font::FontData;
 use crate::font_size::FontSize;
+use crate::layout_option::LayoutOption;
 use crate::length::{Length, px_to_mm};
 use crate::line::{self, LineFont};
 use crate::numeric::{round_i32, round_i64, round_u32, single};
@@ -1196,14 +1197,14 @@ pub enum TextError {
     RightToLeft {
         /// The part of the text.
         text: String,
-        /// `markdown` or `latex`.
-        option: &'static str,
+        /// `--markdown` or `--latex`.
+        option: LayoutOption,
     },
     /// As [`TextError::RightToLeft`] for `--direction rtl`.
     #[error("--direction rtl is not supported with --{option}")]
     DirectionRtl {
-        /// `markdown` or `latex`.
-        option: &'static str,
+        /// `--markdown` or `--latex`.
+        option: LayoutOption,
     },
     /// FR-TXT-04.
     #[error("could not estimate needed font size")]
@@ -1252,8 +1253,8 @@ pub enum TextError {
     TooLong {
         /// The first line of the block as given.
         line: String,
-        /// `max-length` or `fixed-length`.
-        option: &'static str,
+        /// `--max-length` or `--fixed-length`.
+        option: LayoutOption,
         /// Length of the block in px.
         length: u32,
         /// The limit as given.
@@ -1272,8 +1273,8 @@ pub enum TextError {
     WordTooLong {
         /// The first word that is too long.
         word: String,
-        /// `max-length` or `fixed-length`.
-        option: &'static str,
+        /// `--max-length` or `--fixed-length`.
+        option: LayoutOption,
         /// Width of the word in px.
         length: u32,
         /// The limit as given.

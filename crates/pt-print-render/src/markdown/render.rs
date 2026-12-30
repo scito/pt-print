@@ -11,6 +11,7 @@ use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError};
 use crate::font;
 use crate::font_size::FontSize;
+use crate::layout_option::LayoutOption;
 use crate::line::{self, Line, LineFont};
 use crate::literal::plain;
 use crate::math::{Drawn, Formula, parse_plain};
@@ -227,7 +228,11 @@ pub(crate) fn render_sections(
 /// Text from right to left is an error: the sections of a line are set from left to right
 /// (FR-EXT-18, Q-237 (7)).
 fn check_direction(lines: &[Vec<Section>], style: &LabelStyle) -> Result<(), TextError> {
-    let option = if style.markdown { "markdown" } else { "latex" };
+    let option = if style.markdown {
+        LayoutOption::Markdown
+    } else {
+        LayoutOption::Latex
+    };
     if style.vertical.direction == Direction::Rtl {
         return Err(TextError::DirectionRtl { option });
     }

@@ -14,7 +14,7 @@ use pt_print_render::{
 use crate::arguments::{Arguments, TransportKind};
 use crate::config::ConfigValues;
 use crate::font_query::valid_filters;
-use crate::jobs::{label_settings, split_escaped};
+use crate::jobs::{label_settings, setting_option, split_escaped};
 use crate::options::OptionId;
 use crate::platform::Platform;
 use crate::records::{Filler, MAX_RECORDS, Records, Source, UnknownPlaceholder};
@@ -54,185 +54,184 @@ pub enum ValidationError {
     /// FR-CLI-11.
     #[error("Options --config and --no-config can't be used together")]
     ConfigAndNoConfig,
-    /// V1.
+    /// No print command writes or shows anything: there is `--tape-width`, but no output.
     #[error("Option --write-png or --preview missing")]
     WritePngMissing,
-    /// V2; `--force-tape-width` or `--tape-width`.
-    #[error("Options --{} and --info can't be used together", .0.long())]
+    /// `--force-tape-width` or `--tape-width`.
+    #[error("Options {} and --info can't be used together", .0)]
     TapeWidthWithInfo(OptionId),
-    /// V42 (Q-190).
+    /// Both options for the tape width (Q-190).
     #[error("Options --force-tape-width and --tape-width can't be used together")]
     TwoTapeWidths,
-    /// V43 (Q-191 (8)): width of the tape in mm and name of the model.
+    /// Q-191 (8): width of the tape in mm and name of the model.
     #[error("a tape of {0} mm does not fit {1}, use --model")]
     TapeTooWide(u8, &'static str),
-    /// V4.
+    /// A font file for `--markdown`, which needs the styles of a family.
     #[error("Option --markdown requires a font name, not a font file")]
     MarkdownFontFile,
-    /// V26: `-a` or an option of FR-TXT-07 between a text block and its `-n` (Q-91, M11.2;
-    /// only with `--multi-label`, Q-195); the long name of the option.
-    #[error("Option --{0} can't be used between --text and --newline")]
-    SettingInsideBlock(&'static str),
-    /// V44 (Q-194): without `--multi-label` a setting applies to the whole label; the long name of
-    /// the option.
-    #[error("--{0} is given with different values, use --multi-label")]
-    DifferentValues(&'static str),
-    /// V45 (Q-194).
+    /// `-a` or an option of FR-TXT-07 between a text block and its `-n` (Q-91, M11.2;
+    /// only with `--multi-label`, Q-195).
+    #[error("Option {0} can't be used between --text and --newline")]
+    SettingInsideBlock(OptionId),
+    /// Q-194: without `--multi-label` a setting applies to the whole label.
+    #[error("{0} is given with different values, use --multi-label")]
+    DifferentValues(OptionId),
+    /// `-C` between print commands of the only label (Q-194).
     #[error("--cut between print commands needs --multi-label")]
     CutWithoutMultiLabel,
-    /// V46 (FR-OUT-10).
+    /// Nothing below `--overlay` (FR-OUT-10).
     #[error("Option --overlay requires a print command before it on the same label")]
     NothingBelowOverlay,
-    /// V47 (FR-OUT-10).
+    /// Nothing on top of it (FR-OUT-10).
     #[error("Option --overlay requires a print command after it on the same label")]
     NothingAfterOverlay,
-    /// V48 (FR-OUT-10): the text below or on top is a flag label.
+    /// FR-OUT-10: the text below or on top is a flag label.
     #[error("Option --overlay can't be used with --flag")]
     OverlayWithFlag,
-    /// V7.
+    /// More than one of `-U`, `-B` and `-L`.
     #[error("Options {} are mutually exclusive", .0.transport_options("and"))]
     TransportsExclusive(Platform),
-    /// V8.
-    #[error("Option --{} requires {}", .0.long(), .1.bluetooth_option())]
+    /// An option of Bluetooth without `-B`.
+    #[error("Option {} requires {}", .0, .1.bluetooth_option())]
     RequiresBluetooth(OptionId, Platform),
-    /// V9.
-    #[error("Option --{} requires --lp", .0.long())]
+    /// An option of `lp` without `-L`.
+    #[error("Option {} requires --lp", .0)]
     RequiresLp(OptionId),
-    /// V10.
-    #[error("Option --{} can't be used with --lp", .0.long())]
+    /// An option of the printer itself with `-L`.
+    #[error("Option {} can't be used with --lp", .0)]
     NotWithLp(OptionId),
-    /// V11.
-    #[error("Option --{} can't be used with {}", .0.long(), .1.transport_options("or"))]
+    /// A tape width without a printer, but with a transport.
+    #[error("Option {} can't be used with {}", .0, .1.transport_options("or"))]
     TapeWidthWithTransport(OptionId, Platform),
-    /// V52 (FR-EXT-10): no printer, so no tape to check.
-    #[error("Option --require-tape can't be used with --{}", .0.long())]
+    /// FR-EXT-10: no printer, so no tape to check.
+    #[error("Option --require-tape can't be used with {}", .0)]
     RequireTapeWithoutPrinter(OptionId),
-    /// V12.
+    /// Neither a MAC address nor `auto`.
     #[error("invalid bluetooth address '{0}'")]
     InvalidBluetoothAddress(String),
-    /// V13.
+    /// No model of the device table.
     #[error("unknown printer model '{0}' (see --list-supported)")]
     UnknownModel(String),
-    /// V21; `true` with `--high-resolution` (FR-PRN-07).
+    /// `true` with `--high-resolution` (FR-PRN-07).
     #[error("Option --margin must be between 2 and 127 mm or {} px", if *.0 { "28 and 1800" } else { "14 and 900" })]
     MarginOutOfRange(bool),
-    /// V27 (Q-94).
+    /// Range of `--pad` (Q-94).
     #[error("Option --pad must be between 0.1 and 100 mm or 1 and 1000 px")]
     PadOutOfRange,
-    /// V35 (FR-MRK-04, Q-152).
+    /// Range of `--vline` (FR-MRK-04, Q-152).
     #[error("Option --vline must be between 0.1 and 100 mm or 1 and 1000 px")]
     VLineOutOfRange,
-    /// V22.
+    /// `--margin` with `-L`, where the driver decides.
     #[error("Option --margin can't be used with --lp")]
     MarginWithLp,
-    /// V28 (FR-EXT-02).
+    /// `--usb-serial` with another transport (FR-EXT-02).
     #[error("Option --usb-serial can only be used with --usb")]
     UsbSerialNotUsb,
-    /// V23 (FR-CLI-12).
+    /// `-q` with `--debug` (FR-CLI-12).
     #[error("Options --quiet and --debug can't be used together")]
     QuietAndDebug,
-    /// V58 (FR-CLI-12, FR-EXT-19).
+    /// `-q` with `-v` (FR-CLI-12, FR-EXT-19).
     #[error("Options --quiet and --verbose can't be used together")]
     QuietAndVerbose,
-    /// V29: `--font-margin` was removed (M11.5, Q-128).
+    /// `--font-margin` was removed (M11.5, Q-128).
     #[error("Option --font-margin was removed, use --vmargin")]
     FontMarginRemoved,
-    /// V16: `-W` without `--max-length` or `--fixed-length` for a text block (M11.9, Q-146 (1)).
+    /// `-W` without `--max-length` or `--fixed-length` for a text block (M11.9, Q-146 (1)).
     #[error("Option --wrap requires --max-length or --fixed-length")]
     WrapWithoutLength,
-    /// V16: `--rotate-repeat` without `--max-length` or `--fixed-length` for a text block (M11.10,
+    /// `--rotate-repeat` without `--max-length` or `--fixed-length` for a text block (M11.10,
     /// Q-147 (4)).
     #[error("Option --rotate-repeat requires --max-length or --fixed-length")]
     RepeatWithoutLength,
-    /// V16: `-F` without `--max-length` or `--fixed-length` for a text block (M11.11, Q-148 (1)).
+    /// `-F` without `--max-length` or `--fixed-length` for a text block (M11.11, Q-148 (1)).
     #[error("Option --flag requires --max-length or --fixed-length")]
     FlagWithoutLength,
-    /// V17: `-F` with `--rotate-repeat` for a text block (M11.11).
+    /// `-F` with `--rotate-repeat` for a text block (M11.11).
     #[error("Option --flag can't be used with --rotate-repeat")]
     FlagWithRepeat,
-    /// V19: a flag option on the command line without a `-F` text block (M11.11, Q-148 (1)).
-    #[error("Option --{0} can only be used with --flag")]
-    RequiresFlag(&'static str),
-    /// V34: `-F` with an `--angle` of the command line for a text block (M11.11, Q-148 (1)).
+    /// A flag option on the command line without a `-F` text block (M11.11, Q-148 (1)).
+    #[error("Option {0} can only be used with --flag")]
+    RequiresFlag(OptionId),
+    /// `-F` with an `--angle` of the command line for a text block (M11.11, Q-148 (1)).
     #[error("Option --angle can't be used with --flag")]
     AngleWithFlag,
-    /// V15: `-r` and `--rotate-repeat` for a text block (M11.10, Q-147 (1)).
+    /// `-r` and `--rotate-repeat` for a text block (M11.10, Q-147 (1)).
     #[error("Options --rotate and --rotate-repeat are mutually exclusive")]
     RotateAndRepeat,
-    /// V18: `-W` with `-r` or `--rotate-repeat` for a text block (M11.10, Q-147 (4)).
+    /// `-W` with `-r` or `--rotate-repeat` for a text block (M11.10, Q-147 (4)).
     #[error("Text wrap is not implemented for rotated text")]
     WrapRotated,
-    /// V33: `--angle` on the command line without a rotated text block (M11.10, Q-147 (1)).
+    /// `--angle` on the command line without a rotated text block (M11.10, Q-147 (1)).
     #[error("Option --angle requires --rotate, --rotate-repeat or --vertical")]
     AngleWithoutRotation,
-    /// V36: `--vertical` with another layout mode or `-m` for a text block (M12.4, Q-155).
-    #[error("Option --vertical can't be combined with --{0}")]
-    VerticalWith(&'static str),
-    /// V37: `--column-gap` on the command line without a `--vertical` text block (M12.4).
+    /// `--vertical` with another layout mode or `-m` for a text block (M12.4, Q-155).
+    #[error("Option --vertical can't be combined with {0}")]
+    VerticalWith(OptionId),
+    /// `--column-gap` on the command line without a `--vertical` text block (M12.4).
     #[error("Option --column-gap can only be used with --vertical")]
     ColumnGapWithoutVertical,
-    /// V38: `--vertical` with the angle 180 (M12.4, Q-155).
+    /// `--vertical` with the angle 180 (M12.4, Q-155).
     #[error("Option --vertical requires --angle 90 or 270")]
     VerticalUpsideDown,
-    /// V20: `-m` and `-W` for a text block (M11.9, Q-15).
+    /// `-m` and `-W` for a text block (M11.9, Q-15).
     #[error("Option --markdown can't be combined with --wrap")]
     MarkdownWithWrap,
-    /// V39: `--latex` with `-W` (FR-TEX-03).
+    /// `--latex` with `-W` (FR-TEX-03).
     #[error("Option --latex can't be combined with --wrap")]
     LatexWithWrap,
-    /// V40: `-` for stdin more than once (FR-TXT-08).
+    /// `-` for stdin more than once (FR-TXT-08).
     #[error("standard input can only be read once")]
     StdinTwice,
-    /// V41: the positional argument `-` with a terminal as stdin (FR-CLI-01, Q-178).
+    /// The positional argument `-` with a terminal as stdin (FR-CLI-01, Q-178).
     #[error("standard input is a terminal, use -t - to print a dash")]
     StdinIsTerminal,
-    /// V32: `--fixed-length` with `--max-length` for a text block (M11.8, Q-145 (3)).
+    /// `--fixed-length` with `--max-length` for a text block (M11.8, Q-145 (3)).
     #[error("--fixed-length cannot be combined with --max-length")]
     FixedLenWithMaxLen,
-    /// V31: `--min-font-size` larger than `--max-font-size` for a text block (M11.7, Q-144).
+    /// `--min-font-size` larger than `--max-font-size` for a text block (M11.7, Q-144).
     #[error("--min-font-size {0} is larger than --max-font-size {1}")]
     MinAboveMax(FontSize, FontSize),
-    /// V30: `--tight-lines` with `--line-spacing` or `--line-gap` for a text block (M11.6, Q-143).
+    /// `--tight-lines` with `--line-spacing` or `--line-gap` for a text block (M11.6, Q-143).
     #[error("--tight-lines cannot be combined with --line-spacing or --line-gap")]
     TightLinesWithSpacing,
     /// FR-CFG-04: Bluetooth transport from the configuration file without an address (Windows,
     /// macOS: without a port).
-    #[error("transport 'bluetooth' requires '{}'", .0.bluetooth_key())]
+    #[error("transport 'bluetooth' requires '{}'", .0.bluetooth_option().long())]
     BluetoothWithoutAddress(Platform),
-    /// V25: an option the platform hides (chapter 18).
-    #[error("Option --{} is not supported on this platform", .0.long())]
+    /// An option the platform hides (chapter 18).
+    #[error("Option {} is not supported on this platform", .0)]
     NotSupported(OptionId),
     /// FR-LP-02: unclosed quote or backslash at the end (Q-66).
     #[error("invalid value for --lp-options: '{0}'")]
     InvalidLpOptions(String),
-    /// V49 (FR-TXT-01b, Q-211): `\u` with a value that is no character for a label.
+    /// FR-TXT-01b, Q-211: `\u` with a value that is no character for a label.
     #[error(transparent)]
     InvalidCharacter(#[from] InvalidCharacter),
-    /// V53 (FR-EXT-08).
-    #[error("Option --{} requires {what} in a text, a QR code or the path of an image", .0.long(), what = placeholder(*.0, .1))]
+    /// A series without a placeholder; the option and the first placeholder (FR-EXT-08).
+    #[error("Option {} requires {what} in a text, a QR code or the path of an image", .0, what = placeholder(*.0, .1))]
     NoPlaceholder(OptionId, String),
-    /// V54 (FR-EXT-08).
+    /// A placeholder that is no column (FR-EXT-08).
     #[error(transparent)]
     UnknownPlaceholder(#[from] UnknownPlaceholder),
-    /// V55 (FR-EXT-08).
-    #[error("--{} has {count} {what}, more than {MAX_RECORDS} only with --force", .0.long(), count = .1, what = records_of(*.0))]
+    /// A long series; the option and its number of records (FR-EXT-08).
+    #[error("{} has {count} {what}, more than {MAX_RECORDS} only with --force", .0, count = .1, what = records_of(*.0))]
     TooManyRecords(OptionId, u64),
-    /// V56 (FR-EXT-09).
+    /// Both options for a series (FR-EXT-09).
     #[error("Options --sequence and --data can't be used together")]
     SequenceWithData,
-    /// V50 (FR-EXT-15): the sample of the picture of `--list-fonts` is not one line.
+    /// FR-EXT-15: the sample of the picture of `--list-fonts` is not one line.
     #[error("Option --text must be given once, with one line, for --list-fonts with --preview")]
     FontSample,
-    /// V51 (FR-EXT-15): the picture of `--list-symbols` without a word and `--force`.
+    /// FR-EXT-15: the picture of `--list-symbols` without a word and `--force`.
     #[error("Option --preview requires a word, a group or --force with --list-symbols")]
     PictureWithoutWord,
-    /// V57 (FR-EXT-13): an unknown filter of `--list-fonts`.
+    /// FR-EXT-13: an unknown filter of `--list-fonts`.
     #[error("unknown property ':{0}' for --list-fonts, use {valid}", valid = valid_filters())]
     UnknownFontProperty(String),
 }
 
 impl ValidationError {
-    /// The rule ID of the specification, e.g. `V7`.
+    /// The rule ID of the specification, e.g. `V7`; the only place that has it.
     pub fn id(&self) -> &'static str {
         match self {
             Self::ConfigAndNoConfig => "FR-CLI-11",
@@ -556,15 +555,18 @@ fn has_font_file(jobs: &[Job], config: &ConfigValues) -> bool {
         .iter()
         .position(|job| matches!(job, Job::Text(_)))
         .unwrap_or(jobs.len());
-    let replaced = |option: &str| {
+    let replaced = |option: OptionId| {
         jobs.iter()
             .take(first_text)
-            .any(|job| job.setting_option() == Some(option))
+            .any(|job| setting_option(job) == Some(option))
     };
-    let from_file = [("font", &config.font), ("code-font", &config.code_font)]
-        .into_iter()
-        .filter(|(option, _)| !replaced(option))
-        .filter_map(|(_, font)| font.as_ref());
+    let from_file = [
+        (OptionId::Font, &config.font),
+        (OptionId::CodeFont, &config.code_font),
+    ]
+    .into_iter()
+    .filter(|(option, _)| !replaced(*option))
+    .filter_map(|(_, font)| font.as_ref());
     jobs.iter()
         .filter_map(|job| match job {
             Job::Font(FontSetting::Font(font) | FontSetting::CodeFont(font)) => Some(font),
@@ -905,10 +907,7 @@ fn check_blocks(
                 return Err(ValidationError::OverlayWithFlag);
             }
             // V36, V38 (M12.4, Q-155)
-            Job::Text(_) if vertical.upright_conflict(markdown, latex).is_some() => {
-                let option = vertical
-                    .upright_conflict(markdown, latex)
-                    .unwrap_or_default();
+            Job::Text(_) if let Some(option) = upright_conflict(&vertical, markdown, latex) => {
                 return Err(ValidationError::VerticalWith(option));
             }
             Job::Text(_) if vertical.upright && vertical.angle == Angle::Half => {
@@ -974,15 +973,29 @@ fn check_blocks(
     }
     // V19: the configuration keys alone are no error
     let flag_option = jobs.iter().find_map(|job| match job {
-        Job::Vertical(
-            setting @ (VerticalSetting::FoldMarks(_) | VerticalSetting::CableDiameter(_)),
-        ) => Some(setting.option()),
+        Job::Vertical(VerticalSetting::FoldMarks(_) | VerticalSetting::CableDiameter(_)) => {
+            setting_option(job)
+        }
         _ => None,
     });
     if let (Some(option), false) = (flag_option, flag) {
         return Err(ValidationError::RequiresFlag(option));
     }
     Ok(())
+}
+
+/// The first option that `--vertical` can't be combined with (V36).
+fn upright_conflict(vertical: &Vertical, markdown: bool, latex: bool) -> Option<OptionId> {
+    [
+        (vertical.rotate, OptionId::Rotate),
+        (vertical.rotate_repeat, OptionId::RotateRepeat),
+        (vertical.wrap, OptionId::Wrap),
+        (vertical.flag, OptionId::Flag),
+        (markdown, OptionId::Markdown),
+        (latex, OptionId::Latex),
+    ]
+    .into_iter()
+    .find_map(|(applies, option)| (vertical.upright && applies).then_some(option))
 }
 
 /// V21, V22. A margin from the configuration only applies when printing via USB/Bluetooth, not to

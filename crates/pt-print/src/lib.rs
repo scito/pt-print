@@ -276,7 +276,7 @@ where
         Err(ArgsError::InvalidValue { option, value }) => {
             writeln!(
                 env.stderr,
-                "{}: invalid value for --{option}: '{value}'",
+                "{}: invalid value for {option}: '{value}'",
                 args::PROGRAM
             )?;
             return Ok(exit::FAILURE);

@@ -10,6 +10,7 @@ use crate::bidi::Direction;
 use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError, RenderEvent, plain_text};
 use crate::font_size::FontSize;
+use crate::layout_option::LayoutOption;
 use crate::length::Length;
 use crate::line::{self, Line, LineFont};
 use crate::max_len;
@@ -47,8 +48,12 @@ pub(crate) fn render_wrapped(
     let vertical = &style.vertical;
     let Some((option, limit)) = vertical
         .max_len
-        .map(|length| ("max-length", length))
-        .or_else(|| vertical.fixed_len.map(|length| ("fixed-length", length)))
+        .map(|length| (LayoutOption::MaxLen, length))
+        .or_else(|| {
+            vertical
+                .fixed_len
+                .map(|length| (LayoutOption::FixedLen, length))
+        })
     else {
         // V16 prevents this
         return plain_text(context, &plain(lines), style, false);
@@ -365,7 +370,7 @@ impl<'a> Wrapper<'a> {
         context: &mut Context<'_>,
         size: FontSize,
         limit: Length,
-        option: &'static str,
+        option: LayoutOption,
     ) -> Result<Bitmap, RenderError> {
         let resolution = self.style.resolution;
         let limit_px = limit.to_px(resolution.along);

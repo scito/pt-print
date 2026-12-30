@@ -15,8 +15,9 @@ use clap_complete::engine::{
 };
 use clap_complete::env::{CompleteEnv, EnvCompleter, Fish, Shells, Zsh};
 use pt_print_core::{
-    BluetoothConnector, DeviceDiscovery, FontProvider, Platform, SystemFonts, bluetooth_connector,
-    list_connected, list_paired_within, supported_printers, tape_widths, usb_discovery,
+    BluetoothConnector, DeviceDiscovery, FontProvider, OptionId, Platform, SystemFonts,
+    bluetooth_connector, list_connected, list_paired_within, supported_printers, tape_widths,
+    usb_discovery,
 };
 
 use crate::args::{self, PROGRAM};
@@ -73,28 +74,36 @@ fn command(platform: Platform) -> Command {
 
 /// Adds the values to suggest to an option.
 fn with_values(arg: Arg) -> Arg {
-    let id = arg.get_id().as_str().to_owned();
-    let words = args::words(&id);
-    let find: fn() -> Vec<CompletionCandidate> = match id.as_str() {
-        "font" => return arg.add(ArgValueCompleter::new(font_or_file)),
-        "text-file" | "config" | "data" => {
+    let Some(option) = args::option_of(&arg) else {
+        return arg;
+    };
+    let words = args::words(option);
+    let find: fn() -> Vec<CompletionCandidate> = match option {
+        OptionId::Font => return arg.add(ArgValueCompleter::new(font_or_file)),
+        OptionId::TextFile | OptionId::Config | OptionId::Data => {
             return arg.add(ArgValueCompleter::new(PathCompleter::file()));
         }
-        "image" | "image-scaled" | "write-png" => return arg.add(files(&["png"])),
-        "positional" => return arg.add(files(&["png", "txt", "md"])),
-        "code-font" => || with_auto(system_fonts()),
+        OptionId::Image | OptionId::ImageScaled | OptionId::WritePng => {
+            return arg.add(files(&["png"]));
+        }
+        OptionId::Positional => return arg.add(files(&["png", "txt", "md"])),
+        OptionId::CodeFont => || with_auto(system_fonts()),
         // a list, of which the last name is completed
-        "symbol-fonts" => {
+        OptionId::SymbolFonts => {
             return arg
                 .value_delimiter(',')
                 .add(ArgValueCandidates::new(|| with_auto(system_fonts())));
         }
-        "usb-serial" => || with_auto(within(|| serial_numbers(&mut usb_discovery()))),
-        "bt-address" => || with_auto(within(|| paired_printers(bluetooth_connector().as_mut()))),
-        "bt-port" => || within(|| serial_ports(bluetooth_connector().as_mut())),
-        "tape-width" | "require-tape" => || tape_widths().map(CompletionCandidate::new).collect(),
-        "model" => || supported_printers().map(CompletionCandidate::new).collect(),
-        "angle" => || ["90", "180", "270", "-90"].map(Into::into).into(),
+        OptionId::UsbSerial => || with_auto(within(|| serial_numbers(&mut usb_discovery()))),
+        OptionId::BtAddress => {
+            || with_auto(within(|| paired_printers(bluetooth_connector().as_mut())))
+        }
+        OptionId::BtPort => || within(|| serial_ports(bluetooth_connector().as_mut())),
+        OptionId::TapeWidth | OptionId::RequireTape => {
+            || tape_widths().map(CompletionCandidate::new).collect()
+        }
+        OptionId::Model => || supported_printers().map(CompletionCandidate::new).collect(),
+        OptionId::Angle => || ["90", "180", "270", "-90"].map(Into::into).into(),
         _ if words.is_empty() => return arg,
         _ => {
             return arg.add(ArgValueCandidates::new(|| {

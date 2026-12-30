@@ -2,11 +2,14 @@
 //! The options of the command line and the keys of the configuration file (FR-CLI, FR-CFG-02): one
 //! table that names every option once. The CLI and `--show-config` derive their lists from it.
 
+use std::fmt;
+
 use pt_print_render::{
     Angle, DEFAULT_IMAGE_THRESHOLD, LineDistribution, MIN_FONT_SIZE, VAlign, Vertical,
 };
 use toml::Value;
 
+use crate::arguments::TransportKind;
 use crate::request::{
     DEFAULT_CODE_FONT, DEFAULT_COPIES, DEFAULT_CUT_EVERY, DEFAULT_FONT, DEFAULT_LP_DPI,
     DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL,
@@ -261,7 +264,7 @@ options! {
 
     // printer connection
     /// Only a key: `-U`, `-B` and `-L` in one, see [`OptionId::is_option`].
-    Transport "transport" Global = || Some("usb".into());
+    Transport "transport" Global = || Some(TransportKind::Usb.name().into());
     Usb "usb" Global;
     BtAddress "bt-address" Global = UNSET;
     BtChannel "bt-channel" Global = AUTO;
@@ -270,6 +273,8 @@ options! {
     /// `--usb-serial` (FR-EXT-02).
     UsbSerial "usb-serial" Global = AUTO;
     Margin "margin" Global = AUTO;
+    /// `--feed <n>`: `--margin <n>px` (Q-107).
+    Feed "feed" Global;
     Model "model" Global = || Some(DEFAULT_MODEL.into());
     Lp "lp" Global;
     LpDpi "lp-dpi" Global = || number(DEFAULT_LP_DPI);
@@ -303,16 +308,36 @@ fn number(value: impl Into<i64>) -> Option<Value> {
     Some(Value::Integer(value.into()))
 }
 
+/// `--<long name>`, as in messages.
+impl fmt::Display for OptionId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "--{}", self.long())
+    }
+}
+
 impl OptionId {
     /// Whether the command line has it; `transport` is only a key.
     pub fn is_option(self) -> bool {
         self != Self::Transport
     }
 
+    /// The option that a `--no-…` switches off, else the option itself.
+    #[must_use]
+    pub fn switched_on(self) -> Self {
+        let on = self.long().strip_prefix("no-");
+        on.and_then(|name| Self::ALL.iter().find(|option| option.long() == name))
+            .copied()
+            .unwrap_or(self)
+    }
+
+    /// Whether it is a key of the configuration file.
+    pub fn is_key(self) -> bool {
+        self.key_default().is_some()
+    }
+
     /// The keys of the configuration file in the order of the README (FR-CFG-02).
     pub fn keys() -> impl Iterator<Item = Self> {
-        let all = Self::ALL.iter().copied();
-        all.filter(|option| option.key_default().is_some())
+        Self::ALL.iter().copied().filter(|option| option.is_key())
     }
 
     /// The option of a key of the configuration file.
@@ -348,7 +373,8 @@ mod tests {
                 continue;
             }
             if let Some(name) = off.long().strip_prefix("no-") {
-                let on = OptionId::ALL.iter().find(|on| on.long() == name).unwrap();
+                let on = off.switched_on();
+                assert_eq!(on.long(), name);
                 assert_eq!(on.scope(), off.scope(), "{name}");
                 assert_eq!(off.default_value(), None, "{name}");
             }

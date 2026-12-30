@@ -6,6 +6,7 @@ use pt_print_render::{
     unescape_unicode,
 };
 
+use crate::options::OptionId;
 use crate::records::Filler;
 use crate::{TextFile, TextFileKind, ValidationError};
 
@@ -37,7 +38,7 @@ pub struct JobListBuilder {
     /// The blocks from files and stdin (FR-TXT-08, FR-CLI-01).
     text_files: Vec<TextFile>,
     /// The first setting between a text block and its `-n` (V26).
-    setting_inside_block: Option<&'static str>,
+    setting_inside_block: Option<OptionId>,
 }
 
 impl JobListBuilder {
@@ -80,7 +81,7 @@ impl JobListBuilder {
         let other = settings
             .iter()
             .find(|job| !matches!(job, Job::Font(_)))
-            .and_then(Job::setting_option);
+            .and_then(setting_option);
         self.setting_inside_block = self.setting_inside_block.or(other);
         if let Some(Job::Text(block)) = before.last_mut() {
             let fonts = settings.iter().filter_map(|job| match job {
@@ -97,9 +98,9 @@ impl JobListBuilder {
         }
     }
 
-    /// The long name of the first setting between a text block and an `-n` that continues it, other
+    /// The first setting between a text block and an `-n` that continues it, other
     /// than the options of the font.
-    pub fn setting_inside_block(&self) -> Option<&'static str> {
+    pub fn setting_inside_block(&self) -> Option<OptionId> {
         self.setting_inside_block
     }
 
@@ -188,23 +189,77 @@ fn lines(text: &str) -> impl Iterator<Item = String> + '_ {
     text.split('\n').map(str::to_owned)
 }
 
+/// The option of a job that is a setting for the following text blocks (`-a` and the options of
+/// FR-TXT-07) and renders nothing; `None` for print commands (V26, V44).
+pub(crate) fn setting_option(job: &Job) -> Option<OptionId> {
+    use OptionId as Id;
+    use VerticalSetting as Setting;
+    let switch = |on: bool, yes, no| if on { yes } else { no };
+    Some(match job {
+        Job::Align(_) => Id::Align,
+        Job::Font(FontSetting::Font(_)) => Id::Font,
+        Job::Font(FontSetting::CodeFont(_)) => Id::CodeFont,
+        Job::Font(FontSetting::SymbolFonts(_)) => Id::SymbolFonts,
+        Job::Font(FontSetting::Size(_)) => Id::FontSize,
+        Job::Vertical(setting) => match *setting {
+            Setting::VAlign(_) => Id::VAlign,
+            Setting::Distribution(_) => Id::LineDistribution,
+            Setting::Spacing(_) => Id::LineSpacing,
+            Setting::Gap(_) => Id::LineGap,
+            Setting::VBox(_) => Id::VBox,
+            Setting::VMargin(_) => Id::VMargin,
+            Setting::TightLines(on) => switch(on, Id::TightLines, Id::NoTightLines),
+            Setting::MaxLen(_) => Id::MaxLen,
+            Setting::MaxFontSize(_) => Id::MaxFontSize,
+            Setting::MinFontSize(_) => Id::MinFontSize,
+            Setting::FixedLen(_) => Id::FixedLen,
+            Setting::Wrap(on) => switch(on, Id::Wrap, Id::NoWrap),
+            Setting::Rotate(on) => switch(on, Id::Rotate, Id::NoRotate),
+            Setting::RotateRepeat(on) => switch(on, Id::RotateRepeat, Id::NoRotateRepeat),
+            Setting::Angle(_) => Id::Angle,
+            Setting::Flag(on) => switch(on, Id::Flag, Id::NoFlag),
+            Setting::FoldMarks(on) => switch(on, Id::FoldMarks, Id::NoFoldMarks),
+            Setting::CableDiameter(_) => Id::CableDiameter,
+            Setting::Invert(on) => switch(on, Id::Invert, Id::NoInvert),
+            Setting::Upright(on) => switch(on, Id::Vertical, Id::NoVertical),
+            Setting::ColumnGap(_) => Id::ColumnGap,
+            Setting::DrawViewBox(_) => Id::DrawViewBox,
+            Setting::DrawStroke(_) => Id::DrawStroke,
+            Setting::DrawFill(on) => switch(on, Id::DrawFill, Id::NoDrawFill),
+            Setting::ImageThreshold(_) => Id::ImageThreshold,
+            Setting::Dither(dither) => switch(
+                dither != pt_print_render::Dither::Off,
+                Id::Dither,
+                Id::NoDither,
+            ),
+            Setting::Frame(frame) => switch(frame.is_some(), Id::Frame, Id::NoFrame),
+            Setting::FrameStroke(_) => Id::FrameStroke,
+            Setting::Ligatures(_) => Id::Ligatures,
+            Setting::Direction(_) => Id::Direction,
+        },
+        _ => return None,
+    })
+}
+
 /// The settings of the only label without `--multi-label` (FR-CLI-03, Q-194): each once, before
 /// all print commands, as they apply to the whole label.
 ///
 /// # Errors
-/// The long name of the first option that is given with different values; the positive form of a
-/// switch.
-pub(crate) fn label_settings(jobs: &[Job]) -> Result<Vec<Job>, &'static str> {
-    let name = |job: &Job| {
-        job.setting_option()
-            .map(|option| option.strip_prefix("no-").unwrap_or(option))
-    };
+/// The first option that is given with different values; the positive form of a switch.
+pub(crate) fn label_settings(jobs: &[Job]) -> Result<Vec<Job>, OptionId> {
+    let option = |job: &Job| setting_option(job).map(OptionId::switched_on);
     let mut settings: Vec<Job> = Vec::new();
-    for job in jobs.iter().filter(|job| !job.is_visible()) {
-        match settings.iter().find(|earlier| name(earlier) == name(job)) {
+    for job in jobs {
+        let Some(setting) = option(job) else {
+            continue;
+        };
+        match settings
+            .iter()
+            .find(|earlier| option(earlier) == Some(setting))
+        {
             None => settings.push(job.clone()),
             Some(earlier) if earlier == job => {}
-            Some(_) => return Err(name(job).unwrap_or_default()),
+            Some(_) => return Err(setting),
         }
     }
     Ok(settings)
@@ -379,7 +434,7 @@ mod tests {
         builder.text("a");
         builder.align(Align::Right);
         builder.newline("b");
-        assert_eq!(builder.setting_inside_block(), Some("align"));
+        assert_eq!(builder.setting_inside_block(), Some(OptionId::Align));
         assert_eq!(
             builder.build(),
             vec![text(&["a", "b"]), Job::Align(Align::Right)]
@@ -427,7 +482,7 @@ mod tests {
         builder.font(FontSetting::Font("X".into()));
         builder.align(Align::Right);
         builder.newline("b");
-        assert_eq!(builder.setting_inside_block(), Some("align"));
+        assert_eq!(builder.setting_inside_block(), Some(OptionId::Align));
     }
 
     #[test]
@@ -447,8 +502,8 @@ mod tests {
         let twice = |a, b| label_settings(&[a, text(&["a"]), b]);
         assert_eq!(
             twice(Job::Align(Align::Left), Job::Align(Align::Right)),
-            Err("align")
+            Err(OptionId::Align)
         );
-        assert_eq!(twice(invert(true), invert(false)), Err("invert"));
+        assert_eq!(twice(invert(true), invert(false)), Err(OptionId::Invert));
     }
 }

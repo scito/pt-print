@@ -50,14 +50,14 @@ pub enum ConfigError {
         key: String,
     },
     /// A key that was removed (V29).
-    #[error("config file '{}': key '{key}' was removed, use '{instead}'", .file.display())]
+    #[error("config file '{}': key '{key}' was removed, use '{}'", .file.display(), .instead.long())]
     RemovedKey {
         /// The file.
         file: PathBuf,
         /// The key.
         key: String,
         /// The key to use instead.
-        instead: &'static str,
+        instead: OptionId,
     },
     /// Wrong type or invalid value.
     #[error("config file '{}': invalid value for '{key}'", .file.display())]
@@ -74,12 +74,12 @@ pub enum ConfigError {
         file: PathBuf,
     },
     /// Windows, macOS: `transport = "bluetooth"` without `bt-port`.
-    #[error("config file '{}': transport 'bluetooth' requires '{key}'", .file.display())]
+    #[error("config file '{}': transport 'bluetooth' requires '{}'", .file.display(), .key.long())]
     BluetoothWithoutAddress {
         /// The file.
         file: PathBuf,
         /// The missing key of the platform.
-        key: &'static str,
+        key: OptionId,
     },
 }
 
@@ -136,11 +136,11 @@ pub fn parse_config(
             key: key.clone(),
         };
         // V29: removed in M11.5 (Q-128)
-        if key == "font-margin" {
+        if key == OptionId::FontMargin.long() {
             return Err(ConfigError::RemovedKey {
                 file: file.to_owned(),
                 key: key.clone(),
-                instead: "vmargin",
+                instead: OptionId::VMargin,
             });
         }
         let ok = set(&mut values, key, value).ok_or_else(|| ConfigError::UnknownKey {
@@ -167,7 +167,7 @@ pub fn parse_config(
     {
         return Err(ConfigError::BluetoothWithoutAddress {
             file: file.to_owned(),
-            key: platform.bluetooth_key(),
+            key: platform.bluetooth_option(),
         });
     }
     Ok(values)
@@ -364,12 +364,7 @@ pub(crate) fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option
         "quiet" => assign(&mut values.quiet, value.as_bool()),
         "transport" => assign(
             &mut values.transport,
-            value.as_str().and_then(|transport| match transport {
-                "usb" => Some(TransportKind::Usb),
-                "bluetooth" => Some(TransportKind::Bluetooth),
-                "lp" => Some(TransportKind::Lp),
-                _ => None,
-            }),
+            value.as_str().and_then(TransportKind::parse),
         ),
         "bt-address" => assign(
             &mut values.bt_address,

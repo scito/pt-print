@@ -143,14 +143,14 @@ pub enum ArgsError {
     /// Number of a new option not valid (FR-CLI-10, exit 1).
     InvalidValue {
         /// Long option name.
-        option: &'static str,
+        option: OptionId,
         /// The value as given.
         value: String,
     },
     /// Not a width of `--tape-width` or `--require-tape` (FR-OUT-02, Q-191 (7), exit 1).
     InvalidTapeWidth {
         /// The option.
-        option: &'static str,
+        option: OptionId,
         /// The value as given.
         value: String,
     },
@@ -209,7 +209,7 @@ pub fn command_for(platform: Platform) -> Command {
     // `mut_args` keeps the order of the definition (README, NFR-07); `mut_arg` would move the
     // hidden options to the end.
     definition(platform).mut_args(|arg| {
-        let hidden = options().any(|(option, id)| arg.get_id() == id && !platform.supports(option));
+        let hidden = option_of(&arg).is_some_and(|option| !platform.supports(option));
         // `--font-margin` stays hidden everywhere (removed, V29)
         let hidden = hidden || arg.is_hide_set();
         arg.hide(hidden)
@@ -221,7 +221,7 @@ pub fn command_for(platform: Platform) -> Command {
 /// generated from [`command_for`] (FR-CLI-05, Q-205).
 pub(crate) fn program_command(platform: Platform) -> Command {
     command_for(platform).mut_args(|arg| {
-        if arg.get_id() == "feed" {
+        if option_of(&arg) == Some(OptionId::Feed) {
             arg.hide(true)
         } else {
             arg
@@ -778,14 +778,23 @@ fn definition(platform: Platform) -> Command {
         ])
 }
 
-/// The options with their `clap` IDs: the long names, except for the positional arguments.
-fn options() -> impl Iterator<Item = (OptionId, &'static str)> {
+/// The options of the command line.
+fn options() -> impl Iterator<Item = OptionId> {
     let all = OptionId::ALL.iter().copied();
     all.filter(|option| option.is_option())
-        .map(|option| match option {
-            OptionId::Positional => (option, "positional"),
-            _ => (option, option.long()),
-        })
+}
+
+/// The `clap` ID of an option: its long name, except for the positional arguments.
+fn id(option: OptionId) -> &'static str {
+    match option {
+        OptionId::Positional => "positional",
+        _ => option.long(),
+    }
+}
+
+/// The option of a `clap` ID.
+pub(crate) fn option_of(arg: &Arg) -> Option<OptionId> {
+    options().find(|option| arg.get_id() == id(*option))
 }
 
 /// Parses the command line (including the program name in `args[0]`) with the option set of
@@ -810,64 +819,44 @@ where
             };
         }
     };
+    let verbose = is_given(&matches, OptionId::Verbose);
     // after parsing, so that -v counts after -V too (FR-EXT-19); the help comes first
-    if matches.get_flag("version") {
-        return Ok(Parsed::Version {
-            verbose: matches.get_flag("verbose"),
-        });
+    if is_given(&matches, OptionId::Version) {
+        return Ok(Parsed::Version { verbose });
     }
     let lists = [
-        "list-supported",
-        "list-symbols",
-        "list-fonts",
-        "list-connected-usb",
-        "list-bluetooth",
-        "list-ports",
+        OptionId::ListSupported,
+        OptionId::ListSymbols,
+        OptionId::ListFonts,
+        OptionId::ListConnectedUsb,
+        OptionId::ListBluetooth,
+        OptionId::ListPorts,
     ];
     // V58 before the lists (FR-CLI-12, FR-EXT-19); the help and the version come first.
-    if lists.iter().any(|id| is_given(&matches, id)) {
-        pt_print_core::check_quiet_and_verbose(
-            matches.get_flag("quiet"),
-            matches.get_flag("verbose"),
-        )
-        .map_err(ArgsError::Validation)?;
+    if lists.iter().any(|list| is_given(&matches, *list)) {
+        pt_print_core::check_quiet_and_verbose(is_given(&matches, OptionId::Quiet), verbose)
+            .map_err(ArgsError::Validation)?;
     }
-    if matches.get_flag("list-supported") {
-        return Ok(Parsed::ListSupported {
-            verbose: matches.get_flag("verbose"),
-        });
+    if is_given(&matches, OptionId::ListSupported) {
+        return Ok(Parsed::ListSupported { verbose });
     }
-    if matches.contains_id("list-symbols") {
-        return list(&matches, "list-symbols").map(Parsed::ListSymbols);
+    if is_given(&matches, OptionId::ListSymbols) {
+        return list(&matches, OptionId::ListSymbols).map(Parsed::ListSymbols);
     }
-    if matches.contains_id("list-fonts") {
-        let words = matches.get_many::<String>("list-fonts");
+    if is_given(&matches, OptionId::ListFonts) {
+        let words = matches.get_many::<String>(id(OptionId::ListFonts));
         let words: Vec<&str> = words.unwrap_or_default().map(String::as_str).collect();
         let query = FontQuery::parse(&words).map_err(ArgsError::Validation)?;
-        return list(&matches, "list-fonts").map(|list| Parsed::ListFonts(list, query));
+        return list(&matches, OptionId::ListFonts).map(|list| Parsed::ListFonts(list, query));
     }
-    if matches.get_flag("list-connected-usb") {
-        return Ok(Parsed::ListConnected {
-            verbose: matches.get_flag("verbose"),
-        });
+    if is_given(&matches, OptionId::ListConnectedUsb) {
+        return Ok(Parsed::ListConnected { verbose });
     }
-    for (id, option, parsed) in [
-        (
-            "list-ports",
-            OptionId::ListPorts,
-            Parsed::ListPorts {
-                verbose: matches.get_flag("verbose"),
-            },
-        ),
-        (
-            "list-bluetooth",
-            OptionId::ListBluetooth,
-            Parsed::ListBluetooth {
-                verbose: matches.get_flag("verbose"),
-            },
-        ),
+    for (option, parsed) in [
+        (OptionId::ListPorts, Parsed::ListPorts { verbose }),
+        (OptionId::ListBluetooth, Parsed::ListBluetooth { verbose }),
     ] {
-        if matches.get_flag(id) {
+        if is_given(&matches, option) {
             // V25: hidden on the other platforms, but parsed to name it.
             return if platform.supports(option) {
                 Ok(parsed)
@@ -876,22 +865,23 @@ where
             };
         }
     }
-    if matches.get_flag("usage") {
+    if is_given(&matches, OptionId::Usage) {
         return Ok(Parsed::Usage);
     }
     to_arguments(&matches, platform).map(|args| Parsed::Run(Box::new(args)))
 }
 
-/// The words of the list `id` and its picture. Other options are ignored, `-t` and `-s` too
+/// The words of `list` and its picture. Other options are ignored, `-t` and `-s` too
 /// without `--preview` (FR-EXT-15, Q-231 (8)).
-fn list(matches: &ArgMatches, id: &str) -> Result<List, ArgsError> {
-    let values = |id: &str| -> Vec<&str> {
-        let values = matches.get_many::<String>(id).unwrap_or_default();
+fn list(matches: &ArgMatches, list: OptionId) -> Result<List, ArgsError> {
+    let values = |option: OptionId| -> Vec<&str> {
+        let values = matches.get_many::<String>(id(option)).unwrap_or_default();
         values.map(String::as_str).collect()
     };
-    let words = values(id).join(" ").trim().to_owned();
-    let [force, verbose, quiet] = ["force", "verbose", "quiet"].map(|id| matches.get_flag(id));
-    if !matches.get_flag("preview") {
+    let words = values(list).join(" ").trim().to_owned();
+    let [force, verbose, quiet] = [OptionId::Force, OptionId::Verbose, OptionId::Quiet]
+        .map(|option| is_given(matches, option));
+    if !is_given(matches, OptionId::Preview) {
         return Ok(List {
             words,
             force,
@@ -900,12 +890,15 @@ fn list(matches: &ArgMatches, id: &str) -> Result<List, ArgsError> {
             picture: None,
         });
     }
-    let sample = if id == "list-fonts" {
-        pt_print_core::font_sample(&values("text"), matches.contains_id("newline"))
+    let sample = if list == OptionId::ListFonts {
+        pt_print_core::font_sample(
+            &values(OptionId::Text),
+            is_given(matches, OptionId::Newline),
+        )
     } else {
         pt_print_core::check_symbol_picture(&words, force).map(|()| None)
     };
-    let size = values("font-size").pop().map(str::to_owned);
+    let size = values(OptionId::FontSize).pop().map(str::to_owned);
     Ok(List {
         picture: Some(Picture {
             sample: sample.map_err(ArgsError::Validation)?,
@@ -923,19 +916,20 @@ pub fn usage(platform: Platform) -> String {
     format!("{}\n", command_for(platform).render_usage())
 }
 
-fn is_given(matches: &ArgMatches, id: &str) -> bool {
-    matches.value_source(id) == Some(clap::parser::ValueSource::CommandLine)
+fn is_given(matches: &ArgMatches, option: OptionId) -> bool {
+    matches.value_source(id(option)) == Some(clap::parser::ValueSource::CommandLine)
 }
 
-fn string(matches: &ArgMatches, id: &str) -> Option<String> {
-    matches.get_one::<String>(id).cloned()
+/// The last value of an option.
+fn string(matches: &ArgMatches, option: OptionId) -> Option<String> {
+    matches.get_one::<String>(id(option)).cloned()
 }
 
 /// `--usb-serial`: not empty (FR-EXT-02), `None` for `auto`, which has no abbreviations (Q-207).
 fn usb_serial(matches: &ArgMatches) -> Result<Option<String>, ArgsError> {
-    match string(matches, "usb-serial") {
+    match string(matches, OptionId::UsbSerial) {
         Some(value) if value.is_empty() => Err(ArgsError::InvalidValue {
-            option: "usb-serial",
+            option: OptionId::UsbSerial,
             value,
         }),
         Some(value) if value == AUTO => Ok(None),
@@ -944,22 +938,22 @@ fn usb_serial(matches: &ArgMatches) -> Result<Option<String>, ArgsError> {
 }
 
 /// The last value of an option, completed if it abbreviates a word (Q-187).
-fn word_given<'a>(matches: &'a ArgMatches, id: &str) -> Option<&'a str> {
+fn word_given(matches: &ArgMatches, option: OptionId) -> Option<&str> {
     matches
-        .get_one::<String>(id)
-        .map(|value| full_word(id, value))
+        .get_one::<String>(id(option))
+        .map(|value| full_word(option, value))
 }
 
 /// Last command-line index of an argument (for "last one wins" between switch pairs).
-fn last_index(matches: &ArgMatches, id: &str) -> Option<usize> {
-    if !is_given(matches, id) {
+fn last_index(matches: &ArgMatches, option: OptionId) -> Option<usize> {
+    if !is_given(matches, option) {
         return None;
     }
-    matches.indices_of(id).and_then(Iterator::max)
+    matches.indices_of(id(option)).and_then(Iterator::max)
 }
 
 /// `-m` vs. `--no-markdown` and friends: the later one wins (FR-CFG-03).
-fn switch(matches: &ArgMatches, on: &str, off: &str) -> Option<bool> {
+fn switch(matches: &ArgMatches, on: OptionId, off: OptionId) -> Option<bool> {
     match (last_index(matches, on), last_index(matches, off)) {
         (None, None) => None,
         (on, off) => Some(on > off),
@@ -970,13 +964,11 @@ fn switch(matches: &ArgMatches, on: &str, off: &str) -> Option<bool> {
 /// given.
 fn strict_number<T: FromStr + PartialOrd>(
     matches: &ArgMatches,
-    id: &'static str,
+    option: OptionId,
     range: RangeInclusive<T>,
 ) -> Result<Option<T>, ArgsError> {
-    string(matches, id)
-        .map(|value| {
-            strict_digits(&value, &range).ok_or(ArgsError::InvalidValue { option: id, value })
-        })
+    string(matches, option)
+        .map(|value| strict_digits(&value, &range).ok_or(ArgsError::InvalidValue { option, value }))
         .transpose()
 }
 
@@ -988,30 +980,30 @@ fn strict_digits<T: FromStr + PartialOrd>(text: &str, range: &RangeInclusive<T>)
 }
 
 /// Strict positive integer (FR-CLI-10).
-fn strict_positive(matches: &ArgMatches, id: &'static str) -> Result<Option<u32>, ArgsError> {
-    strict_number(matches, id, 1..=u32::MAX)
+fn strict_positive(matches: &ArgMatches, option: OptionId) -> Result<Option<u32>, ArgsError> {
+    strict_number(matches, option, 1..=u32::MAX)
 }
 
 /// `--font-size`: `auto` or 0 (automatic) or 0.01–144 with up to two decimal places (FR-CLI-02, Q-129).
 fn font_size(value: String) -> Result<FontSize, ArgsError> {
-    let size = if full_word("font-size", &value) == AUTO {
+    let size = if full_word(OptionId::FontSize, &value) == AUTO {
         Some(FontSize::AUTOMATIC)
     } else {
         FontSize::parse(&value)
     };
     size.ok_or(ArgsError::InvalidValue {
-        option: "font-size",
+        option: OptionId::FontSize,
         value,
     })
 }
 
 /// `--qr-ecc`: `low`, `medium`, `quartile` or `high` in any case, also abbreviated (FR-QR-01).
 fn qr_ecc(matches: &ArgMatches) -> Result<Option<QrEcc>, ArgsError> {
-    string(matches, "qr-ecc")
+    string(matches, OptionId::QrEcc)
         .map(|text| {
-            QrEcc::parse(full_word("qr-ecc", &text.to_ascii_lowercase())).ok_or(
+            QrEcc::parse(full_word(OptionId::QrEcc, &text.to_ascii_lowercase())).ok_or(
                 ArgsError::InvalidValue {
-                    option: "qr-ecc",
+                    option: OptionId::QrEcc,
                     value: text,
                 },
             )
@@ -1021,42 +1013,42 @@ fn qr_ecc(matches: &ArgMatches) -> Result<Option<QrEcc>, ArgsError> {
 
 /// `-N`: a channel ≥ 1 or `auto` (FR-BT-01, FR-BT-03).
 fn bt_channel(matches: &ArgMatches) -> Result<Option<BtChannel>, ArgsError> {
-    if word_given(matches, "bt-channel") == Some(AUTO) {
+    if word_given(matches, OptionId::BtChannel) == Some(AUTO) {
         return Ok(Some(BtChannel::Auto));
     }
-    Ok(strict_positive(matches, "bt-channel")?.map(BtChannel::Fixed))
+    Ok(strict_positive(matches, OptionId::BtChannel)?.map(BtChannel::Fixed))
 }
 
 /// `--cut-every`: 0–99, `none` = 0 (FR-OUT-05).
 fn cut_every(matches: &ArgMatches) -> Result<Option<u32>, ArgsError> {
-    if word_given(matches, "cut-every") == Some(NONE) {
+    if word_given(matches, OptionId::CutEvery) == Some(NONE) {
         return Ok(Some(0));
     }
-    strict_number(matches, "cut-every", 0..=MAX_CUT_EVERY)
+    strict_number(matches, OptionId::CutEvery, 0..=MAX_CUT_EVERY)
 }
 
 /// `--text-threshold`: 1–100 (FR-TXT-06), `None` for `auto`.
 fn text_threshold(matches: &ArgMatches) -> Result<Option<u8>, ArgsError> {
-    if word_given(matches, "text-threshold") == Some(AUTO) {
+    if word_given(matches, OptionId::TextThreshold) == Some(AUTO) {
         return Ok(None);
     }
-    strict_number(matches, "text-threshold", 1..=MAX_TEXT_THRESHOLD)
+    strict_number(matches, OptionId::TextThreshold, 1..=MAX_TEXT_THRESHOLD)
 }
 
 /// `--timeout`: seconds, `none` = 0 (no limit), `None` for `auto` (FR-CLI-02).
 fn timeout(matches: &ArgMatches) -> Result<Option<u32>, ArgsError> {
-    match word_given(matches, "timeout") {
+    match word_given(matches, OptionId::Timeout) {
         Some(AUTO) => Ok(None),
         Some(NONE) => Ok(Some(0)),
-        _ => strict_number(matches, "timeout", 0..=u32::MAX),
+        _ => strict_number(matches, OptionId::Timeout, 0..=u32::MAX),
     }
 }
 
 /// `--measure-extra`: at most 100 characters, no line break (Q-141).
 fn measure_extra(matches: &ArgMatches) -> Result<Option<String>, ArgsError> {
-    match string(matches, "measure-extra") {
+    match string(matches, OptionId::MeasureExtra) {
         Some(value) if !measure_extra_valid(&value) => Err(ArgsError::InvalidValue {
-            option: "measure-extra",
+            option: OptionId::MeasureExtra,
             value,
         }),
         value => Ok(value),
@@ -1065,10 +1057,10 @@ fn measure_extra(matches: &ArgMatches) -> Result<Option<String>, ArgsError> {
 
 /// `--sequence <from>:<to>[:<step>]` (FR-EXT-08).
 fn sequence(matches: &ArgMatches) -> Result<Option<Sequence>, ArgsError> {
-    string(matches, "sequence")
+    string(matches, OptionId::Sequence)
         .map(|value| {
             Sequence::parse(&value).ok_or(ArgsError::InvalidValue {
-                option: "sequence",
+                option: OptionId::Sequence,
                 value,
             })
         })
@@ -1078,7 +1070,7 @@ fn sequence(matches: &ArgMatches) -> Result<Option<Sequence>, ArgsError> {
 /// `--tape-width <mm>`, `--require-tape <mm>`: a tape of the table (FR-OUT-02, FR-EXT-10, Q-190).
 fn tape_width(
     matches: &ArgMatches,
-    option: &'static str,
+    option: OptionId,
 ) -> Result<Option<&'static TapeInfo>, ArgsError> {
     string(matches, option)
         .map(|value| tape_of_width(&value).ok_or(ArgsError::InvalidTapeWidth { option, value }))
@@ -1088,19 +1080,20 @@ fn tape_width(
 /// `--margin <length>` or `--feed <px>` (= `--margin <px>px`, Q-107), the later one wins; `None`
 /// also for `--margin auto`, which the core tells from a missing option (Q-187).
 fn margin(matches: &ArgMatches) -> Result<Option<Ends>, ArgsError> {
-    let margin = string(matches, "margin")
-        .filter(|value| full_word("margin", value) != AUTO)
+    let margin = string(matches, OptionId::Margin)
+        .filter(|value| full_word(OptionId::Margin, value) != AUTO)
         .map(|value| {
             Ends::parse(&value).ok_or(ArgsError::InvalidValue {
-                option: "margin",
+                option: OptionId::Margin,
                 value,
             })
         })
         .transpose()?;
     // `--feed` keeps one value (Q-142)
-    let feed = strict_number(matches, "feed", 0..=u32::MAX)?.map(|px| Ends::both(Length::Px(px)));
+    let feed =
+        strict_number(matches, OptionId::Feed, 0..=u32::MAX)?.map(|px| Ends::both(Length::Px(px)));
     Ok(
-        if last_index(matches, "feed") > last_index(matches, "margin") {
+        if last_index(matches, OptionId::Feed) > last_index(matches, OptionId::Margin) {
             feed
         } else {
             margin
@@ -1117,15 +1110,15 @@ const AUTO: &str = "auto";
 const NONE: &str = "none";
 
 /// The fixed words an option takes besides numbers and lengths (FR-CLI-10, Q-187).
-pub(crate) fn words(option: &str) -> &'static [&'static str] {
+pub(crate) fn words(option: OptionId) -> &'static [&'static str] {
     match option {
-        "align" => &["left", "center", "right"],
-        "valign" => &["center", "top", "bottom"],
-        "line-distribution" => &["around", "evenly", "between", "stack"],
-        "ligatures" => &["standard", "all"],
-        "direction" => &[AUTO, "ltr", "rtl"],
-        "vbox" => &["ink", "measure", "font", "cap"],
-        "frame" => &[
+        OptionId::Align => &["left", "center", "right"],
+        OptionId::VAlign => &["center", "top", "bottom"],
+        OptionId::LineDistribution => &["around", "evenly", "between", "stack"],
+        OptionId::Ligatures => &["standard", "all"],
+        OptionId::Direction => &[AUTO, "ltr", "rtl"],
+        OptionId::VBox => &["ink", "measure", "font", "cap"],
+        OptionId::Frame => &[
             "square",
             "round",
             "double",
@@ -1136,21 +1129,31 @@ pub(crate) fn words(option: &str) -> &'static [&'static str] {
             "thick-thin-round",
             "thin-thick-round",
         ],
-        "overlay" => &["black", "white"],
-        "dither" => &["pairs", "fine"],
-        "qr-ecc" => &["low", "medium", "quartile", "high"],
-        "font-size" | "text-threshold" | "margin" | "bt-address" | "bt-channel"
-        | "line-spacing" | "line-gap" | "column-gap" => &[AUTO],
-        "timeout" => &[AUTO, NONE],
-        "cut-every" | "max-length" | "fixed-length" | "max-font-size" | "cable-diameter"
-        | "draw-viewbox" => &[NONE],
+        OptionId::Overlay => &["black", "white"],
+        OptionId::Dither => &["pairs", "fine"],
+        OptionId::QrEcc => &["low", "medium", "quartile", "high"],
+        OptionId::FontSize
+        | OptionId::TextThreshold
+        | OptionId::Margin
+        | OptionId::BtAddress
+        | OptionId::BtChannel
+        | OptionId::LineSpacing
+        | OptionId::LineGap
+        | OptionId::ColumnGap => &[AUTO],
+        OptionId::Timeout => &[AUTO, NONE],
+        OptionId::CutEvery
+        | OptionId::MaxLen
+        | OptionId::FixedLen
+        | OptionId::MaxFontSize
+        | OptionId::CableDiameter
+        | OptionId::DrawViewBox => &[NONE],
         _ => &[],
     }
 }
 
 /// `value`, or the word of `option` it abbreviates if there is only one (FR-CLI-10, Q-187). An
 /// ambiguous abbreviation stays as it is and is an invalid value (Q-188 (2)).
-fn full_word<'a>(option: &str, value: &'a str) -> &'a str {
+fn full_word(option: OptionId, value: &str) -> &str {
     let words = words(option);
     if value.is_empty() || words.contains(&value) {
         return value;
@@ -1168,92 +1171,100 @@ fn size_limit(value: &str) -> Option<FontSize> {
 }
 
 /// An option of the vertical placement (FR-TXT-07): unknown or out-of-range values are invalid.
-fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetting, ArgsError> {
+fn vertical_setting(option: OptionId, value: String) -> Result<VerticalSetting, ArgsError> {
     let word = full_word(option, &value);
     let setting = match option {
-        "valign" => VAlign::parse(word).map(VerticalSetting::VAlign),
-        "line-distribution" => LineDistribution::parse(word).map(VerticalSetting::Distribution),
-        "ligatures" => Ligatures::parse(word).map(VerticalSetting::Ligatures),
-        "direction" => Direction::parse(word).map(VerticalSetting::Direction),
-        "vbox" => VBox::parse(word).map(VerticalSetting::VBox),
-        "tight-lines" => Some(VerticalSetting::TightLines(true)),
+        OptionId::VAlign => VAlign::parse(word).map(VerticalSetting::VAlign),
+        OptionId::LineDistribution => {
+            LineDistribution::parse(word).map(VerticalSetting::Distribution)
+        }
+        OptionId::Ligatures => Ligatures::parse(word).map(VerticalSetting::Ligatures),
+        OptionId::Direction => Direction::parse(word).map(VerticalSetting::Direction),
+        OptionId::VBox => VBox::parse(word).map(VerticalSetting::VBox),
+        OptionId::TightLines => Some(VerticalSetting::TightLines(true)),
         // M11.7: `none` is no limit (Q-144 (1))
-        "max-length" if word == NONE => Some(VerticalSetting::MaxLen(None)),
-        "max-font-size" if word == NONE => Some(VerticalSetting::MaxFontSize(None)),
-        "fixed-length" if word == NONE => Some(VerticalSetting::FixedLen(None)),
-        "wrap" => Some(VerticalSetting::Wrap(true)),
-        "no-wrap" => Some(VerticalSetting::Wrap(false)),
-        "rotate" => Some(VerticalSetting::Rotate(true)),
-        "no-rotate" => Some(VerticalSetting::Rotate(false)),
-        "rotate-repeat" => Some(VerticalSetting::RotateRepeat(true)),
-        "no-rotate-repeat" => Some(VerticalSetting::RotateRepeat(false)),
-        "angle" => Angle::parse(&value).map(VerticalSetting::Angle),
-        "flag" => Some(VerticalSetting::Flag(true)),
-        "no-flag" => Some(VerticalSetting::Flag(false)),
-        "fold-marks" => Some(VerticalSetting::FoldMarks(true)),
-        "no-fold-marks" => Some(VerticalSetting::FoldMarks(false)),
-        "cable-diameter" if word == NONE => Some(VerticalSetting::CableDiameter(None)),
-        "cable-diameter" => Length::parse(&value)
+        OptionId::MaxLen if word == NONE => Some(VerticalSetting::MaxLen(None)),
+        OptionId::MaxFontSize if word == NONE => Some(VerticalSetting::MaxFontSize(None)),
+        OptionId::FixedLen if word == NONE => Some(VerticalSetting::FixedLen(None)),
+        OptionId::Wrap => Some(VerticalSetting::Wrap(true)),
+        OptionId::NoWrap => Some(VerticalSetting::Wrap(false)),
+        OptionId::Rotate => Some(VerticalSetting::Rotate(true)),
+        OptionId::NoRotate => Some(VerticalSetting::Rotate(false)),
+        OptionId::RotateRepeat => Some(VerticalSetting::RotateRepeat(true)),
+        OptionId::NoRotateRepeat => Some(VerticalSetting::RotateRepeat(false)),
+        OptionId::Angle => Angle::parse(&value).map(VerticalSetting::Angle),
+        OptionId::Flag => Some(VerticalSetting::Flag(true)),
+        OptionId::NoFlag => Some(VerticalSetting::Flag(false)),
+        OptionId::FoldMarks => Some(VerticalSetting::FoldMarks(true)),
+        OptionId::NoFoldMarks => Some(VerticalSetting::FoldMarks(false)),
+        OptionId::CableDiameter if word == NONE => Some(VerticalSetting::CableDiameter(None)),
+        OptionId::CableDiameter => Length::parse(&value)
             .filter(|diameter| cable_diameter_in_range(*diameter))
             .map(|diameter| VerticalSetting::CableDiameter(Some(diameter))),
-        "fixed-length" => Length::parse(&value)
+        OptionId::FixedLen => Length::parse(&value)
             .filter(|length| max_len_in_range(*length))
             .map(|length| VerticalSetting::FixedLen(Some(length))),
-        "max-length" => Length::parse(&value)
+        OptionId::MaxLen => Length::parse(&value)
             .filter(|length| max_len_in_range(*length))
             .map(|length| VerticalSetting::MaxLen(Some(length))),
-        "max-font-size" => size_limit(&value).map(|size| VerticalSetting::MaxFontSize(Some(size))),
-        "min-font-size" => size_limit(&value).map(VerticalSetting::MinFontSize),
-        "no-tight-lines" => Some(VerticalSetting::TightLines(false)),
-        "invert" => Some(VerticalSetting::Invert(true)),
-        "no-invert" => Some(VerticalSetting::Invert(false)),
-        "frame" => FrameStyle::parse(word).map(|style| VerticalSetting::Frame(Some(style))),
-        "no-frame" => Some(VerticalSetting::Frame(None)),
+        OptionId::MaxFontSize => {
+            size_limit(&value).map(|size| VerticalSetting::MaxFontSize(Some(size)))
+        }
+        OptionId::MinFontSize => size_limit(&value).map(VerticalSetting::MinFontSize),
+        OptionId::NoTightLines => Some(VerticalSetting::TightLines(false)),
+        OptionId::Invert => Some(VerticalSetting::Invert(true)),
+        OptionId::NoInvert => Some(VerticalSetting::Invert(false)),
+        OptionId::Frame => FrameStyle::parse(word).map(|style| VerticalSetting::Frame(Some(style))),
+        OptionId::NoFrame => Some(VerticalSetting::Frame(None)),
         // the range of --draw-stroke (Q-179 (4))
-        "frame-stroke" => Length::parse(&value)
+        OptionId::FrameStroke => Length::parse(&value)
             .filter(|stroke| draw_stroke_in_range(*stroke))
             .map(VerticalSetting::FrameStroke),
-        "vertical" => Some(VerticalSetting::Upright(true)),
-        "no-vertical" => Some(VerticalSetting::Upright(false)),
-        "column-gap" if word == AUTO => Some(VerticalSetting::ColumnGap(None)),
-        "column-gap" => Length::parse(&value)
+        OptionId::Vertical => Some(VerticalSetting::Upright(true)),
+        OptionId::NoVertical => Some(VerticalSetting::Upright(false)),
+        OptionId::ColumnGap if word == AUTO => Some(VerticalSetting::ColumnGap(None)),
+        OptionId::ColumnGap => Length::parse(&value)
             .filter(|gap| column_gap_in_range(*gap))
             .map(|gap| VerticalSetting::ColumnGap(Some(gap))),
-        "vmargin" => Ends::parse(&value).map(VerticalSetting::VMargin),
-        "draw-viewbox" if word == NONE => Some(VerticalSetting::DrawViewBox(None)),
-        "draw-viewbox" => {
+        OptionId::VMargin => Ends::parse(&value).map(VerticalSetting::VMargin),
+        OptionId::DrawViewBox if word == NONE => Some(VerticalSetting::DrawViewBox(None)),
+        OptionId::DrawViewBox => {
             ViewBox::parse(&value).map(|area| VerticalSetting::DrawViewBox(Some(area)))
         }
-        "draw-stroke" => Length::parse(&value)
+        OptionId::DrawStroke => Length::parse(&value)
             .filter(|stroke| draw_stroke_in_range(*stroke))
             .map(VerticalSetting::DrawStroke),
-        "image-threshold" => {
+        OptionId::ImageThreshold => {
             strict_digits(&value, &(1..=MAX_IMAGE_THRESHOLD)).map(VerticalSetting::ImageThreshold)
         }
-        "dither" => Dither::parse(word).map(VerticalSetting::Dither),
-        "no-dither" => Some(VerticalSetting::Dither(Dither::Off)),
-        "draw-fill" => Some(VerticalSetting::DrawFill(true)),
-        "no-draw-fill" => Some(VerticalSetting::DrawFill(false)),
+        OptionId::Dither => Dither::parse(word).map(VerticalSetting::Dither),
+        OptionId::NoDither => Some(VerticalSetting::Dither(Dither::Off)),
+        OptionId::DrawFill => Some(VerticalSetting::DrawFill(true)),
+        OptionId::NoDrawFill => Some(VerticalSetting::DrawFill(false)),
         // `auto`: not given (Q-138, Q-187)
-        "line-spacing" if word == AUTO => Some(VerticalSetting::Spacing(None)),
-        "line-gap" if word == AUTO => Some(VerticalSetting::Gap(None)),
-        "line-spacing" => LineSpacing::parse(&value).map(|s| VerticalSetting::Spacing(Some(s))),
-        _ => Length::parse(&value)
+        OptionId::LineSpacing if word == AUTO => Some(VerticalSetting::Spacing(None)),
+        OptionId::LineGap if word == AUTO => Some(VerticalSetting::Gap(None)),
+        OptionId::LineSpacing => {
+            LineSpacing::parse(&value).map(|s| VerticalSetting::Spacing(Some(s)))
+        }
+        OptionId::LineGap => Length::parse(&value)
             .filter(|gap| line_gap_in_range(*gap))
             .map(|gap| VerticalSetting::Gap(Some(gap))),
+        // no setting
+        _ => None,
     };
     setting.ok_or(ArgsError::InvalidValue { option, value })
 }
 
 /// A length in mm or px (Q-94); the range is a rule of the core (V21, V27, V35).
-fn length(option: &'static str, value: String) -> Result<Length, ArgsError> {
+fn length(option: OptionId, value: String) -> Result<Length, ArgsError> {
     Length::parse(&value).ok_or(ArgsError::InvalidValue { option, value })
 }
 
 /// The value of `--overlay` (FR-OUT-10).
 fn overlay(value: String) -> Result<Overlay, ArgsError> {
-    Overlay::parse(full_word("overlay", &value)).ok_or(ArgsError::InvalidValue {
-        option: "overlay",
+    Overlay::parse(full_word(OptionId::Overlay, &value)).ok_or(ArgsError::InvalidValue {
+        option: OptionId::Overlay,
         value,
     })
 }
@@ -1285,9 +1296,9 @@ fn positional(builder: &mut JobListBuilder, argument: String) {
 /// switch has an empty value.
 fn in_order(matches: &ArgMatches) -> Vec<(usize, OptionId, String)> {
     let mut found = Vec::new();
-    for (option, id) in options().filter(|(option, _)| option.scope() != Scope::Global) {
-        let indices = matches.indices_of(id).into_iter().flatten();
-        let values = matches.get_many::<String>(id).into_iter().flatten();
+    for option in options().filter(|option| option.scope() != Scope::Global) {
+        let indices = matches.indices_of(id(option)).into_iter().flatten();
+        let values = matches.get_many::<String>(id(option)).into_iter().flatten();
         found.extend(
             indices
                 .zip(values)
@@ -1309,52 +1320,25 @@ fn config_given(matches: &ArgMatches, platform: Platform) -> Vec<(OptionId, Give
         .find(|(_, option, _)| option.scope() == Scope::Content && *option != OptionId::Cut)
         .map_or(usize::MAX, |(index, ..)| *index);
     let mut found: Vec<(usize, OptionId, GivenValue)> = Vec::new();
-    let mut add = |key: OptionId, id: &str, value: &dyn Fn(Option<&str>) -> GivenValue| {
-        // not every key has an option of this name on every platform
-        let Some(arg) = command.get_arguments().find(|arg| arg.get_id() == id) else {
-            return;
+    for arg in command.get_arguments() {
+        let Some(option) = option_of(arg).filter(|option| is_given(matches, *option)) else {
+            continue;
         };
-        if !is_given(matches, id) {
-            return;
-        }
-        let indices: Vec<usize> = matches.indices_of(id).map_or_default(Iterator::collect);
-        let limit = match key.scope() {
+        let limit = match option.scope() {
             Scope::Setting => first_content,
             Scope::Content | Scope::Global => usize::MAX,
         };
-        if arg.get_action().takes_values() {
-            let values = matches.get_many::<String>(id).into_iter().flatten();
-            for (index, text) in indices.iter().zip(values) {
-                if *index < limit {
-                    found.push((*index, key, value(Some(text))));
-                }
-            }
+        let texts: Vec<Option<&str>> = if arg.get_action().takes_values() {
+            let values = matches.get_many::<String>(id(option)).into_iter().flatten();
+            values.map(|text| Some(text.as_str())).collect()
         } else {
-            for index in indices.iter().filter(|index| **index < limit) {
-                found.push((*index, key, value(None)));
-            }
+            vec![None]
+        };
+        let indices = matches.indices_of(id(option)).into_iter().flatten();
+        for (index, text) in indices.zip(texts).filter(|(index, _)| *index < limit) {
+            let values = key_values(option, text).into_iter().flatten();
+            found.extend(values.map(|(key, value)| (index, key, value)));
         }
-    };
-    for key in OptionId::keys() {
-        let name = key.long();
-        add(key, name, &|text| match text {
-            Some(text) => GivenValue::Text(full_word(name, text).to_owned()),
-            None => GivenValue::Switch(true),
-        });
-        add(key, &format!("no-{name}"), &|_| GivenValue::Switch(false));
-    }
-    add(OptionId::Margin, "feed", &|text| {
-        GivenValue::Text(format!("{}px", text.unwrap_or_default()))
-    });
-    for (id, transport) in [
-        ("usb", "usb"),
-        ("bt-address", "bluetooth"),
-        ("bt-port", "bluetooth"),
-        ("lp", "lp"),
-    ] {
-        add(OptionId::Transport, id, &|_| {
-            GivenValue::Text(transport.to_owned())
-        });
     }
     found.sort_by_key(|(index, ..)| *index);
     found
@@ -1363,17 +1347,45 @@ fn config_given(matches: &ArgMatches, platform: Platform) -> Vec<(OptionId, Give
         .collect()
 }
 
+/// The keys of the configuration file that an option stands for, with their values; `text`: its
+/// value, `None` for a switch.
+fn key_values(option: OptionId, text: Option<&str>) -> [Option<(OptionId, GivenValue)>; 2] {
+    let transport = transport(option).map(|kind| {
+        let name = GivenValue::Text(kind.name().to_owned());
+        (OptionId::Transport, name)
+    });
+    let on = option.switched_on();
+    let own = if option == OptionId::Feed {
+        let length = format!("{}px", text.unwrap_or_default());
+        Some((OptionId::Margin, GivenValue::Text(length)))
+    } else if !on.is_key() {
+        None
+    } else if on != option {
+        Some((on, GivenValue::Switch(false)))
+    } else {
+        let value = text.map_or(GivenValue::Switch(true), |text| {
+            GivenValue::Text(full_word(option, text).to_owned())
+        });
+        Some((option, value))
+    };
+    [own, transport]
+}
+
+/// The transport that an option selects (FR-CLI-07).
+fn transport(option: OptionId) -> Option<TransportKind> {
+    match option {
+        OptionId::Usb => Some(TransportKind::Usb),
+        OptionId::BtAddress | OptionId::BtPort => Some(TransportKind::Bluetooth),
+        OptionId::Lp => Some(TransportKind::Lp),
+        _ => None,
+    }
+}
+
+/// The transports in command-line order (V7).
 fn transports(matches: &ArgMatches) -> Vec<TransportKind> {
     let mut found: Vec<(usize, TransportKind)> = Vec::new();
-    for (id, kind) in [
-        ("usb", TransportKind::Usb),
-        ("bt-address", TransportKind::Bluetooth),
-        ("bt-port", TransportKind::Bluetooth),
-        ("lp", TransportKind::Lp),
-    ] {
-        if is_given(matches, id)
-            && let Some(indices) = matches.indices_of(id)
-        {
+    for option in options().filter(|option| is_given(matches, *option)) {
+        if let (Some(kind), Some(indices)) = (transport(option), matches.indices_of(id(option))) {
             found.extend(indices.map(|index| (index, kind)));
         }
     }
@@ -1393,30 +1405,25 @@ fn job_list(matches: &ArgMatches) -> Result<JobListBuilder, ArgsError> {
             OptionId::Image => builder.image(value, false),
             OptionId::ImageScaled => builder.image(value, true),
             OptionId::Cutmark => builder.cutmark(),
-            OptionId::Pad => builder.pad(length(option.long(), value)?),
-            OptionId::VLine => builder.vline(length(option.long(), value)?),
+            OptionId::Pad => builder.pad(length(option, value)?),
+            OptionId::VLine => builder.vline(length(option, value)?),
             OptionId::QrCode => builder.qrcode(&value),
             OptionId::DrawSvgPath => builder.svg_path(&value),
             OptionId::Overlay => builder.overlay(overlay(value)?),
             OptionId::Cut => builder.cut(),
             OptionId::Align => {
-                let align = Align::parse(full_word(option.long(), &value));
-                builder.align(align.ok_or(ArgsError::InvalidValue {
-                    option: option.long(),
-                    value,
-                })?);
+                let align = Align::parse(full_word(option, &value));
+                builder.align(align.ok_or(ArgsError::InvalidValue { option, value })?);
             }
             OptionId::Font => builder.font(FontSetting::Font(value)),
             OptionId::CodeFont => builder.font(FontSetting::CodeFont(value)),
             OptionId::SymbolFonts => {
-                let fonts = SymbolFonts::parse(&value).ok_or(ArgsError::InvalidValue {
-                    option: option.long(),
-                    value,
-                })?;
+                let fonts =
+                    SymbolFonts::parse(&value).ok_or(ArgsError::InvalidValue { option, value })?;
                 builder.font(FontSetting::SymbolFonts(fonts));
             }
             OptionId::FontSize => builder.font(FontSetting::Size(font_size(value)?)),
-            setting => builder.vertical(vertical_setting(setting.long(), value)?),
+            setting => builder.vertical(vertical_setting(setting, value)?),
         }
     }
     Ok(builder)
@@ -1426,10 +1433,11 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
     let builder = job_list(matches)?;
     Ok(Arguments {
         given: options()
-            // `--feed` is `--margin <n>px` (Q-107)
-            .chain([(OptionId::Margin, "feed")])
-            .filter(|(_, id)| is_given(matches, id))
-            .map(|(option, _)| option)
+            .filter(|option| is_given(matches, *option))
+            .map(|option| match option {
+                OptionId::Feed => OptionId::Margin,
+                _ => option,
+            })
             .collect(),
         cuts: builder.cuts().to_vec(),
         text_files: builder.text_files().to_vec(),
@@ -1437,59 +1445,63 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         stdin_is_terminal: false,
         measure_extra: measure_extra(matches)?,
         text_threshold: text_threshold(matches)?,
-        write_png: string(matches, "write-png").map(Into::into),
-        force_tape_width: strict_positive(matches, "force-tape-width")?,
-        tape_width: tape_width(matches, "tape-width")?,
-        require_tape: tape_width(matches, "require-tape")?,
-        copies: strict_positive(matches, "copies")?,
+        write_png: string(matches, OptionId::WritePng).map(Into::into),
+        force_tape_width: strict_positive(matches, OptionId::ForceTapeWidth)?,
+        tape_width: tape_width(matches, OptionId::TapeWidth)?,
+        require_tape: tape_width(matches, OptionId::RequireTape)?,
+        copies: strict_positive(matches, OptionId::Copies)?,
         sequence: sequence(matches)?,
-        data: string(matches, "data").map(|path| DataFile {
+        data: string(matches, OptionId::Data).map(|path| DataFile {
             path: path.into(),
             table: None,
         }),
         timeout: timeout(matches)?,
-        markdown: switch(matches, "markdown", "no-markdown"),
-        latex: switch(matches, "latex", "no-latex"),
-        middlemark: switch(matches, "middlemark", "no-middlemark"),
+        markdown: switch(matches, OptionId::Markdown, OptionId::NoMarkdown),
+        latex: switch(matches, OptionId::Latex, OptionId::NoLatex),
+        middlemark: switch(matches, OptionId::Middlemark, OptionId::NoMiddlemark),
         qr_ecc: qr_ecc(matches)?,
-        chain: switch(matches, "chain", "no-chain"),
-        auto_cut: switch(matches, "auto-cut", "no-auto-cut"),
-        multi_label: switch(matches, "multi-label", "no-multi-label"),
+        chain: switch(matches, OptionId::Chain, OptionId::NoChain),
+        auto_cut: switch(matches, OptionId::AutoCut, OptionId::NoAutoCut),
+        multi_label: switch(matches, OptionId::MultiLabel, OptionId::NoMultiLabel),
         setting_inside_block: builder.setting_inside_block(),
         jobs: builder.build(),
-        mirror: switch(matches, "mirror", "no-mirror"),
+        mirror: switch(matches, OptionId::Mirror, OptionId::NoMirror),
         cut_every: cut_every(matches)?,
-        high_resolution: switch(matches, "high-resolution", "no-high-resolution"),
-        compress: switch(matches, "compress", "no-compress"),
-        halfcut: switch(matches, "halfcut", "no-halfcut"),
-        full_width: switch(matches, "full-width", "no-full-width"),
-        compensate_cut: switch(matches, "compensate-cut", "no-compensate-cut"),
-        preview: switch(matches, "preview", "no-preview"),
-        debug: switch(matches, "debug", "no-debug"),
-        quiet: switch(matches, "quiet", "no-quiet"),
-        verbose: is_given(matches, "verbose"),
-        cut: is_given(matches, "cut"),
-        info: is_given(matches, "info"),
-        force: is_given(matches, "force"),
+        high_resolution: switch(
+            matches,
+            OptionId::HighResolution,
+            OptionId::NoHighResolution,
+        ),
+        compress: switch(matches, OptionId::Compress, OptionId::NoCompress),
+        halfcut: switch(matches, OptionId::Halfcut, OptionId::NoHalfcut),
+        full_width: switch(matches, OptionId::FullWidth, OptionId::NoFullWidth),
+        compensate_cut: switch(matches, OptionId::CompensateCut, OptionId::NoCompensateCut),
+        preview: switch(matches, OptionId::Preview, OptionId::NoPreview),
+        debug: switch(matches, OptionId::Debug, OptionId::NoDebug),
+        quiet: switch(matches, OptionId::Quiet, OptionId::NoQuiet),
+        verbose: is_given(matches, OptionId::Verbose),
+        cut: is_given(matches, OptionId::Cut),
+        info: is_given(matches, OptionId::Info),
+        force: is_given(matches, OptionId::Force),
         margin: margin(matches)?,
         transports: transports(matches),
         bt_address: matches
-            .get_many::<String>("bt-address")
+            .get_many::<String>(id(OptionId::BtAddress))
             .and_then(Iterator::last)
-            .map(|value| full_word("bt-address", value).to_owned()),
+            .map(|value| full_word(OptionId::BtAddress, value).to_owned()),
         bt_channel: bt_channel(matches)?,
         bt_port: matches
-            .get_many::<String>("bt-port")
+            .get_many::<String>(id(OptionId::BtPort))
             .and_then(Iterator::last)
             .cloned(),
-        model: string(matches, "model"),
+        model: string(matches, OptionId::Model),
         usb_serial: usb_serial(matches)?,
-        lp_dpi: strict_positive(matches, "lp-dpi")?,
-        lp_width_px: strict_positive(matches, "lp-width-px")?,
-        lp_options: string(matches, "lp-options"),
-        config_file: string(matches, "config").map(Into::into),
-        no_config: is_given(matches, "no-config"),
-        show_config: is_given(matches, "show-config"),
+        lp_dpi: strict_positive(matches, OptionId::LpDpi)?,
+        lp_width_px: strict_positive(matches, OptionId::LpWidthPx)?,
+        lp_options: string(matches, OptionId::LpOptions),
+        config_file: string(matches, OptionId::Config).map(Into::into),
+        no_config: is_given(matches, OptionId::NoConfig),
+        show_config: is_given(matches, OptionId::ShowConfig),
         config_given: config_given(matches, platform),
         platform,
     })
@@ -1513,20 +1525,38 @@ mod tests {
         for platform in Platform::ALL {
             let command = command_for(platform);
             let mut known: Vec<_> = options().collect();
-            // `--feed` is `--margin` (Q-107)
-            known.push((OptionId::Margin, "feed"));
             for arg in command.get_arguments() {
-                let id = arg.get_id().as_str();
-                let position = known.iter().position(|(_, known)| *known == id);
-                let (option, _) = known.remove(position.unwrap_or_else(|| {
-                    panic!("--{id} is missing in the table of the options (options.rs)")
-                }));
+                let option = option_of(arg).unwrap_or_else(|| {
+                    panic!("--{} is missing in the options of options.rs", arg.get_id())
+                });
+                known.retain(|known| *known != option);
                 match option {
                     OptionId::Positional => assert_eq!(arg.get_long(), None),
-                    _ => assert_eq!(arg.get_long(), Some(id)),
+                    _ => assert_eq!(arg.get_long(), Some(option.long())),
                 }
             }
             assert_eq!(known, [], "not on the command line");
+        }
+    }
+
+    /// FR-CLI-03: every setting of the table is read, none falls through to "no setting".
+    #[test]
+    fn fr_cli_03_every_setting_is_read() {
+        let values = [
+            "1", "0 0 1 1", "90", "auto", "left", "center", "around", "all", "ink", "square",
+            "pairs",
+        ];
+        for option in options().filter(|option| option.scope() == Scope::Setting) {
+            let given = |value: &&str| {
+                let args = [
+                    "pt-print".to_owned(),
+                    format!("--{}={value}", option.long()),
+                ];
+                parse(args, Platform::Linux).is_ok()
+            };
+            let args = ["pt-print".to_owned(), format!("--{}", option.long())];
+            let switch = parse(args, Platform::Linux).is_ok();
+            assert!(switch || values.iter().any(given), "--{}", option.long());
         }
     }
 

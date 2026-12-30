@@ -55,30 +55,22 @@ impl Platform {
         }
     }
 
-    /// The option that selects the Bluetooth printer: `--bt-address` or `--bt-port`.
-    pub const fn bluetooth_option(self) -> &'static str {
+    /// The option and the configuration key that select the Bluetooth printer.
+    pub const fn bluetooth_option(self) -> OptionId {
         match self {
-            Self::Linux => "--bt-address",
-            Self::Windows | Self::MacOs => "--bt-port",
-        }
-    }
-
-    /// The configuration key that selects the Bluetooth printer.
-    pub const fn bluetooth_key(self) -> &'static str {
-        match self {
-            Self::Linux => "bt-address",
-            Self::Windows | Self::MacOs => "bt-port",
+            Self::Linux => OptionId::BtAddress,
+            Self::Windows | Self::MacOs => OptionId::BtPort,
         }
     }
 
     /// The transport options joined with `last` before the last one, e.g.
     /// `--usb, --bt-address and --lp` (V7, V11).
     pub fn transport_options(self, last: &str) -> String {
-        let bluetooth = self.bluetooth_option();
-        if self.supports(OptionId::Lp) {
-            format!("--usb, {bluetooth} {last} --lp")
+        let (usb, bluetooth, lp) = (OptionId::Usb, self.bluetooth_option(), OptionId::Lp);
+        if self.supports(lp) {
+            format!("{usb}, {bluetooth} {last} {lp}")
         } else {
-            format!("--usb {last} {bluetooth}")
+            format!("{usb} {last} {bluetooth}")
         }
     }
 

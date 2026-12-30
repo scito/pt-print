@@ -6,6 +6,7 @@
 use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError, RenderEvent};
 use crate::font_size::FontSize;
+use crate::layout_option::LayoutOption;
 use crate::length::Length;
 use crate::line::{Line, first_text};
 use crate::text::{Align, TextError, TextEvent};
@@ -37,7 +38,7 @@ pub(crate) type Fitted = Result<Bitmap, Attempt>;
 /// The length limit of a text block: the option and its value.
 #[derive(Debug, Clone, Copy)]
 struct Limit {
-    option: &'static str,
+    option: LayoutOption,
     length: Length,
 }
 
@@ -56,14 +57,14 @@ pub(crate) fn within_length(
     let (limit, fixed) = match (vertical.max_len, vertical.fixed_len) {
         (Some(length), _) => (
             Limit {
-                option: "max-length",
+                option: LayoutOption::MaxLen,
                 length,
             },
             false,
         ),
         (None, Some(length)) => (
             Limit {
-                option: "fixed-length",
+                option: LayoutOption::FixedLen,
                 length,
             },
             true,

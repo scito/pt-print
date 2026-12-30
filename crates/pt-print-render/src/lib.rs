@@ -25,6 +25,7 @@ mod font_size;
 mod frame;
 pub mod image;
 mod job;
+mod layout_option;
 mod length;
 mod line;
 mod literal;
@@ -68,6 +69,7 @@ pub use image::{
     DEFAULT_IMAGE_THRESHOLD, Dither, FileImageSource, ImageSource, MAX_IMAGE_THRESHOLD,
 };
 pub use job::{FontSetting, Job, Overlay, TextBlock, overlay_group};
+pub use layout_option::LayoutOption;
 pub use length::{Ends, Length, MM_PER_INCH, mm_and_px, px_per_mm, px_to_mm, short_mm};
 pub use literal::{literal, plain};
 pub use max_len::max_len_in_range;

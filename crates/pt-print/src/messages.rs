@@ -51,8 +51,8 @@ pub fn validation_error(error: &ValidationError) -> String {
 }
 
 /// Not a width of `--tape-width` or `--require-tape` (FR-OUT-02, Q-191 (7)).
-pub fn invalid_tape_width(option: &str, value: &str) -> String {
-    format!("{PROGRAM}: invalid value for --{option}: '{value}' (3.5, 6, 9, 12, 18, 21, 24 or 36)")
+pub fn invalid_tape_width(option: OptionId, value: &str) -> String {
+    format!("{PROGRAM}: invalid value for {option}: '{value}' (3.5, 6, 9, 12, 18, 21, 24 or 36)")
 }
 
 /// Syntax error with the hint to `--help`/`--usage` (FR-CLI-01).

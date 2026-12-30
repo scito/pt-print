@@ -104,33 +104,10 @@ pub enum FontSetting {
     Size(FontSize),
 }
 
-impl FontSetting {
-    /// The long name of the option, for messages (V26, V44).
-    pub fn option(&self) -> &'static str {
-        match self {
-            Self::Font(_) => "font",
-            Self::CodeFont(_) => "code-font",
-            Self::SymbolFonts(_) => "symbol-fonts",
-            Self::Size(_) => "font-size",
-        }
-    }
-}
-
 impl Job {
-    /// The long name of the option if the job is a setting for the following text blocks
-    /// (`-a` and the options of FR-TXT-07), which renders nothing; `None` for print commands.
-    pub fn setting_option(&self) -> Option<&'static str> {
-        match self {
-            Self::Align(_) => Some("align"),
-            Self::Vertical(setting) => Some(setting.option()),
-            Self::Font(setting) => Some(setting.option()),
-            _ => None,
-        }
-    }
-
     /// Whether the job has a place among the print commands (not a setting).
     pub fn is_visible(&self) -> bool {
-        self.setting_option().is_none()
+        !matches!(self, Self::Align(_) | Self::Vertical(_) | Self::Font(_))
     }
 }
 
