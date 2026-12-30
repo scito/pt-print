@@ -954,10 +954,8 @@ mod tests {
         assert_eq!(v.distance(&m, &m, 180), Some(v.box_height(&m)));
         v.apply(Setting::VBox(VBox::Font));
         assert_eq!(v.distance(&m, &m, 180), Some(22));
-        assert!(!v.tight_lines_conflict());
         v.apply(Setting::Gap(Some(Length::Px(4))));
-        // V30; in the renderer the explicit L wins
-        assert!(v.tight_lines_conflict());
+        // V30 prevents this; in the renderer the explicit L wins
         assert_eq!(v.distance(&m, &m, 180), Some(33));
         v.apply(Setting::Gap(None));
         v.apply(Setting::TightLines(false));

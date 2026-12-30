@@ -16,6 +16,5 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R7 | D8 | Jobs, cuts and text files in one ordered list instead of three with indexes | 2 | 2 | medium |
 | R12 | D15 | One layout flow for text and Markdown; drawing and measuring a line stays different | 3 | 3 | medium |
 | R24 | D1 | Full option table from which clap definitions, configuration and completion are generated | 3 | 3 | high (ADR); R4 with R5 is the simpler way (Q-244) |
-| R27 | – | Rules V15–V18, V30–V32, V36 from the methods of `Vertical` in render to `core::validate`, where all others are | 2 | 1 | medium |
 | R28 | D13, D15 | CLI: `try_run` and `event()` smaller, numbers read by one helper, one way for switches whose order counts, temporary directory with `label.png` once | 2 | 1 | low |
 | R29 | D15 | Core and render: 3.5 mm tape three times, `find_by_px_180` twice, `Cell` in `records.rs`, `config_given()` in every run; `FontData` built 4–5 times, hinting cache looked up twice, `math::scaled` and `drawing::map_points`, font settings applied twice | 1 | 1 | medium |

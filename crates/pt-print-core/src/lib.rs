@@ -10,6 +10,7 @@
 #![warn(missing_docs)]
 
 mod arguments;
+mod block_rules;
 mod config;
 mod font_query;
 mod global;
