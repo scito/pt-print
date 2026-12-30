@@ -11,7 +11,7 @@
 //! This is the only module of `pt-print` with `unsafe` (NFR-05): calls of the Win32 API through
 //! `windows-sys`. Every `unsafe` block states why it is sound. Not covered by automatic tests
 //! (needs Windows and hardware); see `docs/device-tests.md`. Path parsing is tested in
-//! [`crate::device_path`], the stream handling in [`crate::stream`].
+//! [`crate::device_path`].
 #![allow(unsafe_code)]
 
 use std::ffi::OsStr;
@@ -35,8 +35,8 @@ use windows_sys::Win32::Foundation::{
     WIN32_ERROR,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAG_OVERLAPPED, FILE_SHARE_MODE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    OPEN_EXISTING, ReadFile, WriteFile,
+    CreateFileW, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, ReadFile,
+    WriteFile,
 };
 use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows_sys::Win32::System::Registry::{
@@ -46,7 +46,6 @@ use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingl
 use windows_sys::core::GUID;
 
 use crate::device_path::{SystemPort, bluetooth_address, serial_port_kind, usb_ids, usb_serial};
-use crate::stream::ByteStream;
 use crate::{DeviceDiscovery, SerialPortKind, Transport, TransportError, UsbDeviceInfo};
 
 /// Device interface class of `usbprint` (`usbprint.h`).
@@ -83,7 +82,7 @@ impl Drop for Handle {
 }
 
 /// Opens a device file for overlapped reading and writing.
-fn open_file(path: &str, share: FILE_SHARE_MODE) -> Result<Handle, TransportError> {
+fn open_file(path: &str) -> Result<Handle, TransportError> {
     let wide: Vec<u16> = OsStr::new(path).encode_wide().chain(Some(0)).collect();
     // SAFETY: `wide` is NUL-terminated UTF-16 and outlives the call; no security attributes and
     // no template (null).
@@ -91,7 +90,7 @@ fn open_file(path: &str, share: FILE_SHARE_MODE) -> Result<Handle, TransportErro
         CreateFileW(
             wide.as_ptr(),
             GENERIC_READ | GENERIC_WRITE,
-            share,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
             ptr::null(),
             OPEN_EXISTING,
             FILE_FLAG_OVERLAPPED,
@@ -230,21 +229,6 @@ impl Transport for UsbPrint {
     }
 
     fn close(&mut self) -> Result<(), TransportError> {
-        // Closed when dropped.
-        Ok(())
-    }
-}
-
-impl ByteStream for Device {
-    fn write_all(&mut self, data: &[u8]) -> Result<(), TransportError> {
-        Self::write_all(self, data)
-    }
-
-    fn read_some(&mut self, buf: &mut [u8], timeout: Duration) -> Result<usize, TransportError> {
-        Self::read_some(self, buf, timeout)
-    }
-
-    fn shutdown(&mut self) -> Result<(), TransportError> {
         // Closed when dropped.
         Ok(())
     }
@@ -512,7 +496,7 @@ impl DeviceDiscovery for UsbDiscovery {
             .and_then(|index| self.paths.get(index))
             .filter(|path| usb_ids(path) == Some((device.vendor_id, device.product_id)))
             .ok_or(TransportError::NotFound)?;
-        let file = open_file(path, FILE_SHARE_READ | FILE_SHARE_WRITE)?;
+        let file = open_file(path)?;
         Ok(Box::new(UsbPrint(Device::new(file)?)))
     }
 }

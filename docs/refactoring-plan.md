@@ -58,7 +58,7 @@ Complexity as in `AGENTS.md`; "after" names the steps that must be done before.
 | M14.14 | R18 | `refactor: protocol without names as text`: enum instead of comparing model names in `Profile::of`; one constant for `PT-P710BT`; tape name without fallback `36`; `supported_names`, `is_supported` and `find_by_name` agree; remove `PI_KIND`, `PI_LENGTH`, `Compression::None`, if nothing uses them; `packbits::decode` stays for tests only, `REFERENCE_PRINT_AREAS` as test data; `margin_tenth_mm` stays only if it documents the reference | Byte snapshots and `--list-supported` unchanged | medium: protocol and core | M14.2 | done |
 | M14.15 | R30 | `refactor: status and time limit once in the session`: one evaluation of a status response instead of three, one mechanism for time limits, `PrintError` and `PrinterError` without overlap | Session tests unchanged | medium: protocol and core; time behavior | M14.14 | done |
 | M14.16 | R19 | `refactor: transport without repetitions`: `io_error` and the filter for control characters once, vendor ID passed in by the caller instead of `0x04f9`, `StreamTransport` with `Clock`, one text for "not available in this build", `MockConnector::new`/`failing` once; without changing the traits | Clippy also for the Windows target | medium: transport, core | – | done |
-| M14.17 | R20 | `refactor: remove the unused ByteStream of the Windows device` (Q-245) | Clippy for the Windows target; ADR 0012 still correct | high by rule (code of one platform), approved by the owner | – | open |
+| M14.17 | R20 | `refactor: remove the unused ByteStream of the Windows device` (Q-245) | Clippy for the Windows target; ADR 0012 still correct | high by rule (code of one platform), approved by the owner | – | done |
 
 ### Phase 4: options
 
