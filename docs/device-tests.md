@@ -591,7 +591,7 @@ For the test of `--require-tape` with the right tape see G1 and G2 above, which 
 
 ## M16 checklist: pages, copies and cuts after the simplification of printing (FR-OUT-03, FR-OUT-05, FR-CUT, FR-PRN-04, FR-EXT-19)
 
-**Not yet to be run**: only after M16.4 (`docs/refactoring-plan.md`; whether it is needed: Q-252). 12 mm tape, about 40 cm in total. M16 changes how the program decides which pages it sends and where the tape is cut, not the bytes, which `crates/pt-print/tests/print_jobs.rs` compares. This checks that a real printer still agrees. First check with `pt-print --version` that the new version runs, not an installed older one. If a result differs from the expectation, run the same command with the version before M16 before looking for the error.
+**Not yet to be run**: only after M16.4 (`docs/refactoring-plan.md`, Q-252). 12 mm tape, about 40 cm in total. M16 changes how the program decides which pages it sends and where the tape is cut, not the bytes, which `crates/pt-print/tests/print_jobs.rs` compares. This checks that a real printer still agrees. First check with `pt-print --version` that the new version runs, not an installed older one. If a result differs from the expectation, run the same command with the version before M16 before looking for the error.
 
 The first piece of every command but N6 is the blank tape between cutter and print head (about 22 mm, E19). Strips that are too long for one page (FR-PRN-06) would need more than 1 m of tape; they are covered only by the comparison of the bytes and by device test A3.
 
