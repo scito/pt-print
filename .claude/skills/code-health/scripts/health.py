@@ -63,6 +63,9 @@ PATTERNS = {
     "cast allowed": (
         "D9", "`allow(clippy::cast_…)`: rounding belongs into one helper",
         r"clippy::cast_", ANY),
+    "zero as empty": (
+        "D16", "a value of zeros stands for \"no ink\", \"not given\" or \"unknown\"",
+        r"[!=]= \w+::default\(\)|\bwidth(\(\))? == 0\b", ANY),
     "size lint allowed": (
         "D13", "`allow` for the size or the type of a function",
         r"clippy::(too_many_lines|too_many_arguments|type_complexity|cognitive_complexity)", ANY),

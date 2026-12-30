@@ -38,6 +38,7 @@ Rules against the patterns that made the code larger and less robust than necess
 | D13 | New functions have at most 60 lines, 5 parameters and a cognitive complexity of 15; files at most 800 lines of production code. More parameters become a struct, a larger file is split by responsibility before something is added | large functions hide the asymmetries listed here | `code-health --clippy` (size), review |
 | D14 | Comments follow the rules they name: if a rule `V…`, a milestone or an option is dropped or added, search for its mentions. A doc comment stands directly above its item | outdated comments are worse than none, also for agents | `code-health` (stale documentation) |
 | D15 | USB, Bluetooth, `lp`, file and preview share the steps they have in common, as do one label and several, text and Markdown; a new feature is tested for each that it applies to | most errors found were differences between two copies of one flow | review, tests |
+| D16 | A state that is empty, missing or unknown is `None` or a variant of an enum, not a value of zeros: no `== T::default()` and no `width == 0` that stands for "no ink", "not given" or "unknown" | text without ink searched its font size for minutes (Q-248, Q-251), and a formula without ink moved the text beside it | `code-health` (zero as empty), review |
 
 ## Errors and logging
 
