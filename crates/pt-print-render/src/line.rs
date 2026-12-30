@@ -5,7 +5,7 @@
 use std::rc::Rc;
 
 use crate::bidi::Direction;
-use crate::compose::LabelStyle;
+use crate::compose::{LabelStyle, RenderEvent};
 use crate::font_size::FontSize;
 use crate::job::{FontSetting, TextBlock};
 use crate::literal::plain;
@@ -125,14 +125,14 @@ pub(crate) fn by_font<T: Clone>(
 
 /// The sizes of the lines in their order, each once: `setting font size=N` for `--font-size`,
 /// `choosing font size=N` for the automatic one (FR-TXT-04).
-pub(crate) fn size_events(fonts: &[Rc<LineFont>], automatic: FontSize) -> Vec<TextEvent> {
-    let mut events: Vec<TextEvent> = Vec::new();
+pub(crate) fn size_events(fonts: &[Rc<LineFont>], automatic: FontSize) -> Vec<RenderEvent> {
+    let mut events: Vec<RenderEvent> = Vec::new();
     for font in fonts {
-        let event = if font.size.is_automatic() {
+        let event = RenderEvent::Text(if font.size.is_automatic() {
             TextEvent::ChoosingFontSize(automatic)
         } else {
             TextEvent::SettingFontSize(font.size)
-        };
+        });
         if !events.contains(&event) {
             events.push(event);
         }
@@ -176,6 +176,7 @@ mod tests {
                 TextEvent::SettingFontSize(FontSize::points(14)),
                 TextEvent::ChoosingFontSize(size),
             ]
+            .map(RenderEvent::Text)
         );
         assert_eq!(largest(&fonts, size), FontSize::points(14));
         assert!(is_automatic(&fonts) && !is_automatic(&fonts[..1]));

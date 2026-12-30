@@ -42,7 +42,7 @@ fn render(lines: &[&str], style: &LabelStyle) -> (Result<Bitmap, String>, Vec<St
     let warnings = events
         .into_iter()
         .filter_map(|event| match event {
-            RenderEvent::Text(crate::TextEvent::Forced(error)) => Some(error.to_string()),
+            RenderEvent::Forced(error) => Some(error.to_string()),
             RenderEvent::Text(crate::TextEvent::VowelPoints(line)) => {
                 Some(format!("points {line}"))
             }

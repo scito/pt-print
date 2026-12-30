@@ -11,6 +11,7 @@ use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError};
 use crate::font;
 use crate::font_size::FontSize;
+use crate::image;
 use crate::layout_option::LayoutOption;
 use crate::line::{self, Line, LineFont};
 use crate::literal::plain;
@@ -18,9 +19,8 @@ use crate::math::{Drawn, Formula, parse_plain};
 use crate::numeric::extent;
 use crate::resolution::Resolution;
 use crate::size_search::smaller;
-use crate::text::{Align, Face, MEASURE_SUFFIX, Rendered, TextEngine, TextError, TextEvent};
+use crate::text::{Align, Face, MEASURE_SUFFIX, Rendered, TextEngine, TextError};
 use crate::vertical::{self, Frame, LineDistribution, LineInk, Measures, Problems, VBox};
-use crate::{RenderEvent, image};
 
 /// Errors of a Markdown text block.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -198,7 +198,7 @@ pub(crate) fn render_sections(
                 if shrinks {
                     announce(context, &block, size);
                 }
-                forced(context, attempt);
+                context.events.extend(attempt.into_warnings());
                 return Ok(Rendered::new(bitmap, automatic.then_some(size)));
             }
             // `font`, `cap`, lines of different sizes: smaller until the ink fits (Q-128, Q-139,
@@ -222,7 +222,7 @@ pub(crate) fn render_sections(
         announce(context, &block, size);
     }
     let bitmap = render_at(context, &block, size, (style, compact), &mut problems)?;
-    forced(context, problems);
+    context.events.extend(problems.into_warnings());
     Ok(Rendered::new(bitmap, automatic.then_some(size)))
 }
 
@@ -254,20 +254,7 @@ fn check_direction(lines: &[Vec<Section>], style: &LabelStyle) -> Result<(), Tex
 
 /// Reports the font sizes of the lines (FR-TXT-04).
 fn announce(context: &mut Context<'_>, block: &Block, size: FontSize) {
-    let events = line::size_events(&block.fonts, size);
-    context
-        .events
-        .extend(events.into_iter().map(RenderEvent::Text));
-}
-
-/// The problems that `-f` turned into warnings (FR-CLI-14).
-fn forced(context: &mut Context<'_>, problems: Problems) {
-    context.events.extend(
-        problems
-            .into_found()
-            .into_iter()
-            .map(|error| RenderEvent::Text(TextEvent::Forced(error))),
-    );
+    context.events.extend(line::size_events(&block.fonts, size));
 }
 
 /// Lays out and draws the lines at the automatic size `size` (FR-MD-04…07, FR-TXT-07).

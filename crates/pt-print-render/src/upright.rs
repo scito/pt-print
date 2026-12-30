@@ -8,7 +8,7 @@ use std::rc::Rc;
 use swash::text::{ClusterBreak, Codepoint};
 
 use crate::bitmap::Bitmap;
-use crate::compose::{Context, LabelStyle, RenderError, RenderEvent};
+use crate::compose::{Context, LabelStyle, RenderError};
 use crate::font_size::FontSize;
 use crate::line::{self, Line, LineFont};
 use crate::max_len::{self, Limit};
@@ -16,9 +16,7 @@ use crate::numeric::{extent, round_i64};
 use crate::resolution::Resolution;
 use crate::rotate::fit_rows;
 use crate::size_search::{self, smaller};
-use crate::text::{
-    Align, Face, Ligatures, MEASURE_SUFFIX, Rendered, TextBox, TextError, TextEvent,
-};
+use crate::text::{Align, Face, Ligatures, MEASURE_SUFFIX, Rendered, TextBox, TextError};
 use crate::vertical::{
     self, Angle, Frame, LineBox, LineDistribution, LineInk, Measures, Problems, VAlign, Vertical,
 };
@@ -520,10 +518,7 @@ fn render_block(
         layout = block.layout(context, size, extra);
         drawn = block.draw(context, &layout, size, &mut Problems::strict());
     }
-    let events = line::size_events(&block.fonts, size);
-    context
-        .events
-        .extend(events.into_iter().map(RenderEvent::Text));
+    context.events.extend(line::size_events(&block.fonts, size));
     let mut problems = Problems::new(style.force);
     if layout.width > block.space {
         problems.report(TextError::TooLarge {
@@ -537,10 +532,7 @@ fn render_block(
         problems.report(limit.too_long(block.lines, bitmap.height(), dpi))?;
         bitmap = fit_rows(&bitmap, limit.length.to_px(dpi), along(style.align()));
     }
-    let found = problems.into_found().into_iter();
-    context
-        .events
-        .extend(found.map(|error| RenderEvent::Text(TextEvent::Forced(error))));
+    context.events.extend(problems.into_warnings());
     Ok(Rendered::new(bitmap, automatic.then_some(size)))
 }
 

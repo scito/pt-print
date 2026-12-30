@@ -5,6 +5,7 @@
 use swash::zeno::{Command, PathData as _, Vector, validate_svg};
 
 use crate::bitmap::Bitmap;
+use crate::compose::tolerated;
 use crate::contents::Side;
 use crate::length::{Length, MM_PER_INCH};
 use crate::numeric::round_u32;
@@ -203,8 +204,8 @@ pub(crate) fn render_path(
     .into_iter()
     .filter_map(|(side, outside)| outside.then_some(side))
     .collect();
-    if !outside.is_empty() && !style.force {
-        return Err(DrawError::Outside(data.to_owned()));
+    if !outside.is_empty() {
+        tolerated(DrawError::Outside(data.to_owned()), style.force)?;
     }
 
     // The area is smaller by the stroke, so that a line on its edge is drawn completely.

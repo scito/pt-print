@@ -28,6 +28,7 @@ use crate::{
 use parts::{Element, Parts};
 
 pub(crate) use context::{Attempt, Context, FaceCache};
+pub(crate) use message::tolerated;
 pub use message::{ImageTooHigh, MarginTooSmall, RenderError, RenderEvent};
 pub use parts::join;
 pub use style::{LabelStyle, Margins};
@@ -79,6 +80,7 @@ pub fn render_with_margins(
         fonts,
         images,
         events,
+        force: style.force,
         notes: Notes::default(),
     };
     let mut parts = Parts {
@@ -134,7 +136,7 @@ pub fn render_with_margins(
             None => parts.start_element(jobs, index, &current.vertical, style)?,
         };
         if vmargin_given && !matches!(job, Job::Cutmark | Job::Pad(_)) {
-            current.check_margins(context.events)?;
+            current.check_margins(&mut context)?;
         }
         check_letters(&mut context, job, &current)?;
         let (image, contents, size) = render_job(
@@ -164,7 +166,7 @@ pub fn render_with_margins(
         });
     }
     parts.push_element(element);
-    check_glyphs(&mut context, style.force)?;
+    check_glyphs(&mut context)?;
     Ok(finish(parts, style, font_sizes))
 }
 
@@ -193,12 +195,7 @@ fn check_letters(
     };
     for line in block.lines.iter().map(|line| plain(line)) {
         if style.vertical.upright && line.chars().any(bidi::is_joined) {
-            let error = TextError::NotJoined { line: line.clone() };
-            if !style.force {
-                return Err(error.into());
-            }
-            let warning = RenderEvent::Text(TextEvent::Forced(error));
-            context.events.push(warning);
+            context.tolerate(TextError::NotJoined { line: line.clone() })?;
         }
         if bidi::has_vowel_points(&line) {
             let warning = RenderEvent::Text(TextEvent::VowelPoints(line));
@@ -209,13 +206,9 @@ fn check_letters(
 }
 
 /// Characters no font has are an error, with `-f` a warning each (FR-TXT-03, FR-CLI-14, Q-210).
-fn check_glyphs(context: &mut Context<'_>, force: bool) -> Result<(), RenderError> {
+fn check_glyphs(context: &mut Context<'_>) -> Result<(), RenderError> {
     for error in context.engine.take_missing() {
-        if !force {
-            return Err(error.into());
-        }
-        let warning = RenderEvent::Text(TextEvent::Forced(error));
-        context.events.push(warning);
+        context.tolerate(error)?;
     }
     Ok(())
 }
@@ -347,16 +340,9 @@ fn between_margins(
             let code = qr::render_qr(text, style.qr_ecc, across, neighbours)?;
             context.notes.qr_module = Some(code.module);
             if code.module == 1 {
-                let small = QrError::SmallModules {
+                context.tolerate_once(QrError::SmallModules {
                     dpi: style.resolution.across,
-                };
-                if !style.force {
-                    return Err(small.into());
-                }
-                let event = RenderEvent::QrHardToScan(small);
-                if !context.events.contains(&event) {
-                    context.events.push(event);
-                }
+                })?;
             }
             code.bitmap.stretch_along(style.resolution.stretch())
         }
@@ -374,8 +360,7 @@ fn between_margins(
             let (drawing, outside) = drawing::render_path(data, space, &draw)?;
             if !outside.is_empty() {
                 context.notes.sides = outside;
-                let outside = DrawError::Outside(data.clone());
-                context.events.push(RenderEvent::DrawingClipped(outside));
+                context.tolerate(DrawError::Outside(data.clone()))?;
             }
             drawing
         }
@@ -461,16 +446,11 @@ pub(crate) fn plain_text(
                 .with_direction(line.direction),
         });
     }
-    let mut events = Vec::new();
     let style = TextStyle {
         compact,
         ..style.text_style()
     };
-    let result = render_text(context.engine, &rows, &style, &mut events);
-    context
-        .events
-        .extend(events.into_iter().map(RenderEvent::Text));
-    Ok(result?)
+    Ok(render_text(context.engine, &rows, &style, context.events)?)
 }
 
 /// `part` with `top` white rows above and `bottom` below it (`--vmargin`, FR-OUT-06). The rows
@@ -502,10 +482,7 @@ fn fit_image(
         space: print_width,
         vmargin,
     };
-    if !style.force {
-        return Err(RenderError::ImageTooHigh(too_high));
-    }
-    context.events.push(RenderEvent::ImageClipped(too_high));
+    context.tolerate(RenderError::ImageTooHigh(too_high))?;
     let top = (height - print_width) / 2;
     context.notes.sides = if top > 0 {
         vec![Side::Top, Side::Bottom]
@@ -1202,12 +1179,14 @@ mod tests {
             .unwrap();
             assert_eq!(
                 events,
-                [RenderEvent::ImageClipped(ImageTooHigh {
-                    path: "x.png".into(),
-                    height: 100,
-                    space: 76,
-                    vmargin: false,
-                })]
+                [RenderEvent::Forced(RenderError::ImageTooHigh(
+                    ImageTooHigh {
+                        path: "x.png".into(),
+                        height: 100,
+                        space: 76,
+                        vmargin: false,
+                    }
+                ))]
             );
             // 24 px cut, 12 at the top and 12 at the bottom
             assert_golden("fr-cli-14-image-clipped", &clipped);
@@ -2210,7 +2189,7 @@ mod tests {
                 }
                 assert!(events.iter().any(|event| matches!(
                     event,
-                    RenderEvent::Text(TextEvent::Forced(TextError::TooLong { .. }))
+                    RenderEvent::Forced(RenderError::Text(TextError::TooLong { .. }))
                 )));
             }
         }
@@ -2346,7 +2325,7 @@ mod tests {
             assert_eq!(size_of(&events), Some(FontSize::points(4)));
             assert!(events.iter().any(|event| matches!(
                 event,
-                RenderEvent::Text(TextEvent::Forced(TextError::WordTooLong { .. }))
+                RenderEvent::Forced(RenderError::Text(TextError::WordTooLong { .. }))
             )));
             let tall: Vec<&str> = vec!["a"; 12];
             let (error, _) = limited(&[text(&tall)], &[wrap, max], |_| {});
@@ -2458,7 +2437,7 @@ mod tests {
             assert_eq!(clipped.unwrap().width(), 21);
             assert!(events.iter().any(|event| matches!(
                 event,
-                RenderEvent::Text(TextEvent::Forced(TextError::TooLong { .. }))
+                RenderEvent::Forced(RenderError::Text(TextError::TooLong { .. }))
             )));
             let size = |style: &mut LabelStyle| style.font_size = FontSize::points(30);
             let (error, _) = limited(&[text(&["Rack 3"])], &[rotate], size);
@@ -2470,7 +2449,7 @@ mod tests {
             assert_eq!(clipped.unwrap().height(), 76);
             assert!(events.iter().any(|event| matches!(
                 event,
-                RenderEvent::Text(TextEvent::Forced(TextError::TooLarge { .. }))
+                RenderEvent::Forced(RenderError::Text(TextError::TooLarge { .. }))
             )));
             // the warning stays when --fixed-length lays the block out again
             let (clipped, events) = limited(
@@ -2484,7 +2463,7 @@ mod tests {
             assert_eq!(clipped.unwrap().width(), 142);
             assert!(events.iter().any(|event| matches!(
                 event,
-                RenderEvent::Text(TextEvent::Forced(TextError::TooLarge { .. }))
+                RenderEvent::Forced(RenderError::Text(TextError::TooLarge { .. }))
             )));
             let (error, _) = limited(
                 &[text(&["Kommunikationsverteiler"])],
@@ -2687,7 +2666,7 @@ mod tests {
             assert_eq!((label.width(), label.height()), (35, 76));
             let forced = events
                 .iter()
-                .filter(|event| matches!(event, RenderEvent::Text(TextEvent::Forced(_))))
+                .filter(|event| matches!(event, RenderEvent::Forced(_)))
                 .count();
             assert!(forced >= 3, "{events:?}");
             // nothing to see
@@ -2859,7 +2838,7 @@ mod tests {
             assert_eq!(clipped.width(), 142);
             assert!(events.iter().any(|event| matches!(
                 event,
-                RenderEvent::Text(TextEvent::Forced(TextError::LongerThanHalf { .. }))
+                RenderEvent::Forced(RenderError::Text(TextError::LongerThanHalf { .. }))
             )));
             // the outer ends keep their ink
             assert!((0..76).any(|y| clipped.get(0, y) || clipped.get(1, y)));
@@ -3101,11 +3080,13 @@ mod tests {
             assert_eq!(clipped.height(), 76);
             assert!(matches!(
                 events.as_slice(),
-                [RenderEvent::ImageClipped(ImageTooHigh {
-                    vmargin: true,
-                    space: 74,
-                    ..
-                })]
+                [RenderEvent::Forced(RenderError::ImageTooHigh(
+                    ImageTooHigh {
+                        vmargin: true,
+                        space: 74,
+                        ..
+                    }
+                ))]
             ));
             // -I is scaled to the space between the margins
             let scaled = render(&[vmargin("10px"), small], &tape_12mm(), &mut Vec::new())
@@ -3140,7 +3121,7 @@ mod tests {
             events
                 .iter()
                 .filter_map(|event| match event {
-                    RenderEvent::Text(TextEvent::Forced(error)) => Some(error.clone()),
+                    RenderEvent::Forced(RenderError::Text(error)) => Some(error.clone()),
                     _ => None,
                 })
                 .collect()

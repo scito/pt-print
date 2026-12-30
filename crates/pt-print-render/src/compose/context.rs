@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::message::{RenderError, RenderEvent};
+use super::message::{RenderError, RenderEvent, tolerated};
 use crate::contents::Notes;
 use crate::font::{FontError, FontProvider, FontSpec, display_name};
 use crate::image::ImageSource;
@@ -19,6 +19,8 @@ pub(crate) struct Context<'a> {
     pub fonts: &'a mut dyn FontProvider,
     pub images: &'a mut dyn ImageSource,
     pub events: &'a mut Vec<RenderEvent>,
+    /// `-f` (FR-CLI-14).
+    pub force: bool,
     /// About the job being rendered, for the preview.
     pub notes: Notes,
 }
@@ -30,6 +32,25 @@ pub(crate) struct Attempt<T> {
 }
 
 impl Context<'_> {
+    /// Reports `error` as a warning with `-f` (FR-CLI-14).
+    ///
+    /// # Errors
+    /// `error` without `-f`.
+    pub fn tolerate(&mut self, error: impl Into<RenderError>) -> Result<(), RenderError> {
+        let warning = tolerated(error.into(), self.force)?;
+        self.events.push(RenderEvent::Forced(warning));
+        Ok(())
+    }
+
+    /// As [`tolerate`](Self::tolerate), but the same warning only once per label.
+    pub fn tolerate_once(&mut self, error: impl Into<RenderError>) -> Result<(), RenderError> {
+        let warning = RenderEvent::Forced(tolerated(error.into(), self.force)?);
+        if !self.events.contains(&warning) {
+            self.events.push(warning);
+        }
+        Ok(())
+    }
+
     /// Renders apart from the label, for a result that may be dropped or replaced. If it fails, its
     /// events are reported.
     pub fn attempt<T>(
@@ -80,6 +101,7 @@ impl Context<'_> {
             fonts: self.fonts,
             images: self.images,
             events: &mut events,
+            force: self.force,
             notes: Notes::default(),
         });
         // a font is loaded and reported only once, so also for the attempts after this one

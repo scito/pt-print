@@ -7,11 +7,11 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::bidi::Direction;
-use crate::compose::{Context, LabelStyle, RenderError, RenderEvent, plain_text};
+use crate::compose::{Context, LabelStyle, RenderError, plain_text, tolerated};
 use crate::font_size::FontSize;
 use crate::line::{self, Line, LineFont};
 use crate::max_len::{self, Limit};
-use crate::text::{Face, MEASURE_SUFFIX, Rendered, TextEngine, TextError, TextEvent};
+use crate::text::{Face, MEASURE_SUFFIX, Rendered, TextEngine, TextError};
 use crate::vertical::{Measures, Vertical};
 
 /// The words of the hard lines of a block (FR-LAY-05): every line split at whitespace.
@@ -386,9 +386,7 @@ impl<'a> Wrapper<'a> {
             max_px: limit_px,
             dpi: resolution.along,
         };
-        if !self.style.force {
-            return Err(error.into());
-        }
+        let error = tolerated(error, self.style.force)?;
         let wide = i64::from(longest.unwrap_or(limit_px).max(limit_px));
         let wrapped = self.fixed(context.engine, size, wide).unwrap_or_else(|| {
             let whole = |(index, words): (usize, &Vec<String>)| self.line(index, 0, words.len());
@@ -407,9 +405,7 @@ impl<'a> Wrapper<'a> {
             self.style.clone()
         };
         let block = plain_text(context, &wrapped, &at_size, false)?;
-        context
-            .events
-            .push(RenderEvent::Text(TextEvent::Forced(error)));
+        context.tolerate(error)?;
         Ok(block.map(|bitmap| max_len::fit_to(&bitmap, limit_px, self.style.align())))
     }
 }

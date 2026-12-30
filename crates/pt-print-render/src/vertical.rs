@@ -9,6 +9,7 @@ use std::fmt;
 
 use crate::bidi::Direction;
 use crate::bitmap::Bitmap;
+use crate::compose::{RenderError, RenderEvent, tolerated};
 use crate::decimal::{Hundredths, hundredths, hundredths_of_number};
 use crate::drawing::ViewBox;
 use crate::font_size::FontSize;
@@ -769,17 +770,14 @@ impl Problems {
     /// # Errors
     /// `error` without `-f`.
     pub(crate) fn report(&mut self, error: TextError) -> Result<(), TextError> {
-        if self.force {
-            self.found.push(error);
-            Ok(())
-        } else {
-            Err(error)
-        }
+        self.found.push(tolerated(error, self.force)?);
+        Ok(())
     }
 
-    /// The collected problems.
-    pub(crate) fn into_found(self) -> Vec<TextError> {
-        self.found
+    /// The collected problems as warnings.
+    pub(crate) fn into_warnings(self) -> impl Iterator<Item = RenderEvent> {
+        let warning = |error| RenderEvent::Forced(RenderError::Text(error));
+        self.found.into_iter().map(warning)
     }
 }
 

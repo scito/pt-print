@@ -4,13 +4,13 @@
 //! `--fixed-length` the block is then padded to exactly that length.
 
 use crate::bitmap::Bitmap;
-use crate::compose::{Attempt, Context, LabelStyle, RenderError, RenderEvent};
+use crate::compose::{Attempt, Context, LabelStyle, RenderError};
 use crate::font_size::FontSize;
 use crate::layout_option::LayoutOption;
 use crate::length::Length;
 use crate::line::{Line, first_text};
 use crate::size_search;
-use crate::text::{Align, Rendered, TextError, TextEvent};
+use crate::text::{Align, Rendered, TextError};
 use crate::vertical::Vertical;
 
 /// Range of `--max-length` and `--fixed-length` (FR-LAY-01, Q-130 (4), Q-145 (1)): 1–1000 mm in hundredths of a millimetre.
@@ -146,13 +146,7 @@ fn too_long(
     let max_px = limit.length.to_px(style.resolution.along);
     let block = context.keep(attempt);
     let dpi = style.resolution.along;
-    let error = limit.too_long(lines, block.bitmap.width(), dpi);
-    if !style.force {
-        return Err(error.into());
-    }
-    context
-        .events
-        .push(RenderEvent::Text(TextEvent::Forced(error)));
+    context.tolerate(limit.too_long(lines, block.bitmap.width(), dpi))?;
     Ok(block.map(|bitmap| fit_to(&bitmap, max_px, style.align())))
 }
 

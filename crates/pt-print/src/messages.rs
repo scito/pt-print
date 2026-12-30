@@ -7,9 +7,8 @@ use pt_print_core::{
     ConnectedPrinter, DoneLabel, EmbeddedFont, Event, FontFamily, InfoReport, LabelLengths,
     LongLabel, OptionId, PairedDevice, PairedState, Platform, PngWritten, PrinterError,
     PrinterModel, RenderError, RenderEvent, SerialPortInfo, SerialPortKind, StopReason, Strips,
-    Symbol, SymbolGroup, TextError, TextEvent, UseCaseError, ValidationError, error_names,
-    escape_unicode, media_type_name, mm_and_px, px_to_mm, raw_dump, tape_color_name,
-    text_color_name, widths_name,
+    Symbol, SymbolGroup, TextEvent, UseCaseError, ValidationError, error_names, escape_unicode,
+    media_type_name, mm_and_px, px_to_mm, raw_dump, tape_color_name, text_color_name, widths_name,
 };
 
 use crate::args::PROGRAM;
@@ -113,20 +112,9 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         )),
         Event::Render(RenderEvent::Text(TextEvent::VowelPoints(line))) => out(vowel_points(line)),
         // FR-CLI-14: `-f` turned an error into a warning
-        Event::Render(RenderEvent::Text(TextEvent::Forced(error))) => match error {
-            TextError::TooLarge { .. }
-            | TextError::TooLong { .. }
-            | TextError::WordTooLong { .. }
-            | TextError::LongerThanHalf { .. } => out(format!("warning: {error}, clipped")),
-            _ => out(format!("warning: {error}")),
-        },
-        Event::Render(RenderEvent::ImageClipped(image)) => {
-            out(format!("warning: {image}, clipped"))
-        }
-        Event::Render(RenderEvent::MarginIgnored(margin)) => out(format!("warning: {margin}")),
-        Event::Render(RenderEvent::QrHardToScan(error)) => out(format!("warning: {error}")),
-        Event::Render(RenderEvent::DrawingClipped(error)) => {
-            out(format!("warning: {error}, clipped"))
+        Event::Render(RenderEvent::Forced(error)) => {
+            let clipped = if error.is_clipped() { ", clipped" } else { "" };
+            out(format!("warning: {error}{clipped}"))
         }
         Event::Found(printer) => Some((
             Stream::Err,

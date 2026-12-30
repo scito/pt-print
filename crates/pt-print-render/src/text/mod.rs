@@ -13,6 +13,7 @@ mod message;
 use std::rc::Rc;
 
 use crate::bitmap::Bitmap;
+use crate::compose::RenderEvent;
 use crate::font_size::FontSize;
 use crate::line::LineFont;
 use crate::resolution::Resolution;
@@ -112,7 +113,7 @@ pub(crate) fn render_text(
     engine: &mut TextEngine,
     rows: &[Row],
     style: &TextStyle,
-    events: &mut Vec<TextEvent>,
+    events: &mut Vec<RenderEvent>,
 ) -> Result<Rendered, TextError> {
     let count = rows.len().max(1);
     let fonts = fonts_of(rows);
@@ -185,18 +186,18 @@ pub(crate) fn render_text(
 }
 
 /// [`render_lines`] at `size`, with `-f` turning the errors of FR-CLI-14 into
-/// [`TextEvent::Forced`].
+/// [`RenderEvent::Forced`].
 fn render_forced(
     engine: &mut TextEngine,
     rows: &[Row],
     texts: &[String],
     style: &TextStyle,
     size: FontSize,
-    events: &mut Vec<TextEvent>,
+    events: &mut Vec<RenderEvent>,
 ) -> Result<Bitmap, TextError> {
     let mut problems = Problems::new(style.force);
     let bitmap = render_lines(engine, rows, texts, style, size, &mut problems)?;
-    events.extend(problems.into_found().into_iter().map(TextEvent::Forced));
+    events.extend(problems.into_warnings());
     Ok(bitmap)
 }
 
@@ -536,7 +537,7 @@ mod tests {
         assert_eq!(image.height(), 76);
         assert!(matches!(
             events.as_slice(),
-            [TextEvent::ChoosingFontSize(_)]
+            [RenderEvent::Text(TextEvent::ChoosingFontSize(_))]
         ));
     }
 

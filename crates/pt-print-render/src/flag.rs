@@ -13,7 +13,7 @@ use crate::line::{Line, first_text};
 use crate::max_len::{self, Limit};
 use crate::numeric::round_u32;
 use crate::rotate;
-use crate::text::{Align, Rendered, TextError, TextEvent};
+use crate::text::{Align, Rendered, TextError};
 use crate::vertical::{Angle, VAlign, Vertical};
 
 /// Width of a fold mark: 0.3 mm (Q-130).
@@ -134,18 +134,12 @@ fn copies(
         Ok(copy) => copy,
         Err(attempt) => {
             let copy = context.keep(attempt);
-            let error = TextError::LongerThanHalf {
+            context.tolerate(TextError::LongerThanHalf {
                 line: first_text(lines),
                 length: copy.bitmap.width(),
                 half: text,
                 dpi: style.resolution.along,
-            };
-            if !style.force {
-                return Err(error.into());
-            }
-            context
-                .events
-                .push(RenderEvent::Text(TextEvent::Forced(error)));
+            })?;
             copy
         }
     };
@@ -197,7 +191,7 @@ fn rotated_copies(
         Err(error) => return Err(error),
     };
     for event in context.events.iter_mut().skip(start) {
-        if let RenderEvent::Text(TextEvent::Forced(error)) = event
+        if let RenderEvent::Forced(RenderError::Text(error)) = event
             && matches!(error, TextError::TooLong { .. })
         {
             *error = as_half(error.clone());

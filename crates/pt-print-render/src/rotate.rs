@@ -3,7 +3,7 @@
 //! out unrotated, turned by `--angle` and, with `--rotate-repeat`, repeated along the label.
 
 use crate::bitmap::Bitmap;
-use crate::compose::{Attempt, Context, LabelStyle, RenderError, RenderEvent, text_block};
+use crate::compose::{Attempt, Context, LabelStyle, RenderError, text_block, tolerated};
 use crate::font_size::FontSize;
 use crate::length::Ends;
 use crate::line::{self, Line};
@@ -11,7 +11,7 @@ use crate::markdown;
 use crate::max_len::{self, Fitted, Limit};
 use crate::resolution::Resolution;
 use crate::size_search;
-use crate::text::{Align, Rendered, TextError, TextEvent};
+use crate::text::{Align, Rendered, TextError};
 use crate::vertical::{Angle, VAlign, Vertical};
 
 /// The "tape" of an unrotated block without a length: no limit along the label.
@@ -282,13 +282,9 @@ fn too_wide(
         size: line::largest(&fonts, FontSize::AUTOMATIC),
         lines: lines.len().max(1),
     };
-    if !style.force {
-        return Err(error.into());
-    }
+    let error = tolerated(error, style.force)?;
     let block = context.keep(attempt);
-    context
-        .events
-        .push(RenderEvent::Text(TextEvent::Forced(error)));
+    context.tolerate(error)?;
     Ok(block.map(|bitmap| max_len::fit_to(&bitmap, space, style.align())))
 }
 
@@ -302,13 +298,7 @@ fn too_long(
     style: &LabelStyle,
     limit: Limit,
 ) -> Result<Bitmap, RenderError> {
-    let error = limit.too_long(lines, bitmap.height(), style.resolution.along);
-    if !style.force {
-        return Err(error.into());
-    }
-    context
-        .events
-        .push(RenderEvent::Text(TextEvent::Forced(error)));
+    context.tolerate(limit.too_long(lines, bitmap.height(), style.resolution.along))?;
     Ok(fit_rows(
         bitmap,
         limit.length.to_px(style.resolution.along),

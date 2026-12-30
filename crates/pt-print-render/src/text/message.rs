@@ -22,9 +22,6 @@ pub enum TextEvent {
     },
     /// Hebrew vowel points in this line may be misplaced (FR-EXT-18).
     VowelPoints(String),
-    /// `-f`: an error that became a warning (FR-CLI-14, Q-131); with
-    /// [`TextError::TooLarge`] the block is clipped.
-    Forced(TextError),
 }
 
 /// Errors when rendering a text block.

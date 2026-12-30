@@ -5,7 +5,8 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use super::message::{MarginTooSmall, RenderError, RenderEvent};
+use super::context::Context;
+use super::message::{MarginTooSmall, RenderError};
 use crate::font_size::FontSize;
 use crate::frame::Frame;
 use crate::job::{FontSetting, Job};
@@ -142,7 +143,7 @@ pub struct Margins {
 impl LabelStyle {
     /// A margin other than 0 inside the strip that is not printed is an error, with `-f` a
     /// warning, the same one only once (FR-OUT-06, Q-168).
-    pub(super) fn check_margins(&self, events: &mut Vec<RenderEvent>) -> Result<(), RenderError> {
+    pub(super) fn check_margins(&self, context: &mut Context<'_>) -> Result<(), RenderError> {
         let (top, bottom) = self.vertical.vmargin.to_px(self.resolution.across);
         for margin in [top, bottom] {
             if margin == 0 || margin >= self.edge {
@@ -154,13 +155,7 @@ impl LabelStyle {
                 dpi: self.resolution.across,
                 full_width_helps: self.full_width_helps,
             };
-            if !self.force {
-                return Err(RenderError::MarginTooSmall(too_small));
-            }
-            let event = RenderEvent::MarginIgnored(too_small);
-            if !events.contains(&event) {
-                events.push(event);
-            }
+            context.tolerate_once(RenderError::MarginTooSmall(too_small))?;
         }
         Ok(())
     }

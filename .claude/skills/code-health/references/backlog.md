@@ -15,7 +15,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 |---|---|---|---|---|---|
 | R6 | D1, D8 | `Vertical`/`VerticalSetting` and the separate `Job` variants become `JobSettings` with one `Setting`; the name `Vertical` is wrong since frame, image and drawing settings are in it | 3 | 2 | medium |
 | R7 | D8 | Jobs, cuts and text files in one ordered list instead of three with indexes | 2 | 2 | medium |
-| R10 | D7 | One helper for errors that `-f` tolerates, one event `Forced(error)` | 2 | 2 | medium |
 | R12 | D15 | One layout flow for text and Markdown; drawing and measuring a line stays different | 3 | 3 | medium |
 | R24 | D1 | Full option table from which clap definitions, configuration and completion are generated | 3 | 3 | high (ADR); R4 with R5 is the simpler way (Q-244) |
 | R27 | – | Rules V15–V18, V30–V32, V36 from the methods of `Vertical` in render to `core::validate`, where all others are | 2 | 1 | medium |

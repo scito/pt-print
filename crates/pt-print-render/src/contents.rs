@@ -3,7 +3,7 @@
 //! codes and the places where `-f` cut something off (FR-CLI-14).
 
 use crate::bitmap::Bitmap;
-use crate::compose::RenderEvent;
+use crate::compose::{RenderError, RenderEvent};
 use crate::font_size::FontSize;
 use crate::job::Job;
 use crate::text::{Align, TextError, TextEvent};
@@ -123,7 +123,7 @@ pub(crate) fn of_job(
             RenderEvent::Text(
                 TextEvent::ChoosingFontSize(size) | TextEvent::SettingFontSize(size),
             ) if !font_sizes.contains(size) => font_sizes.push(*size),
-            RenderEvent::Text(TextEvent::Forced(error)) => {
+            RenderEvent::Forced(RenderError::Text(error)) => {
                 if let Some(cut) = text_sides(error, vertical, align) {
                     contents.clipped = true;
                     sides.extend(cut);

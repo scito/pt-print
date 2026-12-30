@@ -26,16 +26,8 @@ pub enum RenderEvent {
     },
     /// Font size events of a text block (FR-TXT-04).
     Text(TextEvent),
-    /// `-f`: an image higher than the tape was clipped (FR-IMG-01, FR-CLI-14).
-    ImageClipped(ImageTooHigh),
-    /// `-f`: a margin of `--vmargin` without effect (FR-OUT-06, FR-CLI-14).
-    MarginIgnored(MarginTooSmall),
-    /// `-f`: a drawing was clipped at its area; always [`DrawError::Outside`] (FR-EXT-06,
-    /// FR-CLI-14).
-    DrawingClipped(DrawError),
-    /// `-f`: a QR code with modules of 1 px; always [`QrError::SmallModules`] (FR-QR-01, Q-181,
-    /// FR-CLI-14).
-    QrHardToScan(QrError),
+    /// `-f`: an error that became a warning (FR-CLI-14).
+    Forced(RenderError),
 }
 
 impl RenderEvent {
@@ -168,4 +160,29 @@ pub enum RenderError {
         /// The width of the tape in px.
         tape: u32,
     },
+}
+
+impl RenderError {
+    /// Whether `-f` cuts off a part of the label instead (FR-CLI-14).
+    pub fn is_clipped(&self) -> bool {
+        matches!(
+            self,
+            Self::ImageTooHigh(_)
+                | Self::Draw(DrawError::Outside(_))
+                | Self::Text(
+                    TextError::TooLarge { .. }
+                        | TextError::TooLong { .. }
+                        | TextError::WordTooLong { .. }
+                        | TextError::LongerThanHalf { .. }
+                )
+        )
+    }
+}
+
+/// An error that `-f` tolerates: with `force` the warning, otherwise the error (FR-CLI-14).
+///
+/// # Errors
+/// `error` without `force`.
+pub(crate) fn tolerated<E>(error: E, force: bool) -> Result<E, E> {
+    if force { Ok(error) } else { Err(error) }
 }
