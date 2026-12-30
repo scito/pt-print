@@ -16,6 +16,7 @@ use crate::frame::FrameStyle;
 use crate::image::{Conversion, DEFAULT_IMAGE_THRESHOLD, Dither};
 use crate::length::{Ends, Length};
 use crate::text::{Ligatures, MIN_FONT_SIZE, TextError};
+use crate::words::{named, words};
 
 /// `--valign`: where the block goes when space is left over (FR-TXT-07).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -29,26 +30,13 @@ pub enum VAlign {
     Bottom,
 }
 
+named!(VAlign {
+    "center" => Center,
+    "top" => Top,
+    "bottom" => Bottom,
+});
+
 impl VAlign {
-    /// Parses `center`, `top`, `bottom` (case-sensitive like `-a`); `None` for anything else.
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "center" => Some(Self::Center),
-            "top" => Some(Self::Top),
-            "bottom" => Some(Self::Bottom),
-            _ => None,
-        }
-    }
-
-    /// The value as given on the command line.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Center => "center",
-            Self::Top => "top",
-            Self::Bottom => "bottom",
-        }
-    }
-
     /// Whether the block goes to an edge before the distribution (Q-138).
     fn has_priority(self) -> bool {
         self != Self::Center
@@ -78,28 +66,12 @@ pub enum LineDistribution {
     Stack,
 }
 
-impl LineDistribution {
-    /// Parses `around`, `evenly`, `between`, `stack`; `None` for anything else.
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "around" => Some(Self::Around),
-            "evenly" => Some(Self::Evenly),
-            "between" => Some(Self::Between),
-            "stack" => Some(Self::Stack),
-            _ => None,
-        }
-    }
-
-    /// The value as given on the command line.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Around => "around",
-            Self::Evenly => "evenly",
-            Self::Between => "between",
-            Self::Stack => "stack",
-        }
-    }
-}
+named!(LineDistribution {
+    "around" => Around,
+    "evenly" => Evenly,
+    "between" => Between,
+    "stack" => Stack,
+});
 
 /// `--vbox`: the line box for the automatic font size and the position (FR-TXT-07, M11.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -115,18 +87,12 @@ pub enum VBox {
     Cap,
 }
 
-impl VBox {
-    /// Parses `ink`, `measure`, `font`, `cap`; `None` for anything else.
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "ink" => Some(Self::Ink),
-            "measure" => Some(Self::Measure),
-            "font" => Some(Self::Font),
-            "cap" => Some(Self::Cap),
-            _ => None,
-        }
-    }
-}
+named!(VBox {
+    "ink" => Ink,
+    "measure" => Measure,
+    "font" => Font,
+    "cap" => Cap,
+});
 
 /// `--line-spacing`: a factor of the font's line spacing in hundredths, 0.5–5 (FR-TXT-07).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -190,17 +156,14 @@ pub enum Angle {
     ThreeQuarters,
 }
 
-impl Angle {
-    /// Parses `90`, `180`, `270` and `-90` (= `270`); `None` for anything else (Q-134).
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "90" => Some(Self::Quarter),
-            "180" => Some(Self::Half),
-            "270" | "-90" => Some(Self::ThreeQuarters),
-            _ => None,
-        }
-    }
+words!(Angle {
+    "90" => Quarter,
+    "180" => Half,
+    "270" => ThreeQuarters,
+    "-90" => ThreeQuarters,
+});
 
+impl Angle {
     /// The angle in degrees.
     pub fn degrees(self) -> u32 {
         match self {

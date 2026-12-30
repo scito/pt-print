@@ -345,7 +345,10 @@ pub(crate) fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option
         "markdown" => assign(&mut values.markdown, value.as_bool()),
         "latex" => assign(&mut values.latex, value.as_bool()),
         "middlemark" => assign(&mut values.middlemark, value.as_bool()),
-        "qr-ecc" => assign(&mut values.qr_ecc, value.as_str().and_then(QrEcc::parse)),
+        "qr-ecc" => assign(
+            &mut values.qr_ecc,
+            value.as_str().and_then(QrEcc::parse_level),
+        ),
         "chain" => assign(&mut values.chain, value.as_bool()),
         "auto-cut" => assign(&mut values.auto_cut, value.as_bool()),
         "high-resolution" => assign(&mut values.high_resolution, value.as_bool()),

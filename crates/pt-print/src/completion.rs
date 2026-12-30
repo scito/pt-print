@@ -15,7 +15,7 @@ use clap_complete::engine::{
 };
 use clap_complete::env::{CompleteEnv, EnvCompleter, Fish, Shells, Zsh};
 use pt_print_core::{
-    BluetoothConnector, DeviceDiscovery, FontProvider, OptionId, Platform, SystemFonts,
+    Angle, BluetoothConnector, DeviceDiscovery, FontProvider, OptionId, Platform, SystemFonts,
     bluetooth_connector, list_connected, list_paired_within, supported_printers, tape_widths,
     usb_discovery,
 };
@@ -103,7 +103,7 @@ fn with_values(arg: Arg) -> Arg {
             || tape_widths().map(CompletionCandidate::new).collect()
         }
         OptionId::Model => || supported_printers().map(CompletionCandidate::new).collect(),
-        OptionId::Angle => || ["90", "180", "270", "-90"].map(Into::into).into(),
+        OptionId::Angle => || Angle::WORDS.iter().map(CompletionCandidate::new).collect(),
         _ if words.is_empty() => return arg,
         _ => {
             return arg.add(ArgValueCandidates::new(|| {

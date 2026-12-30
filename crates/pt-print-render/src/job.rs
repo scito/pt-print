@@ -8,6 +8,7 @@ use crate::font_size::FontSize;
 use crate::symbol_fonts::SymbolFonts;
 use crate::text::Align;
 use crate::vertical::VerticalSetting;
+use crate::words::named;
 
 /// How `--overlay` draws the next element on top of the previous one (FR-OUT-10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -19,16 +20,10 @@ pub enum Overlay {
     White,
 }
 
-impl Overlay {
-    /// Parses the value of `--overlay` (case-sensitive like `--frame`); `None` for anything else.
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "black" => Some(Self::Black),
-            "white" => Some(Self::White),
-            _ => None,
-        }
-    }
-}
+named!(Overlay {
+    "black" => Black,
+    "white" => White,
+});
 
 /// One print command; jobs are rendered in order and joined horizontally (FR-OUT-01).
 #[derive(Debug, Clone, PartialEq, Eq)]

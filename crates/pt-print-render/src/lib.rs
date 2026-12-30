@@ -46,6 +46,7 @@ pub mod testing;
 pub mod text;
 mod upright;
 mod vertical;
+mod words;
 mod wrap;
 
 pub use bidi::Direction;

@@ -36,6 +36,7 @@ use crate::line::{self, LineFont};
 use crate::numeric::{round_i32, round_i64, round_u32, single};
 use crate::resolution::Resolution;
 use crate::vertical::{self, Frame, LineInk, Measures, Problems, VBox, Vertical};
+use crate::words::named;
 
 /// Appended to each line for the font size search, so that every line gets the same ascenders
 /// and descenders (FR-TXT-04).
@@ -114,16 +115,10 @@ pub enum Ligatures {
     All,
 }
 
-impl Ligatures {
-    /// Parses the value of `--ligatures` (case-sensitive); `None` for anything else.
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "standard" => Some(Self::Standard),
-            "all" => Some(Self::All),
-            _ => None,
-        }
-    }
-}
+named!(Ligatures {
+    "standard" => Standard,
+    "all" => All,
+});
 
 /// A font face ready for measuring and drawing, with the ligatures its texts get: measuring and
 /// drawing with the same face always agree.
@@ -1119,18 +1114,11 @@ pub enum Align {
     Right,
 }
 
-impl Align {
-    /// Parses `left`, `center`, `right` (case-sensitive like the C version); `None` for anything
-    /// else, an error for the caller (Q-96). The CLI completes abbreviations (Q-187).
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "left" => Some(Self::Left),
-            "center" => Some(Self::Center),
-            "right" => Some(Self::Right),
-            _ => None,
-        }
-    }
-}
+named!(Align {
+    "left" => Left,
+    "center" => Center,
+    "right" => Right,
+});
 
 /// Parameters of a text block.
 #[derive(Debug, Clone, Copy)]

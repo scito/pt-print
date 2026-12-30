@@ -5,7 +5,8 @@
 use std::fmt;
 
 use pt_print_render::{
-    Angle, DEFAULT_IMAGE_THRESHOLD, LineDistribution, MIN_FONT_SIZE, VAlign, Vertical,
+    Angle, DEFAULT_IMAGE_THRESHOLD, Direction, Ligatures, LineDistribution, MIN_FONT_SIZE, QrEcc,
+    VAlign, VBox, Vertical,
 };
 use toml::Value;
 
@@ -120,9 +121,9 @@ options! {
     /// `--symbol-fonts` (FR-TXT-03, Q-218).
     SymbolFonts "symbol-fonts" Setting = AUTO;
     /// `--ligatures` (FR-TXT-06, M13.8).
-    Ligatures "ligatures" Setting = || Some("standard".into());
+    Ligatures "ligatures" Setting = || Some(Ligatures::default().name().into());
     /// `--direction` (FR-EXT-18).
-    Direction "direction" Setting = AUTO;
+    Direction "direction" Setting = || Some(Direction::default().name().into());
     FontSize "font-size" Setting = AUTO;
     FontMargin "font-margin" Global;
     /// `--text-threshold` (FR-TXT-06).
@@ -156,7 +157,7 @@ options! {
     /// `--line-gap` (FR-TXT-07).
     LineGap "line-gap" Setting = AUTO;
     /// `--vbox` (FR-TXT-07, M11.3).
-    VBox "vbox" Setting = || Some("ink".into());
+    VBox "vbox" Setting = || Some(VBox::default().name().into());
     /// `--tight-lines` (FR-TXT-07, M11.6).
     TightLines "tight-lines" Setting = OFF;
     /// `--no-tight-lines` (FR-TXT-07, M11.6).
@@ -202,7 +203,7 @@ options! {
     /// `--measure-extra` (Q-141).
     MeasureExtra "measure-extra" Global = || Some("".into());
     /// `--qr-ecc` (FR-QR-01).
-    QrEcc "qr-ecc" Global = || Some("medium".into());
+    QrEcc "qr-ecc" Global = || Some(QrEcc::default().name().into());
     Copies "copies" Global = || number(DEFAULT_COPIES);
     Timeout "timeout" Global = AUTO;
     Markdown "markdown" Global = OFF;

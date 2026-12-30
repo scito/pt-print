@@ -8,6 +8,7 @@ use qrcode::{Color, EcLevel, QrCode};
 
 use crate::bitmap::Bitmap;
 use crate::length::px_to_mm;
+use crate::words::named;
 
 /// Error correction level of `--qr-ecc` (FR-QR-01).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -23,16 +24,19 @@ pub enum QrEcc {
     H,
 }
 
+named!(QrEcc {
+    "low" => L,
+    "medium" => M,
+    "quartile" => Q,
+    "high" => H,
+});
+
 impl QrEcc {
-    /// Parses `L`, `M`, `Q`, `H` or `low`, `medium`, `quartile`, `high`, in any case (Q-187).
-    pub fn parse(value: &str) -> Option<Self> {
-        match value.to_ascii_lowercase().as_str() {
-            "l" | "low" => Some(Self::L),
-            "m" | "medium" => Some(Self::M),
-            "q" | "quartile" => Some(Self::Q),
-            "h" | "high" => Some(Self::H),
-            _ => None,
-        }
+    /// Parses a word or its first letter, the name of the level, in any case (Q-187).
+    pub fn parse_level(value: &str) -> Option<Self> {
+        let value = value.to_ascii_lowercase();
+        let letter = |word: &&&str| word.get(..1) == Some(value.as_str());
+        Self::parse(Self::WORDS.iter().find(letter).unwrap_or(&value.as_str()))
     }
 
     fn level(self) -> EcLevel {
@@ -378,14 +382,14 @@ mod tests {
     #[test]
     fn fr_qr_01_ecc_parse_and_display() {
         for ecc in [QrEcc::L, QrEcc::M, QrEcc::Q, QrEcc::H] {
-            assert_eq!(QrEcc::parse(&ecc.to_string()), Some(ecc));
+            assert_eq!(QrEcc::parse_level(&ecc.to_string()), Some(ecc));
         }
         // Q-187: words and any case
         for (text, ecc) in [("m", QrEcc::M), ("Low", QrEcc::L), ("quartile", QrEcc::Q)] {
-            assert_eq!(QrEcc::parse(text), Some(ecc));
+            assert_eq!(QrEcc::parse_level(text), Some(ecc));
         }
-        assert_eq!(QrEcc::parse("med"), None);
-        assert_eq!(QrEcc::parse(""), None);
+        assert_eq!(QrEcc::parse_level("med"), None);
+        assert_eq!(QrEcc::parse_level(""), None);
         assert_eq!(QrEcc::default(), QrEcc::M);
     }
 }

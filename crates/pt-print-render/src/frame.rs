@@ -3,6 +3,7 @@
 
 use crate::length::Length;
 use crate::resolution::Resolution;
+use crate::words::named;
 
 /// Thickness of the lines without `--frame-stroke` (Q-179 (4)).
 const DEFAULT_STROKE: Length = Length::Px(2);
@@ -38,23 +39,19 @@ pub enum FrameStyle {
     ThinThickRound,
 }
 
-impl FrameStyle {
-    /// Parses the name of a style (case-sensitive like `--valign`); `None` for anything else.
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "square" => Some(Self::Square),
-            "round" => Some(Self::Round),
-            "double" => Some(Self::Double),
-            "dashed" => Some(Self::Dashed),
-            "lines" => Some(Self::Lines),
-            "thick-thin" => Some(Self::ThickThin),
-            "thin-thick" => Some(Self::ThinThick),
-            "thick-thin-round" => Some(Self::ThickThinRound),
-            "thin-thick-round" => Some(Self::ThinThickRound),
-            _ => None,
-        }
-    }
+named!(FrameStyle {
+    "square" => Square,
+    "round" => Round,
+    "double" => Double,
+    "dashed" => Dashed,
+    "lines" => Lines,
+    "thick-thin" => ThickThin,
+    "thin-thick" => ThinThick,
+    "thick-thin-round" => ThickThinRound,
+    "thin-thick-round" => ThinThickRound,
+});
 
+impl FrameStyle {
     /// The lines from the outer edge inwards, each with its start and end in strokes.
     fn bands(self) -> &'static [(u32, u32)] {
         match self {

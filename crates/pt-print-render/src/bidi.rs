@@ -3,6 +3,8 @@
 //! `unicode-bidi` (UAX #9) and what the shaper has to know about each of them.
 
 use swash::text::{Codepoint, Script};
+
+use crate::words::named;
 use unicode_bidi::{BidiClass, BidiInfo, Level, bidi_class, get_base_direction};
 
 /// `--direction`: the base direction of the lines of a text (FR-EXT-18).
@@ -17,17 +19,13 @@ pub enum Direction {
     Rtl,
 }
 
-impl Direction {
-    /// Parses the value of `--direction` (case-sensitive); `None` for anything else.
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "auto" => Some(Self::Auto),
-            "ltr" => Some(Self::Ltr),
-            "rtl" => Some(Self::Rtl),
-            _ => None,
-        }
-    }
+named!(Direction {
+    "auto" => Auto,
+    "ltr" => Ltr,
+    "rtl" => Rtl,
+});
 
+impl Direction {
     /// The fixed direction of a line `text`, which its wrapped parts keep.
     pub(crate) fn resolved(self, text: &str) -> Self {
         match self {

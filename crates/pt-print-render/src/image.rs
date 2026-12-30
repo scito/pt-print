@@ -8,6 +8,7 @@ use image::imageops::{BiLevel, FilterType, dither};
 use image::{GrayImage, ImageFormat, Luma, RgbaImage};
 
 use crate::bitmap::Bitmap;
+use crate::words::words;
 
 /// PNG signature (FR-IMG-03).
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -39,16 +40,10 @@ pub enum Dither {
     Fine,
 }
 
-impl Dither {
-    /// Parses the name of a pattern (case-sensitive like `--frame`); `None` for anything else.
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "pairs" => Some(Self::Pairs),
-            "fine" => Some(Self::Fine),
-            _ => None,
-        }
-    }
-}
+words!(Dither {
+    "pairs" => Pairs,
+    "fine" => Fine,
+});
 
 /// How an image becomes black and white (FR-IMG-04, FR-EXT-11).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

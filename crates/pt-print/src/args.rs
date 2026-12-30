@@ -1112,26 +1112,16 @@ const NONE: &str = "none";
 /// The fixed words an option takes besides numbers and lengths (FR-CLI-10, Q-187).
 pub(crate) fn words(option: OptionId) -> &'static [&'static str] {
     match option {
-        OptionId::Align => &["left", "center", "right"],
-        OptionId::VAlign => &["center", "top", "bottom"],
-        OptionId::LineDistribution => &["around", "evenly", "between", "stack"],
-        OptionId::Ligatures => &["standard", "all"],
-        OptionId::Direction => &[AUTO, "ltr", "rtl"],
-        OptionId::VBox => &["ink", "measure", "font", "cap"],
-        OptionId::Frame => &[
-            "square",
-            "round",
-            "double",
-            "dashed",
-            "lines",
-            "thick-thin",
-            "thin-thick",
-            "thick-thin-round",
-            "thin-thick-round",
-        ],
-        OptionId::Overlay => &["black", "white"],
-        OptionId::Dither => &["pairs", "fine"],
-        OptionId::QrEcc => &["low", "medium", "quartile", "high"],
+        OptionId::Align => Align::WORDS,
+        OptionId::VAlign => VAlign::WORDS,
+        OptionId::LineDistribution => LineDistribution::WORDS,
+        OptionId::Ligatures => Ligatures::WORDS,
+        OptionId::Direction => Direction::WORDS,
+        OptionId::VBox => VBox::WORDS,
+        OptionId::Frame => FrameStyle::WORDS,
+        OptionId::Overlay => Overlay::WORDS,
+        OptionId::Dither => Dither::WORDS,
+        OptionId::QrEcc => QrEcc::WORDS,
         OptionId::FontSize
         | OptionId::TextThreshold
         | OptionId::Margin

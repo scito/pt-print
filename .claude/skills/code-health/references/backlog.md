@@ -22,7 +22,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R11 | D15 | One `Limit` (option, length, fixed or maximum) and one search for the font size instead of 3–4 | 3 | 2 | low |
 | R12 | D15 | One layout flow for text and Markdown; drawing and measuring a line stays different | 3 | 3 | medium |
 | R15 | D13 | Split `render/text.rs` (faces, engine, messages, layout) and `compose.rs`; one list of parts instead of images, inverted and margins | 2 | 1 | low |
-| R16 | D5 | One table of names per value enum (about 10) for parsing, output and completion | 2 | 1 | medium |
 | R24 | D1 | Full option table from which clap definitions, configuration and completion are generated | 3 | 3 | high (ADR); R4 with R5 is the simpler way (Q-244) |
 | R25 | D8 | `BTreeMap` for `LabelStyle::size_limits` and `Label::font_sizes` instead of `Vec<(usize, FontSize)>` with linear search | 1 | 1 | low |
 | R27 | – | Rules V15–V18, V30–V32, V36 from the methods of `Vertical` in render to `core::validate`, where all others are | 2 | 1 | medium |
