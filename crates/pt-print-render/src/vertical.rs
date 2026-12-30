@@ -10,7 +10,7 @@ use crate::bitmap::Bitmap;
 use crate::drawing::ViewBox;
 use crate::font_size::{FontSize, hundredths, hundredths_of_number};
 use crate::frame::FrameStyle;
-use crate::image::{Conversion, DEFAULT_IMAGE_THRESHOLD};
+use crate::image::{Conversion, DEFAULT_IMAGE_THRESHOLD, Dither};
 use crate::length::{Ends, Length};
 use crate::text::{Ligatures, MIN_FONT_SIZE, TextError};
 
@@ -299,8 +299,8 @@ pub enum VerticalSetting {
     DrawFill(bool),
     /// `--image-threshold` in percent (FR-EXT-11).
     ImageThreshold(u8),
-    /// `--dither` (`true`) or `--no-dither` (`false`, FR-EXT-11).
-    Dither(bool),
+    /// `--dither` or `--no-dither` ([`Dither::Off`], FR-EXT-11).
+    Dither(Dither),
     /// `--frame` or `--no-frame` (`None`, FR-OUT-09, M12.7): for every job, not only text.
     Frame(Option<FrameStyle>),
     /// `--frame-stroke` (FR-OUT-09, M12.7).
@@ -345,8 +345,8 @@ impl VerticalSetting {
             Self::DrawViewBox(_) => "draw-viewbox",
             Self::DrawStroke(_) => "draw-stroke",
             Self::ImageThreshold(_) => "image-threshold",
-            Self::Dither(true) => "dither",
-            Self::Dither(false) => "no-dither",
+            Self::Dither(Dither::Off) => "no-dither",
+            Self::Dither(Dither::Pairs | Dither::Fine) => "dither",
             Self::DrawFill(true) => "draw-fill",
             Self::DrawFill(false) => "no-draw-fill",
             Self::Frame(Some(_)) => "frame",
@@ -413,7 +413,7 @@ pub struct Vertical {
     /// `--image-threshold` in percent; `None` is the default (FR-EXT-11).
     pub image_threshold: Option<u8>,
     /// `--dither` (FR-EXT-11).
-    pub dither: bool,
+    pub dither: Dither,
     /// `--frame` (FR-OUT-09, M12.7).
     pub frame: Option<FrameStyle>,
     /// `--frame-stroke`; `None` is the default of 2 px (FR-OUT-09, M12.7).

@@ -649,10 +649,10 @@ fn between_margins(
                 path,
                 scaled.then_some(space),
                 inner.vertical.image_conversion(),
+                style.resolution.stretch(),
             )?;
             let margins = top > 0 || bottom > 0;
             fit_image(context, image, path, &inner, margins)?
-                .stretch_along(style.resolution.stretch())
         }
         Job::QrCode(text) => {
             let (above, below) = style.white_around((top, bottom), frame);

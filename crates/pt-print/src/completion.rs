@@ -462,6 +462,7 @@ mod tests {
             "vbox",
             "frame",
             "overlay",
+            "dither",
             "qr-ecc",
             "angle",
             "tape-width",

@@ -52,7 +52,7 @@ pub use escape::{InvalidCharacter, Special, escape_unicode, special_part, unesca
 pub use font::{AUTO_FONT, FontFamily, FontProvider, SystemFonts, find_fonts, is_font_file};
 pub use font_size::FontSize;
 pub use frame::{FrameStyle, FrameTooSmall};
-pub use image::{FileImageSource, ImageSource, MAX_IMAGE_THRESHOLD};
+pub use image::{Dither, FileImageSource, ImageSource, MAX_IMAGE_THRESHOLD};
 pub use job::{FontSetting, Job, Overlay, TextBlock, overlay_group};
 pub use length::{Ends, Length};
 pub use literal::{literal, plain};

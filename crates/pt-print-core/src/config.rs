@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 
 use pt_print_protocol::device;
 use pt_print_render::{
-    Align, Angle, Ends, FontSize, FrameStyle, Length, Ligatures, LineDistribution, LineSpacing,
-    MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, QrEcc, SymbolFonts, VAlign, VBox,
+    Align, Angle, Dither, Ends, FontSize, FrameStyle, Length, Ligatures, LineDistribution,
+    LineSpacing, MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, QrEcc, SymbolFonts, VAlign, VBox,
     cable_diameter_in_range, column_gap_in_range, line_gap_in_range, max_len_in_range,
     measure_extra_valid,
 };
@@ -304,6 +304,15 @@ fn set_word(values: &mut ConfigValues, key: &str, word: &str) -> bool {
     true
 }
 
+/// `dither`: a switch or the pattern (FR-EXT-11, Q-234).
+fn dither(value: &Value) -> Option<Dither> {
+    match value.as_bool() {
+        Some(true) => Some(Dither::Pairs),
+        Some(false) => Some(Dither::Off),
+        None => value.as_str().and_then(Dither::parse),
+    }
+}
+
 /// Sets one key; `None` for an unknown key, `Some(false)` for a wrong type or value.
 fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
     if let Some(word) = value.as_str()
@@ -324,7 +333,7 @@ fn set(values: &mut ConfigValues, key: &str, value: &Value) -> Option<bool> {
             &mut values.image_threshold,
             int(value, 1, i64::from(MAX_IMAGE_THRESHOLD)),
         ),
-        "dither" => assign(&mut values.dither, value.as_bool()),
+        "dither" => assign(&mut values.dither, dither(value)),
         "align" => assign(&mut values.align, value.as_str().and_then(Align::parse)),
         "valign" | "vbox" | "tight-lines" | "vmargin" | "measure-extra" | "line-distribution"
         | "line-spacing" | "line-gap" | "max-length" | "max-font-size" | "min-font-size"
@@ -513,7 +522,7 @@ pub struct ConfigValues {
     /// `image-threshold` (FR-EXT-11).
     pub image_threshold: Option<u8>,
     /// `dither` (FR-EXT-11).
-    pub dither: Option<bool>,
+    pub dither: Option<Dither>,
     pub align: Option<Align>,
     /// `valign` (FR-TXT-07).
     pub valign: Option<VAlign>,
@@ -726,7 +735,7 @@ mod tests {
                 font_size: Some(FontSize::AUTOMATIC),
                 text_threshold: Some(40),
                 image_threshold: Some(70),
-                dither: Some(true),
+                dither: Some(Dither::Pairs),
                 align: Some(Align::Center),
                 valign: Some(VAlign::Top),
                 line_distribution: Some(LineDistribution::Stack),

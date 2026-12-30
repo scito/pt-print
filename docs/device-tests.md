@@ -530,7 +530,7 @@ V8 was printed with `font-size = 8` from the configuration file (label 29.9 mm).
 
 ## Q-227 checklist: gray tones of images (FR-EXT-11)
 
-12 mm tape, three labels of about 6.5 cm, about 25 cm in total with the margins; with 24 mm tape (`label-24mm.png`, `label-24mm-H.png`) labels of about 9 cm. The prints decided the method of `--dither` (Floyd–Steinberg) and that it uses pairs of dots with `--high-resolution`. Every label shows Floyd–Steinberg (`F`) and then Atkinson (`A`), each with areas of 10–50 % (top) and 60–100 % black (bottom) and an image.
+12 mm tape, three labels of about 6.5 cm, about 25 cm in total with the margins; with 24 mm tape (`label-24mm.png`, `label-24mm-H.png`) labels of about 9 cm. The prints decided the method of `--dither` (Floyd–Steinberg) and that it uses pairs of dots with `--high-resolution` by default; the pattern of G3 is `--dither=fine` since 2026-12-30 (Q-234). Every label shows Floyd–Steinberg (`F`) and then Atkinson (`A`), each with areas of 10–50 % (top) and 60–100 % black (bottom) and an image.
 
 Create the images first, with any photo; this prints nothing:
 
@@ -544,7 +544,7 @@ G3 needs USB and the preparation above, because `pt-print` prints every column o
 |---|---|---|---|
 | G1 | `pt-print --no-high-resolution -s 8 G1 -p 1 -i target/dither/label-12mm.png` | Are single dots clean (10 %)? From which area on do the white dots close up? Which method shows the image better? | 2026-12-29, photo: single dots clean and even; the white dots stay open in all areas (`F` up to 90 %, `A` up to 80 %, 90 % is black by design). The owner prefers `F` |
 | G2 | `pt-print -H -s 8 G2 -p 1 -i target/dither/label-12mm.png` | Pairs of dots: as G1, or darker? | 2026-12-29, photo: about as G1, slightly darker, no area closes up; correct (owner) |
-| G3 | `tools/device-test/pt_devtest.py --image target/dither/label-12mm-H.png run G3` | Every dot: sharper than G2, or do the tones close up? | 2026-12-29, photo: finer than G2, but the dark tones close up: `F` almost at 60 % and completely from 70 % on, `A` mostly from 70 % on; not used |
+| G3 | `tools/device-test/pt_devtest.py --image target/dither/label-12mm-H.png run G3` | Every dot: sharper than G2, or do the tones close up? | 2026-12-29, photo: finer than G2, but the dark tones close up: `F` almost at 60 % and completely from 70 % on, `A` mostly from 70 % on; not the default |
 
 ## Checklist: series, tables, gray tones and paired printers (FR-EXT-08 to FR-EXT-11, FR-EXT-14, FR-EXT-16)
 
@@ -569,5 +569,6 @@ printf 'transport = "bluetooth"\n' > bluetooth.toml
 | RT1 | with 12 mm tape: `pt-print --no-config -B auto --require-tape 24 Wrong` | `wrong tape: 12 mm in the printer, 24 mm required`, exit 1; the printer does not move the tape | OK (2026-12-29, over Bluetooth): message and exit code correct, the tape stood still (owner) |
 | DI1 | `pt-print --no-config -B auto --multi-label -I photo.png -p 2 --dither -I photo.png -p 2 --image-threshold 35 -I photo.png` | the photo three times: without gray tones, with a pattern of dots, and the pattern lighter; the white areas have no dots | OK (2026-12-29, owner, photo), printed with `-H`; the pattern without `-H` see G1. The photo had no white areas, those are covered by tests |
 | DI2 | `pt-print --no-config -B auto -H --dither -I photo.png` | as the second photo of DI1 and as long as it, dark areas do not close up | OK (2026-12-29, owner, photo) |
+| DI3 | `pt-print --no-config -B auto -H --dither=fine -I photo.png` | as long as DI2 and finer; dark areas close up as in G3 (Q-234) | open |
 
 For the test of `--require-tape` with the right tape see G1 and G2 above, which were printed with `--require-tape 12` (2026-12-29).

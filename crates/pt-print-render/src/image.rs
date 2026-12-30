@@ -27,20 +27,43 @@ pub const DEFAULT_IMAGE_THRESHOLD: u8 = 50;
 /// Largest `--image-threshold`: everything but white is black (FR-EXT-11).
 pub const MAX_IMAGE_THRESHOLD: u8 = 100;
 
+/// Gray tones of images as a pattern of dots (`--dither[=<pattern>]`, FR-EXT-11, Q-234).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Dither {
+    /// `--no-dither`: black and white at the threshold.
+    #[default]
+    Off,
+    /// In high resolution pairs of dots along the tape.
+    Pairs,
+    /// In high resolution every dot: finer, but dark tones close up (device test G3).
+    Fine,
+}
+
+impl Dither {
+    /// Parses the name of a pattern (case-sensitive like `--frame`); `None` for anything else.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "pairs" => Some(Self::Pairs),
+            "fine" => Some(Self::Fine),
+            _ => None,
+        }
+    }
+}
+
 /// How an image becomes black and white (FR-IMG-04, FR-EXT-11).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Conversion {
     /// `--image-threshold` in percent.
     pub threshold: u8,
     /// `--dither`: gray tones as a pattern of dots.
-    pub dither: bool,
+    pub dither: Dither,
 }
 
 impl Default for Conversion {
     fn default() -> Self {
         Self {
             threshold: DEFAULT_IMAGE_THRESHOLD,
-            dither: false,
+            dither: Dither::Off,
         }
     }
 }
@@ -88,7 +111,8 @@ impl<R: Read> ImageSource for FileImageSource<R> {
 pub struct ImageError;
 
 /// Loads `path` and converts it to 1 bit; with `scale_to` an image higher than that is scaled
-/// down to that height first (FR-IMG-01…04).
+/// down to that height first (FR-IMG-01…04). The result has `stretch` columns per pixel along the
+/// tape (FR-PRN-07).
 ///
 /// # Errors
 /// [`ImageError`] if the file is missing, too short, not a PNG or not decodable.
@@ -97,17 +121,15 @@ pub fn load(
     path: &Path,
     scale_to: Option<u32>,
     conversion: Conversion,
+    stretch: u32,
 ) -> Result<Bitmap, ImageError> {
     let image = decode(source, path)?;
-    let image = match scale_to {
-        Some(height) if image.height() > height => scale(&image, height),
-        _ => image,
-    };
-    Ok(to_bw(&image, conversion))
+    let height = scale_to.map_or(image.height(), |height| height.min(image.height()));
+    Ok(at_height(&image, height, conversion, stretch))
 }
 
 /// Loads `path`, scales it to exactly `height` (also up, aspect ratio kept) and converts it to
-/// 1 bit (FR-MD-05).
+/// 1 bit (FR-MD-05), with `stretch` columns per pixel as [`load`].
 ///
 /// # Errors
 /// [`ImageError`] as [`load`].
@@ -116,14 +138,31 @@ pub fn load_with_height(
     path: &Path,
     height: u32,
     conversion: Conversion,
+    stretch: u32,
 ) -> Result<Bitmap, ImageError> {
     let image = decode(source, path)?;
-    let image = if image.height() == height || height == 0 {
-        image
+    let height = if height == 0 { image.height() } else { height };
+    Ok(at_height(&image, height, conversion, stretch))
+}
+
+/// The image scaled to `height` in 1 bit, every column `stretch` times; with [`Dither::Fine`] the
+/// pattern and the details of a scaled image use the single columns (FR-PRN-07, FR-EXT-11).
+fn at_height(image: &RgbaImage, height: u32, conversion: Conversion, stretch: u32) -> Bitmap {
+    let columns = if conversion.dither == Dither::Fine {
+        stretch.max(1)
     } else {
-        scale(&image, height)
+        1
     };
-    Ok(to_bw(&image, conversion))
+    let bitmap = if image.height() != height {
+        to_bw(&scale(image, height, columns), conversion)
+    } else if columns > 1 {
+        let width = image.width().saturating_mul(columns);
+        let wide = RgbaImage::from_fn(width, height, |x, y| *image.get_pixel(x / columns, y));
+        to_bw(&wide, conversion)
+    } else {
+        to_bw(image, conversion)
+    };
+    bitmap.stretch_along(stretch / columns)
 }
 
 fn decode(source: &mut dyn ImageSource, path: &Path) -> Result<RgbaImage, ImageError> {
@@ -139,11 +178,13 @@ fn decode(source: &mut dyn ImageSource, path: &Path) -> Result<RgbaImage, ImageE
     )
 }
 
-/// Scales to `height`, keeping the aspect ratio, width at least 1 px (FR-IMG-02, FR-MD-05).
+/// Scales to `height`, keeping the aspect ratio, width at least 1 px (FR-IMG-02, FR-MD-05), with
+/// `columns` columns per pixel of this width.
 #[allow(clippy::cast_possible_truncation)]
-fn scale(image: &RgbaImage, height: u32) -> RgbaImage {
+fn scale(image: &RgbaImage, height: u32, columns: u32) -> RgbaImage {
     let width = (u64::from(image.width()) * u64::from(height) / u64::from(image.height())).max(1);
     let width = u32::try_from(width).unwrap_or(u32::MAX);
+    let width = width.saturating_mul(columns);
     image::imageops::resize(image, width, height, FilterType::Triangle)
 }
 
@@ -151,7 +192,7 @@ fn scale(image: &RgbaImage, height: u32) -> RgbaImage {
 /// its luminance is below the threshold, or a pattern of dots shows the gray tones (FR-EXT-11).
 pub fn to_bw(image: &RgbaImage, conversion: Conversion) -> Bitmap {
     let threshold = u32::from(conversion.threshold) * 255;
-    if conversion.dither {
+    if conversion.dither != Dither::Off {
         return dithered(image, threshold);
     }
     let mut bitmap = Bitmap::new(image.width(), image.height());
@@ -248,6 +289,7 @@ mod tests {
     }
 
     fn with(threshold: u8, dither: bool) -> Conversion {
+        let dither = if dither { Dither::Pairs } else { Dither::Off };
         Conversion { threshold, dither }
     }
 
@@ -272,6 +314,22 @@ mod tests {
             for percent in [30, 50, 70] {
                 let name = format!("fr-ext-11-dither-{name}-{percent}");
                 assert_golden(&name, &to_bw(&image, with(percent, true)));
+            }
+            let fine = Conversion {
+                dither: Dither::Fine,
+                ..Conversion::default()
+            };
+            let height = image.height();
+            let bitmap = at_height(&image, height, fine, 2);
+            assert_golden(&format!("fr-ext-11-dither-{name}-fine"), &bitmap);
+            // as long as pairs of dots, and the same in normal resolution (Q-234)
+            for height in [height, height / 2] {
+                let pairs = |stretch| at_height(&image, height, with(50, true), stretch);
+                let fine = |stretch| at_height(&image, height, fine, stretch);
+                assert_eq!(fine(1), pairs(1));
+                assert_eq!(pairs(2), pairs(1).stretch_along(2));
+                assert_eq!(fine(2).width(), pairs(2).width());
+                assert_ne!(fine(2), pairs(2));
             }
         }
     }
@@ -321,7 +379,8 @@ mod tests {
                 &mut Memory(valid.clone()),
                 Path::new("a.png"),
                 None,
-                Conversion::default()
+                Conversion::default(),
+                1
             )
             .is_ok()
         );
@@ -330,7 +389,8 @@ mod tests {
                 &mut Memory(b"GIF89a....".to_vec()),
                 Path::new("a"),
                 None,
-                Conversion::default()
+                Conversion::default(),
+                1
             ),
             Err(ImageError)
         );
@@ -339,7 +399,8 @@ mod tests {
                 &mut Memory(valid[..8].to_vec()),
                 Path::new("a"),
                 None,
-                Conversion::default()
+                Conversion::default(),
+                1
             ),
             Err(ImageError)
         );
@@ -348,7 +409,8 @@ mod tests {
                 &mut FileImageSource::new(std::io::empty()),
                 Path::new("/no/such.png"),
                 None,
-                Conversion::default()
+                Conversion::default(),
+                1
             ),
             Err(ImageError)
         );
@@ -358,7 +420,7 @@ mod tests {
     fn fr_img_03_stdin() {
         let bytes = png(&RgbaImage::from_pixel(3, 2, Rgba([0, 0, 0, 255])));
         let mut source = FileImageSource::new(std::io::Cursor::new(bytes));
-        let bitmap = load(&mut source, Path::new("-"), None, Conversion::default()).unwrap();
+        let bitmap = load(&mut source, Path::new("-"), None, Conversion::default(), 1).unwrap();
         assert_eq!(bitmap.count_black(), 6);
     }
 
@@ -370,6 +432,7 @@ mod tests {
             Path::new("a"),
             Some(50),
             Conversion::default(),
+            1,
         )
         .unwrap();
         assert_eq!((scaled.width(), scaled.height()), (5, 50));
@@ -379,6 +442,7 @@ mod tests {
             Path::new("a"),
             Some(10),
             Conversion::default(),
+            1,
         )
         .unwrap();
         assert_eq!((scaled.width(), scaled.height()), (1, 10));
@@ -387,6 +451,7 @@ mod tests {
             Path::new("a"),
             Some(200),
             Conversion::default(),
+            1,
         )
         .unwrap();
         assert_eq!(small.height(), 100);
@@ -400,6 +465,7 @@ mod tests {
             Path::new("a"),
             40,
             Conversion::default(),
+            1,
         )
         .unwrap();
         assert_eq!((up.width(), up.height()), (20, 40));
@@ -408,6 +474,7 @@ mod tests {
             Path::new("a"),
             10,
             Conversion::default(),
+            1,
         )
         .unwrap();
         assert_eq!((down.width(), down.height()), (5, 10));

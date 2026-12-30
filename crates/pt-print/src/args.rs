@@ -8,7 +8,7 @@ use std::ffi::OsString;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use pt_print_core::{
-    Align, Angle, Arguments, BtChannel, DataFile, Ends, FontSetting, FontSize, FrameStyle,
+    Align, Angle, Arguments, BtChannel, DataFile, Dither, Ends, FontSetting, FontSize, FrameStyle,
     JobListBuilder, Length, Ligatures, LineDistribution, LineSpacing, MAX_CUT_EVERY,
     MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD, OptionId, Overlay, Platform, QrEcc, Sequence,
     SymbolFonts, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError,
@@ -248,10 +248,16 @@ fn definition(platform: Platform) -> Command {
                 "Luminance in percent below which a dot of an image is black, 1-100 (default 50); \
                  larger is darker",
             ),
-            order_switch(
-                "dither",
-                "Print the gray tones of images as a pattern of dots, e.g. for photos",
-            ),
+            // The value only with `=`, so that `--dither photo.png` keeps the image (FR-EXT-11).
+            appended(value("dither", "dither", "pattern"))
+                .num_args(0..=1)
+                .require_equals(true)
+                .default_missing_value("pairs")
+                .help(
+                    "Print the gray tones of images as a pattern of dots, e.g. for photos; with \
+                     --high-resolution of pairs of dots: pairs (default), or of every dot: fine, \
+                     sharper, but dark tones become black",
+                ),
             order_switch("no-dither", "Switch off --dither"),
             appended(value("qrcode", "qrcode", "text").short('Q'))
                 .help("Print <text> as a QR code across the tape"),
@@ -1169,6 +1175,7 @@ pub(crate) fn words(option: &str) -> &'static [&'static str] {
             "thin-thick-round",
         ],
         "overlay" => &["black", "white"],
+        "dither" => &["pairs", "fine"],
         "qr-ecc" => &["low", "medium", "quartile", "high"],
         "font-size" | "text-threshold" | "margin" | "bt-address" | "bt-channel"
         | "line-spacing" | "line-gap" | "column-gap" => &[AUTO],
@@ -1267,8 +1274,8 @@ fn vertical_setting(option: &'static str, value: String) -> Result<VerticalSetti
         "image-threshold" => {
             percent(&value, MAX_IMAGE_THRESHOLD).map(VerticalSetting::ImageThreshold)
         }
-        "dither" => Some(VerticalSetting::Dither(true)),
-        "no-dither" => Some(VerticalSetting::Dither(false)),
+        "dither" => Dither::parse(word).map(VerticalSetting::Dither),
+        "no-dither" => Some(VerticalSetting::Dither(Dither::Off)),
         "draw-fill" => Some(VerticalSetting::DrawFill(true)),
         "no-draw-fill" => Some(VerticalSetting::DrawFill(false)),
         // `auto`: not given (Q-138, Q-187)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! `--image-threshold`, `--dither` and their configuration keys (FR-EXT-11, Q-227).
+//! `--image-threshold`, `--dither` and their configuration keys (FR-EXT-11, Q-227, Q-234).
 
 // Test code: helpers outside #[test] functions may panic too.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
@@ -196,6 +196,55 @@ fn fr_ext_11_dither() {
     }
 }
 
+/// The pattern of `--high-resolution` (Q-234).
+#[test]
+fn fr_ext_11_dither_pattern() {
+    let dir = tempfile::tempdir().unwrap();
+    let ramp = ramp(dir.path());
+    let runner = CliRunner::new();
+    let label = |args: &[&str]| {
+        let (outcome, label) = write(&runner, dir.path(), args);
+        assert_eq!(outcome.code, 0, "{args:?}: {outcome:?}");
+        label.unwrap()
+    };
+    let markdown = markdown(&ramp);
+    for image in [["-i", &ramp], ["-I", &ramp], ["-m", &markdown]] {
+        let with = |args: &[&str]| label(&[args, &image[..]].concat());
+        let pairs = with(&["-H", "--dither"]);
+        assert_eq!(with(&["-H", "--dither=pairs"]), pairs);
+        let fine = with(&["-H", "--dither=fine"]);
+        assert_ne!(fine, pairs);
+        assert_eq!(
+            (fine.width(), fine.height()),
+            (pairs.width(), pairs.height())
+        );
+        assert_eq!(with(&["-H", "--dither=f"]), fine);
+        // without --high-resolution the same
+        assert_eq!(with(&["--dither=fine"]), with(&["--dither"]));
+    }
+    // Markdown images in rotated blocks keep pairs of dots
+    let square = dir.path().join("square.png");
+    write_gray_ramp(&square, 256);
+    let square = self::markdown(square.to_str().unwrap());
+    let rotated = |dither| label(&["-H", "-r", dither, "-m", &square]);
+    assert_eq!(rotated("--dither=fine"), rotated("--dither"));
+    // the value only with `=`: the next word is an image
+    assert_eq!(
+        label(&["--dither", &ramp]),
+        label(&["--dither", "-I", &ramp])
+    );
+    for value in ["", "Fine", "true", "x"] {
+        let outcome = runner.invoke([&format!("--dither={value}"), "-i", "a.png"]);
+        assert_eq!(
+            (outcome.code, outcome.stderr),
+            (
+                1,
+                format!("pt-print: invalid value for --dither: '{value}'\n")
+            )
+        );
+    }
+}
+
 #[test]
 fn fr_cfg_02_dither_key() {
     let dir = tempfile::tempdir().unwrap();
@@ -213,11 +262,25 @@ fn fr_cfg_02_dither_key() {
         label(&runner, &["--no-dither", "-i", &ramp]),
         label(&plain, &["-i", &ramp])
     );
-    std::fs::write(&config, "dither = 1\n").unwrap();
-    let (outcome, _) = write(&runner, dir.path(), &["-i", &ramp]);
-    assert_eq!(outcome.code, 1);
-    assert!(
-        outcome.stderr.ends_with(": invalid value for 'dither'\n"),
-        "{outcome:?}"
-    );
+    for (value, option) in [
+        ("\"pairs\"", "--dither"),
+        ("\"fine\"", "--dither=fine"),
+        ("false", "--no-dither"),
+    ] {
+        std::fs::write(&config, format!("dither = {value}\n")).unwrap();
+        assert_eq!(
+            label(&runner, &["-H", "-i", &ramp]),
+            label(&plain, &["-H", option, "-i", &ramp]),
+            "{value}"
+        );
+    }
+    for value in ["1", "\"true\"", "\"off\""] {
+        std::fs::write(&config, format!("dither = {value}\n")).unwrap();
+        let (outcome, _) = write(&runner, dir.path(), &["-i", &ramp]);
+        assert_eq!(outcome.code, 1);
+        assert!(
+            outcome.stderr.ends_with(": invalid value for 'dither'\n"),
+            "{outcome:?}"
+        );
+    }
 }

@@ -675,10 +675,11 @@ fn lay_out(
                 let path = local_path(&path)?;
                 let height = u32::try_from(image_height).unwrap_or(1);
                 let conversion = style.vertical.image_conversion();
+                let stretch = style.resolution.stretch();
+                let file = Path::new(path);
                 let image =
-                    image::load_with_height(context.images, Path::new(path), height, conversion)
-                        .map_err(|_| MarkdownError::Image(path.to_owned()))?
-                        .stretch_along(style.resolution.stretch());
+                    image::load_with_height(context.images, file, height, conversion, stretch)
+                        .map_err(|_| MarkdownError::Image(path.to_owned()))?;
                 let advance = i32::try_from(image.width()).unwrap_or(i32::MAX);
                 (Part::Image(image), advance, advance)
             }

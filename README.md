@@ -155,7 +155,9 @@ Standard input can be read only once per call: by `-`, `-i -`, `-I -` or `--text
 
 `-i <file>` prints a PNG image in its own size, one pixel per dot; `-I <file>`, like a positional argument ending in `.png`, scales it down if it is higher than the tape. Images are converted to black and white: pixels darker than medium gray become black. `--image-threshold <percent>` (1–100, default 50, configuration key `image-threshold`) moves this limit: larger values print darker, so that a light logo does not disappear, smaller ones lighter, e.g. to drop a gray background. It also applies to images in Markdown.
 
-`--dither` prints the gray tones of photos as a pattern of dots (Floyd–Steinberg) instead; `--no-dither` switches back, the configuration key is `dither`. With it, `--image-threshold` makes the image darker or lighter, while white and black stay as they are. A photo needs wide tape to be recognizable; logos and text are sharper without `--dither`.
+`--dither` prints the gray tones of photos as a pattern of dots (Floyd–Steinberg) instead; `--no-dither` switches back, the configuration key is `dither` (`true`, `false`, `"pairs"` or `"fine"`). With it, `--image-threshold` makes the image darker or lighter, while white and black stay as they are. A photo needs wide tape to be recognizable; logos and text are sharper without `--dither`.
+
+With `--high-resolution`, `--dither=fine` uses every dot instead of pairs of dots (`--dither=pairs`, the default). This is sharper, but tones from about 60 % black on become black, so it suits light images; a smaller `--image-threshold` makes a dark one lighter. Without `--high-resolution` both are the same.
 
 `-Q <text>` prints a QR code as large as the tape allows; put a readable text next to it with `-t`. `--qr-ecc` (`low`, `medium`, `quartile` or `high`, default `medium`) sets the error correction of all QR codes: more correction needs more modules, so they get smaller.
 
@@ -166,6 +168,7 @@ pt-print -I logo.png -p 2 'Panel 3'
 pt-print --image-threshold 80 -I light-logo.png
 pt-print --dither -I photo.png
 pt-print --dither --image-threshold 35 -I dark-photo.png     # lighter
+pt-print -H --dither=fine -I light-photo.png                 # finer pattern
 pt-print --qr-ecc quartile -Q https://example.ch -t example.ch
 ```
 
@@ -738,7 +741,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `-i, --image <file>` | Print the given png image (converted to black/white); - reads it from stdin |
 | `-I, --image-scaled <file>` | Print the given png image (converted to black/white), scaled down if higher than the tape width; - reads it from stdin |
 | `--image-threshold <percent>` | Luminance in percent below which a dot of an image is black, 1-100 (default 50); larger is darker |
-| `--dither` | Print the gray tones of images as a pattern of dots, e.g. for photos |
+| `--dither[=<pattern>]` | Print the gray tones of images as a pattern of dots, e.g. for photos; with --high-resolution of pairs of dots: pairs (default), or of every dot: fine, sharper, but dark tones become black |
 | `--no-dither` | Switch off --dither |
 | `-Q, --qrcode <text>` | Print \<text\> as a QR code across the tape |
 | `-p, --pad <length>` | Add blank tape: mm (default, e.g. 5 or 2.5), cm or px (e.g. 30px); 0.1-100 mm or 1-1000 px |
@@ -1243,7 +1246,7 @@ Fedora 45 stays the reference version of the project (MSRV, CI) until its end of
 - **`ptouch-print`** (C) by Dominic Radermacher: repository <https://git.familie-radermacher.ch/linux/ptouch-print.git>, project page <https://dominic.familie-radermacher.ch/projekte/ptouch-print/>. Usage notes for it (PT-D450 on Linux, USB, examples): <https://github.com/HenrikBengtsson/brother-ptouch-label-printer-on-linux> by Henrik Bengtsson (documentation, not a program).
 - **`pt-p710bt-label-maker`** (Python) by Jason Antman: <https://github.com/jantman/pt-p710bt-label-maker>.
 
-State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
+State of the comparison: 2026-12-30 (`ptouch-print` `master` 657ef66, `pt-p710bt-label-maker` 7dc364f).
 
 **Main differences.** `pt-print` keeps the command line of `ptouch-print` and adds Bluetooth, `lp`, preview, Markdown, LaTeX formulas, QR codes, a configuration file, Windows and macOS. `ptouch-print` is the small original for Linux and USB. `pt-p710bt-label-maker` is built around the PT-P710BT and has layout modes for cable flags, rotated and repeated text and patch panels, and 1D barcodes; it does not read the tape width from the printer. `pt-print` has these layout modes too, except patch panels.
 
@@ -1258,7 +1261,7 @@ State of the comparison: 2026-12-29 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Shell completion | Bash, Zsh and Fish, also fonts and connected printers | no | no |
 | Tape width | read from the printer, on request only a certain one (`--require-tape`); without a printer `--tape-width` in mm or `--force-tape-width` in px | read from the printer | given with `-T` |
 | Text | any number of lines (as many as fit at 4 pt), automatic size to 0.1 pt, Unicode characters by code point (`\u03a9`), sizes with decimals (`--font-size 8.5`), fonts and sizes per line (`--multi-label`), alignment, vertical placement (`--line-distribution`, `--valign`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines`; common baselines with `--vbox measure`), maximum or fixed length per text block (`--max-length`, `--fixed-length`), balanced word wrap into that length (`-W`), rotated text (`-r`, `--angle` 90/180/270) and rotated repeated text (`--rotate-repeat`, the copies continue the line spacing), vertical text with upright letters (`--vertical`, several columns with `--column-gap`), flag labels for cables (`-F`, wrap area from `--cable-diameter`, fold marks, copies placed by `-a`, also rotated), font size limits (`--max-font-size`, `--min-font-size`), font styles, inline Markdown (`-m`), LaTeX formulas (`--latex`), text from files or stdin (`.txt`, `.md`, `-`, `--text-file`); the same text weight as `ptouch-print` (hinting as FreeType), adjustable with `--text-threshold` | up to 4 lines, automatic size in whole points, alignment; libgd with FreeType | largest size that fits, word wrap, maximum length, rotated, rotated and repeated, patch panel, cable flag |
-| Images | PNG, optionally scaled down (`-I`), inline in Markdown, adjustable threshold for black (`--image-threshold`), gray tones as a pattern of dots (`--dither`); higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
+| Images | PNG, optionally scaled down (`-I`), inline in Markdown, adjustable threshold for black (`--image-threshold`), gray tones as a pattern of dots (`--dither`, finer with `--dither=fine` in high resolution); higher than the tape: error, `-f` clips (also text that does not fit) | PNG | PNG (`pt-label-printer`, alpha channel) |
 | Drawings | from SVG path data (`--draw-svg-path`), lines or filled; texts, images and drawings on top of each other, in black or cut out in white (`--overlay`) | no | no |
 | Codes | QR codes | no | 1D barcodes (`pt-barcode-label`) |
 | Marks, spacing | cut mark, middle mark, vertical line or bar (`--vline`), white on black (`--invert`), frame in nine styles (`--frame`), up to the edges of the tape (`--full-width`), padding in mm or px, margin in mm or px, the same or different at both ends (`--margin`, `--feed` in dots), margin at the top and bottom edge (`--vmargin`) | cut mark, padding in px, margin in dots (`--feed`) | fold marks (flag), separators (patch panel) |
