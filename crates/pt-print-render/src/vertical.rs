@@ -658,6 +658,7 @@ pub(crate) fn ink_fits(placement: &Placement, lines: &[LineInk], print_width: i6
 ///
 /// # Errors
 /// [`TextError::LinesOverlap`] with the 1-based numbers of the first two such lines.
+#[cfg(test)]
 pub(crate) fn join_lines(target: &mut Bitmap, lines: &[Bitmap]) -> Result<(), TextError> {
     join_lines_with(target, lines, &mut Problems::strict())
 }

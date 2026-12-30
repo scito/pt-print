@@ -31,8 +31,8 @@ use crate::{bidi, line, size_search};
 /// and descenders (FR-TXT-04).
 pub const MEASURE_SUFFIX: &str = "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnoprqstuvwxyz{|}~";
 
-/// Safety limit of the automatic search in whole points; far above any tape width.
-const MAX_FONT_SIZE: u32 = 1000;
+/// Safety limit of the automatic search without `--max-font-size`; far above any tape width.
+pub(crate) const LARGEST_FONT_SIZE: FontSize = FontSize::points(1000);
 
 /// Default of `--text-threshold`: coverage in percent from which a dot of text is black, as libgd
 /// (8 levels, black from level 4, FR-TXT-06).
@@ -390,7 +390,7 @@ impl TextEngine {
         self.find_size(
             want_px,
             FontSize::points(MIN_FONT_SIZE),
-            None,
+            LARGEST_FONT_SIZE,
             |engine, size| i64::from(engine.measure(face, &text, size, resolution).height()),
         )
     }
@@ -405,10 +405,9 @@ impl TextEngine {
         &mut self,
         want_px: i64,
         min: FontSize,
-        max: Option<FontSize>,
+        max: FontSize,
         mut height: impl FnMut(&mut Self, FontSize) -> i64,
     ) -> Option<FontSize> {
-        let max = max.unwrap_or(FontSize::points(MAX_FONT_SIZE));
         size_search::upwards(min, max, |size| height(self, size) <= want_px)
     }
 

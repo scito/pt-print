@@ -10,7 +10,7 @@ use crate::frame::FrameStyle;
 use crate::image::{Conversion, DEFAULT_IMAGE_THRESHOLD, Dither};
 use crate::length::{Ends, Length};
 use crate::symbol_fonts::SymbolFonts;
-use crate::text::{Align, Ligatures, MIN_FONT_SIZE};
+use crate::text::{Align, LARGEST_FONT_SIZE, Ligatures, MIN_FONT_SIZE};
 use crate::vertical::{Angle, LineDistribution, LineSpacing, VAlign, VBox};
 
 /// One of the order-dependent options of the font (FR-CLI-03, Q-212).
@@ -315,6 +315,11 @@ impl JobSettings {
     pub fn min_size(&self) -> FontSize {
         self.min_font_size
             .unwrap_or(FontSize::points(MIN_FONT_SIZE))
+    }
+
+    /// The largest automatic font size: `--max-font-size`, else one that no tape reaches.
+    pub(crate) fn max_size(&self) -> FontSize {
+        self.max_font_size.unwrap_or(LARGEST_FONT_SIZE)
     }
 
     /// Whether `-r` or `--rotate-repeat` applies (FR-LAY-06, FR-LAY-07).

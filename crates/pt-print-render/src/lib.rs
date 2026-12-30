@@ -12,6 +12,7 @@ mod bidi;
 #[cfg(test)]
 mod bidi_tests;
 mod bitmap;
+mod block;
 mod compose;
 mod contents;
 mod decimal;

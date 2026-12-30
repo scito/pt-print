@@ -442,7 +442,7 @@ pub(crate) fn plain_text(
         compact,
         ..style.text_style()
     };
-    Ok(render_text(context.engine, &rows, &style, context.events)?)
+    render_text(context.engine, &rows, &style, context.events)
 }
 
 /// `part` with `top` white rows above and `bottom` below it (`--vmargin`, FR-OUT-06). The rows

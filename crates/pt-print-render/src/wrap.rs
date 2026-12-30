@@ -213,7 +213,7 @@ impl<'a> Wrapper<'a> {
         let size = engine.find_size(
             i64::from(self.style.print_width),
             settings.min_size(),
-            settings.max_font_size,
+            settings.max_size(),
             |engine, size| match self.fewest(engine, size, limit) {
                 Some(counts) => self.height(engine, &counts, size),
                 None => i64::MAX,
@@ -303,7 +303,7 @@ impl<'a> Wrapper<'a> {
             let size = engine.find_size(
                 want,
                 settings.min_size(),
-                settings.max_font_size,
+                settings.max_size(),
                 |engine, size| {
                     let fits = widest(self.widths(engine, size, limit), lines)
                         .is_some_and(|widest| widest <= limit);
