@@ -130,6 +130,9 @@ pub enum ValidationError {
     /// V23 (FR-CLI-12).
     #[error("Options --quiet and --debug can't be used together")]
     QuietAndDebug,
+    /// V58 (FR-CLI-12, FR-EXT-19).
+    #[error("Options --quiet and --verbose can't be used together")]
+    QuietAndVerbose,
     /// V29: `--font-margin` was removed (M11.5, Q-128).
     #[error("Option --font-margin was removed, use --vmargin")]
     FontMarginRemoved,
@@ -264,6 +267,7 @@ impl ValidationError {
             Self::VLineOutOfRange => "V35",
             Self::MarginWithLp => "V22",
             Self::QuietAndDebug => "V23",
+            Self::QuietAndVerbose => "V58",
             Self::FontMarginRemoved => "V29",
             Self::TightLinesWithSpacing => "V30",
             Self::MinAboveMax(..) => "V31",
@@ -372,7 +376,7 @@ fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
 /// Applies all rules and merges the command line with the configuration (FR-CLI-06, FR-CFG-03).
 ///
 /// Checks run in this order: `--config`/`--no-config`, V25, V46, V47, V26 or V45 and V44, V42, V1, V2, V4, V27, V35, V56, V5, V7, V8, V9, V10, V11,
-/// V12, V13, V43, V21, V22, V23, V55, V54, V49, V53; the first violation is returned.
+/// V12, V13, V43, V21, V22, V23, V58, V55, V54, V49, V53; the first violation is returned.
 ///
 /// # Errors
 /// The first violated rule as [`ValidationError`].
@@ -422,6 +426,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     if args.quiet == Some(true) && args.debug == Some(true) {
         return Err(ValidationError::QuietAndDebug);
     }
+    check_quiet_and_verbose(args.quiet == Some(true), args.verbose)?;
     let (debug, quiet) = debug_and_quiet(args, config);
 
     let settings = Settings {
@@ -721,18 +726,32 @@ fn measure_extra(args: &Arguments, config: &ConfigValues) -> String {
         .unwrap_or_default()
 }
 
+/// V58: `-q` with `-v` on the command line (FR-CLI-12, FR-EXT-19); also checked before the lists
+/// of FR-CLI-05.
+///
+/// # Errors
+/// [`ValidationError::QuietAndVerbose`] if both are given.
+pub fn check_quiet_and_verbose(quiet: bool, verbose: bool) -> Result<(), ValidationError> {
+    if quiet && verbose {
+        Err(ValidationError::QuietAndVerbose)
+    } else {
+        Ok(())
+    }
+}
+
 /// `--debug` and `--quiet` after merging (FR-CLI-12, Q-85): the command line wins, and switching
-/// one on there switches the other one of the file off. V23 and the file check keep both from
-/// being on.
+/// one on there switches the other one of the file off; `-v` switches `quiet` of the file off too
+/// (Q-241 (6)). V23, V58 and the file check keep both from being on.
 pub fn debug_and_quiet(args: &Arguments, config: &ConfigValues) -> (bool, bool) {
     let merged = |own: Option<bool>, other: Option<bool>, file: Option<bool>| match (own, other) {
         (Some(value), _) => value,
         (None, Some(true)) => false,
         (None, _) => file.unwrap_or(false),
     };
+    let louder = if args.verbose { Some(true) } else { args.debug };
     (
         merged(args.debug, args.quiet, config.debug),
-        merged(args.quiet, args.debug, config.quiet),
+        merged(args.quiet, louder, config.quiet),
     )
 }
 

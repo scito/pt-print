@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! In-process CLI tests of `-q`/`--quiet` (M8.3, FR-CLI-12, V23, Q-71, Q-85): no notes and
+//! In-process CLI tests of `-q`/`--quiet` (M8.3, FR-CLI-12, V23, V58, Q-71, Q-85): no notes and
 //! warnings on success; errors, requested output and the preview question stay.
 
 // Test code: helpers outside #[test] functions may panic too.
@@ -159,6 +159,43 @@ fn v23_quiet_and_debug() {
         .assert_einval("Options --quiet and --debug can't be used together");
 }
 
+/// FR-EXT-19 step (a).
+#[test]
+fn v58_quiet_and_verbose() {
+    let message = "Options --quiet and --verbose can't be used together";
+    CliRunner::new()
+        .invoke(["-q", "-v", "x"])
+        .assert_einval(message);
+    CliRunner::new()
+        .invoke(["--verbose", "--quiet", "--info"])
+        .assert_einval(message);
+    // also before the lists that are executed immediately (FR-CLI-05)
+    for list in [
+        &["--list-supported"][..],
+        &["--list-symbols"],
+        &["--list-symbols", "battery"],
+        &["--list-fonts", "roboto"],
+        &["--list-connected-usb"],
+        &["--list-bluetooth"],
+    ] {
+        CliRunner::new()
+            .invoke([list, &["-q", "-v"]].concat())
+            .assert_einval(message);
+    }
+    // --no-quiet takes -q back; -v with --debug is allowed
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("x.png");
+    let png = ["--force-tape-width", "76", "-w", out.to_str().unwrap()];
+    for extra in [&["-q", "--no-quiet", "-v"][..], &["-v", "--debug"]] {
+        let outcome = CliRunner::new().invoke([&png[..], extra, &["x"]].concat());
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+    }
+    // -h and -V come first
+    for first in ["-h", "-V"] {
+        assert_eq!(CliRunner::new().invoke([first, "-q", "-v"]).code, 0);
+    }
+}
+
 #[test]
 fn fr_cli_12_command_line_wins_over_the_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -181,6 +218,10 @@ fn fr_cli_12_command_line_wins_over_the_file() {
         outcome.stdout.starts_with("using config file"),
         "{outcome:?}"
     );
+    // -v switches the file's quiet off too (FR-EXT-19, Q-241 (6))
+    let outcome = png(&quiet, &["-v"]);
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    assert!(outcome.stdout.contains("requires"), "{outcome:?}");
     // -q switches the file's debug off
     let debug = config(dir.path(), "debug = true\n");
     assert_silent(&png(&debug, &["-q"]));

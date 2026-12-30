@@ -438,6 +438,8 @@ pub struct Arguments {
     pub debug: Option<bool>,
     /// `-q`/`--no-quiet` (FR-CLI-12).
     pub quiet: Option<bool>,
+    /// `-v` (FR-EXT-19, no configuration key).
+    pub verbose: bool,
     /// `-f` (FR-CLI-14, no configuration key).
     pub force: bool,
     /// `-C`.

@@ -889,6 +889,22 @@ where
             };
         }
     };
+    let lists = [
+        "list-supported",
+        "list-symbols",
+        "list-fonts",
+        "list-connected-usb",
+        "list-bluetooth",
+        "list-ports",
+    ];
+    // V58 before the lists (FR-CLI-12, FR-EXT-19); the help and the version come first.
+    if lists.iter().any(|id| is_given(&matches, id)) {
+        pt_print_core::check_quiet_and_verbose(
+            matches.get_flag("quiet"),
+            matches.get_flag("verbose"),
+        )
+        .map_err(ArgsError::Validation)?;
+    }
     if matches.get_flag("list-supported") {
         return Ok(Parsed::ListSupported);
     }
@@ -1575,6 +1591,7 @@ fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, A
         preview: switch(matches, "preview", "no-preview"),
         debug: switch(matches, "debug", "no-debug"),
         quiet: switch(matches, "quiet", "no-quiet"),
+        verbose: is_given(matches, "verbose"),
         cut: is_given(matches, "cut"),
         info: is_given(matches, "info"),
         force: is_given(matches, "force"),

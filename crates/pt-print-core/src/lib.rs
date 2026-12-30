@@ -71,7 +71,9 @@ pub use request::{
 };
 pub use table::{DataError, DataFile, Row, Table};
 pub use text_file::{PrepareError, Prepared, TextFile, TextFileError, TextFileKind, prepare};
-pub use validate::{ValidationError, debug_and_quiet, is_valid_bluetooth_address, resolve};
+pub use validate::{
+    ValidationError, check_quiet_and_verbose, debug_and_quiet, is_valid_bluetooth_address, resolve,
+};
 
 /// Names of all supported printers for `--list-supported` (FR-INF-02).
 pub fn supported_printers() -> impl Iterator<Item = &'static str> {
