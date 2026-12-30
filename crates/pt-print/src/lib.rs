@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use pt_print_core::{
     Bitmap, BluetoothConnector, Clock, ConfigError, ConfigValues, DeviceDiscovery, Devices, Event,
     FileImageSource, FontProvider, Outcome, OverviewError, Platform, Ports, PrepareError, Prepared,
-    Preview, Reporter, Spooler, debug_and_quiet, execute, parse_config, prepare,
+    Preview, Reporter, Spooler, SymbolList, debug_and_quiet, execute, parse_config, prepare,
 };
 
 pub use messages::exit;
@@ -71,20 +71,22 @@ where
     }
 }
 
-/// `--list-symbols`: the symbols for the words, without words the groups (FR-INF-03).
+/// `--list-symbols`: the symbols for the words, without words the groups or with `--force` all
+/// symbols (FR-INF-03).
 fn list_symbols(list: &List, env: &mut Env<'_>) -> std::io::Result<u8> {
     let words = &list.words;
-    if words.is_empty() {
-        let groups = pt_print_core::symbol_groups();
-        write!(env.stdout, "{}", messages::symbol_groups(groups))?;
-        return Ok(exit::SUCCESS);
-    }
-    let found = pt_print_core::find_symbols(words);
+    let found = match pt_print_core::list_symbols(words, list.force) {
+        SymbolList::Groups(groups) => {
+            write!(env.stdout, "{}", messages::symbol_groups(groups))?;
+            return Ok(exit::SUCCESS);
+        }
+        SymbolList::Symbols(found) => found,
+    };
     if found.is_empty() {
         writeln!(env.stderr, "no symbol found for '{words}'")?;
         return Ok(exit::FAILURE);
     }
-    let text = messages::symbol_list(&found);
+    let text = messages::symbol_list(&found, list.verbose);
     match &list.picture {
         Some(picture) => show_list(&text, env, |_| {
             pt_print_core::symbol_overview(&found, picture.size)

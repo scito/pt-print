@@ -543,17 +543,31 @@ pub fn symbol_groups(groups: &[SymbolGroup]) -> String {
     }
     let _ = write!(
         text,
-        "\nSearch: --list-symbols <word>, list a group: --list-symbols Arrows\n\
+        "\nSearch: --list-symbols <word>, list a group: --list-symbols Arrows, all: --list-symbols -f\n\
          As they print: {SYMBOLS_PAGE}\n"
     );
     text
 }
 
-/// Output of `--list-symbols <word>` (FR-INF-03): symbol, code and name per line.
-pub fn symbol_list(symbols: &[Symbol]) -> String {
+/// Output of `--list-symbols` with symbols (FR-INF-03): symbol, code, name and group per line,
+/// separated by tabs, with `verbose` also the search words.
+pub fn symbol_list(symbols: &[Symbol], verbose: bool) -> String {
     symbols.iter().fold(String::new(), |mut text, symbol| {
         let code = escape_unicode(symbol.character);
-        let _ = writeln!(text, "{}  {code:<9}  {}", symbol.character, symbol.name);
+        let _ = write!(
+            text,
+            "{}\t{code}\t{}\t{}",
+            symbol.character, symbol.name, symbol.group
+        );
+        if verbose {
+            let words = if symbol.words.is_empty() {
+                "-"
+            } else {
+                symbol.words
+            };
+            let _ = write!(text, "\t{words}");
+        }
+        text.push('\n');
         text
     })
 }

@@ -102,13 +102,15 @@ There are several ways to enter characters that are not on the keyboard:
 
 Everything else after a backslash stays text, e.g. `C:\users`. The character of `\u` is always text, never a Markdown marker. `\u` is not replaced in files, QR codes, Markdown code and formulas. `\u{5c}u03a9` prints `\u03a9` itself.
 
-The page [Built-in symbols](docs/symbols.md) shows about 2,300 symbols and emoji as they print, with names to search for. `--list-symbols` finds them by English words and shows the code for `\u`; with the name of a group it lists the group, without a word it shows the groups:
+The page [Built-in symbols](docs/symbols.md) shows about 2,300 symbols and emoji as they print, with names to search for. `--list-symbols` finds them by English words and shows the code for `\u`; with the name of a group (last column) it lists the group, without a word it shows the groups:
 
 ```sh
 $ pt-print --list-symbols battery
-🔋  \u{1F50B}  battery
-🪫  \u{1FAAB}  low battery
+🔋	\u{1F50B}	battery	Objects
+🪫	\u{1FAAB}	low battery	Objects
 ```
+
+`--list-symbols -f` lists all symbols. `-v` also shows the search words, e.g. why `water` finds the shower. The columns are separated by tabs, for `cut` or a spreadsheet.
 
 With `-P` a picture also shows how they print: `pt-print --list-symbols battery -P`, larger with `-s 24`.
 
@@ -889,12 +891,13 @@ The options of all platforms; an option that exists only on some platforms names
 |---|---|
 | `--info` | Show info about detected tape |
 | `--list-supported` | Show printers supported by this version |
-| `--list-symbols [<word>...]` | Find built-in symbols by English words, e.g. battery, or list the group \<word\>; without \<word\>: show the groups; with --preview also as a picture |
+| `--list-symbols [<word>...]` | Find built-in symbols by English words, e.g. battery, or list the group \<word\>; without \<word\>: show the groups, with --force all symbols; with --verbose also the search words, with --preview also as a picture |
 | `--list-fonts [<word>...]` | List the fonts for --font, --code-font and --symbol-fonts, with \<word\> only those with it in the name, e.g. mono; with --preview also as a picture with the text of -t in the size of -s |
 | `--list-connected-usb` (alias `--list-connected`) | Show the connected USB printers and their serial numbers |
 | `--list-bluetooth` | Show the paired Bluetooth printers and their addresses (for -B) *(Linux only)* |
 | `--list-ports` | Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port) *(Windows and macOS only)* |
 | `-q, --quiet` | Print nothing but errors and the requested output |
+| `-v, --verbose` | Show more in lists: the search words of --list-symbols |
 | `--debug` | Enable debug output |
 | `-h, --help` | Give this help list |
 | `--usage` | Give a short usage message |
@@ -1271,7 +1274,7 @@ State of the comparison: 2026-12-30 (`ptouch-print` `master` 657ef66, `pt-p710bt
 | Mirror printing | `--mirror` (along the tape, for every output) | no | no |
 | Without printer | PNG (`-w`), preview (`-P`, also alone; from cut to cut with margins, blank tape, scales, tape used and font sizes), `--info` | PNG (`--writepng`), `--info` | PNG (`-s`), preview (`-P`) |
 | Configuration | file (`config.toml`), `--no-<switch>`, also with the short option (`--no-8`) | no | environment variable `PT_FONT_FILE` |
-| Fonts | system fonts; Roboto, Roboto Mono, the KaTeX fonts (formulas) and Noto fonts for symbols and emoji missing in the chosen font built in, or fonts of your choice for them (`--symbol-fonts`); list of the available fonts (`--list-fonts`, with `-P` as a picture); ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
+| Fonts | system fonts; Roboto, Roboto Mono, the KaTeX fonts (formulas) and Noto fonts for symbols and emoji missing in the chosen font built in, or fonts of your choice for them (`--symbol-fonts`); search in the built-in symbols (`--list-symbols`); list of the available fonts (`--list-fonts`, with `-P` as a picture); ligatures, also the optional ones (`--ligatures all`) | system fonts (gd) | font file (Pillow) |
 | Build dependencies | Rust from Fedora 45 (`cargo`), no `-devel` packages | CMake, C compiler, `libusb1-devel`, `gd-devel`, `gettext` | `pip install -e .`; PyBluez from git with BlueZ headers (`libbluetooth-dev`) |
 | Runtime dependencies | glibc; `bluez` for Bluetooth, `cups-client` for `-L` | libusb, libgd | Python, Pillow, pypng, packbits, pyusb, PyBluez, python-barcode |
 | Installation | RPM (COPR), `.deb`, tarball (x86_64, aarch64), Windows ZIP, macOS tarball (arm64), Homebrew (finished program or from source); `scripts/build.sh --install`, `cargo install` | build from source (`compile.sh`); packaged by some distributions | `pip` from the Git repository |

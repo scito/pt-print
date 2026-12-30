@@ -18,6 +18,8 @@ pub struct Symbol {
     pub name: &'static str,
     /// Further English search words, separated by commas; may be empty.
     pub words: &'static str,
+    /// The name of its group.
+    pub group: &'static str,
 }
 
 /// A group of symbols.
@@ -67,6 +69,7 @@ fn parse(text: &'static str) -> Vec<SymbolGroup> {
                 character,
                 name,
                 words,
+                group: group.name,
             });
         }
     }

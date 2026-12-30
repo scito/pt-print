@@ -1486,9 +1486,9 @@ fn fr_inf_03_list_symbols() {
     assert_eq!(outcome.code, 0);
     assert_eq!(
         outcome.stdout,
-        "🔋  \\u{1F50B}  battery\n🪫  \\u{1FAAB}  low battery\n"
+        "🔋\t\\u{1F50B}\tbattery\tObjects\n🪫\t\\u{1FAAB}\tlow battery\tObjects\n"
     );
-    let low = "🪫  \\u{1FAAB}  low battery\n";
+    let low = "🪫\t\\u{1FAAB}\tlow battery\tObjects\n";
     for args in [
         &["--list-symbols", "low", "battery", "-q"][..],
         &["--list-symbols", "low battery"],
@@ -1497,7 +1497,10 @@ fn fr_inf_03_list_symbols() {
         assert_eq!(run(args).stdout, low, "{args:?}");
     }
     let marks = run(&["--list-symbols", "check marks and crosses"]).stdout;
-    assert!(marks.starts_with("☐  \\u2610     ballot box\n"), "{marks}");
+    assert!(
+        marks.starts_with("☐\t\\u2610\tballot box\tCheck marks and crosses\n"),
+        "{marks}"
+    );
     assert_eq!(marks.lines().count(), 12);
 
     for args in [&["--list-symbols"][..], &["--list-symbols", ""]] {
@@ -1511,10 +1514,52 @@ fn fr_inf_03_list_symbols() {
         );
     }
 
+    // Q-235: all symbols with -f, which changes nothing with a word
+    for args in [&["--list-symbols", "-f"][..], &["-f", "--list-symbols", ""]] {
+        let all = run(args);
+        assert_eq!(all.code, 0);
+        assert!(all.stdout.starts_with(&marks), "{args:?}");
+        assert_eq!(all.stdout.lines().count(), 2338);
+    }
+    assert_eq!(run(&["--list-symbols", "low battery", "-f"]).stdout, low);
+
     let nothing = run(&["--list-symbols", "Strom", "x"]);
     assert_eq!(nothing.code, 1);
     assert_eq!(nothing.stderr, "no symbol found for 'Strom x'\n");
     assert_eq!(nothing.stdout, "");
+}
+
+#[test]
+fn fr_inf_03_verbose() {
+    // Q-235: the search words, "-" without any
+    for args in [
+        &["--list-symbols", "battery", "-v"][..],
+        &["--verbose", "--list-symbols", "battery"],
+    ] {
+        assert_eq!(
+            run(args).stdout,
+            "🔋\t\\u{1F50B}\tbattery\tObjects\t-\n\
+             🪫\t\\u{1FAAB}\tlow battery\tObjects\tbattery, drained, electronic, energy, low, \
+             power\n",
+            "{args:?}"
+        );
+    }
+    // no effect anywhere else, without a message
+    for args in [
+        &["--list-symbols"][..],
+        &["--list-supported"],
+        &["--list-fonts", "roboto"],
+        &["--tape-width", "12"],
+        &["--pad", "x"],
+    ] {
+        let verbose = run(&[args, &["-v"]].concat());
+        let plain = run(args);
+        assert_eq!(
+            (verbose.code, verbose.stdout, verbose.stderr),
+            (plain.code, plain.stdout, plain.stderr),
+            "{args:?}"
+        );
+    }
 }
 
 #[test]

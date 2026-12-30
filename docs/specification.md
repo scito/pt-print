@@ -1,7 +1,7 @@
 # Specification pt-print
 
 As of: 2026-12-30.
-Status: **M1–M12 implemented**: version 1 (M1–M6, 2026-12-04), M7 (CLI on Windows and macOS, 2026-12-04; USB and Bluetooth on Windows and macOS tested on a device 2026-12-20, Q-76), M8 (extensions, M8.1–M8.5, 2026-12-05), M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.12, 2026-12-19), M10 (Linux packages, 2026-12-06) and M11 (text layout, M11.1–M11.11, 2026-12-13). **M12** (graphic elements): M12.1 `--vline`, M12.2 `--invert`, M12.3 `--full-width` and M12.4 `--vertical` implemented (2026-12-19), M12.5 LaTeX formulas `--latex` implemented (2026-12-20; FR-TEX, Q-156, Q-157), M12.6 drawings from SVG path data `--draw-svg-path` implemented (2026-12-24; FR-EXT-06, Q-172, Q-173, Q-176), M12.7 frames `--frame` implemented (2026-12-24; FR-OUT-09, Q-179), M12.8 frames of a thick and a thin line implemented (2026-12-25; FR-OUT-09, Q-183). **M13 implemented** (operation and preview, M13.1–M13.8, Q-184–Q-202): M13.1 uniform values of options and cm implemented (2026-12-28; FR-CLI-10, FR-CLI-13), M13.2 smaller program implemented (2026-12-28; NFR-15, FR-PLT-03, Q-189), M13.3 `--tape-width`, `-P` without `-w` and `--margin` with `-w` implemented (2026-12-28; FR-OUT-02, FR-PRV-01, FR-PRN-05), M13.4 preview with the piece from cut to cut, margins and scales implemented (2026-12-28; FR-PRV-01, Q-192, Q-193, Q-198), M13.5 `--multi-label` implemented (2026-12-28; FR-CLI-03, FR-CUT, Q-194, Q-195), M13.6 `--overlay` implemented (2026-12-28; FR-OUT-10, Q-196, Q-197), M13.7 further information in the preview implemented (2026-12-28; FR-PRV-01, Q-192, Q-193, Q-201), M13.8 optional ligatures `--ligatures` implemented (2026-12-28; FR-TXT-06, Q-202). Specified, not implemented yet: more in the lists of symbols and fonts (FR-EXT-17, Q-235, Q-236). Open are only questions on later versions: `--patch-panel` (Q-14), the graphical user interface (chapter 17, Q-24–Q-28), the graph of a function (FR-EXT-05, Q-169–Q-171), and SVG files (FR-EXT-07, Q-174, Q-175); barcodes (FR-BC-01) and chapter 19 are challenged before they are implemented (NFR-09).
+Status: **M1–M12 implemented**: version 1 (M1–M6, 2026-12-04), M7 (CLI on Windows and macOS, 2026-12-04; USB and Bluetooth on Windows and macOS tested on a device 2026-12-20, Q-76), M8 (extensions, M8.1–M8.5, 2026-12-05), M9 (new functions of `ptouch-print` and of the Brother references, M9.1–M9.12, 2026-12-19), M10 (Linux packages, 2026-12-06) and M11 (text layout, M11.1–M11.11, 2026-12-13). **M12** (graphic elements): M12.1 `--vline`, M12.2 `--invert`, M12.3 `--full-width` and M12.4 `--vertical` implemented (2026-12-19), M12.5 LaTeX formulas `--latex` implemented (2026-12-20; FR-TEX, Q-156, Q-157), M12.6 drawings from SVG path data `--draw-svg-path` implemented (2026-12-24; FR-EXT-06, Q-172, Q-173, Q-176), M12.7 frames `--frame` implemented (2026-12-24; FR-OUT-09, Q-179), M12.8 frames of a thick and a thin line implemented (2026-12-25; FR-OUT-09, Q-183). **M13 implemented** (operation and preview, M13.1–M13.8, Q-184–Q-202): M13.1 uniform values of options and cm implemented (2026-12-28; FR-CLI-10, FR-CLI-13), M13.2 smaller program implemented (2026-12-28; NFR-15, FR-PLT-03, Q-189), M13.3 `--tape-width`, `-P` without `-w` and `--margin` with `-w` implemented (2026-12-28; FR-OUT-02, FR-PRV-01, FR-PRN-05), M13.4 preview with the piece from cut to cut, margins and scales implemented (2026-12-28; FR-PRV-01, Q-192, Q-193, Q-198), M13.5 `--multi-label` implemented (2026-12-28; FR-CLI-03, FR-CUT, Q-194, Q-195), M13.6 `--overlay` implemented (2026-12-28; FR-OUT-10, Q-196, Q-197), M13.7 further information in the preview implemented (2026-12-28; FR-PRV-01, Q-192, Q-193, Q-201), M13.8 optional ligatures `--ligatures` implemented (2026-12-28; FR-TXT-06, Q-202). Specified, only step 1 of 5 implemented yet: more in the lists of symbols and fonts (FR-EXT-17, Q-235, Q-236). Open are only questions on later versions: `--patch-panel` (Q-14), the graphical user interface (chapter 17, Q-24–Q-28), the graph of a function (FR-EXT-05, Q-169–Q-171), and SVG files (FR-EXT-07, Q-174, Q-175); barcodes (FR-BC-01) and chapter 19 are challenged before they are implemented (NFR-09).
 Language: All documents, including this specification (under `docs/` incl. ADRs, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, man page), as well as code, code comments and commit messages are in English, both content and file and directory names (Q-47).
 
 Sources:
@@ -113,7 +113,8 @@ flowchart TD
 | | `--copies` | `<number>` | 1 | Number of identical printouts |
 | | `--timeout` | `<seconds>`, `auto` or `none` | `auto` = 1, or the minimum of the device (appendix A, Q-110) | Wait time for status response, `none` or 0 = infinite (M13.1, Q-187) |
 | `-q` | `--quiet` | – | off | No notices on success (M8.3, FR-CLI-12) |
-| `-f` | `--force` | – | off | Errors of an image or text that does not fit become warnings, the label is clipped (M11.4, Q-131, FR-CLI-14); also a `--vmargin` without effect (Q-168) and a QR code with modules of 1 px (Q-181); no configuration key |
+| `-f` | `--force` | – | off | Errors of an image or text that does not fit become warnings, the label is clipped (M11.4, Q-131, FR-CLI-14); also a `--vmargin` without effect (Q-168) and a QR code with modules of 1 px (Q-181); with `--list-symbols` all symbols instead of the groups (FR-INF-03); no configuration key |
+| `-v` | `--verbose` | – | off | More details in the requested output: with `--list-symbols` the search words (FR-INF-03, Q-235). Ignored without a message where there are none; no configuration key |
 
 Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and spaces; `--font-size` is a decimal number (M9.11, Q-129): digits with an optional decimal separator `.` or `,` (independent of the locale) and up to 2 decimal places, no unit, 0 or `auto` = automatic, otherwise 0.01–144; `--font-margin` and `--timeout` ≥ 0, `--copies` and `--force-tape-width` ≥ 1, `--text-threshold` 1–100. Otherwise `invalid value for --<option>: '<value>'`, exit 1. Deviation from the C version, which uses `strtol` (invalid input silently yields 0 there, `12pt` yields 12, `--copies 0` prints 1 copy, `--timeout -1` waits infinitely). `-p` takes a length (FR-CLI-13, Q-94).
 
@@ -204,7 +205,7 @@ Where this document says that a setting applies to the "following" text blocks, 
 | | `--list-supported` | List supported printers, immediately exit 0 (FR-INF-02) |
 | | `--list-bluetooth` | Linux only: list the paired Bluetooth printers with their addresses, immediately; exit 0, without printers 5 (FR-EXT-14, Q-230) |
 | | `--list-ports` | Windows and macOS only: list serial ports, immediately exit 0 (FR-PLT-02, Q-90) |
-| | `--list-symbols [<word>...]` | Find built-in symbols, list a group or show the groups, immediately; with `-P` also as a picture (FR-EXT-15); exit 0, nothing found 1 (FR-INF-03, Q-221) |
+| | `--list-symbols [<word>...]` | Find built-in symbols, list a group or show the groups, with `-f` all symbols, immediately; with `-v` also the search words, with `-P` also as a picture (FR-EXT-15); exit 0, nothing found 1 (FR-INF-03, Q-221, Q-235) |
 | | `--list-fonts [<word>...]` | List the fonts for `--font`, `--code-font` and `--symbol-fonts`, with words only those with all of them in the name, immediately; with `-P` also as a picture (FR-EXT-15); exit 0, nothing found 1 (FR-EXT-13, Q-229) |
 | | `--list-connected-usb` (alias `--list-connected`, the C name, Q-124) | List the connected USB printers with their serial numbers, immediately; exit 0, without printers 5 (FR-EXT-02, M9.7) |
 
@@ -224,7 +225,7 @@ Help text header: `pt-print is a command line tool to print labels on Brother P-
 | output and preview | `-w`, `--tape-width`, `--force-tape-width`, `-P` |
 | printer connection | `-U`, `--usb-serial`, `-B`/`--bt-address`, `-N`, `--bt-port`, `--model`, `--timeout`, `--compress`, `-L`, `--lp-dpi`, `--lp-width-px`, `--lp-options` |
 | configuration | `--config`, `--no-config`, the `--no-…` switches of FR-CFG-03 in the order of the groups above |
-| information and messages | `--info`, `--list-supported`, `--list-symbols`, `--list-fonts`, `--list-connected-usb`, `--list-bluetooth`, `--list-ports`, `-q`, `--debug`, `-h`, `--usage`, `-V` |
+| information and messages | `--info`, `--list-supported`, `--list-symbols`, `--list-fonts`, `--list-connected-usb`, `--list-bluetooth`, `--list-ports`, `-q`, `-v`, `--debug`, `-h`, `--usage`, `-V` |
 
 An order-dependent `--no-…` switch (e.g. `--no-wrap`) stands after its positive form. A new option is added to the group it belongs to, next to related options.
 
@@ -1207,12 +1208,12 @@ If error bits are set, their names follow in bit order in parentheses (Q-95), e.
 ### FR-INF-02 `--list-supported`
 Header line `Supported printers (some might have quirks)`, then all device names except P-Lite entries, 5 columns tab-separated (names < 8 characters get an additional tab), trailing empty line.
 
-### FR-INF-03 `--list-symbols` (Q-220, Q-221)
-Changes planned: FR-EXT-17.
-
+### FR-INF-03 `--list-symbols` (Q-220, Q-221, Q-235)
 Finds symbols in the selection of the overview `docs/symbols.md` (NFR-07), which is embedded compressed. All words up to the next option belong to it.
-- **With words**: the symbols with, for each word given, a word in their English name or search words that starts with it, regardless of case; first those with all of them as whole words, then the others, both in the order of the overview. If the words are the name of a group (`Arrows`), all its symbols instead. One line per symbol: symbol, code (`\u`, FR-TXT-01b, padded to 9 characters) and name, separated by two spaces.
+- **With words**: the symbols with, for each word given, a word in their English name or search words that starts with it, regardless of case; first those with all of them as whole words, then the others, both in the order of the overview. If the words are the name of a group (`Arrows`), all its symbols instead. One line per symbol, separated by tabs: symbol, code (`\u`, FR-TXT-01b), name and group, whose name can be searched for.
+- **`-v`**: the search words as a further column at the end, `-` for symbols that have none; no effect on the list of the groups.
 - **Without a word**: `Groups of built-in symbols`, one line per group with its number of symbols, a line on how to search and list a group, and the address of the overview.
+- **`-f` without a word**: all symbols in the order of the overview instead of the groups. With a word `-f` has no effect.
 - **Nothing found**: `no symbol found for '<words>'` on stderr, exit 1.
 
 ---
@@ -2161,9 +2162,7 @@ Implemented 2026-12-29, without a milestone, a step of its own after FR-EXT-14.
 - **Tests**: `CliRunner` with none, one and several paired printers, with and without `--model`.
 
 ### FR-EXT-17 Metadata, filters and `-v` for `--list-symbols` and `--list-fonts` (Q-235, Q-236)
-Extension for a later version, without a milestone (owner, 2026-12-30). All questions are answered. Until a step is implemented, FR-INF-03, FR-EXT-13 and FR-EXT-15 describe the present behavior; the step moves its part there. Everything not named here stays as it is, also `Press Enter to close the preview`.
-- **`--list-symbols`**: one line per symbol, separated by tabs: symbol, code, name, group, e.g. `🔋\t\u{1F50B}\tbattery\tObjects`. The name of the group can be searched for.
-- **`-f` without a word** lists all symbols in the order of the overview instead of the groups. With a word `-f` has no effect.
+Extension for a later version, without a milestone (owner, 2026-12-30). All questions are answered. Until a step is implemented, FR-EXT-13 and FR-EXT-15 describe the present behavior; the step moves its part there. Everything not named here stays as it is, also `Press Enter to close the preview`.
 - **`--list-symbols -f -P`** shows all symbols with code and name, group by group with a title, in several columns next to each other. The limit of 300 entries does not apply here; the picture may have at most 16,000 px in width and height, more is the error of FR-EXT-15. V51 remains without `-f`, and its text names `--force`: `Option --preview requires a word, a group or --force with --list-symbols`.
 - **Size of the pictures**: without `-s` 11 pt instead of 12 pt, for both lists.
 - **`--list-fonts -P`**: every entry first with the text in the font, then with the name of the font in the built-in Roboto, both in the size of `-s`, with and without `-t`. The entries stand below a title per group (column 4 of the list, in the order given there), in several columns next to each other. Only the size of the picture is limited, as for all symbols, no longer the number of entries. Fonts that lack characters of the text stay, with the note of FR-EXT-15 instead of the text. Without `-t` the text suits the font: with a filter for a script a text in this script, for `dingbats` some of their own characters.
@@ -2183,10 +2182,10 @@ Extension for a later version, without a milestone (owner, 2026-12-30). All ques
   - `:chars=<text>`: fonts with all characters of the text; a comma is a character here.
 - **Default filter** `:latin,symbols`, also with a word for the name. A filter for a script, a kind of characters or `:chars=` replaces it; the other properties, also the groups, do not. **`:all`** replaces it by all fonts: `--list-fonts thai :all`. `-f` and `:all` are independent: `:all -f` lists every name.
 - **Hidden fonts**: if the default filter leaves out fonts that match otherwise, `<n> fonts for other scripts are hidden, show them with :all` on stderr; `<n>` counts the lines left out. If nothing else is found, this message replaces `no font found for '<words>'`, exit 1.
-- **`-v`/`--verbose`**: a further column at the end: with `--list-symbols` the search words, with `--list-fonts` the path of the font file (`-` for built-in fonts). The pictures do not change. With all other commands it is ignored without a message, as it shall get more uses later. No configuration key. In the label maker `-v` is the debug output, here `--debug` (appendix E changes with this step).
+- **`-v`** (FR-INF-03) with `--list-fonts`: a further column at the end with the path of the font file (`-` for built-in fonts). The pictures do not change.
 - **Layers** (NFR-12): metadata, scripts and pictures in `pt-print-render`, the rules for the words, `-f`, `:all` and the default filter in `pt-print-core`, the output in the CLI. No new dependency: `fontique` and `skrifa` provide the data.
-- **Steps**, each implemented and committed on its own: (1) `--list-symbols` with tabs, group, `-f` and `-v`; (2) the picture of all symbols in several columns, 11 pt; (3) `--list-fonts` by family, `-f`, metadata with the group, and `-v`; (4) filters, default filter and `:all`; (5) the picture of the fonts with text and name, groups and several columns.
-- **Tests**: `CliRunner` with the test fonts (properties, "and" and "or", default filter, `:all`, families and members with `-f`, hidden fonts, unknown property, `-v` ignored elsewhere), golden images. The metadata on Windows and macOS were not examined; check them with the next device test there, as Q-232 (4).
+- **Steps**, each implemented and committed on its own: (1) `--list-symbols` with tabs, group, `-f` and `-v` (implemented 2026-12-30, FR-INF-03); (2) the picture of all symbols in several columns, 11 pt; (3) `--list-fonts` by family, `-f`, metadata with the group, and `-v`; (4) filters, default filter and `:all`; (5) the picture of the fonts with text and name, groups and several columns.
+- **Tests**: `CliRunner` with the test fonts (properties, "and" and "or", default filter, `:all`, families and members with `-f`, hidden fonts, unknown property), golden images. The metadata on Windows and macOS were not examined; check them with the next device test there, as Q-232 (4).
 
 ---
 
@@ -2315,7 +2314,7 @@ Mapping of the options from `pt-label-maker` / `pt-label-printer` / `pt-barcode-
 
 | Label maker | Here | Remark |
 |---|---|---|
-| `-v`, `--verbose` | `--debug` | |
+| `-v`, `--verbose` | `--debug` | `-v` gives more details in lists (FR-INF-03) |
 | `-B`, `--bluetooth-address` | `-B`, `--bt-address` | Renamed (Q-124) |
 | `-C`, `--bt-channel` | `-N`, `--bt-channel` | `-C` is `--cut` |
 | `-U`, `--usb` | `-U`, `--usb` | Label maker PT-P710BT only; here all devices from appendix A |

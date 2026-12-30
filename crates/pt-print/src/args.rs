@@ -95,6 +95,10 @@ pub enum Parsed {
 pub struct List {
     /// The words to search for; may be empty.
     pub words: String,
+    /// `--force`: more entries.
+    pub force: bool,
+    /// `--verbose`: further columns.
+    pub verbose: bool,
     /// What the picture shows; `None` without `--preview`.
     pub picture: Option<Picture>,
 }
@@ -693,7 +697,8 @@ fn definition(platform: Platform) -> Command {
                 .allow_hyphen_values(false)
                 .help(
                     "Find built-in symbols by English words, e.g. battery, or list the group \
-                     <word>; without <word>: show the groups; with --preview also as a picture",
+                     <word>; without <word>: show the groups, with --force all symbols; with \
+                     --verbose also the search words, with --preview also as a picture",
                 ),
             // as `--list-symbols` (Q-229)
             value("list-fonts", "list-fonts", "word")
@@ -714,6 +719,9 @@ fn definition(platform: Platform) -> Command {
             flag("quiet", "quiet")
                 .short('q')
                 .help("Print nothing but errors and the requested output"),
+            flag("verbose", "verbose")
+                .short('v')
+                .help("Show more in lists: the search words of --list-symbols"),
             flag("debug", "debug").help("Enable debug output"),
             Arg::new("help").short('h').long("help").action(ArgAction::Help).help("Give this help list"),
             flag("usage", "usage").help("Give a short usage message"),
@@ -913,9 +921,12 @@ fn list(matches: &ArgMatches, id: &str) -> Result<List, ArgsError> {
         values.map(String::as_str).collect()
     };
     let words = values(id).join(" ").trim().to_owned();
+    let (force, verbose) = (matches.get_flag("force"), matches.get_flag("verbose"));
     if !matches.get_flag("preview") {
         return Ok(List {
             words,
+            force,
+            verbose,
             picture: None,
         });
     }
@@ -931,6 +942,8 @@ fn list(matches: &ArgMatches, id: &str) -> Result<List, ArgsError> {
             size: size.map(font_size).transpose()?.unwrap_or_default(),
         }),
         words,
+        force,
+        verbose,
     })
 }
 
@@ -1611,6 +1624,7 @@ mod tests {
                     "list-supported",
                     "list-symbols",
                     "usage",
+                    "verbose",
                     "version"
                 ]
             );

@@ -1,9 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Rules for the pictures of `--list-symbols` and `--list-fonts` with `--preview` (FR-EXT-15).
+//! Rules for `--list-symbols` (FR-INF-03), and for the pictures of `--list-symbols` and
+//! `--list-fonts` with `--preview` (FR-EXT-15).
 
-use pt_print_render::unescape_unicode;
+use pt_print_render::{Symbol, SymbolGroup, find_symbols, symbol_groups, unescape_unicode};
 
 use crate::ValidationError;
+
+/// What `--list-symbols` shows (FR-INF-03).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SymbolList {
+    /// The groups with their number of symbols.
+    Groups(&'static [SymbolGroup]),
+    /// The symbols found, may be empty.
+    Symbols(Vec<Symbol>),
+}
+
+/// The symbols for `words`; without a word the groups, or `all` symbols (`--force`), in the order
+/// of the overview (FR-INF-03, Q-235).
+pub fn list_symbols(words: &str, all: bool) -> SymbolList {
+    let groups = symbol_groups();
+    if !words.trim().is_empty() {
+        SymbolList::Symbols(find_symbols(words))
+    } else if all {
+        let symbols = groups.iter().flat_map(|group| &group.symbols);
+        SymbolList::Symbols(symbols.copied().collect())
+    } else {
+        SymbolList::Groups(groups)
+    }
+}
 
 /// Sample of the picture of `--list-fonts` without `-t` (Q-231 (9)).
 pub const FONT_SAMPLE: &str = "Example text Aa Bb 1234567890";
@@ -51,6 +75,25 @@ pub fn check_symbol_picture(words: &str) -> Result<(), ValidationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fr_inf_03_groups_or_symbols() {
+        for all in [false, true] {
+            let SymbolList::Symbols(found) = list_symbols("battery", all) else {
+                panic!("groups for a word");
+            };
+            assert_eq!(found.len(), 2);
+        }
+        let SymbolList::Groups(groups) = list_symbols(" ", false) else {
+            panic!("symbols without a word");
+        };
+        let SymbolList::Symbols(all) = list_symbols("", true) else {
+            panic!("groups with --force");
+        };
+        let number: usize = groups.iter().map(|g| g.symbols.len()).sum();
+        assert_eq!(all.len(), number);
+        assert_eq!(all[0], groups[0].symbols[0]);
+    }
 
     #[test]
     fn v50_font_sample_is_one_line() {
