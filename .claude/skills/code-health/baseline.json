@@ -8,11 +8,11 @@
   "pixel loop": 0,
   "protocol byte": 0,
   "cast allowed": 33,
-  "size lint allowed": 6,
-  "option name literal": 8.3,
+  "size lint allowed": 5,
+  "option name literal": 5.1,
   "long file": 4,
   "stale documentation": 0,
-  "clippy too_many_lines": 28,
+  "clippy too_many_lines": 25,
   "clippy too_many_arguments": 18,
   "clippy cognitive_complexity": 3
 }

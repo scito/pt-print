@@ -13,7 +13,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 
 | ID | Rule | What | Benefit | Risk | Complexity |
 |---|---|---|---|---|---|
-| R4 | D1 | `OptionId::ALL`; derive `OPTION_IDS`, `ORDERED`, the configuration keys and the defaults shown from one table | 3 | 2 | medium |
 | R5 | D1 | One struct for the fields that `Arguments` and `ConfigValues` share, with one `or()` | 3 | 2 | medium |
 | R6 | D1, D8 | `Vertical`/`VerticalSetting` and the separate `Job` variants become `JobSettings` with one `Setting`; the name `Vertical` is wrong since frame, image and drawing settings are in it | 3 | 2 | medium |
 | R7 | D8 | Jobs, cuts and text files in one ordered list instead of three with indexes | 2 | 2 | medium |

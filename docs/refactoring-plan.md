@@ -66,7 +66,7 @@ With a table and a shared struct, the definitions for `clap` stay written by han
 
 | Step | Findings | Work | Done when | Complexity | After | Status |
 |---|---|---|---|---|---|---|
-| M14.18 | R4 | `refactor: one table of the options`: `OptionId::ALL` with name, configuration key, default and whether it is order-dependent; `OPTION_IDS`, `ORDERED`, the list in `print_commands()` and `CONFIG_KEYS` come from it; defaults shown by `--show-config` come from the real defaults | Test: every option of the `clap` definition has an entry and the other way round; help, man page and README tables unchanged; metric "option name literal" clearly lower | medium: core and CLI | M14.1 | open |
+| M14.18 | R4 | `refactor: one table of the options`: `OptionId::ALL` with name, configuration key, default and whether it is order-dependent; `OPTION_IDS`, `ORDERED`, the list in `print_commands()` and `CONFIG_KEYS` come from it; defaults shown by `--show-config` come from the real defaults | Test: every option of the `clap` definition has an entry and the other way round; help, man page and README tables unchanged; metric "option name literal" clearly lower | medium: core and CLI | M14.1 | done |
 | M14.19 | R26 | `refactor: options are named by OptionId`: in `ValidationError`, `ArgsError`, the events and what render reports, no `&'static str`; the number `V…` of an error in one place | Messages unchanged | medium: render, core, CLI. Render must not know `OptionId` of core: it keeps an enum of its own that core maps | M14.18 | open |
 | M14.20 | R16 | `refactor: names of values in one table each`: `parse`, `name` and the words for abbreviation and completion from it (about 10 enums); case as in FR-CLI-10 (Q-242) | Test per enum: all names there and back; completion tests unchanged | medium: render, core, CLI | – | open |
 | M14.21 | R5 | `refactor: one struct for the options of command line and file`: shared fields of `Arguments` and `ConfigValues` with one `or()`; `config::set()` and `set_vertical()` without a second list of keys and without `_ => false` | Metric "option merge by hand" 0; test that the command line wins for every option | medium: core and CLI; precedence (FR-CFG-03) | M14.18 | open |
@@ -119,6 +119,8 @@ Made during the implementation, for the final report.
 | M14.15 | M14.15: the limit for the status is measured on the clock, no longer by counting attempts | One mechanism for both limits (`read_until`); the time is the same (21 attempts of 100 ms with 2 s, test unchanged), FR-USB-03 says so now |
 | M14.15 | M14.15: `StopReason` replaces the three variants that `PrintError` and `PrinterError` both had | Two tests name the new type, texts and exit codes are the same |
 | M14.16 | M14.16: `io_error` is shared, but the serial port keeps three cases of its own | Timeout and "not found" have another text with Bluetooth on Linux; joining them would have changed messages |
+| M14.18 | M14.18: the key `transport`, which is no option, is an entry of the table with `is_option()` = false | One table for the order of `--show-config` and the README; a second list only for this key would be the repetition the step removes |
+| M14.18 | M14.18: `PrintCommand` is removed; the CLI goes through the options of the table by their position (`Scope`) | The enum repeated the options a further time; the list of the step was its only source |
 
 ## Where the findings on data structures and asymmetries are
 

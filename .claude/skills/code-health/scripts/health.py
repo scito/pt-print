@@ -101,10 +101,10 @@ def sources():
 
 
 def option_names(files):
-    """The names in `OptionId::long()`, the one place that has to know them."""
-    path = "crates/pt-print-core/src/arguments.rs"
+    """The names in the table of the options, the one place that has to know them."""
+    path = "crates/pt-print-core/src/options.rs"
     text = "\n".join(line for _, line in files.get(path, []))
-    names = set(re.findall(r"Self::\w+ => \"([a-z][a-z0-9-]+)\"", text))
+    names = set(re.findall(r"^\s+\w+ \"([a-z][a-z0-9-]+)\" [A-Z]\w+\b", text, re.MULTILINE))
     if not names:
         sys.exit(f"health.py: no option names found in {path}: adapt option_names()")
     return names

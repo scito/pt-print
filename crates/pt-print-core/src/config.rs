@@ -16,7 +16,8 @@ use pt_print_render::{
 };
 use toml::{Table, Value};
 
-use crate::arguments::{OptionId, TransportKind};
+use crate::arguments::TransportKind;
+use crate::options::OptionId;
 use crate::platform::Platform;
 use crate::request::{BtChannel, MAX_CUT_EVERY};
 use crate::validate::is_bluetooth_value;
@@ -127,7 +128,7 @@ pub fn parse_config(
         ..ConfigValues::default()
     };
     for (key, value) in &table {
-        if hidden_key(key).is_some_and(|option| !platform.supports(option)) {
+        if OptionId::of_key(key).is_some_and(|option| !platform.supports(option)) {
             continue;
         }
         let invalid = || ConfigError::InvalidValue {
@@ -170,19 +171,6 @@ pub fn parse_config(
         });
     }
     Ok(values)
-}
-
-/// The option of a key that some platform hides.
-pub(crate) fn hidden_key(key: &str) -> Option<OptionId> {
-    Some(match key {
-        "bt-address" => OptionId::BtAddress,
-        "bt-channel" => OptionId::BtChannel,
-        "bt-port" => OptionId::BtPort,
-        "lp-dpi" => OptionId::LpDpi,
-        "lp-width-px" => OptionId::LpWidthPx,
-        "lp-options" => OptionId::LpOptions,
-        _ => return None,
-    })
 }
 
 /// The keys of the vertical placement (FR-TXT-07, M11.2, M11.3, Q-141); `false` for a wrong type

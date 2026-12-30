@@ -15,6 +15,8 @@ pub const DEFAULT_CODE_FONT: &str = pt_print_render::AUTO_FONT;
 /// Default number of copies (FR-CLI-02).
 pub const DEFAULT_COPIES: u32 = 1;
 
+/// Default of `--cut-every`: a cut after every label (FR-OUT-05).
+pub const DEFAULT_CUT_EVERY: u32 = 1;
 /// Largest `--cut-every` (FR-OUT-05, as C).
 pub const MAX_CUT_EVERY: u32 = 99;
 /// Default status timeout in seconds (FR-CLI-02); a device may need more (Q-110).

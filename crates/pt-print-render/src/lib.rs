@@ -64,7 +64,9 @@ pub use font::{
 pub use font_details::{Coverage, FontDetails, FontGroup, character_properties};
 pub use font_size::FontSize;
 pub use frame::{FrameStyle, FrameTooSmall};
-pub use image::{Dither, FileImageSource, ImageSource, MAX_IMAGE_THRESHOLD};
+pub use image::{
+    DEFAULT_IMAGE_THRESHOLD, Dither, FileImageSource, ImageSource, MAX_IMAGE_THRESHOLD,
+};
 pub use job::{FontSetting, Job, Overlay, TextBlock, overlay_group};
 pub use length::{Ends, Length, MM_PER_INCH, mm_and_px, px_per_mm, px_to_mm, short_mm};
 pub use literal::{literal, plain};
@@ -79,7 +81,7 @@ pub use symbol_fonts::SymbolFonts;
 pub use symbols::{Symbol, SymbolGroup, find_symbols, symbol_groups};
 pub use text::{
     Align, DEFAULT_TEXT_THRESHOLD, DEFAULT_TEXT_THRESHOLD_HIGH_RESOLUTION, Ligatures,
-    MAX_TEXT_THRESHOLD, TextError, TextEvent,
+    MAX_TEXT_THRESHOLD, MIN_FONT_SIZE, TextError, TextEvent,
 };
 pub use vertical::{
     Angle, LineDistribution, LineSpacing, VAlign, VBox, Vertical, VerticalSetting,

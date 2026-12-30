@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use pt_print_render::{Job, Special, literal, special_part};
 
-use crate::arguments::OptionId;
+use crate::options::OptionId;
 use crate::table::Table;
 
 /// The placeholder for the number of `--sequence`.

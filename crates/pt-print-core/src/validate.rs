@@ -11,16 +11,17 @@ use pt_print_render::{
     is_font_file, overlay_group,
 };
 
-use crate::arguments::{Arguments, OptionId, TransportKind};
+use crate::arguments::{Arguments, TransportKind};
 use crate::config::ConfigValues;
 use crate::font_query::valid_filters;
 use crate::jobs::{label_settings, split_escaped};
+use crate::options::OptionId;
 use crate::platform::Platform;
 use crate::records::{Filler, MAX_RECORDS, Records, Source, UnknownPlaceholder};
 use crate::request::{
     AUTO_BT_ADDRESS, Action, BtAddress, DEFAULT_BT_CHANNEL, DEFAULT_CODE_FONT, DEFAULT_COPIES,
-    DEFAULT_FONT, DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL, LabelRequest, LpTarget,
-    OutputTarget, PrinterTarget, Settings, WidthSource,
+    DEFAULT_CUT_EVERY, DEFAULT_FONT, DEFAULT_LP_DPI, DEFAULT_LP_WIDTH_PX, DEFAULT_MODEL,
+    LabelRequest, LpTarget, OutputTarget, PrinterTarget, Settings, WidthSource,
 };
 use crate::text_file::{STDIN, TextFileKind};
 
@@ -466,7 +467,10 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
         usb_serial: usb_serial(args, config)
             .filter(|_| matches!(transport, None | Some(TransportKind::Usb))),
         mirror: args.mirror.or(config.mirror).unwrap_or(false),
-        cut_every: args.cut_every.or(config.cut_every).unwrap_or(1),
+        cut_every: args
+            .cut_every
+            .or(config.cut_every)
+            .unwrap_or(DEFAULT_CUT_EVERY),
         preview,
         debug,
         quiet,

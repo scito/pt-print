@@ -4,7 +4,7 @@
 //! The platform is a value, not only a `cfg`: help, man page and the rules for hidden options
 //! (V25) are built from the same definition for every platform and tested on Linux.
 
-use crate::arguments::OptionId;
+use crate::options::OptionId;
 
 /// An operating system `pt-print` runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

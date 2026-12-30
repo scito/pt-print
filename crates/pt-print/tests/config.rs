@@ -393,9 +393,8 @@ fn fr_ext_19_keys_of_the_readme() {
         .step_by(2)
         .filter(|word| !word.starts_with('"'))
         .collect();
-    let known: Vec<&str> = pt_print_core::CONFIG_KEYS
-        .iter()
-        .map(|(key, _)| *key)
+    let known: Vec<&str> = pt_print_core::OptionId::keys()
+        .map(pt_print_core::OptionId::long)
         .collect();
     assert_eq!(keys, known);
 }

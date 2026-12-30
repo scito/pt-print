@@ -13,7 +13,7 @@ use pt_print_core::{
     Align, Angle, Arguments, BtChannel, DEFAULT_MODEL, DataFile, Direction, Dither, Ends,
     FontQuery, FontSetting, FontSize, FrameStyle, GivenValue, JobListBuilder, Length, Ligatures,
     LineDistribution, LineSpacing, MAX_CUT_EVERY, MAX_IMAGE_THRESHOLD, MAX_TEXT_THRESHOLD,
-    OptionId, Overlay, Platform, QrEcc, Sequence, SymbolFonts, TapeInfo, TextFileKind,
+    OptionId, Overlay, Platform, QrEcc, Scope, Sequence, SymbolFonts, TapeInfo, TextFileKind,
     TransportKind, VAlign, VBox, ValidationError, VerticalSetting, ViewBox,
     cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range, line_gap_in_range,
     max_len_in_range, measure_extra_valid, tape_of_width,
@@ -159,16 +159,17 @@ pub enum ArgsError {
     Validation(ValidationError),
 }
 
-fn value(id: &'static str, long: &'static str, value_name: &'static str) -> Arg {
-    Arg::new(id)
-        .long(long)
+/// An option with a value; its ID is its long name, as in [`OptionId::long`].
+fn value(name: &'static str, value_name: &'static str) -> Arg {
+    Arg::new(name)
+        .long(name)
         .value_name(value_name)
         .num_args(1)
         .allow_hyphen_values(true)
 }
 
-fn flag(id: &'static str, long: &'static str) -> Arg {
-    Arg::new(id).long(long).action(ArgAction::SetTrue)
+fn flag(name: &'static str) -> Arg {
+    Arg::new(name).long(name).action(ArgAction::SetTrue)
 }
 
 fn appended(arg: Arg) -> Arg {
@@ -208,9 +209,7 @@ pub fn command_for(platform: Platform) -> Command {
     // `mut_args` keeps the order of the definition (README, NFR-07); `mut_arg` would move the
     // hidden options to the end.
     definition(platform).mut_args(|arg| {
-        let hidden = OPTION_IDS
-            .iter()
-            .any(|(id, option)| arg.get_id() == *id && !platform.supports(*option));
+        let hidden = options().any(|(option, id)| arg.get_id() == id && !platform.supports(option));
         // `--font-margin` stays hidden everywhere (removed, V29)
         let hidden = hidden || arg.is_hide_set();
         arg.hide(hidden)
@@ -243,7 +242,7 @@ fn definition(platform: Platform) -> Command {
         .override_usage("pt-print [OPTION...] [TEXT...]")
         .next_help_heading(CONTENT)
         .args([
-            appended(value("text", "text", "text").short('t')).help(
+            appended(value("text", "text").short('t')).help(
                 "Print line of <text>. If the text contains spaces, use quotation marks around \
                  it. \\n will be replaced by a newline, \\u03a9 or \\u{3a9} by this Unicode \
                  character",
@@ -259,25 +258,25 @@ fn definition(platform: Platform) -> Command {
                      like --image-scaled, one ending in .txt a text, like --text-file, one ending \
                      in .md too, with --markdown; - reads a text or a png image from stdin",
                 ),
-            appended(value("text-file", "text-file", "file")).help(
+            appended(value("text-file", "file")).help(
                 "Print the text of a UTF-8 file, line by line, like --text; \\n stays as it is; - \
                  reads it from stdin",
             ),
-            appended(value("newline", "newline", "text").short('n')).help(
+            appended(value("newline", "text").short('n')).help(
                 "Add text in a new line. \\n and \\u are replaced as in --text",
             ),
-            appended(value("image", "image", "file").short('i'))
+            appended(value("image", "file").short('i'))
                 .help("Print the given png image (converted to black/white); - reads it from stdin"),
-            appended(value("image-scaled", "image-scaled", "file").short('I')).help(
+            appended(value("image-scaled", "file").short('I')).help(
                 "Print the given png image (converted to black/white), scaled down if higher \
                  than the tape width; - reads it from stdin",
             ),
-            appended(value("image-threshold", "image-threshold", "percent")).help(
+            appended(value("image-threshold", "percent")).help(
                 "Luminance in percent below which a dot of an image is black, 1-100 (default 50); \
                  larger is darker",
             ),
             // The value only with `=`, so that `--dither photo.png` keeps the image (FR-EXT-11).
-            appended(value("dither", "dither", "pattern"))
+            appended(value("dither", "pattern"))
                 .num_args(0..=1)
                 .require_equals(true)
                 .default_missing_value("pairs")
@@ -287,14 +286,14 @@ fn definition(platform: Platform) -> Command {
                      sharper, but dark tones become black",
                 ),
             order_switch("no-dither", "Switch off --dither"),
-            appended(value("qrcode", "qrcode", "text").short('Q'))
+            appended(value("qrcode", "text").short('Q'))
                 .help("Print <text> as a QR code across the tape"),
-            appended(value("pad", "pad", "length").short('p')).help(
+            appended(value("pad", "length").short('p')).help(
                 "Add blank tape: mm (default, e.g. 5 or 2.5), cm or px (e.g. 30px); 0.1-100 mm or \
                  1-1000 px",
             ),
             // The value only with `=`, so that `--vline 5` keeps the text `5` (FR-MRK-04).
-            appended(value("vline", "vline", "length"))
+            appended(value("vline", "length"))
                 .num_args(0..=1)
                 .require_equals(true)
                 .default_missing_value("1px")
@@ -302,16 +301,16 @@ fn definition(platform: Platform) -> Command {
                     "Print a vertical line over the width of the tape, 1 px thick or <length>: \
                      mm (default), cm or px, 0.1-100 mm or 1-1000 px; repeat it for a thicker line",
                 ),
-            appended(value("draw-svg-path", "draw-svg-path", "data")).help(
+            appended(value("draw-svg-path", "data")).help(
                 "Draw SVG path data, the attribute d of an SVG path, e.g. 'M0 0L9 9H30', as high as \
                  the tape or as --draw-viewbox says",
             ),
-            appended(value("draw-viewbox", "draw-viewbox", "min-x min-y width height")).help(
+            appended(value("draw-viewbox", "min-x min-y width height")).help(
                 "Area of the drawings in the coordinates of their path, scaled to the \
                  height of the tape, as viewBox in SVG, e.g. '0 0 32 24'; none: the bounding box \
                  of the path (default)",
             ),
-            appended(value("draw-stroke", "draw-stroke", "length")).help(
+            appended(value("draw-stroke", "length")).help(
                 "Thickness of the lines of the drawings on the tape: mm (default), cm or \
                  px, 0.1-10 mm or 1-100 px (default 2px)",
             ),
@@ -321,7 +320,7 @@ fn definition(platform: Platform) -> Command {
             ),
             order_switch("no-draw-fill", "Switch off --draw-fill"),
             // The value only with `=`, so that `--overlay Cellar` keeps the text (FR-OUT-10).
-            appended(value("overlay", "overlay", "color"))
+            appended(value("overlay", "color"))
                 .num_args(0..=1)
                 .require_equals(true)
                 .default_missing_value("black")
@@ -349,66 +348,65 @@ fn definition(platform: Platform) -> Command {
                     "Cut the tape here; without anything to print: cut immediately; between texts \
                      and other content only with --multi-label",
                 ),
-            flag("multi-label", "multi-label").help(
+            flag("multi-label").help(
                 "Print several labels, cut between them with --cut; settings such as --align or \
                  --frame then apply from their position on instead of to the whole label",
             ),
         ])
         .next_help_heading(TEXT_FORMAT)
         .args([
-            flag("markdown", "markdown").short('m').help(
+            flag("markdown").short('m').help(
                 "Interpret texts as Markdown: **bold**, *italic*, ++underline++, \
                  ~~strikethrough~~, `code`, --- (rule between lines), ![alt](file.png)",
             ),
-            flag("latex", "latex").help(
+            flag("latex").help(
                 "Set LaTeX formulas between $ in texts, also with --markdown, e.g. \
                  '$R_1 = 10\\,\\mathrm{k}\\Omega$' (single quotes); \\$ is the character $",
             ),
-            appended(value("font", "font", "file>|<name"))
+            appended(value("font", "file>|<name"))
                 .help("Use font <file> or <name>[:<style>...]; auto = the built-in Roboto (default), also with styles, e.g. auto:bold"),
-            appended(value("code-font", "code-font", "name"))
+            appended(value("code-font", "name"))
                 .help("Font for inline code with --markdown; auto = the built-in Roboto Mono (default)"),
-            appended(value("symbol-fonts", "symbol-fonts", "fonts")).help(
+            appended(value("symbol-fonts", "fonts")).help(
                 "Fonts for characters the font lacks, separated by commas and searched in this \
                  order, e.g. 'Segoe UI Emoji,auto'; auto = the built-in ones (default)",
             ),
-            appended(value("font-size", "font-size", "size"))
+            appended(value("font-size", "size"))
                 .short('s')
                 .alias("fontsize")
                 .help("Font size in pt, e.g. 8.5; auto (default) or 0: as large as the tape allows"),
-            appended(value("min-font-size", "min-font-size", "pt"))
+            appended(value("min-font-size", "pt"))
                 .help("Smallest automatic font size of the texts (default 4)"),
-            appended(value("max-font-size", "max-font-size", "pt")).help(
+            appended(value("max-font-size", "pt")).help(
                 "Largest automatic font size of the texts (0.01-144); none: no limit",
             ),
             // removed in M11.5 (V29): accepted only to name --vmargin
-            value("font-margin", "font-margin", "size")
+            value("font-margin", "size")
                 .alias("fontmargin")
                 .hide(true),
-            value("text-threshold", "text-threshold", "percent").help(
+            value("text-threshold", "percent").help(
                 "Coverage in percent from which a dot of text is black, 1-100 or auto (default: \
                  44, 36 with --high-resolution); smaller is heavier",
             ),
-            appended(value("ligatures", "ligatures", "standard|all")).help(
+            appended(value("ligatures", "standard|all")).help(
                 "Ligatures of the texts: standard (those of the font such as fi, default), \
                  all (also its optional ones, e.g. ff and st in Roboto)",
             ),
-            appended(value("direction", "direction", "auto|ltr|rtl")).help(
+            appended(value("direction", "auto|ltr|rtl")).help(
                 "Base direction of the lines of the texts, for mixed text from right to left: \
                  auto (from the first letter, default), ltr, rtl",
             ),
         ])
         .next_help_heading(TEXT_LAYOUT)
         .args([
-            appended(value("align", "align", "left|center|right").short('a')).help(
+            appended(value("align", "left|center|right").short('a')).help(
                 "Align the lines of the texts (default: left, right for text from right to left)",
             ),
-            appended(value("valign", "valign", "center|top|bottom")).help(
+            appended(value("valign", "center|top|bottom")).help(
                 "top/bottom: set the lines of the texts as a compact block at that edge, \
                  before --line-distribution; center (default): as --line-distribution says",
             ),
             appended(value(
-                "line-distribution",
                 "line-distribution",
                 "around|evenly|between|stack",
             ))
@@ -417,11 +415,11 @@ fn definition(platform: Platform) -> Command {
                  (margins half a gap, default), evenly (margins as gaps), between (no margins), \
                  stack (lines at the font's line spacing)",
             ),
-            appended(value("line-spacing", "line-spacing", "factor")).help(
+            appended(value("line-spacing", "factor")).help(
                 "Baseline distance of the texts as a factor of the font's line spacing \
                  (0.5-5, e.g. 1.2); auto: not set",
             ),
-            appended(value("line-gap", "line-gap", "length")).help(
+            appended(value("line-gap", "length")).help(
                 "Added to the baseline distance of the texts: mm (default, e.g. 1.5), cm or \
                  px (e.g. 4px); 0-20 mm or 0-300 px; auto: not set",
             ),
@@ -441,19 +439,19 @@ fn definition(platform: Platform) -> Command {
                 .num_args(0)
                 .default_missing_value("")
                 .help("Switch off --tight-lines"),
-            appended(value("vbox", "vbox", "ink|measure|font|cap")).help(
+            appended(value("vbox", "ink|measure|font|cap")).help(
                 "Line box of the texts for font size and position: ink (default), \
                  measure (measuring text), font (ascender to descender), cap (capitals, \
                  descenders outside)",
             ),
-            appended(value("measure-extra", "measure-extra", "characters")).help(
+            appended(value("measure-extra", "characters")).help(
                 "Characters added to the measuring text of --vbox measure for all texts, e.g. ÄÖÜ (at most 100)",
             ),
-            appended(value("max-length", "max-length", "length")).help(
+            appended(value("max-length", "length")).help(
                 "Maximum length of the texts, the font gets smaller: mm (default), cm or \
                  px, e.g. 60 or 300px; 1-1000 mm; none: no limit",
             ),
-            appended(value("fixed-length", "fixed-length", "length")).help(
+            appended(value("fixed-length", "length")).help(
                 "Fixed length of the texts, padded by -a, the font gets smaller: mm \
                  (default), cm or px, e.g. 60 or 300px; 1-1000 mm; none: off",
             ),
@@ -486,7 +484,7 @@ fn definition(platform: Platform) -> Command {
                 "no-rotate-repeat",
                 "Switch off --rotate-repeat",
             ),
-            appended(value("angle", "angle", "90|180|270|-90"))
+            appended(value("angle", "90|180|270|-90"))
                 .allow_negative_numbers(true)
                 .help(
                     "Angle of --rotate, --rotate-repeat and --vertical for the texts, \
@@ -498,7 +496,7 @@ fn definition(platform: Platform) -> Command {
                  tape, each line a column",
             ),
             order_switch("no-vertical", "Switch off --vertical"),
-            appended(value("column-gap", "column-gap", "length")).help(
+            appended(value("column-gap", "length")).help(
                 "Space between the columns of --vertical for the texts: mm (default), cm \
                  or px, 0-20 mm or 0-300 px; auto: half the font size",
             ),
@@ -509,7 +507,7 @@ fn definition(platform: Platform) -> Command {
             )
             .short('F'),
             order_switch("no-flag", "Switch off --flag").alias("no-F"),
-            appended(value("cable-diameter", "cable-diameter", "length")).help(
+            appended(value("cable-diameter", "length")).help(
                 "Cable diameter of the flag labels for the wrap area: mm (default), cm or \
                  px, 1-50 mm; none: a tenth of the length",
             ),
@@ -521,15 +519,15 @@ fn definition(platform: Platform) -> Command {
         ])
         .next_help_heading(LABEL)
         .args([
-            value("margin", "margin", "length").help(
+            value("margin", "length").help(
                 "Margin before and after the label: mm (default, e.g. 2.5), cm or px (e.g. 20px), one \
                  value or <before>:<after>; 2-127 mm or 14-900 px (28-1800 px with \
                  --high-resolution); auto: the default of the printer (default); with --write-png \
                  white columns in the image",
             ),
-            value("feed", "feed", "px")
+            value("feed", "px")
                 .help("Margin before and after the label in px, like --margin <px>px"),
-            appended(value("vmargin", "vmargin", "length")).help(
+            appended(value("vmargin", "length")).help(
                 "Margin at the top and bottom for the texts, images and QR codes, \
                  counted from the edge of the tape: mm (default), cm or px, one value or \
                  <top>:<bottom>, e.g. 1 or 1mm:2mm",
@@ -541,7 +539,7 @@ fn definition(platform: Platform) -> Command {
             ),
             order_switch("no-invert", "Switch off --invert"),
             // The value only with `=`, so that `--frame Cellar` keeps the text (FR-OUT-09).
-            appended(value("frame", "frame", "style"))
+            appended(value("frame", "style"))
                 .num_args(0..=1)
                 .require_equals(true)
                 .default_missing_value("square")
@@ -552,60 +550,60 @@ fn definition(platform: Platform) -> Command {
                      thick-thin-round or thin-thick-round",
                 ),
             order_switch("no-frame", "No frame; with --multi-label the end of --frame"),
-            appended(value("frame-stroke", "frame-stroke", "length")).help(
+            appended(value("frame-stroke", "length")).help(
                 "Thickness of the lines of the frames, of the thin line if they differ: mm (default), cm or px, 0.1-10 mm or \
                  1-100 px (default 2px)",
             ),
-            flag("mirror", "mirror").help(
+            flag("mirror").help(
                 "Mirror the label along the tape, e.g. for clear tape read through a window",
             ),
-            flag("full-width", "full-width").help(
+            flag("full-width").help(
                 "Use the whole width of the tape up to its edges, beyond the print area of the \
                  printer manual",
             ),
-            flag("middlemark", "middlemark").short('M').help(
+            flag("middlemark").short('M').help(
                 "Print a 1mm mark at the top and bottom edge, in the middle of the finished label",
             ),
-            value("qr-ecc", "qr-ecc", "low|medium|quartile|high")
+            value("qr-ecc", "low|medium|quartile|high")
                 .help("Error correction of QR codes: low, medium (default), quartile or high"),
-            flag("force", "force").short('f').help(
+            flag("force").short('f').help(
                 "Print with a warning instead of failing if an image or text does not fit (it is \
                  clipped), --vmargin has no effect or a QR code is hard to scan",
             ),
         ])
         .next_help_heading(PRINTING)
         .args([
-            value("copies", "copies", "number").help("Sets the number of identical prints"),
-            value("sequence", "sequence", "from:to[:step]").help(
+            value("copies", "number").help("Sets the number of identical prints"),
+            value("sequence", "from:to[:step]").help(
                 "Print one label for each number, which replaces {n} in texts, QR codes and image \
                  paths, e.g. 1:24, 01:24 (two digits) or 24:1; {{ and }} print braces",
             ),
-            value("data", "data", "file").help(
+            value("data", "file").help(
                 "Print one label for each row of a table with tab-separated values (- for stdin); \
                  its first line names the columns, whose values replace {name} as with --sequence",
             ),
-            value("require-tape", "require-tape", "mm").help(
+            value("require-tape", "mm").help(
                 "Print only if a tape of this width in mm is in the printer, otherwise stop with \
                  an error: 3.5, 6, 9, 12, 18, 21, 24 or 36",
             ),
-            flag("auto-cut", "auto-cut").short('A').alias("precut").help(
+            flag("auto-cut").short('A').alias("precut").help(
                 "Add a cut before the label (useful in chain mode for cuts with minimal waste)",
             ),
-            flag("chain", "chain")
+            flag("chain")
                 .short('8')
                 .help("Skip final feed of label and any automatic cut"),
-            value("cut-every", "cut-every", "n").help(
+            value("cut-every", "n").help(
                 "With --copies, cut after every <n> labels (0-99, default 1; none or 0: only at \
                  the end)",
             ),
-            flag("halfcut", "halfcut").help(
+            flag("halfcut").help(
                 "Cut only the tape, not its backing, between labels (printers with a half cutter)",
             ),
-            flag("compensate-cut", "compensate-cut").help(
+            flag("compensate-cut").help(
                 "With automatic cutting, send the raster line twice that the printer loses when \
                  it stops to cut (PT-P710BT)",
             ),
-            flag("high-resolution", "high-resolution")
+            flag("high-resolution")
                 .short('H')
                 .alias("hires")
                 .help(
@@ -615,42 +613,42 @@ fn definition(platform: Platform) -> Command {
         ])
         .next_help_heading(OUTPUT)
         .args([
-            value("write-png", "write-png", "file")
+            value("write-png", "file")
                 .short('w')
                 .alias("writepng")
                 .help("Instead of printing, write output to png <file>"),
-            value("tape-width", "tape-width", "mm").help(
+            value("tape-width", "mm").help(
                 "Tape width in mm, use together with --write-png or --preview without a printer \
                  connected: 3.5, 6, 9, 12, 18, 21, 24 or 36 (36 needs --model)",
             ),
-            value("force-tape-width", "force-tape-width", "px").help(
+            value("force-tape-width", "px").help(
                 "Set tape width in pixels, use together with --write-png or --preview without a \
                  printer connected",
             ),
-            flag("preview", "preview").short('P').help(
+            flag("preview").short('P').help(
                 "Show the image and ask before printing or writing; with --tape-width or \
                  --force-tape-width and without --write-png only show it",
             ),
         ])
         .next_help_heading(CONNECTION)
         .args([
-            flag("usb", "usb").short('U').help("Print via USB (default)"),
-            value("usb-serial", "usb-serial", "serial|auto")
+            flag("usb").short('U').help("Print via USB (default)"),
+            value("usb-serial", "serial|auto")
                 .alias("serial")
                 .help("Use the USB printer with this serial number (see --list-connected-usb), or auto (default) for the first one found"),
             appended(bluetooth_short(
-                value("bt-address", "bt-address", "MAC|auto"),
+                value("bt-address", "MAC|auto"),
                 platform == Platform::Linux,
             ))
             .help(
                 "Print via Bluetooth (RFCOMM) to the paired printer <MAC> (see --list-bluetooth), or \
                  auto for the only paired one",
             ),
-            value("bt-channel", "bt-channel", "n|auto")
+            value("bt-channel", "n|auto")
                 .short('N')
                 .help("RFCOMM channel, or auto (default) to search channels 1-30"),
             appended(bluetooth_short(
-                value("bt-port", "bt-port", "port"),
+                value("bt-port", "port"),
                 platform != Platform::Linux,
             ))
             .help(match platform {
@@ -660,74 +658,74 @@ fn definition(platform: Platform) -> Command {
                 }
                 _ => "Print via Bluetooth to the paired printer on serial port <port> (e.g. COM5)",
             }),
-            value("model", "model", "name")
+            value("model", "name")
                 .help(format!(
                     "Printer model for Bluetooth and --tape-width (default {DEFAULT_MODEL}, see \
                      --list-supported)"
                 )),
-            value("timeout", "timeout", "seconds")
+            value("timeout", "seconds")
                 .help(
                 "Timeout waiting for the printer status; auto (default): 1, or a minimum known for the \
                  printer; none or 0: no limit",
             ),
-            flag("compress", "compress").help(
+            flag("compress").help(
                 "Send the raster lines compressed (PT-P710BT, PT-P750W); fewer bytes, e.g. for \
                  Bluetooth",
             ),
-            flag("lp", "lp").short('L').help("Print via lp to a CUPS printer"),
-            value("lp-dpi", "lp-dpi", "dpi").help("Render resolution for --lp (default 203)"),
-            value("lp-width-px", "lp-width-px", "px")
+            flag("lp").short('L').help("Print via lp to a CUPS printer"),
+            value("lp-dpi", "dpi").help("Render resolution for --lp (default 203)"),
+            value("lp-width-px", "px")
                 .help("Tape width in pixels for --lp (default 203)"),
-            value("lp-options", "lp-options", "options")
+            value("lp-options", "options")
                 .help("Additional arguments for lp (split like a shell)"),
         ])
         .next_help_heading(CONFIG)
         .args([
-            value("config", "config", "file").help("Read this configuration file"),
-            flag("no-config", "no-config").help("Do not read a configuration file"),
-            flag("show-config", "show-config").help(
+            value("config", "file").help("Read this configuration file"),
+            flag("no-config").help("Do not read a configuration file"),
+            flag("show-config").help(
                 "Show the effective configuration as TOML with where each value comes from, \
                  with --verbose also the defaults; prints nothing",
             ),
-            flag("no-multi-label", "no-multi-label")
+            flag("no-multi-label")
                 .help("Switch off multi-label from the configuration"),
-            flag("no-markdown", "no-markdown")
+            flag("no-markdown")
                 .alias("no-m")
                 .help("Switch off markdown from the configuration"),
-            flag("no-latex", "no-latex").help("Switch off latex from the configuration"),
-            flag("no-mirror", "no-mirror").help("Switch off mirror from the configuration"),
-            flag("no-full-width", "no-full-width")
+            flag("no-latex").help("Switch off latex from the configuration"),
+            flag("no-mirror").help("Switch off mirror from the configuration"),
+            flag("no-full-width")
                 .help("Switch off full-width from the configuration"),
-            flag("no-middlemark", "no-middlemark")
+            flag("no-middlemark")
                 .alias("no-M")
                 .help("Switch off middlemark from the configuration"),
-            flag("no-auto-cut", "no-auto-cut")
+            flag("no-auto-cut")
                 .alias("no-A")
                 .help("Switch off auto-cut from the configuration"),
-            flag("no-chain", "no-chain")
+            flag("no-chain")
                 .alias("no-8")
                 .help("Switch off chain from the configuration"),
-            flag("no-halfcut", "no-halfcut").help("Switch off halfcut from the configuration"),
-            flag("no-compensate-cut", "no-compensate-cut")
+            flag("no-halfcut").help("Switch off halfcut from the configuration"),
+            flag("no-compensate-cut")
                 .help("Switch off compensate-cut from the configuration"),
-            flag("no-high-resolution", "no-high-resolution")
+            flag("no-high-resolution")
                 .alias("no-H")
                 .help("Switch off high-resolution from the configuration"),
-            flag("no-preview", "no-preview")
+            flag("no-preview")
                 .alias("no-P")
                 .help("Switch off preview from the configuration"),
-            flag("no-compress", "no-compress").help("Switch off compress from the configuration"),
-            flag("no-quiet", "no-quiet")
+            flag("no-compress").help("Switch off compress from the configuration"),
+            flag("no-quiet")
                 .alias("no-q")
                 .help("Switch off quiet from the configuration"),
-            flag("no-debug", "no-debug").help("Switch off debug from the configuration"),
+            flag("no-debug").help("Switch off debug from the configuration"),
         ])
         .next_help_heading(INFORMATION)
         .args([
-            flag("info", "info").help("Show info about detected tape"),
-            flag("list-supported", "list-supported").help("Show printers supported by this version, with --verbose their properties"),
+            flag("info").help("Show info about detected tape"),
+            flag("list-supported").help("Show printers supported by this version, with --verbose their properties"),
             // Nothing is printed, so all words after it belong to it (Q-221).
-            value("list-symbols", "list-symbols", "word")
+            value("list-symbols", "word")
                 .num_args(0..)
                 .allow_hyphen_values(false)
                 .help(
@@ -736,7 +734,7 @@ fn definition(platform: Platform) -> Command {
                      --verbose also the search words, with --preview also as a picture",
                 ),
             // as `--list-symbols` (Q-229)
-            value("list-fonts", "list-fonts", "word")
+            value("list-fonts", "word")
                 .num_args(0..)
                 .allow_hyphen_values(false)
                 .help(
@@ -748,20 +746,20 @@ fn definition(platform: Platform) -> Command {
                      its members; with --verbose also the files, with --preview also as a \
                      picture with the text of -t in the size of -s",
                 ),
-            flag("list-connected-usb", "list-connected-usb")
+            flag("list-connected-usb")
                 .alias("list-connected")
                 .help("Show the connected USB printers and their serial numbers, with --verbose also USB ID and access"),
-            flag("list-bluetooth", "list-bluetooth")
+            flag("list-bluetooth")
                 .help("Show the paired Bluetooth printers and their addresses (for -B), with --verbose also their state"),
-            flag("list-ports", "list-ports")
+            flag("list-ports")
                 .help(
                     "Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port), with \
                      --verbose also their USB device or Bluetooth address",
                 ),
-            flag("quiet", "quiet")
+            flag("quiet")
                 .short('q')
                 .help("Print nothing but errors and the requested output"),
-            flag("verbose", "verbose")
+            flag("verbose")
                 .short('v')
                 .help(
                     "Show more: the properties of --list-supported, the search words of \
@@ -769,9 +767,9 @@ fn definition(platform: Platform) -> Command {
                      --list-connected-usb, the state of paired Bluetooth printers, the details of serial ports, the build with --version, all keys with --show-config, \
                      a line per label of a series or copies",
                 ),
-            flag("debug", "debug").help("Enable debug output"),
+            flag("debug").help("Enable debug output"),
             Arg::new("help").short('h').long("help").action(ArgAction::Help).help("Give this help list"),
-            flag("usage", "usage").help("Give a short usage message"),
+            flag("usage").help("Give a short usage message"),
             Arg::new("version")
                 .short('V')
                 .long("version")
@@ -780,130 +778,15 @@ fn definition(platform: Platform) -> Command {
         ])
 }
 
-/// Mapping of `clap` IDs to [`OptionId`] for the "given" set.
-const OPTION_IDS: &[(&str, OptionId)] = &[
-    ("debug", OptionId::Debug),
-    ("no-debug", OptionId::NoDebug),
-    ("quiet", OptionId::Quiet),
-    ("no-quiet", OptionId::NoQuiet),
-    ("force", OptionId::Force),
-    ("font", OptionId::Font),
-    ("code-font", OptionId::CodeFont),
-    ("symbol-fonts", OptionId::SymbolFonts),
-    ("font-size", OptionId::FontSize),
-    ("font-margin", OptionId::FontMargin),
-    ("text-threshold", OptionId::TextThreshold),
-    ("write-png", OptionId::WritePng),
-    ("force-tape-width", OptionId::ForceTapeWidth),
-    ("tape-width", OptionId::TapeWidth),
-    ("require-tape", OptionId::RequireTape),
-    ("copies", OptionId::Copies),
-    ("sequence", OptionId::Sequence),
-    ("data", OptionId::Data),
-    ("timeout", OptionId::Timeout),
-    ("text", OptionId::Text),
-    ("positional", OptionId::Positional),
-    ("text-file", OptionId::TextFile),
-    ("newline", OptionId::Newline),
-    ("image", OptionId::Image),
-    ("image-scaled", OptionId::ImageScaled),
-    ("cutmark", OptionId::Cutmark),
-    ("pad", OptionId::Pad),
-    ("vline", OptionId::VLine),
-    ("overlay", OptionId::Overlay),
-    ("qrcode", OptionId::QrCode),
-    ("draw-svg-path", OptionId::DrawSvgPath),
-    ("draw-viewbox", OptionId::DrawViewBox),
-    ("draw-stroke", OptionId::DrawStroke),
-    ("image-threshold", OptionId::ImageThreshold),
-    ("dither", OptionId::Dither),
-    ("no-dither", OptionId::NoDither),
-    ("draw-fill", OptionId::DrawFill),
-    ("no-draw-fill", OptionId::NoDrawFill),
-    ("qr-ecc", OptionId::QrEcc),
-    ("markdown", OptionId::Markdown),
-    ("no-markdown", OptionId::NoMarkdown),
-    ("latex", OptionId::Latex),
-    ("no-latex", OptionId::NoLatex),
-    ("middlemark", OptionId::Middlemark),
-    ("no-middlemark", OptionId::NoMiddlemark),
-    ("cut", OptionId::Cut),
-    ("chain", OptionId::Chain),
-    ("no-chain", OptionId::NoChain),
-    ("auto-cut", OptionId::AutoCut),
-    ("no-auto-cut", OptionId::NoAutoCut),
-    ("margin", OptionId::Margin),
-    // `--feed` is `--margin <n>px` (Q-107).
-    ("feed", OptionId::Margin),
-    ("cut-every", OptionId::CutEvery),
-    ("multi-label", OptionId::MultiLabel),
-    ("no-multi-label", OptionId::NoMultiLabel),
-    ("mirror", OptionId::Mirror),
-    ("no-mirror", OptionId::NoMirror),
-    ("high-resolution", OptionId::HighResolution),
-    ("no-high-resolution", OptionId::NoHighResolution),
-    ("compress", OptionId::Compress),
-    ("no-compress", OptionId::NoCompress),
-    ("halfcut", OptionId::Halfcut),
-    ("no-halfcut", OptionId::NoHalfcut),
-    ("full-width", OptionId::FullWidth),
-    ("no-full-width", OptionId::NoFullWidth),
-    ("compensate-cut", OptionId::CompensateCut),
-    ("no-compensate-cut", OptionId::NoCompensateCut),
-    ("align", OptionId::Align),
-    ("valign", OptionId::VAlign),
-    ("line-distribution", OptionId::LineDistribution),
-    ("line-spacing", OptionId::LineSpacing),
-    ("line-gap", OptionId::LineGap),
-    ("ligatures", OptionId::Ligatures),
-    ("direction", OptionId::Direction),
-    ("vbox", OptionId::VBox),
-    ("tight-lines", OptionId::TightLines),
-    ("no-tight-lines", OptionId::NoTightLines),
-    ("max-length", OptionId::MaxLen),
-    ("max-font-size", OptionId::MaxFontSize),
-    ("min-font-size", OptionId::MinFontSize),
-    ("fixed-length", OptionId::FixedLen),
-    ("wrap", OptionId::Wrap),
-    ("no-wrap", OptionId::NoWrap),
-    ("rotate", OptionId::Rotate),
-    ("no-rotate", OptionId::NoRotate),
-    ("rotate-repeat", OptionId::RotateRepeat),
-    ("no-rotate-repeat", OptionId::NoRotateRepeat),
-    ("angle", OptionId::Angle),
-    ("flag", OptionId::Flag),
-    ("no-flag", OptionId::NoFlag),
-    ("fold-marks", OptionId::FoldMarks),
-    ("no-fold-marks", OptionId::NoFoldMarks),
-    ("cable-diameter", OptionId::CableDiameter),
-    ("vmargin", OptionId::VMargin),
-    ("invert", OptionId::Invert),
-    ("no-invert", OptionId::NoInvert),
-    ("frame", OptionId::Frame),
-    ("no-frame", OptionId::NoFrame),
-    ("frame-stroke", OptionId::FrameStroke),
-    ("vertical", OptionId::Vertical),
-    ("no-vertical", OptionId::NoVertical),
-    ("column-gap", OptionId::ColumnGap),
-    ("measure-extra", OptionId::MeasureExtra),
-    ("info", OptionId::Info),
-    ("usb", OptionId::Usb),
-    ("bt-address", OptionId::BtAddress),
-    ("bt-channel", OptionId::BtChannel),
-    ("bt-port", OptionId::BtPort),
-    ("model", OptionId::Model),
-    ("usb-serial", OptionId::UsbSerial),
-    ("lp", OptionId::Lp),
-    ("lp-dpi", OptionId::LpDpi),
-    ("lp-width-px", OptionId::LpWidthPx),
-    ("lp-options", OptionId::LpOptions),
-    ("preview", OptionId::Preview),
-    ("no-preview", OptionId::NoPreview),
-    ("config", OptionId::Config),
-    ("no-config", OptionId::NoConfig),
-    ("list-ports", OptionId::ListPorts),
-    ("list-bluetooth", OptionId::ListBluetooth),
-];
+/// The options with their `clap` IDs: the long names, except for the positional arguments.
+fn options() -> impl Iterator<Item = (OptionId, &'static str)> {
+    let all = OptionId::ALL.iter().copied();
+    all.filter(|option| option.is_option())
+        .map(|option| match option {
+            OptionId::Positional => (option, "positional"),
+            _ => (option, option.long()),
+        })
+}
 
 /// Parses the command line (including the program name in `args[0]`) with the option set of
 /// `platform`.
@@ -1381,197 +1264,52 @@ const MARKDOWN_ENDINGS: [&str; 7] = ["md", "markdown", "mdown", "mdwn", "mkd", "
 /// A positional argument (FR-CLI-01): stdin for `-`; by its ending (any case) an image like `-I`
 /// (Q-44, Q-73) or a text file like `--text-file` (Q-178); otherwise text like `-t`. Only the
 /// ending counts; a missing file is an error.
-fn positional(argument: String) -> PrintCommand {
+fn positional(builder: &mut JobListBuilder, argument: String) {
     if argument == "-" {
-        return PrintCommand::TextFile(argument, TextFileKind::Detect);
+        return builder.text_file(argument, TextFileKind::Detect);
     }
     let ending = argument
         .rsplit_once('.')
         .map(|(_, ending)| ending.to_ascii_lowercase());
     match ending.as_deref() {
-        Some("png") => PrintCommand::Image(argument, true),
-        Some("txt") => PrintCommand::TextFile(argument, TextFileKind::Text),
+        Some("png") => builder.image(argument, true),
+        Some("txt") => builder.text_file(argument, TextFileKind::Text),
         Some(ending) if MARKDOWN_ENDINGS.contains(&ending) => {
-            PrintCommand::TextFile(argument, TextFileKind::Markdown)
+            builder.text_file(argument, TextFileKind::Markdown);
         }
-        _ => PrintCommand::Text(argument),
+        _ => builder.text(&argument),
     }
 }
 
-/// A print command with its position on the command line.
-#[derive(Clone)]
-enum PrintCommand {
-    Text(String),
-    TextFile(String, TextFileKind),
-    Newline(String),
-    Image(String, bool),
-    Cutmark,
-    Pad(String),
-    VLine(String),
-    QrCode(String),
-    SvgPath(String),
-    Overlay(String),
-    Align(String),
-    Font(String),
-    CodeFont(String),
-    SymbolFonts(String),
-    FontSize(String),
-    /// An option of FR-TXT-07: its id and value.
-    Vertical(&'static str, String),
-    Cut,
-}
-
-fn print_commands(matches: &ArgMatches) -> Vec<(usize, PrintCommand)> {
-    let mut commands = Vec::new();
-    let mut values = |id: &str, make: &dyn Fn(String) -> PrintCommand| {
-        if let (Some(indices), Some(values)) =
-            (matches.indices_of(id), matches.get_many::<String>(id))
-        {
-            commands.extend(
-                indices
-                    .zip(values)
-                    .map(|(index, value)| (index, make(value.clone()))),
-            );
-        }
-    };
-    values("text", &PrintCommand::Text);
-    values("positional", &positional);
-    values("text-file", &|path| {
-        PrintCommand::TextFile(path, TextFileKind::Text)
-    });
-    values("newline", &PrintCommand::Newline);
-    values("image", &|path| PrintCommand::Image(path, false));
-    values("image-scaled", &|path| PrintCommand::Image(path, true));
-    values("pad", &PrintCommand::Pad);
-    values("vline", &PrintCommand::VLine);
-    values("qrcode", &PrintCommand::QrCode);
-    values("draw-svg-path", &PrintCommand::SvgPath);
-    values("overlay", &PrintCommand::Overlay);
-    values("align", &PrintCommand::Align);
-    values("font", &PrintCommand::Font);
-    values("code-font", &PrintCommand::CodeFont);
-    values("symbol-fonts", &PrintCommand::SymbolFonts);
-    values("font-size", &PrintCommand::FontSize);
-    for id in [
-        "valign",
-        "line-distribution",
-        "line-spacing",
-        "line-gap",
-        "ligatures",
-        "direction",
-        "vbox",
-        "tight-lines",
-        "no-tight-lines",
-        "vmargin",
-        "max-length",
-        "max-font-size",
-        "min-font-size",
-        "fixed-length",
-        "wrap",
-        "no-wrap",
-        "rotate",
-        "no-rotate",
-        "rotate-repeat",
-        "no-rotate-repeat",
-        "angle",
-        "flag",
-        "no-flag",
-        "fold-marks",
-        "no-fold-marks",
-        "cable-diameter",
-        "invert",
-        "no-invert",
-        "frame",
-        "no-frame",
-        "frame-stroke",
-        "vertical",
-        "no-vertical",
-        "column-gap",
-        "draw-viewbox",
-        "draw-stroke",
-        "image-threshold",
-        "dither",
-        "no-dither",
-        "draw-fill",
-        "no-draw-fill",
-    ] {
-        values(id, &|value| PrintCommand::Vertical(id, value));
+/// The options whose position counts, with index and value, in command-line order (FR-CLI-03). A
+/// switch has an empty value.
+fn in_order(matches: &ArgMatches) -> Vec<(usize, OptionId, String)> {
+    let mut found = Vec::new();
+    for (option, id) in options().filter(|(option, _)| option.scope() != Scope::Global) {
+        let indices = matches.indices_of(id).into_iter().flatten();
+        let values = matches.get_many::<String>(id).into_iter().flatten();
+        found.extend(
+            indices
+                .zip(values)
+                .map(|(index, value)| (index, option, value.clone())),
+        );
     }
-    for (id, command) in [
-        ("cutmark", PrintCommand::Cutmark),
-        ("cut", PrintCommand::Cut),
-    ] {
-        if is_given(matches, id)
-            && let Some(indices) = matches.indices_of(id)
-        {
-            commands.extend(indices.map(|index| (index, command.clone())));
-        }
-    }
-    commands.sort_by_key(|(index, _)| *index);
-    commands
+    found.sort_by_key(|(index, ..)| *index);
+    found
 }
-
-/// The options of FR-CLI-03 and FR-CLI-08 that apply from their position on; for
-/// `--show-config` their value before the first print command counts (FR-EXT-19).
-const ORDERED: &[&str] = &[
-    "align",
-    "font",
-    "code-font",
-    "symbol-fonts",
-    "font-size",
-    "valign",
-    "line-distribution",
-    "line-spacing",
-    "line-gap",
-    "ligatures",
-    "direction",
-    "vbox",
-    "tight-lines",
-    "vmargin",
-    "max-length",
-    "max-font-size",
-    "min-font-size",
-    "fixed-length",
-    "wrap",
-    "rotate",
-    "rotate-repeat",
-    "angle",
-    "flag",
-    "fold-marks",
-    "cable-diameter",
-    "invert",
-    "frame",
-    "vertical",
-    "column-gap",
-    "image-threshold",
-    "dither",
-];
 
 /// The values of the command line for the keys of the configuration file (`--show-config`,
 /// FR-EXT-19), in command-line order: a key's own option, its `--no-…` switch, the transport of
-/// `-U`, `-B` and `-L`, and `--feed` for `margin`. An option of [`ORDERED`] counts only before the
-/// first print command.
-fn config_given(matches: &ArgMatches, platform: Platform) -> Vec<(String, GivenValue)> {
+/// `-U`, `-B` and `-L`, and `--feed` for `margin`. A setting that applies from its position on
+/// counts only before the first content.
+fn config_given(matches: &ArgMatches, platform: Platform) -> Vec<(OptionId, GivenValue)> {
     let command = command_for(platform);
-    let first_print = print_commands(matches)
+    let first_content = in_order(matches)
         .iter()
-        .filter(|(_, command)| {
-            !matches!(
-                command,
-                PrintCommand::Align(_)
-                    | PrintCommand::Font(_)
-                    | PrintCommand::CodeFont(_)
-                    | PrintCommand::SymbolFonts(_)
-                    | PrintCommand::FontSize(_)
-                    | PrintCommand::Vertical(..)
-                    | PrintCommand::Cut
-            )
-        })
-        .map(|(index, _)| *index)
-        .min()
-        .unwrap_or(usize::MAX);
-    let mut found: Vec<(usize, String, GivenValue)> = Vec::new();
-    let mut add = |key: &str, id: &str, value: &dyn Fn(Option<&str>) -> GivenValue| {
+        .find(|(_, option, _)| option.scope() == Scope::Content && *option != OptionId::Cut)
+        .map_or(usize::MAX, |(index, ..)| *index);
+    let mut found: Vec<(usize, OptionId, GivenValue)> = Vec::new();
+    let mut add = |key: OptionId, id: &str, value: &dyn Fn(Option<&str>) -> GivenValue| {
         // not every key has an option of this name on every platform
         let Some(arg) = command.get_arguments().find(|arg| arg.get_id() == id) else {
             return;
@@ -1580,32 +1318,32 @@ fn config_given(matches: &ArgMatches, platform: Platform) -> Vec<(String, GivenV
             return;
         }
         let indices: Vec<usize> = matches.indices_of(id).map_or_default(Iterator::collect);
-        let limit = if ORDERED.contains(&key) {
-            first_print
-        } else {
-            usize::MAX
+        let limit = match key.scope() {
+            Scope::Setting => first_content,
+            Scope::Content | Scope::Global => usize::MAX,
         };
         if arg.get_action().takes_values() {
             let values = matches.get_many::<String>(id).into_iter().flatten();
             for (index, text) in indices.iter().zip(values) {
                 if *index < limit {
-                    found.push((*index, key.to_owned(), value(Some(text))));
+                    found.push((*index, key, value(Some(text))));
                 }
             }
         } else {
             for index in indices.iter().filter(|index| **index < limit) {
-                found.push((*index, key.to_owned(), value(None)));
+                found.push((*index, key, value(None)));
             }
         }
     };
-    for &(key, _) in pt_print_core::CONFIG_KEYS {
-        add(key, key, &|text| match text {
-            Some(text) => GivenValue::Text(full_word(key, text).to_owned()),
+    for key in OptionId::keys() {
+        let name = key.long();
+        add(key, name, &|text| match text {
+            Some(text) => GivenValue::Text(full_word(name, text).to_owned()),
             None => GivenValue::Switch(true),
         });
-        add(key, &format!("no-{key}"), &|_| GivenValue::Switch(false));
+        add(key, &format!("no-{name}"), &|_| GivenValue::Switch(false));
     }
-    add("margin", "feed", &|text| {
+    add(OptionId::Margin, "feed", &|text| {
         GivenValue::Text(format!("{}px", text.unwrap_or_default()))
     });
     for (id, transport) in [
@@ -1614,7 +1352,9 @@ fn config_given(matches: &ArgMatches, platform: Platform) -> Vec<(String, GivenV
         ("bt-port", "bluetooth"),
         ("lp", "lp"),
     ] {
-        add("transport", id, &|_| GivenValue::Text(transport.to_owned()));
+        add(OptionId::Transport, id, &|_| {
+            GivenValue::Text(transport.to_owned())
+        });
     }
     found.sort_by_key(|(index, ..)| *index);
     found
@@ -1641,45 +1381,42 @@ fn transports(matches: &ArgMatches) -> Vec<TransportKind> {
     found.into_iter().map(|(_, kind)| kind).collect()
 }
 
-/// The print commands in command-line order (FR-CLI-03).
+/// The content and its settings in command-line order (FR-CLI-03).
 fn job_list(matches: &ArgMatches) -> Result<JobListBuilder, ArgsError> {
     let mut builder = JobListBuilder::new();
-    for (_, command) in print_commands(matches) {
-        match command {
-            PrintCommand::Text(text) => builder.text(&text),
-            PrintCommand::TextFile(path, kind) => builder.text_file(path, kind),
-            PrintCommand::Newline(text) => builder.newline(&text),
-            PrintCommand::Image(path, scaled) => builder.image(path, scaled),
-            PrintCommand::Cutmark => builder.cutmark(),
-            PrintCommand::Pad(value) => builder.pad(length("pad", value)?),
-            PrintCommand::VLine(value) => builder.vline(length("vline", value)?),
-            PrintCommand::QrCode(content) => builder.qrcode(&content),
-            PrintCommand::SvgPath(data) => builder.svg_path(&data),
-            PrintCommand::Overlay(value) => builder.overlay(overlay(value)?),
-            PrintCommand::Cut => builder.cut(),
-            PrintCommand::Align(value) => {
-                let align =
-                    Align::parse(full_word("align", &value)).ok_or(ArgsError::InvalidValue {
-                        option: "align",
-                        value,
-                    })?;
-                builder.align(align);
+    for (_, option, value) in in_order(matches) {
+        match option {
+            OptionId::Text => builder.text(&value),
+            OptionId::Positional => positional(&mut builder, value),
+            OptionId::TextFile => builder.text_file(value, TextFileKind::Text),
+            OptionId::Newline => builder.newline(&value),
+            OptionId::Image => builder.image(value, false),
+            OptionId::ImageScaled => builder.image(value, true),
+            OptionId::Cutmark => builder.cutmark(),
+            OptionId::Pad => builder.pad(length(option.long(), value)?),
+            OptionId::VLine => builder.vline(length(option.long(), value)?),
+            OptionId::QrCode => builder.qrcode(&value),
+            OptionId::DrawSvgPath => builder.svg_path(&value),
+            OptionId::Overlay => builder.overlay(overlay(value)?),
+            OptionId::Cut => builder.cut(),
+            OptionId::Align => {
+                let align = Align::parse(full_word(option.long(), &value));
+                builder.align(align.ok_or(ArgsError::InvalidValue {
+                    option: option.long(),
+                    value,
+                })?);
             }
-            PrintCommand::Font(font) => builder.font(FontSetting::Font(font)),
-            PrintCommand::CodeFont(font) => builder.font(FontSetting::CodeFont(font)),
-            PrintCommand::SymbolFonts(value) => {
+            OptionId::Font => builder.font(FontSetting::Font(value)),
+            OptionId::CodeFont => builder.font(FontSetting::CodeFont(value)),
+            OptionId::SymbolFonts => {
                 let fonts = SymbolFonts::parse(&value).ok_or(ArgsError::InvalidValue {
-                    option: "symbol-fonts",
+                    option: option.long(),
                     value,
                 })?;
                 builder.font(FontSetting::SymbolFonts(fonts));
             }
-            PrintCommand::FontSize(value) => {
-                builder.font(FontSetting::Size(font_size(value)?));
-            }
-            PrintCommand::Vertical(option, value) => {
-                builder.vertical(vertical_setting(option, value)?);
-            }
+            OptionId::FontSize => builder.font(FontSetting::Size(font_size(value)?)),
+            setting => builder.vertical(vertical_setting(setting.long(), value)?),
         }
     }
     Ok(builder)
@@ -1688,10 +1425,11 @@ fn job_list(matches: &ArgMatches) -> Result<JobListBuilder, ArgsError> {
 fn to_arguments(matches: &ArgMatches, platform: Platform) -> Result<Arguments, ArgsError> {
     let builder = job_list(matches)?;
     Ok(Arguments {
-        given: OPTION_IDS
-            .iter()
-            .filter(|(id, _)| is_given(matches, id))
-            .map(|(_, option)| *option)
+        given: options()
+            // `--feed` is `--margin <n>px` (Q-107)
+            .chain([(OptionId::Margin, "feed")])
+            .filter(|(_, id)| is_given(matches, id))
+            .map(|(option, _)| option)
             .collect(),
         cuts: builder.cuts().to_vec(),
         text_files: builder.text_files().to_vec(),
@@ -1768,49 +1506,27 @@ mod tests {
         }
     }
 
-    /// The names in messages (V7, V25, …) are the long options that the user can type, and no new
-    /// option is forgotten in [`OPTION_IDS`].
+    /// The names in messages (V7, V25, …) are the long options that the user can type; the table
+    /// of the options and the command line have the same ones.
     #[test]
     fn v25_option_names_in_messages_match_the_command_line() {
         for platform in Platform::ALL {
             let command = command_for(platform);
-            let mut without_id = Vec::new();
+            let mut known: Vec<_> = options().collect();
+            // `--feed` is `--margin` (Q-107)
+            known.push((OptionId::Margin, "feed"));
             for arg in command.get_arguments() {
                 let id = arg.get_id().as_str();
-                let Some((_, option)) = OPTION_IDS.iter().find(|(known, _)| *known == id) else {
-                    without_id.push(id);
-                    continue;
-                };
-                let expected = match id {
-                    // positional arguments are named like `--text`, `--feed` is `--margin` (Q-107)
-                    "positional" => Some("text"),
-                    "feed" => Some("margin"),
-                    _ => arg.get_long(),
-                };
-                assert_eq!(Some(option.long()), expected, "{id}: {option:?}");
+                let position = known.iter().position(|(_, known)| *known == id);
+                let (option, _) = known.remove(position.unwrap_or_else(|| {
+                    panic!("--{id} is missing in the table of the options (options.rs)")
+                }));
+                match option {
+                    OptionId::Positional => assert_eq!(arg.get_long(), None),
+                    _ => assert_eq!(arg.get_long(), Some(id)),
+                }
             }
-            // they only show something and take part in no rule
-            without_id.sort_unstable();
-            assert_eq!(
-                without_id,
-                [
-                    "help",
-                    "list-connected-usb",
-                    "list-fonts",
-                    "list-supported",
-                    "list-symbols",
-                    "show-config",
-                    "usage",
-                    "verbose",
-                    "version"
-                ]
-            );
-            for (id, option) in OPTION_IDS {
-                assert!(
-                    command.get_arguments().any(|arg| arg.get_id() == *id),
-                    "{id} ({option:?}) is no option of the command line"
-                );
-            }
+            assert_eq!(known, [], "not on the command line");
         }
     }
 
