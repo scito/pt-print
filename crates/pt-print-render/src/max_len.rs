@@ -4,12 +4,12 @@
 //! `--fixed-length` the block is then padded to exactly that length.
 
 use crate::bitmap::Bitmap;
-use crate::compose::{Context, LabelStyle, RenderError, RenderEvent};
+use crate::compose::{Attempt, Context, LabelStyle, RenderError, RenderEvent};
 use crate::font_size::FontSize;
 use crate::layout_option::LayoutOption;
 use crate::length::Length;
 use crate::line::{Line, first_text};
-use crate::text::{Align, TextError, TextEvent};
+use crate::text::{Align, Rendered, TextError, TextEvent};
 use crate::vertical::Vertical;
 
 /// One point in hundredths.
@@ -29,11 +29,8 @@ pub fn max_len_in_range(length: Length) -> bool {
     length.within(&RANGE_CENTI_MM, &RANGE_PX)
 }
 
-/// A rendered attempt and the events it gave.
-pub(crate) type Attempt = (Bitmap, Vec<RenderEvent>);
-
 /// The result of [`fit`]: the block, or the last attempt, which is still too long.
-pub(crate) type Fitted = Result<Bitmap, Attempt>;
+pub(crate) type Fitted = Result<Rendered, Attempt<Rendered>>;
 
 /// The length limit of a text block: the option and its value.
 #[derive(Debug, Clone, Copy)]
@@ -51,8 +48,8 @@ pub(crate) fn within_length(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
-    mut render: impl FnMut(&mut Context<'_>, &LabelStyle) -> Result<Bitmap, RenderError>,
-) -> Result<Bitmap, RenderError> {
+    mut render: impl FnMut(&mut Context<'_>, &LabelStyle) -> Result<Rendered, RenderError>,
+) -> Result<Rendered, RenderError> {
     let vertical = &style.vertical;
     let (limit, fixed) = match (vertical.max_len, vertical.fixed_len) {
         (Some(length), _) => (
@@ -72,18 +69,14 @@ pub(crate) fn within_length(
         (None, None) => return render(context, style),
     };
     let max_px = limit.length.to_px(style.resolution.along);
-    let bitmap = match fit(context, style, max_px, render)? {
-        Ok(bitmap) => bitmap,
+    let block = match fit(context, style, max_px, render)? {
+        Ok(block) => block,
         Err(attempt) => too_long(context, attempt, lines, style, limit)?,
     };
     Ok(if fixed {
-        fit_to(
-            &bitmap,
-            limit.length.to_px(style.resolution.along),
-            style.align(),
-        )
+        block.map(|bitmap| fit_to(&bitmap, max_px, style.align()))
     } else {
-        bitmap
+        block
     })
 }
 
@@ -104,7 +97,7 @@ pub(crate) fn fit(
     context: &mut Context<'_>,
     style: &LabelStyle,
     max_px: u32,
-    mut render: impl FnMut(&mut Context<'_>, &LabelStyle) -> Result<Bitmap, RenderError>,
+    mut render: impl FnMut(&mut Context<'_>, &LabelStyle) -> Result<Rendered, RenderError>,
 ) -> Result<Fitted, RenderError> {
     let mut attempt = |context: &mut Context<'_>, max_font_size: Option<FontSize>| {
         let limited = LabelStyle {
@@ -114,24 +107,15 @@ pub(crate) fn fit(
             },
             ..style.clone()
         };
-        let saved = std::mem::take(context.events);
-        let result = render(context, &limited);
-        let events = std::mem::replace(context.events, saved);
-        match result {
-            Ok(bitmap) => Ok((bitmap, events)),
-            Err(error) => {
-                context.events.extend(events);
-                Err(error)
-            }
-        }
+        context.attempt(|context| render(context, &limited))
     };
-    let fits = |attempt: &Attempt| attempt.0.width() <= max_px;
+    let fits = |attempt: &Attempt<Rendered>| attempt.value.bitmap.width() <= max_px;
     let first = attempt(context, style.vertical.max_font_size)?;
     if fits(&first) {
-        return Ok(Ok(keep(context, first)));
+        return Ok(Ok(context.keep(first)));
     }
     // no chosen size: every line has a fixed one
-    let Some(chosen) = chosen_size(&first.1) else {
+    let Some(chosen) = first.value.size else {
         return Ok(Err(first));
     };
     let min = style.vertical.min_size().as_centi_points();
@@ -158,39 +142,23 @@ pub(crate) fn fit(
         size += TENTH;
         best = next;
     }
-    Ok(Ok(keep(context, best)))
-}
-
-/// The automatic size an attempt chose.
-pub(crate) fn chosen_size(events: &[RenderEvent]) -> Option<FontSize> {
-    events.iter().rev().find_map(|event| match event {
-        RenderEvent::Text(TextEvent::ChoosingFontSize(size)) => Some(*size),
-        _ => None,
-    })
-}
-
-/// The bitmap of `attempt`, with its events.
-pub(crate) fn keep(context: &mut Context<'_>, attempt: Attempt) -> Bitmap {
-    let (bitmap, events) = attempt;
-    context.events.extend(events);
-    bitmap
+    Ok(Ok(context.keep(best)))
 }
 
 /// [`TextError::TooLong`], with `-f` a warning and the block clipped (FR-LAY-02, FR-CLI-14).
 fn too_long(
     context: &mut Context<'_>,
-    attempt: Attempt,
+    attempt: Attempt<Rendered>,
     lines: &[Line],
     style: &LabelStyle,
     limit: Limit,
-) -> Result<Bitmap, RenderError> {
+) -> Result<Rendered, RenderError> {
     let max_px = limit.length.to_px(style.resolution.along);
-    let (bitmap, events) = attempt;
-    context.events.extend(events);
+    let block = context.keep(attempt);
     let error = TextError::TooLong {
         line: first_text(lines),
         option: limit.option,
-        length: bitmap.width(),
+        length: block.bitmap.width(),
         max_len: limit.length,
         max_px,
         dpi: style.resolution.along,
@@ -201,7 +169,7 @@ fn too_long(
     context
         .events
         .push(RenderEvent::Text(TextEvent::Forced(error)));
-    Ok(fit_to(&bitmap, max_px, style.align()))
+    Ok(block.map(|bitmap| fit_to(&bitmap, max_px, style.align())))
 }
 
 /// `bitmap` with exactly `length` columns, placed by `align` (FR-LAY-02, FR-LAY-04): longer ones

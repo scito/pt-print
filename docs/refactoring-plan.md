@@ -78,7 +78,7 @@ With a table and a shared struct, the definitions for `clap` stay written by han
 |---|---|---|---|---|---|---|
 | M14.23 | R15 | `refactor: split text.rs and compose.rs`: faces, engine, messages, layout; one `Vec<Part>` instead of images, inverted and margins | No file above 800 lines of production code; golden images unchanged | low: render | M14.7–M14.10 | done |
 | M14.24 | R25 | `refactor: size limits by label and job as a map`: `BTreeMap` for `LabelStyle::size_limits` and `Label::font_sizes` instead of lists searched from the start; index calculation in `series()` in one place | Tests of `--sequence` and `--data` unchanged | low: render and core | M14.23 | done |
-| M14.25 | R9 | `refactor: rendering returns the chosen size`: result type with bitmap and size; `chosen_size`, `size_since`, `drop_size_events` and swapping the event list go | Metric "result from events" 0; the messages and their order unchanged | low: render | M14.23 | open |
+| M14.25 | R9 | `refactor: rendering returns the chosen size`: result type with bitmap and size; `chosen_size`, `size_since`, `drop_size_events` and swapping the event list go | Metric "result from events" 0; the messages and their order unchanged | low: render | M14.23 | done |
 | M14.26 | R11 | `refactor: one limit and one search for the font size`: `Limit` with option, length, fixed or maximum; `find_size`, `max_len::fit`, `upright::search` and `rotate::search` on one search grid | Golden images unchanged; property test: the size found fits, the next one does not | low: render; rounding | M14.25 | open |
 | M14.27 | R10 | `refactor: one way for errors that -f tolerates`: helper next to `Problems` for all errors of render, one event with the error | Metric "force by hand" at most 1 (`MAX_RECORDS` in core); warnings and their number unchanged | medium: render, core, CLI | M14.25 | open |
 
@@ -128,6 +128,7 @@ Made during the implementation, for the final report.
 | M14.21 | M14.21: the settings of the file are read with the same function as those of the command line (`core::setting`); the file only checks the TOML type before | Range and words of an option exist once (D2); 80 configuration files behave as before |
 | M14.22 | M14.22: `resolve` is five steps (given options, call, settings, text blocks, action), not two; the texts stay in `labels` | V43 comes after the rules of the text blocks, so settings and action cannot be one part without changing the first message. The doc comment named V43 at a wrong place and left out rules; it now lists the order in effect |
 | M14.23 | M14.23: `text` has the modules `face`, `glyph`, `engine`, `message` and the layout in `mod.rs`; `compose` has `style`, `context`, `parts`, `message` and the jobs in `mod.rs`; the tests stay in `mod.rs` | The tests use items of several modules, and moving them as well would hide the comparison that lines only moved. The limit of 800 lines counts production code |
+| M14.25 | M14.25: attempts have events of their own (`Context::attempt`, `keep`, `replace`, `probe`), and `Rendered` holds image and size; events are not part of `Rendered` | This keeps the order of the messages exactly. Returning the events would report the fonts of Markdown sections before the font size instead of after it |
 
 ## Where the findings on data structures and asymmetries are
 

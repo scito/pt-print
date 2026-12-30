@@ -16,18 +16,18 @@ use crate::font::FontProvider;
 use crate::font_size::FontSize;
 use crate::frame::Frame;
 use crate::image::ImageSource;
-use crate::job::{Job, Overlay, overlay_group};
+use crate::job::{Job, Overlay, TextBlock, overlay_group};
 use crate::line::{Line, lines_of};
 use crate::literal::plain;
 use crate::qr::{Across, Neighbours, QrError};
-use crate::text::{Row, TextEngine, TextError, TextEvent, TextStyle, render_text};
+use crate::text::{Rendered, Row, TextEngine, TextError, TextEvent, TextStyle, render_text};
 use crate::vertical::VerticalSetting;
 use crate::{
     bidi, contents, drawing, flag, image, markdown, marks, math, max_len, qr, rotate, upright, wrap,
 };
 use parts::{Element, Parts};
 
-pub(crate) use context::{Context, FaceCache};
+pub(crate) use context::{Attempt, Context, FaceCache};
 pub use message::{ImageTooHigh, MarginTooSmall, RenderError, RenderEvent};
 pub use parts::join;
 pub use style::{LabelStyle, Margins};
@@ -137,16 +137,14 @@ pub fn render_with_margins(
             current.check_margins(context.events)?;
         }
         check_letters(&mut context, job, &current)?;
-        let events = context.events.len();
-        let (image, contents) = render_job(
+        let (image, contents, size) = render_job(
             &mut context,
             job,
             &current.for_job(job, index),
             frame.as_ref(),
             qr_neighbours(jobs, index, style.vertical.invert, frame.as_ref()),
         )?;
-        let of_job = context.events.get(events..).unwrap_or_default();
-        font_sizes.extend(max_len::chosen_size(of_job).map(|size| (index, size)));
+        font_sizes.extend(size.map(|size| (index, size)));
         let (image, contents) = match below {
             Some((ink, below)) => {
                 let both = below.image.overlaid(&image, ink == Overlay::White);
@@ -223,23 +221,27 @@ fn check_glyphs(context: &mut Context<'_>, force: bool) -> Result<(), RenderErro
 }
 
 /// The image of one job, black on white, with the rows beyond the edges of the tape, and its
-/// contents. `style` carries the alignment and the vertical placement in effect.
+/// contents; the automatic font size of a text block. `style` carries the alignment and the
+/// vertical placement in effect.
 fn render_job(
     context: &mut Context<'_>,
     job: &Job,
     style: &LabelStyle,
     frame: Option<&Frame>,
     neighbours: Neighbours,
-) -> Result<(Bitmap, Contents), RenderError> {
+) -> Result<(Bitmap, Contents, Option<FontSize>), RenderError> {
     let margins = style.margins_inside(&style.vertical, frame);
     let events = context.events.len();
     context.notes = Notes::default();
-    let image = match job {
-        Job::Cutmark => marks::cutmark(style.print_width).stretch_along(style.resolution.stretch()),
-        Job::Pad(length) => marks::padding(
-            style.print_width,
-            length.to_px(style.resolution.along).max(1),
-        ),
+    let (image, size) = match job {
+        Job::Cutmark => {
+            let mark = marks::cutmark(style.print_width);
+            (mark.stretch_along(style.resolution.stretch()), None)
+        }
+        Job::Pad(length) => {
+            let length = length.to_px(style.resolution.along).max(1);
+            (marks::padding(style.print_width, length), None)
+        }
         _ => between_margins(context, job, style, margins, frame, neighbours)?,
     };
     // A line goes on beyond the edges of the tape where --vmargin leaves no space (FR-OUT-08).
@@ -255,7 +257,7 @@ fn render_job(
         std::mem::take(&mut context.notes),
     );
     let image = image.with_overlap(style.overlap, line(top), line(bottom));
-    Ok((image, contents))
+    Ok((image, contents, size))
 }
 
 /// The label of all parts, with middle mark and mirrored.
@@ -297,7 +299,7 @@ fn finish(
 /// Text, an image, a QR code, a vertical line or a drawing, rendered into the space between the `--vmargin` margins and
 /// placed below the top one (FR-OUT-06). `style` carries the alignment and the vertical
 /// placement in effect, `margins` the space at the top and bottom, with `--frame` up to the
-/// content of the frame (FR-OUT-09).
+/// content of the frame (FR-OUT-09). Also the automatic font size of a text block.
 fn between_margins(
     context: &mut Context<'_>,
     job: &Job,
@@ -305,37 +307,24 @@ fn between_margins(
     (top, bottom): (u32, u32),
     frame: Option<&Frame>,
     neighbours: Neighbours,
-) -> Result<Bitmap, RenderError> {
+) -> Result<(Bitmap, Option<FontSize>), RenderError> {
     let space = style.space(top, bottom)?;
     let inner = LabelStyle {
         print_width: space,
         ..style.clone()
     };
-    if let Job::Text(lines) = job
-        && inner.vertical.flag
-    {
-        return flag::render_flag(
+    if let Job::Text(lines) = job {
+        let text = text_job(
             context,
-            &lines_of(lines, &inner),
+            lines,
             &inner,
             style.print_width,
-            top,
+            (top, bottom),
             frame,
-        );
+        )?;
+        return Ok((text.bitmap, text.size));
     }
     let part = match job {
-        Job::Text(lines) if inner.vertical.upright => {
-            upright::render_upright(context, &lines_of(lines, &inner), &inner)?
-        }
-        Job::Text(lines) if inner.vertical.rotated() => {
-            rotate::render_rotated(context, &lines_of(lines, &inner), &inner)?
-        }
-        Job::Text(lines) => {
-            let lines = lines_of(lines, &inner);
-            max_len::within_length(context, &lines, &inner, |context, style| {
-                text_block(context, &lines, style, false)
-            })?
-        }
         // Images and QR codes keep their size on the tape (FR-PRN-07).
         Job::Image { path, scaled } => {
             let image = image::load(
@@ -390,9 +379,35 @@ fn between_margins(
             }
             drawing
         }
-        _ => return Ok(Bitmap::new(0, 0)),
+        _ => return Ok((Bitmap::new(0, 0), None)),
     };
-    Ok(with_margins(part, top, bottom))
+    Ok((with_margins(part, top, bottom), None))
+}
+
+/// A text block between the margins (FR-LAY); `style` with the space between them as print width,
+/// `print_width` with the margins.
+fn text_job(
+    context: &mut Context<'_>,
+    lines: &TextBlock,
+    style: &LabelStyle,
+    print_width: u32,
+    (top, bottom): (u32, u32),
+    frame: Option<&Frame>,
+) -> Result<Rendered, RenderError> {
+    let lines = lines_of(lines, style);
+    if style.vertical.flag {
+        return flag::render_flag(context, &lines, style, print_width, top, frame);
+    }
+    let text = if style.vertical.upright {
+        upright::render_upright(context, &lines, style)?
+    } else if style.vertical.rotated() {
+        rotate::render_rotated(context, &lines, style)?
+    } else {
+        max_len::within_length(context, &lines, style, |context, style| {
+            text_block(context, &lines, style, false)
+        })?
+    };
+    Ok(text.map(|bitmap| with_margins(bitmap, top, bottom)))
 }
 
 /// A text block, with `-m` as Markdown, with `--latex` with formulas (FR-TXT, FR-MD, FR-TEX);
@@ -402,7 +417,7 @@ pub(crate) fn text_block(
     lines: &[Line],
     style: &LabelStyle,
     compact: bool,
-) -> Result<Bitmap, RenderError> {
+) -> Result<Rendered, RenderError> {
     if style.markdown || (style.latex && lines.iter().any(|line| math::has_formula(&line.text))) {
         return markdown::render_sections(context, lines, style, compact);
     }
@@ -431,7 +446,7 @@ pub(crate) fn plain_text(
     lines: &[Line],
     style: &LabelStyle,
     compact: bool,
-) -> Result<Bitmap, RenderError> {
+) -> Result<Rendered, RenderError> {
     let mut rows = Vec::with_capacity(lines.len());
     for line in lines {
         rows.push(Row {

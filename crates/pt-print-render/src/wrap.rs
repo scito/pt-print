@@ -7,14 +7,13 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::bidi::Direction;
-use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError, RenderEvent, plain_text};
 use crate::font_size::FontSize;
 use crate::layout_option::LayoutOption;
 use crate::length::Length;
 use crate::line::{self, Line, LineFont};
 use crate::max_len;
-use crate::text::{Face, MEASURE_SUFFIX, TextEngine, TextError, TextEvent};
+use crate::text::{Face, MEASURE_SUFFIX, Rendered, TextEngine, TextError, TextEvent};
 use crate::vertical::{Measures, Vertical};
 
 /// The words of the hard lines of a block (FR-LAY-05): every line split at whitespace.
@@ -44,7 +43,7 @@ pub(crate) fn render_wrapped(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
-) -> Result<Bitmap, RenderError> {
+) -> Result<Rendered, RenderError> {
     let vertical = &style.vertical;
     let Some((option, limit)) = vertical
         .max_len
@@ -371,7 +370,7 @@ impl<'a> Wrapper<'a> {
         size: FontSize,
         limit: Length,
         option: LayoutOption,
-    ) -> Result<Bitmap, RenderError> {
+    ) -> Result<Rendered, RenderError> {
         let resolution = self.style.resolution;
         let limit_px = limit.to_px(resolution.along);
         let mut longest = None;
@@ -418,11 +417,11 @@ impl<'a> Wrapper<'a> {
         } else {
             self.style.clone()
         };
-        let bitmap = plain_text(context, &wrapped, &at_size, false)?;
+        let block = plain_text(context, &wrapped, &at_size, false)?;
         context
             .events
             .push(RenderEvent::Text(TextEvent::Forced(error)));
-        Ok(max_len::fit_to(&bitmap, limit_px, self.style.align()))
+        Ok(block.map(|bitmap| max_len::fit_to(&bitmap, limit_px, self.style.align())))
     }
 }
 

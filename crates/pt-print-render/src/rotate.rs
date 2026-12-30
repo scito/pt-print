@@ -3,15 +3,15 @@
 //! out unrotated, turned by `--angle` and, with `--rotate-repeat`, repeated along the label.
 
 use crate::bitmap::Bitmap;
-use crate::compose::{Context, LabelStyle, RenderError, RenderEvent, text_block};
+use crate::compose::{Attempt, Context, LabelStyle, RenderError, RenderEvent, text_block};
 use crate::font_size::FontSize;
 use crate::layout_option::LayoutOption;
 use crate::length::{Ends, Length};
 use crate::line::{self, Line, first_text};
 use crate::markdown;
-use crate::max_len::{self, Attempt, Fitted};
+use crate::max_len::{self, Fitted};
 use crate::resolution::Resolution;
-use crate::text::{Align, TextError, TextEvent};
+use crate::text::{Align, Rendered, TextError, TextEvent};
 use crate::vertical::{Angle, VAlign, Vertical};
 
 /// The "tape" of an unrotated block without a length: no limit along the label.
@@ -34,8 +34,8 @@ struct Limit {
 /// The compact unrotated block.
 struct Block {
     bitmap: Bitmap,
-    /// The font size it was rendered at.
-    size: FontSize,
+    /// The automatic font size, as [`Rendered::size`].
+    size: Option<FontSize>,
     /// With `-f` cut to the length (FR-CLI-14).
     cut: bool,
 }
@@ -51,7 +51,7 @@ pub(crate) fn render_rotated(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
-) -> Result<Bitmap, RenderError> {
+) -> Result<Rendered, RenderError> {
     // the faces first, so that their events stay whichever attempt is kept
     for line in lines {
         context.face(
@@ -85,7 +85,7 @@ fn half_turn(
     lines: &[Line],
     style: &LabelStyle,
     limit: Option<Limit>,
-) -> Result<Bitmap, RenderError> {
+) -> Result<Rendered, RenderError> {
     let normal = |vertical: Vertical| LabelStyle {
         vertical: Vertical {
             rotate: false,
@@ -100,10 +100,10 @@ fn half_turn(
         })
     };
     let (Some(limit), true) = (limit, style.vertical.rotate_repeat) else {
-        return Ok(block(context, &normal(style.vertical))?.rotate_half());
+        let turn = |bitmap: Bitmap| bitmap.rotate_half();
+        return Ok(block(context, &normal(style.vertical))?.map(turn));
     };
     // one copy at most as long as the length
-    let start = context.events.len();
     let copy = block(
         context,
         &normal(Vertical {
@@ -112,9 +112,9 @@ fn half_turn(
             ..style.vertical
         }),
     )?
-    .rotate_half();
+    .map(|bitmap| bitmap.rotate_half());
     // the space of the first line
-    let size = size_since(context, start).unwrap_or(FontSize::AUTOMATIC);
+    let size = copy.size.unwrap_or(FontSize::AUTOMATIC);
     let (font, symbols, size) =
         lines
             .first()
@@ -125,14 +125,12 @@ fn half_turn(
     let face = context.face(font, symbols, style.vertical.ligatures)?;
     let space = context.engine.advance(&face, " ", size, style.resolution);
     let period = copy
+        .bitmap
         .width()
         .saturating_add(u32::try_from(space).unwrap_or(0))
         .max(1);
-    Ok(tile(
-        &copy,
-        period,
-        limit.length.to_px(style.resolution.along),
-    ))
+    let length = limit.length.to_px(style.resolution.along);
+    Ok(copy.map(|bitmap| tile(&bitmap, period, length)))
 }
 
 /// `90` and `270` (FR-LAY-06, Q-147 (2)): the unrotated block on a "tape" along the label, as
@@ -142,7 +140,7 @@ fn quarter_turn(
     lines: &[Line],
     style: &LabelStyle,
     limit: Option<Limit>,
-) -> Result<Bitmap, RenderError> {
+) -> Result<Rendered, RenderError> {
     // rendered at the dpi across the tape and stretched after turning, like images (FR-PRN-07)
     let resolution = Resolution::square(style.resolution.across);
     let length_px = limit.map(|limit| limit.length.to_px(resolution.along));
@@ -160,24 +158,27 @@ fn quarter_turn(
         ..style.clone()
     };
     let space = style.print_width;
-    let start = context.events.len();
-    let block = compact_block(context, lines, &unrotated, space, limit)?;
+    let block =
+        context.attempt(|context| compact_block(context, lines, &unrotated, space, limit))?;
     let repeat = style.vertical.rotate_repeat;
     let fixed = style.vertical.fixed_len.is_some();
-    let bitmap = match length_px {
-        Some(length) if !block.cut && repeat => {
-            repeated(context, lines, &unrotated, &block, length, start)?
+    let Rendered { bitmap, size } = match length_px {
+        Some(length) if !block.value.cut && repeat => {
+            repeated(context, lines, &unrotated, block, length)?
         }
         // `--fixed-length`: the lines placed along exactly that length (Q-147 (2))
-        Some(length) if !block.cut && fixed => {
-            drop_size_events(context, start);
+        Some(length) if !block.value.cut && fixed => {
+            let block = context.replace(block);
             let spread = LabelStyle {
                 print_width: length,
                 ..at_size(&unrotated, block.size)
             };
             text_block(context, lines, &spread, false)?
         }
-        _ => block.bitmap,
+        _ => {
+            let block = context.keep(block);
+            Rendered::new(block.bitmap, block.size)
+        }
     };
     let across = max_len::fit_to(&bitmap, space, style.align());
     let turned = if style.vertical.angle == Angle::Quarter {
@@ -186,7 +187,7 @@ fn quarter_turn(
         across.rotate_clockwise()
     }
     .stretch_along(style.resolution.stretch());
-    Ok(match limit {
+    let bitmap = match limit {
         // exactly the length along the tape, also in high resolution
         Some(limit) if repeat || fixed => max_len::fit_to(
             &turned,
@@ -194,7 +195,8 @@ fn quarter_turn(
             Align::Left,
         ),
         _ => turned,
-    })
+    };
+    Ok(Rendered::new(bitmap, size))
 }
 
 /// The compact unrotated block at the largest size at which it fits across the tape (`space`)
@@ -206,10 +208,9 @@ fn compact_block(
     space: u32,
     limit: Option<Limit>,
 ) -> Result<Block, RenderError> {
-    let start = context.events.len();
     let automatic = line::is_automatic(&line::fonts(lines));
-    let bitmap = match search(context, lines, style, space) {
-        Ok(Ok(bitmap)) => bitmap,
+    let Rendered { bitmap, size } = match search(context, lines, style, space) {
+        Ok(Ok(block)) => block,
         Ok(Err(attempt)) => too_wide(context, attempt, lines, style, space)?,
         // not even `--min-font-size` fits along the length: too long, unless too wide as well
         Err(RenderError::Text(TextError::FontSizeNotFound | TextError::LinesDoNotFit { .. }))
@@ -217,17 +218,16 @@ fn compact_block(
         {
             let smallest = LabelStyle {
                 print_width: UNLIMITED,
-                ..at_size(style, style.vertical.min_size())
+                ..at_size(style, Some(style.vertical.min_size()))
             };
-            let bitmap = text_block(context, lines, &smallest, true)?;
-            if bitmap.width() > space {
+            let block = text_block(context, lines, &smallest, true)?;
+            if block.bitmap.width() > space {
                 return Err(TextError::FontSizeNotFound.into());
             }
-            bitmap
+            block
         }
         Err(error) => return Err(error),
     };
-    let size = size_since(context, start).unwrap_or(FontSize::AUTOMATIC);
     let length_px = limit.map(|limit| limit.length.to_px(style.resolution.along));
     match (limit, length_px) {
         (Some(limit), Some(length)) if bitmap.height() > length => Ok(Block {
@@ -265,10 +265,8 @@ fn search(
     let estimated = line::is_automatic(&fonts) && (!growing.is_empty() || lines.is_empty());
     let min = style.vertical.min_size();
     let probe = if estimated {
-        let saved = std::mem::take(context.events);
-        let probe = text_block(context, &growing, &at_size(style, min), true);
-        *context.events = saved;
-        Some(probe)
+        let smallest = at_size(style, Some(min));
+        Some(context.probe(|context| text_block(context, &growing, &smallest, true))?)
     } else {
         None
     };
@@ -277,7 +275,7 @@ fn search(
     let Some(probe) = probe else {
         return max_len::fit(context, style, space, compact);
     };
-    let width = probe?.width();
+    let width = probe.bitmap.width();
     if width == 0 {
         return max_len::fit(context, style, space, compact);
     }
@@ -291,7 +289,7 @@ fn search(
     }
     max_len::fit(
         context,
-        &at_size(style, FontSize::centi_points(cap)),
+        &at_size(style, Some(FontSize::centi_points(cap))),
         space,
         compact,
     )
@@ -302,11 +300,11 @@ fn search(
 /// clipped across by `-a` (FR-CLI-14).
 fn too_wide(
     context: &mut Context<'_>,
-    attempt: Attempt,
+    attempt: Attempt<Rendered>,
     lines: &[Line],
     style: &LabelStyle,
     space: u32,
-) -> Result<Bitmap, RenderError> {
+) -> Result<Rendered, RenderError> {
     let fonts = line::fonts(lines);
     if line::is_automatic(&fonts) {
         return Err(TextError::FontSizeNotFound.into());
@@ -318,11 +316,11 @@ fn too_wide(
     if !style.force {
         return Err(error.into());
     }
-    let bitmap = max_len::keep(context, attempt);
+    let block = context.keep(attempt);
     context
         .events
         .push(RenderEvent::Text(TextEvent::Forced(error)));
-    Ok(max_len::fit_to(&bitmap, space, style.align()))
+    Ok(block.map(|bitmap| max_len::fit_to(&bitmap, space, style.align())))
 }
 
 /// [`TextError::TooLong`] for a block longer than the length along the label; with `-f` a
@@ -357,81 +355,52 @@ fn too_long(
 }
 
 /// `--rotate-repeat` (FR-LAY-07, Q-147 (3)): the lines repeated until the block covers `length`,
-/// so the copies continue the line grid (period = lines · P), cut at `length`. Only the events
-/// of that render are kept (from `start`).
+/// so the copies continue the line grid (period = lines · P), cut at `length`.
 fn repeated(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
-    block: &Block,
+    block: Attempt<Block>,
     length: u32,
-    start: usize,
-) -> Result<Bitmap, RenderError> {
+) -> Result<Rendered, RenderError> {
     let style = LabelStyle {
         print_width: UNLIMITED,
-        ..at_size(style, block.size)
+        ..at_size(style, block.value.size)
     };
     let copies =
         |count: u32| -> Vec<Line> { (0..count).flat_map(|_| lines.iter().cloned()).collect() };
-    let saved = std::mem::take(context.events);
-    let two = text_block(context, &copies(2), &style, true);
-    *context.events = saved;
-    let period = two?.height().saturating_sub(block.bitmap.height()).max(1);
-    drop_size_events(context, start);
+    let two = context.probe(|context| text_block(context, &copies(2), &style, true));
+    let two = match two {
+        Ok(two) => two.bitmap,
+        Err(error) => {
+            context.keep(block);
+            return Err(error);
+        }
+    };
+    let block = context.replace(block);
+    let period = two.height().saturating_sub(block.bitmap.height()).max(1);
     let all = text_block(
         context,
         &copies(length.div_ceil(period).saturating_add(1)),
         &style,
         true,
     )?;
-    Ok(fit_rows(&all, length, VAlign::Top))
+    Ok(all.map(|bitmap| fit_rows(&bitmap, length, VAlign::Top)))
 }
 
 /// `style` with the automatic font size limited to `size` (the size found); the same if no line
 /// has the automatic size.
-fn at_size(style: &LabelStyle, size: FontSize) -> LabelStyle {
-    if size.is_automatic() {
+fn at_size(style: &LabelStyle, size: Option<FontSize>) -> LabelStyle {
+    if size.is_none() {
         return style.clone();
     }
     LabelStyle {
         vertical: Vertical {
-            max_font_size: Some(size),
+            max_font_size: size,
             ..style.vertical
         },
         ..style.clone()
     }
-}
-
-/// The automatic font size chosen by the events from `start`; `None` if no line has it.
-fn size_since(context: &Context<'_>, start: usize) -> Option<FontSize> {
-    context
-        .events
-        .get(start..)?
-        .iter()
-        .rev()
-        .find_map(|event| match event {
-            RenderEvent::Text(TextEvent::ChoosingFontSize(size)) => Some(*size),
-            _ => None,
-        })
-}
-
-/// Drops the font size events from `start`, those of a render that is replaced; warnings and
-/// the font file stay.
-fn drop_size_events(context: &mut Context<'_>, start: usize) {
-    if start >= context.events.len() {
-        return;
-    }
-    let rest: Vec<RenderEvent> = context
-        .events
-        .drain(start..)
-        .filter(|event| {
-            !matches!(
-                event,
-                RenderEvent::Text(TextEvent::ChoosingFontSize(_) | TextEvent::SettingFontSize(_))
-            )
-        })
-        .collect();
-    context.events.extend(rest);
 }
 
 /// `bitmap` with exactly `rows` rows, placed by `valign`: `top` keeps its start, `bottom` its

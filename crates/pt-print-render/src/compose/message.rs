@@ -38,6 +38,16 @@ pub enum RenderEvent {
     QrHardToScan(QrError),
 }
 
+impl RenderEvent {
+    /// Whether it reports the font size of a text block (FR-TXT-04).
+    pub(super) fn is_font_size(&self) -> bool {
+        matches!(
+            self,
+            Self::Text(TextEvent::ChoosingFontSize(_) | TextEvent::SettingFontSize(_))
+        )
+    }
+}
+
 /// An image `-i` higher than the tape or than the space between the `--vmargin` margins
 /// (FR-IMG-01, FR-OUT-06).
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -23,7 +23,68 @@ pub(crate) struct Context<'a> {
     pub notes: Notes,
 }
 
+/// What an attempt rendered, with events that are not reported yet.
+pub(crate) struct Attempt<T> {
+    pub value: T,
+    events: Vec<RenderEvent>,
+}
+
 impl Context<'_> {
+    /// Renders apart from the label, for a result that may be dropped or replaced. If it fails, its
+    /// events are reported.
+    pub fn attempt<T>(
+        &mut self,
+        render: impl FnOnce(&mut Context<'_>) -> Result<T, RenderError>,
+    ) -> Result<Attempt<T>, RenderError> {
+        let (result, events) = self.apart(render);
+        match result {
+            Ok(value) => Ok(Attempt { value, events }),
+            Err(error) => {
+                self.events.extend(events);
+                Err(error)
+            }
+        }
+    }
+
+    /// Renders only to measure the result; nothing is reported.
+    pub fn probe<T>(
+        &mut self,
+        render: impl FnOnce(&mut Context<'_>) -> Result<T, RenderError>,
+    ) -> Result<T, RenderError> {
+        self.apart(render).0
+    }
+
+    /// The result of the attempt, which is part of the label.
+    pub fn keep<T>(&mut self, attempt: Attempt<T>) -> T {
+        self.events.extend(attempt.events);
+        attempt.value
+    }
+
+    /// The result of the attempt, which is rendered once more in another way: this reports the font
+    /// sizes again.
+    pub fn replace<T>(&mut self, attempt: Attempt<T>) -> T {
+        let events = attempt.events.into_iter();
+        self.events
+            .extend(events.filter(|event| !event.is_font_size()));
+        attempt.value
+    }
+
+    fn apart<T>(
+        &mut self,
+        render: impl FnOnce(&mut Context<'_>) -> Result<T, RenderError>,
+    ) -> (Result<T, RenderError>, Vec<RenderEvent>) {
+        let mut events = Vec::new();
+        let result = render(&mut Context {
+            engine: self.engine,
+            faces: self.faces,
+            fonts: self.fonts,
+            images: self.images,
+            events: &mut events,
+            notes: Notes::default(),
+        });
+        (result, events)
+    }
+
     /// The face for a font value, loaded on first use, with the fonts for characters it lacks and
     /// the ligatures of the text block (FR-TXT-03, FR-TXT-06).
     pub fn face(

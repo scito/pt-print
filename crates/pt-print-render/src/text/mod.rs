@@ -82,6 +82,28 @@ pub(super) fn fonts_of(rows: &[Row]) -> Vec<Rc<LineFont>> {
     rows.iter().map(|row| Rc::clone(&row.font)).collect()
 }
 
+/// A rendered text block.
+#[derive(Debug)]
+pub(crate) struct Rendered {
+    pub bitmap: Bitmap,
+    /// The automatic font size; `None` if no line has it.
+    pub size: Option<FontSize>,
+}
+
+impl Rendered {
+    pub fn new(bitmap: Bitmap, size: Option<FontSize>) -> Self {
+        Self { bitmap, size }
+    }
+
+    /// The block with another image, e.g. turned.
+    pub fn map(self, change: impl FnOnce(Bitmap) -> Bitmap) -> Self {
+        Self {
+            bitmap: change(self.bitmap),
+            size: self.size,
+        }
+    }
+}
+
 /// Renders a text block to an image of height `print_width` (FR-TXT-04, FR-TXT-05, FR-TXT-07).
 ///
 /// # Errors
@@ -91,7 +113,7 @@ pub(crate) fn render_text(
     rows: &[Row],
     style: &TextStyle,
     events: &mut Vec<TextEvent>,
-) -> Result<Bitmap, TextError> {
+) -> Result<Rendered, TextError> {
     let count = rows.len().max(1);
     let fonts = fonts_of(rows);
     let print_width = i64::from(style.print_width);
@@ -110,7 +132,8 @@ pub(crate) fn render_text(
     if !line::is_automatic(&fonts) {
         let size = line::largest(&fonts, FontSize::AUTOMATIC);
         events.extend(line::size_events(&fonts, size));
-        return render_forced(engine, rows, &texts, style, size, events);
+        let bitmap = render_forced(engine, rows, &texts, style, size, events)?;
+        return Ok(Rendered::new(bitmap, None));
     }
     if rows.is_empty() {
         return Err(not_found());
@@ -138,7 +161,7 @@ pub(crate) fn render_text(
                 if shrinks {
                     events.extend(line::size_events(&fonts, size));
                 }
-                return Ok(bitmap);
+                return Ok(Rendered::new(bitmap, Some(size)));
             }
             // `font`, `cap`, lines of different sizes: smaller until the ink fits (Q-128, Q-139,
             // Q-214)
@@ -157,7 +180,8 @@ pub(crate) fn render_text(
     if shrinks {
         events.extend(line::size_events(&fonts, size));
     }
-    render_forced(engine, rows, &texts, style, size, events)
+    let bitmap = render_forced(engine, rows, &texts, style, size, events)?;
+    Ok(Rendered::new(bitmap, Some(size)))
 }
 
 /// [`render_lines`] at `size`, with `-f` turning the errors of FR-CLI-14 into
@@ -514,7 +538,8 @@ mod tests {
             &style(76),
             &mut events,
         )
-        .unwrap();
+        .unwrap()
+        .bitmap;
         assert_eq!(image.height(), 76);
         assert!(matches!(
             events.as_slice(),
@@ -558,7 +583,8 @@ mod tests {
                 &TextStyle { align, ..style(76) },
                 &mut Vec::new(),
             )
-            .unwrap();
+            .unwrap()
+            .bitmap;
             // first line: columns with ink in the upper half
             let ink: Vec<u32> = (0..image.width())
                 .filter(|&x| (0..38).any(|y| image.get(x, y)))

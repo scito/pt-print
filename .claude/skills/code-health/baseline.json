@@ -3,7 +3,7 @@
   "clamped conversion": 6,
   "silent fallback": 8,
   "force by hand": 12,
-  "result from events": 12,
+  "result from events": 0,
   "inch literal": 2,
   "pixel loop": 0,
   "protocol byte": 0,

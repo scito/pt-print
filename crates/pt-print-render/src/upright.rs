@@ -17,7 +17,9 @@ use crate::max_len;
 use crate::numeric::{extent, round_i64};
 use crate::resolution::Resolution;
 use crate::rotate::fit_rows;
-use crate::text::{Align, Face, Ligatures, MEASURE_SUFFIX, TextBox, TextError, TextEvent, smaller};
+use crate::text::{
+    Align, Face, Ligatures, MEASURE_SUFFIX, Rendered, TextBox, TextError, TextEvent, smaller,
+};
 use crate::vertical::{
     self, Angle, Frame, LineBox, LineDistribution, LineInk, Measures, Problems, VAlign, Vertical,
 };
@@ -441,7 +443,7 @@ pub(crate) fn render_upright(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
-) -> Result<Bitmap, RenderError> {
+) -> Result<Rendered, RenderError> {
     let mut faces = Vec::with_capacity(lines.len());
     for line in lines {
         faces.push(context.face(
@@ -479,7 +481,7 @@ pub(crate) fn render_upright(
         },
         resolution,
     };
-    let bitmap = render_block(context, &block, style)?;
+    let Rendered { bitmap, size } = render_block(context, &block, style)?;
     let bitmap = match limit {
         Some((_, length, _)) if fixed => fit_rows(
             &bitmap,
@@ -495,13 +497,14 @@ pub(crate) fn render_upright(
     };
     let label = fit_rows(&turned, style.print_width, style.vertical.valign)
         .stretch_along(style.resolution.stretch());
-    Ok(match limit {
+    let bitmap = match limit {
         // exactly the length along the tape, also in high resolution
         Some((_, length, _)) if fixed => {
             max_len::fit_to(&label, length.to_px(style.resolution.along), Align::Left)
         }
         _ => label,
-    })
+    };
+    Ok(Rendered::new(bitmap, size))
 }
 
 /// `-a` along the label: `left` is the start of the text.
@@ -518,7 +521,7 @@ fn render_block(
     context: &mut Context<'_>,
     block: &Block<'_>,
     style: &LabelStyle,
-) -> Result<Bitmap, RenderError> {
+) -> Result<Rendered, RenderError> {
     let extra = style.measure_extra.as_str();
     let automatic = line::is_automatic(&block.fonts);
     let min = block.vertical.min_size();
@@ -580,7 +583,7 @@ fn render_block(
     context
         .events
         .extend(found.map(|error| RenderEvent::Text(TextEvent::Forced(error))));
-    Ok(bitmap)
+    Ok(Rendered::new(bitmap, automatic.then_some(size)))
 }
 
 #[cfg(test)]

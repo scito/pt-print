@@ -17,7 +17,9 @@ use crate::literal::plain;
 use crate::math::{Drawn, Formula, parse_plain};
 use crate::numeric::extent;
 use crate::resolution::Resolution;
-use crate::text::{Align, Face, MEASURE_SUFFIX, TextEngine, TextError, TextEvent, smaller};
+use crate::text::{
+    Align, Face, MEASURE_SUFFIX, Rendered, TextEngine, TextError, TextEvent, smaller,
+};
 use crate::vertical::{self, Frame, LineDistribution, LineInk, Measures, Problems, VBox};
 use crate::{RenderEvent, image};
 
@@ -167,7 +169,7 @@ pub(crate) fn render_sections(
     entries: &[Line],
     style: &LabelStyle,
     compact: bool,
-) -> Result<Bitmap, RenderError> {
+) -> Result<Rendered, RenderError> {
     let (lines, rule_after, fonts) = parse_entries(entries, style.markdown, style.latex)?;
     check_direction(&lines, style)?;
     let mut regular = Vec::with_capacity(fonts.len());
@@ -198,7 +200,7 @@ pub(crate) fn render_sections(
                     announce(context, &block, size);
                 }
                 forced(context, attempt);
-                return Ok(bitmap);
+                return Ok(Rendered::new(bitmap, automatic.then_some(size)));
             }
             // `font`, `cap`, lines of different sizes: smaller until the ink fits (Q-128, Q-139,
             // Q-214)
@@ -222,7 +224,7 @@ pub(crate) fn render_sections(
     }
     let bitmap = render_at(context, &block, size, (style, compact), &mut problems)?;
     forced(context, problems);
-    Ok(bitmap)
+    Ok(Rendered::new(bitmap, automatic.then_some(size)))
 }
 
 /// Text from right to left is an error: the sections of a line are set from left to right

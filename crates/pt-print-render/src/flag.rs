@@ -6,13 +6,14 @@ use std::f64::consts::PI;
 
 use crate::bitmap::Bitmap;
 use crate::compose::{Context, LabelStyle, RenderError, RenderEvent, text_block};
+use crate::font_size::FontSize;
 use crate::frame::Frame;
 use crate::length::Length;
 use crate::line::{Line, first_text};
 use crate::max_len;
 use crate::numeric::round_u32;
 use crate::rotate;
-use crate::text::{Align, TextError, TextEvent};
+use crate::text::{Align, Rendered, TextError, TextEvent};
 use crate::vertical::{Angle, VAlign, Vertical};
 
 /// Width of a fold mark: 0.3 mm (Q-130).
@@ -82,7 +83,7 @@ pub(crate) fn render_flag(
     print_width: u32,
     top: u32,
     frame: Option<&Frame>,
-) -> Result<Bitmap, RenderError> {
+) -> Result<Rendered, RenderError> {
     let vertical = style.vertical;
     let dpi = style.resolution.along;
     // V16 keeps -F without a length out; then a tenth of nothing is no flag
@@ -101,7 +102,7 @@ pub(crate) fn render_flag(
             .ok_or(TextError::FlagTooShort { length, wrap, dpi })?,
         ..geometry
     };
-    let (left, right) = if vertical.rotate {
+    let (left, right, font_size) = if vertical.rotate {
         rotated_copies(context, lines, style, inside)?
     } else {
         copies(context, lines, style, inside)?
@@ -117,7 +118,7 @@ pub(crate) fn render_flag(
         });
     }
     fold_marks(&mut flag, geometry);
-    Ok(flag)
+    Ok(Rendered::new(flag, font_size))
 }
 
 /// The two copies without `-r`: the block as with `--max-length t`, placed by `-a` mirrored with
@@ -127,18 +128,18 @@ fn copies(
     lines: &[Line],
     style: &LabelStyle,
     geometry: Geometry,
-) -> Result<(Bitmap, Bitmap), RenderError> {
+) -> Result<(Bitmap, Bitmap, Option<FontSize>), RenderError> {
     let text = geometry.text;
     let half = copy_style(style, lines, Length::Px(text), Vertical::default().angle);
     let copy = match max_len::fit(context, &half, text, |context, style| {
         text_block(context, lines, style, false)
     })? {
         Ok(copy) => copy,
-        Err((copy, events)) => {
-            context.events.extend(events);
+        Err(attempt) => {
+            let copy = context.keep(attempt);
             let error = TextError::LongerThanHalf {
                 line: first_text(lines),
-                length: copy.width(),
+                length: copy.bitmap.width(),
                 half: text,
                 dpi: style.resolution.along,
             };
@@ -159,8 +160,9 @@ fn copies(
         Align::Right => Align::Left,
     };
     Ok((
-        max_len::fit_to(&copy, text, align),
-        max_len::fit_to(&copy, text, mirrored),
+        max_len::fit_to(&copy.bitmap, text, align),
+        max_len::fit_to(&copy.bitmap, text, mirrored),
+        copy.size,
     ))
 }
 
@@ -172,7 +174,7 @@ fn rotated_copies(
     lines: &[Line],
     style: &LabelStyle,
     geometry: Geometry,
-) -> Result<(Bitmap, Bitmap), RenderError> {
+) -> Result<(Bitmap, Bitmap, Option<FontSize>), RenderError> {
     let text = geometry.text;
     let stretch = style.resolution.stretch();
     // the unrotated block is rendered at the dpi across the tape (FR-LAY-06)
@@ -209,9 +211,9 @@ fn rotated_copies(
         VAlign::Center => Align::Center,
         VAlign::Top => Align::Right,
     };
-    let left = max_len::fit_to(&copy, text, along);
+    let left = max_len::fit_to(&copy.bitmap, text, along);
     let right = left.rotate_half();
-    Ok((left, right))
+    Ok((left, right, copy.size))
 }
 
 /// The style of one copy: a text block at most `length` long, not a flag; its `lines` from right

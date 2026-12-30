@@ -15,7 +15,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 |---|---|---|---|---|---|
 | R6 | D1, D8 | `Vertical`/`VerticalSetting` and the separate `Job` variants become `JobSettings` with one `Setting`; the name `Vertical` is wrong since frame, image and drawing settings are in it | 3 | 2 | medium |
 | R7 | D8 | Jobs, cuts and text files in one ordered list instead of three with indexes | 2 | 2 | medium |
-| R9 | D6 | Rendering returns the chosen size; no reading, cutting or swapping of the event list | 3 | 2 | low |
 | R10 | D7 | One helper for errors that `-f` tolerates, one event `Forced(error)` | 2 | 2 | medium |
 | R11 | D15 | One `Limit` (option, length, fixed or maximum) and one search for the font size instead of 3–4 | 3 | 2 | low |
 | R12 | D15 | One layout flow for text and Markdown; drawing and measuring a line stays different | 3 | 3 | medium |
