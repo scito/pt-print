@@ -86,37 +86,29 @@ impl Job {
         }
     }
 
+    /// The text block, if the job is one.
+    pub(crate) fn text(&self) -> Option<&TextBlock> {
+        match self {
+            Self::Text(block) => Some(block),
+            _ => None,
+        }
+    }
+
     /// Whether the job has a place among the print commands (not a setting).
     pub fn is_visible(&self) -> bool {
         self.setting().is_none()
     }
 }
 
-/// The first and the last index of the print commands that `--overlay` draws on top of each other,
-/// among them the one at `index` (FR-OUT-10); twice `index` without an overlay. Settings between
-/// them do not matter.
-pub fn overlay_group(jobs: &[Job], index: usize) -> (usize, usize) {
-    let print_commands: Vec<usize> = (0..jobs.len())
-        .filter(|&at| jobs.get(at).is_some_and(Job::is_visible))
-        .collect();
-    let is_overlay = |at: &usize| matches!(jobs.get(*at), Some(Job::Overlay(_)));
-    // the elements before or after `index`, from the inside to the outside
-    let outermost = |others: &mut dyn Iterator<Item = usize>| {
-        let mut found = index;
-        while others.next().as_ref().is_some_and(is_overlay) {
-            match others.next() {
-                Some(at) if !is_overlay(&at) => found = at,
-                _ => break,
-            }
-        }
-        found
+/// Whether `--overlay` joins the print command at `index` with the one before or after it
+/// (FR-OUT-10). Settings between them do not matter.
+pub fn is_overlaid(jobs: &[Job], index: usize) -> bool {
+    let is_overlay = |job: &Job| matches!(job, Job::Overlay(_));
+    let joined = |others: &mut dyn Iterator<Item = &Job>| {
+        let mut others = others.filter(|job| job.is_visible());
+        others.next().is_some_and(is_overlay) && others.next().is_some_and(|job| !is_overlay(job))
     };
-    let before = print_commands.iter().copied().rev();
-    let after = print_commands.iter().copied();
-    (
-        outermost(&mut before.filter(|&at| at < index)),
-        outermost(&mut after.filter(|&at| at > index)),
-    )
+    joined(&mut jobs.iter().take(index).rev()) || joined(&mut jobs.iter().skip(index + 1))
 }
 
 #[cfg(test)]
@@ -125,7 +117,7 @@ mod tests {
     use crate::text::Align;
 
     #[test]
-    fn fr_out_10_overlay_group() {
+    fn fr_out_10_overlaid_print_commands() {
         let line = || Job::VLine(Length::Px(1));
         let over = || Job::Overlay(Overlay::Black);
         let jobs = [
@@ -139,10 +131,10 @@ mod tests {
             line(),
             line(),
         ];
-        let groups = [0, 1, 4, 7, 8].map(|index| overlay_group(&jobs, index));
-        assert_eq!(groups, [(0, 0), (1, 7), (1, 7), (1, 7), (8, 8)]);
+        let overlaid = [0, 1, 4, 7, 8].map(|index| is_overlaid(&jobs, index));
+        assert_eq!(overlaid, [false, true, true, true, false]);
         // --overlay without an element before or after it
-        assert_eq!(overlay_group(&[over(), line(), over()], 1), (1, 1));
+        assert!(!is_overlaid(&[over(), line(), over()], 1));
     }
 
     #[test]

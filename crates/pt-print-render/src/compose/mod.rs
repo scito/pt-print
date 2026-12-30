@@ -2,6 +2,7 @@
 //! Rendering a whole label: jobs in order, joined horizontally (FR-OUT-01), middle mark.
 
 mod context;
+mod elements;
 mod message;
 mod parts;
 mod style;
@@ -16,17 +17,18 @@ use crate::font::FontProvider;
 use crate::font_size::FontSize;
 use crate::frame::Frame;
 use crate::image::ImageSource;
-use crate::job::{Job, Overlay, TextBlock, overlay_group};
+use crate::job::{Job, TextBlock};
 use crate::line::{Line, lines_of};
 use crate::literal::plain;
 use crate::max_len::Limit;
 use crate::qr::{Across, Neighbours, QrError};
-use crate::settings::{LayoutMode, Setting};
+use crate::settings::LayoutMode;
 use crate::text::{Rendered, Row, TextEngine, TextError, TextEvent, TextStyle, render_text};
 use crate::{
     bidi, contents, drawing, flag, image, markdown, marks, math, max_len, qr, rotate, upright, wrap,
 };
-use parts::{Element, Parts};
+use elements::{Element, PrintCommand, elements, neighbours};
+use parts::{Drawn, Parts};
 
 pub(crate) use context::{Attempt, Context, FaceCache};
 pub(crate) use message::tolerated;
@@ -89,87 +91,64 @@ pub fn render_with_margins(
         overlap: style.overlap,
         ..Parts::default()
     };
-    // `style` has the settings before the first of their options (Q-91, Q-212).
-    let mut current = style.clone();
-    // `--vmargin` was given, not only the configuration key (Q-168)
-    let mut vmargin_given = false;
-    // `--frame` or `--no-frame` since the start of the last element
-    let mut frame_changed = false;
-    let mut overlay = None;
-    let mut element: Option<Element> = None;
     let mut font_sizes = BTreeMap::new();
-    for (index, job) in jobs.iter().enumerate() {
-        match job {
-            Job::Setting(setting) => {
-                frame_changed |= matches!(setting, Setting::Frame(_));
-                current.settings.apply(setting.clone());
-                vmargin_given |= matches!(setting, Setting::VMargin(_));
-                continue;
-            }
-            Job::Overlay(ink) => {
-                overlay = Some(*ink);
-                continue;
-            }
-            _ => {}
-        }
-        context.events.extend(ignored_distribution(job, &current));
-        // An overlay belongs to the element before it, which has the ground and the frame.
-        let below = match (overlay.take(), element.take()) {
-            (Some(ink), Some(below)) => Some((ink, below)),
-            (_, finished) => {
-                parts.push_element(finished);
-                if std::mem::take(&mut frame_changed) {
-                    parts.close_frame();
-                }
-                None
-            }
-        };
-        let (invert, frame) = match &below {
-            Some((_, below)) => (below.invert, below.frame),
-            None => parts.start_element(jobs, index, &current.settings, style)?,
-        };
-        if vmargin_given && !matches!(job, Job::Cutmark | Job::Pad(_)) {
-            current.check_margins(&mut context)?;
-        }
-        check_letters(&mut context, job, &current)?;
-        let (image, contents, size) = render_job(
-            &mut context,
-            job,
-            &current.for_job(job, index),
-            frame.as_ref(),
-            qr_neighbours(jobs, index, style.settings.invert, frame.as_ref()),
-        )?;
-        font_sizes.extend(size.map(|size| (index, size)));
-        let (image, contents) = match below {
-            Some((ink, below)) => {
-                let both = below.image.overlaid(&image, ink == Overlay::White);
-                let mut joined = Contents::default();
-                let start = |part: &Bitmap| (both.width() - part.width()) / 2;
-                joined.append(below.contents, start(&below.image));
-                joined.append(contents, start(&image));
-                (both, joined)
-            }
-            None => (image, contents),
-        };
-        element = Some(Element {
-            image,
-            contents,
-            invert,
-            frame,
-        });
+    let elements = elements(jobs, style);
+    for at in 0..elements.len() {
+        draw_element(&mut context, &elements, at, &mut parts, &mut font_sizes)?;
     }
-    parts.push_element(element);
     check_glyphs(&mut context)?;
     Ok(finish(parts, style, font_sizes))
 }
 
+/// Draws the element `at` with those on top of it (FR-OUT-10) and adds it to `parts`.
+fn draw_element(
+    context: &mut Context<'_>,
+    elements: &[Element<'_>],
+    at: usize,
+    parts: &mut Parts,
+    font_sizes: &mut BTreeMap<usize, FontSize>,
+) -> Result<(), RenderError> {
+    let Some(element) = elements.get(at) else {
+        return Ok(());
+    };
+    context.events.extend(ignored_distribution(&element.base));
+    // the frame ends where the option stands, one inside of an overlay behind the whole element
+    let before = at.checked_sub(1).and_then(|before| elements.get(before));
+    if element.base.frame_given || before.is_some_and(Element::changes_frame) {
+        parts.close_frame();
+    }
+    let frame = parts.start_element(element)?;
+    let sides = frame.as_ref().is_some_and(Frame::has_sides);
+    let around = Around {
+        frame,
+        neighbours: neighbours(elements, at, sides),
+    };
+    let mut draw = |context: &mut Context<'_>, command: &PrintCommand<'_>| {
+        let (drawn, size) = draw_command(context, command, &around)?;
+        font_sizes.extend(size.map(|size| (command.index, size)));
+        Ok::<_, RenderError>(drawn)
+    };
+    let mut drawn = draw(context, &element.base)?;
+    for (ink, command) in &element.above {
+        context.events.extend(ignored_distribution(command));
+        drawn = drawn.overlaid(draw(context, command)?, *ink);
+    }
+    parts.push_element(drawn, element.is_inverted());
+    Ok(())
+}
+
+/// What surrounds the print commands of an element.
+struct Around {
+    frame: Option<Frame>,
+    /// The neighbours of a QR code.
+    neighbours: Neighbours,
+}
+
 /// The warning about a `--line-distribution` that `--valign` overrides for a text block
 /// (FR-TXT-07, Q-138).
-fn ignored_distribution(job: &Job, style: &LabelStyle) -> Option<RenderEvent> {
-    let (distribution, valign) = style
-        .settings
-        .ignored_distribution()
-        .filter(|_| matches!(job, Job::Text(_)))?;
+fn ignored_distribution(command: &PrintCommand<'_>) -> Option<RenderEvent> {
+    command.job.text()?;
+    let (distribution, valign) = command.style.settings.ignored_distribution()?;
     Some(RenderEvent::Text(TextEvent::DistributionIgnored {
         distribution,
         valign,
@@ -178,16 +157,10 @@ fn ignored_distribution(job: &Job, style: &LabelStyle) -> Option<RenderEvent> {
 
 /// Letters that would print wrong (FR-EXT-18): with `--vertical` those of a joined script, an
 /// error, with `-f` a warning; Hebrew vowel points, a warning.
-fn check_letters(
-    context: &mut Context<'_>,
-    job: &Job,
-    style: &LabelStyle,
-) -> Result<(), RenderError> {
-    let Job::Text(block) = job else {
-        return Ok(());
-    };
-    for line in block.lines.iter().map(|line| plain(line)) {
-        if style.settings.upright && line.chars().any(bidi::is_joined) {
+fn check_letters(context: &mut Context<'_>, command: &PrintCommand<'_>) -> Result<(), RenderError> {
+    let lines = command.job.text().map_or(&[][..], |block| &block.lines);
+    for line in lines.iter().map(|line| plain(line)) {
+        if command.style.settings.upright && line.chars().any(bidi::is_joined) {
             context.tolerate(TextError::NotJoined { line: line.clone() })?;
         }
         if bidi::has_vowel_points(&line) {
@@ -206,17 +179,19 @@ fn check_glyphs(context: &mut Context<'_>) -> Result<(), RenderError> {
     Ok(())
 }
 
-/// The image of one job, black on white, with the rows beyond the edges of the tape, and its
-/// contents; the automatic font size of a text block. `style` carries the alignment and the
-/// vertical placement in effect.
-fn render_job(
+/// The image of one print command, black on white, with the rows beyond the edges of the tape,
+/// and its contents; the automatic font size of a text block.
+fn draw_command(
     context: &mut Context<'_>,
-    job: &Job,
-    style: &LabelStyle,
-    frame: Option<&Frame>,
-    neighbours: Neighbours,
-) -> Result<(Bitmap, Contents, Option<FontSize>), RenderError> {
-    let margins = style.margins_inside(&style.settings, frame);
+    command: &PrintCommand<'_>,
+    around: &Around,
+) -> Result<(Drawn, Option<FontSize>), RenderError> {
+    let PrintCommand { job, style, .. } = command;
+    if command.vmargin_given && !matches!(job, Job::Cutmark | Job::Pad(_)) {
+        style.check_margins(context)?;
+    }
+    check_letters(context, command)?;
+    let margins = style.margins_inside(around.frame.as_ref());
     let events = context.events.len();
     context.notes = Notes::default();
     let (image, size) = match job {
@@ -228,7 +203,7 @@ fn render_job(
             let length = length.to_px(style.resolution.along).max(1);
             (marks::padding(style.print_width, length), None)
         }
-        _ => between_margins(context, job, style, margins, frame, neighbours)?,
+        _ => between_margins(context, job, style, margins, around)?,
     };
     // A line goes on beyond the edges of the tape where --vmargin leaves no space (FR-OUT-08).
     let (top, bottom) = margins;
@@ -242,7 +217,7 @@ fn render_job(
         std::mem::take(&mut context.notes),
     );
     let image = image.with_overlap(style.overlap, line(top), line(bottom));
-    Ok((image, contents, size))
+    Ok((Drawn { image, contents }, size))
 }
 
 /// The label of all parts, with middle mark and mirrored.
@@ -290,9 +265,9 @@ fn between_margins(
     job: &Job,
     style: &LabelStyle,
     (top, bottom): (u32, u32),
-    frame: Option<&Frame>,
-    neighbours: Neighbours,
+    around: &Around,
 ) -> Result<(Bitmap, Option<FontSize>), RenderError> {
+    let frame = around.frame.as_ref();
     let space = style.space(top, bottom)?;
     let inner = LabelStyle {
         print_width: space,
@@ -329,7 +304,7 @@ fn between_margins(
                 above,
                 below,
             };
-            let code = qr::render_qr(text, style.qr_ecc, across, neighbours)?;
+            let code = qr::render_qr(text, style.qr_ecc, across, around.neighbours)?;
             context.notes.qr_module = Some(code.module);
             if code.module == 1 {
                 context.tolerate_once(QrError::SmallModules {
@@ -487,47 +462,6 @@ fn fit_image(
     Ok(image.placed(image.width(), print_width, 0, -i64::from(top)))
 }
 
-/// The neighbours of the QR code at `index` (Q-88): the next job on each side that renders
-/// something (`-a` does not), except padding, whose space the user chose. With `--invert`
-/// padding is black and a neighbour too (FR-OUT-07); `invert` applies before the first job. So is
-/// the line of the `frame` around the code if it comes first (FR-OUT-09). Within an overlay these
-/// are the neighbours of the whole element, on both sides if there is one, so that the code stays
-/// centered (FR-OUT-10).
-fn qr_neighbours(jobs: &[Job], index: usize, invert: bool, frame: Option<&Frame>) -> Neighbours {
-    let (first, last) = overlay_group(jobs, index);
-    let inverted_at = |at: usize| {
-        jobs.iter()
-            .take(at)
-            .rev()
-            .find_map(|job| match job {
-                Job::Setting(Setting::Invert(invert)) => Some(*invert),
-                _ => None,
-            })
-            .unwrap_or(invert)
-    };
-    let neighbour = |found: Option<(usize, &Job)>| {
-        found.is_some_and(|(at, job)| {
-            !matches!(job, Job::Pad(_)) || inverted_at(at) || overlay_group(jobs, at) != (at, at)
-        })
-    };
-    let sides = frame.is_some_and(Frame::has_sides);
-    let is_frame = |job: &Job| matches!(job, Job::Setting(Setting::Frame(_)));
-    // the next job, or with a frame its line, which starts at the option or the end of the label
-    let next = |found: Option<(usize, &Job)>| match found {
-        Some((_, job)) if is_frame(job) => true,
-        None => sides,
-        job => neighbour(job),
-    };
-    let relevant = |(_, job): &(usize, &Job)| job.is_visible() || (sides && is_frame(job));
-    let before = next(jobs.iter().enumerate().take(first).rev().find(relevant));
-    let after = next(jobs.iter().enumerate().skip(last + 1).find(relevant));
-    let overlay = first != last;
-    Neighbours {
-        before: before || (overlay && after),
-        after: after || (overlay && before),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::slice::from_ref;
@@ -539,8 +473,7 @@ mod tests {
     use crate::image::FileImageSource;
     use crate::qr::QrEcc;
     use crate::resolution::Resolution;
-    use crate::settings::FontSetting;
-    use crate::settings::JobSettings;
+    use crate::settings::{FontSetting, JobSettings, Setting};
     use crate::text::Align;
 
     fn style() -> LabelStyle {
@@ -840,7 +773,6 @@ mod tests {
     #[test]
     fn fr_out_07_qr_code_keeps_its_colors_and_quiet_zone() {
         let code = || Job::QrCode("x".into());
-        let pad = || Job::Pad(Length::Px(5));
         let style = LabelStyle {
             print_width: 76,
             ..style()
@@ -849,17 +781,6 @@ mod tests {
             render(&[INVERT, code()], &style).unwrap(),
             render(&[code()], &style).unwrap()
         );
-        // black padding is a neighbour, white padding is not (Q-88)
-        let neighbours = |jobs: &[Job], index| {
-            let found = qr_neighbours(jobs, index, false, None);
-            (found.before, found.after)
-        };
-        assert_eq!(neighbours(&[INVERT, pad(), code(), pad()], 2), (true, true));
-        assert_eq!(
-            neighbours(&[INVERT, pad(), NO_INVERT, code(), pad()], 3),
-            (true, false)
-        );
-        assert!(qr_neighbours(&[pad(), code()], 1, true, None).before);
     }
 
     #[test]
@@ -1385,42 +1306,6 @@ mod tests {
                 Job::QrCode("3".into()),
             ];
             assert_golden("q-88-neighbours", &label(&jobs, &tape_12mm()));
-        }
-
-        #[test]
-        fn q_88_neighbours() {
-            let jobs = [
-                Job::QrCode("1".into()),
-                Job::Pad(Length::Px(5)),
-                Job::QrCode("2".into()),
-                Job::Cutmark,
-            ];
-            let n = |before, after| Neighbours { before, after };
-            assert_eq!(qr_neighbours(&jobs, 0, false, None), n(false, false));
-            assert_eq!(qr_neighbours(&jobs, 2, false, None), n(false, true));
-            assert_eq!(
-                qr_neighbours(&[Job::Cutmark, Job::QrCode("x".into())], 1, false, None),
-                n(true, false)
-            );
-            let aligned = [
-                Job::QrCode("x".into()),
-                Job::Setting(Setting::Align(Align::Center)),
-                Job::Text(vec!["y".into()].into()),
-                Job::Setting(Setting::Align(Align::Right)),
-            ];
-            assert_eq!(qr_neighbours(&aligned, 0, false, None), n(false, true));
-            assert_eq!(
-                qr_neighbours(
-                    &[
-                        Job::Setting(Setting::Align(Align::Right)),
-                        Job::QrCode("x".into())
-                    ],
-                    1,
-                    false,
-                    None
-                ),
-                n(false, false)
-            );
         }
 
         #[test]

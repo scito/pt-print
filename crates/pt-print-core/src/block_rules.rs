@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Rules on the order-dependent options that apply for a text block (FR-CLI-03, FR-CLI-06).
 
-use pt_print_render::{Angle, FontSize, Job, JobSettings, Setting, overlay_group};
+use pt_print_render::{Angle, FontSize, Job, JobSettings, Setting, is_overlaid};
 
 use crate::options::OptionId;
 use crate::request::Settings;
@@ -21,7 +21,7 @@ pub(crate) fn check_blocks(jobs: &[Job], settings: &Settings) -> Result<(), Vali
                 current.apply(setting.clone());
             }
             // V48 (Q-197 (3))
-            Job::Text(_) if current.flag && overlay_group(jobs, index) != (index, index) => {
+            Job::Text(_) if current.flag && is_overlaid(jobs, index) => {
                 return Err(ValidationError::OverlayWithFlag);
             }
             Job::Text(_) => {

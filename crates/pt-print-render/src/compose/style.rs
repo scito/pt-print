@@ -2,7 +2,6 @@
 //! The settings of a label and what follows from them for one job: margins, space and font
 //! (FR-OUT-06, FR-CLI-03).
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use super::context::Context;
@@ -79,35 +78,24 @@ impl LabelStyle {
         self
     }
 
-    /// The style of `job` at `index`: [`limited`](Self::limited) and with the alignment of its
-    /// text. With `--vertical` the start of the label stays the default; a flag label aligns only
-    /// the lines of its copies (`flag.rs`).
-    pub(super) fn for_job(&self, job: &Job, index: usize) -> Cow<'_, Self> {
-        let limited = self.limited(index);
-        let aligned = match self.settings.layout_mode() {
-            LayoutMode::Normal | LayoutMode::Rotated(_) => self.settings.align.is_none(),
+    /// The style of `job` at `index`: with its limit of [`LabelStyle::size_limits`] and with the
+    /// alignment of its text. With `--vertical` the start of the label stays the default; a flag
+    /// label aligns only the lines of its copies (`flag.rs`).
+    pub(super) fn for_job(&self, job: &Job, index: usize) -> Self {
+        let max = self.settings.max_font_size;
+        let limited = match self.size_limits.get(&index) {
+            Some(&limit) => self.with_max_size(Some(max.map_or(limit, |max| max.min(limit)))),
+            None => self.clone(),
+        };
+        let by_direction = match self.settings.layout_mode() {
+            LayoutMode::Normal | LayoutMode::Rotated(_) => true,
             LayoutMode::Vertical(_) | LayoutMode::Flag { .. } => false,
         };
-        match job {
-            Job::Text(block) if aligned => {
-                let lines: Vec<String> = block.lines.iter().map(|line| plain(line)).collect();
-                Cow::Owned(
-                    limited
-                        .into_owned()
-                        .with_direction(lines.iter().map(String::as_str)),
-                )
-            }
-            _ => limited,
-        }
-    }
-
-    /// The style of the job at `index` with its limit of [`LabelStyle::size_limits`].
-    fn limited(&self, index: usize) -> Cow<'_, Self> {
-        let Some(&limit) = self.size_limits.get(&index) else {
-            return Cow::Borrowed(self);
+        let Some(block) = job.text().filter(|_| by_direction) else {
+            return limited;
         };
-        let max = self.settings.max_font_size;
-        Cow::Owned(self.with_max_size(Some(max.map_or(limit, |max| max.min(limit)))))
+        let lines: Vec<String> = block.lines.iter().map(|line| plain(line)).collect();
+        limited.with_direction(lines.iter().map(String::as_str))
     }
 }
 
@@ -145,8 +133,8 @@ impl LabelStyle {
 
     /// The part of the `--vmargin` margins inside `print_width` in px, top and bottom: they count
     /// from the edge of the tape (FR-OUT-06, Q-167).
-    pub(super) fn margins(&self, settings: &JobSettings) -> (u32, u32) {
-        let (top, bottom) = settings.vmargin.to_px(self.resolution.across);
+    pub(super) fn margins(&self) -> (u32, u32) {
+        let (top, bottom) = self.settings.vmargin.to_px(self.resolution.across);
         (
             top.saturating_sub(self.edge),
             bottom.saturating_sub(self.edge),
@@ -155,12 +143,8 @@ impl LabelStyle {
 
     /// The margins of a job: `--vmargin`, or up to the content of its `frame` if that is more
     /// (FR-OUT-09).
-    pub(super) fn margins_inside(
-        &self,
-        settings: &JobSettings,
-        frame: Option<&Frame>,
-    ) -> (u32, u32) {
-        let (top, bottom) = self.margins(settings);
+    pub(super) fn margins_inside(&self, frame: Option<&Frame>) -> (u32, u32) {
+        let (top, bottom) = self.margins();
         let Some(frame) = frame else {
             return (top, bottom);
         };

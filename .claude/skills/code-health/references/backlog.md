@@ -7,6 +7,7 @@ State of 2026-12-30, after M14 and the full analysis of all crates. The entries 
 | ID | What happens | Demanded | Place |
 |---|---|---|---|
 | E13 | `--font 'auto code' A` prints in Roboto Mono: an internal name of the renderer is accepted from outside | `font 'auto code' not found`, exit 1 (FR-TXT-03) | `font.rs::AUTO_CODE_FONT` |
+| E14 | `--multi-label --frame -p 5 -Q x --overlay --no-frame -p 1 -p 5`: the frame ends directly behind the QR code, but the code has a quiet zone of 1 module, not 4; with `--no-frame` behind the overlay it has 4. Only if a white `-p` stands inside the frame before the code | The line of the frame is a neighbour (FR-OUT-09, Q-88) | `compose/elements.rs::neighbours`: `frame_given` of the next element, without `changes_frame` of the own one |
 
 ## Refactorings
 
@@ -15,11 +16,10 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | ID | Rule | What | Benefit | Risk | Complexity |
 |---|---|---|---|---|---|
 | R24 | D1 | Full option table from which clap definitions, configuration and completion are generated | 3 | 3 | high (ADR); R4 with R5 is the simpler way (Q-244) |
-| R31 | D13 | Functions above 60 lines: `block::render_at` (89), `Formula::new` (89), `render_with_margins` (84) and `between_margins` (64) in `compose`, `math::ratex::translate` (77), `control_codes` in `session.rs` (73), `drawing::render_path` (71), `print_pages` (70), `new` in `preview/captions.rs` (68), `config::set` (67), `run_session` (63). Split one when it is changed anyway | 1 | 2 | low each |
+| R31 | D13 | Functions above 60 lines: `block::render_at` (89), `Formula::new` (89), `between_margins` (65) in `compose`, `math::ratex::translate` (77), `control_codes` in `session.rs` (73), `drawing::render_path` (71), `print_pages` (70), `new` in `preview/captions.rs` (68), `config::set` (67), `run_session` (63). Split one when it is changed anyway | 1 | 2 | low each |
 | R35 | D8 | Print plan: a pure list of the planned pages (first, continued, wait, cut after) that `print_pages` only sends; now computed inside its loop and testable only through the bytes | 3 | 2 | low: core, byte stream unchanged |
 | R36 | D8 | `chain`, `precut`, `auto_cut`, `cut_each` in `PageSettings` as one enum; after R35 | 2 | 2 | medium: protocol and core |
 | R40 | D5 | Fonts parsed once into `FontSpec` instead of strings such as `base:bold:italic` that are put together and parsed again | 2 | 2 | low: render |
-| R41 | D13 | `render_with_margins`: first a list of elements with their settings, overlays and neighbours, then drawing; after R34 | 2 | 2 | low: render, golden images unchanged |
 | R43 | D1 | Global switches as a set by `OptionId` instead of fields in `GlobalOptions`, `switch_mut` and `Settings` | 2 | 2 | medium: core and CLI |
 | R45 | D8 | Lists and information options (`--list-...`) as one table with kind and `verbose` in `args.rs::parse` and `lib.rs` | 2 | 1 | low: CLI |
 | R46 | D3 | `WidthSource` split into a known width and a printer, so that `UseCaseError::NotImplemented` is not needed | 2 | 1 | medium: core and CLI |

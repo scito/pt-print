@@ -1,22 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The parts of a label in order, with the frames around them (FR-OUT-01, FR-OUT-09).
 
+use super::elements::{Element, PrintCommand};
 use super::message::RenderError;
 use super::style::{LabelStyle, Margins};
 use crate::bitmap::Bitmap;
 use crate::contents::Contents;
 use crate::frame::Frame;
-use crate::job::{Job, overlay_group};
-use crate::settings::{JobSettings, LayoutMode};
+use crate::job::{Job, Overlay};
+use crate::settings::LayoutMode;
 
-/// An element of the label: a print command with those that `--overlay` draws on top of it
-/// (FR-OUT-10).
-pub(super) struct Element {
+/// A drawn print command, or several on top of each other.
+pub(super) struct Drawn {
     /// Black on white, with the rows beyond the edges of the tape (FR-OUT-08).
     pub(super) image: Bitmap,
     pub(super) contents: Contents,
-    pub(super) invert: bool,
-    pub(super) frame: Option<Frame>,
+}
+
+impl Drawn {
+    /// With `other` on top of it, both centered along the tape (FR-OUT-10).
+    pub(super) fn overlaid(self, other: Self, ink: Overlay) -> Self {
+        let image = self.image.overlaid(&other.image, ink == Overlay::White);
+        let start = |part: &Bitmap| (image.width() - part.width()) / 2;
+        let mut contents = Contents::default();
+        contents.append(self.contents, start(&self.image));
+        contents.append(other.contents, start(&other.image));
+        Self { image, contents }
+    }
 }
 
 /// A part of the label: an element, or the space for the line of a frame.
@@ -45,50 +55,30 @@ pub(super) struct Parts {
 }
 
 impl Parts {
-    /// Whether the element that starts at `index` is inverted, and the frame around it.
+    /// The frame around the next element.
     pub(super) fn start_element(
         &mut self,
-        jobs: &[Job],
-        index: usize,
-        settings: &JobSettings,
-        style: &LabelStyle,
-    ) -> Result<(bool, Option<Frame>), RenderError> {
-        let Some(job) = jobs.get(index) else {
-            return Ok((false, None));
-        };
-        let single = overlay_group(jobs, index) == (index, index);
-        // Not QR codes, which many scanners do not read white on black, nor cut marks (Q-153),
-        // unless they are part of an overlay (Q-197 (4)).
-        let black_on_white = single && matches!(job, Job::QrCode(_) | Job::Cutmark);
-        let invert = settings.invert && !black_on_white;
+        element: &Element<'_>,
+    ) -> Result<Option<Frame>, RenderError> {
+        let PrintCommand { job, style, .. } = &element.base;
         // The cut mark keeps the whole width of the tape (FR-OUT-06).
         self.vmargin = if matches!(job, Job::Cutmark) {
             (0, 0)
         } else {
-            style.margins(settings)
+            style.margins()
         };
-        let frame = self.frame_for(job, settings, style, invert)?;
-        Ok((invert, frame))
+        self.frame_for(job, style, element.is_inverted())
     }
 
-    /// A finished element, white on black with `--invert` (FR-OUT-07).
-    pub(super) fn push_element(&mut self, element: Option<Element>) {
-        let Some(Element {
-            image,
-            contents,
-            invert,
-            ..
-        }) = element
-        else {
-            return;
-        };
+    /// The drawn element, white on black with `inverted` (FR-OUT-07).
+    pub(super) fn push_element(&mut self, Drawn { image, contents }: Drawn, inverted: bool) {
         self.contents.append(contents, self.width());
-        let image = if invert {
+        let image = if inverted {
             image.inverted(self.print_width + 2 * self.overlap)
         } else {
             image
         };
-        self.push(image, invert);
+        self.push(image, inverted);
     }
 
     fn push(&mut self, image: Bitmap, inverted: bool) {
@@ -115,11 +105,11 @@ impl Parts {
     fn frame_for(
         &mut self,
         job: &Job,
-        settings: &JobSettings,
         style: &LabelStyle,
         inverted: bool,
     ) -> Result<Option<Frame>, RenderError> {
-        let Some(frame_style) = settings.frame.filter(|_| job.is_visible()) else {
+        let settings = &style.settings;
+        let Some(frame_style) = settings.frame else {
             return Ok(None);
         };
         let flag = matches!(settings.layout_mode(), LayoutMode::Flag { .. })
@@ -130,7 +120,7 @@ impl Parts {
         if let Some((frame, _)) = self.open {
             return Ok(Some(frame));
         }
-        let (top, bottom) = style.margins(settings);
+        let (top, bottom) = style.margins();
         let space = style.space(top, bottom)?;
         let stroke = settings.frame_stroke;
         let frame = Frame::new(frame_style, stroke, style.resolution, top, space)?;
