@@ -128,6 +128,23 @@ impl Piece {
     }
 }
 
+/// A piece with its place among the others.
+#[derive(Debug, Clone, Copy)]
+struct PlacedPiece<'a> {
+    piece: &'a Piece,
+    /// The dot where it starts, blank tape included.
+    start: u32,
+    first: bool,
+    last: bool,
+}
+
+impl PlacedPiece<'_> {
+    /// The dot where its label starts.
+    fn label(&self) -> u32 {
+        self.start + self.piece.blank_before + self.piece.before
+    }
+}
+
 /// What the preview shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TapePreview {
@@ -156,6 +173,21 @@ impl TapePreview {
     /// [`PngError`] if encoding fails.
     pub fn encode_png(&self) -> Result<Vec<u8>, PngError> {
         Drawing::new(self).draw().encode_png()
+    }
+
+    /// The pieces, one after the other.
+    fn placed(&self) -> impl Iterator<Item = PlacedPiece<'_>> {
+        let pieces = self.pieces.iter().enumerate();
+        pieces.scan(0, |next, (index, piece)| {
+            let start = *next;
+            *next += piece.length();
+            Some(PlacedPiece {
+                piece,
+                start,
+                first: index == 0,
+                last: index + 1 == self.pieces.len(),
+            })
+        })
     }
 
     /// Rows of the tape in dots.
@@ -188,13 +220,19 @@ fn measure(dots: u32, resolution: Resolution) -> String {
     format!("{} mm", short_mm(dots, resolution.along))
 }
 
-/// Where the measures of the margins before and after a label stand: next to a cut away from it,
-/// so that the measures of two labels do not collide.
-fn margin_anchors(first: bool, last: bool) -> (Anchor, Anchor) {
-    (
-        if first { Anchor::Middle } else { Anchor::Left },
-        if last { Anchor::Middle } else { Anchor::Right },
-    )
+/// The margins before and after a label, each with its first dot, its dots and where its measure
+/// stands: next to a cut away from it, so that the measures of two labels do not collide.
+fn margins(placed: PlacedPiece<'_>) -> [(u32, u32, Anchor); 2] {
+    let PlacedPiece {
+        piece, first, last, ..
+    } = placed;
+    let label = placed.label();
+    let before = if first { Anchor::Middle } else { Anchor::Left };
+    let after = if last { Anchor::Middle } else { Anchor::Right };
+    [
+        (label - piece.before, piece.before, before),
+        (label + piece.label.width(), piece.after, after),
+    ]
 }
 
 /// The place of the measure between the columns `a` and `b`.
@@ -361,16 +399,12 @@ impl<'a> Drawing<'a> {
     /// The tape with its box and scales.
     fn draw_view(&mut self) {
         let preview = self.preview;
-        let mut start = 0;
-        for piece in &preview.pieces {
-            self.piece(piece, start);
-            start += piece.length();
+        for placed in preview.placed() {
+            self.piece(placed);
         }
         if self.view.magnified {
-            let mut start = 0;
-            for (index, piece) in preview.pieces.iter().enumerate() {
-                self.measures(piece, start, index);
-                start += piece.length();
+            for placed in preview.placed() {
+                self.measures(placed);
             }
             self.captions();
         }
@@ -380,23 +414,21 @@ impl<'a> Drawing<'a> {
             let first = piece.blank_before + piece.before;
             self.ruler_along(first, piece.label.width(), Side::Top, false);
         } else {
-            let mut start = 0;
-            for (index, piece) in preview.pieces.iter().enumerate() {
-                let another = index + 1 < preview.pieces.len();
-                self.ruler_along(start, piece.length(), Side::Top, another);
-                start += piece.length();
+            for PlacedPiece {
+                piece, start, last, ..
+            } in preview.placed()
+            {
+                self.ruler_along(start, piece.length(), Side::Top, !last);
             }
         }
         self.ruler_along(0, preview.length(), Side::Bottom, false);
         self.ruler_across(Side::Left);
         self.ruler_across(Side::Right);
         if self.view.magnified {
-            let mut start = 0;
-            for piece in &preview.pieces {
+            for PlacedPiece { piece, start, .. } in preview.placed() {
                 if let Some(lost) = piece.lost {
                     self.lost_line_arrows(start + lost.at);
                 }
-                start += piece.length();
             }
         }
         let total = short_mm(preview.length(), preview.resolution.along);
@@ -404,8 +436,8 @@ impl<'a> Drawing<'a> {
         self.text(&format!("total {total} mm"), at, Anchor::Right, TOTAL, TEXT);
     }
 
-    /// The tape of a piece with its label, from the dot `start`.
-    fn piece(&mut self, piece: &Piece, start: u32) {
+    /// The tape of a piece with its label.
+    fn piece(&mut self, PlacedPiece { piece, start, .. }: PlacedPiece<'_>) {
         let edge = self.preview.edge;
         let height = self.preview.height();
         let rows = self.view.rows;
@@ -550,11 +582,13 @@ impl<'a> Drawing<'a> {
         self.canvas.fill((left - 1, right + over), below, BOX);
         self.canvas
             .fill((left - 1, left + over), (top, bottom), BOX);
-        let mut end = 0;
-        for (index, piece) in self.preview.pieces.iter().enumerate() {
-            end += piece.length();
-            let column = self.column(end);
-            if self.preview.open_end && index + 1 == self.preview.pieces.len() {
+        let preview = self.preview;
+        for PlacedPiece {
+            piece, start, last, ..
+        } in preview.placed()
+        {
+            let column = self.column(start + piece.length());
+            if preview.open_end && last {
                 let mut row = top;
                 while row < bottom {
                     let dash = (row, (row + 10).min(bottom));
@@ -570,15 +604,12 @@ impl<'a> Drawing<'a> {
     }
 
     /// The measures of the margins: along the tape above every label, across it at the left.
-    fn measures(&mut self, piece: &Piece, start: u32, index: usize) {
-        let first = index == 0;
-        let last = index + 1 == self.preview.pieces.len();
-        let margin = start + piece.blank_before;
-        let label_end = margin + piece.before + piece.label.width();
-        let (before, after) = margin_anchors(first, last);
-        self.measure_along(margin, piece.before, before);
-        self.measure_along(label_end, piece.after, after);
-        if first {
+    fn measures(&mut self, placed: PlacedPiece<'_>) {
+        let piece = placed.piece;
+        for (from, dots, anchor) in margins(placed) {
+            self.measure_along(from, dots, anchor);
+        }
+        if placed.first {
             let edge = self.preview.edge;
             let (top, bottom) = piece
                 .vmargins

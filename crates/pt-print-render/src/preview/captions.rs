@@ -4,7 +4,7 @@
 //! has no place there goes to the header.
 
 use super::canvas::{Anchor, Fonts, round};
-use super::{SMALL, TapePreview, View, anchored, margin_anchors, measure};
+use super::{SMALL, TapePreview, View, anchored, margins, measure};
 use crate::length::short_mm;
 
 /// Free space in px between two texts.
@@ -76,15 +76,9 @@ impl Captions {
         let (mut lower, mut upper) = (Row::default(), Row::default());
         // each with the first dot of the part, for the header
         let mut notes: Vec<(u32, Placed)> = Vec::new();
-        let mut start = 0;
-        for (index, piece) in preview.pieces.iter().enumerate() {
-            let label = start + piece.blank_before + piece.before;
-            let end = label + piece.label.width();
-            let anchors = margin_anchors(index == 0, index + 1 == preview.pieces.len());
-            for (from, dots, anchor) in [
-                (label - piece.before, piece.before, anchors.0),
-                (end, piece.after, anchors.1),
-            ] {
+        for at in preview.placed() {
+            let (piece, label) = (at.piece, at.label());
+            for (from, dots, anchor) in margins(at) {
                 if dots == 0 {
                     continue;
                 }
@@ -99,7 +93,7 @@ impl Captions {
                 lower.0.push((margin.0.min(left), margin.1.max(right)));
             }
             if let Some(lost) = piece.lost {
-                let x = view.middle(start + lost.at);
+                let x = view.middle(at.start + lost.at);
                 let lines = if lost.count == 1 { "line" } else { "lines" };
                 let text = format!("auto cut: about {} {lines} lost", lost.count);
                 captions.lost.push(x);
@@ -119,7 +113,6 @@ impl Captions {
                 captions.brackets.push((left + inset, right - inset));
                 notes.push((from, placed));
             }
-            start += piece.length();
         }
         // first the texts that fit above their own part
         let (fitting, wide): (Vec<_>, Vec<_>) = notes
