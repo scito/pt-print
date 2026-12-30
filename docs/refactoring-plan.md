@@ -1,0 +1,115 @@
+# Plan of M14: simplification of the code
+
+Order of the refactorings from the code review of 2026-12-30 (NFR-05, NFR-10). The goal is simpler and more robust code with the same functions: only the steps marked **behavior** change what the user sees. The findings with their evidence are in `.claude/skills/code-health/references/backlog.md` (IDs `E…`, `R…`), the design rules D1–D15 in [`code-style.md`](code-style.md), the decisions in chapter 16 of the [specification](specification.md) (Q-242–Q-247).
+
+The status is kept in three places, updated in the commit of each step: the column "Status" below, the status line of `AGENTS.md` (last step done, next step, steps skipped) and, at the end of a phase, the header of the specification.
+
+## Procedure of a step
+
+The steps are implemented without questions to the owner, one commit each (Q-247).
+
+1. Working tree clean? Read the row below, the entries in the backlog and the sections of the specification it names. To resume after an interruption: the first step with the status "open" whose preconditions are done; `git log --oneline` shows what is committed.
+2. For an error or **behavior**: specification first, then a failing test, then the code. For a refactoring: check that tests cover the places; if not, add the test first, so that it passes before and after.
+3. Change the code. Only what the step says; further findings go into the backlog.
+4. Check:
+   - `cargo fmt --all`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features` with `INSTA_UPDATE=no`; with changes to `cfg` or transport also clippy for the Windows target (`AGENTS.md`, "Commands").
+   - `git status --short tests man docs/symbols README.md` and `git diff --stat -- '*.snap'`: golden images, snapshots, man page and options tables are unchanged, unless the step names them.
+   - `.claude/skills/code-health/scripts/health.py`: nothing worse; if something is better, store it with `--clippy --update-baseline`.
+5. Update the documents that the step touches (`docs/architecture.md` for modules, `CHANGELOG.md` only for **behavior**), remove the finding from the backlog, set the status here and in `AGENTS.md`.
+6. Commit with the subject of the row plus the IDs, e.g. `refactor: one conversion between mm and px (NFR-05, D9, M14.7)`. No push.
+
+At the end of a phase `scripts/check.sh` runs completely.
+
+**Obstacle** (Q-247): an unexpected change of a golden image, a snapshot, the help or a message, a test that fails and cannot be explained, or a step that turns out to be of high complexity. Then try once with a smaller scope. If that does not help, restore the files of this step (`git restore`), set the status "skipped: <reason>", commit that note and go on with the next step that does not need this one. Never update golden images or accept snapshots to get past an obstacle, never weaken a test. A new question for the owner becomes `Q-nn` in chapter 16.
+
+Not part of the run: printing, tests on a device, `git push`. The code for macOS is compiled only in the CI, i.e. after the owner has pushed.
+
+## Steps
+
+Complexity as in `AGENTS.md`; "after" names the steps that must be done before.
+
+### Phase 1: errors and safety net
+
+| Step | Findings | Work | Done when | Complexity | After | Status |
+|---|---|---|---|---|---|---|
+| M14.1 | E1, E2, R1 | **behavior** `fix: range of copies and timeout in the configuration file`: `copies` and `timeout` get the range of the command line when the file is read, and an unsigned type from there on (`ConfigValues`, `Arguments`, `Settings`); no `try_from(…).unwrap_or(1)` in `printer.rs` and `lp.rs`; product and sums in `image()` of `core/preview.rs` saturate in a wide enough type | Tests with 0, `u32::MAX` and one more for file and command line; `-P --copies 4000000000 --cut-every 0` does not panic; the error text is that of other values out of range (FR-CFG-02, FR-CFG-04) | medium: core and CLI; type of public fields | – | open |
+| M14.2 | E3, part of R18 | **behavior** `fix: --debug --compress without empty raster lines`: `pt_print_protocol::command` tells whether bytes are a raster line (`47` and `5A`); `DebugSink` asks it | Test with `--debug --compress`; no command byte left in core (metric "protocol byte" 0) | medium: protocol and core | – | open |
+| M14.3 | E4 | **behavior** `fix: --cut-every shows the value as given in the error`; look for the same mistake at the other callers of `strict_number` | Test with `0100` for every option with a number (D4) | low: CLI | – | open |
+| M14.4 | E6 | **behavior** `feat: -v shows a line for every strip` (Q-243): `printed copies 1-2 of 4`, `sent …` as for copies; a strip of one copy as before; first FR-EXT-19 | Tests for `--cut-every` 1, 2 with a remainder, 0, and with a strip too long for one page | medium: core and CLI | – | open |
+| M14.5 | R22 | `docs: comments and status agree with the specification`: V5 and V6 in `args.rs` and `validate.rs`, doc comment of `margin_dots`, duplicate doc comment of `Parsed::ListBluetooth`, module docs of `vertical.rs` and `length.rs`, milestones and V numbers in `docs/architecture.md` | Metric "stale documentation" 0 | low: comments | – | open |
+| M14.6 | R23 | `chore: health.py in check.sh and the CI` (Q-246): without `--clippy`, a job of its own or a step of `lint` in `ci.yml`; architecture test that core and CLI contain no command bytes, if the metric is not enough | `scripts/check.sh --quick` runs it; a trial violation in a copy fails | low: scripts and CI | M14.2, M14.5 | open |
+
+### Phase 2: helpers that later steps use
+
+| Step | Findings | Work | Done when | Complexity | After | Status |
+|---|---|---|---|---|---|---|
+| M14.7 | R2 | `refactor: one conversion between mm and px`: next to `Length` in render, used by core and CLI: px to mm, mm to px, rounding, `format_mm` with the number of decimals; replaces the constants and literals 25.4 | Metric "inch literal" 1; "cast allowed" clearly lower; property test there and back | medium: render, core, CLI; rounding | – | open |
+| M14.8 | R3 | `refactor: Bitmap draws, fills and crops`: `draw(&other, x, y)` with signed position and clipping, `fill_rect`, `crop`; replaces the loops outside `bitmap.rs`, and those inside it where it gets simpler | Metric "pixel loop" 0 or the rest justified in the baseline commit; tests for clipping at all sides | low: render; edge cases | – | open |
+| M14.9 | R17 | `refactor: layout modes call the text renderer directly`: no type parameter `R` in `flag.rs` and `rotate.rs`; an alias for an `fn` pointer only if tests need another renderer | No `R: FnMut(&mut Context…` left | low: render | – | open |
+| M14.10 | R21 | `refactor: hundredths, escapes and word wrap once each`: one helper for decimal numbers with two places (`FontSize`, `LineSpacing`, `Length`), one reader of `\u…` in `escape.rs`, `partitions` in `wrap.rs` with one table for all numbers of lines | Property tests for parsing and showing; the result of `partitions` is equal to the old one in a test over random ranges | low: render | – | open |
+
+### Phase 3: printing, protocol, transport
+
+| Step | Findings | Work | Done when | Complexity | After | Status |
+|---|---|---|---|---|---|---|
+| M14.11 | R13 | `refactor: split printer.rs by responsibility`: module directory with connecting and searching, print flow and cutting, margins and resolution, use for the preview; moves only, the public names stay | No file above 800 lines of production code; the diff contains no changed logic | low: core | M14.1, M14.2, M14.4 | open |
+| M14.12 | R13 | `refactor: printing and preview share their steps`: common part of `print` and `show_inserted`; `Page`, `PageInput`, `Plan`, `Cutting`, `JobPages` reduced to what differs; debug lines without `RefCell` through eight functions; `search_channel` uses `open_bluetooth`; `Rendered::located` and `place` once; the common part of `lp.rs` and `output.rs` | Byte snapshots unchanged; no function of these modules above 5 parameters | medium by risk: core, order of messages | M14.11 | open |
+| M14.13 | R14 | `refactor: one question for what a printer supports`: `supports(model, option)`, one event for an ignored option instead of six; also used by `--list-supported -v` | Messages unchanged (tests in `crates/pt-print/tests`) | medium: core and CLI | M14.11 | open |
+| M14.14 | R18 | `refactor: protocol without names as text`: enum instead of comparing model names in `Profile::of`; one constant for `PT-P710BT`; tape name without fallback `36`; `supported_names`, `is_supported` and `find_by_name` agree; remove `PI_KIND`, `PI_LENGTH`, `Compression::None`, if nothing uses them; `packbits::decode` stays for tests only, `REFERENCE_PRINT_AREAS` as test data; `margin_tenth_mm` stays only if it documents the reference | Byte snapshots and `--list-supported` unchanged | medium: protocol and core | M14.2 | open |
+| M14.15 | R30 | `refactor: status and time limit once in the session`: one evaluation of a status response instead of three, one mechanism for time limits, `PrintError` and `PrinterError` without overlap | Session tests unchanged | medium: protocol and core; time behavior | M14.14 | open |
+| M14.16 | R19 | `refactor: transport without repetitions`: `io_error` and the filter for control characters once, vendor ID passed in by the caller instead of `0x04f9`, `StreamTransport` with `Clock`, one text for "not available in this build", `MockConnector::new`/`failing` once; without changing the traits | Clippy also for the Windows target | medium: transport, core | – | open |
+| M14.17 | R20 | `refactor: remove the unused ByteStream of the Windows device` (Q-245) | Clippy for the Windows target; ADR 0012 still correct | high by rule (code of one platform), approved by the owner | – | open |
+
+### Phase 4: options
+
+Depends on the answer to Q-244. The rows describe answer (a); with (b) (R24) an ADR comes first and replaces M14.18 and M14.21.
+
+| Step | Findings | Work | Done when | Complexity | After | Status |
+|---|---|---|---|---|---|---|
+| M14.18 | R4 | `refactor: one table of the options`: `OptionId::ALL` with name, configuration key, default and whether it is order-dependent; `OPTION_IDS`, `ORDERED`, the list in `print_commands()` and `CONFIG_KEYS` come from it; defaults shown by `--show-config` come from the real defaults | Test: every option of the `clap` definition has an entry and the other way round; help, man page and README tables unchanged; metric "option name literal" clearly lower | medium: core and CLI | M14.1 | open |
+| M14.19 | R26 | `refactor: options are named by OptionId`: in `ValidationError`, `ArgsError`, the events and what render reports, no `&'static str`; the number `V…` of an error in one place | Messages unchanged | medium: render, core, CLI. Render must not know `OptionId` of core: it keeps an enum of its own that core maps | M14.18 | open |
+| M14.20 | R16 | `refactor: names of values in one table each`: `parse`, `name` and the words for abbreviation and completion from it (about 10 enums); case as in FR-CLI-10 (Q-242) | Test per enum: all names there and back; completion tests unchanged | medium: render, core, CLI | – | open |
+| M14.21 | R5 | `refactor: one struct for the options of command line and file`: shared fields of `Arguments` and `ConfigValues` with one `or()`; `config::set()` and `set_vertical()` without a second list of keys and without `_ => false` | Metric "option merge by hand" 0; test that the command line wins for every option | medium: core and CLI; precedence (FR-CFG-03) | M14.18 | open |
+| M14.22 | R8 | `refactor: resolve in two parts`: settings and action, then texts and checks of the blocks; `Action::renders()`; tape width and model checked once | The order of the checks in its doc comment and the tests on it unchanged | low: core; order of errors | M14.21 | open |
+
+### Phase 5: rendering
+
+| Step | Findings | Work | Done when | Complexity | After | Status |
+|---|---|---|---|---|---|---|
+| M14.23 | R15 | `refactor: split text.rs and compose.rs`: faces, engine, messages, layout; one `Vec<Part>` instead of images, inverted and margins | No file above 800 lines of production code; golden images unchanged | low: render | M14.7–M14.10 | open |
+| M14.24 | R25 | `refactor: size limits by label and job as a map`: `BTreeMap` for `LabelStyle::size_limits` and `Label::font_sizes` instead of lists searched from the start; index calculation in `series()` in one place | Tests of `--sequence` and `--data` unchanged | low: render and core | M14.23 | open |
+| M14.25 | R9 | `refactor: rendering returns the chosen size`: result type with bitmap and size; `chosen_size`, `size_since`, `drop_size_events` and swapping the event list go | Metric "result from events" 0; the messages and their order unchanged | low: render | M14.23 | open |
+| M14.26 | R11 | `refactor: one limit and one search for the font size`: `Limit` with option, length, fixed or maximum; `find_size`, `max_len::fit`, `upright::search` and `rotate::search` on one search grid | Golden images unchanged; property test: the size found fits, the next one does not | low: render; rounding | M14.25 | open |
+| M14.27 | R10 | `refactor: one way for errors that -f tolerates`: helper next to `Problems` for all errors of render, one event with the error | Metric "force by hand" at most 1 (`MAX_RECORDS` in core); warnings and their number unchanged | medium: render, core, CLI | M14.25 | open |
+
+### Phase 6: settings and print commands
+
+| Step | Findings | Work | Done when | Complexity | After | Status |
+|---|---|---|---|---|---|---|
+| M14.28 | R6 | `refactor: JobSettings instead of Vertical`: all order-dependent settings, also font, sizes and alignment, in one struct and one enum `Setting`, applied at one place; `fold_marks` stored positively; no two types `Frame`; first the renaming, then the merging, in two commits | Golden images unchanged; one `match` per setting for applying it | medium: render, core, CLI; order (FR-CLI-03) | M14.19, M14.25 | open |
+| M14.29 | R27 | `refactor: rules on combinations of options in core`: V15–V18, V30–V32, V36 move from render to `core::validate`; render keeps only what protects itself | Tests on these rules unchanged | medium: render and core | M14.28 | open |
+| M14.30 | R7 | `refactor: print commands, cuts and text files in one list`: no `cuts: Vec<usize>` and `text_files` with job index, no correction of indexes in `one_or_more_labels`, `replace_with_image`, `sections`, `check_overlays`, `open_block` | Tests on `-C`, `--multi-label`, `--overlay`, `--text-file` unchanged | medium: core and CLI | M14.28 | open |
+
+### Phase 7: layout flow, rest, end
+
+| Step | Findings | Work | Done when | Complexity | After | Status |
+|---|---|---|---|---|---|---|
+| M14.31 | R12 | `refactor: one layout flow for text and Markdown`: shrinking, `-f`, frame height, alignment and overlap once; measuring and drawing a line behind a trait; before it a reference program from the commit before, to compare the PNG files of about 100 command lines | Golden images and all comparisons identical | medium by the rules, highest risk of the plan: pixels | M14.26, M14.27 | open |
+| M14.32 | R28 | `refactor: smaller functions in the command line`: `try_run`, `event()`, reading numbers with one helper, one way to define switches whose order counts, temporary directory and `label.png` of preview and `lp` once | Help, man page and messages unchanged; no function above the limits of D13 in `lib.rs` and `messages.rs` | low: CLI | M14.21 | open |
+| M14.33 | R29 | `refactor: remaining repetitions in core and render`: 3.5 mm tape at one place, `find_by_px_180` once, no `Cell` in `records.rs`, `config_given()` only for `--show-config`; `FontData` with one constructor, lookup of the hinting cache once, `math::scaled` and `drawing::map_points` once, font settings applied once, fewer copies of `LabelStyle` | Golden images unchanged | low to medium: core and render | M14.23, M14.28 | open |
+| M14.34 | – | `docs: M14 finished`: skill `code-health` over the whole code, new baseline, functions still above D13 in the backlog; `docs/architecture.md`, status in specification and `AGENTS.md`; list for a test on the device in `docs/device-tests.md` (USB, Bluetooth, `--cut-every`, `--compress`, `-v`) for the owner; report with skipped steps | `scripts/check.sh` complete without errors | low: documents | all | open |
+
+## Where the findings on data structures and asymmetries are
+
+| Finding | Step |
+|---|---|
+| Three lists linked by index: print commands, cuts, text files | M14.30 |
+| Three parallel lists of the parts of a label | M14.23 |
+| Table by `OptionId` instead of `match` on text | M14.18 |
+| Map for size limits per label and job | M14.24 |
+| Options as `OptionId` in one place, as text in another | M14.19 |
+| Rules on combinations in render instead of core | M14.29 |
+| `font` and `align` are print commands of their own, `frame` a field of `Vertical` | M14.28 |
+| `no_fold_marks` stored negated | M14.28 |
+| Range checked for the command line, not for the file | M14.1 |
+| Supported models: three functions with two meanings | M14.14 |

@@ -43,7 +43,7 @@ Errors in this project were nearly always differences between two paths that sho
 | one label, several, copies, strips (`--cut-every`), series | no progress line with strips |
 | with and without `--compress`, `--high-resolution`, `-f` | `--debug` hid one kind of raster line only |
 | text, Markdown, `--upright`, `--rotate`, flag | a rule applied in one layout only |
-| similar options | `auto` in any case for one, in lower case for the other |
+| similar options | the same word accepted by one and refused by the other, against FR-CLI-10 |
 
 Then try the limits: 0, the largest `u32` and one more, leading zeros, empty text, upper case, a file that cannot be written. Look for arithmetic with user values that can overflow (D2).
 
