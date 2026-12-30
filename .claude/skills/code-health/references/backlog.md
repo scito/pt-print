@@ -16,7 +16,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 |---|---|---|---|---|---|
 | R24 | D1 | Full option table from which clap definitions, configuration and completion are generated | 3 | 3 | high (ADR); R4 with R5 is the simpler way (Q-244) |
 | R31 | D13 | Functions above 60 lines: `block::render_at` (89), `Formula::new` (89), `render_with_margins` (84) and `between_margins` (64) in `compose`, `math::ratex::translate` (77), `control_codes` in `session.rs` (73), `drawing::render_path` (71), `print_pages` (70), `new` in `preview/captions.rs` (68), `config::set` (67), `run_session` (63). Split one when it is changed anyway | 1 | 2 | low each |
-| R34 | D3 | Layout mode as an enum (normal, rotated, upright, flag) instead of independent fields that `text_job`, `for_job`, `half_turn`, `quarter_turn` and `copy_style` reset one by one; after R33 | 3 | 2 | low: render, golden images unchanged |
 | R35 | D8 | Print plan: a pure list of the planned pages (first, continued, wait, cut after) that `print_pages` only sends; now computed inside its loop and testable only through the bytes | 3 | 2 | low: core, byte stream unchanged |
 | R36 | D8 | `chain`, `precut`, `auto_cut`, `cut_each` in `PageSettings` as one enum; after R35 | 2 | 2 | medium: protocol and core |
 | R40 | D5 | Fonts parsed once into `FontSpec` instead of strings such as `base:bold:italic` that are put together and parsed again | 2 | 2 | low: render |

@@ -13,7 +13,7 @@ use crate::line::Line;
 use crate::max_len::{self, Limit};
 use crate::numeric::round_u32;
 use crate::rotate;
-use crate::settings::JobSettings;
+use crate::settings::Rotation;
 use crate::text::{Align, LengthLimit, Rendered, TextError};
 use crate::vertical::{Angle, VAlign};
 
@@ -69,10 +69,19 @@ fn wrap_area(diameter: Option<Length>, length: u32, dpi: u32) -> u32 {
     })
 }
 
+/// What the two halves of a flag label have in common besides the settings.
+pub(crate) struct Halves<'a> {
+    /// `-r`: the lines go across the tape.
+    pub rotated: bool,
+    /// The top margin (`--vmargin`).
+    pub top: u32,
+    /// The frame around the text space of each half, with the copy inside (FR-OUT-09).
+    pub frame: Option<&'a Frame>,
+}
+
 /// Renders a text block as a flag label.
-/// `style` is the space between the `--vmargin` margins, `top` the top margin; the fold marks
-/// use the whole `print_width`. With `frame` the text space of each half is framed and the copies
-/// go inside (FR-OUT-09).
+/// `style` is the space between the `--vmargin` margins; the fold marks use the whole
+/// `print_width`.
 ///
 /// # Errors
 /// [`TextError::FlagTooShort`], [`TextError::TooLong`] (with `-f` a warning) and the
@@ -82,8 +91,11 @@ pub(crate) fn render_flag(
     lines: &[Line],
     style: &LabelStyle,
     print_width: u32,
-    top: u32,
-    frame: Option<&Frame>,
+    &Halves {
+        rotated,
+        top,
+        frame,
+    }: &Halves<'_>,
 ) -> Result<Rendered, RenderError> {
     let settings = &style.settings;
     let dpi = style.resolution.along;
@@ -100,7 +112,7 @@ pub(crate) fn render_flag(
             .ok_or(TextError::FlagTooShort { length, wrap, dpi })?,
         ..geometry
     };
-    let (left, right, font_size) = if settings.rotate {
+    let (left, right, font_size) = if rotated {
         rotated_copies(context, lines, style, inside)?
     } else {
         copies(context, lines, style, inside)?
@@ -128,7 +140,7 @@ fn copies(
     geometry: Geometry,
 ) -> Result<(Bitmap, Bitmap, Option<FontSize>), RenderError> {
     let text = geometry.text;
-    let half = copy_style(style, lines, JobSettings::default().angle);
+    let half = copy_style(style, lines);
     let limit = half_limit(text, 1);
     let copy = match max_len::fit(context, &half, text, |context, style| {
         text_block(context, lines, style, Some(limit), false)
@@ -165,10 +177,14 @@ fn rotated_copies(
     geometry: Geometry,
 ) -> Result<(Bitmap, Bitmap, Option<FontSize>), RenderError> {
     let text = geometry.text;
-    let half = copy_style(style, lines, Angle::ThreeQuarters);
+    let half = copy_style(style, lines);
+    let clockwise = Rotation {
+        angle: Angle::ThreeQuarters,
+        repeat: false,
+    };
     // the unrotated block is rendered at the dpi across the tape (FR-LAY-06)
     let limit = half_limit(text, style.resolution.stretch());
-    let copy = rotate::render_rotated(context, lines, &half, Some(limit))?;
+    let copy = rotate::render_rotated(context, lines, &half, clockwise, Some(limit))?;
     let along = match style.settings.valign {
         VAlign::Bottom => Align::Left,
         VAlign::Center => Align::Center,
@@ -189,15 +205,10 @@ fn half_limit(text: u32, stretch: u32) -> Limit {
     }
 }
 
-/// The style of one copy: a text block, not a flag; its `lines` from right to left are aligned
-/// right (FR-EXT-18).
-fn copy_style(style: &LabelStyle, lines: &[Line], angle: Angle) -> LabelStyle {
-    let copy = style.with_settings(|settings| {
-        settings.flag = false;
-        settings.rotate_repeat = false;
-        settings.angle = angle;
-    });
-    copy.with_direction(lines.iter().map(|line| line.text.as_str()))
+/// The style of one copy: `lines` from right to left are aligned right (FR-EXT-18).
+fn copy_style(style: &LabelStyle, lines: &[Line]) -> LabelStyle {
+    let texts = lines.iter().map(|line| line.text.as_str());
+    style.clone().with_direction(texts)
 }
 
 /// The fold marks at the inner ends of the halves, at the top and bottom edge of the tape.

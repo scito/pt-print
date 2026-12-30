@@ -250,7 +250,46 @@ impl Default for JobSettings {
     }
 }
 
+/// How a text block is laid out (FR-LAY), from the options that exclude or replace each other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LayoutMode {
+    /// Lines along the tape.
+    Normal,
+    /// `-r` or `--rotate-repeat` (FR-LAY-06, FR-LAY-07).
+    Rotated(Rotation),
+    /// `--vertical`, turned by `--angle` (FR-LAY-09).
+    Vertical(Angle),
+    /// `-F`; `rotated`: with `-r` (FR-LAY-08).
+    Flag { rotated: bool },
+}
+
+/// How a text block is turned (FR-LAY-06, FR-LAY-07).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Rotation {
+    pub angle: Angle,
+    /// Whether it is repeated along the length.
+    pub repeat: bool,
+}
+
 impl JobSettings {
+    /// The layout of a text block.
+    pub(crate) fn layout_mode(&self) -> LayoutMode {
+        if self.flag {
+            LayoutMode::Flag {
+                rotated: self.rotate,
+            }
+        } else if self.upright {
+            LayoutMode::Vertical(self.angle)
+        } else if self.rotated() {
+            LayoutMode::Rotated(Rotation {
+                angle: self.angle,
+                repeat: self.rotate_repeat,
+            })
+        } else {
+            LayoutMode::Normal
+        }
+    }
+
     /// Applies an option of the command line; it replaces the earlier value of the same option.
     pub fn apply(&mut self, setting: Setting) {
         match setting {

@@ -7,7 +7,7 @@ use crate::bitmap::Bitmap;
 use crate::contents::Contents;
 use crate::frame::Frame;
 use crate::job::{Job, overlay_group};
-use crate::settings::JobSettings;
+use crate::settings::{JobSettings, LayoutMode};
 
 /// An element of the label: a print command with those that `--overlay` draws on top of it
 /// (FR-OUT-10).
@@ -122,7 +122,8 @@ impl Parts {
         let Some(frame_style) = settings.frame.filter(|_| job.is_visible()) else {
             return Ok(None);
         };
-        let flag = settings.flag && matches!(job, Job::Text(_));
+        let flag = matches!(settings.layout_mode(), LayoutMode::Flag { .. })
+            && matches!(job, Job::Text(_));
         if flag {
             self.close_frame();
         }

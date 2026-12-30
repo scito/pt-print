@@ -21,7 +21,7 @@ use crate::line::{Line, lines_of};
 use crate::literal::plain;
 use crate::max_len::Limit;
 use crate::qr::{Across, Neighbours, QrError};
-use crate::settings::Setting;
+use crate::settings::{LayoutMode, Setting};
 use crate::text::{Rendered, Row, TextEngine, TextError, TextEvent, TextStyle, render_text};
 use crate::{
     bidi, contents, drawing, flag, image, markdown, marks, math, max_len, qr, rotate, upright, wrap,
@@ -234,7 +234,6 @@ fn render_job(
     let (top, bottom) = margins;
     let line = |margin: u32| matches!(job, Job::VLine(_)) && margin == 0;
     let contents = contents::of_job(
-        job,
         &style.settings,
         style.align(),
         &image,
@@ -373,15 +372,22 @@ fn text_job(
     frame: Option<&Frame>,
 ) -> Result<Rendered, RenderError> {
     let lines = lines_of(lines, style);
-    if style.settings.flag {
-        return flag::render_flag(context, &lines, style, print_width, top, frame);
-    }
-    let text = if style.settings.upright {
-        upright::render_upright(context, &lines, style)?
-    } else if style.settings.rotated() {
-        rotate::render_rotated(context, &lines, style, Limit::of(&style.settings))?
-    } else {
-        max_len::within_length(context, &lines, style, Limit::of(&style.settings))?
+    let limit = Limit::of(&style.settings);
+    let text = match style.settings.layout_mode() {
+        LayoutMode::Normal => max_len::within_length(context, &lines, style, limit)?,
+        LayoutMode::Rotated(rotation) => {
+            rotate::render_rotated(context, &lines, style, rotation, limit)?
+        }
+        LayoutMode::Vertical(angle) => upright::render_upright(context, &lines, style, angle)?,
+        // over the whole width of the tape, with margins of its own
+        LayoutMode::Flag { rotated } => {
+            let halves = flag::Halves {
+                rotated,
+                top,
+                frame,
+            };
+            return flag::render_flag(context, &lines, style, print_width, &halves);
+        }
     };
     Ok(text.map(|bitmap| with_margins(bitmap, top, bottom)))
 }

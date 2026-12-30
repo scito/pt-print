@@ -431,6 +431,7 @@ pub(crate) fn render_upright(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
+    angle: Angle,
 ) -> Result<Rendered, RenderError> {
     let mut fonts = Vec::with_capacity(lines.len());
     for line in lines {
@@ -464,7 +465,7 @@ pub(crate) fn render_upright(
         Some(limit) => fit_rows(&bitmap, limit.to_px(resolution.along), along(style.align())),
         None => bitmap,
     };
-    let turned = if style.settings.angle == Angle::ThreeQuarters {
+    let turned = if angle == Angle::ThreeQuarters {
         bitmap.rotate_clockwise()
     } else {
         bitmap.rotate_counterclockwise()

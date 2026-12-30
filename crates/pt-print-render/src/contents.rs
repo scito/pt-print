@@ -5,8 +5,7 @@
 use crate::bitmap::Bitmap;
 use crate::compose::{RenderError, RenderEvent};
 use crate::font_size::FontSize;
-use crate::job::Job;
-use crate::settings::JobSettings;
+use crate::settings::{JobSettings, LayoutMode, Rotation};
 use crate::text::{Align, TextError, TextEvent};
 use crate::vertical::{Angle, VAlign, VBox};
 
@@ -102,7 +101,6 @@ pub(crate) struct Notes {
 /// The contents of one job from its `image`, black on white, and the `events` of rendering it;
 /// `margins` are the rows above and below the space it was rendered into.
 pub(crate) fn of_job(
-    job: &Job,
     settings: &JobSettings,
     align: Align,
     image: &Bitmap,
@@ -138,11 +136,8 @@ pub(crate) fn of_job(
     }
     sides.sort_unstable();
     sides.dedup();
-    // the halves of a flag label are cut inside of it
-    if !(settings.flag && matches!(job, Job::Text(_))) {
-        for side in sides {
-            contents.cuts.extend(cuts(image, side, margins));
-        }
+    for side in sides {
+        contents.cuts.extend(cuts(image, side, margins));
     }
     contents
 }
@@ -169,20 +164,25 @@ fn text_sides(error: &TextError, settings: &JobSettings, align: Align) -> Option
     };
     let turn =
         |sides: Vec<Side>, angle| sides.into_iter().map(|side| turned(side, angle)).collect();
-    Some(if settings.upright {
+    Some(match settings.layout_mode() {
+        LayoutMode::Normal if across => rows,
+        LayoutMode::Normal => columns,
+        LayoutMode::Rotated(Rotation { angle, .. }) => {
+            // after a quarter turn the columns of the block lie across the tape, its rows along it
+            let cut_rows = match angle {
+                Angle::Half => across,
+                Angle::Quarter | Angle::ThreeQuarters => !across,
+            };
+            turn(if cut_rows { rows } else { columns }, angle)
+        }
         // -a places the letters of a column along the label, --valign the columns across it
-        match (across, settings.angle) {
+        LayoutMode::Vertical(angle) => match (across, angle) {
             (true, _) => rows,
             (false, Angle::ThreeQuarters) => turn(columns, Angle::Half),
-            (false, _) => columns,
-        }
-    } else if !settings.rotated() {
-        if across { rows } else { columns }
-    } else if settings.angle == Angle::Half {
-        turn(if across { rows } else { columns }, Angle::Half)
-    } else {
-        // across the tape lie the columns of the block, along it its rows
-        turn(if across { columns } else { rows }, settings.angle)
+            (false, Angle::Quarter | Angle::Half) => columns,
+        },
+        // the halves are cut inside of the label
+        LayoutMode::Flag { .. } => Vec::new(),
     })
 }
 

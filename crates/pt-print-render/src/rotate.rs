@@ -7,11 +7,11 @@ use std::rc::Rc;
 use crate::bitmap::Bitmap;
 use crate::compose::{Attempt, Context, LabelStyle, RenderError, text_block, tolerated};
 use crate::font_size::FontSize;
-use crate::length::Ends;
 use crate::line::{self, Line};
 use crate::markdown;
 use crate::max_len::{self, Fitted, Limit};
 use crate::resolution::Resolution;
+use crate::settings::Rotation;
 use crate::size_search;
 use crate::text::{Align, Rendered, TextError};
 use crate::vertical::{Angle, VAlign};
@@ -44,35 +44,33 @@ pub(crate) fn render_rotated(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
+    rotation: Rotation,
     limit: Option<Limit>,
 ) -> Result<Rendered, RenderError> {
     // the faces first, so that their events stay whichever attempt is kept
     for line in lines {
         context.line_font(&line.font, style.settings.ligatures)?;
     }
-    if style.settings.angle == Angle::Half {
-        return half_turn(context, lines, style, limit);
+    if rotation.angle == Angle::Half {
+        return half_turn(context, lines, style, rotation.repeat, limit);
     }
-    quarter_turn(context, lines, style, limit)
+    quarter_turn(context, lines, style, rotation, limit)
 }
 
-/// `180`: the block as a normal text block (FR-LAY-02, FR-LAY-04), upside down; with
-/// `--rotate-repeat` copies side by side, a space apart (FR-LAY-07).
+/// `180`: the block as a normal text block (FR-LAY-02, FR-LAY-04), upside down; with `repeat`
+/// copies side by side, a space apart (FR-LAY-07).
 fn half_turn(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
+    repeat: bool,
     limit: Option<Limit>,
 ) -> Result<Rendered, RenderError> {
-    let normal = style.with_settings(|settings| {
-        settings.rotate = false;
-        settings.rotate_repeat = false;
-    });
     let mut block = |limit: Option<Limit>| -> Result<Rendered, RenderError> {
-        let block = max_len::within_length(context, lines, &normal, limit)?;
+        let block = max_len::within_length(context, lines, style, limit)?;
         Ok(block.map(|bitmap| bitmap.rotate_half()))
     };
-    let (Some(limit), true) = (limit, style.settings.rotate_repeat) else {
+    let (Some(limit), true) = (limit, repeat) else {
         return block(limit);
     };
     // one copy at most as long as the length
@@ -101,6 +99,7 @@ fn quarter_turn(
     context: &mut Context<'_>,
     lines: &[Line],
     style: &LabelStyle,
+    Rotation { angle, repeat }: Rotation,
     limit: Option<Limit>,
 ) -> Result<Rendered, RenderError> {
     // rendered at the dpi across the tape and stretched after turning, like images (FR-PRN-07)
@@ -109,11 +108,7 @@ fn quarter_turn(
     let unrotated = LabelStyle {
         print_width: length_px.unwrap_or(UNLIMITED),
         resolution,
-        ..style.with_settings(|settings| {
-            settings.vmargin = Ends::default();
-            settings.rotate = false;
-            settings.rotate_repeat = false;
-        })
+        ..style.clone()
     };
     let space = style.print_width;
     let block =
@@ -122,7 +117,6 @@ fn quarter_turn(
         let size = context.keep(block).size;
         return Ok(blank(style, limit, size));
     }
-    let repeat = style.settings.rotate_repeat;
     let fixed = limit.is_some_and(|limit| limit.fixed);
     let Rendered { bitmap, size } = match length_px {
         Some(length) if !block.value.cut && repeat => {
@@ -143,7 +137,7 @@ fn quarter_turn(
         }
     };
     let across = max_len::fit_to(&bitmap, space, style.align());
-    let turned = if style.settings.angle == Angle::Quarter {
+    let turned = if angle == Angle::Quarter {
         across.rotate_counterclockwise()
     } else {
         across.rotate_clockwise()

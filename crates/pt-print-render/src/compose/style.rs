@@ -13,7 +13,7 @@ use crate::job::Job;
 use crate::literal::plain;
 use crate::qr::QrEcc;
 use crate::resolution::Resolution;
-use crate::settings::JobSettings;
+use crate::settings::{JobSettings, LayoutMode};
 use crate::text::{Align, TextStyle};
 
 /// Global settings for rendering a label.
@@ -63,16 +63,11 @@ impl LabelStyle {
         self.settings.align.unwrap_or_default()
     }
 
-    /// A copy with other settings.
-    pub(crate) fn with_settings(&self, change: impl FnOnce(&mut JobSettings)) -> Self {
-        let mut style = self.clone();
-        change(&mut style.settings);
-        style
-    }
-
     /// A copy with this largest automatic font size.
     pub(crate) fn with_max_size(&self, size: Option<FontSize>) -> Self {
-        self.with_settings(|settings| settings.max_font_size = size)
+        let mut style = self.clone();
+        style.settings.max_font_size = size;
+        style
     }
 
     /// The style for a text block of `lines`: without `-a` a block from right to left is aligned
@@ -89,11 +84,12 @@ impl LabelStyle {
     /// the lines of its copies (`flag.rs`).
     pub(super) fn for_job(&self, job: &Job, index: usize) -> Cow<'_, Self> {
         let limited = self.limited(index);
-        let settings = &self.settings;
+        let aligned = match self.settings.layout_mode() {
+            LayoutMode::Normal | LayoutMode::Rotated(_) => self.settings.align.is_none(),
+            LayoutMode::Vertical(_) | LayoutMode::Flag { .. } => false,
+        };
         match job {
-            Job::Text(block)
-                if self.settings.align.is_none() && !settings.upright && !settings.flag =>
-            {
+            Job::Text(block) if aligned => {
                 let lines: Vec<String> = block.lines.iter().map(|line| plain(line)).collect();
                 Cow::Owned(
                     limited
