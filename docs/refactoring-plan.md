@@ -15,7 +15,7 @@ The steps are implemented without questions to the owner, one commit each (Q-247
    - `cargo fmt --all`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features` with `INSTA_UPDATE=no`; with changes to `cfg` or transport also clippy for the Windows target (`AGENTS.md`, "Commands").
    - `git status --short tests man docs/symbols README.md` and `git diff --stat -- '*.snap'`: golden images, snapshots, man page and options tables are unchanged, unless the step names them.
    - `.claude/skills/code-health/scripts/health.py`: nothing worse; if something is better, store it with `--clippy --update-baseline`.
-5. Update the documents that the step touches (`docs/architecture.md` for modules, `CHANGELOG.md` only for **behavior**), remove the finding from the backlog, set the status here and in `AGENTS.md`.
+5. Note every decision that the plan does not make, with its reason, in the section "Decisions" (request of the owner, 2026-12-30). Update the documents that the step touches (`docs/architecture.md` for modules, `CHANGELOG.md` only for **behavior**), remove the finding from the backlog, set the status here and in `AGENTS.md`.
 6. Commit with the subject of the row plus the IDs, e.g. `refactor: one conversion between mm and px (NFR-05, D9, M14.7)`. No push.
 
 At the end of a phase `scripts/check.sh` runs completely.
@@ -62,7 +62,7 @@ Complexity as in `AGENTS.md`; "after" names the steps that must be done before.
 
 ### Phase 4: options
 
-Depends on the answer to Q-244. The rows describe answer (a); with (b) (R24) an ADR comes first and replaces M14.18 and M14.21.
+With a table and a shared struct, the definitions for `clap` stay written by hand (Q-244 (a)); the generation of everything from one table (R24) is not done.
 
 | Step | Findings | Work | Done when | Complexity | After | Status |
 |---|---|---|---|---|---|---|
@@ -98,6 +98,13 @@ Depends on the answer to Q-244. The rows describe answer (a); with (b) (R24) an 
 | M14.32 | R28 | `refactor: smaller functions in the command line`: `try_run`, `event()`, reading numbers with one helper, one way to define switches whose order counts, temporary directory and `label.png` of preview and `lp` once | Help, man page and messages unchanged; no function above the limits of D13 in `lib.rs` and `messages.rs` | low: CLI | M14.21 | open |
 | M14.33 | R29 | `refactor: remaining repetitions in core and render`: 3.5 mm tape at one place, `find_by_px_180` once, no `Cell` in `records.rs`, `config_given()` only for `--show-config`; `FontData` with one constructor, lookup of the hinting cache once, `math::scaled` and `drawing::map_points` once, font settings applied once, fewer copies of `LabelStyle` | Golden images unchanged | low to medium: core and render | M14.23, M14.28 | open |
 | M14.34 | – | `docs: M14 finished`: skill `code-health` over the whole code, new baseline, functions still above D13 in the backlog; `docs/architecture.md`, status in specification and `AGENTS.md`; list for a test on the device in `docs/device-tests.md` (USB, Bluetooth, `--cut-every`, `--compress`, `-v`) for the owner; report with skipped steps | `scripts/check.sh` complete without errors | low: documents | all | open |
+
+## Decisions
+
+Made during the implementation, for the final report.
+
+| Step | Decision | Reason |
+|---|---|---|
 
 ## Where the findings on data structures and asymmetries are
 
