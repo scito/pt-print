@@ -1530,6 +1530,44 @@ fn fr_inf_03_list_symbols() {
 }
 
 #[test]
+fn fr_inf_02_verbose() {
+    // FR-EXT-19: one line per model with its properties, no P-Lite entries
+    let outcome = run(&["--list-supported", "-v"]);
+    assert_eq!((outcome.code, outcome.stderr.as_str()), (0, ""));
+    let lines: Vec<&str> = outcome.stdout.lines().collect();
+    assert_eq!(lines[0], "Supported printers (some might have quirks)");
+    assert_eq!(lines.len(), 29, "{}", outcome.stdout);
+    assert!(!outcome.stdout.contains("PLite"));
+    assert!(
+        lines
+            .iter()
+            .all(|line| line.split('\t').count() == 6 || line == &lines[0])
+    );
+    for line in [
+        "PT-P710BT\t04f9:20af\t180 dpi\t128 px\tminimum 20.6 mm\t--auto-cut, \
+         --high-resolution, --compress, --compensate-cut, --margin",
+        "PT-P900\t04f9:2083\t360 dpi\t560 px\tminimum 25.0 mm\t--auto-cut, --halfcut, \
+         --high-resolution (laminated)",
+        "PT-E550W\t04f9:2060\t180 dpi\t128 px\tminimum 20.6 mm\tunsupported",
+        "PT-1230PC\t04f9:202c\t180 dpi\t128 px\t-\t-",
+    ] {
+        assert!(lines.contains(&line), "{line}\n{}", outcome.stdout);
+    }
+    // the same order as without -v
+    let plain = run(&["--list-supported"]).stdout;
+    let names: Vec<&str> = plain
+        .lines()
+        .skip(1)
+        .flat_map(str::split_whitespace)
+        .collect();
+    let verbose: Vec<&str> = lines[1..]
+        .iter()
+        .map(|line| line.split('\t').next().unwrap())
+        .collect();
+    assert_eq!(names, verbose);
+}
+
+#[test]
 fn fr_inf_03_verbose() {
     // Q-235: the search words, "-" without any
     for args in [
@@ -1547,7 +1585,6 @@ fn fr_inf_03_verbose() {
     // no effect anywhere else, without a message
     for args in [
         &["--list-symbols"][..],
-        &["--list-supported"],
         &["--tape-width", "12"],
         &["--pad", "x"],
     ] {

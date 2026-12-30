@@ -46,6 +46,12 @@ PT-P950NW	PT-P710BT	PT-P910BT	PT-D410		PT-D460BT
 PT-D610BT	PT-E310BT	PT-E560BT	
 ```
 
+`pt-print --list-supported -v` shows one line per model: USB ID, resolution, print head, minimum label length and the options that only some models support, e.g.
+
+```
+PT-P710BT	04f9:20af	180 dpi	128 px	minimum 20.6 mm	--auto-cut, --high-resolution, --compress, --compensate-cut, --margin
+```
+
 ## Usage
 
 ### Quick start
@@ -692,6 +698,7 @@ Without a printer: write a PNG for a 12 mm tape (`--tape-width 12`) and look at 
 
 ```sh test
 pt-print --list-supported
+pt-print --list-supported -v
 pt-print --tape-width 12 -w label.png Hallo -c Welt
 pt-print --tape-width 12 -w label.png -t 'foo\nbar'     # the program splits at the literal \n
 pt-print --tape-width 12 -w label.png -t foo -n bar      # single lines
@@ -923,14 +930,14 @@ The options of all platforms; an option that exists only on some platforms names
 | Option | Description |
 |---|---|
 | `--info` | Show info about detected tape |
-| `--list-supported` | Show printers supported by this version |
+| `--list-supported` | Show printers supported by this version, with --verbose their properties |
 | `--list-symbols [<word>...]` | Find built-in symbols by English words, e.g. battery, or list the group \<word\>; without \<word\>: show the groups, with --force all symbols; with --verbose also the search words, with --preview also as a picture |
 | `--list-fonts [<word>...]` | List the fonts for --font, --code-font and --symbol-fonts, with \<word\> only those with it in the name, e.g. mono; a word with a colon is a property, e.g. :mono, :handwriting, :thai,lao or :chars=ÄÖ; without one for the script only fonts for Latin letters and symbols, :all for all; one line per family, with --force also its members; with --verbose also the files, with --preview also as a picture with the text of -t in the size of -s |
 | `--list-connected-usb` (alias `--list-connected`) | Show the connected USB printers and their serial numbers |
 | `--list-bluetooth` | Show the paired Bluetooth printers and their addresses (for -B) *(Linux only)* |
 | `--list-ports` | Show the serial ports, e.g. of paired Bluetooth printers (for --bt-port) *(Windows and macOS only)* |
 | `-q, --quiet` | Print nothing but errors and the requested output |
-| `-v, --verbose` | Show more in lists: the search words of --list-symbols, the files of --list-fonts |
+| `-v, --verbose` | Show more in lists: the properties of --list-supported, the search words of --list-symbols, the files of --list-fonts |
 | `--debug` | Enable debug output |
 | `-h, --help` | Give this help list |
 | `--usage` | Give a short usage message |
@@ -1295,7 +1302,7 @@ State of the comparison: 2026-12-30 (`ptouch-print` `master` 657ef66, `pt-p710bt
 |---|---|---|---|
 | Language | Rust | C | Python 3 |
 | Platforms | Linux, Windows 11, macOS | Linux | Linux |
-| Printers | 33 entries: those of `ptouch-print` plus PT-P900, PT-P950NW, PT-P910BT; tested: PT-P710BT | 30 entries | PT-P710BT (PT-E550W, PT-P750W untested) |
+| Printers | 33 entries: those of `ptouch-print` plus PT-P900, PT-P950NW, PT-P910BT, with their properties (`--list-supported -v`); tested: PT-P710BT | 30 entries | PT-P710BT (PT-E550W, PT-P750W untested) |
 | USB | yes, without libusb; `usblp` is detached automatically; one of several printers by serial number (`--usb-serial`, alias `--serial`; `--list-connected-usb`, alias `--list-connected`) | yes (libusb); one of several printers by serial number (`--serial`, `--list-connected`) | yes (pyusb); `usblp` must be unloaded or unbound by a udev rule |
 | Bluetooth | yes (Linux RFCOMM; Windows/macOS serial port), channel search by default, list of the paired printers (`--list-bluetooth`, Linux), the only paired one without its address (`-B auto`, Linux) | no | yes (PyBluez, RFCOMM) |
 | CUPS `lp` | yes (`-L`, not on Windows) | no | yes (`-L`) |

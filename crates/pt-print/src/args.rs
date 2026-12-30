@@ -74,8 +74,11 @@ pub enum Parsed {
     Text(String),
     /// `--usage`.
     Usage,
-    /// `--list-supported`.
-    ListSupported,
+    /// `--list-supported`, with `--verbose` one line per model (FR-INF-02, FR-EXT-19).
+    ListSupported {
+        /// `--verbose`.
+        verbose: bool,
+    },
     /// `--list-symbols` (FR-INF-03).
     ListSymbols(List),
     /// `--list-fonts` (FR-EXT-13).
@@ -696,7 +699,7 @@ fn definition(platform: Platform) -> Command {
         .next_help_heading(INFORMATION)
         .args([
             flag("info", "info").help("Show info about detected tape"),
-            flag("list-supported", "list-supported").help("Show printers supported by this version"),
+            flag("list-supported", "list-supported").help("Show printers supported by this version, with --verbose their properties"),
             // Nothing is printed, so all words after it belong to it (Q-221).
             value("list-symbols", "list-symbols", "word")
                 .num_args(0..)
@@ -731,7 +734,10 @@ fn definition(platform: Platform) -> Command {
                 .help("Print nothing but errors and the requested output"),
             flag("verbose", "verbose")
                 .short('v')
-                .help("Show more in lists: the search words of --list-symbols, the files of --list-fonts"),
+                .help(
+                    "Show more in lists: the properties of --list-supported, the search words of \
+                     --list-symbols, the files of --list-fonts",
+                ),
             flag("debug", "debug").help("Enable debug output"),
             Arg::new("help").short('h').long("help").action(ArgAction::Help).help("Give this help list"),
             flag("usage", "usage").help("Give a short usage message"),
@@ -906,7 +912,9 @@ where
         .map_err(ArgsError::Validation)?;
     }
     if matches.get_flag("list-supported") {
-        return Ok(Parsed::ListSupported);
+        return Ok(Parsed::ListSupported {
+            verbose: matches.get_flag("verbose"),
+        });
     }
     if matches.contains_id("list-symbols") {
         return list(&matches, "list-symbols").map(Parsed::ListSymbols);

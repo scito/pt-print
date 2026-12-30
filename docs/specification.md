@@ -115,7 +115,7 @@ flowchart TD
 | | `--timeout` | `<seconds>`, `auto` or `none` | `auto` = 1, or the minimum of the device (appendix A, Q-110) | Wait time for status response, `none` or 0 = infinite (M13.1, Q-187) |
 | `-q` | `--quiet` | – | off | No notices on success (M8.3, FR-CLI-12) |
 | `-f` | `--force` | – | off | Errors of an image or text that does not fit become warnings, the label is clipped (M11.4, Q-131, FR-CLI-14); also a `--vmargin` without effect (Q-168) and a QR code with modules of 1 px (Q-181); with `--list-symbols` all symbols instead of the groups (FR-INF-03), with `--list-fonts` also the members of families (FR-EXT-13); no configuration key |
-| `-v` | `--verbose` | – | off | More details in the requested output: with `--list-symbols` the search words (FR-INF-03, Q-235), with `--list-fonts` the files (FR-EXT-13). Ignored without a message where there are none; no configuration key (Q-241 (7)); with `-q` error V58, and it turns off a `quiet = true` of the configuration file (FR-CLI-12, FR-EXT-19) |
+| `-v` | `--verbose` | – | off | More details in the requested output: with `--list-symbols` the search words (FR-INF-03, Q-235), with `--list-fonts` the files (FR-EXT-13), with `--list-supported` one line per model (FR-INF-02). Ignored without a message where there are none; no configuration key (Q-241 (7)); with `-q` error V58, and it turns off a `quiet = true` of the configuration file (FR-CLI-12, FR-EXT-19) |
 
 Numbers are read strictly as in FR-CLI-10 (Q-96): digits only, without sign and spaces; `--font-size` is a decimal number (M9.11, Q-129): digits with an optional decimal separator `.` or `,` (independent of the locale) and up to 2 decimal places, no unit, 0 or `auto` = automatic, otherwise 0.01–144; `--font-margin` and `--timeout` ≥ 0, `--copies` and `--force-tape-width` ≥ 1, `--text-threshold` 1–100. Otherwise `invalid value for --<option>: '<value>'`, exit 1. Deviation from the C version, which uses `strtol` (invalid input silently yields 0 there, `12pt` yields 12, `--copies 0` prints 1 copy, `--timeout -1` waits infinitely). `-p` takes a length (FR-CLI-13, Q-94).
 
@@ -203,7 +203,7 @@ Where this document says that a setting applies to the "following" text blocks, 
 | | `--usage` | Short overview, exit 0 |
 | `-V` | `--version` | `pt-print <VERSION>` (from `git describe`), exit 0 |
 | | `--info` | Print printer and tape info, exit 0 (FR-INF) |
-| | `--list-supported` | List supported printers, immediately exit 0 (FR-INF-02) |
+| | `--list-supported` | List supported printers, with `-v` one line per model with its properties, immediately exit 0 (FR-INF-02) |
 | | `--list-bluetooth` | Linux only: list the paired Bluetooth printers with their addresses, immediately; exit 0, without printers 5 (FR-EXT-14, Q-230) |
 | | `--list-ports` | Windows and macOS only: list serial ports, immediately exit 0 (FR-PLT-02, Q-90) |
 | | `--list-symbols [<word>...]` | Find built-in symbols, list a group or show the groups, with `-f` all symbols, immediately; with `-v` also the search words, with `-P` also as a picture (FR-EXT-15); exit 0, nothing found 1 (FR-INF-03, Q-221, Q-235) |
@@ -1215,6 +1215,8 @@ If error bits are set, their names follow in bit order in parentheses (Q-95), e.
 ### FR-INF-02 `--list-supported`
 Header line `Supported printers (some might have quirks)`, then all device names except P-Lite entries, 5 columns tab-separated (names < 8 characters get an additional tab), trailing empty line.
 
+**`-v`** (FR-EXT-19, Q-241 (1)): the same header, then one line per model in the same order, without P-Lite entries and without an empty line at the end, separated by single tabs: name; USB ID `04f9:<pid>`; `<dpi> dpi`; the print head `<max_px> px`; `minimum <mm> mm`, the minimum label length of FR-INF-01 with the default margins, or `-`; the options that only some models support, separated by `, `: `--auto-cut` (`PC`), `--halfcut` (`HC`), `--high-resolution` (`HR`, with `HL` `--high-resolution (laminated)`), `--compress` (reference models, FR-PRN-08), `--compensate-cut` (`LC`), `--margin` (reference models, FR-PRN-05), `-` for none, `unsupported` for models with `UR`. Example: `PT-P710BT\t04f9:20af\t180 dpi\t128 px\tminimum 20.6 mm\t--auto-cut, --high-resolution, --compress, --compensate-cut, --margin`.
+
 ### FR-INF-03 `--list-symbols` (Q-220, Q-221, Q-235)
 Finds symbols in the selection of the overview `docs/symbols.md` (NFR-07), which is embedded compressed. All words up to the next option belong to it.
 - **With words**: the symbols with, for each word given, a word in their English name or search words that starts with it, regardless of case; first those with all of them as whole words, then the others, both in the order of the overview. If the words are the name of a group (`Arrows`), all its symbols instead. One line per symbol, separated by tabs: symbol, code (`\u`, FR-TXT-01b), name and group, whose name can be searched for.
@@ -2225,7 +2227,7 @@ Extension without a milestone (owner, 2026-12-30), implemented 2026-12-30.
 Extension without a milestone (owner, 2026-12-30), decided, not implemented. Until a step is implemented, FR-CLI-02 and the sections of the commands describe the present behavior; every step moves its part there.
 - **Line**: `-v` shows more for the user, `--debug` the protocol and the internals. `-v` is still ignored without a message where it shows nothing, e.g. with `--help` and `--info`, and with the list of the groups of `--list-symbols`. No configuration key (Q-241 (7)).
 - **`-q` with `-v`**: V58 `Options --quiet and --verbose can't be used together`. `-v` turns off a `quiet = true` from the configuration file, as `--debug` (Q-85). `-v` with `--debug` is allowed.
-- **`--list-supported -v`** (FR-INF-02): the header as without `-v`, then one line per model, tab-separated: name, USB ID (`04f9:<pid>`), dpi, print head in px, the options the model supports from its flags (`--auto-cut` for `PC`, `--halfcut` for `HC`, `-H` for `HR`, `-H (laminated)` for `HL`, `--compress`, `--compensate-cut` for `LC`), minimum label length (FR-INF-01). P-Lite entries stay hidden.
+- **`--list-supported -v`**: implemented, FR-INF-02 (long option names instead of `-H`, and `--margin` of the reference models, as it too is ignored on other models).
 - **`--version -v`**: after `pt-print <VERSION>` the lines `target`, `rustc`, the embedded fonts with their versions, the Unicode version of the symbols and the default path of the configuration file of this platform. `-v` counts before and after `-V`.
 - **`--list-connected-usb -v`** (FR-EXT-02): a column `04f9:<pid>`; on Linux also `access ok` or `no access, see the udev rule in the README`, checked on the device file without opening it; the printer is not asked for its status.
 - **`--list-bluetooth -v`** (FR-EXT-14): from `bluetoothctl info <MAC>`, one call per printer with the limit of 2 s, the columns `connected`/`not connected`, `trusted`/`not trusted` and `serial port`/`no serial port` (UUID of the Serial Port Profile); no RFCOMM channel, as it needs a connection.
@@ -2233,7 +2235,7 @@ Extension without a milestone (owner, 2026-12-30), decided, not implemented. Unt
 - **A line per label** (FR-EXT-08, FR-EXT-09) on stdout as the other notices, after the printer reported the label printed (FR-STS-02), otherwise after sending, in the form of `stopped at`: `printed {n} = 07 (7 of 24)`, with copies `(7 of 24, copy 2 of 3)`, with `--data` `printed line 5 (4 of 10)`, with only `--copies` `printed copy 2 of 3`; `sent` instead of `printed` where it is not waited for; with `-w` `wrote <file>` per file.
 - **`--show-config`** (new option, group configuration): the effective configuration as TOML that can be copied into the file, every key with its value and a comment `# config file` or `# command line`; without `-v` only the keys that differ from the default, with `-v` all, those with `# default`. Order-dependent options with their value before the first print command, as the keys; only the keys of this platform. Runs after reading and checking the file (FR-CFG-04), before the checks of FR-CLI-06; prints nothing, exit 0.
 - **Help text of `-v`**: `Show more: columns in the lists, the build with --version, a line per label`.
-- **Steps**, each implemented and committed alone: (a) `-q` with `-v` (implemented 2026-12-30, FR-CLI-12, V58); (b) `--list-supported`; (c) `--version`; (d) `--list-connected-usb`; (e) the line per label; (f) `--show-config`; (g) `--list-bluetooth`; (h) `--list-ports`. (g) and (h) are of high complexity (code of one platform).
+- **Steps**, each implemented and committed alone: (a) `-q` with `-v` (implemented 2026-12-30, FR-CLI-12, V58); (b) `--list-supported` (implemented 2026-12-30, FR-INF-02); (c) `--version`; (d) `--list-connected-usb`; (e) the line per label; (f) `--show-config`; (g) `--list-bluetooth`; (h) `--list-ports`. (g) and (h) are of high complexity (code of one platform).
 
 ---
 

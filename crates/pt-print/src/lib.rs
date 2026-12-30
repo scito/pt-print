@@ -215,12 +215,13 @@ where
             write!(env.stdout, "{}", args::usage(env.platform))?;
             return Ok(exit::SUCCESS);
         }
-        Ok(Parsed::ListSupported) => {
-            write!(
-                env.stdout,
-                "{}",
+        Ok(Parsed::ListSupported { verbose }) => {
+            let text = if verbose {
+                messages::list_supported_models(&pt_print_core::supported_models())
+            } else {
                 messages::list_supported(pt_print_core::supported_printers())
-            )?;
+            };
+            write!(env.stdout, "{text}")?;
             return Ok(exit::SUCCESS);
         }
         Ok(Parsed::ListSymbols(list)) => return list_symbols(&list, env),

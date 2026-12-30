@@ -4,10 +4,11 @@
 use std::fmt::Write as _;
 
 use pt_print_core::{
-    ConnectedPrinter, Event, FontFamily, InfoReport, LabelLengths, LongLabel, PairedDevice,
-    Platform, PngWritten, PrinterError, RenderError, RenderEvent, SerialPortInfo, SerialPortKind,
-    Strips, Symbol, SymbolGroup, TextError, TextEvent, UseCaseError, ValidationError, error_names,
-    escape_unicode, media_type_name, raw_dump, tape_color_name, text_color_name, widths_name,
+    ConnectedPrinter, Event, FontFamily, InfoReport, LabelLengths, LongLabel, OptionId,
+    PairedDevice, Platform, PngWritten, PrinterError, PrinterModel, RenderError, RenderEvent,
+    SerialPortInfo, SerialPortKind, Strips, Symbol, SymbolGroup, TextError, TextEvent,
+    UseCaseError, ValidationError, error_names, escape_unicode, media_type_name, raw_dump,
+    tape_color_name, text_color_name, widths_name,
 };
 
 use crate::args::PROGRAM;
@@ -512,6 +513,44 @@ pub fn connected_list(printers: &[ConnectedPrinter]) -> String {
         );
         text
     })
+}
+
+/// Output of `--list-supported -v` (FR-INF-02, FR-EXT-19): the header, then one line per model,
+/// separated by tabs: name, USB ID, dpi, print head, minimum label length and the options that
+/// only some models support; `-` for none, `unsupported` for a model that cannot print.
+pub fn list_supported_models(models: &[PrinterModel]) -> String {
+    let mut text = String::from("Supported printers (some might have quirks)\n");
+    for model in models {
+        let minimum = model.minimum.map_or_else(
+            || "-".to_owned(),
+            |minimum| {
+                let mm = f64::from(minimum.px) * 25.4 / f64::from(model.dpi.max(1));
+                format!("minimum {mm:.1} mm")
+            },
+        );
+        let options = if !model.supported {
+            "unsupported".to_owned()
+        } else if model.options.is_empty() {
+            "-".to_owned()
+        } else {
+            let names = model.options.iter().map(|option| {
+                let laminated =
+                    *option == OptionId::HighResolution && model.high_resolution_laminated;
+                format!(
+                    "--{}{}",
+                    option.long(),
+                    if laminated { " (laminated)" } else { "" }
+                )
+            });
+            names.collect::<Vec<_>>().join(", ")
+        };
+        let _ = writeln!(
+            text,
+            "{}\t{:04x}:{:04x}\t{} dpi\t{} px\t{minimum}\t{options}",
+            model.name, model.vendor_id, model.product_id, model.dpi, model.print_head_px
+        );
+    }
+    text
 }
 
 /// Output of `--list-supported` (FR-INF-02): 5 tab-separated columns; names shorter than 8
