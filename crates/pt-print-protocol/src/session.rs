@@ -20,7 +20,7 @@ use crate::command::{
 };
 use crate::device::{DeviceFlags, DeviceInfo, Profile};
 use crate::raster::{self, RasterImage};
-use crate::status::{STATUS_LEN, Status, StatusKind, phase_type};
+use crate::status::{STATUS_LEN, Status, StatusKind, StopReason, phase_type};
 use crate::{Clock, Transport, TransportError};
 
 /// Read timeout of one status poll (FR-USB-03, E10).
@@ -116,15 +116,9 @@ pub enum PrintError {
     /// A status while printing had the wrong length or header.
     #[error("read error: got {0} instead of 32 bytes")]
     BadStatus(usize),
-    /// Status type `02` (FR-STS-01).
-    #[error("{0}")]
-    Printer(String),
-    /// Status type `04`.
-    #[error("printer turned off")]
-    TurnedOff,
-    /// Unknown status type.
-    #[error("invalid status type 0x{0:02x}")]
-    InvalidStatusType(u8),
+    /// The status ends the job (FR-STS-01).
+    #[error(transparent)]
+    Status(#[from] StopReason),
     /// No status within [`COMPLETION_TIMEOUT`] (FR-STS-02).
     #[error("timeout while waiting for printing to complete")]
     Timeout,
@@ -210,6 +204,29 @@ impl<O: Observer> Link<'_, O> {
         let count = self.transport.read(&mut buf, timeout)?;
         Ok(buf[..count].to_vec())
     }
+
+    /// The time on the clock after `limit`; `None` without a limit.
+    fn deadline(&self, limit: Option<Duration>) -> Option<Duration> {
+        limit.map(|limit| self.clock.now() + limit)
+    }
+
+    /// Polls until a status arrives or the `deadline` has passed (`None`: waits without a limit).
+    fn read_until(
+        &mut self,
+        deadline: Option<Duration>,
+    ) -> Result<Option<Vec<u8>>, TransportError> {
+        loop {
+            match self.read(STATUS_POLL) {
+                Ok(bytes) => return Ok(Some(bytes)),
+                Err(TransportError::Timeout) => {
+                    if deadline.is_some_and(|deadline| self.clock.now() >= deadline) {
+                        return Ok(None);
+                    }
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
 }
 
 /// An open print job on one printer; see the module documentation.
@@ -258,8 +275,9 @@ impl<'a, O: Observer> Session<'a, O> {
 
     /// Requests the status and reads the reply (FR-USB-03, Ref. 4 "ESC i S").
     ///
-    /// Polls every 100 ms; gives up after `timeout_s · 10` polls (never with `0`). Notifications
-    /// and phase changes that arrive before the reply are passed to the observer and skipped.
+    /// Polls every 100 ms; gives up after `timeout_s · 10` polls without a reply, by the clock
+    /// (never with `0`). Notifications and phase changes that arrive before the reply are passed to
+    /// the observer and skipped.
     ///
     /// # Errors
     /// [`StatusReadError`].
@@ -267,19 +285,14 @@ impl<'a, O: Observer> Session<'a, O> {
         self.link
             .send(&Command::StatusRequest)
             .map_err(StatusReadError::Transport)?;
-        let mut polls: u64 = 0;
+        let limit = (timeout_s != 0).then(|| Duration::from_secs(timeout_s.into()) + STATUS_POLL);
+        let deadline = self.link.deadline(limit);
         loop {
-            let bytes = match self.link.read(STATUS_POLL) {
-                Ok(bytes) => bytes,
-                Err(TransportError::Timeout) => {
-                    polls += 1;
-                    if timeout_s != 0 && polls > u64::from(timeout_s) * 10 {
-                        return Err(StatusReadError::Timeout(timeout_s));
-                    }
-                    continue;
-                }
-                Err(error) => return Err(StatusReadError::Transport(error)),
-            };
+            let bytes = self
+                .link
+                .read_until(deadline)
+                .map_err(StatusReadError::Transport)?
+                .ok_or(StatusReadError::Timeout(timeout_s))?;
             match bytes.len() {
                 STATUS_LEN => {}
                 16 => return Err(StatusReadError::Short16(bytes)),
@@ -475,7 +488,8 @@ impl<O: Observer> Printing<'_, '_, O> {
         let link = &mut self.session.link;
         let mut completed = false;
         loop {
-            let Some(bytes) = read_within(link, COMPLETION_TIMEOUT)? else {
+            let deadline = link.deadline(Some(COMPLETION_TIMEOUT));
+            let Some(bytes) = link.read_until(deadline).map_err(PrintError::Read)? else {
                 return if completed {
                     Ok(())
                 } else {
@@ -484,7 +498,7 @@ impl<O: Observer> Printing<'_, '_, O> {
             };
             let status = Status::parse(&bytes).map_err(|_| PrintError::BadStatus(bytes.len()))?;
             link.observer.received(&status);
-            match status.kind() {
+            match status.check()? {
                 StatusKind::PrintingCompleted => completed = true,
                 StatusKind::PhaseChange {
                     phase_type: phase_type::EDITING,
@@ -493,32 +507,8 @@ impl<O: Observer> Printing<'_, '_, O> {
                     return Ok(());
                 }
                 // A reply here can only be a late one (Q-58); skip it like notifications.
-                StatusKind::Reply
-                | StatusKind::Notification(_)
-                | StatusKind::PhaseChange { .. } => {}
-                StatusKind::Error(text) => return Err(PrintError::Printer(text)),
-                StatusKind::TurnedOff => return Err(PrintError::TurnedOff),
-                StatusKind::Invalid(value) => return Err(PrintError::InvalidStatusType(value)),
+                _ => {}
             }
-        }
-    }
-}
-
-/// Polls until a status arrives or `limit` has passed on the clock.
-fn read_within<O: Observer>(
-    link: &mut Link<'_, O>,
-    limit: Duration,
-) -> Result<Option<Vec<u8>>, PrintError> {
-    let deadline = link.clock.now() + limit;
-    loop {
-        match link.read(STATUS_POLL) {
-            Ok(bytes) => return Ok(Some(bytes)),
-            Err(TransportError::Timeout) => {
-                if link.clock.now() >= deadline {
-                    return Ok(None);
-                }
-            }
-            Err(error) => return Err(PrintError::Read(error)),
         }
     }
 }

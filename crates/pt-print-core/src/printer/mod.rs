@@ -16,9 +16,11 @@ mod pages;
 mod show;
 
 use pt_print_protocol::{
-    BluetoothConnector, Clock, DeviceDiscovery, PageSettings, Status, StatusKind, StatusReadError,
+    BluetoothConnector, Clock, DeviceDiscovery, PageSettings, Status, StatusReadError,
     TransportError, tape,
 };
+
+use pt_print_protocol::status::StopReason;
 
 use crate::OptionId;
 use crate::lp::Spooled;
@@ -206,12 +208,9 @@ fn printer_status(
             Action::WritePng { .. } => tape::find_by_mm(status.media_width_mm()).is_some(),
             _ => false,
         };
-    match status.kind() {
-        StatusKind::Error(_) if tolerated => Ok(status),
-        StatusKind::Error(text) => Err(PrinterError::NotReady(text)),
-        StatusKind::TurnedOff => Err(PrinterError::TurnedOff),
-        StatusKind::Invalid(value) => Err(PrinterError::InvalidStatusType(value)),
-        _ => Ok(status),
+    match status.check() {
+        Err(StopReason::Reported(_)) if tolerated => Ok(status),
+        checked => Ok(checked.map(|_| status)?),
     }
 }
 
@@ -262,7 +261,7 @@ fn run_session(
     }
     // Ref. 1 (3): print only if no error is reported (Q-56).
     if let Some(text) = pt_print_protocol::status::error_text(status.errors()) {
-        return Err(PrinterError::NotReady(text).into());
+        return Err(PrinterError::NotReady(StopReason::Reported(text)).into());
     }
     let pages = PageSettings {
         tape_px: media.print_width,

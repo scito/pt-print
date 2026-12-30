@@ -10,7 +10,7 @@ use pt_print_protocol::device::{Profile, find_by_name};
 use pt_print_protocol::session::{
     NoObserver, Page, PageSettings, PrintError, Session, StatusReadError,
 };
-use pt_print_protocol::status::error_bit;
+use pt_print_protocol::status::{StopReason, error_bit};
 use pt_print_protocol::testing::{STATUS_REQUEST, annotated, fixtures};
 use pt_print_protocol::{DeviceInfo, RasterImage};
 use pt_print_transport::mock::MockTransport;
@@ -378,7 +378,7 @@ fn fr_sts_02_error_while_printing() {
             .unwrap_err();
         assert_eq!(
             error,
-            PrintError::Printer("no media (no tape or cover open); close the cover, and if the error remains, switch the printer off and on".into())
+            PrintError::Status(StopReason::Reported("no media (no tape or cover open); close the cover, and if the error remains, switch the printer off and on".into()))
         );
     });
 }

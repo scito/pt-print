@@ -46,7 +46,7 @@ pub use printer::{
 };
 pub use pt_print_protocol::session::{PrintError, StatusReadError};
 pub use pt_print_protocol::status::{
-    Status, error_names, media_type_name, raw_dump, tape_color_name, text_color_name,
+    Status, StopReason, error_names, media_type_name, raw_dump, tape_color_name, text_color_name,
 };
 pub use pt_print_protocol::{
     BluetoothConnector, Clock, DeviceDiscovery, PairedDevice, PairedState, SerialPortInfo,

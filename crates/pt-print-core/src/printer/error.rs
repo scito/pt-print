@@ -2,6 +2,7 @@
 //! The errors with a printer (FR-USB-01…03, FR-STS-01/02).
 
 use pt_print_protocol::session::{PrintError, StatusReadError};
+use pt_print_protocol::status::StopReason;
 use pt_print_protocol::{PairedDevice, TransportError, tape};
 
 use crate::preview::LongLabel;
@@ -90,9 +91,10 @@ pub enum PrinterError {
         /// Serial port used.
         port: String,
     },
-    /// Status type `02` or error bits before printing (FR-STS-01, Ref. 1 (3)), exit 1.
-    #[error("{0}")]
-    NotReady(String),
+    /// The status before the job ends it (FR-STS-01, Ref. 1 (3)): an error exit 1, otherwise
+    /// exit 2.
+    #[error(transparent)]
+    NotReady(#[from] StopReason),
     /// `--require-tape`: another tape is in the printer (FR-EXT-10), exit 1; nothing was printed.
     #[error("wrong tape: {}", wrong_tape(*.inserted_mm, *.heat_shrink, .required))]
     WrongTape {
@@ -103,12 +105,6 @@ pub enum PrinterError {
         /// Width of `--require-tape` in mm.
         required: &'static str,
     },
-    /// Status type `04` (FR-STS-01), exit 2.
-    #[error("printer turned off")]
-    TurnedOff,
-    /// Unknown status type (FR-STS-01), exit 2.
-    #[error("invalid status type 0x{0:02x}")]
-    InvalidStatusType(u8),
     /// The label is higher than the tape (FR-PRN-02 step 1, E5), exit 1.
     #[error("{0}")]
     TooLarge(PrintError),

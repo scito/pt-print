@@ -6,9 +6,10 @@ use std::fmt::Write as _;
 use pt_print_core::{
     ConnectedPrinter, DoneLabel, EmbeddedFont, Event, FontFamily, InfoReport, LabelLengths,
     LongLabel, OptionId, PairedDevice, PairedState, Platform, PngWritten, PrinterError,
-    PrinterModel, RenderError, RenderEvent, SerialPortInfo, SerialPortKind, Strips, Symbol,
-    SymbolGroup, TextError, TextEvent, UseCaseError, ValidationError, error_names, escape_unicode,
-    media_type_name, mm_and_px, px_to_mm, raw_dump, tape_color_name, text_color_name, widths_name,
+    PrinterModel, RenderError, RenderEvent, SerialPortInfo, SerialPortKind, StopReason, Strips,
+    Symbol, SymbolGroup, TextError, TextEvent, UseCaseError, ValidationError, error_names,
+    escape_unicode, media_type_name, mm_and_px, px_to_mm, raw_dump, tape_color_name,
+    text_color_name, widths_name,
 };
 
 use crate::args::PROGRAM;
@@ -398,12 +399,11 @@ fn printer_error(error: &PrinterError, platform: Platform) -> (String, u8) {
         | PrinterError::BluetoothNoStatus { .. }
         | PrinterError::BluetoothPortNoStatus { .. }
         | PrinterError::NoChannel
-        | PrinterError::NotReady(_)
+        | PrinterError::NotReady(StopReason::Reported(_))
         | PrinterError::WrongTape { .. }
         | PrinterError::TooLarge(_)
         | PrinterError::TooLong(_) => exit::FAILURE,
-        PrinterError::TurnedOff
-        | PrinterError::InvalidStatusType(_)
+        PrinterError::NotReady(StopReason::TurnedOff | StopReason::InvalidType(_))
         | PrinterError::Print(_)
         | PrinterError::Cut(_) => exit::PRINT_FAILED,
     };

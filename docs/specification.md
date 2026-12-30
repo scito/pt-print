@@ -1075,7 +1075,7 @@ Bluetooth provides no VID/PID. Flags, dpi, `max_px` and `pin_offset` come from t
 
 ### FR-USB-03 Status
 - Send `1B 69 53` (ESC i S); then read up to 32 bytes from `0x81` every 100 ms until data arrives.
-- Abort after `timeout · 10` attempts (never with `timeout = 0`) → `timeout (N sec) while waiting for status response`.
+- Abort after `timeout · 10` attempts of 100 ms, measured on the clock (never with `timeout = 0`) → `timeout (N sec) while waiting for status response`.
 - Without `--timeout` and without the configuration key `timeout`, the timeout is the minimum status timeout of the device (appendix A, `min_timeout`) if it has one, otherwise 1 s (Q-110, as `ptouch-print`). The device is the one found on USB, with Bluetooth the one of `--model` (FR-BT-02); the channel search `-N auto` uses it as well (FR-BT-03). An explicit value always wins, also a smaller one.
 - Valid: 32 bytes, byte 0 = `0x80`, byte 1 = `0x20`. Field layout see appendix C.
 - Tape width in px from byte 10 (mm) via the tape table (appendix B) depending on dpi (180 → `px`, 360 → `px360`, otherwise message `printer with N dpi not supported`), limited to `max_px`. Unknown width → `unknown tape width of Nmm, please report this.` (px = 0); no message for width 0 together with the error bit "no media", because no tape was detected (Q-151).

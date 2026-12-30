@@ -220,6 +220,20 @@ impl Status {
     }
 }
 
+/// Why a status ends a job (FR-STS-01).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum StopReason {
+    /// Status type `02` or error bits: the text of the first error bit.
+    #[error("{0}")]
+    Reported(String),
+    /// Status type `04`.
+    #[error("printer turned off")]
+    TurnedOff,
+    /// Unknown status type.
+    #[error("invalid status type 0x{0:02x}")]
+    InvalidType(u8),
+}
+
 /// What a status reply means (FR-STS-01, Ref. 4 "ESC i S" table (5)).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StatusKind {
@@ -419,6 +433,22 @@ impl Status {
         }
     }
 
+    /// The status type, if it does not end the job (FR-STS-01).
+    ///
+    /// # Errors
+    /// [`StopReason`] for an error, a printer turned off and an unknown status type.
+    pub fn check(&self) -> Result<StatusKind, StopReason> {
+        match self.kind() {
+            StatusKind::Error(text) => Err(StopReason::Reported(text)),
+            StatusKind::TurnedOff => Err(StopReason::TurnedOff),
+            StatusKind::Invalid(value) => Err(StopReason::InvalidType(value)),
+            kind @ (StatusKind::Reply
+            | StatusKind::PrintingCompleted
+            | StatusKind::Notification(_)
+            | StatusKind::PhaseChange { .. }) => Ok(kind),
+        }
+    }
+
     /// One-line description for `--debug` and snapshots.
     pub fn summary(&self) -> String {
         let kind = match self.kind() {
@@ -573,5 +603,20 @@ mod tests {
         assert_eq!(dump.lines().count(), 3);
         assert!(dump.ends_with(" \n\n"));
         assert!(dump.starts_with("0xab 0xab "));
+    }
+
+    #[test]
+    fn fr_sts_01_check() {
+        let check = |status_type| status_with(18, status_type).check();
+        for status_type in [0x00, 0x01, 0x05, 0x06] {
+            assert_eq!(check(status_type), Ok(status_with(18, status_type).kind()));
+        }
+        for (status_type, error) in [
+            (0x02, "unknown printer error 0x0000"),
+            (0x04, "printer turned off"),
+            (0x07, "invalid status type 0x07"),
+        ] {
+            assert_eq!(check(status_type).unwrap_err().to_string(), error);
+        }
     }
 }
