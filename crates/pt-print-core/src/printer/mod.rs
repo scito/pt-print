@@ -13,6 +13,7 @@ mod margins;
 mod media;
 mod models;
 mod pages;
+mod plan;
 mod show;
 
 use pt_print_protocol::{
@@ -299,9 +300,7 @@ fn run_session(
     preview::confirm(settings, || labels.preview(), &labels.lengths, ports)?;
     if compensate {
         let maximum = labels.lengths.maximum.dots;
-        labels
-            .cutting
-            .compensate(resolution, labels.margin, maximum);
+        labels.plan.compensate(resolution, labels.margin, maximum);
     }
     if !settings.switches.is_on(Switch::Preview) {
         reporter.report(Event::LabelLengths(labels.lengths.clone()));

@@ -10,7 +10,7 @@ use super::error::PrinterError;
 use super::events::Reporter;
 use super::margins::{margin_dots, margins, with_margin_lines};
 use super::media::{Inserted, inserted_tape};
-use super::pages::{Cutting, lost_line};
+use super::plan::{PrintPlan, lost_line};
 use crate::global::Switch;
 use crate::output::{Ports, Rendered, UseCaseError, images, render};
 use crate::preview::{self, LabelLengths, Pieces, Usage};
@@ -25,7 +25,7 @@ pub(super) struct PrinterLabels<'a> {
     pub(super) lengths: LabelLengths,
     /// `--margin` as sent to the printer.
     pub(super) margin: Option<u16>,
-    pub(super) cutting: Cutting,
+    pub(super) plan: PrintPlan,
 }
 
 impl<'a> PrinterLabels<'a> {
@@ -61,15 +61,15 @@ impl<'a> PrinterLabels<'a> {
             return Err(rendered.located(request, index, None, PrinterError::TooLong(label)));
         }
         let margin = margin_dots(settings.margin, device, resolution, reporter);
-        let cutting = Cutting::new(request, device, &labels, margin, lengths.maximum.dots);
-        lengths.strips = cutting.copies.several().then_some(cutting.copies);
+        let plan = PrintPlan::new(request, device, &labels, margin, lengths.maximum.dots);
+        lengths.strips = plan.copies.several().then_some(plan.copies);
         Ok(Some(Self {
             request,
             lengths: lengths.of(request, &labels),
             inserted,
             rendered,
             margin,
-            cutting,
+            plan,
         }))
     }
 
@@ -79,7 +79,7 @@ impl<'a> PrinterLabels<'a> {
             request,
             inserted: Inserted { device, surface },
             rendered,
-            cutting,
+            plan,
             ..
         } = self;
         let (settings, resolution) = (&request.settings, surface.lengths.resolution);
@@ -94,7 +94,7 @@ impl<'a> PrinterLabels<'a> {
             })
             .collect();
         let along = resolution.along;
-        let auto_cut = cutting.cuts_at_the_start(device);
+        let auto_cut = plan.cuts_at_the_start(device);
         let dots =
             |cmm: Option<u16>| cmm.map_or(0, |cmm| Length::CentiMm(u32::from(cmm)).to_px(along));
         let blank = dots(device.blank_start_cmm);
@@ -104,13 +104,13 @@ impl<'a> PrinterLabels<'a> {
             margins: Some(margins(device, settings.margin, along)),
             blank_start: if auto_cut { 0 } else { blank },
             minimum: dots(device.min_tape_cmm),
-            copies: cutting.copies.size,
+            copies: plan.copies.size,
             auto_cut: Some(auto_cut),
             open_end: settings.switches.is_on(Switch::Chain) && !request.cut_after,
             usage: Some(Usage {
-                strips: cutting.copies,
+                strips: plan.copies,
                 blank,
-                blanks: cutting.jobs(),
+                blanks: plan.jobs(),
             }),
             lost: loses_line.then_some(LostLine { at, count }),
             compensated: settings.switches.is_on(Switch::CompensateCut),
