@@ -235,15 +235,15 @@ Use 12 mm tape over USB. Before every line below, the printer must be empty: end
 
 | Line | Run | Compares | Question | Result |
 |---|---|---|---|---|
-| 1 | `run J6S J1N` | – | Are the settings of the job before reset by `ESC @`? J1N must have about 3 mm before the text, be fed out and be cut at its end. If it has margins of 8.5 mm, stays in the printer or is not cut, `pt-print` today inherits settings of other programs | |
-| 2 | `run J3N J3N J5N` | `--chain`, now | One strip of two labels, cut at the end (as S6) | |
-| 3 | `run J3H J3H J5N` | `K 00`, `1A`, no `ESC i M` | One strip as in line 2, or cut between the labels? Length of the strip, distance between the labels, phase in the last status | |
-| 4 | `run J3R J3R J5R` | `M 00`, `K 00`, `1A` | As line 3. Does J5R cut the strip off, and does it add a blank piece? | |
-| 5 | `run J1N J1H J1R J2N` | one label | J1H as J1N (blank tape at the start stays attached)? J2N as J1R (blank piece cut off)? Margins and lengths of the pieces | |
+| 1 | `run J6S J1N` | – | Are the settings of the job before reset by `ESC @`? J1N must have about 3 mm before the text, be fed out and be cut at its end. If it has margins of 8.5 mm, stays in the printer or is not cut, `pt-print` today inherits settings of other programs | 2026-12-31 (owner, photo): **reset**. J1N fed out and cut at its end; about 12 mm between the block of J6S and the text of J1N, calculated 11 mm with a reset margin (8.5 + 2 mm) and 17 mm without. J6S itself has its margin of 8.5 mm |
+| 2 | `run J3N J3N J5N` | `--chain`, now | One strip of two labels, cut at the end (as S6) | 2026-12-31 (owner, photo): one strip. About 5 mm between block and text, 5.5 mm after the last block (margins of J3N and J5N). "Printing completed" after 2.3 s, then phase "receiving" |
+| 3 | `run J3H J3H J5N` | `K 00`, `1A`, no `ESC i M` | One strip as in line 2, or cut between the labels? Length of the strip, distance between the labels, phase in the last status | 2026-12-31 (owner, photo): **one strip, as line 2**: the same distances, the same status messages, "printing completed" after 2.2 s |
+| 4 | `run J3R J3R J5R` | `M 00`, `K 00`, `1A` | As line 3. Does J5R cut the strip off, and does it add a blank piece? | 2026-12-31 (owner, photo): **one strip, as line 2**. J5R cuts it off about 2 mm after the last block and adds a blank piece of about 25 mm; it takes 6.9 s instead of 3.7 s (J5N) |
+| 5 | `run J1N J1H J1R J2N` | one label | J1H as J1N (blank tape at the start stays attached)? J2N as J1R (blank piece cut off)? Margins and lengths of the pieces | 2026-12-31 (owner, photo with ruler): **J1H as J1N**: one piece each with the blank tape at the start, cut at its end, "printing completed" after 4.99 s for both. **J2N as J1R**: a blank piece of about 25 mm cut off, then the label of about 30 mm (calculated 29.4 mm), 7.21 s for both. The same margins |
 | 6 | `run J1M J5N` | auto cut off | Is J1M fed out far enough to cut it by hand before J5N is sent? (Run J1M alone first, look, then J5N) | |
 | 7 | `run J7N J7R` | margin with `-H` | Margins of about 1 mm (J7N) and 2 mm (J7R)? | |
 | 8 | `run J4R J4R J1R` | `--chain --auto-cut` | Three labels, cut from each other, no blank piece between them (as K1)? | |
-| 9 | `run J8N J2N`, then `run J8R J1R` | `--chain --copies 2` | Three labels each, cut from each other? | |
+| 9 | `run J8N J2N`, then `run J8R J1R` | `--chain --copies 2` | Three labels each, cut from each other? | 2026-12-31 (owner, photo with ruler), only `J8R J1R` (J8N see S3): **as expected**. A blank piece of about 25 mm, then three labels of about 29–30 mm, cut from each other, no blank piece between them; "printing completed" for each page |
 | 10 | `run J3N`, printer off and on, `run J5N` | job left open by `0C` | Is the label complete up to the end of the block? | |
 | 11 | `run J3R`, printer off and on, `run J5R` | job closed by `1A` | As line 10 | |
 
@@ -253,6 +253,10 @@ Evaluation for Q-255:
 - Lines 3 or 4 give the same strip as line 2: `--chain` can follow the reference without a visible change. If they are cut between the labels, `0C` stays for `--chain` without `--auto-cut`.
 - Line 5, J1H differs from J1N: the default without `--auto-cut` cannot send `ESC i K` and `ESC i d` unchanged.
 - Line 10 incomplete and line 11 complete: a reason against `0C` at the end of the job.
+
+Result of the lines 1–4 (2026-12-31, 12 mm, USB): `ESC @` resets auto cut, chain printing and margin, so `pt-print` does not depend on the job before it, and (a) is not ruled out. `--chain` without `--auto-cut` gives the same strip with `K 00` and `1A` as with `0C`, both without `ESC i M` and with `M 00`. `-C` with `M 40` wastes a blank piece of about 25 mm, so it should stay without `ESC i M`.
+
+Result of the lines 5 and 9 (2026-12-31): `ESC i K 08` and `ESC i d 0E 00` change nothing, neither without `ESC i M` nor with `M 40`. `--chain` with two copies works with `K 00` in both pages and `1A` at the end. So variant (c) gives the same labels as today in every case tested. Not tested yet: `--high-resolution --chain` with `1A`, and `-C` alone with `K 08` and `d 0E 00`.
 
 ## Evaluation
 
