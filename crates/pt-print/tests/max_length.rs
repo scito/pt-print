@@ -227,3 +227,23 @@ fn fr_cli_12_quiet_suppresses_the_note() {
         "{outcome:?}"
     );
 }
+
+/// 1000 mm, the largest `--fixed-length` and `--max-length`, are not longer than the maximum.
+#[test]
+fn fr_lay_01_1000_mm_are_printed() {
+    for args in [
+        &["--fixed-length", "1000", "abc"][..],
+        &["--fixed-length", "1000", "-F", "abc"],
+        &["--fixed-length", "1000", "--vertical", "abc"],
+        &["--fixed-length", "1000", "-r", "abc"],
+        &["--fixed-length", "1000", "--high-resolution", "abc"],
+        &["--max-length", "1000", "--rotate-repeat", "abc"],
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.png");
+        let head = ["--force-tape-width", "76", "-w", file.to_str().unwrap()];
+        let outcome = CliRunner::new().invoke(head.iter().chain(args));
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        assert!(!outcome.stdout.contains("longer than"), "{outcome:?}");
+    }
+}

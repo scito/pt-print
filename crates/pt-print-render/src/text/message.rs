@@ -6,6 +6,7 @@ use std::fmt;
 use crate::font_size::FontSize;
 use crate::layout_option::LayoutOption;
 use crate::length::{Length, px_to_mm};
+use crate::max_len::label_px;
 
 /// What happened while rendering text; the CLI turns it into output (FR-TXT-04).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,7 +173,7 @@ impl fmt::Display for Excess {
             mm(self.length, self.dpi),
             self.length,
             max_len_mm(self.max, self.dpi),
-            self.max.to_px(self.dpi)
+            label_px(self.max, self.dpi)
         )
     }
 }

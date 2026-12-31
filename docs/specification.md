@@ -762,7 +762,7 @@ General (Q-133):
 ### FR-LAY-01 Lengths (M11.7, Q-130)
 - `--max-length <length>`, `--fixed-length <length>` and `--cable-diameter <length>`: notation as FR-CLI-13 (number with optional unit, without unit mm, e.g. `60`, `2.5mm`, `300px`); unknown values: `invalid value for --max-length: '<value>'`, exit 1.
 - Range of `--max-length` and `--fixed-length`: 1–1000 mm or 1–14172 px (the maximum label length of FR-PRN-06 at 360 dpi); outside: `invalid value for --<option>: '<value>'`.
-- mm are converted like `--pad` with the dpi along the tape (printer dpi, with `--high-resolution` twice, with `-L` `--lp-dpi`): `round(mm / 25.4 · dpi)`; px apply unchanged.
+- mm are converted like `--pad` with the dpi along the tape (printer dpi, with `--high-resolution` twice, with `-L` `--lp-dpi`): `round(mm / 25.4 · dpi)`, but at most the maximum label length of FR-PRN-06, so that 1000 mm can be printed (7086 px at 180 dpi instead of the rounded 7087); px apply unchanged.
 
 ### FR-LAY-02 Maximum length without layout mode (M11.7, Q-133 (2), Q-144)
 - With `--max-length` and without a mode: the automatic font size (FR-TXT-04, FR-TXT-07, Markdown FR-MD-06) is the largest size of the search grid at which the block also is at most `--max-length` long (its image length: the widest line, with Markdown including images). Segment length = actual length of the block (not padded).

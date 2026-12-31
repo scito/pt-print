@@ -10,7 +10,7 @@ use crate::font_size::FontSize;
 use crate::frame::Frame;
 use crate::length::Length;
 use crate::line::Line;
-use crate::max_len::{self, Limit};
+use crate::max_len::{self, Limit, label_px};
 use crate::numeric::round_u32;
 use crate::rotate;
 use crate::settings::Rotation;
@@ -100,7 +100,7 @@ pub(crate) fn render_flag(
     let settings = &style.settings;
     let dpi = style.resolution.along;
     // V16 keeps -F without a length out; then a tenth of nothing is no flag
-    let length = Limit::of(settings).map_or(0, |limit| limit.length.to_px(dpi));
+    let length = Limit::of(settings).map_or(0, |limit| label_px(limit.length, dpi));
     let wrap = wrap_area(settings.cable_diameter, length, dpi);
     let geometry = Geometry::new(length, wrap, settings.fold_marks, dpi)?;
     let side = frame.map_or(0, Frame::side);

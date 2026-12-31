@@ -19,9 +19,26 @@ const RANGE_CENTI_MM: std::ops::RangeInclusive<u32> = 100..=100_000;
 /// Range of `--max-length` in px: up to the maximum label length at 360 dpi (FR-PRN-06).
 const RANGE_PX: std::ops::RangeInclusive<u32> = 1..=14_172;
 
+/// The resolution of [`RANGE_PX`].
+const RANGE_PX_DPI: u64 = 360;
+
 /// Whether `length` is a valid `--max-length` or `--fixed-length` (FR-LAY-01).
 pub fn max_len_in_range(length: Length) -> bool {
     length.within(&RANGE_CENTI_MM, &RANGE_PX)
+}
+
+/// `length` along the label in dots at `dpi`, at most the maximum label length: 1000 mm are 7087
+/// dots at 180 dpi, one more than a printer prints (FR-LAY-01, FR-PRN-06). A length in px stays as
+/// given.
+pub(crate) fn label_px(length: Length, dpi: u32) -> u32 {
+    let px = length.to_px(dpi);
+    match length {
+        Length::Px(_) => px,
+        Length::CentiMm(_) => {
+            let most = u64::from(*RANGE_PX.end()) * u64::from(dpi) / RANGE_PX_DPI;
+            px.min(u32::try_from(most).unwrap_or(u32::MAX))
+        }
+    }
 }
 
 /// The result of [`fit`]: the block, or the last attempt, which is still too long.
@@ -67,7 +84,7 @@ impl Limit {
 
     /// The limit in dots of a block with this `dpi`.
     pub fn to_px(self, dpi: u32) -> u32 {
-        self.length.to_px(dpi) / self.stretch
+        label_px(self.length, dpi) / self.stretch
     }
 
     /// The error for a block of `length` px at `dpi` along the label.
@@ -202,6 +219,17 @@ mod tests {
         assert_eq!(Length::mm(20).to_px(180), 142);
         assert_eq!(Length::mm(20).to_px(360), 283);
         assert_eq!(Length::Px(300).to_px(360), 300);
+    }
+
+    #[test]
+    fn fr_lay_01_1000_mm_can_be_printed() {
+        // the maxima of FR-PRN-06: 7086 · dpi / 180, rounded down
+        for (dpi, most) in [(180, 7086), (203, 7991), (360, 14_172), (720, 28_344)] {
+            assert_eq!(label_px(Length::mm(1000), dpi), most, "{dpi}");
+            assert_eq!(label_px(Length::mm(999), dpi), Length::mm(999).to_px(dpi));
+        }
+        // px as given
+        assert_eq!(label_px(Length::Px(7087), 180), 7087);
     }
 
     #[test]
