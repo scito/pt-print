@@ -1,6 +1,6 @@
 ---
 name: finish-change
-description: Finishes a completed change of pt-print, i.e. runs the checks, commits the change, runs code-review high with automatic fixes, commits the fixes separately and then runs diff-review over both commits. Use it whenever a change to Rust code is complete and would otherwise be committed ("Änderung abschliessen", "fertig, committen"), even if the skill is not named. Not for changes that only touch documents or configuration, and not for unfinished intermediate states.
+description: Finishes a completed change of pt-print, i.e. runs the checks, commits the change, runs code-review high with automatic fixes (only a report for the protocol and transport crates), commits the fixes separately and then runs diff-review over both commits. Use it whenever a change to Rust code is complete and would otherwise be committed ("Änderung abschliessen", "fertig, committen"), even if the skill is not named. Not for changes that only touch documents or configuration, and not for unfinished intermediate states.
 argument-hint: "[subject of the commit]"
 ---
 
@@ -28,9 +28,12 @@ Note the commit before the change: `git rev-parse HEAD`, called `BASE` below. Co
 
 Call the skill `code-review` with `high --fix BASE..HEAD` (`BASE` as a commit hash). If it runs in the background, wait for its result; do not change files in the meantime. Check that the review covered this range; if not, say so in the summary.
 
+If `git diff --name-only BASE..HEAD` lists a file in `crates/pt-print-protocol/` or `crates/pt-print-transport/`, leave out `--fix` for the whole change: call `high BASE..HEAD`, skip steps 4 and 5 and put the findings into the summary. Errors there are hard to see without a printer, and protocol details only come from the Brother reference (NFR-13).
+
 ## 4. Check the corrections
 
 - Read `git diff`. Take back a correction that contradicts the specification or changes behaviour beyond the bug, and report it.
+- Take back a correction in `crates/pt-print-protocol/` or `crates/pt-print-transport/` and report its finding instead.
 - Run the checks of step 1 again. Take back a correction that breaks them.
 - Do not accept changed snapshots or golden images; report them.
 - Take back only edits of the review, never other uncommitted changes of the user.
@@ -45,4 +48,4 @@ Call the skill `diff-review` with `BASE..HEAD`, so that it covers both commits, 
 
 ## 7. Summary
 
-In the language of the user: the commits, the corrections taken over and taken back, and the findings of `diff-review`. The user decides about the findings; what they pick becomes a further commit.
+In the language of the user: the commits, the corrections taken over and taken back, the findings of `code-review` that were not fixed, and the findings of `diff-review`. The user decides about the findings; what they pick becomes a further commit.
