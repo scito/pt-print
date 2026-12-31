@@ -281,25 +281,23 @@ fn between_margins(
         print_width: space,
         ..style.clone()
     };
-    if let Job::Text(lines) = job {
-        let text = text_job(
-            context,
-            lines,
-            &inner,
-            style.print_width,
-            (top, bottom),
-            frame,
-        )?;
-        return Ok((text.bitmap, text.size));
-    }
     let part = match job {
+        Job::Text(lines) => {
+            let margins = (top, bottom);
+            let text = text_job(context, lines, &inner, style.print_width, margins, frame)?;
+            return Ok((text.bitmap, text.size));
+        }
         // Images and QR codes keep their size on the tape (FR-PRN-07).
         Job::Image { path, scaled } => image_job(context, path, *scaled, &inner, place)?,
         Job::QrCode(text) => qr_job(context, text, &inner, place, around.neighbours)?,
         // px count raster lines, as for `--pad` (FR-MRK-04, Q-152 (3)).
         Job::VLine(length) => marks::vline(space, length.to_px(style.resolution.along).max(1)),
         Job::SvgPath(data) => drawing_job(context, data, &inner)?,
-        _ => return Ok((Bitmap::new(0, 0), None)),
+        // `draw_command` draws marks and padding over the whole width of the tape, and `elements`
+        // makes no print commands of the others
+        Job::Cutmark | Job::Pad(_) | Job::Overlay(_) | Job::Below(_) | Job::Setting(_) => {
+            return Ok((Bitmap::new(0, 0), None));
+        }
     };
     Ok((with_margins(part, top, bottom), None))
 }
