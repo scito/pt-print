@@ -1149,13 +1149,14 @@ Linux (Fedora 45; Windows and macOS see [Building on Windows](#building-on-windo
 - Runtime: as for the [packages](#linux): `bluez` for Bluetooth (preinstalled on Fedora Workstation); `cups-client` for `-L`; `xdg-utils` and an image viewer for `-P`. The default fonts Roboto and Roboto Mono are built in.
 - Debian/Ubuntu (untested): `bluez`, `cups-client`, `xdg-utils`.
 
-The simplest way is the build script for your platform. It updates the dependencies (`cargo update`), runs all checks (formatting, lints, tests, `cargo deny`), builds the release binary and, if asked, installs it:
+The simplest way is the build script for your platform. It runs all checks (formatting, lints, tests, `cargo deny`), builds the release binary and, if asked, installs it:
 
 ```sh
 scripts/build.sh                     # Linux, plus Windows if the MinGW target is installed
 scripts/build.sh --install           # and install system-wide: /usr/bin/pt-print, man page, udev rule, shell completion (sudo)
 scripts/build.sh --install-user      # or for your user: ~/.local/bin/pt-print, man page, completion for Bash and Fish
-scripts/build.sh --no-update --no-test   # keep Cargo.lock and docs/dependencies.md, skip the checks
+scripts/build.sh --no-test           # skip the checks
+scripts/build.sh --update            # update the dependencies first and commit them if the checks pass, see "Updating dependencies"
 scripts/build.sh --clean-dev         # only delete the debug build (target/debug); --clean: all of target/
 scripts/build-macos.sh --install     # macOS: install to the Homebrew prefix or /usr/local
 ```
@@ -1192,13 +1193,13 @@ cargo build --release --target x86_64-pc-windows-gnu
 x86_64-w64-mingw32-strip target/x86_64-pc-windows-gnu/release/pt-print.exe   # optional, smaller
 ```
 
-`scripts/build.sh` does the same after the Linux build. On Windows itself, `scripts\build-windows.ps1` updates the dependencies, runs the checks and builds with the MSVC toolchain for the machine's architecture (`-Zip` packs the release ZIP, `-Install` copies `pt-print.exe` to `%LOCALAPPDATA%\Programs\pt-print` and adds it to the user `PATH`): `powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1`.
+`scripts/build.sh` does the same after the Linux build. On Windows itself, `scripts\build-windows.ps1` runs the checks and builds with the MSVC toolchain for the machine's architecture (`-Update` updates and commits the dependencies first, `-Zip` packs the release ZIP, `-Install` copies `pt-print.exe` to `%LOCALAPPDATA%\Programs\pt-print` and adds it to the user `PATH`): `powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1`.
 
 The result is `target/x86_64-pc-windows-gnu/release/pt-print.exe`; it needs only DLLs that come with Windows. With `rustup` instead of the Fedora packages, install the target with `rustup target add x86_64-pc-windows-gnu` (`mingw64-gcc` is still needed as linker). The release ZIPs are built natively with the MSVC toolchain (`x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`) by the release workflow, with the C runtime linked statically (`.cargo/config.toml`; a set `RUSTFLAGS` replaces this); ARM64 cannot be cross-built this way.
 
 ### Building on macOS
 
-- Build from the repository with `scripts/build-macos.sh` (updates the dependencies, runs the checks, builds `target/release/pt-print`); `--install [prefix]` installs binary and man page to the Homebrew prefix or `/usr/local`.
+- Build from the repository with `scripts/build-macos.sh` (runs the checks, builds `target/release/pt-print`); `--update` updates and commits the dependencies first, `--install [prefix]` installs binary and man page to the Homebrew prefix or `/usr/local`.
 - Without the script: `cargo install --locked --path crates/pt-print` and the man page `man/macos/pt-print.1`.
 
 ## Troubleshooting
@@ -1257,7 +1258,7 @@ scripts/deps.sh msrv --set       # raise rust-version to the Rust of Fedora 45
 - **Built-in fonts**: `deps.sh status` compares them with their newest releases; how to update them: [`tests/fonts/README.md`](tests/fonts/README.md#updating).
 - **MSRV**: `rust-version` is the Rust version Fedora 45 ships (NFR-03), so the build with `dnf install cargo rust` always works. Fedora updates Rust about every 6 weeks; `deps.sh status` shows when the MSRV can follow, `deps.sh msrv --set` raises it (the CI job MSRV reads it from `Cargo.toml`). Cargo picks only dependency versions that support the MSRV.
 
-`scripts/build.sh` (Linux and Windows), `scripts/build-windows.ps1` and `scripts/build-macos.sh` run `cargo update` and adapt the versions in `docs/dependencies.md` before the checks and the build.
+`scripts/build.sh` (Linux and Windows), `scripts/build-windows.ps1` and `scripts/build-macos.sh` leave the dependencies as they are. With `--update` (Windows: `-Update`) they run `cargo update`, adapt the versions in `docs/dependencies.md` and, if the checks pass, commit these two files without asking before the release build, so the version of the program has no `-dirty` because of them. They do not commit with `--no-test` (`-NoTest`) or if one of the files was already changed. A highlighted hint at the end shows the commit, or why there is none. Nothing is pushed.
 
 ### Releases
 

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# Update the dependencies, run the checks and build the release binaries for Linux and Windows
-# (x86_64, cross-built with MinGW) on Linux; optionally install the Linux build.
+# Run the checks and build the release binaries for Linux and Windows
+# (x86_64, cross-built with MinGW) on Linux; optionally update the dependencies before and install
+# the Linux build.
 # Windows natively: scripts/build-windows.ps1; macOS: scripts/build-macos.sh.
 #
-# Usage: scripts/build.sh [--no-update] [--no-test] [--no-windows] [--install | --install-user]
+# Usage: scripts/build.sh [--update] [--no-test] [--no-windows] [--install | --install-user]
 #        scripts/build.sh --outdated | --upgrade [CRATE...] | --clean | --clean-dev
 
 set -euo pipefail
@@ -14,14 +15,15 @@ usage() {
     cat <<'EOF'
 Usage: scripts/build.sh [OPTION...]
 
-Updates the dependencies in Cargo.lock (cargo update, semver-compatible) and their versions in
-docs/dependencies.md, runs fmt, clippy, tests and the other checks of scripts/check.sh, and
-builds the release binaries:
+Runs fmt, clippy, tests and the other checks of scripts/check.sh, and builds the release binaries:
   target/release/pt-print                               Linux
   target/x86_64-pc-windows-gnu/release/pt-print.exe     Windows x86_64 (MinGW cross build)
 
 Options:
-  --no-update     keep Cargo.lock and docs/dependencies.md as they are
+  --update        first update the dependencies in Cargo.lock (cargo update, semver-compatible)
+                  and their versions in docs/dependencies.md; if the checks pass, commit these two
+                  files without asking, before the release build (never with --no-test, or if they
+                  were already changed; nothing is pushed)
   --no-test       skip scripts/check.sh (fmt, clippy, tests, cargo deny, ...)
   --no-windows    skip the Windows build
   --install       install system-wide with sudo: /usr/bin/pt-print, man page, udev rule,
@@ -39,11 +41,12 @@ EOF
 }
 
 cd "$(dirname "$0")/.."
+. scripts/deps-common.sh
 
-update=1 test=1 windows=1 install=
+update= test=1 windows=1 install=
 while [ $# -gt 0 ]; do
     case "$1" in
-        --no-update) update= ;;
+        --update) update=1 ;;
         --no-test) test= ;;
         --no-windows) windows= ;;
         --install) install=system ;;
@@ -66,6 +69,7 @@ step() {
 # last line of the output: a failure must not get lost in the output of cargo
 banner() {
     local status=$? note=
+    deps_hint
     if [ "$status" -eq 0 ]; then
         printf '\n\033[1;97;42m ✓ BUILD OK \033[0m\n'
     else
@@ -90,13 +94,17 @@ fi
 
 if [ -n "$update" ]; then
     step "Updating dependencies (scripts/deps.sh)"
-    # Resolver 3 picks only versions whose rust-version fits the MSRV (NFR-03).
-    scripts/deps.sh update --no-check
+    update_deps
 fi
 
 if [ -n "$test" ]; then
     step "Checks (scripts/check.sh)"
     if [ -n "$windows" ]; then scripts/check.sh; else scripts/check.sh --no-windows; fi
+fi
+
+if [ -n "$update" ]; then
+    step "Committing the updated dependencies"
+    commit_deps "$test"
 fi
 
 step "Building Linux release"

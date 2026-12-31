@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-only
 <#
 .SYNOPSIS
-    Windows: update the dependencies, run the checks and build the release binary.
+    Windows: run the checks and build the release binary, optionally with updated dependencies.
 
 .DESCRIPTION
-    Runs cargo update (semver-compatible; also the versions in docs/dependencies.md), fmt, clippy and the tests, and builds pt-print.exe with
-    the MSVC toolchain for this machine (x86_64 or ARM64). Needs Rust (rustup) with the MSVC
-    toolchain and the Visual Studio Build Tools ("Desktop development with C++").
+    Runs fmt, clippy and the tests, and builds pt-print.exe with the MSVC toolchain for this
+    machine (x86_64 or ARM64). Needs Rust (rustup) with the MSVC toolchain and the Visual Studio Build Tools ("Desktop development with C++").
 
-.PARAMETER NoUpdate
-    Keep Cargo.lock and docs/dependencies.md as they are.
+.PARAMETER Update
+    First update the dependencies in Cargo.lock (cargo update, semver-compatible) and their versions
+    in docs/dependencies.md; if the checks pass, commit these two files without asking, before the
+    release build (never with -NoTest, or if they were already changed; nothing is pushed).
 .PARAMETER NoTest
     Skip fmt, clippy and tests.
 .PARAMETER Target
@@ -24,7 +25,7 @@
 #>
 [CmdletBinding()]
 param(
-    [switch]$NoUpdate,
+    [switch]$Update,
     [switch]$NoTest,
     [string]$Target,
     [switch]$Zip,
@@ -41,6 +42,33 @@ function Run {
     if ($LASTEXITCODE -ne 0) { throw "failed ($LASTEXITCODE): $($args -join ' ')" }
 }
 
+# The same as scripts/deps-common.sh, which needs Bash
+$depsFiles = 'Cargo.lock', 'docs/dependencies.md'
+$depsMessage = 'chore(deps): update compatible versions'
+$depsState = ''   # '': no update; pending: not committed because of $depsReason; committed; current
+$depsReason = 'the update or the checks failed'
+function Test-DepsChanged {
+    git diff --quiet HEAD -- $depsFiles
+    return $LASTEXITCODE -ne 0
+}
+# at the end of the output, also after a failure
+function Show-DepsHint {
+    if ($script:depsState -eq 'committed') {
+        Write-Host "`n DEPENDENCIES UPDATED AND COMMITTED " -ForegroundColor White -BackgroundColor DarkBlue -NoNewline
+        Write-Host " $(git --no-pager log -1 --format='%h %s' -- $depsFiles)"
+        Write-Host "On $(git branch --show-current), not pushed."
+    } elseif ($script:depsState -eq 'current') {
+        Write-Host "`nDependencies: already up to date, nothing to commit."
+    } elseif ($script:depsState -eq 'pending' -and (Test-DepsChanged)) {
+        Write-Host "`n DEPENDENCIES CHANGED, NOT COMMITTED " -ForegroundColor Black -BackgroundColor Yellow -NoNewline
+        Write-Host " $script:depsReason"
+        Write-Host 'A build from this state has a "-dirty" version. Commit or discard the changes:'
+        Write-Host "  git commit -m '$depsMessage' -- $depsFiles"
+        Write-Host "  git restore --staged --worktree -- $depsFiles"
+    }
+}
+trap { Show-DepsHint; break }
+
 if (-not $Target) {
     $Target = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
 }
@@ -50,14 +78,16 @@ if (Get-Command rustup -ErrorAction SilentlyContinue) {
     Run rustup target add $Target
 }
 
-if (-not $NoUpdate) {
+if ($Update) {
     Step 'Updating dependencies (cargo update)'
+    $depsChangedBefore = [bool](git status --porcelain -- $depsFiles)
+    $depsState = 'pending'
     Run cargo update
     # as docs_sync in scripts/deps.sh, which needs Bash
     $env:UPDATE_GOLDEN = '1'
     try { Run cargo test -q -p architecture-tests --test dependencies }
     finally { Remove-Item Env:UPDATE_GOLDEN }
-    git --no-pager diff --stat -- Cargo.lock docs/dependencies.md
+    git --no-pager diff --stat -- $depsFiles
 }
 
 if (-not $NoTest) {
@@ -66,6 +96,20 @@ if (-not $NoTest) {
     Run cargo clippy --workspace --all-targets --all-features -- -D warnings
     Run cargo test --workspace
     Run cargo test --workspace --all-features
+}
+
+if ($Update) {
+    Step 'Committing the updated dependencies'
+    if (-not (Test-DepsChanged)) {
+        $depsState = 'current'
+    } elseif ($NoTest) {
+        $depsReason = 'the checks were skipped (-NoTest)'
+    } elseif ($depsChangedBefore) {
+        $depsReason = "$($depsFiles): already changed before the update"
+    } else {
+        git commit -m $depsMessage -- $depsFiles
+        if ($LASTEXITCODE -eq 0) { $depsState = 'committed' } else { $depsReason = 'git commit failed' }
+    }
 }
 
 Step "Building Windows release ($Target)"
@@ -103,3 +147,4 @@ if ($Install) {
 Step 'Done'
 Get-Item $exe | Format-List FullName, Length, LastWriteTime
 & $exe --version
+Show-DepsHint

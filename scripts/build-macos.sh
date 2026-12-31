@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# macOS: update the dependencies, run the checks and build the release binary; optionally
-# install it. Written for the bash 3.2 and BSD tools that come with macOS.
+# macOS: run the checks and build the release binary; optionally update the dependencies before
+# and install it. Written for the bash 3.2 and BSD tools that come with macOS.
 #
-# Usage: scripts/build-macos.sh [--no-update] [--no-test] [--install [PREFIX]]
+# Usage: scripts/build-macos.sh [--update] [--no-test] [--install [PREFIX]]
 
 set -euo pipefail
 
@@ -12,11 +12,13 @@ usage() {
     cat <<'EOF'
 Usage: scripts/build-macos.sh [OPTION...]
 
-Updates the dependencies in Cargo.lock (cargo update, semver-compatible) and their versions in
-docs/dependencies.md, runs fmt, clippy and the tests, and builds target/release/pt-print for this Mac.
+Runs fmt, clippy and the tests, and builds target/release/pt-print for this Mac.
 
 Options:
-  --no-update        keep Cargo.lock and docs/dependencies.md as they are
+  --update           first update the dependencies in Cargo.lock (cargo update, semver-compatible)
+                     and their versions in docs/dependencies.md; if the checks pass, commit these
+                     two files without asking, before the release build (never with --no-test, or
+                     if they were already changed; nothing is pushed)
   --no-test          skip fmt, clippy and tests
   --install [PREFIX] install PREFIX/bin/pt-print and PREFIX/share/man/man1/pt-print.1
                      (default PREFIX: the Homebrew prefix, else /usr/local; sudo if needed)
@@ -29,10 +31,10 @@ if [ "$(uname -s)" != Darwin ]; then
     exit 1
 fi
 
-update=1 test=1 install= prefix=
+update= test=1 install= prefix=
 while [ $# -gt 0 ]; do
     case "$1" in
-        --no-update) update= ;;
+        --update) update=1 ;;
         --no-test) test= ;;
         --install)
             install=1
@@ -45,12 +47,14 @@ while [ $# -gt 0 ]; do
 done
 
 cd "$(dirname "$0")/.."
+. scripts/deps-common.sh
+trap deps_hint EXIT
 
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
 if [ -n "$update" ]; then
     step "Updating dependencies (scripts/deps.sh)"
-    scripts/deps.sh update --no-check
+    update_deps
 fi
 
 if [ -n "$test" ]; then
@@ -62,6 +66,11 @@ if [ -n "$test" ]; then
     if cargo deny --version >/dev/null 2>&1; then
         cargo deny check
     fi
+fi
+
+if [ -n "$update" ]; then
+    step "Committing the updated dependencies"
+    commit_deps "$test"
 fi
 
 step "Building macOS release"

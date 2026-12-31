@@ -40,9 +40,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `-P` without output (`--tape-width` or `--force-tape-width` without `-w`) no longer waits for Enter and needs no terminal, so it also works in scripts. The temporary image stays for the viewer; the next preview deletes those older than a day (FR-PRV-01, Q-238).
 - Arabic letters that the font lacks are an error, `no glyph for …`, instead of single letters from the built-in Noto Sans Math, which do not join (FR-TXT-03, FR-EXT-18).
 - `scripts/check.sh` repeats the errors of the failed checks at the end, with the log file in `target/check/` and the command to run the check again, and shows the failed tests of all test programs; it and `scripts/build.sh` end with a colored line that says whether they succeeded (NFR-02).
-- `scripts/deps.sh update --no-check` only updates `Cargo.lock` and the versions in `docs/dependencies.md`; the build scripts use it (on Windows the same steps), so that their tests no longer fail after an update (NFR-11).
+- `scripts/deps.sh update --no-check` only updates `Cargo.lock` and the versions in `docs/dependencies.md`; the build scripts use it with `--update` (on Windows the same steps), so that their tests no longer fail after an update (NFR-11).
 - `--force-tape-width` takes at most 1000 px, `--lp-width-px` and `--lp-dpi` at most 2400, also in the configuration file: `invalid value for …`, exit 1. Much larger values aborted the program, because the image did not fit into the memory (FR-CLI-02, FR-LP-01, FR-CFG-02, Q-249)
 - The PT-P710BT and PT-P750W get the settings for chain printing and the margin in every page (`ESC i K`, `ESC i d`), as the Brother reference demands, instead of relying on defaults of the printer, and with `--chain` the last page ends the job (`1A`); the labels stay the same (FR-PRN-02, FR-PRN-04, FR-PRN-05, NFR-13, Q-255, ADR 0027).
+- `scripts/build.sh`, `scripts/build-macos.sh` and `scripts/build-windows.ps1` no longer update the dependencies, so the version of a build from a commit does not end with `-dirty`. With the new option `--update` (`-Update`) they do, and commit the update if the checks pass; a hint at the end shows it. `--no-update` (`-NoUpdate`) is gone (NFR-11).
 
 ### Fixed
 

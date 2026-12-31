@@ -86,10 +86,10 @@ scripts/release-notes.sh vX.Y.Z              # notes of the draft release on std
 scripts/package-linux.sh tarball|deb|srpm|rpm   # Linux packages into dist/ (FR-INS-05; deb: cargo-deb, rpm: rpm-build)
 scripts/copr-chroots.sh [--add]              # chroots of new Fedora versions missing in COPR; --add enables them (run by copr.yml)
 scripts/package-macos.sh                     # macOS tarball into dist/ (FR-PLT-06; only on macOS)
-scripts/build.sh [--install|--install-user]  # deps.sh update --no-check, checks, release build Linux + Windows (MinGW)
+scripts/build.sh [--update] [--install|--install-user]  # checks, release build Linux + Windows (MinGW); --update: first deps.sh update --no-check, commits Cargo.lock and docs/dependencies.md without asking if the checks pass (scripts/deps-common.sh)
 scripts/build.sh --clean|--clean-dev         # only cargo clean, or cargo clean --profile dev (target/debug)
-scripts/build-macos.sh [--install]           # the same on macOS; Windows natively: scripts/build-windows.ps1
-scripts/deps.sh status|update|upgrade|msrv   # outdated deps, embedded fonts and MSRV, cargo update, major upgrades, MSRV = Rust of Fedora 45; update and upgrade ask whether to commit if the checks passed (--no-commit: no question, no commit; update --no-check: no checks either, for the build scripts)
+scripts/build-macos.sh [--update] [--install]           # the same on macOS; Windows natively: scripts/build-windows.ps1
+scripts/deps.sh status|update|upgrade|msrv   # outdated deps, embedded fonts and MSRV, cargo update, major upgrades, MSRV = Rust of Fedora 45; update and upgrade ask whether to commit if the checks passed (--no-commit: no question, no commit; update --no-check: no checks either, for --update of the build scripts)
 UPDATE_GOLDEN=1 cargo test -p architecture-tests --test dependencies   # versions in docs/dependencies.md from Cargo.lock
 reuse lint                                   # SPDX license information (REUSE)
 ```

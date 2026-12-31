@@ -33,7 +33,8 @@ Commands:
 Options of "update" and "upgrade":
   --no-commit       do not ask whether to commit, and do not commit
   --no-check        only "update": without scripts/check.sh, and so without the question whether
-                    to commit; for the build scripts, which run the checks themselves
+                    to commit; for "--update" of the build scripts, which run the checks and
+                    commit themselves
 The question [Yn] comes only if the checks passed and something changed; without a terminal it is
 not asked and nothing is committed. Nothing is ever pushed.
 
@@ -45,6 +46,7 @@ EOF
 FEDORA_RELEASE=45 # FR-INS-04, NFR-03; also read by scripts/copr-chroots.sh
 
 cd "$(dirname "$0")/.."
+. scripts/deps-common.sh
 
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[33mwarning:\033[0m %s\n' "$*" >&2; }
@@ -241,7 +243,7 @@ ask_commit() {
 }
 
 cmd_update() {
-    local commit=1 check=1 files=(Cargo.lock docs/dependencies.md)
+    local commit=1 check=1 files=("${DEPS_FILES[@]}")
     for arg in "$@"; do
         case "$arg" in
             --no-commit) commit= ;;
@@ -260,7 +262,7 @@ cmd_update() {
         git --no-pager diff --stat -- "${files[@]}"
         return 0
     fi
-    finish "$commit" "chore(deps): update compatible versions" "${files[@]}"
+    finish "$commit" "$DEPS_MESSAGE" "${files[@]}"
 }
 
 cmd_upgrade() {
