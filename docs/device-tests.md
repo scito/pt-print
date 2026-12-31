@@ -591,15 +591,15 @@ For the test of `--require-tape` with the right tape see G1 and G2 above, which 
 
 ## M16 checklist: pages, copies and cuts after the simplification of printing (FR-OUT-03, FR-OUT-05, FR-CUT, FR-PRN-04, FR-EXT-19)
 
-12 mm tape, about 40 cm in total (`docs/refactoring-plan.md`, Q-252). M16 changes how the program decides which pages it sends and where the tape is cut, not the bytes, which `crates/pt-print/tests/print_jobs.rs` compares. This checks that a real printer still agrees. First check with `pt-print --version` that the new version runs, not an installed older one. If a result differs from the expectation, run the same command with the version before M16 before looking for the error.
+12 mm tape, about 40 cm in total (`docs/refactoring-plan.md`, Q-252). M16 changes how the program decides which pages it sends and where the tape is cut, not the bytes, which `crates/pt-print/tests/print_jobs.rs` compares. This checks that a real printer still agrees. First check with `pt-print --version` that the new version runs, not an installed older one. If a result differs from the expectation, run the same command with the version before M16 before looking for the error. N1–N6 were run on Linux with v0.3.1-144-g65be243 and the updated dependencies of 888aef8.
 
 The first piece of every command but N6 is the blank tape between cutter and print head (about 22 mm, E19). Strips that are too long for one page (FR-PRN-06) would need more than 1 m of tape; they are covered only by the comparison of the bytes and by device test A3.
 
 | Test | Command | Expected | Result |
 |---|---|---|---|
-| N1 | `pt-print --no-config -U -v -s 12 --copies 2 M16` | blank piece, two labels cut from each other; `printed copy 1 of 2` and `printed copy 2 of 2`, each when its label is done | open |
-| N2 | `pt-print --no-config -B auto -v -s 12 --copies 3 --cut-every 2 M16` | blank piece, a strip of two labels that are not cut from each other, a single label; `printed copies 1-2 of 3` and `printed copy 3 of 3` | open |
-| N3 | `pt-print --no-config -U --chain --multi-label -s 12 One -C Two -C` | blank piece, two labels cut from each other; the second one is cut too and comes out, in spite of `--chain` (`-C` at the end) | open |
-| N4 | `pt-print --no-config -U --auto-cut -s 12 --copies 2 --cut-every 0 M16` | blank piece, then one strip of two labels, about 3 mm before the text (as U16) | open |
-| N5 | `pt-print --no-config -U --chain --auto-cut -s 12 A`, 10 s later `pt-print --no-config -U --auto-cut -s 12 B` | after the first command the label stays in the printer; after the second one two labels, cut from each other, no blank piece between them | open |
-| N6 | `pt-print --no-config -U -C` | a blank piece of about 25 mm is cut off | open |
+| N1 | `pt-print --no-config -U -v -s 12 --copies 2 M16` | blank piece, two labels cut from each other; `printed copy 1 of 2` and `printed copy 2 of 2`, each when its label is done | OK (2026-12-31, owner): both labels and both lines |
+| N2 | `pt-print --no-config -B auto -v -s 12 --copies 3 --cut-every 2 M16` | blank piece, a strip of two labels that are not cut from each other, a single label; `printed copies 1-2 of 3` and `printed copy 3 of 3` | OK (2026-12-31, owner): found on channel 2, strip and single label, both lines |
+| N3 | `pt-print --no-config -U --chain --multi-label -s 12 One -C Two -C` | blank piece, two labels cut from each other; the second one is cut too and comes out, in spite of `--chain` (`-C` at the end) | OK (2026-12-31, owner) |
+| N4 | `pt-print --no-config -U --auto-cut -s 12 --copies 2 --cut-every 0 M16` | blank piece, then one strip of two labels, about 3 mm before the text (as U16) | OK (2026-12-31, owner): one strip, `1 strip of 2 labels` |
+| N5 | `pt-print --no-config -U --chain --auto-cut -s 12 A`, 10 s later `pt-print --no-config -U --auto-cut -s 12 B` | after the first command the label stays in the printer; after the second one two labels, cut from each other, no blank piece between them | OK (2026-12-31, owner) |
+| N6 | `pt-print --no-config -U -C` | a blank piece of about 25 mm is cut off | OK (2026-12-31, owner) |

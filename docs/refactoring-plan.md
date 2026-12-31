@@ -1,6 +1,6 @@
 # Plan of M14 to M16: simplification of the code
 
-Order of the refactorings from the code reviews of 2026-12-30 (NFR-05, NFR-10): M14, M15 and M16 (printing) are done; the test of M16 on the device is open. The goal is simpler and more robust code with the same functions: only the steps marked **behavior** change what the user sees. The findings with their evidence are in `.claude/skills/code-health/references/backlog.md` (IDs `E…`, `R…`), the design rules D1–D16 in [`code-style.md`](code-style.md), the decisions in chapter 16 of the [specification](specification.md) (Q-242–Q-253).
+Order of the refactorings from the code reviews of 2026-12-30 (NFR-05, NFR-10): M14, M15 and M16 (printing) are done; M16 is tested on the device (2026-12-31, N1–N6 in [`device-tests.md`](device-tests.md)). The goal is simpler and more robust code with the same functions: only the steps marked **behavior** change what the user sees. The findings with their evidence are in `.claude/skills/code-health/references/backlog.md` (IDs `E…`, `R…`), the design rules D1–D16 in [`code-style.md`](code-style.md), the decisions in chapter 16 of the [specification](specification.md) (Q-242–Q-253).
 
 The status is kept in three places, updated in the commit of each step: the column "Status" below, the status line of `AGENTS.md` (last step done, next step, steps skipped) and, at the end of a phase, the header of the specification.
 
