@@ -537,7 +537,7 @@ Notes that are documented as well:
 - In `-t`, `-n` and positional texts `\uHHHH` (exactly four hexadecimal digits) and `\u{H…}` (one to six) are replaced by the character with this code point, e.g. `\u03a9`, `\u{1F512}`; upper and lower case digits. Everything else (`C:\users`, `\u20`, `\U…`, `\x…`) stays text. Deviation from the C version (NFR-01).
 - Surrogates (`\ud800`–`\udfff`), values above `10FFFF` and control characters, also line breaks: V49.
 - Not replaced: in `--text-file` and stdin (FR-TXT-08), `-Q`, `--measure-extra`, paths; with `-m` in code spans (FR-MD-07) and images (FR-MD-05), with `--latex` in formulas (FR-TEX-01).
-- The character is always text: with `-m` `\u002a` is a `*` and no marker, with `--latex` `\u0024` is a `$` and no delimiter. The text is split at `\n` first and the result is not evaluated again: `\u{5c}u2192` prints `\u2192`, `\u{5c}n` prints `\n`. As with `\n`, a backslash before it does not protect it: `\\u2192` prints `\→`.
+- The character is always text: with `-m` `\u002a` is a `*` and no marker, with `--latex` `\u0024` is a `$` and no delimiter, and `\u005c` before a formula is a `\` that does not escape its `$`. The text is split at `\n` first and the result is not evaluated again: `\u{5c}u2192` prints `\u2192`, `\u{5c}n` prints `\n`. As with `\n`, a backslash before it does not protect it: `\\u2192` prints `\→`.
 
 ### FR-TXT-02 Appending with `-n`
 - `-n` appends its line(s) to the last job if it is a text block; otherwise a new text block is created.

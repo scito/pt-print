@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! `\u` in the texts of the command line: the character with this code point (FR-TXT-01b, Q-211).
 
+use crate::literal::literal;
 use crate::markdown::{code_span_length, image_length};
 use crate::math::formula_length;
 
@@ -37,10 +38,15 @@ pub fn unescape_unicode(
                 .and_then(char::from_u32)
                 .filter(|c| !c.is_control())
                 .ok_or_else(|| InvalidCharacter(rest[..length].to_owned()))?;
-            if (markdown && character.is_ascii_punctuation()) || (latex && character == '$') {
-                out.push('\\');
+            if latex && !markdown && character == '\\' {
+                // without Markdown a backslash cannot be escaped, but it would escape a `$`
+                out.push_str(&literal("\\"));
+            } else {
+                if (markdown && character.is_ascii_punctuation()) || (latex && character == '$') {
+                    out.push('\\');
+                }
+                out.push(character);
             }
-            out.push(character);
             rest = &rest[length..];
             continue;
         }
@@ -193,6 +199,11 @@ mod tests {
         let latex = |line| unescape_unicode(line, false, true).unwrap();
         assert_eq!(latex(r"\u0024x$ $\u2192$ \u2192"), r"\$x$ $\u2192$ →");
         assert_eq!(latex(r"\$\u2192$"), r"\$→$");
+        // a backslash before a formula stays a backslash and does not escape the `$`
+        let backslash = latex(r"\u005c$x$");
+        assert_eq!(crate::plain(&backslash), r"\$x$");
+        let sections = crate::math::parse_plain(&backslash);
+        assert_eq!(sections.len(), 2, "{sections:?}");
     }
 
     #[test]
