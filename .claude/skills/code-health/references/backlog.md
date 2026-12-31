@@ -15,7 +15,6 @@ Benefit / risk: 1 low, 2 medium, 3 high. Complexity as in AGENTS.md.
 | R24 | D1 | Full option table from which clap definitions, configuration and completion are generated | 3 | 3 | high (ADR); R4 with R5 is the simpler way (Q-244) |
 | R31 | D13 | Functions above 60 lines: `Formula::new` (89), `block::render_at` (77), `math::ratex::translate` (77), `config::set` (71), `drawing::render_path` (71), `run_session` (64), `new` in `preview/captions.rs` (61). Split one when it is changed anyway | 1 | 2 | low each |
 | R52 | D1, D13 | Which print command `--overlay` or `--below` joins is worked out in three places: `check_joints` (`core/joints.rs`), `joint` (`render/job.rs`, public, used only by `core/block_rules.rs`) and `elements` (`compose/elements.rs`). Move `joint` with `is_joint` and its test to `core/joints.rs`, so that all rules of the check stand together; `elements` stays, render does not check | 1 | 1 | low: core, render |
-| R54 | D14 | `docs/architecture.md`, "Job model", does not list `Overlay`, `Below` and `Setting`; the comment of `notes` in `core/preview.rs` names only FR-OUT-10, not FR-OUT-11 | 1 | 1 | low: documents and a comment |
 
 Not a finding, although above D13: `args.rs::definition` (list of the options for `clap`, Q-244), `command::describe` (92 lines, one entry per command), the cognitive complexity 17 of the parser in `markdown/inline.rs`, and ID and strerror of `ValidationError` (R44: `id()` is a complete `match` that only tests use).
 
