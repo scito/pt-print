@@ -69,6 +69,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `-C` with `--chain`, and the cut before strips with `--auto-cut --chain`, no longer ask models without reference profile such as the PT-D460BT for chain printing, with which the printer does not cut; not tested on such a printer (FR-CUT, Q-256).
 - Long labels no longer end with `timeout while waiting for printing to complete` although they print: the program waits longer than 30 s, depending on the length (FR-STS-02).
 - `--fixed-length 1000` and `--max-length 1000` print; they gave 7087 px, one more than the maximum of 7086 px, and so the error `label is too long` (FR-LAY-01, FR-PRN-06).
+- `-W` with longer texts takes seconds instead of minutes: 80 words with `--max-length 400` about 4 s instead of 54 s; the labels stay the same (FR-LAY-05).
 
 ## [0.3.1] - 2026-12-28
 

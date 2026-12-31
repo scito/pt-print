@@ -13,7 +13,7 @@ use crate::line::{self, Line, LineFont};
 use crate::max_len::{self, Limit};
 use crate::numeric::extent;
 use crate::settings::FontSettings;
-use crate::text::{MEASURE_SUFFIX, Rendered, TextEngine, TextError};
+use crate::text::{MEASURE_SUFFIX, Rendered, SizedFace, TextEngine, TextError};
 use crate::vertical::Measures;
 
 /// A hard line of a block (`-t`, `-n`, `\n`) with its font (FR-LAY-05).
@@ -156,39 +156,58 @@ impl<'a> Wrapper<'a> {
     /// The height of the block; in one font and size only the sum of `counts` matters. For the
     /// height of any breaks all words in the same font and size are one measuring text (FR-TXT-04).
     fn height(&self, engine: &mut TextEngine, counts: &[usize], size: FontSize) -> i64 {
+        self.height_of(&self.measures(engine, size), counts)
+    }
+
+    /// The measures of the hard lines at `size`.
+    fn measures(&self, engine: &mut TextEngine, size: FontSize) -> Vec<Measures> {
         let resolution = self.style.resolution;
         let fonts: Vec<&LineFont> = self.hard.iter().map(|line| &line.font).collect();
-        let measures = engine.line_measures(&fonts, size, resolution, |engine, same, font| {
+        engine.line_measures(&fonts, size, resolution, |engine, same, font| {
             let words = same.iter().flat_map(|&index| &self.hard[index].words);
             let words: Vec<&str> = words.map(String::as_str).collect();
             let text = format!("{}{}", words.join(" "), self.suffix);
             vec![engine.measure(font, &text)]
-        });
+        })
+    }
+
+    /// The height of the block with these `measures` of the hard lines.
+    fn height_of(&self, measures: &[Measures], counts: &[usize]) -> i64 {
         let lines: Vec<Measures> = measures
             .iter()
             .zip(counts)
             .flat_map(|(measures, &count)| std::iter::repeat_n(*measures, count))
             .collect();
-        self.style.settings.block_height(&lines, resolution.across)
+        let across = self.style.resolution.across;
+        self.style.settings.block_height(&lines, across)
     }
 
-    /// The smallest number of lines of every hard line whose words fit `limit` at `size`.
-    fn fewest(
-        &mut self,
-        engine: &mut TextEngine,
-        size: FontSize,
-        limit: i64,
-    ) -> Option<Vec<usize>> {
-        let fewest = |ranges: &Vec<Vec<Option<i64>>>| {
-            partitions(ranges, i64::max, Some)
-                .iter()
-                .position(|widest| widest.is_some_and(|widest| widest <= limit))
-                .map(|index| index + 1)
+    /// The smallest number of lines of every hard line whose words fit `limit` at `size`: every
+    /// line takes as many words as fit. Only these lines are measured, not all [`Widths`].
+    fn fewest(&self, engine: &mut TextEngine, size: FontSize, limit: i64) -> Option<Vec<usize>> {
+        let resolution = self.style.resolution;
+        let fewest = |HardLine { words, font, .. }: &HardLine| {
+            let font = font.at(size, resolution);
+            let mut lines = 1;
+            let mut line = String::new();
+            for word in words {
+                let first = line.is_empty();
+                if !first {
+                    line.push(' ');
+                }
+                line.push_str(word);
+                if ink_width(engine, font, &line) <= limit {
+                    continue;
+                }
+                if first || ink_width(engine, font, word) > limit {
+                    return None;
+                }
+                lines += 1;
+                line.clone_from(word);
+            }
+            Some(lines)
         };
-        self.widths(engine, size, limit)
-            .iter()
-            .map(fewest)
-            .collect()
+        self.hard.iter().map(fewest).collect()
     }
 
     /// [`automatic`](Self::automatic) for hard lines in different fonts or sizes (Q-214): every
@@ -257,8 +276,7 @@ impl<'a> Wrapper<'a> {
                             let mut row = vec![None; words.len()];
                             for end in start..words.len() {
                                 let text = words[start..=end].join(" ");
-                                let ink = engine.measure(font, &text);
-                                let width = ink.map_or(0, |ink| i64::from(ink.width()));
+                                let width = ink_width(engine, font, &text);
                                 row[end] = Some(width);
                                 if width > limit {
                                     break;
@@ -280,6 +298,9 @@ impl<'a> Wrapper<'a> {
         let style = self.style;
         let settings = &style.settings;
         let want = i64::from(self.style.print_width);
+        // the searches try mostly the same sizes: the fewest lines that fit `limit` and the
+        // measures at each of them
+        let mut tried: HashMap<FontSize, (Option<usize>, Vec<Measures>)> = HashMap::new();
         let mut best: Option<(FontSize, usize)> = None;
         for lines in self.hard.len()..=self.most_lines() {
             if !self.height_fits(engine, &[lines], settings.min_size()) {
@@ -290,10 +311,13 @@ impl<'a> Wrapper<'a> {
                 settings.min_size(),
                 settings.max_size(),
                 |engine, size| {
-                    let fits = widest(self.widths(engine, size, limit), lines)
-                        .is_some_and(|widest| widest <= limit);
-                    if fits {
-                        self.height(engine, &[lines], size)
+                    let (fewest, measures) = tried.entry(size).or_insert_with(|| {
+                        let fewest = self.fewest(engine, size, limit);
+                        let lines = fewest.map(|counts| counts.iter().sum());
+                        (lines, self.measures(engine, size))
+                    });
+                    if fewest.is_some_and(|fewest| fewest <= lines) {
+                        self.height_of(measures, &[lines])
                     } else {
                         i64::MAX
                     }
@@ -315,9 +339,7 @@ impl<'a> Wrapper<'a> {
         if self.mixed {
             return self.wrap_mixed(engine, size, limit);
         }
-        let lines = (self.hard.len()..=self.most_lines()).find(|&lines| {
-            widest(self.widths(engine, size, limit), lines).is_some_and(|widest| widest <= limit)
-        })?;
+        let lines = self.fewest(engine, size, limit)?.iter().sum();
         self.wrap(engine, size, lines, limit)
     }
 
@@ -384,6 +406,12 @@ impl<'a> Wrapper<'a> {
         context.tolerate(error)?;
         Ok(block.map(|bitmap| max_len::fit_to(&bitmap, limit_px, self.style.align())))
     }
+}
+
+/// The ink width of `text`, 0 without ink.
+fn ink_width(engine: &mut TextEngine, font: SizedFace<'_>, text: &str) -> i64 {
+    let ink = engine.measure(font, text);
+    ink.map_or(0, |ink| i64::from(ink.width()))
 }
 
 /// The smallest widest line of `lines` lines (Q-132 (5)(b)); `None` if the words cannot be
