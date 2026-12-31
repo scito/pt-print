@@ -72,6 +72,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `-W` with longer texts takes seconds instead of minutes: 80 words with `--max-length 400` about 4 s instead of 54 s; the labels stay the same (FR-LAY-05).
 - A Bluetooth port that another program has open is no longer reported as `device not found` on Windows and macOS; the message has the text of the system, e.g. `Access is denied.` (FR-PLT-02).
 - Scaled images with transparency no longer get dark dots at their edges, from the invisible color of transparent pixels (FR-IMG-04, FR-EXT-11). Single dots of such labels change.
+- `--show-config` with `--debug`, `-v` or `-q` shows `quiet` and `debug` as they are in effect; with the other one in the configuration file the output was not a valid configuration (FR-CFG-05).
 
 ## [0.3.1] - 2026-12-28
 

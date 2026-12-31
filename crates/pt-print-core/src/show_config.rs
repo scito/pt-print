@@ -26,10 +26,13 @@ pub enum GivenValue {
 /// keys without a value. Keys of options that `platform` hides are left out.
 ///
 /// `file`: the file and its text, already checked by [`crate::parse_config`]; `given`: the values
-/// of the command line by key.
+/// of the command line by key; `debug_and_quiet`: both as they are in effect
+/// ([`crate::debug_and_quiet`]), as an option of the command line can switch off the other one of
+/// the file.
 pub fn show_config(
     file: Option<(&Path, &str)>,
     given: &[(OptionId, GivenValue)],
+    (debug, quiet): (bool, bool),
     platform: Platform,
     all: bool,
 ) -> String {
@@ -47,8 +50,15 @@ pub fn show_config(
             .rev()
             .filter(|(given_key, _)| *given_key == option)
             .find_map(|(_, value)| to_toml(option, value));
+        let switched_off = match option {
+            OptionId::Debug => !debug,
+            OptionId::Quiet => !quiet,
+            _ => false,
+        };
         let line = if let Some(value) = from_command_line {
             Some((value, "command line"))
+        } else if switched_off && table.get(key) == Some(&Value::Boolean(true)) {
+            Some((Value::Boolean(false), "command line"))
         } else if let Some(value) = table.get(key) {
             Some((value.clone(), "config file"))
         } else if all {
@@ -184,6 +194,7 @@ mod tests {
         let text = show_config(
             Some((Path::new("c.toml"), file)),
             &given,
+            (false, false),
             Platform::Linux,
             false,
         );
@@ -199,7 +210,7 @@ mod tests {
              margin = \"20px\"  # command line\n"
         );
         // -v: every key, the defaults and those without one
-        let all = show_config(None, &[], Platform::Linux, true);
+        let all = show_config(None, &[], (false, false), Platform::Linux, true);
         assert!(
             all.starts_with("# no config file\nfont = \"auto\"  # default\n"),
             "{all}"
@@ -211,7 +222,7 @@ mod tests {
             all.contains("bt-address") && !all.contains("bt-port"),
             "{all}"
         );
-        let windows = show_config(None, &[], Platform::Windows, true);
+        let windows = show_config(None, &[], (false, false), Platform::Windows, true);
         assert!(!windows.contains("bt-address") && windows.contains("bt-port"));
     }
 

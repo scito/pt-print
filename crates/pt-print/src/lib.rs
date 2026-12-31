@@ -292,6 +292,7 @@ fn show_config(
     pt_print_core::show_config(
         config.file.as_deref().zip(text),
         &arguments.config_given,
+        debug_and_quiet(arguments, config),
         platform,
         arguments.verbose,
     )

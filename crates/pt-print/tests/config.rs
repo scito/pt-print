@@ -427,3 +427,47 @@ fn fr_ext_19_keys_of_the_readme() {
         .collect();
     assert_eq!(keys, known);
 }
+
+/// FR-CFG-05: a switch of the command line that switches off the other one of the file (FR-CLI-12)
+/// also does so in the output, which stays a valid file.
+#[test]
+fn fr_cfg_05_debug_and_quiet_as_in_effect() {
+    for (file, option, shown) in [
+        (
+            "quiet = true\n",
+            "--debug",
+            "debug = true  # command line\nquiet = false  # command line\n",
+        ),
+        ("quiet = true\n", "-v", "\nquiet = false  # command line\n"),
+        (
+            "debug = true\n",
+            "-q",
+            "debug = false  # command line\nquiet = true  # command line\n",
+        ),
+        (
+            "quiet = true\n",
+            "--chain",
+            "\nquiet = true  # config file\n",
+        ),
+        (
+            "quiet = false\n",
+            "--debug",
+            "\nquiet = false  # config file\n",
+        ),
+    ] {
+        let (_dir, path) = config(file);
+        let outcome = CliRunner::new()
+            .config_path(&path)
+            .invoke(["--show-config", option]);
+        assert_eq!(outcome.code, 0, "{outcome:?}");
+        assert!(
+            outcome.stdout.contains(shown),
+            "{file}{option}: {outcome:?}"
+        );
+        let (_dir, copied) = config(&outcome.stdout);
+        let again = CliRunner::new()
+            .config_path(&copied)
+            .invoke(["--show-config"]);
+        assert_eq!(again.code, 0, "{again:?}");
+    }
+}
