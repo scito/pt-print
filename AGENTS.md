@@ -127,6 +127,7 @@ Every analysis or proposal of a change states its estimated complexity, before a
 2. Update architecture docs, README, man page and this file in the same step. A new or changed feature also updates the table "Comparison with related projects" in `README.md` (and its date).
 3. Record open points as question `Q-nn` in chapter 16 of the specification instead of deciding them silently.
 4. Conventional Commits, small PRs.
+5. Before committing a larger change, review it with the skill `diff-review` (`.claude/skills/diff-review/`): it checks a diff, commit or range against the specification, D1–D16, tests and documentation, and only reports. The whole project is checked by the skill `code-health`.
 
 ## Testing without hardware
 
