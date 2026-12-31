@@ -4,10 +4,11 @@
 use pt_print_render::{Angle, FontSize, Job, JobSettings, Setting, joint};
 
 use crate::global::Switch;
+use crate::joints::joint_option;
 use crate::options::OptionId;
 use crate::request::Settings;
 use crate::settings::setting_option;
-use crate::validate::{ValidationError, joint_option};
+use crate::validate::ValidationError;
 
 /// V15–V20, V30–V34, V36–V39, V48, V62, V63: the settings of every text block, after the configuration keys
 /// and the options before it (FR-CLI-03, Q-143, Q-144 (3), Q-147).

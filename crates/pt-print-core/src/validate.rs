@@ -15,6 +15,7 @@ use crate::entry::Entry;
 use crate::font_query::valid_filters;
 use crate::global::{Auto, GlobalOptions, Switch};
 use crate::jobs::{label_settings, split_escaped};
+use crate::joints::check_joints;
 use crate::options::OptionId;
 use crate::platform::Platform;
 use crate::records::{Filler, MAX_RECORDS, Records, Source, UnknownPlaceholder};
@@ -251,12 +252,9 @@ impl ValidationError {
             Self::SettingInsideBlock(_) => "V26",
             Self::DifferentValues(_) => "V44",
             Self::CutWithoutMultiLabel => "V45",
-            Self::NothingBefore(OptionId::Below) => "V59",
-            Self::NothingBefore(_) => "V46",
-            Self::NothingAfter(OptionId::Below) => "V60",
-            Self::NothingAfter(_) => "V47",
-            Self::JoinedWith(OptionId::Below, _) => "V62",
-            Self::JoinedWith(..) => "V48",
+            Self::NothingBefore(joint) => by_joint(*joint, "V46", "V59"),
+            Self::NothingAfter(joint) => by_joint(*joint, "V47", "V60"),
+            Self::JoinedWith(joint, _) => by_joint(*joint, "V48", "V62"),
             Self::BelowWithOverlay => "V61",
             Self::RowGapWithoutBelow => "V63",
             Self::InvalidCharacter(_) => "V49",
@@ -304,6 +302,15 @@ impl ValidationError {
             Self::NotSupported(_) => "V25",
             Self::InvalidLpOptions(_) => "FR-LP-02",
         }
+    }
+}
+
+/// The rule about `--overlay` or the same one about `--below`.
+fn by_joint(joint: OptionId, overlay: &'static str, below: &'static str) -> &'static str {
+    if joint == OptionId::Below {
+        below
+    } else {
+        overlay
     }
 }
 
@@ -383,11 +390,11 @@ fn check_job_lengths(jobs: &[Job]) -> Result<(), ValidationError> {
 
 /// Applies all rules and merges the command line with the configuration (FR-CLI-06, FR-CFG-03).
 ///
-/// Checks run in this order: `--config`/`--no-config`, V29, V25, V46, V47, V26 or V45 and V44; the
-/// rules of the whole call (V42, V1, V2, V52, V4, V27, V35, V56, V40, V41, V7, V8, V9, V10, V11,
-/// V28, V12, V13); its settings (V21, V22, V23, V58); the text blocks (V48, V36, V38, V17, V34,
-/// V16, V30, V15, V18, V20, V39, V31, V32, then V33, V37, V19); the action (V43); the texts (V55,
-/// V54, V49, V53). The first violation is returned.
+/// Checks run in this order: `--config`/`--no-config`, V29, V25, V46, V47 and V59–V61, V26 or V45
+/// and V44; the rules of the whole call (V42, V1, V2, V52, V4, V27, V35, V56, V40, V41, V7, V8, V9,
+/// V10, V11, V28, V12, V13); its settings (V21, V22, V23, V58); the print commands (V48 and V62,
+/// then for text blocks V36, V38, V17, V34, V16, V30, V15, V18, V20, V39, V31, V32, then V33, V37,
+/// V63, V19); the action (V43); the texts (V55, V54, V49, V53). The first violation is returned.
 ///
 /// # Errors
 /// The first violated rule as [`ValidationError`].
@@ -576,56 +583,6 @@ fn has_font_file(jobs: &[Job], config: &ConfigValues) -> bool {
         })
         .chain(from_file)
         .any(|font| is_font_file(font))
-}
-
-/// The option of a job that joins two print commands.
-pub(crate) fn joint_option(job: &Job) -> Option<OptionId> {
-    match job {
-        Job::Overlay(_) => Some(OptionId::Overlay),
-        Job::Below(_) => Some(OptionId::Below),
-        Job::Text(_)
-        | Job::Image { .. }
-        | Job::Cutmark
-        | Job::Pad(_)
-        | Job::VLine(_)
-        | Job::QrCode(_)
-        | Job::SvgPath(_)
-        | Job::Setting(_) => None,
-    }
-}
-
-/// V46, V47, V59–V61: `--overlay` and `--below` stand between two print commands of the same label
-/// (FR-OUT-10, FR-OUT-11), only one of the two in an element.
-fn check_joints(entries: &[Entry]) -> Result<(), ValidationError> {
-    // whether there is a print command before, the option that joined it, and the one after it
-    let mut before = false;
-    let mut joined = None;
-    let mut joint = None;
-    for entry in entries {
-        let option = match entry {
-            Entry::Job(job) => joint_option(job),
-            Entry::File(_) | Entry::Cut => None,
-        };
-        if let (Some(waiting), true) = (joint, option.is_some() || *entry == Entry::Cut) {
-            return Err(ValidationError::NothingAfter(waiting));
-        }
-        if let Some(option) = option {
-            if !before {
-                return Err(ValidationError::NothingBefore(option));
-            }
-            if joined.is_some_and(|joined| joined != option) {
-                return Err(ValidationError::BelowWithOverlay);
-            }
-            joint = Some(option);
-        } else if *entry == Entry::Cut {
-            (before, joined) = (false, None);
-        } else if entry.is_print_command() {
-            (before, joined, joint) = (true, joint, None);
-        }
-    }
-    joint.map_or(Ok(()), |waiting| {
-        Err(ValidationError::NothingAfter(waiting))
-    })
 }
 
 /// With `--multi-label` the arguments as given; settings apply from their position and `-C`

@@ -16,6 +16,7 @@ mod entry;
 mod font_query;
 mod global;
 mod jobs;
+mod joints;
 mod lists;
 mod lp;
 mod options;

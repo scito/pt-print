@@ -265,7 +265,8 @@ fn finish(
 /// Text, an image, a QR code, a vertical line or a drawing, rendered into the space between the
 /// `--vmargin` margins and placed below the top one (FR-OUT-06). `style` carries the alignment and
 /// the vertical placement in effect, `place` the space at the top and bottom, with `--frame` up
-/// to the content of the frame (FR-OUT-09), with `--below` up to the row (FR-OUT-11). Also the automatic font size of a text block.
+/// to the content of the frame (FR-OUT-09), with `--below` up to the row (FR-OUT-11). Also the
+/// automatic font size of a text block.
 fn between_margins(
     context: &mut Context<'_>,
     job: &Job,
@@ -293,65 +294,90 @@ fn between_margins(
     }
     let part = match job {
         // Images and QR codes keep their size on the tape (FR-PRN-07).
-        Job::Image { path, scaled } => {
-            let image = image::load(
-                context.images,
-                path,
-                scaled.then_some(space),
-                inner.settings.image_conversion(),
-                style.resolution.stretch(),
-            )?;
-            let limit = match place.row {
-                Some(_) => ImageSpace::Row,
-                None if top > 0 || bottom > 0 => ImageSpace::Margins,
-                None => ImageSpace::Tape,
-            };
-            let image = fit_image(context, image, path, &inner, limit)?;
-            if place.row.is_some() {
-                // centered in its row, otherwise at the top (Q-257 (6))
-                let above = (space - image.height()) / 2;
-                image.placed(image.width(), space, 0, above)
-            } else {
-                image
-            }
-        }
-        Job::QrCode(text) => {
-            let (above, below) = place.white;
-            let across = Across {
-                space,
-                above,
-                below,
-            };
-            let code = qr::render_qr(text, style.qr_ecc, across, around.neighbours)?;
-            context.notes.qr_module = Some(code.module);
-            if code.module == 1 {
-                context.tolerate_once(QrError::SmallModules {
-                    dpi: style.resolution.across,
-                })?;
-            }
-            code.bitmap.stretch_along(style.resolution.stretch())
-        }
+        Job::Image { path, scaled } => image_job(context, path, *scaled, &inner, place)?,
+        Job::QrCode(text) => qr_job(context, text, &inner, place, around.neighbours)?,
         // px count raster lines, as for `--pad` (FR-MRK-04, Q-152 (3)).
         Job::VLine(length) => marks::vline(space, length.to_px(style.resolution.along).max(1)),
-        Job::SvgPath(data) => {
-            let settings = &inner.settings;
-            let draw = DrawStyle {
-                viewbox: settings.draw_viewbox,
-                stroke: settings.draw_stroke,
-                fill: settings.draw_fill,
-                resolution: style.resolution,
-                force: style.force,
-            };
-            let (drawing, outside) = drawing::render_path(data, space, &draw)?;
-            if !outside.is_empty() {
-                context.notes.sides = outside;
-                context.tolerate(DrawError::Outside(data.clone()))?;
-            }
-            drawing
-        }
+        Job::SvgPath(data) => drawing_job(context, data, &inner)?,
         _ => return Ok((Bitmap::new(0, 0), None)),
     };
     Ok((with_margins(part, top, bottom), None))
+}
+
+/// An image (FR-IMG); `style` with the space for it as print width.
+fn image_job(
+    context: &mut Context<'_>,
+    path: &std::path::Path,
+    scaled: bool,
+    style: &LabelStyle,
+    place: &Place,
+) -> Result<Bitmap, RenderError> {
+    let space = style.print_width;
+    let image = image::load(
+        context.images,
+        path,
+        scaled.then_some(space),
+        style.settings.image_conversion(),
+        style.resolution.stretch(),
+    )?;
+    let limit = match place.row {
+        Some(_) => ImageSpace::Row,
+        None if place.margins != (0, 0) => ImageSpace::Margins,
+        None => ImageSpace::Tape,
+    };
+    let image = fit_image(context, image, path, style, limit)?;
+    if place.row.is_none() {
+        return Ok(image);
+    }
+    // centered in its row, otherwise at the top (Q-257 (6))
+    let above = (space - image.height()) / 2;
+    Ok(image.placed(image.width(), space, 0, above))
+}
+
+/// A QR code (FR-QR-01); `style` with the space for it as print width.
+fn qr_job(
+    context: &mut Context<'_>,
+    text: &str,
+    style: &LabelStyle,
+    place: &Place,
+    neighbours: Neighbours,
+) -> Result<Bitmap, RenderError> {
+    let (above, below) = place.white;
+    let across = Across {
+        space: style.print_width,
+        above,
+        below,
+    };
+    let code = qr::render_qr(text, style.qr_ecc, across, neighbours)?;
+    context.notes.qr_module = Some(code.module);
+    if code.module == 1 {
+        context.tolerate_once(QrError::SmallModules {
+            dpi: style.resolution.across,
+        })?;
+    }
+    Ok(code.bitmap.stretch_along(style.resolution.stretch()))
+}
+
+/// A drawing from SVG path data (FR-EXT-06); `style` with the space for it as print width.
+fn drawing_job(
+    context: &mut Context<'_>,
+    data: &str,
+    style: &LabelStyle,
+) -> Result<Bitmap, RenderError> {
+    let settings = &style.settings;
+    let draw = DrawStyle {
+        viewbox: settings.draw_viewbox,
+        stroke: settings.draw_stroke,
+        fill: settings.draw_fill,
+        resolution: style.resolution,
+        force: style.force,
+    };
+    let (drawing, outside) = drawing::render_path(data, style.print_width, &draw)?;
+    if !outside.is_empty() {
+        context.notes.sides = outside;
+        context.tolerate(DrawError::Outside(data.to_owned()))?;
+    }
+    Ok(drawing)
 }
 
 /// A text block between the margins (FR-LAY); `style` with the space between them as print width,
@@ -638,6 +664,62 @@ mod tests {
         assert_eq!(sizes(&ends), [(0, width), (100 - width, 100)]);
         let start = (100 - width) / 2;
         assert_eq!(sizes(&[base(), over(), text()]), [(start, start + width)]);
+    }
+
+    /// The contents of a stack for the preview: the text in each row with its size, and the dots
+    /// cut off by `-f` at the edges of its row.
+    #[test]
+    fn fr_prv_01_contents_of_a_stack() {
+        let stack = [
+            Job::Text(vec!["H".into()].into()),
+            Job::Below(None),
+            Job::Text(vec!["HHH".into()].into()),
+        ];
+        let contents = |settings: Vec<Setting>| {
+            let style = LabelStyle {
+                print_width: 76,
+                force: true,
+                ..style()
+            }
+            .with(settings);
+            let label = render_with_margins(
+                &stack,
+                &style,
+                &mut SystemFonts::default(),
+                &mut FileImageSource::new(std::io::empty()),
+                &mut Vec::new(),
+            );
+            label.unwrap().unwrap().contents
+        };
+        let fitting = contents(Vec::new());
+        let [(first, size), (second, other)] = &fitting.sizes[..] else {
+            panic!("{fitting:?}");
+        };
+        // the same size, the shorter one centered above the longer one: one bracket
+        assert!(matches!(size, crate::Size::Font(_)) && size == other);
+        let free = second.1 - (first.1 - first.0);
+        assert_eq!((second.0, first.0), (0, free / 2));
+        assert!(!fitting.clipped && fitting.cuts.is_empty());
+
+        let large = FontSetting::Size(crate::FontSize::points(40));
+        let clipped = contents(vec![Setting::Font(large)]);
+        assert!(clipped.clipped);
+        // rows 0..37 and 39..76
+        let mut edges: Vec<(Side, (u32, u32))> = clipped
+            .cuts
+            .iter()
+            .map(|cut| (cut.side, cut.rows))
+            .collect();
+        edges.dedup();
+        assert_eq!(
+            edges,
+            [
+                (Side::Top, (0, 1)),
+                (Side::Bottom, (36, 37)),
+                (Side::Top, (39, 40)),
+                (Side::Bottom, (75, 76)),
+            ]
+        );
     }
 
     #[test]
