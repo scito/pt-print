@@ -70,6 +70,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Long labels no longer end with `timeout while waiting for printing to complete` although they print: the program waits longer than 30 s, depending on the length (FR-STS-02).
 - `--fixed-length 1000` and `--max-length 1000` print; they gave 7087 px, one more than the maximum of 7086 px, and so the error `label is too long` (FR-LAY-01, FR-PRN-06).
 - `-W` with longer texts takes seconds instead of minutes: 80 words with `--max-length 400` about 4 s instead of 54 s; the labels stay the same (FR-LAY-05).
+- A Bluetooth port that another program has open is no longer reported as `device not found` on Windows and macOS; the message has the text of the system, e.g. `Access is denied.` (FR-PLT-02).
 
 ## [0.3.1] - 2026-12-28
 

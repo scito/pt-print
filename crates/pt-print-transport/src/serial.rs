@@ -177,8 +177,11 @@ impl ByteStream for SerialPort {
 fn port_error(error: serialport::Error) -> TransportError {
     match error.kind {
         ErrorKind::Io(kind) => io_error(&io::Error::new(kind, error.description)),
-        ErrorKind::NoDevice => TransportError::NotFound,
-        ErrorKind::InvalidInput | ErrorKind::Unknown => TransportError::Io(error.description),
+        // also a port that another program has open (`ERROR_ACCESS_DENIED`, `EBUSY`): the text of
+        // the system tells it from a missing one
+        ErrorKind::NoDevice | ErrorKind::InvalidInput | ErrorKind::Unknown => {
+            TransportError::Io(error.description)
+        }
     }
 }
 
@@ -256,7 +259,10 @@ mod tests {
     fn fr_plt_02_port_is_exclusive() {
         let (_printer, path, _slave) = pty();
         let _first = SerialPort::open(&path).unwrap();
-        assert!(SerialPort::open(&path).is_err());
+        // busy, not missing
+        let error = SerialPort::open(&path).unwrap_err();
+        assert!(matches!(error, TransportError::Io(_)), "{error:?}");
+        assert_ne!(error.to_string(), TransportError::NotFound.to_string());
     }
 
     #[test]
