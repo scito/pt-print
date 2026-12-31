@@ -49,6 +49,22 @@ fn fr_ins_05_rpm_spec_version_follows_cargo() {
     );
 }
 
+/// Source archives (COPR, Homebrew) carry the commit for `--version -v` (FR-CLI-05, Q-254).
+#[test]
+fn fr_cli_05_source_archives_carry_the_commit() {
+    assert!(
+        read(".gitattributes")
+            .lines()
+            .any(|line| line == "crates/pt-print/commit.txt export-subst")
+    );
+    // the placeholder in the repository, `<hash> <date>` in a source archive
+    let commit = read("crates/pt-print/commit.txt");
+    assert!(
+        commit == "$Format:%H %cs$\n" || commit.trim().split(' ').count() == 2,
+        "{commit}"
+    );
+}
+
 #[test]
 fn fr_ins_05_rpm_spec_ships_binary_man_page_udev_rule_and_docs() {
     let spec = read("packaging/rpm/pt-print.spec");

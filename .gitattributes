@@ -4,3 +4,5 @@
 *.png binary
 *.ttf binary
 *.bin binary
+# `git archive` and the source archives of GitHub fill in the commit (FR-CLI-05, Q-254).
+crates/pt-print/commit.txt export-subst

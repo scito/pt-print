@@ -1646,14 +1646,32 @@ fn fr_ext_19_version_verbose() {
             .iter()
             .map(|line| line.split(": ").next().unwrap())
             .collect();
-        assert_eq!(keys, ["target", "rustc", "fonts", "unicode", "config file"]);
+        assert_eq!(
+            keys,
+            [
+                "commit",
+                "target",
+                "rustc",
+                "fonts",
+                "unicode",
+                "config file"
+            ]
+        );
+        // `<hash> (<date>)`; `unknown` without Git and outside a source archive (Q-254)
+        let commit = lines[1].strip_prefix("commit: ").unwrap();
+        if commit != "unknown" {
+            let (hash, date) = commit.split_once(' ').unwrap();
+            assert!(hash.len() >= 40, "{commit}");
+            assert!(hash.chars().all(|c| c.is_ascii_hexdigit()), "{commit}");
+            assert_eq!(date.len(), "(2026-12-31)".len(), "{commit}");
+        }
         assert!(
-            lines[3].starts_with("fonts: Roboto 3.016, Roboto Mono "),
+            lines[4].starts_with("fonts: Roboto 3.016, Roboto Mono "),
             "{}",
-            lines[3]
+            lines[4]
         );
         assert_eq!(
-            lines[5],
+            lines[6],
             "config file: /home/x/.config/pt-print/config.toml"
         );
     }

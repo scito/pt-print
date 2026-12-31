@@ -575,6 +575,8 @@ pub fn connected_list(printers: &[ConnectedPrinter], verbose: bool) -> String {
 /// What `--version -v` shows besides the version (FR-EXT-19).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Build {
+    /// The commit, `<hash> (<commit date>)` or `unknown`.
+    pub commit: &'static str,
     /// The target triple, e.g. `x86_64-unknown-linux-gnu`.
     pub target: &'static str,
     /// `rustc --version` without `rustc `.
@@ -603,7 +605,8 @@ pub fn version(version: &str, build: Option<&Build>) -> String {
         );
         let _ = write!(
             text,
-            "target: {}\nrustc: {}\nfonts: {}\nunicode: {}\nconfig file: {config}\n",
+            "commit: {}\ntarget: {}\nrustc: {}\nfonts: {}\nunicode: {}\nconfig file: {config}\n",
+            build.commit,
             build.target,
             build.rustc,
             fonts.join(", "),

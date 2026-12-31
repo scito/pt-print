@@ -5,18 +5,16 @@
 
 use std::process::Command;
 
+/// `<hash> <date>` in a source archive, otherwise the placeholder `$Format:…$` (`export-subst` in
+/// `.gitattributes`).
+const COMMIT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/commit.txt");
+
 fn main() {
-    let describe = Command::new("git")
-        .args(["describe", "--tags", "--always", "--dirty"])
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .and_then(|output| String::from_utf8(output.stdout).ok())
-        .map(|text| text.trim().to_owned())
-        .filter(|text| !text.is_empty());
-    let version = describe.unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned());
+    let version = git(&["describe", "--tags", "--always", "--dirty"])
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned());
     println!("cargo:rustc-env=PT_PRINT_VERSION={version}");
-    // `--version -v` (FR-EXT-19): the target and the compiler of this build
+    // `--version -v` (FR-EXT-19): the commit, the target and the compiler of this build
+    println!("cargo:rustc-env=PT_PRINT_COMMIT={}", commit());
     let target = std::env::var("TARGET").unwrap_or_default();
     println!("cargo:rustc-env=PT_PRINT_TARGET={target}");
     let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
@@ -27,6 +25,7 @@ fn main() {
         .and_then(|output| String::from_utf8(output.stdout).ok())
         .map_or_default(|text| text.trim().trim_start_matches("rustc ").to_owned());
     println!("cargo:rustc-env=PT_PRINT_RUSTC={rustc}");
+    println!("cargo:rerun-if-changed={COMMIT}");
     println!("cargo:rerun-if-changed=../../.git/HEAD");
     println!("cargo:rerun-if-changed=../../.git/refs");
     println!("cargo:rerun-if-changed=../../.git/index");
@@ -34,6 +33,32 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         windows_resource(&version);
     }
+}
+
+/// The trimmed output of `git`; `None` without Git, without a repository or without output.
+fn git(args: &[&str]) -> Option<String> {
+    Command::new("git")
+        .args(args)
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+}
+
+/// `<hash> (<commit date>)` of the source (FR-CLI-05, Q-254). A source archive comes first: it may
+/// be unpacked inside another repository.
+fn commit() -> String {
+    std::fs::read_to_string(COMMIT)
+        .ok()
+        .filter(|text| !text.starts_with("$Format"))
+        .or_else(|| git(&["log", "-1", "--no-show-signature", "--format=%H %cs"]))
+        .and_then(|text| {
+            let (hash, date) = text.trim().split_once(' ')?;
+            Some(format!("{hash} ({date})"))
+        })
+        .unwrap_or_else(|| "unknown".to_owned())
 }
 
 const ICON: &str = concat!(

@@ -223,6 +223,7 @@ fn list_printers(listed: Printers, verbose: bool, env: &mut Env<'_>) -> Shown {
 /// `--version`, with `-v` the build (FR-CLI-05, FR-EXT-19).
 fn version(verbose: bool, env: &Env<'_>) -> String {
     let build = verbose.then(|| messages::Build {
+        commit: env!("PT_PRINT_COMMIT"),
         target: env!("PT_PRINT_TARGET"),
         rustc: env!("PT_PRINT_RUSTC"),
         fonts: pt_print_core::embedded_fonts(),
