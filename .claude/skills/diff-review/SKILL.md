@@ -1,6 +1,6 @@
 ---
 name: diff-review
-description: Reviews a single change of pt-print (uncommitted changes, a commit or a commit range) against the project rules, i.e. specification, design rules D1–D16, tests and documentation, and reports verified findings. Use it whenever the user asks to review a diff, a change, a commit or a branch ("Änderungen prüfen", "Diff reviewen", "Commit prüfen"), or before committing a larger change, even if the skill is not named. Not for the whole project (use code-health).
+description: Reviews a single change of pt-print (uncommitted changes, a commit or a commit range) against the project rules, i.e. specification, design rules D1–D16, tests and documentation, and reports verified findings. Use it whenever the user asks to review a diff, a change, a commit or a branch ("Änderungen prüfen", "Diff reviewen", "Commit prüfen"), or before pushing a larger change, even if the skill is not named. Not for the whole project (use code-health).
 argument-hint: "[commit or range, e.g. HEAD~3..HEAD]"
 context: fork
 agent: general-purpose
