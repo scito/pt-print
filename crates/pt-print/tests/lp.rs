@@ -145,3 +145,28 @@ fn fr_lp_01_transport_and_options_from_the_config_file() {
     assert_eq!(outcome.stdout, REQUEST_ID);
     assert_eq!(only_job(&runner).args, ["-d", "Label"]);
 }
+
+/// The jobs that `lp` took before an error can be canceled only if their IDs are shown.
+#[test]
+fn fr_lp_01_jobs_before_an_error_are_shown() {
+    let args = ["-L", "--sequence", "1:4", "P{n}"];
+    let failing = || {
+        CliRunner::new()
+            .lp_accepts(2)
+            .lp_result(Err(SpoolError::NotFound))
+    };
+    let outcome = failing().invoke(args);
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+    assert!(
+        outcome
+            .stdout
+            .ends_with("request id is PT-1 (1 file(s))\nrequest id is PT-2 (1 file(s))\n"),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        outcome.stderr,
+        "lp command not found\nstopped at {n} = 3 (3 of 4)\n"
+    );
+    let quiet = failing().invoke(["-q"].into_iter().chain(args));
+    assert_eq!(quiet.stdout, "", "{quiet:?}");
+}

@@ -7,11 +7,12 @@ use pt_print_render::RenderEvent;
 
 use super::connect::ConnectedPrinter;
 use crate::OptionId;
+use crate::output::PngWritten;
 use crate::preview::{LabelLengths, LongLabel};
 use crate::records::RecordPlace;
 
 /// Something the user should see, in the order it happens.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     /// From rendering (font size, font file, font config warning).
     Render(RenderEvent),
@@ -55,6 +56,11 @@ pub enum Event {
     LabelLengths(LabelLengths),
     /// `-w`, `-L` without `--preview`: a label longer than a printer prints (FR-PRN-06).
     LongerThanMaximum(LongLabel),
+    /// `-w`: a file is written (FR-OUT-02); at once, so that an error later does not hide it.
+    Written(PngWritten),
+    /// `-L`: what `lp` wrote to stdout for a job, unchanged (FR-LP-01, Q-65); at once as
+    /// [`Event::Written`].
+    Spooled(Vec<u8>),
     /// `image size (Wpx x Hpx)` before each page (FR-PRN-02).
     ImageSize {
         /// Label length.

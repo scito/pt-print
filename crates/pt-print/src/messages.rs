@@ -145,6 +145,7 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
     let out = |text: String| Some((Stream::Out, text));
     match event {
         Event::Render(event) => out(render_event(event, debug)?),
+        Event::Written(written) => out(png_written(written)),
         Event::Found(printer) => Some((
             Stream::Err,
             format!(
@@ -191,7 +192,8 @@ pub fn event(event: &Event, debug: bool) -> Option<(Stream, String)> {
         }
         Event::Wire(line) if debug => out(format!("debug: {line}")),
         Event::LabelDone { label, printed } => out(label_done(label, *printed)),
-        Event::Offset { .. } | Event::Wire(_) => None,
+        // the output of `lp` is no text: passed through as bytes
+        Event::Spooled(_) | Event::Offset { .. } | Event::Wire(_) => None,
     }
 }
 
@@ -209,7 +211,7 @@ fn label_done(label: &DoneLabel, printed: bool) -> String {
 }
 
 /// `printing '<file>' requires X.X mm of tape` (FR-OUT-02).
-pub fn png_written(written: &PngWritten) -> String {
+fn png_written(written: &PngWritten) -> String {
     format!(
         "printing '{}' requires {:.1} mm of tape",
         written.path.display(),

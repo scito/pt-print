@@ -138,7 +138,7 @@ sequenceDiagram
     core->>sp: print(PNG, [--lp-options split with shlex, -n copies])
     sp->>sp: temporary directory, lp <args> <file>, directory removed
     sp-->>core: stdout of lp, or "lp command not found" / "lp command exited <n>: <output>"
-    core-->>cli: Outcome::Spooled → lp output unchanged on stdout (Q-65)
+    core-->>cli: Event::Spooled per call → lp output unchanged on stdout (Q-65)
 ```
 
 What lies around the label is decided in `core`: `PrinterLabels` in `printer::show` renders the labels and holds margins and the plan of the pages for both the preview and the print job, so that the two do not diverge. `printer::plan::PrintPlan` decides, without a printer, which pages a job has, where the tape is cut and after which pages the program waits (FR-OUT-03, FR-OUT-05, FR-CUT); `print_pages` only sends them. Whether the printer cuts by itself is one value of the plan, `AutoCut` in `protocol::session`, checked against the device there; the session sends it the same way for both profiles. The pages are an iterator, as there can be 4294967295 copies. `render::preview` only draws lengths in dots and knows no printer (FR-PRV-01, Q-192). What the preview says about a label besides its lengths comes with its image as `Contents`: `render::contents` takes the sizes with their columns and the errors that `-f` turned into warnings from the `RenderEvent`s of each job, and finds the black dots at the sides that were cut. `preview::captions` finds places for the sizes above the label before the image is created, as the rest goes to its header. The tape used is computed in `core::preview` from the strips of the same plan.

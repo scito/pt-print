@@ -24,7 +24,6 @@ use pt_print_protocol::{
 use pt_print_protocol::status::StopReason;
 
 use crate::global::Switch;
-use crate::lp::Spooled;
 use crate::output::{PngWritten, Ports, UseCaseError, show, write_labels, write_png};
 use crate::preview::MinimumLength;
 use crate::request::{Action, KnownWidth, LabelRequest, OutputTarget, PrinterTarget, WidthSource};
@@ -94,8 +93,8 @@ pub enum Outcome {
         /// Pages sent (0 = nothing to render).
         pages: u32,
     },
-    /// Handed to `lp` (FR-LP-01); `None` if there was nothing to render.
-    Spooled(Option<Spooled>),
+    /// Handed to `lp` (FR-LP-01), unless there was nothing to render.
+    Spooled,
 }
 
 /// Runs a request (FR-OUT-02/03, FR-CUT, FR-INF-01).
@@ -135,7 +134,7 @@ pub fn execute(
         }
         Action::Print(OutputTarget::Lp(lp)) => {
             preview::check_question(&request.settings, ports)?;
-            return lp::print(request, lp, ports, reporter).map(Outcome::Spooled);
+            return lp::print(request, lp, ports, reporter).map(|()| Outcome::Spooled);
         }
     };
     // FR-PRV-01: before any output, so before the printer is opened.

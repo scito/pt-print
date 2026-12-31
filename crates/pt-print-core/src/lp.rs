@@ -2,7 +2,7 @@
 //! Use case "print via `lp`" (FR-LP-01, FR-LP-02).
 
 use crate::output::{Drawn, Ports, UseCaseError, lp_surface};
-use crate::printer::Reporter;
+use crate::printer::{Event, Reporter};
 use crate::request::{LabelRequest, LpTarget};
 
 /// Hands a PNG to the print spooler (port; the CLI runs `lp`, NFR-14).
@@ -34,29 +34,22 @@ pub enum SpoolError {
     Failed(String),
 }
 
-/// What the `lp` output produced.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Spooled {
-    /// Output of `lp` on stdout, forwarded unchanged (Q-65).
-    pub output: Vec<u8>,
-}
-
 /// Renders at the `lp` width and dpi, rotates by 90° clockwise and runs `lp` (FR-LP-01); one
 /// `lp` job per section and copy if `-C` splits the label (FR-CUT, Q-92).
 ///
-/// Returns `None` if there is nothing to render.
+/// Reports the output of `lp` after every job ([`Event::Spooled`]).
 pub(crate) fn print(
     request: &LabelRequest,
     lp: &LpTarget,
     ports: &mut Ports<'_>,
     reporter: &mut dyn Reporter,
-) -> Result<Option<Spooled>, UseCaseError> {
+) -> Result<(), UseCaseError> {
     // --high-resolution is V10 with -L; from the configuration it has no effect (FR-PRN-07), as
     // --margin.
     let surface = lp_surface(lp);
     let resolution = surface.lengths.resolution;
     let Some(drawn) = Drawn::new(request, surface, None, ports, reporter)? else {
-        return Ok(None);
+        return Ok(());
     };
     drawn.confirm(ports, reporter)?;
     let pngs = drawn
@@ -69,22 +62,22 @@ pub(crate) fn print(
                 .map_err(|error| SpoolError::Failed(error.to_string()))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut output = Vec::new();
     if let [png] = pngs.as_slice() {
-        output = ports.spooler.print(png, &arguments(request, lp))?;
+        let output = ports.spooler.print(png, &arguments(request, lp))?;
+        reporter.report(Event::Spooled(output));
     } else {
         let copies = request.settings.copies;
         for copy in 1..=copies {
             for (index, png) in pngs.iter().enumerate() {
                 let result = ports.spooler.print(png, &lp.options);
                 let copy = (copies > 1).then_some((copy, copies));
-                output.extend(
-                    result.map_err(|error| drawn.rendered.located(request, index, copy, error))?,
-                );
+                let output =
+                    result.map_err(|error| drawn.rendered.located(request, index, copy, error))?;
+                reporter.report(Event::Spooled(output));
             }
         }
     }
-    Ok(Some(Spooled { output }))
+    Ok(())
 }
 
 /// `[--lp-options…] [-n <copies>]`; `-n` only with more than one copy.

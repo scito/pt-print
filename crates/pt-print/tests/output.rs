@@ -1939,3 +1939,35 @@ fn fr_mrk_02_pad_in_mm_and_px() {
         assert_eq!(read_label(dir.path()).width(), width, "{pad}");
     }
 }
+
+/// The files written before an error are named.
+#[test]
+fn fr_out_02_files_before_an_error_are_shown() {
+    let dir = tempfile::tempdir().unwrap();
+    // the third file cannot be written
+    std::fs::create_dir(dir.path().join("w-3.png")).unwrap();
+    let file = dir.path().join("w.png");
+    let file = file.to_str().unwrap();
+    let args = [
+        "--force-tape-width",
+        "76",
+        "-w",
+        file,
+        "--sequence",
+        "1:4",
+        "P{n}",
+    ];
+    let outcome = CliRunner::new().invoke(args);
+    assert_eq!(outcome.code, 1, "{outcome:?}");
+    let named = |number: u32| {
+        outcome
+            .stdout
+            .contains(&format!("w-{number}.png' requires "))
+    };
+    assert_eq!(
+        [1, 2, 3, 4].map(named),
+        [true, true, false, false],
+        "{outcome:?}"
+    );
+    assert!(outcome.stderr.contains("w-3.png' failed"), "{outcome:?}");
+}

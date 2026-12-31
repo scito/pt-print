@@ -935,7 +935,7 @@ Jobs are rendered in order and appended horizontally, with `--overlay` on top of
 ### FR-OUT-02 PNG output `-w`
 - Write image as 1-bit/palette PNG; resolution = render dpi (with `--high-resolution` along the tape twice, FR-PRN-07).
 - Output `printing '<file>' requires X.X mm of tape` (length / resolution · 25.4).
-- Write error → `writing image '<file>' failed` on stderr, exit 1 (Q-52).
+- Write error → `writing image '<file>' failed` on stderr, exit 1 (Q-52). The lines of the files written before it are shown.
 - `--force-tape-width` less than 1 (since Q-96 also 0, which previously counted as "not set"), more than 1000 (Q-249) or not a number → `pt-print: invalid value for --force-tape-width: '<n>'` on stderr, exit 1 (Q-53).
 - Notices during rendering (`setting font size=`, `choosing font size=`, `ignoring setting font margin=`, `warning: font config not available`, the warning about the closest font (FR-TXT-03), with `--debug` `using font file '<path>'`) and the length on stdout, errors on stderr with exit 1 (Q-54).
 - No image (no jobs, no `-M`) → write nothing, exit 0.
@@ -1034,7 +1034,7 @@ Owner request (2026-12-28): draw an element on top of the previous one instead o
 - No printer access via USB/Bluetooth. `print_width = --lp-width-px` (default 203), render dpi = `--lp-dpi` (default 203), both 1–2400 (Q-249).
 - The image is rotated by 90° clockwise before output (Q-05): the tape width (`--lp-width-px`) becomes the page width, the label length runs in the feed direction, the start of the label (left image edge) comes first. `-w` and the preview (`-P`) show the unrotated image.
 - The rotated image is written as PNG (black on white) to a temporary directory and printed with `lp [--lp-options…] [-n <copies>] <file>` (`-n` only with `--copies > 1`). The directory is always deleted afterwards.
-- The output of `lp` on stdout (e.g. `request id is PT-12 (1 file(s))`) is passed through unchanged to stdout (Q-65).
+- The output of `lp` on stdout (e.g. `request id is PT-12 (1 file(s))`) is passed through unchanged to stdout (Q-65), after every call, so that the jobs queued before an error can be canceled.
 - `lp` not in `PATH` → `lp command not found`, exit 1.
 - `lp` exit ≠ 0 → `lp command exited <n>: <output>`, exit 1.
 

@@ -40,7 +40,7 @@ pub use jobs::JobListBuilder;
 pub use lists::{
     FONT_SAMPLE, SymbolList, check_symbol_picture, font_sample, list_symbols, symbol_picture,
 };
-pub use lp::{NoSpooler, SpoolError, Spooled, Spooler};
+pub use lp::{NoSpooler, SpoolError, Spooler};
 pub use options::{OptionId, Scope};
 pub use output::{FORCED_TAPE_DPI, PngWritten, Ports, UseCaseError, write_png};
 pub use platform::Platform;

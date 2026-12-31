@@ -347,12 +347,14 @@ impl Reporter for StreamReporter<'_, '_> {
         if self.quiet {
             return;
         }
-        let Some((stream, text)) = messages::event(&event, self.debug) else {
-            return;
-        };
-        let result = match stream {
-            messages::Stream::Out => writeln!(self.stdout.borrow_mut(), "{text}"),
-            messages::Stream::Err => writeln!(self.stderr, "{text}"),
+        let result = match (&event, messages::event(&event, self.debug)) {
+            // Q-65: unchanged, e.g. `request id is PT-12 (1 file(s))`.
+            (Event::Spooled(output), _) => self.stdout.borrow_mut().write_all(output),
+            (_, Some((messages::Stream::Out, text))) => {
+                writeln!(self.stdout.borrow_mut(), "{text}")
+            }
+            (_, Some((messages::Stream::Err, text))) => writeln!(self.stderr, "{text}"),
+            (_, None) => Ok(()),
         };
         if let Err(error) = result {
             self.error.get_or_insert(error);
@@ -442,15 +444,8 @@ fn write_outcome(
             "{}",
             messages::info(report, settings.switches.is_on(Switch::Debug))
         ),
-        Outcome::Png(written) if !settings.switches.is_on(Switch::Quiet) => written
-            .iter()
-            .try_for_each(|written| writeln!(stdout, "{}", messages::png_written(written))),
-        // Q-65: unchanged, e.g. `request id is PT-12 (1 file(s))`.
-        Outcome::Spooled(Some(spooled)) if !settings.switches.is_on(Switch::Quiet) => {
-            stdout.write_all(&spooled.output)
-        }
         Outcome::Png(_)
-        | Outcome::Spooled(_)
+        | Outcome::Spooled
         | Outcome::Cut
         | Outcome::Shown
         | Outcome::Printed { .. } => Ok(()),

@@ -306,10 +306,12 @@ pub(crate) fn write_labels(
             section_path(path, index + 1)
         };
         save_png(label, &path, resolution)?;
-        written.push(PngWritten {
+        let file = PngWritten {
             length_mm: length_mm(label, resolution.along),
             path,
-        });
+        };
+        reporter.report(Event::Written(file.clone()));
+        written.push(file);
     }
     Ok(written)
 }

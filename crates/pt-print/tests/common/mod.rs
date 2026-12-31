@@ -90,6 +90,8 @@ pub struct SpoolJob {
 pub struct MockSpooler {
     jobs: Rc<RefCell<Vec<SpoolJob>>>,
     result: Result<Vec<u8>, SpoolError>,
+    /// The number of jobs that `lp` takes before `result`.
+    accepted: usize,
 }
 
 impl Default for MockSpooler {
@@ -97,6 +99,7 @@ impl Default for MockSpooler {
         Self {
             jobs: Rc::default(),
             result: Ok(b"request id is PT-12 (1 file(s))\n".to_vec()),
+            accepted: 0,
         }
     }
 }
@@ -114,6 +117,10 @@ impl Spooler for MockSpooler {
             png: png.to_vec(),
             args: args.to_vec(),
         });
+        let number = self.jobs.borrow().len();
+        if number <= self.accepted {
+            return Ok(format!("request id is PT-{number} (1 file(s))\n").into_bytes());
+        }
         self.result.clone()
     }
 }
@@ -295,6 +302,13 @@ impl CliRunner {
     #[must_use]
     pub fn lp_result(mut self, result: Result<&[u8], SpoolError>) -> Self {
         self.spooler.result = result.map(<[u8]>::to_vec);
+        self
+    }
+
+    /// `lp` takes this many jobs before it answers with [`lp_result`](Self::lp_result).
+    #[must_use]
+    pub fn lp_accepts(mut self, jobs: usize) -> Self {
+        self.spooler.accepted = jobs;
         self
     }
 
