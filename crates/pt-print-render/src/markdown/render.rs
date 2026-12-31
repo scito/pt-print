@@ -447,14 +447,25 @@ fn with_values(mut section: Section) -> Option<Section> {
     (!empty).then_some(section)
 }
 
-/// The local path of an image destination: without `file://`; other URLs are refused
-/// (FR-MD-05).
+/// The local path of an image destination: without `file://`, before a Windows drive also without
+/// the slash (`file:///C:/logo.png`); other URLs are refused (FR-MD-05).
 fn local_path(path: &str) -> Result<&str, MarkdownError> {
-    let path = path.strip_prefix(FILE_PREFIX).unwrap_or(path);
+    let path = match path.strip_prefix(FILE_PREFIX) {
+        Some(path) => path
+            .strip_prefix('/')
+            .filter(|path| starts_with_drive(path))
+            .unwrap_or(path),
+        None => path,
+    };
     if path.contains("://") {
         return Err(MarkdownError::RemoteImage(path.to_owned()));
     }
     Ok(path)
+}
+
+/// Whether `path` starts with a Windows drive such as `C:/`.
+fn starts_with_drive(path: &str) -> bool {
+    matches!(path.as_bytes(), [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
 }
 
 /// The measuring text of a line as runs (FR-TXT-04, FR-MD-06, FR-MD-07): the plain text, in bold
@@ -598,6 +609,16 @@ mod tests {
     fn fr_md_05_local_paths() {
         assert_eq!(local_path("logo.png"), Ok("logo.png"));
         assert_eq!(local_path("file:///tmp/x.png"), Ok("/tmp/x.png"));
+        for (url, path) in [
+            ("file:///C:/labels/logo.png", "C:/labels/logo.png"),
+            ("file:///d:\\logo.png", "d:\\logo.png"),
+            // no URL, or no drive
+            ("/C:/logo.png", "/C:/logo.png"),
+            ("file:///C:logo.png", "/C:logo.png"),
+            ("file:///cc:/logo.png", "/cc:/logo.png"),
+        ] {
+            assert_eq!(local_path(url), Ok(path));
+        }
         assert_eq!(
             local_path("https://example.com/x.png"),
             Err(MarkdownError::RemoteImage(
