@@ -103,7 +103,9 @@ pub(super) fn neighbours(elements: &[Element<'_>], at: usize, sides: bool) -> Ne
     let before = before.map_or(sides, |before| {
         line_between(element) || before.is_neighbour()
     });
-    let after = line_between(after) || after.is_some_and(Element::is_neighbour);
+    // an option inside of the overlay ends the frame behind the whole element
+    let frame_ends = sides && element.is_some_and(Element::changes_frame);
+    let after = frame_ends || line_between(after) || after.is_some_and(Element::is_neighbour);
     let overlay = element.is_some_and(|element| !element.above.is_empty());
     Neighbours {
         before: before || (overlay && after),
@@ -211,5 +213,13 @@ mod tests {
             around(&[pad(), frame(), code(), frame(), pad()], 2, false),
             (false, false)
         );
+        // an option inside of an overlay ends the frame behind it, as one after the overlay
+        let over = || Job::Overlay(Overlay::Black);
+        let inside = [frame(), pad(), code(), over(), frame(), pad(), pad()];
+        let behind = [frame(), pad(), code(), over(), pad(), frame(), pad()];
+        for jobs in [inside, behind] {
+            assert_eq!(around(&jobs, 2, true), (true, true));
+            assert_eq!(around(&jobs, 2, false), (false, false));
+        }
     }
 }

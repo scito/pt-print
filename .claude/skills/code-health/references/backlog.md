@@ -4,9 +4,7 @@ State of 2026-12-30, after M16. IDs are stable: E = error, R = refactoring; the 
 
 ## Errors
 
-| ID | What happens | Demanded | Place |
-|---|---|---|---|
-| E14 | `--multi-label --frame -p 5 -Q x --overlay --no-frame -p 1 -p 5`: the frame ends directly behind the QR code, but the code has a quiet zone of 1 module, not 4; with `--no-frame` behind the overlay it has 4. Only if a white `-p` stands inside the frame before the code | The line of the frame is a neighbour (FR-OUT-09, Q-88) | `compose/elements.rs::neighbours`: `frame_given` of the next element, without `changes_frame` of the own one |
+None open.
 
 ## Refactorings
 
