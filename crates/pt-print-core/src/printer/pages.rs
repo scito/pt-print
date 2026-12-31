@@ -77,8 +77,8 @@ pub(super) fn cut(
         image: &RasterImage::blank(1, settings.tape_px),
         first: true,
         continued: false,
-        // A cut of its own is a full cut (FR-PRN-09), and one in spite of --chain; the models
-        // without reference keep the bytes of the C version (Q-253).
+        // A cut of its own is a full cut (FR-PRN-09), on reference models also with --chain; the
+        // others still get chain printing with it, unlike in the C version (open: Q-256).
         settings: PageSettings {
             half_cut: false,
             chain: settings.chain && !reference,

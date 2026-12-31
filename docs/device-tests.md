@@ -643,12 +643,12 @@ The first piece of every command but N6 is the blank tape between cutter and pri
 
 ## Q-255 checklist: control codes of the reference (FR-PRN-02, FR-PRN-04, FR-PRN-05, FR-CUT, ADR 0027)
 
-12 mm tape, about 70 cm in total. Since Q-255 the PT-P710BT gets `ESC i K` and `ESC i d` in every page and `1A` at the end of `--chain`. The labels must look as before. R3 and R5 send commands that no earlier test covers: `-C` alone with `ESC i K 08`, and `--high-resolution --chain` with `1A`. First check with `pt-print --version` that the new version runs. The printer must be empty before R1; every test ends with a cut.
+12 mm tape, about 70 cm in total. Since Q-255 the PT-P710BT gets `ESC i K` and `ESC i d` in every page and `1A` at the end of `--chain`. The labels must look as before. R3 and R5 send commands that no earlier test covers: `-C` alone with `ESC i K 08`, and `--high-resolution --chain` with `1A`. First check with `pt-print --version` that the new version runs. The printer must be empty before R1; every test ends with a cut. R3 and R5 were run on Linux with v0.3.1-155-gfc47c97-dirty.
 
 | Test | Command | Expected | Result |
 |---|---|---|---|
 | R1 | `pt-print --no-config -U -s 12 One` | one piece: about 22 mm blank tape, then the label, cut at its end (as J1N) | open |
 | R2 | `pt-print --no-config -U --auto-cut -s 12 --copies 2 Two` | blank piece, two labels cut from each other (as N1) | open |
-| R3 | `pt-print --no-config -U --chain -s 12 Eins && pt-print --no-config -U --chain -s 12 Zwei && pt-print --no-config -U -C --chain` | one strip with both texts, cut at the end, no additional blank piece (as S6); `-C` cuts in spite of `--chain` | open |
+| R3 | `pt-print --no-config -U --chain -s 12 Eins && pt-print --no-config -U --chain -s 12 Zwei && pt-print --no-config -U -C --chain` | one strip with both texts, cut at the end, no additional blank piece (as S6); `-C` cuts in spite of `--chain` | OK (2026-12-31, owner, photo): one strip of about 51 mm with both texts, about 4 mm between them and 5.5 mm after the second one, cut at the end, no additional blank piece |
 | R4 | the same over Bluetooth with `-B auto` and `--chain --auto-cut`, then `pt-print --no-config -B auto --auto-cut -s 12 Drei` instead of `-C` | blank piece, three labels cut from each other (as S5) | open |
-| R5 | `pt-print --no-config -U --chain --auto-cut -H -s 12 HiA`, then `pt-print --no-config -U --auto-cut -H -s 12 HiB` | blank piece, two labels cut from each other, no blank piece between them, about 2 mm before the text (as S4) | open |
+| R5 | `pt-print --no-config -U --chain --auto-cut -H -s 12 HiA`, then `pt-print --no-config -U --auto-cut -H -s 12 HiB` | blank piece, two labels cut from each other, no blank piece between them, about 2 mm before the text (as S4) | OK (2026-12-31, owner, photo): blank piece and two labels of about 24.5 mm each (the minimum), cut from each other, no blank piece between them; about 1.6 mm before the text |
