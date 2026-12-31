@@ -44,7 +44,6 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `--force-tape-width` takes at most 1000 px, `--lp-width-px` and `--lp-dpi` at most 2400, also in the configuration file: `invalid value for …`, exit 1. Much larger values aborted the program, because the image did not fit into the memory (FR-CLI-02, FR-LP-01, FR-CFG-02, Q-249)
 - The PT-P710BT and PT-P750W get the settings for chain printing and the margin in every page (`ESC i K`, `ESC i d`), as the Brother reference demands, instead of relying on defaults of the printer, and with `--chain` the last page ends the job (`1A`); the labels stay the same (FR-PRN-02, FR-PRN-04, FR-PRN-05, NFR-13, Q-255, ADR 0027).
 - `scripts/build.sh`, `scripts/build-macos.sh` and `scripts/build-windows.ps1` no longer update the dependencies, so the version of a build from a commit does not end with `-dirty`. With the new option `--update` (`-Update`) they do, and commit the update if the checks pass; a hint at the end shows it. `--no-update` (`-NoUpdate`) is gone (NFR-11).
-
 - `-a left` and `-a right`, also as `align` in the configuration file, place the shorter content of `--overlay` at the start or end of the longest one, until now it was always centered; labels with both look different. `-a center` or no `-a` prints as before (FR-OUT-10, M17.1, Q-259).
 
 ### Fixed

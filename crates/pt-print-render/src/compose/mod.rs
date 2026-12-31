@@ -588,6 +588,41 @@ mod tests {
         assert!(label.get(2, 3));
     }
 
+    /// The sizes above the texts in the preview stand where `-a` places the texts (Q-259).
+    #[test]
+    fn fr_prv_01_sizes_of_an_overlay_placed_by_align() {
+        let text = || Job::Text(vec!["A".into()].into());
+        let align = |align| Job::Setting(Setting::Align(align));
+        let sizes = |jobs: &[Job]| -> Vec<(u32, u32)> {
+            let label = render_with_margins(
+                jobs,
+                &style(),
+                &mut SystemFonts::default(),
+                &mut FileImageSource::new(std::io::empty()),
+                &mut Vec::new(),
+            );
+            let sizes = label.unwrap().unwrap().contents.sizes;
+            sizes.into_iter().map(|(columns, _)| columns).collect()
+        };
+        let alone = sizes(&[text()]);
+        let width = alone[0].1;
+        assert!(width > 0 && width < 50);
+        let over = || Job::Overlay(Overlay::Black);
+        let base = || Job::Pad(Length::Px(100));
+        let ends = [
+            base(),
+            align(Align::Left),
+            over(),
+            text(),
+            align(Align::Right),
+            over(),
+            text(),
+        ];
+        assert_eq!(sizes(&ends), [(0, width), (100 - width, 100)]);
+        let start = (100 - width) / 2;
+        assert_eq!(sizes(&[base(), over(), text()]), [(start, start + width)]);
+    }
+
     #[test]
     fn fr_out_02_nothing_to_render() {
         assert_eq!(render(&[], &style()).unwrap(), None);

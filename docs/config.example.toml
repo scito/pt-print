@@ -44,8 +44,9 @@
 # frame = "round"
 # White on black (--invert); applies until the first --invert or --no-invert.
 # invert = true
-# Alignment of multiple lines: "left", "center" or "right"; applies until the first -a
-# on the command line.
+# Alignment of multiple lines: "left", "center" or "right"; also the place of the shorter
+# content with --overlay, which is centered without it. Applies until the first -a on the
+# command line.
 # align = "center"
 # Vertical placement of the lines (--valign): "center" (default), "top" or "bottom"; applies
 # until the first --valign.
