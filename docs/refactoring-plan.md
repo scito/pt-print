@@ -48,7 +48,7 @@ The procedure above applies, with one addition: `compare.py` never prints, so wh
 | M16.5 | Q-253 | **behavior**, only with the answer (a): `fix: chain printing only after the last page` (FR-CUT, FR-OUT-05, FR-PRN-02, E11, E28; Ref-E5 and Ref-P900 4 "ESC i K"): on models without reference profile a page followed by a cut is sent as without `--chain`; the plan gives the value for each page | Specification first; only snapshots of these models with `--chain` and several pages change, the last page of each stays; entry in `CHANGELOG.md` | high: other commands for printers that nobody in the project can test | M16.4 | not done: Q-253 (c) |
 | M16.6 | – | `docs: M16 finished`: skill `code-health` over the changed code, `docs/architecture.md`, status in specification and `AGENTS.md`, `compare.py --all --ref` with the commit before M16.2; ask the owner to run the "M16 checklist" in `docs/device-tests.md` | `scripts/check.sh` complete without errors; the only differences are those of M16.2 | low: documents | all | done |
 
-Not part of M16, although found in the same analysis or during M15: E14 (fixed afterwards, 2026-12-31), R24, R31 (except the two functions above) and R51 stay in the backlog.
+Not part of M16, although found in the same analysis or during M15: E14 and R51 (both done afterwards, 2026-12-31); R24 and R31 (except the two functions above) stay in the backlog.
 
 ## M16: decisions
 
