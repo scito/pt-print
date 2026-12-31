@@ -1936,6 +1936,15 @@ fn fr_md_05_encoded_file_url() {
         assert_eq!(outcome.code, 1, "{outcome:?}");
         assert_eq!(outcome.stderr, format!("could not load image '{shown}'\n"));
     }
+    // also in a value of a table (FR-EXT-09)
+    let text = format!("![](file:///{folder}/{{name}}.png)");
+    let table = b"name\nmy%20l%C3%B6go\n".to_vec();
+    let outcome = write(
+        &CliRunner::new().stdin(table),
+        dir.path(),
+        &["--data", "-", "-m", "-t", &text],
+    );
+    assert_eq!(outcome.code, 0, "{outcome:?}");
 }
 
 #[test]
