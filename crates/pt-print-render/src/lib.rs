@@ -55,8 +55,8 @@ mod wrap;
 pub use bidi::Direction;
 pub use bitmap::{Bitmap, PngError};
 pub use compose::{
-    ImageTooHigh, Label, LabelStyle, MarginTooSmall, Margins, RenderError, RenderEvent, join,
-    render_label, render_with_margins,
+    ImageSpace, ImageTooHigh, Label, LabelStyle, MarginTooSmall, Margins, RenderError, RenderEvent,
+    join, render_label, render_with_margins,
 };
 pub use contents::{Contents, Cut, Side, Size};
 pub use drawing::{DrawError, ViewBox, draw_stroke_in_range};
@@ -72,7 +72,7 @@ pub use frame::{FrameStyle, FrameTooSmall};
 pub use image::{
     DEFAULT_IMAGE_THRESHOLD, Dither, FileImageSource, ImageSource, MAX_IMAGE_THRESHOLD,
 };
-pub use job::{Job, Overlay, TextBlock, is_overlaid};
+pub use job::{Job, Overlay, RowHeight, TextBlock, joint};
 pub use layout_option::LayoutOption;
 pub use length::{Ends, Length, MM_PER_INCH, mm_and_px, px_per_mm, px_to_mm, short_mm};
 pub use literal::{literal, plain};
@@ -83,7 +83,7 @@ pub use overview::{
 pub use preview::{LostLine, Note, Piece, TapePreview};
 pub use qr::{QrEcc, QrError};
 pub use resolution::Resolution;
-pub use settings::{FontSetting, FontSettings, JobSettings, Setting};
+pub use settings::{DEFAULT_ROW_GAP, FontSetting, FontSettings, JobSettings, Setting};
 pub use symbol_fonts::SymbolFonts;
 pub use symbols::{Symbol, SymbolGroup, find_symbols, symbol_groups};
 pub use text::{
@@ -92,5 +92,5 @@ pub use text::{
 };
 pub use vertical::{
     Angle, LineDistribution, LineSpacing, VAlign, VBox, cable_diameter_in_range,
-    column_gap_in_range, line_gap_in_range, measure_extra_valid,
+    column_gap_in_range, line_gap_in_range, measure_extra_valid, row_gap_in_range,
 };

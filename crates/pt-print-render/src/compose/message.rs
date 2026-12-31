@@ -48,28 +48,40 @@ impl RenderEvent {
     }
 }
 
-/// An image `-i` higher than the tape or than the space between the `--vmargin` margins
-/// (FR-IMG-01, FR-OUT-06).
+/// What limits the height of an image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageSpace {
+    /// The tape.
+    Tape,
+    /// The margins of `--vmargin` (FR-OUT-06).
+    Margins,
+    /// Its row of a stack (`--below`, FR-OUT-11).
+    Row,
+}
+
+/// An image `-i` higher than the tape, than the space between the `--vmargin` margins or than its
+/// row (FR-IMG-01, FR-OUT-06, FR-OUT-11).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageTooHigh {
     /// The image.
     pub path: std::path::PathBuf,
     /// Its height in px.
     pub height: u32,
-    /// The tape width in px, or the space between the margins.
+    /// The tape width in px, or the height of the space for it.
     pub space: u32,
-    /// Whether `--vmargin` sets margins.
-    pub vmargin: bool,
+    /// What this space is.
+    pub limit: ImageSpace,
 }
 
 impl std::fmt::Display for ImageTooHigh {
     /// `image '<file>' is higher than the tape: <h> px, tape <n> px`, or with margins
-    /// `… than the space between the --vmargin margins: <h> px, space <n> px`.
+    /// `… than the space between the --vmargin margins: <h> px, space <n> px`, in a stack
+    /// `… than its row: <h> px, row <n> px`.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (what, name) = if self.vmargin {
-            ("the space between the --vmargin margins", "space")
-        } else {
-            ("the tape", "tape")
+        let (what, name) = match self.limit {
+            ImageSpace::Tape => ("the tape", "tape"),
+            ImageSpace::Margins => ("the space between the --vmargin margins", "space"),
+            ImageSpace::Row => ("its row", "row"),
         };
         write!(
             f,
@@ -159,6 +171,16 @@ pub enum RenderError {
         bottom: u32,
         /// The width of the tape in px.
         tape: u32,
+    },
+    /// The heights and gaps of `--below` leave no dot for a row (FR-OUT-11).
+    #[error("--below leaves no dot for row {row} of {rows} on a height of {height} px")]
+    NoRow {
+        /// The row, from 1 on.
+        row: usize,
+        /// The number of rows.
+        rows: usize,
+        /// The height of the stack in px.
+        height: u32,
     },
 }
 

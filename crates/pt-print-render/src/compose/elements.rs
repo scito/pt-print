@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The elements of a label before they are drawn (FR-OUT-01, FR-OUT-10): the print commands that
-//! `--overlay` joins with the settings in effect, and what depends on the elements around them.
+//! The elements of a label before they are drawn (FR-OUT-01, FR-OUT-10, FR-OUT-11): the print
+//! commands that `--overlay` or `--below` joins with the settings in effect, and what depends on the elements around them.
 
 use super::style::LabelStyle;
-use crate::job::{Job, Overlay};
+use crate::job::{Job, Overlay, RowHeight};
 use crate::qr::Neighbours;
 use crate::settings::Setting;
 use crate::text::Align;
@@ -22,11 +22,31 @@ pub(super) struct PrintCommand<'a> {
     pub(super) frame_given: bool,
 }
 
-/// A print command with those that `--overlay` draws on top of it (FR-OUT-10).
+/// How a print command belongs to the one before it.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Joint {
+    /// On top of it (`--overlay`, FR-OUT-10).
+    Over(Overlay),
+    /// In a row below it (`--below`, FR-OUT-11).
+    Below(Option<RowHeight>),
+}
+
+impl Joint {
+    /// How its dots are drawn.
+    pub(super) fn ink(self) -> Overlay {
+        match self {
+            Self::Over(ink) => ink,
+            Self::Below(_) => Overlay::Black,
+        }
+    }
+}
+
+/// A print command with those that `--overlay` draws on top of it (FR-OUT-10) or `--below` below
+/// it (FR-OUT-11).
 pub(super) struct Element<'a> {
     /// Its frame and `--invert` apply to the whole element.
     pub(super) base: PrintCommand<'a>,
-    pub(super) above: Vec<(Overlay, PrintCommand<'a>)>,
+    pub(super) joined: Vec<(Joint, PrintCommand<'a>)>,
 }
 
 /// The elements of `jobs` in their order; `style` has the settings before the first of their
@@ -34,7 +54,7 @@ pub(super) struct Element<'a> {
 pub(super) fn elements<'a>(jobs: &'a [Job], style: &LabelStyle) -> Vec<Element<'a>> {
     let mut current = style.clone();
     let (mut vmargin_given, mut frame_given) = (false, false);
-    let mut overlay = None;
+    let mut joint = None;
     let mut elements: Vec<Element> = Vec::new();
     for (index, job) in jobs.iter().enumerate() {
         match job {
@@ -43,7 +63,8 @@ pub(super) fn elements<'a>(jobs: &'a [Job], style: &LabelStyle) -> Vec<Element<'
                 frame_given |= matches!(setting, Setting::Frame(_));
                 current.settings.apply(setting.clone());
             }
-            Job::Overlay(ink) => overlay = Some(*ink),
+            Job::Overlay(ink) => joint = Some(Joint::Over(*ink)),
+            Job::Below(height) => joint = Some(Joint::Below(*height)),
             Job::Text(_)
             | Job::Image { .. }
             | Job::Cutmark
@@ -60,12 +81,12 @@ pub(super) fn elements<'a>(jobs: &'a [Job], style: &LabelStyle) -> Vec<Element<'
                     vmargin_given,
                     frame_given: std::mem::take(&mut frame_given),
                 };
-                // V46: there is something below `--overlay`
-                match overlay.take().zip(elements.last_mut()) {
-                    Some((ink, below)) => below.above.push((ink, command)),
+                // V46, V59: there is something before it
+                match joint.take().zip(elements.last_mut()) {
+                    Some((joint, element)) => element.joined.push((joint, command)),
                     None => elements.push(Element {
                         base: command,
-                        above: Vec::new(),
+                        joined: Vec::new(),
                     }),
                 }
             }
@@ -76,29 +97,29 @@ pub(super) fn elements<'a>(jobs: &'a [Job], style: &LabelStyle) -> Vec<Element<'
 
 impl Element<'_> {
     /// Whether it is white on black (FR-OUT-07). Not QR codes, which many scanners do not read
-    /// white on black, nor cut marks (Q-153), unless they are part of an overlay (Q-197 (4)).
+    /// white on black, nor cut marks (Q-153), unless they are joined with others (Q-197 (4)).
     pub(super) fn is_inverted(&self) -> bool {
         let black_on_white =
-            self.above.is_empty() && matches!(self.base.job, Job::QrCode(_) | Job::Cutmark);
+            self.joined.is_empty() && matches!(self.base.job, Job::QrCode(_) | Job::Cutmark);
         self.base.style.settings.invert && !black_on_white
     }
 
     /// Whether a frame that is open after it ends there: an option stands behind its base.
     pub(super) fn changes_frame(&self) -> bool {
-        self.above.iter().any(|(_, command)| command.frame_given)
+        self.joined.iter().any(|(_, command)| command.frame_given)
     }
 
     /// Whether a QR code next to it keeps its distance (Q-88): not from padding, whose space the
     /// user chose, unless it is black (FR-OUT-07).
     fn is_neighbour(&self) -> bool {
-        !matches!(self.base.job, Job::Pad(_)) || self.is_inverted() || !self.above.is_empty()
+        !matches!(self.base.job, Job::Pad(_)) || self.is_inverted() || !self.joined.is_empty()
     }
 }
 
 /// The neighbours of a QR code in the element `at` (Q-88): the element on each side, or before it
-/// the line of the frame around the code, with `sides` (FR-OUT-09). Within an overlay these are the
+/// the line of the frame around the code, with `sides` (FR-OUT-09). Within an overlay or a stack these are the
 /// neighbours of the whole element, on both sides if there is one, so that the code stays centered
-/// (FR-OUT-10).
+/// (FR-OUT-10, FR-OUT-11).
 pub(super) fn neighbours(elements: &[Element<'_>], at: usize, sides: bool) -> Neighbours {
     let before = at.checked_sub(1).and_then(|before| elements.get(before));
     let (element, after) = (elements.get(at), elements.get(at + 1));
@@ -108,13 +129,13 @@ pub(super) fn neighbours(elements: &[Element<'_>], at: usize, sides: bool) -> Ne
     let before = before.map_or(sides, |before| {
         line_between(element) || before.is_neighbour()
     });
-    // an option inside of the overlay ends the frame behind the whole element
+    // an option inside of the element ends the frame behind the whole element
     let frame_ends = sides && element.is_some_and(Element::changes_frame);
     let after = frame_ends || line_between(after) || after.is_some_and(Element::is_neighbour);
-    let overlay = element.is_some_and(|element| !element.above.is_empty());
+    let joined = element.is_some_and(|element| !element.joined.is_empty());
     Neighbours {
-        before: before || (overlay && after),
-        after: after || (overlay && before),
+        before: before || (joined && after),
+        after: after || (joined && before),
     }
 }
 
@@ -141,7 +162,7 @@ mod tests {
         let of = |jobs: &[Job]| -> Vec<Vec<usize>> {
             let elements = elements(jobs, &LabelStyle::default_for_tests());
             let indices = |element: &Element<'_>| {
-                let above = element.above.iter().map(|(_, command)| command.index);
+                let above = element.joined.iter().map(|(_, command)| command.index);
                 std::iter::once(element.base.index).chain(above).collect()
             };
             elements.iter().map(indices).collect()
@@ -155,7 +176,7 @@ mod tests {
     fn around(jobs: &[Job], index: usize, sides: bool) -> (bool, bool) {
         let elements = elements(jobs, &LabelStyle::default_for_tests());
         let at = elements.iter().position(|element| {
-            let mut above = element.above.iter();
+            let mut above = element.joined.iter();
             element.base.index == index || above.any(|(_, command)| command.index == index)
         });
         let found = neighbours(&elements, at.unwrap(), sides);

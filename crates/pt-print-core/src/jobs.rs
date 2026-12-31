@@ -2,7 +2,7 @@
 //! Builds the job list from the print commands in command-line order (FR-CLI-03, FR-TXT-01/02).
 
 use pt_print_render::{
-    FontSetting, Job, Length, Overlay, Setting, TextBlock, math, plain, unescape_unicode,
+    FontSetting, Job, Length, Overlay, RowHeight, Setting, TextBlock, math, plain, unescape_unicode,
 };
 
 use crate::entry::Entry;
@@ -146,6 +146,13 @@ impl JobListBuilder {
     /// following `-n` starts a new block. Its place is checked later (V46, V47).
     pub fn overlay(&mut self, overlay: Overlay) {
         self.job(Job::Overlay(overlay));
+    }
+
+    /// `--below` (FR-OUT-11): the next print command is a row below the previous one, with an equal
+    /// share of the rest without a height; a following `-n` starts a new block. Its place is checked
+    /// later (V59–V61).
+    pub fn below(&mut self, height: Option<RowHeight>) {
+        self.job(Job::Below(height));
     }
 
     fn job(&mut self, job: Job) {

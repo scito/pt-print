@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use crate::Length;
+use crate::decimal::digits;
 use crate::settings::{FontSetting, Setting};
 use crate::words::named;
 
@@ -21,6 +22,38 @@ named!(Overlay {
     "black" => Black,
     "white" => White,
 });
+
+/// The height of a row of `--below` (FR-OUT-11).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowHeight {
+    /// A length across the tape.
+    Length(Length),
+    /// Percent of the height of the stack without the gaps, 1–99.
+    Percent(u8),
+}
+
+impl RowHeight {
+    /// Parses a length of 0.1–100 mm or 1–1417 px or a percentage of `1%`–`99%`.
+    ///
+    /// ```
+    /// use pt_print_render::{Length, RowHeight};
+    ///
+    /// assert_eq!(RowHeight::parse("4"), Some(RowHeight::Length(Length::mm(4))));
+    /// assert_eq!(RowHeight::parse("30%"), Some(RowHeight::Percent(30)));
+    /// assert_eq!(RowHeight::parse("100%"), None);
+    /// ```
+    pub fn parse(text: &str) -> Option<Self> {
+        if let Some(number) = text.strip_suffix('%') {
+            let percent = digits(number)?.parse().ok();
+            return percent
+                .filter(|percent| (1..=99).contains(percent))
+                .map(Self::Percent);
+        }
+        Length::parse(text)
+            .filter(|length| length.within(&(10..=10_000), &(1..=1417)))
+            .map(Self::Length)
+    }
+}
 
 /// One print command; jobs are rendered in order and joined horizontally (FR-OUT-01).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +80,9 @@ pub enum Job {
     /// The next print command is drawn on top of the previous one (`--overlay`, FR-OUT-10); keeps
     /// its place among the print commands, renders nothing itself.
     Overlay(Overlay),
+    /// The next print command is a row below the previous one (`--below`, FR-OUT-11), as high as
+    /// given or with an equal share of the rest; like [`Job::Overlay`] it renders nothing itself.
+    Below(Option<RowHeight>),
     /// An order-dependent setting for the following print commands until the next one of the same
     /// option (FR-CLI-03); renders nothing.
     Setting(Setting),
@@ -94,21 +130,27 @@ impl Job {
         }
     }
 
+    /// Whether it joins the print commands before and after it to one element (`--overlay`,
+    /// `--below`).
+    pub fn is_joint(&self) -> bool {
+        matches!(self, Self::Overlay(_) | Self::Below(_))
+    }
+
     /// Whether the job has a place among the print commands (not a setting).
     pub fn is_visible(&self) -> bool {
         self.setting().is_none()
     }
 }
 
-/// Whether `--overlay` joins the print command at `index` with the one before or after it
-/// (FR-OUT-10). Settings between them do not matter.
-pub fn is_overlaid(jobs: &[Job], index: usize) -> bool {
-    let is_overlay = |job: &Job| matches!(job, Job::Overlay(_));
-    let joined = |others: &mut dyn Iterator<Item = &Job>| {
+/// The `--overlay` or `--below` that joins the print command at `index` with the one before or
+/// after it (FR-OUT-10, FR-OUT-11). Settings between them do not matter.
+pub fn joint(jobs: &[Job], index: usize) -> Option<&Job> {
+    fn next<'a>(others: impl Iterator<Item = &'a Job>) -> Option<&'a Job> {
         let mut others = others.filter(|job| job.is_visible());
-        others.next().is_some_and(is_overlay) && others.next().is_some_and(|job| !is_overlay(job))
-    };
-    joined(&mut jobs.iter().take(index).rev()) || joined(&mut jobs.iter().skip(index + 1))
+        let joint = others.next().filter(|job| job.is_joint())?;
+        others.next().filter(|job| !job.is_joint()).map(|_| joint)
+    }
+    next(jobs.iter().take(index).rev()).or_else(|| next(jobs.iter().skip(index + 1)))
 }
 
 #[cfg(test)]
@@ -131,10 +173,29 @@ mod tests {
             line(),
             line(),
         ];
-        let overlaid = [0, 1, 4, 7, 8].map(|index| is_overlaid(&jobs, index));
+        let overlaid = [0, 1, 4, 7, 8].map(|index| joint(&jobs, index).is_some());
         assert_eq!(overlaid, [false, true, true, true, false]);
         // --overlay without an element before or after it
-        assert!(!is_overlaid(&[over(), line(), over()], 1));
+        assert!(joint(&[over(), line(), over()], 1).is_none());
+    }
+
+    #[test]
+    fn fr_out_11_row_heights() {
+        for (text, height) in [
+            ("0.1", RowHeight::Length(Length::CentiMm(10))),
+            ("100mm", RowHeight::Length(Length::mm(100))),
+            ("1417px", RowHeight::Length(Length::Px(1417))),
+            ("1%", RowHeight::Percent(1)),
+            ("99%", RowHeight::Percent(99)),
+        ] {
+            assert_eq!(RowHeight::parse(text), Some(height), "{text}");
+        }
+        for text in [
+            "", "0", "0.09", "100.01", "0px", "1418px", "0%", "100%", "%", "2.5%", "-3%", "4 %",
+            "300%", "auto",
+        ] {
+            assert_eq!(RowHeight::parse(text), None, "{text}");
+        }
     }
 
     #[test]

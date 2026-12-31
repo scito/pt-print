@@ -71,6 +71,9 @@ impl FontSettings {
     }
 }
 
+/// `--row-gap` without the option (FR-OUT-11, Q-258): 2 dots at 180 dpi, 4 at 360.
+pub const DEFAULT_ROW_GAP: Length = Length::CentiMm(30);
+
 /// One of the order-dependent options with its value (FR-CLI-03).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Setting {
@@ -90,6 +93,8 @@ pub enum Setting {
     VBox(VBox),
     /// `--vmargin` (M11.5, FR-OUT-06): for every job, not only text.
     VMargin(Ends),
+    /// `--row-gap` (FR-OUT-11): the space above a row of `--below`.
+    RowGap(Length),
     /// `--tight-lines` (`true`) or `--no-tight-lines` (`false`, M11.6).
     TightLines(bool),
     /// `--max-length` (FR-LAY-02, M11.7); `None` for `none`.
@@ -161,6 +166,8 @@ pub struct JobSettings {
     pub vbox: VBox,
     /// `--vmargin`: top and bottom margin of every job (FR-OUT-06).
     pub vmargin: Ends,
+    /// `--row-gap`: the space above a row of `--below` (FR-OUT-11).
+    pub row_gap: Length,
     /// `--tight-lines` (M11.6, Q-143).
     pub tight_lines: bool,
     /// `--max-length`: the longest a text block may be (FR-LAY-02, M11.7).
@@ -222,6 +229,7 @@ impl Default for JobSettings {
             line_gap: None,
             vbox: VBox::default(),
             vmargin: Ends::default(),
+            row_gap: DEFAULT_ROW_GAP,
             tight_lines: false,
             max_len: None,
             max_font_size: None,
@@ -301,6 +309,7 @@ impl JobSettings {
             Setting::Gap(gap) => self.line_gap = gap,
             Setting::VBox(vbox) => self.vbox = vbox,
             Setting::VMargin(vmargin) => self.vmargin = vmargin,
+            Setting::RowGap(gap) => self.row_gap = gap,
             Setting::TightLines(tight) => self.tight_lines = tight,
             Setting::MaxLen(length) => self.max_len = length,
             Setting::MaxFontSize(size) => self.max_font_size = size,

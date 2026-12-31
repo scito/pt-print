@@ -69,6 +69,12 @@ Switch off \-\-draw\-fill
 \fB\-\-overlay\fR[=\fI<color>\fR]
 Draw the next text, image or other content on top of the previous one instead of after it, the shorter one centered or placed by \-\-align: black (default), or white to cut it out
 .TP
+\fB\-\-below\fR[=\fI<height>\fR]
+Put the next text, image or other content below the previous one instead of after it, e.g. a text below an icon, the shorter one centered or placed by \-\-align; <height> of its row: mm (default), cm or px, 0.1\-100 mm or 1\-1417 px, or 1%\-99% (default: equal rows)
+.TP
+\fB\-\-row\-gap\fR \fI<length>\fR
+Space between the contents of \-\-below: mm (default), cm or px, 0\-20 mm or 0\-300 px (default 0.3)
+.TP
 \fB\-c\fR, \fB\-\-cutmark\fR
 Print a mark where the tape should be cut
 .TP
@@ -117,7 +123,7 @@ Base direction of the lines of the texts, for mixed text from right to left: aut
 .SS "TEXT LAYOUT (FOR ALL TEXTS, WITH --MULTI-LABEL FOR THE FOLLOWING ONES)"
 .TP
 \fB\-a\fR, \fB\-\-align\fR \fI<left|center|right>\fR
-Align the lines of the texts (default: left, right for text from right to left) and the shorter content with \-\-overlay (default: center)
+Align the lines of the texts (default: left, right for text from right to left) and the shorter content with \-\-overlay and \-\-below (default: center)
 .TP
 \fB\-\-valign\fR \fI<center|top|bottom>\fR
 top/bottom: set the lines of the texts as a compact block at that edge, before \-\-line\-distribution; center (default): as \-\-line\-distribution says
@@ -695,6 +701,10 @@ The symbol of a resistor from SVG path data with its name. The commands of the p
 \fBpt\-print \-\-font\-size 24 \-\-draw\-fill \-\-draw\-svg\-path 'M10 0H50L60 10L50 20H10L0 10Z' \-\-overlay=white OFF\fR
 A text on top of a filled drawing, cut out in white. The value of \fB\-\-overlay\fR is only
 accepted with \fB=\fR.
+.TP
+\fBpt\-print \-I icon.png \-\-below=30% WLAN\fR
+A text below an image, in 30 % of the height. The value of \fB\-\-below\fR is only accepted
+with \fB=\fR; without it both rows are equally high.
 .TP
 \fBpt\-print \-\-invert \-p 2 230V \-p 2\fR
 White text in a black field with space around it; \fB\-\-full\-width\fR extends the field to the edges of

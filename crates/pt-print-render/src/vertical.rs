@@ -186,6 +186,11 @@ pub fn column_gap_in_range(gap: Length) -> bool {
     line_gap_in_range(gap)
 }
 
+/// Whether `gap` is a valid `--row-gap`: as `--line-gap` (FR-OUT-11).
+pub fn row_gap_in_range(gap: Length) -> bool {
+    line_gap_in_range(gap)
+}
+
 /// Most characters of `--measure-extra` (Q-141).
 const MAX_MEASURE_EXTRA: usize = 100;
 

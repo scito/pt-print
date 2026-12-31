@@ -494,6 +494,7 @@ mod tests {
             vertical = true
             column-gap = 1.5
             vmargin = "1:2px"
+            row-gap = 0.5
             measure-extra = "ÄÖÜ"
             copies = 2
             timeout = 0
@@ -602,6 +603,7 @@ mod tests {
                         first: Length::mm(1),
                         second: Length::Px(2)
                     },
+                    row_gap: Length::CentiMm(50),
                     ..JobSettings::default()
                 }
             }

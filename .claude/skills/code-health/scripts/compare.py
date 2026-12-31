@@ -68,6 +68,9 @@ LABELS = [
     ["--multi-label", "--vmargin", "2", "A", "--vmargin", "0", "B", "--frame=double", "-Q", "x"],
     ["--multi-label", "A", "--overlay", "-c", "B", "--overlay=white", "-Q", "x", "C"],
     ["--multi-label", "--frame", "A", "--overlay", "-Q", "x", "--overlay", "-c", "-p", "1", "B"],
+    ["-a", "r", "--draw-svg-path", "M0 0L20 10", "--overlay", "A", "--overlay=white", "-Q", "x"],
+    ["-I", "img.png", "--below", "Text", "B"], ["--frame", "--vmargin", "1", "A", "--below=30%", "B g"],
+    ["-a", "l", "--row-gap", "1", "--invert", "A", "--below=4", "Text", "--below", "--vline"],
     ["--sequence", "8:11", "Port {n}"], ["--sequence", "8:11", "-Q", "{n}", "-C", "{n}"],
     ["--data", "data.tsv", r"{name}\n{ip}"], ["--data", "data.tsv", "-r", "{name}", "-C", "{ip}"],
     ["-s", "20", r"\u260E → 🔋"], ["--font", "none such", "A"], ["--symbol-fonts", "auto", "☎"],
@@ -85,7 +88,7 @@ WRONG = [
     ["-q", "-v", "A"], ["-q", "--debug", "A"], ["-C", "A", "-C", "B"], ["A", "-a", "l", "-a", "r"],
     ["--sequence", "1:3", "A"], ["--sequence", "1:3", "{x}"], ["--tape-width", "13", "A"],
     ["--require-tape", "12", "A"], ["--nonsense"], ["--model", "PT-X", "A"], ["-i", "missing.png"],
-    ["--overlay", "A"], ["A", "--overlay"], ["--font-margin", "2", "A"], [r"\ud800"],
+    ["--overlay", "A"], ["A", "--overlay"], ["A", "--below"], ["A", "--below=99", "B"], ["--font-margin", "2", "A"], [r"\ud800"],
 ]
 TEXT_ONLY = [
     ["--help"], ["--usage"], ["--list-supported"], ["--list-supported", "-v"], ["--list-symbols"],

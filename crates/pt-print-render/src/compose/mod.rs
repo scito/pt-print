@@ -5,6 +5,7 @@ mod context;
 mod elements;
 mod message;
 mod parts;
+mod rows;
 mod style;
 
 use std::collections::BTreeMap;
@@ -29,10 +30,11 @@ use crate::{
 };
 use elements::{Element, PrintCommand, elements, neighbours};
 use parts::{Drawn, Parts};
+use rows::{Place, places};
 
 pub(crate) use context::{Attempt, Context, FaceCache};
 pub(crate) use message::tolerated;
-pub use message::{ImageTooHigh, MarginTooSmall, RenderError, RenderEvent};
+pub use message::{ImageSpace, ImageTooHigh, MarginTooSmall, RenderError, RenderEvent};
 pub use parts::join;
 pub use style::{LabelStyle, Margins};
 
@@ -100,7 +102,8 @@ pub fn render_with_margins(
     Ok(finish(parts, style, font_sizes))
 }
 
-/// Draws the element `at` with those on top of it (FR-OUT-10) and adds it to `parts`.
+/// Draws the element `at` with those on top of it (FR-OUT-10) or below it (FR-OUT-11) and adds it
+/// to `parts`.
 fn draw_element(
     context: &mut Context<'_>,
     elements: &[Element<'_>],
@@ -111,8 +114,7 @@ fn draw_element(
     let Some(element) = elements.get(at) else {
         return Ok(());
     };
-    context.events.extend(ignored_distribution(&element.base));
-    // the frame ends where the option stands, one inside of an overlay behind the whole element
+    // the frame ends where the option stands, one inside of an element behind all of it
     let before = at.checked_sub(1).and_then(|before| elements.get(before));
     if element.base.frame_given || before.is_some_and(Element::changes_frame) {
         parts.close_frame();
@@ -123,16 +125,16 @@ fn draw_element(
         frame,
         neighbours: neighbours(elements, at, sides),
     };
-    let mut draw = |context: &mut Context<'_>, command: &PrintCommand<'_>| {
-        let (drawn, size) = draw_command(context, command, &around)?;
-        font_sizes.extend(size.map(|size| (command.index, size)));
-        Ok::<_, RenderError>(drawn)
-    };
-    let base = draw(context, &element.base)?;
-    let mut layers = vec![(base, Overlay::Black, element.base.place)];
-    for (ink, command) in &element.above {
+    let places = places(element, around.frame.as_ref())?;
+    let commands = std::iter::once((Overlay::Black, &element.base));
+    let joined = element.joined.iter();
+    let commands = commands.chain(joined.map(|(joint, command)| (joint.ink(), command)));
+    let mut layers = Vec::with_capacity(places.len());
+    for ((ink, command), place) in commands.zip(&places) {
         context.events.extend(ignored_distribution(command));
-        layers.push((draw(context, command)?, *ink, command.place));
+        let (drawn, size) = draw_command(context, command, place, &around)?;
+        font_sizes.extend(size.map(|size| (command.index, size)));
+        layers.push((drawn, ink, command.place));
     }
     parts.push_element(Drawn::joined(layers), element.is_inverted());
     Ok(())
@@ -185,14 +187,17 @@ fn check_glyphs(context: &mut Context<'_>) -> Result<(), RenderError> {
 fn draw_command(
     context: &mut Context<'_>,
     command: &PrintCommand<'_>,
+    place: &Place,
     around: &Around,
 ) -> Result<(Drawn, Option<FontSize>), RenderError> {
     let PrintCommand { job, style, .. } = command;
-    if command.vmargin_given && !matches!(job, Job::Cutmark | Job::Pad(_)) {
+    // the margins of the first row count for the stack
+    let own_margins = place.row.is_none_or(|row| row == 0);
+    if command.vmargin_given && own_margins && !matches!(job, Job::Cutmark | Job::Pad(_)) {
         style.check_margins(context)?;
     }
     check_letters(context, command)?;
-    let margins = style.margins_inside(around.frame.as_ref());
+    let margins = place.margins;
     let events = context.events.len();
     context.notes = Notes::default();
     let (image, size) = match job {
@@ -204,7 +209,7 @@ fn draw_command(
             let length = length.to_px(style.resolution.along).max(1);
             (marks::padding(style.print_width, length), None)
         }
-        _ => between_margins(context, job, style, margins, around)?,
+        _ => between_margins(context, job, style, place, around)?,
     };
     // A line goes on beyond the edges of the tape where --vmargin leaves no space (FR-OUT-08).
     let (top, bottom) = margins;
@@ -259,16 +264,17 @@ fn finish(
 
 /// Text, an image, a QR code, a vertical line or a drawing, rendered into the space between the
 /// `--vmargin` margins and placed below the top one (FR-OUT-06). `style` carries the alignment and
-/// the vertical placement in effect, `margins` the space at the top and bottom, with `--frame` up
-/// to the content of the frame (FR-OUT-09). Also the automatic font size of a text block.
+/// the vertical placement in effect, `place` the space at the top and bottom, with `--frame` up
+/// to the content of the frame (FR-OUT-09), with `--below` up to the row (FR-OUT-11). Also the automatic font size of a text block.
 fn between_margins(
     context: &mut Context<'_>,
     job: &Job,
     style: &LabelStyle,
-    (top, bottom): (u32, u32),
+    place: &Place,
     around: &Around,
 ) -> Result<(Bitmap, Option<FontSize>), RenderError> {
     let frame = around.frame.as_ref();
+    let (top, bottom) = place.margins;
     let space = style.space(top, bottom)?;
     let inner = LabelStyle {
         print_width: space,
@@ -295,11 +301,22 @@ fn between_margins(
                 inner.settings.image_conversion(),
                 style.resolution.stretch(),
             )?;
-            let margins = top > 0 || bottom > 0;
-            fit_image(context, image, path, &inner, margins)?
+            let limit = match place.row {
+                Some(_) => ImageSpace::Row,
+                None if top > 0 || bottom > 0 => ImageSpace::Margins,
+                None => ImageSpace::Tape,
+            };
+            let image = fit_image(context, image, path, &inner, limit)?;
+            if place.row.is_some() {
+                // centered in its row, otherwise at the top (Q-257 (6))
+                let above = (space - image.height()) / 2;
+                image.placed(image.width(), space, 0, above)
+            } else {
+                image
+            }
         }
         Job::QrCode(text) => {
-            let (above, below) = style.white_around((top, bottom), frame);
+            let (above, below) = place.white;
             let across = Across {
                 space,
                 above,
@@ -433,7 +450,7 @@ fn with_margins(part: Bitmap, top: u32, bottom: u32) -> Bitmap {
     part.placed(part.width(), part.height() + top + bottom, 0, top)
 }
 
-/// An image higher than the tape, or than the space between the `--vmargin` margins, is an
+/// An image higher than the tape, the space between the `--vmargin` margins or its row, is an
 /// error, with `-f` it is cut evenly at the top and bottom, an odd pixel at the bottom (FR-IMG-01,
 /// FR-CLI-14, FR-OUT-06).
 fn fit_image(
@@ -441,7 +458,7 @@ fn fit_image(
     image: Bitmap,
     path: &std::path::Path,
     style: &LabelStyle,
-    vmargin: bool,
+    limit: ImageSpace,
 ) -> Result<Bitmap, RenderError> {
     let (height, print_width) = (image.height(), style.print_width);
     if height <= print_width {
@@ -451,7 +468,7 @@ fn fit_image(
         path: path.to_owned(),
         height,
         space: print_width,
-        vmargin,
+        limit,
     };
     context.tolerate(RenderError::ImageTooHigh(too_high))?;
     let top = (height - print_width) / 2;
@@ -1132,7 +1149,7 @@ mod tests {
                         path: "x.png".into(),
                         height: 100,
                         space: 76,
-                        vmargin: false,
+                        limit: ImageSpace::Tape,
                     }
                 ))]
             );
@@ -3038,7 +3055,7 @@ mod tests {
                 events.as_slice(),
                 [RenderEvent::Forced(RenderError::ImageTooHigh(
                     ImageTooHigh {
-                        vmargin: true,
+                        limit: ImageSpace::Margins,
                         space: 74,
                         ..
                     }

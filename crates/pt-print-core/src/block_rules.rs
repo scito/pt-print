@@ -1,29 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Rules on the order-dependent options that apply for a text block (FR-CLI-03, FR-CLI-06).
 
-use pt_print_render::{Angle, FontSize, Job, JobSettings, Setting, is_overlaid};
+use pt_print_render::{Angle, FontSize, Job, JobSettings, Setting, joint};
 
 use crate::global::Switch;
 use crate::options::OptionId;
 use crate::request::Settings;
 use crate::settings::setting_option;
-use crate::validate::ValidationError;
+use crate::validate::{ValidationError, joint_option};
 
-/// V15–V20, V30–V34, V36–V39, V48: the settings of every text block, after the configuration keys
+/// V15–V20, V30–V34, V36–V39, V48, V62, V63: the settings of every text block, after the configuration keys
 /// and the options before it (FR-CLI-03, Q-143, Q-144 (3), Q-147).
 pub(crate) fn check_blocks(jobs: &[Job], settings: &Settings) -> Result<(), ValidationError> {
     let mut current = settings.job.clone();
     let mut angle_given = false;
     let mut used = Used::default();
     for (index, job) in jobs.iter().enumerate() {
+        // V48 (Q-197 (3)), V62 (Q-257 (5)): flag labels can't be joined, marks and padding have the
+        // width of the tape, so they are no row
+        let alone = match job {
+            Job::Text(_) if current.flag => Some(OptionId::Flag),
+            Job::Cutmark => Some(OptionId::Cutmark),
+            Job::Pad(_) => Some(OptionId::Pad),
+            _ => None,
+        };
+        let joint = joint(jobs, index).and_then(joint_option);
+        if let (Some(option), Some(joint)) = (alone, joint)
+            && (option == OptionId::Flag || joint == OptionId::Below)
+        {
+            return Err(ValidationError::JoinedWith(joint, option));
+        }
         match job {
             Job::Setting(setting) => {
                 angle_given |= matches!(setting, Setting::Angle(_));
                 current.apply(setting.clone());
-            }
-            // V48 (Q-197 (3))
-            Job::Text(_) if current.flag && is_overlaid(jobs, index) => {
-                return Err(ValidationError::OverlayWithFlag);
             }
             Job::Text(_) => {
                 let block = Block {
@@ -127,7 +137,7 @@ impl Used {
         self.flag |= block.flag;
     }
 
-    /// V33, V37, V19: options without effect; the configuration keys alone are no error.
+    /// V33, V37, V63, V19: options without effect; the configuration keys alone are no error.
     fn check(&self, jobs: &[Job]) -> Result<(), ValidationError> {
         let first = |wanted: &[OptionId]| {
             jobs.iter()
@@ -140,6 +150,10 @@ impl Used {
         }
         if !self.upright && first(&[OptionId::ColumnGap]).is_some() {
             return Err(ValidationError::ColumnGapWithoutVertical);
+        }
+        let stacked = jobs.iter().any(|job| matches!(job, Job::Below(_)));
+        if !stacked && first(&[OptionId::RowGap]).is_some() {
+            return Err(ValidationError::RowGapWithoutBelow);
         }
         let of_flag = [
             OptionId::FoldMarks,

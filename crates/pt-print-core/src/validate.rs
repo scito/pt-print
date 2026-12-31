@@ -80,15 +80,22 @@ pub enum ValidationError {
     /// `-C` between print commands of the only label (Q-194).
     #[error("--cut between print commands needs --multi-label")]
     CutWithoutMultiLabel,
-    /// Nothing below `--overlay` (FR-OUT-10).
-    #[error("Option --overlay requires a print command before it on the same label")]
-    NothingBelowOverlay,
-    /// Nothing on top of it (FR-OUT-10).
-    #[error("Option --overlay requires a print command after it on the same label")]
-    NothingAfterOverlay,
-    /// FR-OUT-10: the text below or on top is a flag label.
-    #[error("Option --overlay can't be used with --flag")]
-    OverlayWithFlag,
+    /// Nothing before `--overlay` or `--below` (FR-OUT-10, FR-OUT-11).
+    #[error("Option {0} requires a print command before it on the same label")]
+    NothingBefore(OptionId),
+    /// Nothing after it (FR-OUT-10, FR-OUT-11).
+    #[error("Option {0} requires a print command after it on the same label")]
+    NothingAfter(OptionId),
+    /// `--overlay` or `--below` (the first one) joins a print command that it can't join: a flag
+    /// label, with `--below` also a cut mark or padding (FR-OUT-10, FR-OUT-11).
+    #[error("Option {0} can't be used with {1}")]
+    JoinedWith(OptionId, OptionId),
+    /// Q-257 (4).
+    #[error("Options --below and --overlay can't be used in the same element")]
+    BelowWithOverlay,
+    /// `--row-gap` on the command line without `--below` (FR-OUT-11).
+    #[error("Option --row-gap can only be used with --below")]
+    RowGapWithoutBelow,
     /// More than one of `-U`, `-B` and `-L`.
     #[error("Options {} are mutually exclusive", .0.transport_options("and"))]
     TransportsExclusive(Platform),
@@ -244,9 +251,14 @@ impl ValidationError {
             Self::SettingInsideBlock(_) => "V26",
             Self::DifferentValues(_) => "V44",
             Self::CutWithoutMultiLabel => "V45",
-            Self::NothingBelowOverlay => "V46",
-            Self::NothingAfterOverlay => "V47",
-            Self::OverlayWithFlag => "V48",
+            Self::NothingBefore(OptionId::Below) => "V59",
+            Self::NothingBefore(_) => "V46",
+            Self::NothingAfter(OptionId::Below) => "V60",
+            Self::NothingAfter(_) => "V47",
+            Self::JoinedWith(OptionId::Below, _) => "V62",
+            Self::JoinedWith(..) => "V48",
+            Self::BelowWithOverlay => "V61",
+            Self::RowGapWithoutBelow => "V63",
             Self::InvalidCharacter(_) => "V49",
             Self::NoPlaceholder(..) => "V53",
             Self::UnknownPlaceholder(_) => "V54",
@@ -397,7 +409,7 @@ pub fn resolve(args: &Arguments, config: &ConfigValues) -> Result<LabelRequest, 
     labels(args, settings, action)
 }
 
-/// FR-CLI-11, V29, V25, V46, V47: the options as given.
+/// FR-CLI-11, V29, V25, V46, V47, V59–V61: the options as given.
 fn check_given(args: &Arguments) -> Result<(), ValidationError> {
     if args.config_file.is_some() && args.no_config {
         return Err(ValidationError::ConfigAndNoConfig);
@@ -407,7 +419,7 @@ fn check_given(args: &Arguments) -> Result<(), ValidationError> {
     if let Some(option) = given.find(|option| !args.platform.supports(*option)) {
         return Err(ValidationError::NotSupported(option));
     }
-    check_overlays(&args.entries)
+    check_joints(&args.entries)
 }
 
 /// V4, V27, V35, V56, V40, V41: the print commands.
@@ -566,26 +578,54 @@ fn has_font_file(jobs: &[Job], config: &ConfigValues) -> bool {
         .any(|font| is_font_file(font))
 }
 
-/// V46, V47: `--overlay` stands between two print commands of the same label (FR-OUT-10).
-fn check_overlays(entries: &[Entry]) -> Result<(), ValidationError> {
-    let mut below = false;
-    let mut overlay = false;
+/// The option of a job that joins two print commands.
+pub(crate) fn joint_option(job: &Job) -> Option<OptionId> {
+    match job {
+        Job::Overlay(_) => Some(OptionId::Overlay),
+        Job::Below(_) => Some(OptionId::Below),
+        Job::Text(_)
+        | Job::Image { .. }
+        | Job::Cutmark
+        | Job::Pad(_)
+        | Job::VLine(_)
+        | Job::QrCode(_)
+        | Job::SvgPath(_)
+        | Job::Setting(_) => None,
+    }
+}
+
+/// V46, V47, V59–V61: `--overlay` and `--below` stand between two print commands of the same label
+/// (FR-OUT-10, FR-OUT-11), only one of the two in an element.
+fn check_joints(entries: &[Entry]) -> Result<(), ValidationError> {
+    // whether there is a print command before, the option that joined it, and the one after it
+    let mut before = false;
+    let mut joined = None;
+    let mut joint = None;
     for entry in entries {
-        match entry {
-            Entry::Cut | Entry::Job(Job::Overlay(_)) if overlay => break,
-            Entry::Cut => below = false,
-            Entry::Job(Job::Overlay(_)) if !below => {
-                return Err(ValidationError::NothingBelowOverlay);
+        let option = match entry {
+            Entry::Job(job) => joint_option(job),
+            Entry::File(_) | Entry::Cut => None,
+        };
+        if let (Some(waiting), true) = (joint, option.is_some() || *entry == Entry::Cut) {
+            return Err(ValidationError::NothingAfter(waiting));
+        }
+        if let Some(option) = option {
+            if !before {
+                return Err(ValidationError::NothingBefore(option));
             }
-            Entry::Job(Job::Overlay(_)) => overlay = true,
-            entry if entry.is_print_command() => (below, overlay) = (true, false),
-            _ => {}
+            if joined.is_some_and(|joined| joined != option) {
+                return Err(ValidationError::BelowWithOverlay);
+            }
+            joint = Some(option);
+        } else if *entry == Entry::Cut {
+            (before, joined) = (false, None);
+        } else if entry.is_print_command() {
+            (before, joined, joint) = (true, joint, None);
         }
     }
-    if overlay {
-        return Err(ValidationError::NothingAfterOverlay);
-    }
-    Ok(())
+    joint.map_or(Ok(()), |waiting| {
+        Err(ValidationError::NothingAfter(waiting))
+    })
 }
 
 /// With `--multi-label` the arguments as given; settings apply from their position and `-C`

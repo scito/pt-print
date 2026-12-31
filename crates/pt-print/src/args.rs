@@ -13,9 +13,9 @@ use pt_print_core::{
     AUTO, Align, Arguments, Auto, BtChannel, DEFAULT_MODEL, DataFile, Direction, Dither, Ends,
     FontQuery, FontSize, FrameStyle, GivenValue, GlobalOptions, JobListBuilder, Length, Ligatures,
     LineDistribution, MAX_CUT_EVERY, MAX_FORCED_WIDTH_PX, MAX_LP_DPI, MAX_LP_WIDTH_PX,
-    MAX_TEXT_THRESHOLD, NONE, OptionId, Overlay, Platform, QrEcc, Scope, Sequence, Setting, Switch,
-    Switches, TapeInfo, TextFileKind, TransportKind, VAlign, VBox, ValidationError,
-    measure_extra_valid, setting, tape_of_width, tape_widths_text,
+    MAX_TEXT_THRESHOLD, NONE, OptionId, Overlay, Platform, QrEcc, RowHeight, Scope, Sequence,
+    Setting, Switch, Switches, TapeInfo, TextFileKind, TransportKind, VAlign, VBox,
+    ValidationError, measure_extra_valid, setting, tape_of_width, tape_widths_text,
 };
 
 /// Program name used in messages.
@@ -354,6 +354,21 @@ fn definition(platform: Platform) -> Command {
                      instead of after it, the shorter one centered or placed by --align: black \
                      (default), or white to cut it out",
                 ),
+            // The value only with `=`, so that `--below 4` keeps the text `4` (FR-OUT-11).
+            appended(value("below", "height"))
+                .num_args(0..=1)
+                .require_equals(true)
+                .default_missing_value(NO_VALUE)
+                .help(
+                    "Put the next text, image or other content below the previous one instead of \
+                     after it, e.g. a text below an icon, the shorter one centered or placed by \
+                     --align; <height> of its row: mm (default), cm or px, 0.1-100 mm or 1-1417 \
+                     px, or 1%-99% (default: equal rows)",
+                ),
+            appended(value("row-gap", "length")).help(
+                "Space between the contents of --below: mm (default), cm or px, 0-20 mm or 0-300 px \
+                 (default 0.3)",
+            ),
             order_switch("cutmark", "Print a mark where the tape should be cut").short('c'),
             order_switch(
                 "cut",
@@ -413,7 +428,7 @@ fn definition(platform: Platform) -> Command {
         .args([
             appended(value("align", "left|center|right").short('a')).help(
                 "Align the lines of the texts (default: left, right for text from right to left) \
-                 and the shorter content with --overlay (default: center)",
+                 and the shorter content with --overlay and --below (default: center)",
             ),
             appended(value("valign", "center|top|bottom")).help(
                 "top/bottom: set the lines of the texts as a compact block at that edge, \
@@ -1125,6 +1140,21 @@ fn overlay(value: String) -> Result<Overlay, ArgsError> {
     })
 }
 
+/// Stands for `--below` without a value, as no argument can contain it; `--below=` is an error.
+const NO_VALUE: &str = "\0";
+
+/// The value of `--below` (FR-OUT-11).
+fn row_height(value: String) -> Result<Option<RowHeight>, ArgsError> {
+    if value == NO_VALUE {
+        return Ok(None);
+    }
+    let height = RowHeight::parse(&value).map(Some);
+    height.ok_or(ArgsError::InvalidValue {
+        option: OptionId::Below,
+        value,
+    })
+}
+
 /// The endings of Markdown files as positional arguments (FR-CLI-01, Q-178).
 const MARKDOWN_ENDINGS: [&str; 7] = ["md", "markdown", "mdown", "mdwn", "mkd", "mkdn", "mkdown"];
 
@@ -1268,6 +1298,7 @@ fn job_list(matches: &ArgMatches) -> Result<JobListBuilder, ArgsError> {
             OptionId::QrCode => builder.qrcode(&value),
             OptionId::DrawSvgPath => builder.svg_path(&value),
             OptionId::Overlay => builder.overlay(overlay(value)?),
+            OptionId::Below => builder.below(row_height(value)?),
             OptionId::Cut => builder.cut(),
             option => builder.setting(order_setting(option, value)?),
         }

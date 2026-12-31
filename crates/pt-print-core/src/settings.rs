@@ -6,7 +6,7 @@ use pt_print_render::{
     Align, Angle, Direction, Dither, Ends, FontSetting, FontSize, FrameStyle, Length, Ligatures,
     LineDistribution, LineSpacing, MAX_IMAGE_THRESHOLD, Setting, SymbolFonts, VAlign, VBox,
     ViewBox, cable_diameter_in_range, column_gap_in_range, draw_stroke_in_range, line_gap_in_range,
-    max_len_in_range,
+    max_len_in_range, row_gap_in_range,
 };
 
 use crate::options::OptionId;
@@ -80,6 +80,7 @@ pub fn setting(option: OptionId, text: &str) -> Option<Setting> {
         Id::Direction => Direction::parse(text).map(Setting::Direction),
         Id::VBox => VBox::parse(text).map(Setting::VBox),
         Id::VMargin => Ends::parse(text).map(Setting::VMargin),
+        Id::RowGap => length(row_gap_in_range).map(Setting::RowGap),
         Id::TightLines => on(Setting::TightLines(true)),
         Id::NoTightLines => on(Setting::TightLines(false)),
         Id::MaxLen => or_word(NONE, text, length(max_len_in_range), Setting::MaxLen),
@@ -140,6 +141,7 @@ pub(crate) fn setting_option(setting: &Setting) -> OptionId {
         Setting::Gap(_) => Id::LineGap,
         Setting::VBox(_) => Id::VBox,
         Setting::VMargin(_) => Id::VMargin,
+        Setting::RowGap(_) => Id::RowGap,
         Setting::TightLines(on) => switch(*on, Id::TightLines, Id::NoTightLines),
         Setting::MaxLen(_) => Id::MaxLen,
         Setting::MaxFontSize(_) => Id::MaxFontSize,

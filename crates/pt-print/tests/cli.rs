@@ -1167,6 +1167,7 @@ fn v26_vertical_options_inside_a_text_block() {
         (&["-t", "a", "--valign", "top", "-n", "b"][..], "valign"),
         (&["-t", "a", "--vbox", "cap", "-n", "b"], "vbox"),
         (&["-t", "a", "--vmargin", "1", "-n", "b"], "vmargin"),
+        (&["-t", "a", "--row-gap", "1", "-n", "b"], "row-gap"),
         (&["-t", "a", "--tight-lines", "-n", "b"], "tight-lines"),
         (&["-t", "a", "--max-length", "20", "-n", "b"], "max-length"),
         (

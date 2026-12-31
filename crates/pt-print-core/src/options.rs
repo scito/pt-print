@@ -5,8 +5,8 @@
 use std::fmt;
 
 use pt_print_render::{
-    Angle, DEFAULT_IMAGE_THRESHOLD, Direction, JobSettings, Ligatures, LineDistribution,
-    MIN_FONT_SIZE, QrEcc, VAlign, VBox,
+    Angle, DEFAULT_IMAGE_THRESHOLD, DEFAULT_ROW_GAP, Direction, JobSettings, Ligatures,
+    LineDistribution, MIN_FONT_SIZE, QrEcc, VAlign, VBox,
 };
 use toml::Value;
 
@@ -108,6 +108,8 @@ options! {
     NoDrawFill "no-draw-fill" Setting;
     /// `--overlay` (FR-OUT-10).
     Overlay "overlay" Content;
+    /// `--below` (FR-OUT-11).
+    Below "below" Content;
     Cutmark "cutmark" Content;
     Cut "cut" Content;
     /// `--sequence` (FR-EXT-08).
@@ -136,6 +138,8 @@ options! {
     NoDither "no-dither" Setting;
     /// `--vmargin` (FR-OUT-06, M11.5).
     VMargin "vmargin" Setting = UNSET;
+    /// `--row-gap` (FR-OUT-11).
+    RowGap "row-gap" Setting = || Some(DEFAULT_ROW_GAP.to_string().into());
     /// `--invert` (FR-OUT-07, M12.2).
     Invert "invert" Setting = OFF;
     /// `--no-invert` (FR-OUT-07, M12.2).

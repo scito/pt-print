@@ -29,6 +29,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `--show-config` shows the effective configuration as TOML for the configuration file: the values of the file and the command line, with `-v` all keys with their defaults (FR-CFG-05, FR-EXT-19).
 - `-v` shows a line for every strip of `--cut-every` that is printed at once: `printed copies 1-2 of 4` (FR-EXT-19, Q-243).
 - `--version -v` shows the Git commit and its date, also in packages built from a source archive (FR-CLI-05, Q-254).
+- `--below` puts the next text, image, drawing or QR code below the previous one, e.g. a text below an icon: `pt-print -I icon.png --below WLAN`; `--below=4` or `--below=30%` sets the height of its row, `--row-gap` the space between the rows (key `row-gap`; FR-OUT-11, M17.2, Q-257, Q-258, Q-260).
 
 ### Changed
 
