@@ -132,8 +132,11 @@ pub enum PrintError {
 /// When the printer cuts by itself, besides the end of a page with `1A` (Ref. 4 "ESC i M").
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum AutoCut {
-    /// Not at all.
+    /// Nothing is sent. The printer then cuts at the end of a job without chain printing, but
+    /// neither before nor between its pages (not in the reference; device tests C0, U4, E19).
     #[default]
+    Unset,
+    /// Not at all: `ESC i M 00` (Q-255).
     Off,
     /// After every page, and before the first one (E19): `ESC i M`.
     EveryPage,
@@ -146,7 +149,8 @@ impl AutoCut {
     fn commands(self) -> Vec<Command> {
         let auto_cut = Command::VariousMode(MODE_AUTO_CUT);
         match self {
-            Self::Off => Vec::new(),
+            Self::Unset => Vec::new(),
+            Self::Off => vec![Command::VariousMode(0)],
             Self::EveryPage => vec![auto_cut],
             Self::EachNth(pages) => vec![auto_cut, Command::CutEach(pages)],
         }
@@ -189,7 +193,8 @@ pub struct Page<'i> {
     pub image: &'i RasterImage,
     /// First page of the job (`ESC i z` n9, Ref. 4).
     pub first: bool,
-    /// More pages follow or `--chain`: end with `0C` instead of `1A` (FR-PRN-04, FR-OUT-03).
+    /// The job goes on after it, or `--chain` on models without reference: end with `0C` instead
+    /// of `1A` (FR-PRN-04, FR-OUT-03).
     pub continued: bool,
     /// The same for all pages of the job.
     pub settings: PageSettings,

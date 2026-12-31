@@ -111,7 +111,9 @@ fn fr_out_05_chain_leaves_the_last_strip_open() {
         2,
         &["--copies", "4", "--cut-every", "2", "--chain"],
     );
-    assert_eq!(endings(&sent), ["0C", "0C"]);
+    // Q-255: ESC i K 00 keeps the printer from cutting, not the end of the page
+    assert_eq!(endings(&sent), ["0C", "1A"]);
+    assert_eq!(count(&sent, "1B 69 4B 00 "), 2, "{sent}");
 }
 
 #[test]

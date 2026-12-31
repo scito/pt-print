@@ -42,7 +42,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `scripts/check.sh` repeats the errors of the failed checks at the end, with the log file in `target/check/` and the command to run the check again, and shows the failed tests of all test programs; it and `scripts/build.sh` end with a colored line that says whether they succeeded (NFR-02).
 - `scripts/deps.sh update --no-check` only updates `Cargo.lock` and the versions in `docs/dependencies.md`; the build scripts use it (on Windows the same steps), so that their tests no longer fail after an update (NFR-11).
 - `--force-tape-width` takes at most 1000 px, `--lp-width-px` and `--lp-dpi` at most 2400, also in the configuration file: `invalid value for …`, exit 1. Much larger values aborted the program, because the image did not fit into the memory (FR-CLI-02, FR-LP-01, FR-CFG-02, Q-249)
-- The PT-P710BT and PT-P750W get the settings for chain printing and the margin in every page (`ESC i K`, `ESC i d`), as the Brother reference demands, instead of relying on defaults of the printer; the labels stay the same (FR-PRN-02, FR-PRN-05, NFR-13, Q-255, ADR 0027).
+- The PT-P710BT and PT-P750W get the settings for chain printing and the margin in every page (`ESC i K`, `ESC i d`), as the Brother reference demands, instead of relying on defaults of the printer, and with `--chain` the last page ends the job (`1A`); the labels stay the same (FR-PRN-02, FR-PRN-04, FR-PRN-05, NFR-13, Q-255, ADR 0027).
 
 ### Fixed
 

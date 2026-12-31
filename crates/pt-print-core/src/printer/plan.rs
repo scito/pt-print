@@ -37,8 +37,9 @@ pub(super) struct PrintPlan {
     auto_cut: AutoCut,
     /// No cut after the last page (FR-PRN-04).
     chain: bool,
-    /// The program waits after every page (E22).
-    waits: bool,
+    /// A reference model: the program waits after every page (E22), and the last one ends the job
+    /// with `--chain` too (E20).
+    reference: bool,
 }
 
 /// What the pages show.
@@ -89,7 +90,8 @@ pub(super) struct PlannedPage<'a> {
     pub(super) copy: Option<(u32, u32)>,
     /// Starts a further job in the same session.
     pub(super) starts_job: bool,
-    /// The job goes on after it, or `--chain`: it ends with `0C` instead of `1A`.
+    /// The job goes on after it, or `--chain` on models without reference: it ends with `0C`
+    /// instead of `1A` (FR-PRN-04).
     pub(super) continued: bool,
     /// Whether the program waits until it is printed.
     pub(super) wait: bool,
@@ -148,6 +150,8 @@ impl PrintPlan {
         let cut_first = cut_at_start && long_strips && cut_each.is_none();
         // several pages of reference models have it without --auto-cut too (Q-60, Q-92)
         let between = separation == Separation::AutoCut && images.pages(copies) > 1;
+        // -C after the last label cuts even with --chain (Q-92)
+        let chain = settings.switches.is_on(Switch::Chain) && !request.cut_after;
         Self {
             copies,
             images,
@@ -156,11 +160,12 @@ impl PrintPlan {
             auto_cut: match cut_each {
                 Some(copies) => AutoCut::EachNth(copies),
                 None if between || (cut_at_start && !cut_first) => AutoCut::EveryPage,
-                None => AutoCut::Off,
+                // strips that are jobs of their own must be cut at their end (FR-PRN-03)
+                None if reference && chain && !long_strips => AutoCut::Off,
+                None => AutoCut::Unset,
             },
-            // -C after the last label cuts even with --chain (Q-92)
-            chain: settings.switches.is_on(Switch::Chain) && !request.cut_after,
-            waits: reference,
+            chain,
+            reference,
         }
     }
 
@@ -175,7 +180,7 @@ impl PrintPlan {
     /// Whether the pages have auto cut, which also cuts off the blank tape between cutter and
     /// print head before the first one (E19).
     pub(super) fn has_auto_cut(&self) -> bool {
-        self.auto_cut != AutoCut::Off
+        matches!(self.auto_cut, AutoCut::EveryPage | AutoCut::EachNth(_))
     }
 
     /// Jobs that start with the blank tape between cutter and print head: strips printed as jobs
@@ -247,13 +252,13 @@ impl PrintPlan {
                     None => self.cut_first,
                 },
             continued: if last {
-                self.chain
+                self.chain && !self.reference
             } else {
                 self.separation == Separation::AutoCut || !self.cut_after(index)
             },
             // Reference models wait after every page, with --chain after the last one too (E22,
             // Q-118); over Bluetooth the others after the last one, except with --chain.
-            wait: self.waits || (bluetooth && last && !self.chain),
+            wait: self.reference || (bluetooth && last && !self.chain),
             chain: self.chain
                 && (self.separation != Separation::NewJob || self.in_last_strip(copy)),
         }
@@ -525,12 +530,14 @@ mod tests {
     }
 
     #[test]
-    fn fr_prn_04_chain_leaves_the_last_page_open() {
+    fn fr_prn_04_last_page_with_chain() {
         let chain = |job| PrintJob {
             switches: &[Switch::Chain],
             ..job
         };
-        assert_eq!(chain(REFERENCE).pages(false), "1:10+w");
+        // reference models end the job, ESC i K 00 keeps them from cutting (Q-255)
+        assert_eq!(chain(REFERENCE).pages(false), "1:10w");
+        assert_eq!(chain(strips(REFERENCE, 2, 1)).pages(false), "1:10+w 10w");
         assert_eq!(chain(strips(EJECTS, 2, 1)).pages(false), "1:10 10+");
         // Q-118: only reference models wait then
         assert_eq!(chain(strips(EJECTS, 2, 1)).pages(true), "1:10 10+");
@@ -607,28 +614,39 @@ mod tests {
     /// for several labels and for `--auto-cut`; the preview says the same (FR-PRV-01).
     #[test]
     fn fr_prn_03_auto_cut_per_model() {
-        use AutoCut::{EachNth, EveryPage, Off};
+        use AutoCut::{EachNth, EveryPage, Off, Unset};
         for (model, copies, labels, given) in [
             // the reference profile: in every page of several
             ("PT-P710BT", EveryPage, EveryPage, EveryPage),
             // no flag PC, so not with --auto-cut
-            ("PT-P750W", EveryPage, EveryPage, Off),
+            ("PT-P750W", EveryPage, EveryPage, Unset),
             // ESC i A between copies
-            ("PT-P900", EachNth(1), Off, EveryPage),
-            ("PT-E560BT", EachNth(1), Off, Off),
+            ("PT-P900", EachNth(1), Unset, EveryPage),
+            ("PT-E560BT", EachNth(1), Unset, Unset),
             // 1A after every label
-            ("PT-P700", Off, Off, EveryPage),
-            ("PT-2700", Off, Off, EveryPage),
-            ("PT-2420PC", Off, Off, Off),
+            ("PT-P700", Unset, Unset, EveryPage),
+            ("PT-2700", Unset, Unset, EveryPage),
+            ("PT-2420PC", Unset, Unset, Unset),
         ] {
             let one = PrintJob { model, ..REFERENCE };
             let auto_cut = |job: PrintJob| {
                 let plan = job.plan();
                 let sent = plan.page_settings(PageSettings::default()).auto_cut;
-                assert_eq!(plan.has_auto_cut(), sent != Off, "{model}");
+                assert_eq!(plan.has_auto_cut(), !matches!(sent, Off | Unset), "{model}");
                 sent
             };
-            assert_eq!(auto_cut(one), Off, "{model}");
+            assert_eq!(auto_cut(one), Unset, "{model}");
+            // Q-255 (1): off with --chain on reference models, not with a cut at the end
+            let chain = |job| PrintJob {
+                switches: &[Switch::Chain],
+                ..job
+            };
+            let reference = one.device().profile.is_reference();
+            let off = if reference { Off } else { Unset };
+            assert_eq!(auto_cut(chain(one)), off, "{model}");
+            let cut_after = true;
+            let cut = PrintJob { cut_after, ..one };
+            assert_eq!(auto_cut(chain(cut)), Unset, "{model}");
             assert_eq!(auto_cut(strips(one, 2, 1)), copies, "{model}");
             let two = PrintJob {
                 labels: &[10, 10],
@@ -641,6 +659,12 @@ mod tests {
             };
             assert_eq!(auto_cut(switch), given, "{model}");
         }
+        // too long for one page: each strip must be cut at its end
+        let chained = PrintJob {
+            switches: &[Switch::Chain],
+            ..strips(REFERENCE, 8, 4)
+        };
+        assert_eq!(chained.plan().auto_cut, Unset);
         let each = strips(CUTS_EACH, 9, 4).plan();
         assert_eq!(each.auto_cut, EachNth(4));
         // strips that auto cut would cut after every copy have none

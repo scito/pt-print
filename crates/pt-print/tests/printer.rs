@@ -422,7 +422,7 @@ fn fr_out_03_chain_precut_margin() {
     page_completes(&mock);
     let outcome = p710bt(&mock).invoke(["--chain", "--auto-cut", "--margin", "3", "-p", "2px"]);
     assert_ok(&outcome);
-    // The last page ends with 0C (E20); reference models wait for it too (FR-STS-02, Q-118).
+    // The last page ends with 1A (E20, Q-255); reference models wait for it too (FR-STS-02).
     mock.finish().unwrap();
     insta::assert_snapshot!(annotated(&mock));
 }

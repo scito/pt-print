@@ -225,7 +225,7 @@ The same label of about 56 mm (caption, 200 white raster lines, black block, thi
 
 ### J: Control codes of `pt-print` and of the reference (Q-255, E19, E20, E25)
 
-Compares what `pt-print` sends today (`N`, now) with the control codes of the reference (`R`) and with the reference without `ESC i M` (`H`). Every label has a caption and a black block of 18.3 mm, so the margins can be measured before the caption and after the block. The raster lines are sent as by `pt-print` in every case; only the control codes and the end of the page differ. Without a printer, `show` prints them in the notation of `crates/pt-print/tests/print_jobs.rs`:
+Compares what `pt-print` sent before Q-255 (`N`, "now" in the tool) with the control codes of the reference (`R`) and with the reference without `ESC i M` (`H`). Every label has a caption and a black block of 18.3 mm, so the margins can be measured before the caption and after the block. The raster lines are sent as by `pt-print` in every case; only the control codes and the end of the page differ. Without a printer, `show` prints them in the notation of `crates/pt-print/tests/print_jobs.rs`:
 
 ```sh
 ./pt_devtest.py show --tape 12 J1N J1H J1R J1M J2N J3N J3H J3R J4N J4R J5N J5R J6S J7N J7R J8N J8R
@@ -640,3 +640,15 @@ The first piece of every command but N6 is the blank tape between cutter and pri
 | N4 | `pt-print --no-config -U --auto-cut -s 12 --copies 2 --cut-every 0 M16` | blank piece, then one strip of two labels, about 3 mm before the text (as U16) | OK (2026-12-31, owner): one strip, `1 strip of 2 labels` |
 | N5 | `pt-print --no-config -U --chain --auto-cut -s 12 A`, 10 s later `pt-print --no-config -U --auto-cut -s 12 B` | after the first command the label stays in the printer; after the second one two labels, cut from each other, no blank piece between them | OK (2026-12-31, owner) |
 | N6 | `pt-print --no-config -U -C` | a blank piece of about 25 mm is cut off | OK (2026-12-31, owner) |
+
+## Q-255 checklist: control codes of the reference (FR-PRN-02, FR-PRN-04, FR-PRN-05, FR-CUT, ADR 0027)
+
+12 mm tape, about 70 cm in total. Since Q-255 the PT-P710BT gets `ESC i K` and `ESC i d` in every page and `1A` at the end of `--chain`. The labels must look as before. R3 and R5 send commands that no earlier test covers: `-C` alone with `ESC i K 08`, and `--high-resolution --chain` with `1A`. First check with `pt-print --version` that the new version runs. The printer must be empty before R1; every test ends with a cut.
+
+| Test | Command | Expected | Result |
+|---|---|---|---|
+| R1 | `pt-print --no-config -U -s 12 One` | one piece: about 22 mm blank tape, then the label, cut at its end (as J1N) | open |
+| R2 | `pt-print --no-config -U --auto-cut -s 12 --copies 2 Two` | blank piece, two labels cut from each other (as N1) | open |
+| R3 | `pt-print --no-config -U --chain -s 12 Eins && pt-print --no-config -U --chain -s 12 Zwei && pt-print --no-config -U -C --chain` | one strip with both texts, cut at the end, no additional blank piece (as S6); `-C` cuts in spite of `--chain` | open |
+| R4 | the same over Bluetooth with `-B auto` and `--chain --auto-cut`, then `pt-print --no-config -B auto --auto-cut -s 12 Drei` instead of `-C` | blank piece, three labels cut from each other (as S5) | open |
+| R5 | `pt-print --no-config -U --chain --auto-cut -H -s 12 HiA`, then `pt-print --no-config -U --auto-cut -H -s 12 HiB` | blank piece, two labels cut from each other, no blank piece between them, about 2 mm before the text (as S4) | open |

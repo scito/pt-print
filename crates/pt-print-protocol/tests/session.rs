@@ -130,7 +130,6 @@ fn nfr_14_reference_chain_precut_margin() {
     let image = label();
     let snapshot = rig.run("PT-P710BT", |session| {
         let page = Page {
-            continued: true,
             settings: PageSettings {
                 chain: true,
                 auto_cut: AutoCut::EveryPage,
@@ -232,7 +231,7 @@ fn nfr_14_flag_profiles_one_page() {
                     auto_cut: if dev.flags.contains(DeviceFlags::HAS_PRECUT) {
                         AutoCut::EveryPage
                     } else {
-                        AutoCut::Off
+                        AutoCut::Unset
                     },
                     ..page(&image).settings
                 },
@@ -488,7 +487,8 @@ fn fr_prn_03_auto_cut_commands() {
         "PT-P900",
     ] {
         for (auto_cut, commands) in [
-            (AutoCut::Off, ""),
+            (AutoCut::Unset, ""),
+            (AutoCut::Off, "1B 69 4D 00"),
             (AutoCut::EveryPage, "1B 69 4D 40"),
             (AutoCut::EachNth(3), "1B 69 4D 40 1B 69 41 03"),
         ] {

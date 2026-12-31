@@ -86,12 +86,12 @@ fn fr_prn_07_hires_is_an_alias() {
 }
 
 #[test]
-fn fr_prn_07_chain_bit_as_c() {
+fn fr_prn_07_chain_bit() {
     let (_, sent) = print("PT-P710BT", &["--hires", "--chain", "-p", "2px"]);
     assert!(sent.contains("1B 69 4B 40 "), "{sent}");
-    // E20, Q-118 (5): the page ends with 0C.
-    assert_eq!(lines(&sent, "(Ref. 4 \"FF\")").len(), 1, "{sent}");
-    assert!(lines(&sent, "Control-Z").is_empty(), "{sent}");
+    // E20, Q-255: the last page ends with 1A, as every job.
+    assert!(lines(&sent, "(Ref. 4 \"FF\")").is_empty(), "{sent}");
+    assert_eq!(lines(&sent, "(Ref. 4 \"Control-Z\")").len(), 1, "{sent}");
 }
 
 #[test]
