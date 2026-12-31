@@ -132,5 +132,6 @@ Every analysis or proposal of a change states its estimated complexity, before a
 ## Testing without hardware
 
 - PNG output with `--tape-width <mm> -w <file>` (`--model <name>` for another printer) or `--force-tape-width <px> -w <file>`; `-P` instead of `-w` only shows the label.
+- Comparing the running program with the version before a change, with a fake `lp`: recipe in `.claude/skills/verify/SKILL.md`.
 - `MockTransport` with status fixtures from `pt-print-protocol` (feature `testing`).
 - `CliRunner` for in-process CLI tests (NFR-14), with mocks for USB, Bluetooth, `lp` (`MockSpooler`), the image viewer (`MockViewer`), terminal and environment variables.
