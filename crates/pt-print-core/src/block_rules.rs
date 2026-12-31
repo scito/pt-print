@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Rules on the order-dependent options that apply for a text block (FR-CLI-03, FR-CLI-06).
 
-use pt_print_render::{Angle, FontSize, Job, JobSettings, Setting, joint};
+use pt_print_render::{Angle, FontSize, Job, JobSettings, Setting};
 
 use crate::global::Switch;
-use crate::joints::joint_option;
+use crate::joints::joint_of;
 use crate::options::OptionId;
 use crate::request::Settings;
 use crate::settings::setting_option;
@@ -25,7 +25,7 @@ pub(crate) fn check_blocks(jobs: &[Job], settings: &Settings) -> Result<(), Vali
             Job::Pad(_) => Some(OptionId::Pad),
             _ => None,
         };
-        let joint = joint(jobs, index).and_then(joint_option);
+        let joint = joint_of(jobs, index);
         if let (Some(option), Some(joint)) = (alone, joint)
             && (option == OptionId::Flag || joint == OptionId::Below)
         {

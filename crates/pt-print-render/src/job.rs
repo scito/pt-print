@@ -130,54 +130,15 @@ impl Job {
         }
     }
 
-    /// Whether it joins the print commands before and after it to one element (`--overlay`,
-    /// `--below`).
-    pub fn is_joint(&self) -> bool {
-        matches!(self, Self::Overlay(_) | Self::Below(_))
-    }
-
     /// Whether the job has a place among the print commands (not a setting).
     pub fn is_visible(&self) -> bool {
         self.setting().is_none()
     }
 }
 
-/// The `--overlay` or `--below` that joins the print command at `index` with the one before or
-/// after it (FR-OUT-10, FR-OUT-11). Settings between them do not matter.
-pub fn joint(jobs: &[Job], index: usize) -> Option<&Job> {
-    fn next<'a>(others: impl Iterator<Item = &'a Job>) -> Option<&'a Job> {
-        let mut others = others.filter(|job| job.is_visible());
-        let joint = others.next().filter(|job| job.is_joint())?;
-        others.next().filter(|job| !job.is_joint()).map(|_| joint)
-    }
-    next(jobs.iter().take(index).rev()).or_else(|| next(jobs.iter().skip(index + 1)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::text::Align;
-
-    #[test]
-    fn fr_out_10_overlaid_print_commands() {
-        let line = || Job::VLine(Length::Px(1));
-        let over = || Job::Overlay(Overlay::Black);
-        let jobs = [
-            line(),
-            line(),
-            over(),
-            Job::Setting(Setting::Align(Align::Right)),
-            line(),
-            Job::Setting(Setting::Align(Align::Left)),
-            over(),
-            line(),
-            line(),
-        ];
-        let overlaid = [0, 1, 4, 7, 8].map(|index| joint(&jobs, index).is_some());
-        assert_eq!(overlaid, [false, true, true, true, false]);
-        // --overlay without an element before or after it
-        assert!(joint(&[over(), line(), over()], 1).is_none());
-    }
 
     #[test]
     fn fr_out_11_row_heights() {

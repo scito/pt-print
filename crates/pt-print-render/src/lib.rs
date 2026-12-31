@@ -72,7 +72,7 @@ pub use frame::{FrameStyle, FrameTooSmall};
 pub use image::{
     DEFAULT_IMAGE_THRESHOLD, Dither, FileImageSource, ImageSource, MAX_IMAGE_THRESHOLD,
 };
-pub use job::{Job, Overlay, RowHeight, TextBlock, joint};
+pub use job::{Job, Overlay, RowHeight, TextBlock};
 pub use layout_option::LayoutOption;
 pub use length::{Ends, Length, MM_PER_INCH, mm_and_px, px_per_mm, px_to_mm, short_mm};
 pub use literal::{literal, plain};
