@@ -509,15 +509,16 @@ V8 was printed with `font-size = 8` from the configuration file (label 29.9 mm).
 | D2 | 24 mm: as D1 | is 2 px still thick enough for the larger drawing? | 2026-12-24: correct (owner) |
 | D3 | 12 mm: `pt-print --draw-viewbox '0 0 24 24' --draw-svg-path 'M0 0H24V24H0ZM4 12A8 8 0 0 1 20 12A8 8 0 0 1 4 12Z'` | the frame is complete and equally thick at all four edges, the circle is round | 2026-12-24: correct (owner) |
 
-## M12.7 checklist: frames (FR-OUT-09, Q-179)
+## M12.7 and M12.8 checklist: frames (FR-OUT-09, Q-179, Q-183)
 
-12 mm tape, about 15 cm in total. The images are covered by tests; this checks the thickness of the lines and the edges of the tape.
+12 mm tape, about 27 cm in total. The images are covered by tests; this checks the thickness of the lines and the edges of the tape. F1–F4 were run on Linux with v0.3.1-144-g65be243 and the updated dependencies of 888aef8.
 
 | Test | Command | Expected | Result |
 |---|---|---|---|
-| F1 | `pt-print --frame Cellar --no-frame -p 2 --frame=round Cellar --no-frame -p 2 --frame=double Cellar --no-frame -p 2 --frame=dashed Cellar` | all lines are complete and equally thick on all four sides, narrow white edges of the tape outside | open |
-| F2 | `pt-print --full-width --frame Cellar` | are the lines at the top and bottom complete, or is a part missing at one edge (see V4)? | open |
-| F3 | `pt-print -A --frame Cellar` | with auto cut the lines before and after the text are both there | open |
+| F1 | `pt-print --no-config -U --multi-label -s 12 --frame Cellar --no-frame -p 2 --frame=round Cellar --no-frame -p 2 --frame=double Cellar --no-frame -p 2 --frame=dashed Cellar` | all lines are complete and equally thick on all four sides, narrow white edges of the tape outside | OK (2026-12-31, owner) |
+| F2 | `pt-print --no-config -U --full-width --frame Cellar` | are the lines at the top and bottom complete, or is a part missing at one edge (see V4)? | OK (2026-12-31, owner) |
+| F3 | `pt-print --no-config -U -A --frame Cellar` | with auto cut the lines before and after the text are both there | OK (2026-12-31, owner) |
+| F4 | `pt-print --no-config -U --multi-label -s 12 --frame=thick-thin Cellar --no-frame -p 2 --frame=thin-thick Cellar --no-frame -p 2 --frame=thick-thin-round Cellar --no-frame -p 2 --frame=thin-thick-round Cellar` | the thick and the thin line can be told apart, the space between them stays open | OK (2026-12-31, owner) |
 
 ## Q-181 checklist: larger QR codes, quiet zone up to the edge of the tape (FR-QR-01)
 
@@ -557,6 +558,7 @@ Create a table and use any photo as `photo.png`:
 ```sh
 printf 'name\tip\turl\nweb*1\t10.0.0.1\thttps://example.com/w\ndb $2\t10.0.0.2\thttps://example.com/d\n' > devices.tsv
 printf 'transport = "bluetooth"\n' > bluetooth.toml
+magick -size 160x320 gradient:white-black -rotate 270 target/ramp.png   # only for DI3
 ```
 
 | Test | Command | Expected | Result |
@@ -571,7 +573,7 @@ printf 'transport = "bluetooth"\n' > bluetooth.toml
 | RT1 | with 12 mm tape: `pt-print --no-config -B auto --require-tape 24 Wrong` | `wrong tape: 12 mm in the printer, 24 mm required`, exit 1; the printer does not move the tape | OK (2026-12-29, over Bluetooth): message and exit code correct, the tape stood still (owner) |
 | DI1 | `pt-print --no-config -B auto --multi-label -I photo.png -p 2 --dither -I photo.png -p 2 --image-threshold 35 -I photo.png` | the photo three times: without gray tones, with a pattern of dots, and the pattern lighter; the white areas have no dots | OK (2026-12-29, owner, photo), printed with `-H`; the pattern without `-H` see G1. The photo had no white areas, those are covered by tests |
 | DI2 | `pt-print --no-config -B auto -H --dither -I photo.png` | as the second photo of DI1 and as long as it, dark areas do not close up | OK (2026-12-29, owner, photo) |
-| DI3 | `pt-print --no-config -B auto -H --dither=fine -I photo.png` | as long as DI2 and finer; dark areas close up as in G3 (Q-234) | open |
+| DI3 | `pt-print --no-config -B auto -H --multi-label --dither -I logo.png -p 2 -I target/ramp.png -p 2 --dither=fine -I logo.png -p 2 -I target/ramp.png`, any logo with a gray tone as `logo.png` | the second half (`fine`) as long as the first one (as DI2) and finer; dark areas close up as in G3 (Q-234) | OK (2026-12-31, owner, photo), with the Fedora logo: both logos equally long, the second one finer. The ramp of the first half keeps its white dots almost up to black, that of `fine` closes up from about 60 % on, as G3 |
 
 For the test of `--require-tape` with the right tape see G1 and G2 above, which were printed with `--require-tape 12` (2026-12-29).
 
