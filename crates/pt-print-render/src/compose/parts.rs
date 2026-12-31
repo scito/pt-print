@@ -9,6 +9,7 @@ use crate::contents::Contents;
 use crate::frame::Frame;
 use crate::job::{Job, Overlay};
 use crate::settings::LayoutMode;
+use crate::text::Align;
 
 /// A drawn print command, or several on top of each other.
 pub(super) struct Drawn {
@@ -18,13 +19,19 @@ pub(super) struct Drawn {
 }
 
 impl Drawn {
-    /// With `other` on top of it, both centered along the tape (FR-OUT-10).
-    pub(super) fn overlaid(self, other: Self, ink: Overlay) -> Self {
-        let image = self.image.overlaid(&other.image, ink == Overlay::White);
-        let start = |part: &Bitmap| (image.width() - part.width()) / 2;
+    /// The `layers` of an element on top of each other, from the lowest one on: as long as the
+    /// longest, the shorter ones at their place along the tape (FR-OUT-10, Q-259).
+    pub(super) fn joined(layers: Vec<(Self, Overlay, Align)>) -> Self {
+        let images = || layers.iter().map(|(drawn, ..)| &drawn.image);
+        let width = images().map(Bitmap::width).max().unwrap_or(0);
+        let height = images().map(Bitmap::height).max().unwrap_or(0);
+        let mut image = Bitmap::new(width, height);
         let mut contents = Contents::default();
-        contents.append(self.contents, start(&self.image));
-        contents.append(other.contents, start(&other.image));
+        for (drawn, ink, place) in layers {
+            let start = place.offset(width - drawn.image.width());
+            image.paint(&drawn.image, start, 0, ink == Overlay::Black);
+            contents.append(drawn.contents, start);
+        }
         Self { image, contents }
     }
 }

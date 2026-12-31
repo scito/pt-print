@@ -275,13 +275,14 @@ Invalid path data is an error, but numbers missing at the end of a command are n
 
 #### On top of each other (`--overlay`)
 
-`--overlay` draws the next text, image, drawing or other content on top of the previous one instead of after it. The shorter one is centered on the longer one. With `--overlay=white` it is cut out in white, e.g. a text in a filled drawing:
+`--overlay` draws the next text, image, drawing or other content on top of the previous one instead of after it. The shorter one is centered on the longer one, or stands at its start or end with `-a left` or `-a right`. With `--overlay=white` it is cut out in white, e.g. a text in a filled drawing:
 
 ```sh test
 pt-print --force-tape-width 76 -w label.png --font-size 24 --draw-svg-path 'M10 0H50L60 10L50 20H10L0 10Z' --overlay OFF
 pt-print --force-tape-width 76 -w label.png --font-size 24 --draw-fill --draw-svg-path 'M10 0H50L60 10L50 20H10L0 10Z' --overlay=white OFF
 ```
 
+- `-a` also aligns the lines of the texts. With `--multi-label` it can differ for each content, e.g. a mark at each end of a drawing.
 - It applies to the next content only; repeat it to draw more on top: `A --overlay B --overlay C`.
 - The automatic font size uses the whole height of the tape, as without `--overlay`; `--font-size` makes a text smaller, so that it fits into a drawing.
 - `--invert` applies to the finished picture, and `--frame` surrounds it. Flag labels (`-F`) can't be combined with it.
@@ -805,7 +806,7 @@ The options of all platforms; an option that exists only on some platforms names
 | `--draw-stroke <length>` | Thickness of the lines of the drawings on the tape: mm (default), cm or px, 0.1-10 mm or 1-100 px (default 2px) |
 | `--draw-fill` | Fill the drawings instead of drawing their lines, e.g. for icons |
 | `--no-draw-fill` | Switch off --draw-fill |
-| `--overlay[=<color>]` | Draw the next text, image or other content on top of the previous one instead of after it, both centered: black (default), or white to cut it out |
+| `--overlay[=<color>]` | Draw the next text, image or other content on top of the previous one instead of after it, the shorter one centered or placed by --align: black (default), or white to cut it out |
 | `-c, --cutmark` | Print a mark where the tape should be cut |
 | `-C, --cut` | Cut the tape here; without anything to print: cut immediately; between texts and other content only with --multi-label |
 | `--multi-label` | Print several labels, cut between them with --cut; settings such as --align or --frame then apply from their position on instead of to the whole label |
@@ -830,7 +831,7 @@ The options of all platforms; an option that exists only on some platforms names
 
 | Option | Description |
 |---|---|
-| `-a, --align <left\|center\|right>` | Align the lines of the texts (default: left, right for text from right to left) |
+| `-a, --align <left\|center\|right>` | Align the lines of the texts (default: left, right for text from right to left) and the shorter content with --overlay (default: center) |
 | `--valign <center\|top\|bottom>` | top/bottom: set the lines of the texts as a compact block at that edge, before --line-distribution; center (default): as --line-distribution says |
 | `--line-distribution <around\|evenly\|between\|stack>` | Distribute the free space across the tape for the texts: around (margins half a gap, default), evenly (margins as gaps), between (no margins), stack (lines at the font's line spacing) |
 | `--line-spacing <factor>` | Baseline distance of the texts as a factor of the font's line spacing (0.5-5, e.g. 1.2); auto: not set |

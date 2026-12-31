@@ -12,7 +12,7 @@ use crate::line;
 use crate::numeric::extent;
 use crate::settings::FontSettings;
 use crate::size_search::{self, smaller};
-use crate::text::{Align, Rendered, TextBox, TextError, TextStyle};
+use crate::text::{Rendered, TextBox, TextError, TextStyle};
 use crate::vertical::{
     self, LineDistribution, LineInk, LineSpace, Measures, Placement, Problems, VBox,
 };
@@ -253,11 +253,7 @@ fn render_at<L: Lines>(
         let place = Place {
             index,
             size,
-            x: match style.align {
-                Align::Left => 0,
-                Align::Center => (length - line.width) / 2,
-                Align::Right => length - line.width,
-            },
+            x: style.align.offset(length - line.width),
             baseline,
             max_height: heights[index],
         };

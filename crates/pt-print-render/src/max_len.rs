@@ -195,12 +195,7 @@ fn too_long(
 pub(crate) fn fit_to(bitmap: &Bitmap, length: u32, align: Align) -> Bitmap {
     let difference = i64::from(length) - i64::from(bitmap.width());
     // where the block starts in the result; negative: cut at its start
-    let offset = match align {
-        Align::Left => 0,
-        Align::Center => difference / 2,
-        Align::Right => difference,
-    };
-    bitmap.placed(length, bitmap.height(), offset, 0)
+    bitmap.placed(length, bitmap.height(), align.offset(difference), 0)
 }
 
 #[cfg(test)]

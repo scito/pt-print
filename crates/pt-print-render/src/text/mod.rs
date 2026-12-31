@@ -10,6 +10,7 @@ mod face;
 mod glyph;
 mod message;
 
+use std::ops::Div;
 use std::rc::Rc;
 
 use crate::bitmap::Bitmap;
@@ -44,6 +45,18 @@ pub enum Align {
     Center,
     /// Right.
     Right,
+}
+
+impl Align {
+    /// Where something starts that leaves `free` columns, an odd one at the end if centered;
+    /// negative if it is longer than its space.
+    pub(crate) fn offset<T: From<u8> + Div<Output = T>>(self, free: T) -> T {
+        match self {
+            Self::Left => T::from(0),
+            Self::Center => free / T::from(2),
+            Self::Right => free,
+        }
+    }
 }
 
 named!(Align {

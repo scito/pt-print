@@ -6,6 +6,8 @@
 
 mod common;
 
+use std::io::Write;
+
 use common::CliRunner;
 use pt_print_render::Bitmap;
 use pt_print_render::testing::assert_golden;
@@ -79,6 +81,55 @@ fn fr_out_10_centered_on_the_longest_element() {
     // only the next print command
     let args = ["-p", "3px", "--overlay", "--vline", "--vline"];
     assert_eq!(over(&args), ".#.#");
+}
+
+#[test]
+fn fr_out_10_centered_on_the_longest_of_several() {
+    // not on the second one, which is shorter than the third
+    let first = ["--vline=3px", "--overlay", "-p", "6px"];
+    let args = [&first[..], &["--overlay", "-p", "9px"]].concat();
+    assert_eq!(row(&label(&args)), "...###...");
+}
+
+#[test]
+fn fr_out_10_q_259_align_places_the_shorter_ones() {
+    let over = |args: &[&str]| row(&label(args));
+    let on_top = ["-p", "6px", "--overlay", "--vline=2px"];
+    let below = ["--vline=2px", "--overlay", "-p", "6px"];
+    for (align, expected) in [
+        ("left", "##...."),
+        ("center", "..##.."),
+        ("right", "....##"),
+    ] {
+        for element in [&on_top, &below] {
+            assert_eq!(over(&[&["-a", align], &element[..]].concat()), expected);
+        }
+    }
+    // the configuration key counts as -a
+    let mut config = tempfile::NamedTempFile::new().unwrap();
+    writeln!(config, "align = \"right\"").unwrap();
+    let runner = CliRunner::new().config_path(config.path());
+    assert_eq!(row(&label_with(&runner, &on_top)), "....##");
+    // each print command with the -a in effect
+    let runner = CliRunner::new().multi_label();
+    let ends = [
+        &["-a", "left"],
+        &on_top[..],
+        &["-a", "right", "--overlay", "--vline=1px"],
+    ];
+    assert_eq!(row(&label_with(&runner, &ends.concat())), "##...#");
+    // --mirror turns the whole label
+    let mirrored = [&["-a", "left", "--mirror"], &on_top[..]].concat();
+    assert_eq!(over(&mirrored), "....##");
+}
+
+#[test]
+fn fr_out_10_q_259_text_from_right_to_left_is_centered_without_align() {
+    let element = ["--direction", "rtl", "-p", "300px", "--overlay", "12"];
+    let centered = label(&[&["-a", "center"], &element[..]].concat());
+    assert_eq!(label(&element), centered);
+    let right = label(&[&["-a", "right"], &element[..]].concat());
+    assert_ne!(right, centered);
 }
 
 #[test]

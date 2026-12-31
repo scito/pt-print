@@ -45,8 +45,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - The PT-P710BT and PT-P750W get the settings for chain printing and the margin in every page (`ESC i K`, `ESC i d`), as the Brother reference demands, instead of relying on defaults of the printer, and with `--chain` the last page ends the job (`1A`); the labels stay the same (FR-PRN-02, FR-PRN-04, FR-PRN-05, NFR-13, Q-255, ADR 0027).
 - `scripts/build.sh`, `scripts/build-macos.sh` and `scripts/build-windows.ps1` no longer update the dependencies, so the version of a build from a commit does not end with `-dirty`. With the new option `--update` (`-Update`) they do, and commit the update if the checks pass; a hint at the end shows it. `--no-update` (`-NoUpdate`) is gone (NFR-11).
 
+- `-a left` and `-a right`, also as `align` in the configuration file, place the shorter content of `--overlay` at the start or end of the longest one, until now it was always centered; labels with both look different. `-a center` or no `-a` prints as before (FR-OUT-10, M17.1, Q-259).
+
 ### Fixed
 
+- Three or more contents of different lengths with `--overlay` are each centered on the longest one; the first ones could be 1 dot beside the middle (FR-OUT-10)
 - Text without ink, e.g. `pt-print -r ' '`, prints nothing with `-r` and `--rotate-repeat`, as without them; until now it printed up to 37 cm of blank tape after more than a minute (FR-LAY-06, FR-LAY-07, Q-248). With `--fixed-length` it stays blank tape of this length.
 - The warning about the closest font and, with `--debug`, `using font file` are also shown if `--max-length` or `--fixed-length` reduces the font size; until now they were missing (FR-TXT-03).
 - `--cut-every` with an invalid value shows it as given, `'0100'` instead of `'100'` (FR-OUT-05).

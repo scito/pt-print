@@ -6,6 +6,7 @@ use super::style::LabelStyle;
 use crate::job::{Job, Overlay};
 use crate::qr::Neighbours;
 use crate::settings::Setting;
+use crate::text::Align;
 
 /// A print command with the settings in effect (FR-CLI-03).
 pub(super) struct PrintCommand<'a> {
@@ -13,6 +14,8 @@ pub(super) struct PrintCommand<'a> {
     pub(super) index: usize,
     pub(super) job: &'a Job,
     pub(super) style: LabelStyle,
+    /// Its place along the tape within a longer element (`-a`, FR-OUT-10, Q-259).
+    pub(super) place: Align,
     /// `--vmargin` was given before it, not only the configuration key (Q-168).
     pub(super) vmargin_given: bool,
     /// `--frame` or `--no-frame` stands between the print command before it and this one.
@@ -52,6 +55,8 @@ pub(super) fn elements<'a>(jobs: &'a [Job], style: &LabelStyle) -> Vec<Element<'
                     index,
                     job,
                     style: current.for_job(job, index),
+                    // not the alignment that `for_job` derives from the text (FR-EXT-18)
+                    place: current.settings.align.unwrap_or(Align::Center),
                     vmargin_given,
                     frame_given: std::mem::take(&mut frame_given),
                 };
@@ -117,7 +122,6 @@ pub(super) fn neighbours(elements: &[Element<'_>], at: usize, sides: bool) -> Ne
 mod tests {
     use super::*;
     use crate::Length;
-    use crate::text::Align;
 
     #[test]
     fn fr_out_10_elements_of_an_overlay() {

@@ -351,7 +351,8 @@ fn definition(platform: Platform) -> Command {
                 .default_missing_value("black")
                 .help(
                     "Draw the next text, image or other content on top of the previous one \
-                     instead of after it, both centered: black (default), or white to cut it out",
+                     instead of after it, the shorter one centered or placed by --align: black \
+                     (default), or white to cut it out",
                 ),
             order_switch("cutmark", "Print a mark where the tape should be cut").short('c'),
             order_switch(
@@ -411,7 +412,8 @@ fn definition(platform: Platform) -> Command {
         .next_help_heading(TEXT_LAYOUT)
         .args([
             appended(value("align", "left|center|right").short('a')).help(
-                "Align the lines of the texts (default: left, right for text from right to left)",
+                "Align the lines of the texts (default: left, right for text from right to left) \
+                 and the shorter content with --overlay (default: center)",
             ),
             appended(value("valign", "center|top|bottom")).help(
                 "top/bottom: set the lines of the texts as a compact block at that edge, \

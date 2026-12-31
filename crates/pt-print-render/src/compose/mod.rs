@@ -17,7 +17,7 @@ use crate::font::FontProvider;
 use crate::font_size::FontSize;
 use crate::frame::Frame;
 use crate::image::ImageSource;
-use crate::job::{Job, TextBlock};
+use crate::job::{Job, Overlay, TextBlock};
 use crate::line::{Line, lines_of};
 use crate::literal::plain;
 use crate::max_len::Limit;
@@ -128,12 +128,13 @@ fn draw_element(
         font_sizes.extend(size.map(|size| (command.index, size)));
         Ok::<_, RenderError>(drawn)
     };
-    let mut drawn = draw(context, &element.base)?;
+    let base = draw(context, &element.base)?;
+    let mut layers = vec![(base, Overlay::Black, element.base.place)];
     for (ink, command) in &element.above {
         context.events.extend(ignored_distribution(command));
-        drawn = drawn.overlaid(draw(context, command)?, *ink);
+        layers.push((draw(context, command)?, *ink, command.place));
     }
-    parts.push_element(drawn, element.is_inverted());
+    parts.push_element(Drawn::joined(layers), element.is_inverted());
     Ok(())
 }
 

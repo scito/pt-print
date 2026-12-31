@@ -67,7 +67,7 @@ Fill the drawings instead of drawing their lines, e.g. for icons
 Switch off \-\-draw\-fill
 .TP
 \fB\-\-overlay\fR[=\fI<color>\fR]
-Draw the next text, image or other content on top of the previous one instead of after it, both centered: black (default), or white to cut it out
+Draw the next text, image or other content on top of the previous one instead of after it, the shorter one centered or placed by \-\-align: black (default), or white to cut it out
 .TP
 \fB\-c\fR, \fB\-\-cutmark\fR
 Print a mark where the tape should be cut
@@ -117,7 +117,7 @@ Base direction of the lines of the texts, for mixed text from right to left: aut
 .SS "TEXT LAYOUT (FOR ALL TEXTS, WITH --MULTI-LABEL FOR THE FOLLOWING ONES)"
 .TP
 \fB\-a\fR, \fB\-\-align\fR \fI<left|center|right>\fR
-Align the lines of the texts (default: left, right for text from right to left)
+Align the lines of the texts (default: left, right for text from right to left) and the shorter content with \-\-overlay (default: center)
 .TP
 \fB\-\-valign\fR \fI<center|top|bottom>\fR
 top/bottom: set the lines of the texts as a compact block at that edge, before \-\-line\-distribution; center (default): as \-\-line\-distribution says

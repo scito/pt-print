@@ -115,7 +115,13 @@ impl Bitmap {
     }
 
     /// As [`draw`](Self::draw), in black or white.
-    fn paint(&mut self, other: &Self, x: impl Into<i64>, y: impl Into<i64>, black: bool) {
+    pub(crate) fn paint(
+        &mut self,
+        other: &Self,
+        x: impl Into<i64>,
+        y: impl Into<i64>,
+        black: bool,
+    ) {
         let (left, top) = (x.into(), y.into());
         for (x, y) in other.black() {
             let at = (left + i64::from(x), top + i64::from(y));
@@ -244,18 +250,6 @@ impl Bitmap {
             }
         }
         inverted
-    }
-
-    /// `other` drawn on top of this image (FR-OUT-10): as long and as high as the larger one, both
-    /// centered along the tape (an odd column at the end) and aligned at the top. The black dots of
-    /// `other` become black, or white with `cut_out`; its white dots change nothing.
-    #[must_use]
-    pub fn overlaid(&self, other: &Self, cut_out: bool) -> Self {
-        let mut both = Self::new(self.width.max(other.width), self.height.max(other.height));
-        for (image, black) in [(self, true), (other, !cut_out)] {
-            both.paint(image, (both.width - image.width) / 2, 0, black);
-        }
-        both
     }
 
     /// `rows` rows more at the top and bottom edge, black where `top` or `bottom` says so
