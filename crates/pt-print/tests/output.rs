@@ -1912,6 +1912,32 @@ fn fr_md_05_image_errors() {
     );
 }
 
+/// FR-MD-05, Q-261: `%XX` is decoded in a file URL, not in a path.
+#[test]
+fn fr_md_05_encoded_file_url() {
+    let dir = tempfile::tempdir().unwrap();
+    let image = |url: &str| {
+        let text = format!("![]({url})");
+        write(&CliRunner::new(), dir.path(), &["-m", "-t", &text])
+    };
+    let path = dir.path().join("my lögo.png");
+    let mut dot = Bitmap::new(20, 20);
+    dot.set(3, 3, true);
+    std::fs::write(&path, dot.to_png().unwrap()).unwrap();
+    let folder = dir.path().to_str().unwrap().replace('\\', "/");
+    let folder = folder.trim_start_matches('/');
+    let outcome = image(&format!("file:///{folder}/my%20l%C3%B6go.png"));
+    assert_eq!(outcome.code, 0, "{outcome:?}");
+    for (url, shown) in [
+        ("file:///no/my%20logo.png", "/no/my logo.png"),
+        ("/no/my%20logo.png", "/no/my%20logo.png"),
+    ] {
+        let outcome = image(url);
+        assert_eq!(outcome.code, 1, "{outcome:?}");
+        assert_eq!(outcome.stderr, format!("could not load image '{shown}'\n"));
+    }
+}
+
 #[test]
 fn fr_md_01_without_markdown_markers_are_text() {
     let dir = tempfile::tempdir().unwrap();

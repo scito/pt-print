@@ -403,7 +403,7 @@ With `-m` every line of a text block is inline Markdown; formatting never spans 
 | `++underline++` | underlined |
 | `~~strike~~` | struck through |
 | `` `code` `` | set in `--code-font` (default `Roboto Mono`) |
-| `![alt](logo.png)` | PNG image, scaled to the line height; local paths only |
+| `![alt](logo.png)` | PNG image, scaled to the line height; local paths only, also as file URL (`file:///tmp/my%20logo.png`) |
 | `---` (own line, between two text lines) | horizontal rule |
 | `\*` | a literal `*` (any ASCII punctuation) |
 

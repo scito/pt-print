@@ -447,20 +447,46 @@ fn with_values(mut section: Section) -> Option<Section> {
     (!empty).then_some(section)
 }
 
-/// The local path of an image destination: without `file://`, before a Windows drive also without
-/// the slash (`file:///C:/logo.png`); other URLs are refused (FR-MD-05).
-fn local_path(path: &str) -> Result<&str, MarkdownError> {
-    let path = match path.strip_prefix(FILE_PREFIX) {
-        Some(path) => path
-            .strip_prefix('/')
-            .filter(|path| starts_with_drive(path))
-            .unwrap_or(path),
-        None => path,
-    };
+/// The local path of an image destination: without `file://` and then decoded, before a Windows
+/// drive also without the slash (`file:///C:/logo.png`); other URLs are refused (FR-MD-05).
+fn local_path(destination: &str) -> Result<String, MarkdownError> {
+    let url_path = destination.strip_prefix(FILE_PREFIX);
+    let path = url_path.unwrap_or(destination);
     if path.contains("://") {
         return Err(MarkdownError::RemoteImage(path.to_owned()));
     }
-    Ok(path)
+    let Some(url_path) = url_path else {
+        return Ok(path.to_owned());
+    };
+    let path = percent_decoded(url_path);
+    Ok(match path.strip_prefix('/') {
+        Some(drive) if starts_with_drive(drive) => drive.to_owned(),
+        _ => path,
+    })
+}
+
+/// `text` with `%` and two hexadecimal digits as the byte with this value (Q-261). Any other `%`
+/// stays, and so does the whole text if the result is not UTF-8.
+fn percent_decoded(text: &str) -> String {
+    let hex = |digit: u8| {
+        char::from(digit)
+            .to_digit(16)
+            .and_then(|d| u8::try_from(d).ok())
+    };
+    let mut out = Vec::with_capacity(text.len());
+    let mut rest = text.as_bytes();
+    while let [first, tail @ ..] = rest {
+        let encoded = match tail {
+            [high, low, after @ ..] if *first == b'%' => {
+                hex(*high).zip(hex(*low)).map(|(h, l)| (h << 4 | l, after))
+            }
+            _ => None,
+        };
+        let (byte, after) = encoded.unwrap_or((*first, tail));
+        out.push(byte);
+        rest = after;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| text.to_owned())
 }
 
 /// Whether `path` starts with a Windows drive such as `C:/`.
@@ -548,9 +574,9 @@ fn lay_out_section(
             let path = local_path(path)?;
             let height = u32::try_from(image_height).unwrap_or(1);
             let conversion = style.settings.image_conversion();
-            let (file, stretch) = (Path::new(path), resolution.stretch());
+            let (file, stretch) = (Path::new(&path), resolution.stretch());
             let image = image::load_with_height(context.images, file, height, conversion, stretch)
-                .map_err(|_| MarkdownError::Image(path.to_owned()))?;
+                .map_err(|_| MarkdownError::Image(path.clone()))?;
             let advance = i32::try_from(image.width()).unwrap_or(i32::MAX);
             (Part::Image(image), advance, advance)
         }
@@ -607,8 +633,8 @@ mod tests {
 
     #[test]
     fn fr_md_05_local_paths() {
-        assert_eq!(local_path("logo.png"), Ok("logo.png"));
-        assert_eq!(local_path("file:///tmp/x.png"), Ok("/tmp/x.png"));
+        assert_eq!(local_path("logo.png").as_deref(), Ok("logo.png"));
+        assert_eq!(local_path("file:///tmp/x.png").as_deref(), Ok("/tmp/x.png"));
         for (url, path) in [
             ("file:///C:/labels/logo.png", "C:/labels/logo.png"),
             ("file:///d:\\logo.png", "d:\\logo.png"),
@@ -616,8 +642,22 @@ mod tests {
             ("/C:/logo.png", "/C:/logo.png"),
             ("file:///C:logo.png", "/C:logo.png"),
             ("file:///cc:/logo.png", "/cc:/logo.png"),
+            // Q-261: %XX only in URLs
+            ("file:///tmp/my%20logo.png", "/tmp/my logo.png"),
+            ("file:///Gr%C3%B6%c3%9Fe.png", "/Größe.png"),
+            ("file:///Größe%20.png", "/Größe .png"),
+            ("file:///50%2520x.png", "/50%20x.png"),
+            ("file:///C%3A/my%20logo.png", "C:/my logo.png"),
+            ("file:///ab%3A%2F%2Fc.png", "/ab://c.png"),
+            ("my%20logo.png", "my%20logo.png"),
+            // not encoded, or not UTF-8
+            ("file:///100%.png", "/100%.png"),
+            ("file:///a%", "/a%"),
+            ("file:///a%2", "/a%2"),
+            ("file:///a%+1%ö0%zz", "/a%+1%ö0%zz"),
+            ("file:///%FF%20.png", "/%FF%20.png"),
         ] {
-            assert_eq!(local_path(url), Ok(path));
+            assert_eq!(local_path(url).as_deref(), Ok(path), "{url}");
         }
         assert_eq!(
             local_path("https://example.com/x.png"),

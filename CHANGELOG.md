@@ -76,6 +76,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - If `lp` or writing a PNG fails in the middle of a series, the jobs already queued (`request id is …`) and the files already written are shown (FR-LP-01, FR-OUT-02).
 - `\u005c` before a formula prints a backslash with `--latex` without `-m`; it vanished and the formula was printed as text (FR-TXT-01b).
 - Markdown images with a file URL such as `![](file:///C:/labels/logo.png)` load on Windows (FR-MD-05).
+- Markdown images with an encoded file URL load, e.g. `![](file:///tmp/my%20logo.png)` as copied from a browser; a file name with a real `%20` needs `%2520` there, or its path without `file://` (FR-MD-05, Q-261).
 
 ## [0.3.1] - 2026-12-28
 
