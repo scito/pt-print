@@ -3,6 +3,7 @@
 
 use pt_print_protocol::DeviceInfo;
 use pt_print_protocol::device::DeviceFlags;
+use pt_print_protocol::session::DEFAULT_MARGIN_DOTS;
 use pt_print_render::{Bitmap, Ends, Length, Resolution};
 
 use super::events::Reporter;
@@ -10,10 +11,6 @@ use super::models::{if_supported, supports};
 use crate::OptionId;
 use crate::output::with_columns;
 use crate::preview::MinimumLength;
-
-/// Margin in dots without a margin command: the printer default, the minimum of the Brother
-/// references (14 dots: 2 mm at 180 dpi, 1 mm at 360 dpi; FR-PRN-05, device test, Q-103).
-pub(super) const DEFAULT_MARGIN_DOTS: u32 = 14;
 
 /// Margin in dots sent by the `DM` models (`ESC i d 01 00`, E28).
 const DM_MARGIN_DOTS: u32 = 1;
@@ -50,12 +47,12 @@ pub(super) fn margins(device: &DeviceInfo, margin: Option<Ends>, dpi: u32) -> (u
     }
 }
 
-/// The margin in dots without a margin command (Q-103, E28).
+/// The margin in dots without `--margin` (Q-103, E28).
 fn default_margin(device: &DeviceInfo) -> u32 {
     if device.flags.contains(DeviceFlags::D460BT_MAGIC) {
         DM_MARGIN_DOTS
     } else {
-        DEFAULT_MARGIN_DOTS
+        DEFAULT_MARGIN_DOTS.into()
     }
 }
 

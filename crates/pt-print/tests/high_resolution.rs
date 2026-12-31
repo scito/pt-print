@@ -62,7 +62,12 @@ fn fr_prn_07_same_length_twice_the_raster_lines() {
         high.stdout.contains("image size (142px x 76px)\n"),
         "{high:?}"
     );
-    assert_eq!(lines(&normal_sent, "ESC i K"), Vec::<&str>::new());
+    assert!(
+        matches!(lines(&normal_sent, "ESC i K")[..], [line] if line.starts_with("1B 69 4B 08 ")),
+        "{normal_sent}"
+    );
+    // Without --margin the printer keeps its margin of 1 mm (Q-255 (2)).
+    assert_eq!(lines(&high_sent, "ESC i d"), Vec::<&str>::new());
     assert_eq!(
         lines(&high_sent, "ESC i K"),
         [

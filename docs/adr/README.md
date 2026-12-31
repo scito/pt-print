@@ -30,3 +30,4 @@ Format: [MADR](https://adr.github.io/madr/) (context, options, decision, consequ
 | [0024](0024-paired-printers-bluetoothctl.md) | Paired Bluetooth printers from `bluetoothctl` |
 | [0025](0025-shell-completion-clap-complete.md) | Shell completion answered by the program with `clap_complete` |
 | [0026](0026-bidi-unicode-bidi.md) | Text from right to left ordered with `unicode-bidi`, exception from NFR-11 |
+| [0027](0027-control-codes-of-the-reference.md) | Reference models get all control codes of the reference (supersedes the bytes of 0018) |

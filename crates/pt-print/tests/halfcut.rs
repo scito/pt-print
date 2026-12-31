@@ -83,7 +83,7 @@ fn fr_prn_09_standalone_cut_is_a_full_cut() {
         .usb("PT-P750W", &mock)
         .invoke(["--halfcut", "--cut"]);
     assert_eq!(outcome.code, 0, "{outcome:?}");
-    assert_eq!(advanced(&annotated(&mock)), Vec::<&str>::new());
+    assert_eq!(advanced(&annotated(&mock)), ["08"]);
 }
 
 #[test]
@@ -99,8 +99,8 @@ fn fr_prn_09_models_without_reference() {
 
 #[test]
 fn fr_prn_09_warning_without_half_cutter() {
-    for model in ["PT-P710BT", "PT-P700"] {
-        let pages = usize::from(model == "PT-P710BT");
+    // The PT-P710BT gets ESC i K as every reference model, but without bit 2.
+    for (model, pages, modes) in [("PT-P710BT", 1, &["08"][..]), ("PT-P700", 0, &[])] {
         let (outcome, sent) = print(model, pages, &["--halfcut"]);
         assert!(
             outcome.stdout.starts_with(&format!(
@@ -108,7 +108,7 @@ fn fr_prn_09_warning_without_half_cutter() {
             )),
             "{outcome:?}"
         );
-        assert_eq!(advanced(&sent), Vec::<&str>::new());
+        assert_eq!(advanced(&sent), modes);
     }
 }
 
@@ -149,10 +149,7 @@ fn fr_cfg_02_halfcut_key() {
         annotated(&mock)
     };
     assert_eq!(advanced(&run(&["-p", "2px"])), ["0C"]);
-    assert_eq!(
-        advanced(&run(&["--no-halfcut", "-p", "2px"])),
-        Vec::<&str>::new()
-    );
+    assert_eq!(advanced(&run(&["--no-halfcut", "-p", "2px"])), ["08"]);
 }
 
 #[test]

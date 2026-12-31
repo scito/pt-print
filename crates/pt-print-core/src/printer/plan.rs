@@ -3,11 +3,11 @@
 //! before anything is sent. The preview and the print job use the same plan.
 
 use pt_print_protocol::device::DeviceFlags;
+use pt_print_protocol::session::DEFAULT_MARGIN_DOTS;
 use pt_print_protocol::{AutoCut, DeviceInfo, PageSettings, RasterImage};
 use pt_print_render::{Bitmap, Resolution, join};
 
 use super::events::DoneLabel;
-use super::margins::DEFAULT_MARGIN_DOTS;
 use super::models::supports;
 use crate::OptionId;
 use crate::global::Switch;
@@ -77,6 +77,7 @@ enum Separation {
 }
 
 /// A page of the job.
+#[allow(clippy::struct_excessive_bools)] // independent properties of a page
 pub(super) struct PlannedPage<'a> {
     /// Number of the page, from 0.
     index: u32,
@@ -92,6 +93,8 @@ pub(super) struct PlannedPage<'a> {
     pub(super) continued: bool,
     /// Whether the program waits until it is printed.
     pub(super) wait: bool,
+    /// `--chain` for its job: the printer neither feeds nor cuts at the end (FR-PRN-02 step 8).
+    pub(super) chain: bool,
 }
 
 impl PlannedPage<'_> {
@@ -103,8 +106,8 @@ impl PlannedPage<'_> {
 
 impl PrintPlan {
     /// One page per label and copy; on reference models a strip of several copies is one page
-    /// (Q-149), unless it would be longer than `maximum` (FR-PRN-06). `margin` is the one sent
-    /// with `ESC i d`.
+    /// (Q-149), unless it would be longer than `maximum` (FR-PRN-06). `margin` is `--margin` as
+    /// sent with `ESC i d`.
     pub(super) fn new(
         request: &LabelRequest,
         device: &DeviceInfo,
@@ -118,7 +121,7 @@ impl PrintPlan {
         let copies = Strips::new(settings.copies, settings.cut_every, number);
         let strips = match labels {
             [label] if reference && copies.several() => {
-                let gap = 2 * margin.map_or(DEFAULT_MARGIN_DOTS, u32::from);
+                let gap = 2 * u32::from(margin.unwrap_or(DEFAULT_MARGIN_DOTS));
                 strip_images(label, copies, gap, maximum)
             }
             _ => None,
@@ -164,7 +167,6 @@ impl PrintPlan {
     /// `settings` with what the pages have in common.
     pub(super) fn page_settings(&self, settings: PageSettings) -> PageSettings {
         PageSettings {
-            chain: self.chain,
             auto_cut: self.auto_cut,
             ..settings
         }
@@ -195,7 +197,7 @@ impl PrintPlan {
         }
         let (place, count) = lost_line(resolution);
         // A place in the margin needs no compensation.
-        let Some(line) = place.checked_sub(margin.map_or(DEFAULT_MARGIN_DOTS, u32::from)) else {
+        let Some(line) = place.checked_sub(margin.unwrap_or(DEFAULT_MARGIN_DOTS).into()) else {
             return;
         };
         let images: Vec<&mut RasterImage> = match &mut self.images {
@@ -252,7 +254,14 @@ impl PrintPlan {
             // Reference models wait after every page, with --chain after the last one too (E22,
             // Q-118); over Bluetooth the others after the last one, except with --chain.
             wait: self.waits || (bluetooth && last && !self.chain),
+            chain: self.chain
+                && (self.separation != Separation::NewJob || self.in_last_strip(copy)),
         }
+    }
+
+    /// Whether the copy `copy` (from 0) belongs to the last strip.
+    fn in_last_strip(&self, copy: u32) -> bool {
+        copy / self.copies.size == (self.copies.copies - 1) / self.copies.size
     }
 
     /// Index of the label of a page and its copy, from 0; for a strip its first copy.
@@ -532,12 +541,21 @@ mod tests {
         };
         assert_eq!(cut(REFERENCE).pages(false), "1:10w");
         assert_eq!(cut(strips(EJECTS, 2, 1)).pages(true), "1:10 10w");
-        assert!(
-            !cut(EJECTS)
+        assert!(!cut(EJECTS).plan().pages(false).any(|page| page.chain));
+        // strips that are jobs of their own are cut, except the last one (Q-255)
+        let chained = |job: PrintJob| -> Vec<bool> {
+            chain(job)
                 .plan()
-                .page_settings(PageSettings::default())
-                .chain
+                .pages(false)
+                .map(|page| page.chain)
+                .collect()
+        };
+        assert_eq!(
+            chained(strips(REFERENCE, 6, 4)),
+            [false, false, false, false, true, true]
         );
+        assert_eq!(chained(strips(REFERENCE, 5, 2)), [true; 3]);
+        assert_eq!(chained(strips(EJECTS, 3, 1)), [true; 3]);
     }
 
     /// FR-PRV-01: the blank tape in the preview counts the jobs that are sent.

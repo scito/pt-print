@@ -44,7 +44,10 @@ pub(super) fn print_pages(
             image: planned.image,
             first: planned.is_first(),
             continued: planned.continued,
-            settings,
+            settings: PageSettings {
+                chain: planned.chain,
+                ..settings
+            },
         };
         print_page(session, &page, planned.wait, reporter).map_err(located)?;
         let place_of = |label| rendered.place(request, label);
@@ -69,18 +72,21 @@ pub(super) fn cut(
     bluetooth: bool,
     reporter: &mut dyn Reporter,
 ) -> Result<(), PrinterError> {
+    let reference = session.device().profile.is_reference();
     let page = Page {
         image: &RasterImage::blank(1, settings.tape_px),
         first: true,
         continued: false,
-        // A cut of its own is a full cut (FR-PRN-09).
+        // A cut of its own is a full cut (FR-PRN-09), and one in spite of --chain; the models
+        // without reference keep the bytes of the C version (Q-253).
         settings: PageSettings {
             half_cut: false,
+            chain: settings.chain && !reference,
             ..settings
         },
     };
     // Bluetooth always waits for the end of printing (FR-STS-02).
-    let wait = session.device().profile.is_reference() || bluetooth;
+    let wait = reference || bluetooth;
     print_page(session, &page, wait, reporter).map_err(|error| match error {
         PrinterError::Print(inner) | PrinterError::TooLarge(inner) => PrinterError::Cut(inner),
         other => other,

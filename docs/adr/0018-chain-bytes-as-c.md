@@ -1,6 +1,6 @@
 # 0018 `--chain` keeps the bytes of the C version and waits
 
-- Status: accepted
+- Status: accepted; the bytes on reference models are superseded by 0027
 - Date: 2026-12-19
 - Requirements: FR-PRN-04, FR-PRN-07, FR-STS-02, FR-OUT-03, NFR-01, NFR-13
 - Amends: 0002, 0003 (E20, E22)

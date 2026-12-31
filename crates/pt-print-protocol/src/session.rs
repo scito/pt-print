@@ -30,6 +30,11 @@ pub const P700_STATUS_FLUSH: Duration = Duration::from_secs(1);
 /// Longest wait for each status message while printing (FR-STS-02).
 pub const COMPLETION_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Margin before and after a page in dots along the tape without `--margin`: the minimum of
+/// Ref. 2.3.3 (2 mm at 180 dpi) and the default of the printer, also with high resolution (1 mm
+/// at 360 dpi; device tests M1, H2, J1H).
+pub const DEFAULT_MARGIN_DOTS: u16 = 14;
+
 /// Receives what goes over the wire, for `--debug` output and tests.
 pub trait Observer {
     /// Bytes of one write.
@@ -158,12 +163,14 @@ pub struct PageSettings {
     pub media_type: u8,
     /// Media width in mm from the status before the job (status byte 10).
     pub width_mm: u8,
-    /// `--chain` (PT-D460BT family chain command, FR-PRN-02 step 8).
+    /// `--chain`: `ESC i K` without bit 3, or the chain command of the PT-D460BT family
+    /// (FR-PRN-02 step 8).
     pub chain: bool,
     /// When the printer cuts by itself, already checked against the device (FR-PRN-03,
     /// FR-OUT-05).
     pub auto_cut: AutoCut,
-    /// `--margin` in dots; only sent with the reference profile (FR-PRN-05).
+    /// `--margin` in dots; only sent with the reference profile (FR-PRN-05), which gets
+    /// [`DEFAULT_MARGIN_DOTS`] without it, except with high resolution.
     pub margin_dots: Option<u16>,
     /// `--high-resolution`, already checked against the device (FR-PRN-07): `ESC i K` with
     /// bit 6; the image has twice the raster lines.
@@ -189,20 +196,22 @@ pub struct Page<'i> {
 }
 
 impl PageSettings {
-    /// `ESC i K` for high resolution (bit 6) and half cut (bit 2), plus bit 3 (no chain) without
-    /// `--chain` (FR-PRN-07, FR-PRN-09; as the C version, Q-118 (5)); `None` without both.
-    fn advanced_mode(self) -> Option<Command> {
-        let mut mode = 0;
-        if self.high_resolution {
-            mode |= ADVANCED_HIGH_RESOLUTION;
-        }
-        if self.half_cut {
-            mode |= ADVANCED_HALF_CUT;
-        }
-        (mode != 0).then(|| {
-            let chain = if self.chain { 0 } else { ADVANCED_NO_CHAIN };
-            Command::AdvancedMode(mode | chain)
-        })
+    /// `ESC i K` with high resolution (bit 6), half cut (bit 2) and, without `--chain`, no chain
+    /// printing (bit 3) (Ref. 4 "ESC i K"; FR-PRN-02 step 8, FR-PRN-07, FR-PRN-09).
+    fn advanced_mode(self) -> Command {
+        let bit = |given: bool, bit: u8| if given { bit } else { 0 };
+        Command::AdvancedMode(
+            bit(self.high_resolution, ADVANCED_HIGH_RESOLUTION)
+                | bit(self.half_cut, ADVANCED_HALF_CUT)
+                | bit(!self.chain, ADVANCED_NO_CHAIN),
+        )
+    }
+
+    /// The margin of `ESC i d` for the reference profile (Ref. 2.1, 2.3.3; Q-255). None with high
+    /// resolution, where the default of the printer is below the minimum of the reference.
+    fn margin(self) -> Option<Command> {
+        let default = (!self.high_resolution).then_some(DEFAULT_MARGIN_DOTS);
+        self.margin_dots.or(default).map(Command::Margin)
     }
 }
 
@@ -403,10 +412,8 @@ impl<'a, O: Observer> Session<'a, O> {
             page: u8::from(!page.first),
         });
         commands.extend(settings.auto_cut.commands());
-        commands.extend(settings.advanced_mode());
-        if let Some(dots) = settings.margin_dots {
-            commands.push(Command::Margin(dots));
-        }
+        commands.push(settings.advanced_mode());
+        commands.extend(settings.margin());
         if settings.compress || self.device.flags.contains(DeviceFlags::RASTER_PACKBITS) {
             commands.push(Command::TiffCompression);
         }
@@ -446,9 +453,10 @@ impl<'a, O: Observer> Session<'a, O> {
             commands.push(Command::D460btMagic);
         }
         commands.extend(settings.auto_cut.commands());
-        // FR-PRN-02 step 8: `ESC i K` replaces the chain command (FR-PRN-07).
-        if let Some(advanced) = settings.advanced_mode() {
-            commands.push(advanced);
+        // FR-PRN-02 step 8: only for these two, as the C version; `ESC i K` replaces the chain
+        // command (FR-PRN-07).
+        if settings.high_resolution || settings.half_cut {
+            commands.push(settings.advanced_mode());
         } else if magic && settings.chain {
             commands.push(Command::D460btChain);
         }

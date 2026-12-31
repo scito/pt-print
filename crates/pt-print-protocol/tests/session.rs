@@ -554,7 +554,7 @@ fn advanced_modes(name: &str, page: &Page<'_>) -> Vec<Vec<u8>> {
 }
 
 #[test]
-fn fr_prn_07_chain_bit_as_the_c_version() {
+fn fr_prn_07_chain_bit() {
     let image = label();
     for (name, chain, expected) in [
         ("PT-P710BT", false, vec![vec![0x1B, 0x69, 0x4B, 0x48]]),
@@ -579,7 +579,8 @@ fn fr_prn_07_chain_bit_as_the_c_version() {
             "{name} chain {chain}"
         );
     }
-    // Without high resolution nothing changes: no ESC i K, the chain command of DM models.
+    // Without high resolution: reference models get ESC i K too (Q-255), DM models their chain
+    // command, others none.
     let page = Page {
         continued: true,
         settings: PageSettings {
@@ -588,11 +589,54 @@ fn fr_prn_07_chain_bit_as_the_c_version() {
         },
         ..page(&image)
     };
-    assert_eq!(advanced_modes("PT-P710BT", &page), Vec::<Vec<u8>>::new());
+    assert_eq!(
+        advanced_modes("PT-P710BT", &page),
+        vec![vec![0x1B, 0x69, 0x4B, 0x00]]
+    );
+    assert_eq!(advanced_modes("PT-P900", &page), Vec::<Vec<u8>>::new());
     assert_eq!(
         advanced_modes("PT-E560BT", &page),
         vec![vec![0x1B, 0x69, 0x4B, 0x00, 0x00]]
     );
+}
+
+#[test]
+fn fr_prn_05_default_margin() {
+    // Ref. 2.1, 2.3.3: 14 dots in every page of the reference models; none with high resolution
+    // (Q-255 (2)) and for the other models.
+    let image = label();
+    for (name, high_resolution, margin_dots, expected) in [
+        ("PT-P710BT", false, None, Some([0x0E, 0x00])),
+        ("PT-P750W", false, None, Some([0x0E, 0x00])),
+        ("PT-P710BT", false, Some(60), Some([0x3C, 0x00])),
+        ("PT-P710BT", true, None, None),
+        ("PT-P710BT", true, Some(28), Some([0x1C, 0x00])),
+        ("PT-P700", false, None, None),
+        ("PT-P900", false, Some(60), None),
+    ] {
+        let rig = Rig::new();
+        rig.run(name, |session| {
+            let page = Page {
+                settings: PageSettings {
+                    high_resolution,
+                    margin_dots,
+                    ..page(&image).settings
+                },
+                ..page(&image)
+            };
+            session.print_page(&page).unwrap().without_waiting();
+        });
+        let sent = rig.mock.writes().into_iter();
+        let margins: Vec<_> = sent.filter(|w| w.starts_with(b"\x1Bid")).collect();
+        let expected: Vec<_> = expected
+            .map(|[low, high]| vec![0x1B, 0x69, 0x64, low, high])
+            .into_iter()
+            .collect();
+        assert_eq!(
+            margins, expected,
+            "{name} {high_resolution} {margin_dots:?}"
+        );
+    }
 }
 
 #[test]
