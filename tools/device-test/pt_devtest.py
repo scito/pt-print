@@ -5,7 +5,7 @@
 Sends hand-built raster jobs following the Brother reference
 ("Software Developer's Manual - Raster Command Reference
 PT-E550W/P750W/P710BT", version 1.02) to answer the open questions
-Q-03, Q-36, Q-37, Q-39, Q-40, Q-111, Q-115, Q-117, Q-118, Q-119, Q-121 and Q-227 of the specification.
+Q-03, Q-36, Q-37, Q-39, Q-40, Q-111, Q-115, Q-117, Q-118, Q-119, Q-121, Q-227 and Q-255 of the specification.
 
 This is a throwaway test helper, not part of pt-print. It needs Python 3
 and Pillow (only for the small text captions).
@@ -15,6 +15,7 @@ Usage:
     pt_devtest.py list                      # list all test cases
     pt_devtest.py run W1 C2 ...             # print test cases
     pt_devtest.py dump --tape 12 W1 OUTDIR  # write the jobs as .bin files
+    pt_devtest.py show --tape 12 J1N J1R    # the control codes, without a printer
     pt_devtest.py --image FILE.png run G3   # an image with 180 x 360 dpi
 """
 
@@ -140,6 +141,11 @@ def cmd_raster_line_packbits(pins):
     return b"\x47" + len(data).to_bytes(2, "little") + data
 
 
+def cmd_raster_line_literal(pins):
+    """One uncompressed PackBits run, never "Z": as pt-print without --compress (E24)."""
+    return b"\x47" + (LINE_BYTES + 1).to_bytes(2, "little") + bytes([LINE_BYTES - 1]) + line_bytes(pins)
+
+
 # --------------------------------------------------------------------------
 # Images: a label is a list of columns; each column is a set of pins.
 # --------------------------------------------------------------------------
@@ -195,13 +201,14 @@ class Page:
 class Case:
     def __init__(self, cid, question, title, expect, build, mode=0x40, adv=0x08,
                  margin=14, flags=0x84, width_override=None, raster_start=None,
-                 cut_each=None, compress=False):
+                 cut_each=None, compress=False, literal=False):
         self.cid, self.question, self.title, self.expect = cid, question, title, expect
         self.build, self.mode, self.adv, self.margin = build, mode, adv, margin
         self.flags, self.width_override = flags, width_override
         self.raster_start = raster_start  # None: reference "ESC i a 01"
         self.cut_each = cut_each  # None: no "ESC i A"
         self.compress = compress  # True: TIFF PackBits and "Z" for empty lines
+        self.literal = literal  # True: 4D 02 with uncompressed runs, as pt-print
 
 
 def edge_lines(first, last, length):
@@ -250,6 +257,23 @@ def text_label(text):
 
 def block_label(text, length=150):
     return lambda mm: [Page(caption(text, REF_AREA[mm]) + blank(10) + block(REF_AREA[mm], length))]
+
+
+def ruler(text, along=1):
+    """Caption and a block of 18.3 mm (130 dots), longer than the minimum of 24.5 mm with its
+    margins: the margins can be measured before the caption and after the block."""
+    def build(mm):
+        a = REF_AREA[mm]
+        return caption(text, a, along) + blank(10 * along) + block(a, 130 * along)
+    return build
+
+
+def job_case(cid, title, expect, columns, mode, adv, margin, ends=(0x1A,)):
+    """A case of Q-255: only the control codes and the end differ, the raster lines are always
+    sent as pt-print does."""
+    return Case(cid, "Q-255", title, expect,
+                lambda mm: [Page(columns(mm), end=end) for end in ends],
+                mode=mode, adv=adv, margin=margin, literal=True)
 
 
 def two_pages(text):
@@ -405,6 +429,59 @@ CASES = [
          "Looks exactly like P1 (stripes, block, captions)? Fewer bytes; "
          "time until 'printing completed' compared with P1? When does the feed start?",
          speed_label("P2 PackBits"), compress=True),
+    # Q-255: control codes of pt-print (N = now) against the reference (R), and the reference
+    # without ESC i M (H), which keeps the result of today. Order and evaluation:
+    # docs/device-tests.md, "J".
+    job_case("J1N", "Now, one label: no ESC i M, K, d; end 1A",
+             "One piece: about 22 mm blank tape, then the label, cut at its end.",
+             ruler("J1N"), None, None, None),
+    job_case("J1H", "One label: no ESC i M, but K 08, d 14; end 1A",
+             "The same as J1N?", ruler("J1H"), None, 0x08, 14),
+    job_case("J1R", "Reference, auto cut on: M 40, K 08, d 14; end 1A",
+             "Blank piece cut off, then the label, cut at its end.",
+             ruler("J1R"), 0x40, 0x08, 14),
+    job_case("J1M", "Reference, auto cut off: M 00, K 08, d 14; end 1A",
+             "Not cut at all? Is the label fed out far enough to cut it by hand?",
+             ruler("J1M"), 0x00, 0x08, 14),
+    job_case("J2N", "Now, --auto-cut: M 40, no ESC i K, d; end 1A",
+             "The same as J1R?", ruler("J2N"), 0x40, None, None),
+    job_case("J3N", "Now, --chain: no ESC i M, K, d; end 0C",
+             "Stays in the printer; run 'J3N J3N J5N': one strip of two labels.",
+             ruler("J3N"), None, None, None, (0x0C,)),
+    job_case("J3H", "Chain without ESC i M: K 00, d 14; end 1A",
+             "Run 'J3H J3H J5N': one strip as J3N, or cut between the labels?",
+             ruler("J3H"), None, 0x00, 14),
+    job_case("J3R", "Reference, chain, auto cut off: M 00, K 00, d 14; end 1A",
+             "Run 'J3R J3R J5R': one strip as J3N, or cut between the labels?",
+             ruler("J3R"), 0x00, 0x00, 14),
+    job_case("J4N", "Now, --chain --auto-cut: M 40, no ESC i K, d; end 0C",
+             "Run 'J4N J4N J2N': three labels, cut from each other.",
+             ruler("J4N"), 0x40, None, None, (0x0C,)),
+    job_case("J4R", "Reference, chain, auto cut on: M 40, K 00, d 14; end 1A",
+             "Run 'J4R J4R J1R': three labels, cut from each other, as J4N?",
+             ruler("J4R"), 0x40, 0x00, 14),
+    job_case("J5N", "Now, -C alone: 1 white raster line, no ESC i M, K, d; end 1A",
+             "Feeds and cuts what is in the printer.",
+             lambda mm: blank(1), None, None, None),
+    job_case("J5R", "Reference, -C alone: 31 white raster lines, M 40, K 08, d 14; end 1A",
+             "As J5N, or an additional blank piece?",
+             lambda mm: blank(31), 0x40, 0x08, 14),
+    job_case("J6S", "Leaves settings behind: M 00, K 00, d 60; end 1A; run 'J6S J1N'",
+             "Is J1N as always (about 3 mm before the text, fed out, cut at its end)? "
+             "Then ESC @ resets the settings. Margins of 8.5 mm, no feed or no cut: they stay.",
+             ruler("J6S"), 0x00, 0x00, 60),
+    job_case("J7N", "Now, --high-resolution --auto-cut: M 40, K 48, no ESC i d; end 1A",
+             "Margins of about 1 mm (device test S4: about 2 mm before the text).",
+             ruler("J7N", 2), 0x40, 0x48, None),
+    job_case("J7R", "Reference, high resolution: M 40, K 48, d 28; end 1A",
+             "Margins of about 2 mm, label about 2 mm longer than J7N.",
+             ruler("J7R", 2), 0x40, 0x48, 28),
+    job_case("J8N", "Now, --chain --auto-cut --copies 2: M 40; ends 0C, 0C",
+             "Run 'J8N J2N': three labels, cut from each other.",
+             ruler("J8N"), 0x40, None, None, (0x0C, 0x0C)),
+    job_case("J8R", "Reference, chain, two copies: M 40, K 00, d 14; ends 0C, 1A",
+             "Run 'J8R J1R': three labels, cut from each other, as J8N?",
+             ruler("J8R"), 0x40, 0x00, 14, (0x0C, 0x1A)),
 ]
 CASE_BY_ID = {c.cid: c for c in CASES}
 
@@ -426,12 +503,46 @@ def build_job(case, mm, media_type):
             job += cmd_advanced(case.adv)
         if case.margin is not None:
             job += cmd_margin(case.margin)
-        job += cmd_tiff_compression() if case.compress else cmd_no_compression()
-        line = cmd_raster_line_packbits if case.compress else cmd_raster_line
+        job += cmd_tiff_compression() if case.compress or case.literal else cmd_no_compression()
+        line = (cmd_raster_line_packbits if case.compress
+                else cmd_raster_line_literal if case.literal else cmd_raster_line)
         for col in page.columns:
             job += line(col)
         job += bytes([page.end])
     return bytes(job), len(pages)
+
+
+# Bytes after "ESC i x"
+PARAMETERS = {"a": 1, "R": 1, "!": 1, "z": 10, "M": 1, "A": 1, "K": 1, "d": 2}
+
+
+def show_job(job):
+    """The commands of a job in the notation of crates/pt-print/tests/print_jobs.rs: "@" for
+    invalidate and initialize, "M:40" for ESC i M 40, "×3" for three raster lines."""
+    parts, pos, lines = [], 0, 0
+    while pos < len(job):
+        if job[pos] in (0x47, 0x5A):
+            pos += 1 if job[pos] == 0x5A else 3 + int.from_bytes(job[pos + 1:pos + 3], "little")
+            lines += 1
+            continue
+        if lines:
+            parts.append(f"×{lines}")
+            lines = 0
+        if job[pos] == 0x00:
+            pos += len(cmd_invalidate() + cmd_initialize())
+            parts.append("@")
+        elif job[pos] == 0x1B:
+            name = chr(job[pos + 2])
+            end = pos + 3 + PARAMETERS[name]
+            parts.append(f"{name}:{job[pos + 3:end].hex().upper()}")
+            pos = end
+        elif job[pos] == 0x4D:
+            parts.append(job[pos:pos + 2].hex().upper())
+            pos += 2
+        else:  # 0C or 1A
+            parts.append(f"{job[pos]:02X}")
+            pos += 1
+    return " ".join(parts)
 
 
 # --------------------------------------------------------------------------
@@ -548,6 +659,10 @@ def main():
     d.add_argument("--media", type=lambda v: int(v, 16), default=0x01)
     d.add_argument("cases", nargs="+")
     d.add_argument("outdir")
+    s = sub.add_parser("show")
+    s.add_argument("--tape", type=int, required=True, choices=sorted(REF_AREA))
+    s.add_argument("--media", type=lambda v: int(v, 16), default=0x01)
+    s.add_argument("cases", nargs="+")
     args = ap.parse_args()
     global IMAGE
     IMAGE = args.image
@@ -556,16 +671,19 @@ def main():
         for c in CASES:
             print(f"{c.cid}  {c.question}  {c.title}\n      expect: {c.expect}")
         return
-    if args.cmd == "dump":
-        os.makedirs(args.outdir, exist_ok=True)
-        for cid in args.cases:
-            job, _ = build_job(CASE_BY_ID[cid.upper()], args.tape, args.media)
-            with open(os.path.join(args.outdir, f"{cid.upper()}-{args.tape}mm.bin"), "wb") as f:
-                f.write(job)
-        return
     unknown = [c for c in getattr(args, "cases", []) if c.upper() not in CASE_BY_ID]
     if unknown:
         sys.exit(f"unknown case(s): {' '.join(unknown)} (see 'list')")
+    if args.cmd in ("dump", "show"):
+        for cid in map(str.upper, args.cases):
+            job, _ = build_job(CASE_BY_ID[cid], args.tape, args.media)
+            if args.cmd == "show":
+                print(f"{cid}  {show_job(job)}")
+                continue
+            os.makedirs(args.outdir, exist_ok=True)
+            with open(os.path.join(args.outdir, f"{cid}-{args.tape}mm.bin"), "wb") as f:
+                f.write(job)
+        return
     fd = open_device(args.device)
     try:
         if args.cmd == "status":

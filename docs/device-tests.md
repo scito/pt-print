@@ -1,6 +1,6 @@
 # Device tests PT-P710BT
 
-These tests answer the open questions from chapter 16 of the specification that can only be answered on the device: Q-03 (print area, E13), Q-36 (cut and chain, E19/E20), Q-37 (validity flags of `ESC i z`, E18), Q-39 (margin, E25), Q-40 (minimum length, E26), Q-111 (high resolution), Q-115 (`ESC i A`, cut every n labels), Q-121 (one job per strip), Q-117 (mirror printing), Q-118 (chain printing according to the reference, E20) and Q-119 (PackBits compression, E24).
+These tests answer the open questions from chapter 16 of the specification that can only be answered on the device: Q-03 (print area, E13), Q-36 (cut and chain, E19/E20), Q-37 (validity flags of `ESC i z`, E18), Q-39 (margin, E25), Q-40 (minimum length, E26), Q-111 (high resolution), Q-115 (`ESC i A`, cut every n labels), Q-121 (one job per strip), Q-117 (mirror printing), Q-118 (chain printing according to the reference, E20), Q-119 (PackBits compression, E24) and Q-255 (control codes of `pt-print` against the reference).
 
 The `pt-print` commands in the tables are those of the day of the test. Since M13.5 commands with `-C` between two labels, or with changing settings such as `--frame … --no-frame`, need `--multi-label` as well.
 
@@ -222,6 +222,37 @@ The same label of about 56 mm (caption, 200 white raster lines, black block, thi
 |---|---|---|---|
 | P1 | `4D 00`, every line `47 10 00` + 16 bytes (9069 bytes at 12 mm) | Time until "printing completed"; when does the tape start to move? | 2026-12-05, 24 mm: 9069 bytes sent in 0.04 s; phase change "printing" after 0.09 s, a second phase change after 7.67 s, "printing completed" after 9.27 s. |
 | P2 | `4D 02`, PackBits lines and `5A` for empty lines (3115 bytes at 12 mm) | Looks exactly like P1? Error status? Time until "printing completed" compared with P1; does printing start only after the whole page was sent (buffered printing, Ref. 5)? | 2026-12-05, 24 mm: looks the same as P1, no error. 2515 bytes sent in 0.00 s; phase change "printing" after 0.05 s, "printing completed" after 9.77 s (0.5 s later than P1), no second phase change. Over USB the compression saves bytes but no time; the printing time is set by the mechanics. |
+
+### J: Control codes of `pt-print` and of the reference (Q-255, E19, E20, E25)
+
+Compares what `pt-print` sends today (`N`, now) with the control codes of the reference (`R`) and with the reference without `ESC i M` (`H`). Every label has a caption and a black block of 18.3 mm, so the margins can be measured before the caption and after the block. The raster lines are sent as by `pt-print` in every case; only the control codes and the end of the page differ. Without a printer, `show` prints them in the notation of `crates/pt-print/tests/print_jobs.rs`:
+
+```sh
+./pt_devtest.py show --tape 12 J1N J1H J1R J1M J2N J3N J3H J3R J4N J4R J5N J5R J6S J7N J7R J8N J8R
+```
+
+Use 12 mm tape over USB. Before every line below, the printer must be empty: end the line before it with a cut. The lines 1–4 (about 45 cm of tape) are enough for the decision on the settings that stay and on `--chain`; 5–7 (about 40 cm) are for the normal label and the margin; 8–11 (about 55 cm) are optional.
+
+| Line | Run | Compares | Question | Result |
+|---|---|---|---|---|
+| 1 | `run J6S J1N` | – | Are the settings of the job before reset by `ESC @`? J1N must have about 3 mm before the text, be fed out and be cut at its end. If it has margins of 8.5 mm, stays in the printer or is not cut, `pt-print` today inherits settings of other programs | |
+| 2 | `run J3N J3N J5N` | `--chain`, now | One strip of two labels, cut at the end (as S6) | |
+| 3 | `run J3H J3H J5N` | `K 00`, `1A`, no `ESC i M` | One strip as in line 2, or cut between the labels? Length of the strip, distance between the labels, phase in the last status | |
+| 4 | `run J3R J3R J5R` | `M 00`, `K 00`, `1A` | As line 3. Does J5R cut the strip off, and does it add a blank piece? | |
+| 5 | `run J1N J1H J1R J2N` | one label | J1H as J1N (blank tape at the start stays attached)? J2N as J1R (blank piece cut off)? Margins and lengths of the pieces | |
+| 6 | `run J1M J5N` | auto cut off | Is J1M fed out far enough to cut it by hand before J5N is sent? (Run J1M alone first, look, then J5N) | |
+| 7 | `run J7N J7R` | margin with `-H` | Margins of about 1 mm (J7N) and 2 mm (J7R)? | |
+| 8 | `run J4R J4R J1R` | `--chain --auto-cut` | Three labels, cut from each other, no blank piece between them (as K1)? | |
+| 9 | `run J8N J2N`, then `run J8R J1R` | `--chain --copies 2` | Three labels each, cut from each other? | |
+| 10 | `run J3N`, printer off and on, `run J5N` | job left open by `0C` | Is the label complete up to the end of the block? | |
+| 11 | `run J3R`, printer off and on, `run J5R` | job closed by `1A` | As line 10 | |
+
+Evaluation for Q-255:
+
+- Line 1 shows that settings stay: (a) is ruled out, `pt-print` has to send all settings itself.
+- Lines 3 or 4 give the same strip as line 2: `--chain` can follow the reference without a visible change. If they are cut between the labels, `0C` stays for `--chain` without `--auto-cut`.
+- Line 5, J1H differs from J1N: the default without `--auto-cut` cannot send `ESC i K` and `ESC i d` unchanged.
+- Line 10 incomplete and line 11 complete: a reason against `0C` at the end of the job.
 
 ## Evaluation
 
