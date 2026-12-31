@@ -166,7 +166,7 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `ratex-types` | 0.1.16 | `pt-print-render` | normal (display list of `ratex-layout`). As `ratex-parser` |
 | `ratex-katex-fonts` | 0.1.16 | `pt-print-render` | normal (the KaTeX fonts, embedded, FR-TEX-03). As `ratex-parser`; the fonts are OFL-1.1, license shipped as `tests/fonts/LICENSE-KaTeX.txt` |
 | `qrcode` | 0.15.0 | `pt-print-render` | normal (QR codes, FR-QR-01; no default features). MIT OR Apache-2.0, 565 stars, 29.4 M downloads, last release 2026-11-19, but only 1 release in 24 months: exception, ADR 0013 |
-| `bitflags` | 2.13.3 | `pt-print-protocol` | normal |
+| `bitflags` | 2.13.4 | `pt-print-protocol` | normal |
 | `nusb` | 0.2.11 | `pt-print-transport` | normal (ADR 0007) |
 | `bluer` | 0.17.4 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (only `rfcomm`, ADR 0006) |
 | `tokio` | 1.55.1 | `pt-print-transport` | normal, Linux only, feature `bluetooth` (`rt`, `time`, `io-util`; runtime for `bluer`) |
@@ -179,7 +179,7 @@ Direct dependencies in `Cargo.lock` after milestone M8.5. Review on 2026-12-04 a
 | `opener` | 0.9.0 | `pt-print` | normal (preview with `xdg-open`; no default features, no `reveal`) |
 | `tempfile` | 3.27.0 | `pt-print` | normal (temporary PNG for `lp` and the preview) and dev |
 | `winresource` | 0.1.34 | `pt-print` | build (VERSIONINFO of `pt-print.exe`, NFR-PLT-02, ADR 0015; no default features, used only for Windows targets). MIT, 127 stars, 10.6 M downloads, 12 releases in 24 months, last 2026-10-12; review 2026-12-05 ✓. Transitive: `version_check` 0.9.5 (build time) |
-| `thiserror` | 2.0.27 | library crates | normal |
+| `thiserror` | 2.0.28 | library crates | normal |
 | `serde_json` | 1.0.158 | `architecture-tests` | dev |
 | `assert_cmd` | 2.2.2 | `pt-print` | dev |
 | `predicates` | 3.1.4 | `pt-print` | dev |
