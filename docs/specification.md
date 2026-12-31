@@ -1119,7 +1119,7 @@ Error texts (first matching bit, byte 8 then byte 9). The PT-P710BT reports an o
 | other | | `unknown printer error 0x<hhhh>` |
 
 ### FR-STS-02 Wait for end of printing
-- Bluetooth: after finalizing the last copy, read status messages until type `01` (printing completed) or an error arrives; timeout 30 s per message → `timeout while waiting for printing to complete`, exit 2.
+- Bluetooth: after finalizing the last copy, read status messages until type `01` (printing completed) or an error arrives; timeout per message 30 s plus 1 s per 10 mm of the page, as the printer sends nothing while it prints → `timeout while waiting for printing to complete`, exit 2. After "printing completed" the program waits at most 30 s for the change back to "receiving". The 10 mm/s are a low assumption, not a value of the reference.
 - USB: models without Brother reference do not wait, like the C version (E12, Q-07).
 - Reference models wait on all transports after every page (E22), with `--chain` also after the last page (M9.9, Q-118 (2)), so that the next command can follow at once. Timeout and errors as above.
 - A status that is no valid one (FR-USB-03) ends the job, exit 2: with another length `read error: got N instead of 32 bytes`, with a wrong identifier `invalid status header`. It is not read again.

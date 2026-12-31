@@ -27,8 +27,11 @@ use crate::{Clock, Transport, TransportError};
 pub const STATUS_POLL: Duration = Duration::from_millis(100);
 /// Wait for the status that `P7` models send after `ESC i a` (C version, FR-PRN-02 step 4).
 pub const P700_STATUS_FLUSH: Duration = Duration::from_secs(1);
-/// Longest wait for each status message while printing (FR-STS-02).
+/// Longest wait for each status message while printing, besides the time that the page takes
+/// (FR-STS-02).
 pub const COMPLETION_TIMEOUT: Duration = Duration::from_secs(30);
+/// Tape per second that a printer prints at least, for the longest wait (FR-STS-02).
+const SLOWEST_MM_PER_S: u64 = 10;
 
 /// Margin before and after a page in dots along the tape without `--margin`: the minimum of
 /// Ref. 2.3.3 (2 mm at 180 dpi) and the default of the printer, also with high resolution (1 mm
@@ -124,7 +127,7 @@ pub enum PrintError {
     /// The status ends the job (FR-STS-01).
     #[error(transparent)]
     Status(#[from] StopReason),
-    /// No status within [`COMPLETION_TIMEOUT`] (FR-STS-02).
+    /// No status within [`COMPLETION_TIMEOUT`] and the time for the page (FR-STS-02).
     #[error("timeout while waiting for printing to complete")]
     Timeout,
 }
@@ -390,7 +393,19 @@ impl<'a, O: Observer> Session<'a, O> {
             Command::PrintWithFeed
         };
         self.link.send(&end).map_err(PrintError::Write)?;
-        Ok(Printing { session: self })
+        let timeout = COMPLETION_TIMEOUT + self.longest_printing(page);
+        Ok(Printing {
+            session: self,
+            timeout,
+        })
+    }
+
+    /// How long printing `page` takes at most: the printer sends nothing between "printing" and
+    /// "printing completed" (FR-STS-02).
+    fn longest_printing(&self, page: &Page<'_>) -> Duration {
+        let stretch = if page.settings.high_resolution { 2 } else { 1 };
+        let dots_per_s = u64::from(self.device.dpi) * stretch * SLOWEST_MM_PER_S * 10 / 254;
+        Duration::from_secs(u64::from(page.image.length()) / dots_per_s.max(1))
     }
 
     fn control_codes(&self, page: &Page<'_>) -> Vec<Command> {
@@ -492,6 +507,8 @@ impl<'a, O: Observer> Session<'a, O> {
 #[must_use = "wait for the page or end it explicitly"]
 pub struct Printing<'s, 'a, O = NoObserver> {
     session: &'s mut Session<'a, O>,
+    /// Longest wait for "printing completed" and for each message before it.
+    timeout: Duration,
 }
 
 impl<O> std::fmt::Debug for Printing<'_, '_, O> {
@@ -507,7 +524,7 @@ impl<O: Observer> Printing<'_, '_, O> {
 
     /// Reads status messages until "printing completed" and the following phase change back to
     /// "receiving" (Ref. 5.1, E22, FR-STS-02). Every message must arrive within
-    /// [`COMPLETION_TIMEOUT`]; a missing phase change after "printing completed" is not an error.
+    /// [`COMPLETION_TIMEOUT`] and the time that the page takes; a missing phase change after "printing completed" is not an error.
     ///
     /// # Errors
     /// [`PrintError`] for an error status, "turned off", an invalid status or a timeout.
@@ -515,7 +532,12 @@ impl<O: Observer> Printing<'_, '_, O> {
         let link = &mut self.session.link;
         let mut completed = false;
         loop {
-            let deadline = link.deadline(Some(COMPLETION_TIMEOUT));
+            let limit = if completed {
+                COMPLETION_TIMEOUT
+            } else {
+                self.timeout
+            };
+            let deadline = link.deadline(Some(limit));
             let Some(bytes) = link.read_until(deadline).map_err(PrintError::Read)? else {
                 return if completed {
                     Ok(())

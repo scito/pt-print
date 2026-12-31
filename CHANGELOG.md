@@ -67,6 +67,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - The preview says `no auto cut` for several copies or labels on printers that get no command for it, such as the PT-P700; it said `auto cut` (FR-PRV-01)
 - A QR code in an element with `--overlay` keeps its distance of 4 modules to the line of the frame also if `--no-frame` or `--frame` stands between `--overlay` and its content; it was 1 module between two `-p`, so such labels get a little longer (FR-OUT-09, FR-QR-01, Q-88)
 - `-C` with `--chain`, and the cut before strips with `--auto-cut --chain`, no longer ask models without reference profile such as the PT-D460BT for chain printing, with which the printer does not cut; not tested on such a printer (FR-CUT, Q-256).
+- Long labels no longer end with `timeout while waiting for printing to complete` although they print: the program waits longer than 30 s, depending on the length (FR-STS-02).
 
 ## [0.3.1] - 2026-12-28
 

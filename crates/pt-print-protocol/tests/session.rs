@@ -667,3 +667,26 @@ fn fr_prn_07_media_type_09_on_laminated_only_models() {
         assert_eq!(sent[at + 4], media_type, "{name} {high_resolution}");
     }
 }
+
+/// The printer sends nothing while it prints: a page may take 1 s per 10 mm longer than 30 s.
+#[test]
+fn fr_sts_02_a_long_page_may_take_longer() {
+    for (length, high_resolution, seconds) in
+        [(1, false, 30), (7086, false, 130), (14_172, true, 130)]
+    {
+        let rig = Rig::new();
+        rig.mock.respond(fixtures::phase_printing());
+        let image = RasterImage::blank(length, 76);
+        rig.run("PT-P710BT", |session| {
+            let page = page(&image);
+            let settings = PageSettings {
+                high_resolution,
+                ..page.settings
+            };
+            let printing = session.print_page(&Page { settings, ..page }).unwrap();
+            assert_eq!(printing.wait_completed(), Err(PrintError::Timeout));
+        });
+        let waited = rig.clock.now().as_secs();
+        assert!(waited.abs_diff(seconds) <= 1, "{length}: {waited} s");
+    }
+}
