@@ -46,8 +46,8 @@ pub enum Size {
 /// What a label or an element of it contains.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Contents {
-    /// The sizes of the text blocks and QR codes from the start on, with the columns of the
-    /// element: the first and the one after the last.
+    /// The sizes of the text blocks and QR codes in the order of their print commands, also after
+    /// `--mirror` (Q-262), with the columns of the element: the first and the one after the last.
     pub sizes: Vec<((u32, u32), Size)>,
     /// Whether something was cut off (`-f`).
     pub clipped: bool,
@@ -73,7 +73,6 @@ impl Contents {
     pub(crate) fn mirrored(mut self, width: u32) -> Self {
         let mirrored =
             |(from, to): (u32, u32)| (width.saturating_sub(to), width.saturating_sub(from));
-        self.sizes.reverse();
         for (columns, _) in &mut self.sizes {
             *columns = mirrored(*columns);
         }
@@ -243,6 +242,21 @@ mod tests {
     use super::*;
     use crate::Length;
     use crate::text::{Excess, LengthLimit};
+
+    /// The columns are mirrored, the order stays that of the print commands (Q-262).
+    #[test]
+    fn fr_prv_01_sizes_after_mirror() {
+        let contents = Contents {
+            sizes: vec![((40, 60), Size::QrModule(3)), ((0, 90), Size::QrModule(2))],
+            ..Contents::default()
+        };
+        let sizes = contents.mirrored(100).sizes;
+        let mirrored = [
+            ((40, 60), Size::QrModule(3)),
+            ((10, 100), Size::QrModule(2)),
+        ];
+        assert_eq!(sizes, mirrored);
+    }
 
     #[test]
     fn fr_prv_01_sides_of_a_turned_block() {

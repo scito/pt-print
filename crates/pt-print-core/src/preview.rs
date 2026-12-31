@@ -490,32 +490,56 @@ fn details(shown: &[Piece], pieces: Pieces, resolution: Resolution) -> String {
     parts.join(" · ")
 }
 
+/// The sizes that share one note.
+struct SizeGroup<'a> {
+    columns: (u32, u32),
+    /// With their places in the order of the print commands.
+    sizes: Vec<(usize, &'a Size)>,
+}
+
 /// The font sizes and the modules of the QR codes above their places in the label; elements on
-/// top of each other have one note (FR-OUT-10).
+/// top of each other (FR-OUT-10) or below each other (FR-OUT-11) have one note with the sizes in
+/// the order of their print commands (Q-262).
 fn notes(label: &Label, resolution: Resolution) -> Vec<Note> {
-    let mut sizes = label.contents.sizes.clone();
-    sizes.sort_by_key(|((from, _), _)| *from);
-    let mut notes: Vec<Note> = Vec::new();
-    for (columns, size) in sizes {
-        let text = match size {
-            Size::Font(sizes) => {
-                let sizes: Vec<String> = sizes.iter().map(ToString::to_string).collect();
-                format!("{} pt", sizes.join("/"))
-            }
-            Size::QrModule(px) => {
-                let mm = px_to_mm(px, resolution.across);
-                format!("module {mm:.2} mm ({px} px)")
-            }
-        };
-        match notes.last_mut() {
+    let mut sizes: Vec<_> = label.contents.sizes.iter().enumerate().collect();
+    sizes.sort_by_key(|(_, ((from, _), _))| *from);
+    let mut groups: Vec<SizeGroup> = Vec::new();
+    for (index, &(columns, ref size)) in sizes {
+        match groups.last_mut() {
             Some(last) if columns.0 < last.columns.1 => {
                 last.columns.1 = last.columns.1.max(columns.1);
-                last.text = format!("{}, {text}", last.text);
+                last.sizes.push((index, size));
             }
-            _ => notes.push(Note { columns, text }),
+            _ => groups.push(SizeGroup {
+                columns,
+                sizes: vec![(index, size)],
+            }),
         }
     }
-    notes
+    let note = |mut group: SizeGroup| {
+        group.sizes.sort_by_key(|(index, _)| *index);
+        let sizes = group.sizes.iter();
+        let texts: Vec<String> = sizes.map(|(_, size)| size_text(size, resolution)).collect();
+        Note {
+            columns: group.columns,
+            text: texts.join(", "),
+        }
+    };
+    groups.into_iter().map(note).collect()
+}
+
+/// `14.3 pt`, with lines in different sizes `14/8 pt`; `module 0.42 mm (3 px)`.
+fn size_text(size: &Size, resolution: Resolution) -> String {
+    match size {
+        Size::Font(sizes) => {
+            let sizes: Vec<String> = sizes.iter().map(ToString::to_string).collect();
+            format!("{} pt", sizes.join("/"))
+        }
+        Size::QrModule(px) => {
+            let mm = px_to_mm(*px, resolution.across);
+            format!("module {mm:.2} mm ({px} px)")
+        }
+    }
 }
 
 /// `3 copies: 3 × 62.7 mm + 22 mm blank tape at the start`; `None` if the used tape is just the
@@ -800,12 +824,15 @@ mod tests {
                 is((150, 200), "9 pt")
             ]
         );
-        // --overlay: one for all on top of each other, as long as the longest
-        let overlay = vec![font(40, 60, 29), font(0, 100, 12), font(100, 120, 9)];
-        assert_eq!(
-            notes(overlay),
-            [is((0, 100), "12 pt, 29 pt"), is((100, 120), "9 pt")]
-        );
+        // --overlay, --below: one for all, as long as the longest, in the order of the print
+        // commands (Q-262)
+        let joined = vec![font(40, 60, 29), font(0, 100, 12), font(100, 120, 9)];
+        let texts = [is((0, 100), "29 pt, 12 pt"), is((100, 120), "9 pt")];
+        assert_eq!(notes(joined), texts);
+        // the same after --mirror: the notes follow the tape, their sizes the print commands
+        let mirrored = vec![font(60, 80, 29), font(20, 120, 12), font(0, 20, 9)];
+        let texts = [is((0, 20), "9 pt"), is((20, 120), "29 pt, 12 pt")];
+        assert_eq!(notes(mirrored), texts);
         // lines in different sizes (Q-214)
         let lines = vec![14, 8].into_iter().map(FontSize::points).collect();
         assert_eq!(
