@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::Path;
 
 use image::imageops::{BiLevel, FilterType, dither};
-use image::{GrayImage, ImageFormat, Luma, RgbaImage};
+use image::{GrayImage, ImageFormat, Luma, Rgba, RgbaImage};
 
 use crate::bitmap::Bitmap;
 use crate::words::words;
@@ -181,7 +181,20 @@ fn scale(image: &RgbaImage, height: u32, columns: u32) -> RgbaImage {
     let width = (u64::from(image.width()) * u64::from(height) / u64::from(image.height())).max(1);
     let width = u32::try_from(width).unwrap_or(u32::MAX);
     let width = width.saturating_mul(columns);
-    image::imageops::resize(image, width, height, FilterType::Triangle)
+    image::imageops::resize(&on_white(image), width, height, FilterType::Triangle)
+}
+
+/// The image blended onto white, so that scaling does not mix the invisible color of transparent
+/// pixels into their neighbors (FR-IMG-04). Opaque pixels stay as they are.
+fn on_white(image: &RgbaImage) -> RgbaImage {
+    let mut image = image.clone();
+    for Rgba([r, g, b, a]) in image.pixels_mut() {
+        for channel in [r, g, b] {
+            *channel = u8::try_from(blended(u32::from(*channel), *a)).unwrap_or(u8::MAX);
+        }
+        *a = u8::MAX;
+    }
+    image
 }
 
 /// 1-bit conversion with the luminance and alpha rules of libgd (FR-IMG-04): a pixel is black if
@@ -200,10 +213,15 @@ pub fn to_bw(image: &RgbaImage, conversion: Conversion) -> Bitmap {
 
 /// Luminance 0-255 of a pixel on white (FR-IMG-04).
 fn luminance([r, g, b, a]: [u8; 4]) -> u32 {
-    // libgd: 0 = opaque … 127 = transparent
-    let gd_alpha = GD_ALPHA_MAX - u32::from(a >> 1);
     let lum = (299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b)) / 1000;
-    (lum * (GD_ALPHA_MAX - gd_alpha) + 255 * gd_alpha) / GD_ALPHA_MAX
+    blended(lum, a)
+}
+
+/// `value` 0-255 with this alpha on white, as libgd (FR-IMG-04).
+fn blended(value: u32, alpha: u8) -> u32 {
+    // libgd: 0 = opaque … 127 = transparent
+    let gd_alpha = GD_ALPHA_MAX - u32::from(alpha >> 1);
+    (value * (GD_ALPHA_MAX - gd_alpha) + 255 * gd_alpha) / GD_ALPHA_MAX
 }
 
 /// Floyd–Steinberg after shifting the brightness (FR-EXT-11). `threshold` in 1/100 of a
@@ -238,7 +256,6 @@ fn shifted(lum: u32, threshold: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::Rgba;
 
     struct Memory(Vec<u8>);
 
@@ -364,6 +381,34 @@ mod tests {
             let bitmap = to_bw(&image, with(50, true));
             assert_eq!((bitmap.width(), bitmap.height()), (width, height));
             assert_eq!(bitmap, to_bw(&image, Conversion::default()));
+        }
+    }
+
+    /// The invisible color of transparent pixels does not reach the edges of a scaled image.
+    #[test]
+    fn fr_img_04_scaling_blends_onto_white_first() {
+        for color in [[255, 255, 255], [255, 255, 0]] {
+            let [r, g, b] = color;
+            let square = |background: Rgba<u8>| {
+                RgbaImage::from_fn(400, 400, |x, y| {
+                    let inside = (101..299).contains(&x) && (101..299).contains(&y);
+                    if inside {
+                        Rgba([r, g, b, 255])
+                    } else {
+                        background
+                    }
+                })
+            };
+            let transparent = square(Rgba([0, 0, 0, 0]));
+            let white = square(Rgba([255; 4]));
+            for conversion in [with(50, true), with(76, false), with(100, false)] {
+                let scaled = |image| at_height(image, 76, conversion, 1);
+                assert_eq!(
+                    scaled(&transparent),
+                    scaled(&white),
+                    "{color:?} {conversion:?}"
+                );
+            }
         }
     }
 

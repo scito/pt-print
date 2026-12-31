@@ -856,7 +856,7 @@ Like `-i`, but if the image is taller than `print_width` (the space between the 
 
 ### FR-IMG-04 Black-and-white conversion
 - Every PNG (palette, grayscale, RGB, with/without alpha) is accepted.
-- When scaling, first high-quality resampling (bilinear/bicubic) in true color.
+- When scaling, first transparent pixels are blended onto white, as below for each channel, then high-quality resampling (bilinear/bicubic) in true color. So the invisible color of transparent pixels does not reach the edges.
 - Per pixel: transparent palette color → white; otherwise `lum = (299·R + 587·G + 114·B) / 1000`, alpha blended onto white `lum = (lum·(127−a) + 255·a) / 127` (gd alpha 0 = opaque … 127 = transparent); `lum < 128` → black; `--image-threshold` changes this limit, `--dither` replaces it by a pattern (FR-EXT-11).
 - Result: 1-bit image (index 0 white, 1 black).
 
