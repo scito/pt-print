@@ -39,6 +39,9 @@ bitflags! {
         /// `LC`: loses a raster line when it stops to cut with auto cut (measured, spec Q-150;
         /// not in a Brother reference; FR-PRN-10).
         const LOSES_LINE_AT_CUT = 1 << 11;
+        /// `SI`: sends no status by itself unless told to (default `01` in Ref-P900, Ref-E5 4
+        /// "ESC i !", which is not sent to these models; FR-STS-02, Q-265).
+        const SILENT_BY_DEFAULT = 1 << 12;
     }
 }
 
@@ -173,6 +176,7 @@ const HL: DeviceFlags = DeviceFlags::HIGH_RESOLUTION_LAMINATED;
 const CA: DeviceFlags = DeviceFlags::CUT_EACH;
 const HC: DeviceFlags = DeviceFlags::HALF_CUT;
 const LC: DeviceFlags = DeviceFlags::LOSES_LINE_AT_CUT;
+const SI: DeviceFlags = DeviceFlags::SILENT_BY_DEFAULT;
 const NONE: DeviceFlags = DeviceFlags::empty();
 
 /// All known devices; the order is the order of `--list-supported` (spec appendix A).
@@ -278,7 +282,12 @@ pub const DEVICES: &[DeviceInfo] = &[
         "PT-P910BT",
         560,
         360,
-        PB.union(P7).union(IC).union(PC).union(CA).union(HC),
+        PB.union(P7)
+            .union(IC)
+            .union(PC)
+            .union(CA)
+            .union(HC)
+            .union(SI),
         -8,
     )
     .min_tape(2700),
@@ -304,7 +313,7 @@ pub const DEVICES: &[DeviceInfo] = &[
         "PT-E310BT",
         128,
         180,
-        P7.union(IC).union(DM).union(CA).union(HC),
+        P7.union(IC).union(DM).union(CA).union(HC).union(SI),
         0,
     )
     .min_tape(2470),
@@ -319,7 +328,8 @@ pub const DEVICES: &[DeviceInfo] = &[
             .union(CA)
             .union(HR)
             .union(HL)
-            .union(HC),
+            .union(HC)
+            .union(SI),
         0,
     )
     .min_tape(2470)
@@ -438,19 +448,21 @@ mod tests {
         ] {
             let device = find_by_usb_id(0x04f9, product_id).unwrap();
             assert_eq!(device.name, name);
-            // Only the PT-P910BT has no high resolution (FR-PRN-07).
-            let high = DeviceFlags::HIGH_RESOLUTION | DeviceFlags::HIGH_RESOLUTION_LAMINATED;
+            // Only the PT-P910BT has no high resolution (FR-PRN-07), but ESC i ! (FR-STS-02).
+            let other = DeviceFlags::HIGH_RESOLUTION
+                | DeviceFlags::HIGH_RESOLUTION_LAMINATED
+                | DeviceFlags::SILENT_BY_DEFAULT;
             assert_eq!(
                 (
                     device.max_px,
                     device.dpi,
-                    device.flags.difference(high),
+                    device.flags.difference(other),
                     device.pin_offset
                 ),
                 (
                     p900wc.max_px,
                     p900wc.dpi,
-                    p900wc.flags.difference(high),
+                    p900wc.flags.difference(other),
                     p900wc.pin_offset
                 )
             );
@@ -523,6 +535,17 @@ mod tests {
                 "PT-E560BT"
             ]
         );
+    }
+
+    #[test]
+    fn fr_sts_02_silent_models_per_brother_reference() {
+        // Ref-P900 (only the PT-P910BT has ESC i !) and Ref-E5: default 01, do not notify.
+        let with_flag: Vec<_> = DEVICES
+            .iter()
+            .filter(|d| d.flags.contains(DeviceFlags::SILENT_BY_DEFAULT))
+            .map(|d| d.name)
+            .collect();
+        assert_eq!(with_flag, ["PT-P910BT", "PT-E310BT", "PT-E560BT"]);
     }
 
     #[test]

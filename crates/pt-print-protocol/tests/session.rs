@@ -11,7 +11,7 @@ use pt_print_protocol::session::{
     AutoCut, NoObserver, Page, PageSettings, PrintError, Session, StatusReadError,
 };
 use pt_print_protocol::status::{StopReason, error_bit};
-use pt_print_protocol::testing::{STATUS_REQUEST, annotated, fixtures};
+use pt_print_protocol::testing::{STATUS_REQUEST, StatusBuilder, annotated, fixtures};
 use pt_print_protocol::{DeviceFlags, DeviceInfo, Printing, RasterImage};
 use pt_print_transport::mock::MockTransport;
 use pt_print_transport::{Clock, MockClock};
@@ -289,6 +289,11 @@ fn fr_prn_02_p7_error_after_raster_mode_ends_the_job() {
     for (reply, expected) in [
         (fixtures::error(error_bit::CUTTER_JAM), Some("cutter jam")),
         (fixtures::turned_off(), Some("printer turned off")),
+        // error bits in a normal reply, as before the first page (Q-56)
+        (
+            StatusBuilder::ready().errors(error_bit::CUTTER_JAM).build(),
+            Some("cutter jam"),
+        ),
         (fixtures::unknown_status_type(), None),
         (fixtures::invalid_header(), None),
         (fixtures::short_16(), None),
@@ -304,6 +309,28 @@ fn fr_prn_02_p7_error_after_raster_mode_ends_the_job() {
         rig.mock.finish().unwrap();
         let sent = rig.mock.written();
         assert_eq!(sent.last() == Some(&0x1A), expected.is_none());
+    }
+}
+
+/// Q-265: messages of the page before come first if it was not waited for.
+#[test]
+fn fr_prn_02_p7_all_statuses_before_the_reply_are_read() {
+    let image = label();
+    for (last, expected) in [
+        (fixtures::ready(12), None),
+        (fixtures::error(error_bit::CUTTER_JAM), Some("cutter jam")),
+    ] {
+        let rig = Rig::new();
+        rig.mock.respond(fixtures::phase_printing());
+        rig.mock.respond(fixtures::invalid_header());
+        rig.mock.respond(last);
+        rig.run("PT-P900", |session| {
+            let result = session.print_page(&page(&image));
+            let error = result.map(Printing::without_waiting).err();
+            let error = error.map(|error| error.to_string());
+            assert_eq!(error.as_deref(), expected);
+        });
+        rig.mock.finish().unwrap();
     }
 }
 

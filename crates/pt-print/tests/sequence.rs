@@ -536,3 +536,44 @@ fn fr_ext_08_without_a_label() {
         .invoke(["--info", "--sequence", "1:3"]);
     assert_eq!(info.code, 0, "{info:?}");
 }
+
+/// FR-EXT-08, Q-265: an error of a page that was not waited for is read before the next page; the
+/// series can be continued from the label that failed.
+#[test]
+fn fr_ext_08_late_error_names_the_label_before() {
+    let raster_mode = [0x1B, 0x69, 0x61, 0x01];
+    let print = |errors: u16, bluetooth: bool| {
+        let mock = MockTransport::new();
+        mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+        mock.respond_after(&raster_mode, fixtures::ready(12));
+        if bluetooth {
+            mock.respond(fixtures::printing_completed());
+            mock.respond(fixtures::phase_receiving());
+        } else {
+            mock.respond(fixtures::phase_printing());
+        }
+        mock.respond(fixtures::error(errors));
+        let series = ["--sequence", "7:9", "-p", "2px", "-t", "{n}"];
+        let outcome = if bluetooth {
+            let connection = ["-B", "EC:79:49:12:34:56", "-N", "1", "--model", "PT-P700"];
+            let runner = CliRunner::new().bluetooth(&mock);
+            runner.invoke(connection.into_iter().chain(series))
+        } else {
+            CliRunner::new().usb("PT-P700", &mock).invoke(series)
+        };
+        mock.finish().unwrap();
+        assert_eq!(outcome.code, 2, "{outcome:?}");
+        outcome.stderr
+    };
+    let usb = print(error_bit::CUTTER_JAM, false);
+    assert!(
+        usb.ends_with("cutter jam\nstopped at {n} = 7 (1 of 3)\n"),
+        "{usb}"
+    );
+    // label 7 was reported as printed
+    let bluetooth = print(error_bit::CUTTER_JAM, true);
+    assert!(
+        bluetooth.ends_with("cutter jam\nstopped at {n} = 8 (2 of 3)\n"),
+        "{bluetooth}"
+    );
+}

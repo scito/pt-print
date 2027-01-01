@@ -13,6 +13,7 @@ use std::fmt::Write as _;
 
 use common::{CliRunner, Outcome};
 use pt_print_protocol::command::is_raster_line;
+use pt_print_protocol::device::{DeviceFlags, find_by_name};
 use pt_print_protocol::testing::{STATUS_REQUEST, fixtures};
 use pt_print_transport::mock::{Exchange, MockTransport};
 
@@ -57,7 +58,13 @@ const CUT_ALONE: [&str; 4] = ["-C", "-C --chain", "-C --auto-cut", "-C --halfcut
 fn print(model: &str, bluetooth: bool, line: &str) -> (Outcome, Vec<String>) {
     let mock = MockTransport::new();
     mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+    let device = find_by_name(model).expect("a known model");
+    // these models answer raster mode (FR-PRN-02 step 4)
+    let answers = !device.profile.is_reference() && device.flags.contains(DeviceFlags::P700_INIT);
     for _ in 0..40 {
+        if answers {
+            mock.respond(fixtures::ready(12));
+        }
         mock.respond(fixtures::phase_printing());
         mock.respond(fixtures::printing_completed());
         mock.respond(fixtures::phase_receiving());

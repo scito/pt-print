@@ -127,6 +127,10 @@ pub enum PrintError {
     /// The status ends the job (FR-STS-01).
     #[error(transparent)]
     Status(#[from] StopReason),
+    /// An error that was read before the page was sent (FR-PRN-02 step 4): it comes from the page
+    /// before, if that was not waited for.
+    #[error(transparent)]
+    BeforePage(StopReason),
     /// No status within [`COMPLETION_TIMEOUT`] and the time for the page (FR-STS-02).
     #[error("timeout while waiting for printing to complete")]
     Timeout,
@@ -242,6 +246,28 @@ impl<O: Observer> Link<'_, O> {
         Ok(buf[..count].to_vec())
     }
 
+    /// `P7` models answer raster mode with a status (C version): reads and drops it, with the
+    /// messages of a page before that was not waited for.
+    ///
+    /// # Errors
+    /// An error that one of them reports (Q-265). What cannot be read is none.
+    fn drop_statuses(&mut self) -> Result<(), StopReason> {
+        let deadline = self.deadline(Some(P700_STATUS_FLUSH));
+        while let Ok(Some(bytes)) = self.read_until(deadline) {
+            self.observer.discarded(&bytes);
+            let Ok(status) = Status::parse(&bytes) else {
+                continue;
+            };
+            if let Some(error) = status.reported_error() {
+                return Err(error);
+            }
+            if status.kind() == StatusKind::Reply {
+                break;
+            }
+        }
+        Ok(())
+    }
+
     /// The time on the clock after `limit`; `None` without a limit.
     fn deadline(&self, limit: Option<Duration>) -> Option<Duration> {
         limit.map(|limit| self.clock.now() + limit)
@@ -354,7 +380,7 @@ impl<'a, O: Observer> Session<'a, O> {
     ///
     /// # Errors
     /// [`PrintError::ImageTooLarge`] before anything is sent; [`PrintError::Write`];
-    /// [`PrintError::Status`] if a `P7` model answers raster mode with an error.
+    /// [`PrintError::BeforePage`] if a `P7` model reports an error before the page is sent.
     pub fn print_page(&mut self, page: &Page<'_>) -> Result<Printing<'_, 'a, O>, PrintError> {
         let (image, settings) = (page.image, page.settings);
         if image.height() > settings.tape_px {
@@ -373,16 +399,7 @@ impl<'a, O: Observer> Session<'a, O> {
                 && self.device.profile == Profile::Flags
                 && flags.contains(DeviceFlags::P700_INIT)
             {
-                // P7 models answer raster mode with a status (C version); drop it, unless it
-                // reports an error, e.g. of the page before (Q-265).
-                if let Ok(bytes) = self.link.read(P700_STATUS_FLUSH) {
-                    self.link.observer.discarded(&bytes);
-                    if let Ok(status) = Status::parse(&bytes)
-                        && matches!(status.kind(), StatusKind::Error(_) | StatusKind::TurnedOff)
-                    {
-                        status.check()?;
-                    }
-                }
+                self.link.drop_statuses().map_err(PrintError::BeforePage)?;
             }
         }
         for x in 0..image.length() {

@@ -37,9 +37,19 @@ pub(super) struct PrintPlan {
     auto_cut: AutoCut,
     /// No cut after the last page (FR-PRN-04).
     chain: bool,
+    reports: Reports,
+}
+
+/// When the printer reports a page as printed, which decides where the program waits (FR-STS-02).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reports {
     /// A reference model: the program waits after every page (E22), and the last one ends the job
     /// with `--chain` too (E20).
-    reference: bool,
+    Reference,
+    /// A model without reference profile: the program waits over Bluetooth.
+    ByItself,
+    /// No status by itself, so a wait for it can time out (flag `SI`).
+    Silent,
 }
 
 /// What the pages show.
@@ -165,7 +175,13 @@ impl PrintPlan {
                 None => AutoCut::Unset,
             },
             chain,
-            reference,
+            reports: if reference {
+                Reports::Reference
+            } else if device.flags.contains(DeviceFlags::SILENT_BY_DEFAULT) {
+                Reports::Silent
+            } else {
+                Reports::ByItself
+            },
         }
     }
 
@@ -222,6 +238,17 @@ impl PrintPlan {
         self.images.pages(self.copies)
     }
 
+    /// Whether the program waits for a page, or the cut, before another one. Reference models: on
+    /// every transport (E22); the others over `bluetooth`, unless they send no status by themselves:
+    /// a timeout would keep the other pages from being printed (Q-265).
+    pub(super) fn waits_between(&self, bluetooth: bool) -> bool {
+        match self.reports {
+            Reports::Reference => true,
+            Reports::ByItself => bluetooth,
+            Reports::Silent => false,
+        }
+    }
+
     /// The pages in their order; there can be up to 4294967295 (`--copies`). Over `bluetooth` the
     /// program also waits after the pages of the other models (FR-STS-02, Q-265).
     pub(super) fn pages(&self, bluetooth: bool) -> impl Iterator<Item = PlannedPage<'_>> {
@@ -230,6 +257,7 @@ impl PrintPlan {
 
     fn page(&self, index: u32, bluetooth: bool) -> PlannedPage<'_> {
         let last = index + 1 == self.total();
+        let reference = self.reports == Reports::Reference;
         let (label, copy) = self.label_and_copy(index);
         let image = match &self.images {
             PageImages::Labels(labels) => &labels[label],
@@ -252,13 +280,16 @@ impl PrintPlan {
                     None => self.cut_first,
                 },
             continued: if last {
-                self.chain && !self.reference
+                self.chain && !reference
             } else {
                 self.separation == Separation::AutoCut || !self.cut_after(index)
             },
-            // Reference models wait after every page, with --chain after the last one too (E22,
-            // Q-118); the others over Bluetooth, except after the last one with --chain (Q-265).
-            wait: self.reference || (bluetooth && !(last && self.chain)),
+            wait: if last {
+                // with --chain only reference models (Q-118)
+                reference || (bluetooth && !self.chain)
+            } else {
+                self.waits_between(bluetooth)
+            },
             chain: self.chain
                 && (self.separation != Separation::NewJob || self.in_last_strip(copy)),
         }
@@ -474,6 +505,22 @@ mod tests {
         // over Bluetooth they wait after every page too (FR-STS-02, Q-265)
         assert_eq!(both(EJECTS).pages(true), "1:10w 10w");
         assert_eq!(both(CUTS_EACH).pages(true), "1:10+w 10w");
+    }
+
+    /// Q-265: a timeout after the first page would keep the others from being printed.
+    #[test]
+    fn fr_sts_02_silent_models_are_waited_for_only_at_the_end() {
+        for model in ["PT-P910BT", "PT-E310BT", "PT-E560BT"] {
+            let job = PrintJob {
+                model,
+                labels: &[10, 20],
+                ..REFERENCE
+            };
+            assert_eq!(job.pages(true), "1:10 20w", "{model}");
+            assert!(!job.plan().waits_between(true));
+        }
+        assert!(EJECTS.plan().waits_between(true));
+        assert!(!EJECTS.plan().waits_between(false));
     }
 
     #[test]

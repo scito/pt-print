@@ -26,16 +26,25 @@ pub(super) fn print_pages(
         ..
     } = labels;
     if plan.cut_first {
-        cut(session, settings, bluetooth, reporter)?;
+        cut(session, settings, plan.waits_between(bluetooth), reporter)?;
     }
     let settings = plan.page_settings(PageSettings {
         margin_dots: labels.margin,
         ..settings
     });
+    // the label and copy of the page before, if its errors can only come later
+    let mut unconfirmed = None;
     for planned in plan.pages(bluetooth) {
-        // FR-EXT-08: an error names the record
-        let located =
-            |error: PrinterError| rendered.located(request, planned.label, planned.copy, error);
+        let this = (planned.label, planned.copy);
+        let before = unconfirmed.unwrap_or(this);
+        // FR-EXT-08: an error names the record, from which the rest can be printed
+        let located = |error: PrinterError| {
+            let (label, copy) = match error {
+                PrinterError::Print(PrintError::BeforePage(_)) => before,
+                _ => this,
+            };
+            rendered.located(request, label, copy, error)
+        };
         if planned.starts_job {
             let next = session.next_job().map_err(PrinterError::Print);
             next.map_err(located)?;
@@ -50,6 +59,7 @@ pub(super) fn print_pages(
             },
         };
         print_page(session, &page, planned.wait, reporter).map_err(located)?;
+        unconfirmed = (!planned.wait).then_some(this);
         let place_of = |label| rendered.place(request, label);
         if request.settings.verbose
             && let Some(label) = plan.done(&planned, place_of)
@@ -65,14 +75,14 @@ pub(super) fn print_pages(
     })
 }
 
-/// Cuts at once (FR-CUT): one white raster line of the print width, then 1A (E26).
+/// Cuts at once (FR-CUT): one white raster line of the print width, then 1A (E26). `wait`: until the
+/// printer reports the end.
 pub(super) fn cut(
     session: &mut Session<'_>,
     settings: PageSettings,
-    bluetooth: bool,
+    wait: bool,
     reporter: &mut dyn Reporter,
 ) -> Result<(), PrinterError> {
-    let reference = session.device().profile.is_reference();
     let page = Page {
         image: &RasterImage::blank(1, settings.tape_px),
         first: true,
@@ -85,8 +95,6 @@ pub(super) fn cut(
             ..settings
         },
     };
-    // Bluetooth always waits for the end of printing (FR-STS-02).
-    let wait = reference || bluetooth;
     print_page(session, &page, wait, reporter).map_err(|error| match error {
         PrinterError::Print(inner) | PrinterError::TooLarge(inner) => PrinterError::Cut(inner),
         other => other,

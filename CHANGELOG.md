@@ -91,11 +91,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Texts with Windows line breaks (CRLF) on the command line, e.g. from a PowerShell script, print with every font; with most fonts they failed with `no glyph for '\r'` (FR-TXT-01).
 - A tab in a text prints as a space with every font; with the built-in Roboto it vanished, `Name:<tab>Max` printed `Name:Max`, with most other fonts it was an error (FR-TXT-01, Q-263).
 - A short `--max-length` or `--fixed-length` on wide tape takes about a second instead of 10 s and more; the labels stay the same (FR-LAY-02, FR-LAY-04).
-- If stdout cannot be written (`> /dev/full`), an error of the printer or of the label is still shown and keeps its exit code, and a label that was printed or written gives exit code 0 instead of 1 (chapter 10, Q-267).
+- If stdout cannot be written (`> /dev/full`), an error of the printer or of the label is still shown and keeps its exit code, and a label that was printed or written gives exit code 0 instead of 1, also with `--debug`; an error keeps its exit code also if stderr cannot be written (chapter 10, Q-267).
 - An error of `lp` names the record also if a series (`--sequence`, `--data`) has only one label: `stopped at line 2 (1 of 1)` (FR-EXT-08, FR-LP-01).
 - A build from a source archive that is unpacked inside another Git repository shows the version of `pt-print`, not one of that repository (NFR-03).
-- Over Bluetooth, printers without Brother reference profile such as the PT-D460BT are waited for after every page, not only after the last one, so an open cover or the end of the tape on a later page is reported; not tested on such a printer (FR-STS-02, Q-265).
-- An error that printers such as the PT-P700 or PT-P900 report before the next page ends the job with its message and exit code 2; it was ignored (FR-PRN-02, Q-265).
+- Over Bluetooth, printers without Brother reference profile such as the PT-D460BT (not the PT-P910BT, PT-E310BT and PT-E560BT, which send no status by default) are waited for after every page, not only after the last one, so an open cover or the end of the tape on a later page is reported; not tested on such a printer (FR-STS-02, Q-265).
+- An error that printers such as the PT-P700 or PT-P900 report before the next page ends the job with its message and exit code 2, and a series names the label before; it was ignored (FR-PRN-02, Q-265).
 
 ## [0.3.1] - 2026-12-28
 

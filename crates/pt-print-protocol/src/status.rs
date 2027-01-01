@@ -473,6 +473,20 @@ impl Status {
         }
     }
 
+    /// The error that the status reports: an error or a printer turned off, and the error bits of
+    /// any other message (Ref. 4 "ESC i S"; Q-56). None for an unknown status type.
+    pub fn reported_error(&self) -> Option<StopReason> {
+        match self.kind() {
+            StatusKind::Invalid(_) => None,
+            StatusKind::Error(text) => Some(StopReason::Reported(text)),
+            StatusKind::TurnedOff => Some(StopReason::TurnedOff),
+            StatusKind::Reply
+            | StatusKind::PrintingCompleted
+            | StatusKind::Notification(_)
+            | StatusKind::PhaseChange { .. } => error_text(self.errors()).map(StopReason::Reported),
+        }
+    }
+
     /// One-line description for `--debug` and snapshots.
     pub fn summary(&self) -> String {
         let kind = match self.kind() {

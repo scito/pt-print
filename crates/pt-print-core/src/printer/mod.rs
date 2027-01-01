@@ -274,7 +274,9 @@ fn run_session(
         ..PageSettings::default()
     };
     if let Action::Cut(_) = request.action {
-        cut(session, pages, bluetooth, reporter)?;
+        // Bluetooth always waits for the end of printing (FR-STS-02).
+        let wait = bluetooth || device.profile.is_reference();
+        cut(session, pages, wait, reporter)?;
         return Ok(Outcome::Cut);
     }
     check_tape(request, &status)?;
