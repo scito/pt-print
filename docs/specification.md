@@ -1376,7 +1376,7 @@ For each row it must be determined whether the Rust version **keeps** or **corre
 - Logging via `log` + `env_logger` (or `tracing`); `--debug` sets level `debug`. User output remains `println!`/`eprintln!` with the specified texts.
 - Check dependencies with `cargo deny` (licenses, advisories); the project's license remains GPL-3.0.
 - Documentation: `///` for public API, README with build/test, man page still shipped (e.g. generated with `clap_mangen`).
-- Version number from `git describe` (e.g. `vergen` or `build.rs`).
+- Version number from `git describe` in `build.rs`, only in the repository of `pt-print` itself; a source archive, also one unpacked inside another Git repository, gets the version of `Cargo.toml`.
 
 ### NFR-04 Use libraries
 Proposal; every dependency must meet the criteria from NFR-11, alternatives are allowed if they meet the requirements better. Result of the review of 2026-12-04 and proposed replacement crates: `docs/dependencies.md` (Q-46).

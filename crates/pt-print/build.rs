@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Version from `git describe` (NFR-03); falls back to the package version.
+//! Version from `git describe` (NFR-03) in the repository of `pt-print`; otherwise, e.g. in a source
+//! archive, also inside another repository, the package version.
 //! On Windows targets also the resources of `pt-print.exe`: version information, icon and
 //! application manifest (NFR-PLT-02, ADR 0015).
 
+use std::path::Path;
 use std::process::Command;
 
 /// `<hash> <date>` in a source archive, otherwise the placeholder `$Format:…$` (`export-subst` in
@@ -35,8 +37,25 @@ fn main() {
     }
 }
 
-/// The trimmed output of `git`; `None` without Git, without a repository or without output.
+/// The trimmed output of `git`; `None` without Git, outside of the repository of `pt-print` or
+/// without output.
 fn git(args: &[&str]) -> Option<String> {
+    is_own_repository().then(|| output_of_git(args)).flatten()
+}
+
+/// Whether the repository around the source is that of `pt-print`, not one in which a source
+/// archive was unpacked or that was made of it.
+fn is_own_repository() -> bool {
+    if archive_commit().is_some() {
+        return false;
+    }
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let top = output_of_git(&["rev-parse", "--show-toplevel"]);
+    let top = top.and_then(|top| Path::new(&top).canonicalize().ok());
+    top.is_some() && top == workspace.canonicalize().ok()
+}
+
+fn output_of_git(args: &[&str]) -> Option<String> {
     Command::new("git")
         .args(args)
         .output()
@@ -47,12 +66,17 @@ fn git(args: &[&str]) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
-/// `<hash> (<commit date>)` of the source (FR-CLI-05, Q-254). A source archive comes first: it may
-/// be unpacked inside another repository.
-fn commit() -> String {
+/// `<hash> <date>` in a source archive.
+fn archive_commit() -> Option<String> {
     std::fs::read_to_string(COMMIT)
         .ok()
         .filter(|text| !text.starts_with("$Format"))
+}
+
+/// `<hash> (<commit date>)` of the source (FR-CLI-05, Q-254): from a source archive, otherwise from
+/// Git.
+fn commit() -> String {
+    archive_commit()
         .or_else(|| git(&["log", "-1", "--no-show-signature", "--format=%H %cs"]))
         .and_then(|text| {
             let (hash, date) = text.trim().split_once(' ')?;
