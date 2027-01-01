@@ -86,7 +86,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `-M` stands at the edges of the tape also if the label only has an image that is lower; the marks were drawn onto the image (FR-MRK-03).
 - `-M` is 1 mm long also with `--high-resolution`; it was 2 mm (FR-MRK-03, FR-PRN-07).
 - The preview shows the whole width of the tape also if the first label only has an image that is lower, and such an image in the middle of the tape, as it is printed; later, higher labels ran out of the tape (FR-PRV-01).
-- `--vbox cap` and `--vbox font` with `-r`, `--rotate-repeat` or `-F -r` print descenders and high accents in full size; until now most such words failed with `could not estimate needed font size` or were too small (FR-LAY-06, FR-TXT-07).
+- `--vbox cap` and `--vbox font` with `-r`, `--rotate-repeat` or `-F -r` print descenders and high accents in full size; until now most such words failed with `could not estimate needed font size` or were too small (FR-LAY-06, FR-TXT-07). With `--rotate-repeat` and `--vbox cap` the font size is smaller where the copies would overlap (FR-LAY-07). If lines overlap at every size, the message is `could not estimate needed font size`, no longer `2 lines do not fit on a tape of 1048576 px`.
 - Lines from right to left in a flag label (`-F`) are aligned right also with `--data` or `--sequence` and `--latex` (FR-EXT-18, FR-LAY-08).
 - Texts with Windows line breaks (CRLF) on the command line, e.g. from a PowerShell script, print with every font; with most fonts they failed with `no glyph for '\r'` (FR-TXT-01).
 - A tab in a text prints as a space with every font; with the built-in Roboto it vanished, `Name:<tab>Max` printed `Name:Max`, with most other fonts it was an error (FR-TXT-01, Q-263).
