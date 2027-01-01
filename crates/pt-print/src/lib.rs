@@ -331,15 +331,14 @@ fn load_config(
     Ok((values, Some(text)))
 }
 
-/// Prints events as they happen; remembers the first write error. Shares stdout with the
-/// preview question.
+/// Prints events as they happen. One that cannot be written is lost: what the call does counts, not
+/// its messages (chapter 10, Q-267). Shares stdout with the preview question.
 struct StreamReporter<'a, 'w> {
     stdout: &'a RefCell<&'w mut dyn Write>,
     stderr: &'a mut dyn Write,
     debug: bool,
     /// FR-CLI-12: no event is shown.
     quiet: bool,
-    error: Option<std::io::Error>,
 }
 
 impl Reporter for StreamReporter<'_, '_> {
@@ -347,7 +346,7 @@ impl Reporter for StreamReporter<'_, '_> {
         if self.quiet {
             return;
         }
-        let result = match (&event, messages::event(&event, self.debug)) {
+        let _ = match (&event, messages::event(&event, self.debug)) {
             // Q-65: unchanged, e.g. `request id is PT-12 (1 file(s))`.
             (Event::Spooled(output), _) => self.stdout.borrow_mut().write_all(output),
             (_, Some((messages::Stream::Out, text))) => {
@@ -356,9 +355,6 @@ impl Reporter for StreamReporter<'_, '_> {
             (_, Some((messages::Stream::Err, text))) => writeln!(self.stderr, "{text}"),
             (_, None) => Ok(()),
         };
-        if let Err(error) = result {
-            self.error.get_or_insert(error);
-        }
     }
 }
 
@@ -388,7 +384,6 @@ fn run_request(prepared: &Prepared, env: &mut Env<'_>) -> std::io::Result<u8> {
         stderr: &mut *env.stderr,
         debug: request.settings.switches.is_on(Switch::Debug),
         quiet: request.settings.switches.is_on(Switch::Quiet),
-        error: None,
     };
     let result = {
         let mut images = FileImageSource::new(SharedStdin(&stdin));
@@ -413,18 +408,16 @@ fn run_request(prepared: &Prepared, env: &mut Env<'_>) -> std::io::Result<u8> {
         };
         execute(request, &mut ports, &mut devices, &mut reporter)
     };
-    if let Some(error) = reporter.error {
-        return Err(error);
-    }
     match result {
         Ok(outcome) => write_outcome(&outcome, &request.settings, &mut *env.stdout)?,
         Err(error) => {
             let (text, code) = messages::use_case_error(&error, env.platform);
-            write!(env.stderr, "{text}")?;
+            // the exit code tells the error also if its text cannot be written
+            let _ = write!(env.stderr, "{text}");
             if messages::wants_port_hint(&error)
                 && let Ok(ports) = env.bluetooth.ports()
             {
-                write!(env.stderr, "{}", messages::port_hint(&ports))?;
+                let _ = write!(env.stderr, "{}", messages::port_hint(&ports));
             }
             return Ok(code);
         }

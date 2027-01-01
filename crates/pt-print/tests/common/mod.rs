@@ -38,6 +38,7 @@ pub struct Outcome {
 /// Runs `pt_print::run` like the binary, without starting a process.
 #[derive(Debug, Default)]
 pub struct CliRunner {
+    stdout_full: bool,
     multi_label: bool,
     stdin: Vec<u8>,
     discovery: MockDiscovery,
@@ -324,6 +325,12 @@ impl CliRunner {
         self
     }
 
+    /// stdout that cannot be written, as `> /dev/full`.
+    pub fn stdout_full(mut self) -> Self {
+        self.stdout_full = true;
+        self
+    }
+
     /// The clock the printer side uses.
     pub fn clock(&self) -> MockClock {
         self.clock.clone()
@@ -358,8 +365,15 @@ impl CliRunner {
                 .map(|(_, value)| value.clone())
         };
         let code = {
+            // no space in an empty slice
+            let mut full: &mut [u8] = &mut [];
+            let stdout: &mut dyn std::io::Write = if self.stdout_full {
+                &mut full
+            } else {
+                &mut stdout
+            };
             let mut env = pt_print::Env {
-                stdout: &mut stdout,
+                stdout,
                 stderr: &mut stderr,
                 stdin: &mut stdin,
                 fonts: &mut fonts,

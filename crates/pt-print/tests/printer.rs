@@ -718,3 +718,35 @@ fn image_png(width: u32, height: u32) -> Vec<u8> {
     }
     bitmap.to_png().unwrap()
 }
+
+/// Chapter 10, Q-267: a message that cannot be written changes neither the error nor its exit code.
+#[test]
+fn q_267_stdout_that_cannot_be_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let png = dir.path().join("out.png");
+    let write = ["--tape-width", "12", "-w", png.to_str().unwrap(), "A"];
+    let outcome = CliRunner::new().stdout_full().invoke(write);
+    assert_eq!((outcome.code, outcome.stderr.as_str()), (0, ""));
+    assert!(png.exists());
+    let missing = write.into_iter().chain(["-i", "missing.png"]);
+    let shown = CliRunner::new().invoke(missing.clone());
+    let outcome = CliRunner::new().stdout_full().invoke(missing);
+    assert_eq!(outcome.stderr, "failed to load image file\n");
+    assert_eq!((outcome.code, outcome.stderr), (1, shown.stderr));
+    // an error of the printer keeps its exit code 2
+    let mock = MockTransport::new();
+    mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+    mock.respond(fixtures::error(error_bit::CUTTER_JAM));
+    let runner = CliRunner::new().usb("PT-P710BT", &mock).stdout_full();
+    let outcome = runner.invoke(["A"]);
+    assert_eq!(outcome.code, 2, "{outcome:?}");
+    assert!(outcome.stderr.ends_with("cutter jam\n"), "{outcome:?}");
+    // output that was asked for
+    for args in [&["--list-supported"][..], &["--show-config"]] {
+        assert_eq!(CliRunner::new().stdout_full().invoke(args).code, 1);
+    }
+    let mock = MockTransport::new();
+    mock.respond_after(STATUS_REQUEST, fixtures::ready(12));
+    let runner = CliRunner::new().usb("PT-P710BT", &mock).stdout_full();
+    assert_eq!(runner.invoke(["--info"]).code, 1);
+}
