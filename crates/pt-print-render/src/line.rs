@@ -35,7 +35,8 @@ impl LineFont {
     }
 }
 
-/// The lines of `block`; `style` has the font before the first setting inside of it.
+/// The lines of `block`, tabs as spaces (FR-TXT-01, Q-263); `style` has the font before the first
+/// setting inside of it.
 pub(crate) fn lines_of(block: &TextBlock, style: &LabelStyle) -> Vec<Line> {
     let mut font = Rc::new(style.settings.fonts.clone());
     let mut settings = block.fonts.iter().peekable();
@@ -45,7 +46,7 @@ pub(crate) fn lines_of(block: &TextBlock, style: &LabelStyle) -> Vec<Line> {
             Rc::make_mut(&mut font).apply(setting.clone());
         }
         lines.push(Line {
-            text: text.clone(),
+            text: text.replace('\t', " "),
             font: Rc::clone(&font),
             direction: style.settings.direction,
         });

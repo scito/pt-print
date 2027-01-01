@@ -2523,6 +2523,31 @@ mod tests {
         }
 
         #[test]
+        fn fr_txt_01_tab_prints_as_a_space() {
+            for (settings, markdown, latex) in [
+                (vec![], false, false),
+                (vec![Setting::Rotate(true)], false, false),
+                (vec![Setting::Upright(true)], false, false),
+                (vec![], true, false),
+                (vec![], false, true),
+            ] {
+                let of = |tab: &str| {
+                    let lines = [
+                        format!("Port:{tab}12"),
+                        format!("a{tab}{tab}`b`{tab}$x{tab}y$"),
+                    ];
+                    let jobs = [text(&[&lines[0], &lines[1]])];
+                    let label = limited(&jobs, &settings, |style| {
+                        (style.markdown, style.latex) = (markdown, latex);
+                    });
+                    label.0.unwrap()
+                };
+                assert_eq!(of("\t"), of(" "), "{settings:?} {markdown} {latex}");
+                assert_ne!(of("\t"), of(""), "{settings:?} {markdown} {latex}");
+            }
+        }
+
+        #[test]
         fn fr_lay_06_rotate_with_ink_outside_of_the_boxes() {
             // --vbox cap and font: descenders and high accents have space along the label
             use crate::vertical::VBox;

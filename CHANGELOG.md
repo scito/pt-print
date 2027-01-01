@@ -89,6 +89,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `--vbox cap` and `--vbox font` with `-r`, `--rotate-repeat` or `-F -r` print descenders and high accents in full size; until now most such words failed with `could not estimate needed font size` or were too small (FR-LAY-06, FR-TXT-07).
 - Lines from right to left in a flag label (`-F`) are aligned right also with `--data` or `--sequence` and `--latex` (FR-EXT-18, FR-LAY-08).
 - Texts with Windows line breaks (CRLF) on the command line, e.g. from a PowerShell script, print with every font; with most fonts they failed with `no glyph for '\r'` (FR-TXT-01).
+- A tab in a text prints as a space with every font; with the built-in Roboto it vanished, `Name:<tab>Max` printed `Name:Max`, with most other fonts it was an error (FR-TXT-01, Q-263).
 
 ## [0.3.1] - 2026-12-28
 

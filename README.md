@@ -148,7 +148,7 @@ A character that a font has only in color, such as all emoji of Noto Color Emoji
 
 #### Text from a file or a pipe (`--text-file`)
 
-A positional argument ending in `.txt` prints the text of this UTF-8 file; one ending in `.md` (or `.markdown`, `.mdown`, `.mdwn`, `.mkd`, `.mkdn`, `.mkdown`) too, and it switches on [Markdown](#markdown--m) for the whole print, unless `--no-markdown` is given. `-` reads standard input and recognizes text or a PNG image. `--text-file <file>` takes files with any ending and never switches on Markdown; `-` is standard input there too. Each line of the file is a line of the label. A line break at the end is ignored, and `\n` in the file stays as it is.
+A positional argument ending in `.txt` prints the text of this UTF-8 file; one ending in `.md` (or `.markdown`, `.mdown`, `.mdwn`, `.mkd`, `.mkdn`, `.mkdown`) too, and it switches on [Markdown](#markdown--m) for the whole print, unless `--no-markdown` is given. `-` reads standard input and recognizes text or a PNG image. `--text-file <file>` takes files with any ending and never switches on Markdown; `-` is standard input there too. Each line of the file is a line of the label. A line break at the end is ignored, a tab prints as one space, and `\n` in the file stays as it is.
 
 ```sh
 hostname | pt-print -
