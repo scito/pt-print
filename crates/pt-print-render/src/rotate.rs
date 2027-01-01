@@ -314,14 +314,23 @@ fn repeated(
         |count: u32| -> Vec<Line> { (0..count).flat_map(|_| lines.iter().cloned()).collect() };
     let two = context.probe(|context| text_block(context, &copies(2), &style, None, true));
     let two = match two {
-        Ok(two) => two.bitmap,
+        Ok(two) => two,
         Err(error) => {
             context.keep(block);
             return Err(error);
         }
     };
     let block = context.replace(block);
-    let period = two.height().saturating_sub(block.bitmap.height()).max(1);
+    // `--vbox cap`, `--tight-lines`: the copies can share dots where one alone does not, so they
+    // are smaller (Q-139, Q-143); the period is that of their size
+    let (style, one) = if two.size == block.size {
+        (style, block.bitmap)
+    } else {
+        let style = at_size(&style, two.size);
+        let one = context.probe(|context| text_block(context, lines, &style, None, true))?;
+        (style, one.bitmap)
+    };
+    let period = two.bitmap.height().saturating_sub(one.height()).max(1);
     let all = text_block(
         context,
         &copies(length.div_ceil(period).saturating_add(1)),

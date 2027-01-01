@@ -2964,6 +2964,40 @@ mod tests {
         }
 
         #[test]
+        fn fr_lay_07_copies_smaller_than_one_alone() {
+            // --vbox cap: two copies would share dots at the size of one alone (Q-139); the period
+            // is that of the smaller size
+            use crate::vertical::VBox;
+            let cap = Setting::VBox(VBox::Cap);
+            let rotate = [Setting::Rotate(true), cap.clone()];
+            let (_, events) = limited(&[text(&["gb"])], &rotate, |_| {});
+            let alone = size_of(&events).unwrap();
+            let max = Setting::MaxLen(Some(Length::mm(40)));
+            let repeat = [Setting::RotateRepeat(true), cap, max];
+            let (label, events) = limited(&[text(&["gb"])], &repeat, |_| {});
+            let (label, size) = (label.unwrap(), size_of(&events).unwrap());
+            assert!(size < alone, "{size} {alone}");
+            let width = |lines: &[&str]| {
+                let largest = [&rotate[..], &[Setting::MaxFontSize(Some(size))]].concat();
+                limited(&[text(lines)], &largest, |_| {}).0.unwrap().width()
+            };
+            let period = width(&["gb", "gb"]) - width(&["gb"]);
+            assert_eq!(label.width(), 283);
+            // without the first copy, into which no descenders of an earlier one reach
+            for x in period..label.width() - period {
+                for y in 0..label.height() {
+                    assert_eq!(label.get(x, y), label.get(x + period, y), "{x} {y}");
+                }
+            }
+            // no more copies than needed: one warning for each two of them, at 4 pt with -f
+            let (label, events) = limited(&[text(&["Ç"])], &repeat, |style| style.force = true);
+            assert_eq!(label.unwrap().width(), 283);
+            let forced = |event: &&RenderEvent| matches!(event, RenderEvent::Forced(_));
+            let warnings = events.iter().filter(forced).count();
+            assert!((1..60).contains(&warnings), "{warnings}");
+        }
+
+        #[test]
         fn fr_lay_08_flag() {
             // M11.11: the copies in the halves, -a mirrored, fold marks at the inner ends; with
             // -r turned towards the wrap area (Q-148)

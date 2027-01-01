@@ -6,9 +6,11 @@ use std::rc::Rc;
 
 use crate::bidi::Direction;
 use crate::compose::{LabelStyle, RenderEvent};
+use crate::escape::special_part;
 use crate::font_size::FontSize;
 use crate::job::TextBlock;
 use crate::literal::plain;
+use crate::markdown::image_length;
 use crate::resolution::Resolution;
 use crate::settings::FontSettings;
 use crate::text::{Face, SizedFace, TextEvent};
@@ -46,12 +48,35 @@ pub(crate) fn lines_of(block: &TextBlock, style: &LabelStyle) -> Vec<Line> {
             Rc::make_mut(&mut font).apply(setting.clone());
         }
         lines.push(Line {
-            text: text.replace('\t', " "),
+            text: tabs_as_spaces(text, style.markdown, style.latex),
             font: Rc::clone(&font),
             direction: style.settings.direction,
         });
     }
     lines
+}
+
+/// `text` with a space for each tab; with `markdown` the images stay, as a tab in the path belongs
+/// to the name of the file (FR-MD-05).
+fn tabs_as_spaces(text: &str, markdown: bool, latex: bool) -> String {
+    if !markdown || !text.contains('\t') {
+        return text.replace('\t', " ");
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        // an image in a code span or a formula is text
+        let special = special_part(rest, markdown, latex).map(|(_, length)| length);
+        let image = image_length(rest).filter(|_| special.is_none());
+        let (part, after) = rest.split_at(special.or(image).unwrap_or(c.len_utf8()));
+        if image.is_some() {
+            out.push_str(part);
+        } else {
+            out.push_str(&part.replace('\t', " "));
+        }
+        rest = after;
+    }
+    out
 }
 
 /// The first line as given, for messages.
@@ -132,6 +157,20 @@ mod tests {
             symbol_fonts: SymbolFonts::default(),
             size: FontSize::points(points),
         })
+    }
+
+    #[test]
+    fn fr_txt_01_tabs_in_the_path_of_an_image_stay() {
+        // FR-MD-05: a tab belongs to the name of the file
+        let line = "a\t![x](<b\tc.png>)\t`![](<d\te>)`\t\\![](<f\tg>)";
+        let markdown = "a ![x](<b\tc.png>) `![](<d e>)` \\![](<f g>)";
+        assert_eq!(tabs_as_spaces(line, true, false), markdown);
+        assert_eq!(tabs_as_spaces(line, false, false), line.replace('\t', " "));
+        let formula = "$![](<a\tb>)$![](<a\tb>)";
+        assert_eq!(
+            tabs_as_spaces(formula, true, true),
+            "$![](<a b>)$![](<a\tb>)"
+        );
     }
 
     #[test]

@@ -523,7 +523,7 @@ Default values for global options can be stored in a configuration file. Values 
 ### FR-TXT-01 Text block
 - `-t` and every positional argument always create a new text block (FR-CLI-01).
 - The text is split into lines at `\n` (two characters backslash + n) and at real line breaks (LF or CRLF); the separator that occurs first applies. With `--latex` (M12.5) `\n` does not split inside a formula (FR-TEX-01).
-- A tab prints as one space (Q-263), in every text block: from the command line, a file or stdin (FR-TXT-08), also with `-m` and `--latex`. It does not align columns; no font has a glyph for it that could be printed.
+- A tab prints as one space (Q-263), in every text block: from the command line, a file or stdin (FR-TXT-08), also with `-m` and `--latex`; in the path of a Markdown image (FR-MD-05) it stays, as it belongs to the name of the file. It does not align columns; no font has a glyph for it that could be printed.
 - A text block may have any number of lines (M11.1, Q-135); the C version allows at most 4 (V5, dropped). The tape width limits the number through the font size (FR-TXT-04, FR-TXT-05).
 
 ### FR-TXT-01a Line breaks in the shell (documentation)
