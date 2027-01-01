@@ -122,6 +122,9 @@ jobs:
       - name: Requirement coverage (NFR-02)
         if: runner.os == 'Linux'
         run: scripts/fr-coverage.sh
+      - name: Version of a source archive (NFR-03)
+        if: matrix.os == 'ubuntu-latest'
+        run: scripts/check-archive-version.sh
 
   msrv:
     name: MSRV

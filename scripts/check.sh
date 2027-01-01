@@ -3,8 +3,8 @@
 #
 # Run the checks of the CI locally (ci.yml) before a push or a release: fmt, clippy (Linux, without
 # default features, Windows if the MinGW target is installed), tests, rustdoc, requirement
-# coverage, design rules, runtime libraries of the release binary, Linux packages, cargo deny,
-# reuse lint.
+# coverage, design rules, version of a source archive, runtime libraries of the release binary, Linux
+# packages, cargo deny, reuse lint.
 # Runs every check and prints a summary, which repeats the errors of the failed checks; the full
 # output of every check is in target/check/. The exit code is 1 if one failed.
 #
@@ -126,6 +126,7 @@ check "design rules (NFR-10)" .claude/skills/code-health/scripts/health.py
 if [ -z "$quick" ]; then
     check "rustdoc" env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
     check "requirement coverage (NFR-02)" scripts/fr-coverage.sh
+    check "version of a source archive (NFR-03)" scripts/check-archive-version.sh
     check "release build" cargo build --release --locked --all-features -p pt-print
     check "runtime libraries (NFR-15)" scripts/check-runtime-deps.sh target/release/pt-print
     check "tarball (FR-INS-05)" scripts/package-linux.sh tarball

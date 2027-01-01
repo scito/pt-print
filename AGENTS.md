@@ -76,6 +76,7 @@ cargo insta review                           # review and accept snapshots
 cargo deny check                             # licenses, advisories, sources
 UPDATE_GOLDEN=1 cargo test                   # regenerate golden images and generated docs, then review them
 scripts/fr-coverage.sh                       # requirement -> test overview; required IDs in scripts/fr-required.txt
+scripts/check-archive-version.sh             # NFR-03: version and commit of a source archive inside another repository (last commit)
 scripts/check-runtime-deps.sh [binary]       # NFR-15 allowlist of the release binary (Linux, macOS, or DLL imports of a Windows .exe)
 .claude/skills/code-health/scripts/health.py [--clippy]   # counts violations of the design rules D1–D16 against the stored baseline (skill code-health)
 .claude/skills/code-health/scripts/compare.py [--ref REF] [--all]   # messages, exit codes and images of about 1500 command lines against the last commit (or REF): run it with every refactoring; never prints
