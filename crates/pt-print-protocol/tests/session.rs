@@ -12,7 +12,7 @@ use pt_print_protocol::session::{
 };
 use pt_print_protocol::status::{StopReason, error_bit};
 use pt_print_protocol::testing::{STATUS_REQUEST, annotated, fixtures};
-use pt_print_protocol::{DeviceFlags, DeviceInfo, RasterImage};
+use pt_print_protocol::{DeviceFlags, DeviceInfo, Printing, RasterImage};
 use pt_print_transport::mock::MockTransport;
 use pt_print_transport::{Clock, MockClock};
 
@@ -297,7 +297,7 @@ fn fr_prn_02_p7_error_after_raster_mode_ends_the_job() {
         rig.mock.respond_after(&[0x1B, 0x69, 0x61, 0x01], reply);
         rig.run("PT-P700", |session| {
             let result = session.print_page(&page(&image));
-            let error = result.map(|printing| printing.without_waiting()).err();
+            let error = result.map(Printing::without_waiting).err();
             let error = error.map(|error| error.to_string());
             assert_eq!(error.as_deref(), expected);
         });
