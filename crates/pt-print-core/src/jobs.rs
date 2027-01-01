@@ -165,9 +165,13 @@ impl JobListBuilder {
     }
 }
 
-/// `text` split at real line breaks.
-fn lines(text: &str) -> impl Iterator<Item = String> + '_ {
-    text.split('\n').map(str::to_owned)
+/// `text` split at real line breaks, LF or CRLF (FR-TXT-01).
+fn lines(text: &str) -> impl Iterator<Item = String> {
+    let text = text.replace("\r\n", "\n");
+    text.split('\n')
+        .map(str::to_owned)
+        .collect::<Vec<_>>()
+        .into_iter()
 }
 
 /// The settings of the only label without `--multi-label` (FR-CLI-03, Q-194): each once, before
@@ -299,6 +303,7 @@ mod tests {
             assert_eq!(lines(r"a\nb", latex), ["a", "b"]);
             assert_eq!(lines("a\nb", latex), ["a", "b"]);
             assert_eq!(lines("a\nb\\nc", latex), ["a", "b", "c"]);
+            assert_eq!(lines("a\r\nb\r\n\r\nc", latex), ["a", "b", "", "c"]);
             assert_eq!(lines(r"a\n", latex), ["a", ""]);
             assert_eq!(lines("", latex), [""]);
             assert_eq!(lines(r"a\\nb", latex), [r"a\", "b"]);
