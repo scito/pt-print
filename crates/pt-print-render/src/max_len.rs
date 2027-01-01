@@ -149,7 +149,7 @@ pub(crate) fn within_length(
 ///
 /// The automatic font size is the largest size
 /// of the search grid (FR-TXT-04, FR-LAY-03) at which the block also is at most `limit`
-/// long: from the size chosen without the limit down in whole points, then up in tenths, each
+/// long: from a size that is too long down in whole points, then up in tenths, each
 /// as a render with `--max-font-size` at that size, so the grid and the rules of FR-TXT-07 stay
 /// the same. Only the events of the last render are kept.
 ///
@@ -177,9 +177,18 @@ pub(crate) fn fit(
     let Some(chosen) = first.value.size else {
         return Ok(Err(first));
     };
-    // down from the size chosen without the limit
-    let attempt = |size| attempt(context, Some(size));
-    let fitted = size_search::downwards(chosen, style.settings.min_size(), attempt, fits)?;
+    let min = style.settings.min_size();
+    let mut attempt = |size| attempt(context, Some(size));
+    // down from the size chosen without the limit, or from a little above the one estimated from
+    // its length, if that is too long as well: large sizes are slow to render
+    let width = first.value.bitmap.width();
+    let guess = size_search::above(chosen.in_proportion(max_px, width), min);
+    let from = if guess < chosen && !fits(&attempt(guess)?) {
+        guess
+    } else {
+        chosen
+    };
+    let fitted = size_search::downwards(from, min, attempt, fits)?;
     Ok(fitted.map(|best| context.keep(best)))
 }
 

@@ -2523,6 +2523,31 @@ mod tests {
         }
 
         #[test]
+        fn fr_lay_02_largest_size_far_below_the_one_without_a_length() {
+            let max = Setting::MaxLen(Some(Length::mm(10)));
+            let wide = |style: &mut LabelStyle| style.print_width = 200;
+            for jobs in [
+                [text(&["Hello"])],
+                [text(&["Hello", "W"])],
+                // the line with a size of its own does not get shorter
+                [sized(&[("Hi", 12), ("Hello", 0)])],
+            ] {
+                let (label, events) = limited(&jobs, from_ref(&max), wide);
+                let label = label.unwrap();
+                let automatic = |event: &RenderEvent| match event {
+                    RenderEvent::Text(TextEvent::ChoosingFontSize(size)) => Some(*size),
+                    _ => None,
+                };
+                let size = events.iter().find_map(automatic).unwrap();
+                assert!(label.width() <= 71 && size < FontSize::points(20), "{size}");
+                // 0.1 pt more is too long
+                let larger = FontSize::centi_points(size.as_centi_points() + 10);
+                let settings = [max.clone(), Setting::MinFontSize(larger)];
+                assert!(limited(&jobs, &settings, wide).0.is_err(), "{size}");
+            }
+        }
+
+        #[test]
         fn fr_txt_01_tab_prints_as_a_space() {
             for (settings, markdown, latex) in [
                 (vec![], false, false),

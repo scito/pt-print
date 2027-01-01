@@ -117,9 +117,12 @@ pub(crate) fn render_block(
         return Ok(Rendered::new(render_forced(lines, style, size)?, None));
     }
     // the "tape" of a compact block is a length along the label, not a tape to name
-    let not_found = || match style.compact {
-        true => TextError::FontSizeNotFound,
-        false => TextError::not_found(fonts.len().max(1), style.print_width),
+    let not_found = || {
+        if style.compact {
+            TextError::FontSizeNotFound
+        } else {
+            TextError::not_found(fonts.len().max(1), style.print_width)
+        }
     };
     if fonts.is_empty() {
         return Err(not_found().into());

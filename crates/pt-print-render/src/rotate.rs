@@ -244,9 +244,7 @@ fn search(
         let probe = context.probe(|context| text_block(context, &growing, &probed, None, true))?;
         let width = probe.bitmap.width();
         if width > 0 {
-            let size = probe.size.unwrap_or(size);
-            let estimate = u64::from(size.as_centi_points()) * u64::from(space) / u64::from(width);
-            let estimate = FontSize::centi_points(u32::try_from(estimate).unwrap_or(u32::MAX));
+            let estimate = probe.size.unwrap_or(size).in_proportion(space, width);
             cap = size_search::above(estimate, min);
             break;
         }

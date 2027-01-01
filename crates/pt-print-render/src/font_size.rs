@@ -38,6 +38,12 @@ impl FontSize {
         self.0 == 0
     }
 
+    /// The size at which a text is about `length` long that has the length `current` at this one.
+    pub(crate) fn in_proportion(self, length: u32, current: u32) -> Self {
+        let size = u64::from(self.0) * u64::from(length) / u64::from(current.max(1));
+        Self(u32::try_from(size).unwrap_or(u32::MAX))
+    }
+
     /// The size in points.
     pub fn as_points(self) -> f64 {
         f64::from(self.0) / f64::from(HUNDRED)
