@@ -440,6 +440,7 @@ pub(crate) fn render_upright(
     // rendered at the dpi across the tape and stretched after turning, like images (FR-PRN-07)
     let resolution = Resolution::square(style.resolution.across);
     let limit = Limit::of(&style.settings);
+    let unstretched = limit.map(|limit| limit.before_stretch(style.resolution));
     let fixed = limit.filter(|limit| limit.fixed);
     let (columns, rows) = columns(lines.iter().zip(fonts), style.align());
     let extra = style.settings.measuring_extra(&style.measure_extra);
@@ -447,7 +448,7 @@ pub(crate) fn render_upright(
         columns,
         rows,
         space: i64::from(style.print_width),
-        limit,
+        limit: unstretched,
         spread: fixed.is_some()
             && matches!(
                 style.settings.distribution,
@@ -461,7 +462,7 @@ pub(crate) fn render_upright(
         resolution,
     };
     let Rendered { bitmap, size } = render_block(context, &block, lines, style)?;
-    let bitmap = match fixed {
+    let bitmap = match unstretched.filter(|limit| limit.fixed) {
         Some(limit) => fit_rows(&bitmap, limit.to_px(resolution.along), along(style.align())),
         None => bitmap,
     };

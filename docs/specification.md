@@ -815,7 +815,7 @@ General (Q-133):
 - `180`: the block is laid out as a normal text block (FR-TXT, FR-LAY-02, FR-LAY-04, FR-MD) and turned upside down.
 - Segment length: with `--fixed-length` L, otherwise the length of the turned block.
 - **Text without ink** (`''`, only spaces; Q-248): a block whose ink width is 0 has no length, as without `-r`: on its own it prints nothing, also with `--max-length` and `--font-size`; with `--fixed-length` it is L of blank tape. As no ink limits its size, the automatic font size is the smallest one, or that of the largest line with a size of its own.
-- In high resolution (FR-PRN-07) the unrotated block is rendered at the dpi across the tape and stretched along it after turning, like images; lengths along the label are measured at that dpi.
+- In high resolution (FR-PRN-07) the unrotated block is rendered at the dpi across the tape and stretched along it after turning, like images. A length L (`--max-length`, `--fixed-length`, half of a flag) is that of FR-LAY-01 at the dpi along the tape, px count raster lines of the label (FR-PRN-07); the block gets half of them, rounded down, so the label is never longer than L.
 
 ### FR-LAY-07 Rotate-repeat `--rotate-repeat` (M11.10, Q-134, Q-147)
 - `--rotate-repeat` (order-dependent, `--no-rotate-repeat`, configuration key `rotate-repeat`; no short option, `-R` is dropped): like `-r`, but the turned block is repeated along the label. It needs `--max-length` or `--fixed-length` L (V16); with `-W`: V18.

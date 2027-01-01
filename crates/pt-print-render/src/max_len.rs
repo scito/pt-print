@@ -8,6 +8,7 @@ use crate::compose::{Attempt, Context, LabelStyle, RenderError, text_block};
 use crate::font_size::FontSize;
 use crate::length::Length;
 use crate::line::{Line, first_text};
+use crate::resolution::Resolution;
 use crate::settings::JobSettings;
 use crate::size_search;
 use crate::text::{Align, Excess, LengthLimit, Rendered, TextError};
@@ -52,8 +53,7 @@ pub(crate) struct Limit {
     pub source: LengthLimit,
     /// Whether the block is exactly that long, not at most.
     pub fixed: bool,
-    /// Dots of the label for each dot of the block: 2 for the half of a flag whose block is
-    /// rendered at the dpi across and stretched after turning, in high resolution.
+    /// Dots of the label for each dot of the block, see [`Limit::before_stretch`].
     pub stretch: u32,
 }
 
@@ -82,9 +82,19 @@ impl Limit {
         }
     }
 
+    /// The same limit for a block that is rendered at the dpi across the tape and stretched along
+    /// it after turning, in high resolution to twice its length (FR-PRN-07): dots and dpi are then
+    /// those of the block, a length in px stays one of the label.
+    pub fn before_stretch(self, resolution: Resolution) -> Self {
+        Self {
+            stretch: resolution.stretch(),
+            ..self
+        }
+    }
+
     /// The limit in dots of a block with this `dpi`.
     pub fn to_px(self, dpi: u32) -> u32 {
-        label_px(self.length, dpi) / self.stretch
+        label_px(self.length, dpi.saturating_mul(self.stretch)) / self.stretch
     }
 
     /// The error for a block of `length` px at `dpi` along the label.
@@ -225,6 +235,31 @@ mod tests {
         }
         // px as given
         assert_eq!(label_px(Length::Px(7087), 180), 7087);
+    }
+
+    #[test]
+    fn fr_prn_07_limit_before_the_stretch() {
+        let high = Resolution::high(180);
+        let limit = |length| {
+            Limit {
+                length,
+                source: LengthLimit::MaxLen,
+                fixed: false,
+                stretch: 1,
+            }
+            .before_stretch(high)
+        };
+        // half of the dots of the label, rounded down: 283 dots at 360 dpi for 20 mm
+        for (length, px) in [
+            (Length::Px(200), 100),
+            (Length::Px(201), 100),
+            (Length::mm(20), 141),
+        ] {
+            assert_eq!(limit(length).to_px(high.across), px, "{length:?}");
+        }
+        // messages name the dots of the label
+        let excess = limit(Length::Px(200)).excess(120, high.across);
+        assert_eq!((excess.length, excess.dpi), (240, 360));
     }
 
     #[test]

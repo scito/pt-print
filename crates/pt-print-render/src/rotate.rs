@@ -104,7 +104,8 @@ fn quarter_turn(
 ) -> Result<Rendered, RenderError> {
     // rendered at the dpi across the tape and stretched after turning, like images (FR-PRN-07)
     let resolution = Resolution::square(style.resolution.across);
-    let length_px = limit.map(|limit| limit.to_px(resolution.along));
+    let unstretched = limit.map(|limit| limit.before_stretch(style.resolution));
+    let length_px = unstretched.map(|limit| limit.to_px(resolution.along));
     let unrotated = LabelStyle {
         print_width: length_px.unwrap_or(UNLIMITED),
         resolution,
@@ -112,7 +113,7 @@ fn quarter_turn(
     };
     let space = style.print_width;
     let block =
-        context.attempt(|context| compact_block(context, lines, &unrotated, space, limit))?;
+        context.attempt(|context| compact_block(context, lines, &unrotated, space, unstretched))?;
     if block.value.bitmap.width() == 0 {
         let size = context.keep(block).size;
         return Ok(blank(style, limit, size));

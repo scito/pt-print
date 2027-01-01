@@ -2430,6 +2430,40 @@ mod tests {
         }
 
         #[test]
+        fn fr_prn_07_px_count_raster_lines_also_in_turned_blocks() {
+            let turned = [Setting::Rotate(true), Setting::Upright(true)];
+            let repeat = Setting::RotateRepeat(true);
+            let jobs = [text(&["One", "Two", "Six"])];
+            let high = |style: &mut LabelStyle| style.resolution = Resolution::high(180);
+            let (px, mm) = (Length::Px(200), Length::CentiMm(1411));
+            for layout in turned.iter().chain([&repeat]) {
+                for (length, dots) in [(px, 200), (mm, 200), (Length::Px(201), 201)] {
+                    let max = [layout.clone(), Setting::MaxLen(Some(length))];
+                    let label = limited(&jobs, &max, high).0.unwrap();
+                    assert!(label.width() <= dots, "{layout:?} {length:?}");
+                    let fixed = [layout.clone(), Setting::FixedLen(Some(length))];
+                    let label = limited(&jobs, &fixed, high).0.unwrap();
+                    assert_eq!(label.width(), dots, "{layout:?} {length:?}");
+                    // nothing is cut off at the end
+                    if *layout != repeat {
+                        let last = (0..76).filter(|&y| label.get(dots - 1, y)).count();
+                        assert_eq!(last, 0, "{layout:?} {length:?}");
+                    }
+                }
+                // the same label as with the length in mm
+                let of = |length| {
+                    let fixed = [layout.clone(), Setting::FixedLen(Some(length))];
+                    limited(&jobs, &fixed, high).0.unwrap()
+                };
+                assert_eq!(of(px), of(mm), "{layout:?}");
+            }
+            // the message names raster lines of the label
+            let max = [turned[0].clone(), Setting::MaxLen(Some(Length::Px(30)))];
+            let error = limited(&jobs, &max, high).0.unwrap_err();
+            assert!(error.ends_with("--max-length 2.1 mm (30 px)"), "{error}");
+        }
+
+        #[test]
         fn fr_lay_06_rotate_messages() {
             // Q-147 (2): too long along the length, too wide across the tape; -f clips
             let rotate = Setting::Rotate(true);

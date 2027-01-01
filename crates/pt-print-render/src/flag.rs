@@ -141,7 +141,7 @@ fn copies(
 ) -> Result<(Bitmap, Bitmap, Option<FontSize>), RenderError> {
     let text = geometry.text;
     let half = copy_style(style, lines);
-    let limit = half_limit(text, 1);
+    let limit = half_limit(text);
     let copy = match max_len::fit(context, &half, text, |context, style| {
         text_block(context, lines, style, Some(limit), false)
     })? {
@@ -182,8 +182,7 @@ fn rotated_copies(
         angle: Angle::ThreeQuarters,
         repeat: false,
     };
-    // the unrotated block is rendered at the dpi across the tape (FR-LAY-06)
-    let limit = half_limit(text, style.resolution.stretch());
+    let limit = half_limit(text);
     let copy = rotate::render_rotated(context, lines, &half, clockwise, Some(limit))?;
     let along = match style.settings.valign {
         VAlign::Bottom => Align::Left,
@@ -195,13 +194,13 @@ fn rotated_copies(
     Ok((left, right, copy.size))
 }
 
-/// The limit of one copy: the text space of a half in px ([`Limit::stretch`]).
-fn half_limit(text: u32, stretch: u32) -> Limit {
+/// The limit of one copy: the text space of a half in px.
+fn half_limit(text: u32) -> Limit {
     Limit {
         length: Length::Px(text),
         source: LengthLimit::HalfFlag,
         fixed: false,
-        stretch,
+        stretch: 1,
     }
 }
 
