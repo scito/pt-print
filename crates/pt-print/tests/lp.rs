@@ -170,3 +170,17 @@ fn fr_lp_01_jobs_before_an_error_are_shown() {
     let quiet = failing().invoke(["-q"].into_iter().chain(args));
     assert_eq!(quiet.stdout, "", "{quiet:?}");
 }
+
+#[test]
+fn fr_ext_08_lp_error_in_a_series_of_one_label() {
+    for copies in ["1", "2"] {
+        let args = ["-L", "--copies", copies, "--sequence", "7:7", "P{n}"];
+        let failing = CliRunner::new().lp_result(Err(SpoolError::NotFound));
+        let outcome = failing.invoke(args);
+        assert_eq!(outcome.code, 1, "{outcome:?}");
+        assert_eq!(
+            outcome.stderr,
+            "lp command not found\nstopped at {n} = 7 (1 of 1)\n"
+        );
+    }
+}

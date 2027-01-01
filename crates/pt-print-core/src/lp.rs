@@ -63,7 +63,8 @@ pub(crate) fn print(
         })
         .collect::<Result<Vec<_>, _>>()?;
     if let [png] = pngs.as_slice() {
-        let output = ports.spooler.print(png, &arguments(request, lp))?;
+        let result = ports.spooler.print(png, &arguments(request, lp));
+        let output = result.map_err(|error| drawn.rendered.located(request, 0, None, error))?;
         reporter.report(Event::Spooled(output));
     } else {
         let copies = request.settings.copies;
