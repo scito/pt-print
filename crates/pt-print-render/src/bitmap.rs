@@ -139,6 +139,17 @@ impl Bitmap {
         image
     }
 
+    /// The image on a tape of `height` rows, if it is lower: centered where the printer places it
+    /// (FR-PRN-01).
+    #[must_use]
+    pub fn centered_across(self, height: u32) -> Self {
+        if self.height >= height {
+            return self;
+        }
+        let below = height / 2 - self.height / 2;
+        self.placed(self.width, height, 0, height - self.height - below)
+    }
+
     /// The image turned by 90° clockwise: the left edge (label start) becomes the top edge and
     /// the height (tape width) becomes the width (FR-LP-01).
     #[must_use]

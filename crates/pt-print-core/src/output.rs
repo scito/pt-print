@@ -191,8 +191,13 @@ impl<'a> Drawn<'a> {
             shown: self.rendered.shown(self.request),
             ..Pieces::default()
         };
-        let Surface { lengths, tape, .. } = &self.surface;
-        preview::image(&self.rendered.labels, tape, pieces, lengths.resolution)
+        let Surface {
+            across,
+            lengths,
+            tape,
+        } = &self.surface;
+        let labels = &self.rendered.labels;
+        preview::image(labels, across.print_width, tape, pieces, lengths.resolution)
     }
 
     fn lengths(&self) -> LabelLengths {

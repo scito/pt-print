@@ -237,7 +237,7 @@ fn finish(
         Some(marks::middlemark(
             label,
             style.print_width,
-            style.resolution.along,
+            style.resolution,
             style.overlap,
             |x| parts.ground_is_black(x),
         ))
@@ -512,6 +512,7 @@ mod tests {
     use crate::Length;
     use crate::compose::context::load_face;
     use crate::font::{FontError, FontSpec, NamedFont, SystemFonts};
+    use crate::frame::FrameStyle;
     use crate::image::FileImageSource;
     use crate::qr::QrEcc;
     use crate::resolution::Resolution;
@@ -737,6 +738,64 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(label.width(), 7);
+    }
+
+    /// The label of `settings` and an image of `rows` black rows, which `-i -` reads.
+    fn with_image(rows: u32, settings: &[Setting], style: &LabelStyle) -> Bitmap {
+        let png = marks::vline(rows, 30).to_png().unwrap();
+        let path = "-".into();
+        let settings = settings.iter().cloned().map(Job::Setting);
+        let image = Job::Image {
+            path,
+            scaled: false,
+        };
+        let label = render_label(
+            &settings.chain([image]).collect::<Vec<_>>(),
+            style,
+            &mut SystemFonts::from_paths(Vec::<std::path::PathBuf>::new()),
+            &mut FileImageSource::new(std::io::Cursor::new(png)),
+            &mut Vec::new(),
+        );
+        label.unwrap().unwrap()
+    }
+
+    /// The black rows in the column `x`.
+    fn black_rows(label: &Bitmap, x: u32) -> Vec<u32> {
+        (0..label.height()).filter(|&y| label.get(x, y)).collect()
+    }
+
+    #[test]
+    fn fr_out_09_frame_around_a_lower_image() {
+        // also without lines at the sides the frame is as high as the tape; 2 px, 4 px free
+        for frame in [FrameStyle::Lines, FrameStyle::Square] {
+            for overlap in [0, 4] {
+                let wide = LabelStyle { overlap, ..style() };
+                let label = with_image(4, &[Setting::Frame(Some(frame))], &wide);
+                let label = label.without_overlap(overlap);
+                assert_eq!(label.height(), 20, "{frame:?}");
+                let rows = black_rows(&label, label.width() / 2);
+                assert_eq!(rows, [0, 1, 6, 7, 8, 9, 18, 19], "{frame:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn fr_mrk_03_at_the_edges_of_the_tape_around_a_lower_image() {
+        for (overlap, rows) in [(0, 4), (4, 4), (0, 5)] {
+            let wide = LabelStyle {
+                overlap,
+                middlemark: true,
+                ..style()
+            };
+            let label = with_image(rows, &[], &wide).without_overlap(overlap);
+            assert_eq!(label.height(), 20);
+            // the image stays in the middle of the tape, where it is printed without the mark
+            let top = 20 - rows - (10 - rows / 2);
+            let image: Vec<u32> = (top..top + rows).collect();
+            assert_eq!(black_rows(&label, 1), image);
+            let marks = [vec![3, 4, 5], image, vec![16, 17, 18]].concat();
+            assert_eq!(black_rows(&label, 15), marks, "{overlap} {rows}");
+        }
     }
 
     #[test]

@@ -320,9 +320,10 @@ impl Usage {
     }
 }
 
-/// The image of the preview (FR-PRV-01).
+/// The image of the preview (FR-PRV-01); `print_width`: rows of the tape that are printed.
 pub(crate) fn image(
     labels: &[Label],
+    print_width: u32,
     tape: &Tape,
     pieces: Pieces,
     resolution: Resolution,
@@ -342,7 +343,7 @@ pub(crate) fn image(
             0
         };
         Piece {
-            label: label.image.clone(),
+            label: label.image.clone().centered_across(print_width),
             vmargins: label.margins.clone(),
             blank_before,
             before,
@@ -719,7 +720,7 @@ mod tests {
             colors: colors(8, 1),
             ..Tape::new(None, false, 4)
         };
-        image(labels, &tape, pieces, Resolution::square(180))
+        image(labels, 76, &tape, pieces, Resolution::square(180))
     }
 
     /// The end of the title and the third line.
@@ -781,6 +782,26 @@ mod tests {
         // nothing is printed
         let none = Pieces::default();
         assert_eq!(used(&[416], none), ("180 dpi".to_owned(), String::new()));
+    }
+
+    #[test]
+    fn fr_prv_01_lower_labels_on_the_whole_tape() {
+        // centered as they are printed (FR-PRN-01), whichever label comes first
+        let low = |rows| Label {
+            image: Bitmap::new(60, rows).inverted(rows),
+            ..label(60, Contents::default())
+        };
+        let labels = [low(20), label(100, Contents::default()), low(21)];
+        let pieces = preview(&labels, Pieces::default()).pieces;
+        let rows = |piece: usize| {
+            let image = &pieces[piece].label;
+            assert_eq!(image.height(), 76);
+            let black: Vec<u32> = (0..76).filter(|&y| image.get(0, y)).collect();
+            (black.first().copied(), black.last().copied())
+        };
+        assert_eq!(rows(0), (Some(28), Some(47)));
+        assert_eq!(rows(1), (None, None));
+        assert_eq!(rows(2), (Some(27), Some(47)));
     }
 
     #[test]

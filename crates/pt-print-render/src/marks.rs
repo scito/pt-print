@@ -3,6 +3,7 @@
 
 use crate::bitmap::Bitmap;
 use crate::length::Length;
+use crate::resolution::Resolution;
 
 /// Length of the cut mark image in pixels (FR-MRK-01).
 const CUTMARK_LENGTH: u32 = 9;
@@ -41,24 +42,29 @@ pub fn vline(height: u32, length: u32) -> Bitmap {
     bitmap
 }
 
-/// Length of the middle mark in pixels: 1 mm at `dpi` (FR-MRK-03).
+/// Length of the middle mark in pixels: 1 mm at the `dpi` across the tape (FR-MRK-03).
 pub fn middlemark_length(dpi: u32) -> u32 {
     MIDDLEMARK.to_px(dpi)
 }
 
-/// Draws the middle mark at the top and bottom edge in the middle of `image`; without an image a
-/// white image of the mark length is created (FR-MRK-03). `on_black`: whether the ground of a
+/// Draws the middle mark at the top and bottom edge of the tape in the middle of `image`, which
+/// stays where it is printed if it is lower than the tape; without an image a white image of 1 mm
+/// along the tape is created (FR-MRK-03). `on_black`: whether the ground of a
 /// column is black (`--invert`), where the mark is white (FR-OUT-07). `overlap`: rows of `image`
 /// beyond each edge of the tape, which stay without a mark (FR-OUT-08).
 pub fn middlemark(
     image: Option<Bitmap>,
     print_width: u32,
-    dpi: u32,
+    resolution: Resolution,
     overlap: u32,
     on_black: impl Fn(u32) -> bool,
 ) -> Bitmap {
-    let length = middlemark_length(dpi);
-    let mut image = image.unwrap_or_else(|| Bitmap::new(length, print_width + 2 * overlap));
+    let length = middlemark_length(resolution.across);
+    let rows = print_width + 2 * overlap;
+    let mut image = match image {
+        Some(image) => image.centered_across(rows),
+        None => Bitmap::new(MIDDLEMARK.to_px(resolution.along), rows),
+    };
     let x = image.width() / 2;
     let height = image.height().saturating_sub(2 * overlap);
     let black = !on_black(x);
@@ -106,18 +112,23 @@ mod tests {
     #[test]
     fn fr_mrk_03_length() {
         assert_eq!(middlemark_length(180), 7);
-        assert_eq!(middlemark_length(360), 14);
         assert_eq!(middlemark_length(203), 8);
     }
 
     #[test]
     fn fr_mrk_03_on_image_and_alone() {
-        let mark = middlemark(Some(Bitmap::new(20, 30)), 30, 180, 0, |_| false);
+        let resolution = Resolution::square(180);
+        let mark = middlemark(Some(Bitmap::new(20, 30)), 30, resolution, 0, |_| false);
         // top: offsets 3..=5, bottom: 23 + 3..=5
         let column: Vec<u32> = (0..30).filter(|&y| mark.get(10, y)).collect();
         assert_eq!(column, [3, 4, 5, 26, 27, 28]);
-        let alone = middlemark(None, 30, 180, 0, |_| false);
+        let alone = middlemark(None, 30, resolution, 0, |_| false);
         assert_eq!((alone.width(), alone.height()), (7, 30));
         assert!(alone.get(3, 3));
+        // in high resolution the same 1 mm across the tape, twice the dots along it
+        let high = middlemark(None, 30, Resolution::high(180), 0, |_| false);
+        assert_eq!((high.width(), high.height()), (14, 30));
+        let column: Vec<u32> = (0..30).filter(|&y| high.get(7, y)).collect();
+        assert_eq!(column, [3, 4, 5, 26, 27, 28]);
     }
 }

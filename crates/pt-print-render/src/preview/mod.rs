@@ -84,7 +84,7 @@ const ZERO: &str = "0 cm";
 /// A label on its piece of tape; lengths in dots along the tape.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Piece {
-    /// The label in the print width, without overlap.
+    /// The label as high as the print width, all pieces the same, without overlap.
     pub label: Bitmap,
     /// `--vmargin` along the label.
     pub vmargins: Vec<Margins>,

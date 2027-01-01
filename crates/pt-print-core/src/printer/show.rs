@@ -116,7 +116,8 @@ impl<'a> PrinterLabels<'a> {
             compensated: settings.switches.is_on(Switch::CompensateCut),
             shown: rendered.shown(request),
         };
-        preview::image(&labels, &surface.tape, pieces, resolution)
+        let print_width = surface.across.print_width;
+        preview::image(&labels, print_width, &surface.tape, pieces, resolution)
     }
 }
 

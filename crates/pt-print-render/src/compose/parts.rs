@@ -167,6 +167,11 @@ impl Parts {
     pub(super) fn label(&mut self) -> Option<Bitmap> {
         self.close_frame();
         let mut label = join_all(self.list.iter().map(|part| &part.image))?;
+        let rows = self.print_width + 2 * self.overlap;
+        if !self.frames.is_empty() && label.height() < rows {
+            // the lower line of a frame without lines at its sides around lower images
+            label = label.placed(label.width(), rows, 0, 0);
+        }
         for &(frame, start, width) in &self.frames {
             let ground: Vec<bool> = (start..start + width)
                 .map(|x| self.ground_is_black(x))

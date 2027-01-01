@@ -82,6 +82,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Markdown images with a file URL such as `![](file:///C:/labels/logo.png)` load on Windows (FR-MD-05).
 - Markdown images with an encoded file URL load, e.g. `![](file:///tmp/my%20logo.png)` as copied from a browser; a file name with a real `%20` needs `%2520` there, or its path without `file://` (FR-MD-05, Q-261).
 - `--max-length` and `--fixed-length` in px count raster lines also with `--high-resolution` and `-r`, `--rotate-repeat` or `--vertical`: `-H -r --fixed-length 200px` cut lines off, `--max-length 200px` gave labels of up to 400 px. With a length in mm such labels could be one raster line too long (FR-PRN-07, FR-LAY-06, FR-LAY-07, FR-LAY-09).
+- `--frame=lines` around an image lower than the tape also prints the line at the bottom (FR-OUT-09).
+- `-M` stands at the edges of the tape also if the label only has an image that is lower; the marks were drawn onto the image (FR-MRK-03).
+- `-M` is 1 mm long also with `--high-resolution`; it was 2 mm (FR-MRK-03, FR-PRN-07).
+- The preview shows the whole width of the tape also if the first label only has an image that is lower, and such an image in the middle of the tape, as it is printed; later, higher labels ran out of the tape (FR-PRV-01).
 
 ## [0.3.1] - 2026-12-28
 
