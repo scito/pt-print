@@ -86,6 +86,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - `-M` stands at the edges of the tape also if the label only has an image that is lower; the marks were drawn onto the image (FR-MRK-03).
 - `-M` is 1 mm long also with `--high-resolution`; it was 2 mm (FR-MRK-03, FR-PRN-07).
 - The preview shows the whole width of the tape also if the first label only has an image that is lower, and such an image in the middle of the tape, as it is printed; later, higher labels ran out of the tape (FR-PRV-01).
+- `--vbox cap` and `--vbox font` with `-r`, `--rotate-repeat` or `-F -r` print descenders and high accents in full size; until now most such words failed with `could not estimate needed font size` or were too small (FR-LAY-06, FR-TXT-07).
 
 ## [0.3.1] - 2026-12-28
 

@@ -806,7 +806,7 @@ General (Q-133):
 - The block is laid out unrotated and then turned (Q-133 (3)): `-a`, `--valign`, `--line-distribution`, `--line-spacing`, `--line-gap`, `--vbox`, `--tight-lines` apply to the unrotated block as to a normal text block. `--vmargin` stays a margin at the top and bottom edge of the tape (FR-OUT-06).
 - `90` and `270` (Q-147 (2)): the unrotated block is set on a "tape" that runs along the label:
   - with `--fixed-length` L the "tape" is exactly L long, so `--valign` and `--line-distribution` place the lines along the label;
-  - with `--max-length` L or without a length it is compact: exactly as long as the block (FR-TXT-07: `(lines − 1) · P + h`, no free space), with `--max-length` at most L;
+  - with `--max-length` L or without a length it is compact: exactly as long as the block (FR-TXT-07: `(lines − 1) · P + h`, no free space) and the ink of its lines outside of the boxes (`--vbox font`, `cap`), with `--max-length` at most L;
   - across the tape the widest line of the unrotated block (its ink width, FR-TXT-05; with Markdown including images) must fit the space between the `--vmargin` margins; the block is padded to that space by `-a` before it is turned (with `-a left` the lines start at the bottom edge of the tape with `90`, at the top edge with `270`);
   - automatic font size: the largest size of the search grid (FR-TXT-04, FR-LAY-03) at which the block fits across the tape and, with a length, along L;
   - if the widest line does not fit across the tape even at `--min-font-size`: `could not estimate needed font size` (exit 1, also with `-f`, as FR-TXT-04); with `--font-size`: `Font size <N> too large for <L> lines` (FR-TXT-05; with `-f` a warning and the block clipped across by `-a`);

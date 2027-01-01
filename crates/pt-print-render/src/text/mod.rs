@@ -81,7 +81,8 @@ pub struct TextStyle<'a> {
     /// `-f`: errors of a block that does not fit become warnings (FR-CLI-14).
     pub force: bool,
     /// The image is exactly as high as the block at the chosen size (FR-TXT-07:
-    /// `(lines − 1) · P + h`, no free space); `print_width` then only limits the automatic font
+    /// `(lines − 1) · P + h`, no free space), with the ink outside of the boxes of `--vbox font` and
+    /// `cap`; `print_width` then only limits the automatic font
     /// size. For the unrotated block of `-r` and `--rotate-repeat` (FR-LAY-06, Q-147 (2)).
     pub compact: bool,
 }

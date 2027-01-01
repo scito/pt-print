@@ -492,6 +492,19 @@ pub(crate) struct Placement {
     pub spans: Vec<(i64, i64)>,
 }
 
+impl Placement {
+    /// Moves all lines down by `rows`.
+    pub(crate) fn move_down(&mut self, rows: i64) {
+        for baseline in &mut self.baselines {
+            *baseline += rows;
+        }
+        for (start, end) in &mut self.spans {
+            *start += rows;
+            *end += rows;
+        }
+    }
+}
+
 /// Errors that `-f` turns into warnings (FR-CLI-14, Q-131): returned at once without `-f`,
 /// collected with it.
 #[derive(Debug, Default)]
@@ -660,14 +673,21 @@ fn stack(
     Ok(Placement { baselines, spans })
 }
 
-/// Whether the ink of every line lies on the tape (FR-TXT-07, Q-128, Q-139).
-pub(crate) fn ink_fits(placement: &Placement, lines: &[LineInk], print_width: i64) -> bool {
-    placement
-        .baselines
-        .iter()
-        .zip(lines)
-        .filter(|(_, line)| line.bottom > line.top)
-        .all(|(baseline, line)| baseline + line.top >= 0 && baseline + line.bottom <= print_width)
+/// How far the ink of the lines reaches beyond the top and the bottom of `print_width` rows
+/// (FR-TXT-07, Q-128, Q-139).
+pub(crate) fn ink_outside(
+    placement: &Placement,
+    lines: &[LineInk],
+    print_width: i64,
+) -> (i64, i64) {
+    let inked = placement.baselines.iter().zip(lines);
+    let inked = inked.filter(|(_, line)| line.bottom > line.top);
+    inked.fold((0, 0), |(above, below), (baseline, line)| {
+        (
+            above.max(-(baseline + line.top)),
+            below.max(baseline + line.bottom - print_width),
+        )
+    })
 }
 
 /// Checks that no pixel is inked by two lines (FR-TXT-07; dots side by side are allowed, Q-139)
@@ -869,8 +889,8 @@ mod tests {
         // free 26, three gaps of 8
         assert_eq!(evenly.spans, vec![(8, 33), (41, 66)]);
         assert_eq!(evenly.baselines, vec![32, 65]);
-        assert!(ink_fits(&evenly, &lines, 76));
-        assert!(!ink_fits(&evenly, &lines, 70));
+        assert_eq!(ink_outside(&evenly, &lines, 76), (0, 0));
+        assert!(ink_outside(&evenly, &lines, 70).1 > 0);
         // stack: from the first box to the last, not the ink
         let stack = place(
             &settings(LineDistribution::Stack, VAlign::Top),

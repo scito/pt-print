@@ -2523,6 +2523,57 @@ mod tests {
         }
 
         #[test]
+        fn fr_lay_06_rotate_with_ink_outside_of_the_boxes() {
+            // --vbox cap and font: descenders and high accents have space along the label
+            use crate::vertical::VBox;
+            let rotate = Setting::Rotate(true);
+            let cap = Setting::VBox(VBox::Cap);
+            let of = |lines: &[&str], settings: &[Setting]| {
+                let (label, events) = limited(&[text(lines)], settings, |_| {});
+                (label.unwrap(), size_of(&events).unwrap())
+            };
+            for word in ["Regal", "Kabel", "gb", "Ägypten"] {
+                let (normal, size) = of(&[word], from_ref(&rotate));
+                for vbox in [VBox::Cap, VBox::Font] {
+                    let settings = [rotate.clone(), Setting::VBox(vbox)];
+                    let (label, found) = of(&[word], &settings);
+                    assert_eq!(found, size, "{word} {vbox:?}");
+                    assert_eq!(label.count_black(), normal.count_black(), "{word} {vbox:?}");
+                }
+            }
+            // as high as the boxes and the ink outside of them: nothing free with `cap`
+            let (label, _) = of(&["gb"], &[rotate.clone(), cap.clone()]);
+            let (left, right, ..) = ink(&label);
+            assert_eq!((left, right), (0, label.width() - 1));
+            // at most --max-length with this ink
+            for max in 5..12 {
+                let max = Setting::MaxLen(Some(Length::mm(max)));
+                let (label, _) = of(&["gb", "gb"], &[rotate.clone(), cap.clone(), max.clone()]);
+                let Setting::MaxLen(Some(length)) = max else {
+                    unreachable!()
+                };
+                assert!(label.width() <= length.to_px(180));
+            }
+            // too long also at the smallest size: one message, with -f one warning
+            let max = Setting::MaxLen(Some(Length::mm(1)));
+            let settings = [rotate.clone(), cap.clone(), max];
+            let jobs = [text(&["gb"])];
+            let error = limited(&jobs, &settings, |_| {}).0.unwrap_err();
+            assert!(
+                error.starts_with("text 'gb' is longer than --max-length"),
+                "{error}"
+            );
+            let (label, events) = limited(&jobs, &settings, |style| style.force = true);
+            assert_eq!(label.unwrap().width(), 7);
+            let forced = |event: &&RenderEvent| matches!(event, RenderEvent::Forced(_));
+            assert_eq!(events.iter().filter(forced).count(), 1, "{events:?}");
+            // lines that share dots at every size allowed: no message about the width of a tape
+            let min = Setting::MinFontSize(FontSize::points(20));
+            let (error, _) = limited(&[text(&["gg", "bb"])], &[rotate, cap, min], |_| {});
+            assert_eq!(error.unwrap_err(), "could not estimate needed font size");
+        }
+
+        #[test]
         fn fr_lay_06_rotate_messages() {
             // Q-147 (2): too long along the length, too wide across the tape; -f clips
             let rotate = Setting::Rotate(true);

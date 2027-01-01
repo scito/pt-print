@@ -116,7 +116,11 @@ pub(crate) fn render_block(
         lines.events().extend(line::size_events(&fonts, size));
         return Ok(Rendered::new(render_forced(lines, style, size)?, None));
     }
-    let not_found = || TextError::not_found(fonts.len().max(1), style.print_width);
+    // the "tape" of a compact block is a length along the label, not a tape to name
+    let not_found = || match style.compact {
+        true => TextError::FontSizeNotFound,
+        false => TextError::not_found(fonts.len().max(1), style.print_width),
+    };
     if fonts.is_empty() {
         return Err(not_found().into());
     }
@@ -133,7 +137,8 @@ pub(crate) fn render_block(
         lines.events().extend(line::size_events(&fonts, size));
     }
     let bitmap = loop {
-        match render_at(lines, style, size, &mut Problems::strict()) {
+        let rendered = render_at(lines, style, size, &mut Problems::strict());
+        match rendered.and_then(|bitmap| within_limit(bitmap, style, size, fonts.len())) {
             Ok(bitmap) => break Some(bitmap),
             // `font`, `cap`, lines of different sizes: smaller until the ink fits (Q-128, Q-139,
             // Q-214)
@@ -161,6 +166,20 @@ pub(crate) fn render_block(
     Ok(Rendered::new(bitmap, Some(size)))
 }
 
+/// `bitmap`, unless it is a compact block that is longer than its limit with the ink outside of the
+/// boxes; the blocks of other sizes and with `-f` are checked along the label (FR-LAY-06).
+fn within_limit(
+    bitmap: Bitmap,
+    style: &TextStyle,
+    size: FontSize,
+    lines: usize,
+) -> Result<Bitmap, RenderError> {
+    if style.compact && bitmap.height() > style.print_width {
+        return Err(TextError::TooLarge { size, lines }.into());
+    }
+    Ok(bitmap)
+}
+
 /// [`render_at`], with `-f` turning the errors of FR-CLI-14 into [`RenderEvent::Forced`].
 fn render_forced(
     lines: &mut impl Lines,
@@ -173,7 +192,7 @@ fn render_forced(
     Ok(bitmap)
 }
 
-/// The height of the image of a block: `print_width`, with [`TextStyle::compact`] the height of
+/// The space for the lines of a block: `print_width`, with [`TextStyle::compact`] the height of
 /// the block at the measures of its lines (at least 1).
 fn image_height(style: &TextStyle, measures: &[Measures]) -> u32 {
     if !style.compact {
@@ -240,9 +259,17 @@ fn render_at<L: Lines>(
         });
         laid.push(line);
     }
-    let placement = vertical::place_with(settings, &inks, &space, too_large(), problems)?;
-    if settings.vbox != VBox::Ink && !vertical::ink_fits(&placement, &inks, print_width) {
-        problems.report(too_large())?;
+    let mut placement = vertical::place_with(settings, &inks, &space, too_large(), problems)?;
+    let mut height = height;
+    if settings.vbox != VBox::Ink {
+        let (above, below) = vertical::ink_outside(&placement, &inks, print_width);
+        if style.compact {
+            // along the label there is space for it (FR-LAY-06)
+            placement.move_down(above);
+            height = extent(print_width + above + below);
+        } else if above > 0 || below > 0 {
+            problems.report(too_large())?;
+        }
     }
 
     let length = laid.iter().map(|line| line.width).max().unwrap_or(0).max(0);
