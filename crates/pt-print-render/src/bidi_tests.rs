@@ -131,6 +131,22 @@ fn fr_ext_18_layout_modes() {
 }
 
 #[test]
+fn fr_ext_18_flag_with_values_of_a_record() {
+    // with --latex the values of --data are encoded until the text is parsed (FR-EXT-09)
+    let flag = style(&[Setting::Flag(true), Setting::FixedLen(Some(Length::mm(90)))]);
+    let latex = LabelStyle {
+        latex: true,
+        ..flag.clone()
+    };
+    let name = crate::literal("שלום");
+    let lines = [format!("{name} {name} {name}"), name];
+    assert_eq!(
+        label(&[&lines[0], &lines[1]], &latex),
+        label(&["שלום שלום שלום", "שלום"], &flag)
+    );
+}
+
+#[test]
 fn fr_ext_18_wrapped_lines_keep_the_direction() {
     // a wrapped line that starts with Latin text stays in the direction of its hard line
     let wrap = [Setting::Wrap(true), Setting::MaxLen(Some(Length::Px(120)))];

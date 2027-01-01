@@ -10,6 +10,7 @@ use crate::font_size::FontSize;
 use crate::frame::Frame;
 use crate::length::Length;
 use crate::line::Line;
+use crate::literal::plain;
 use crate::max_len::{self, Limit, label_px};
 use crate::numeric::round_u32;
 use crate::rotate;
@@ -206,8 +207,10 @@ fn half_limit(text: u32) -> Limit {
 
 /// The style of one copy: `lines` from right to left are aligned right (FR-EXT-18).
 fn copy_style(style: &LabelStyle, lines: &[Line]) -> LabelStyle {
-    let texts = lines.iter().map(|line| line.text.as_str());
-    style.clone().with_direction(texts)
+    let texts: Vec<String> = lines.iter().map(|line| plain(&line.text)).collect();
+    style
+        .clone()
+        .with_direction(texts.iter().map(String::as_str))
 }
 
 /// The fold marks at the inner ends of the halves, at the top and bottom edge of the tape.
