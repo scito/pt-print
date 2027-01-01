@@ -116,7 +116,7 @@ sequenceDiagram
     core->>s: close
 ```
 
-Over Bluetooth, `transport::stream::StreamTransport` turns the RFCOMM byte stream into whole 32-byte status replies, and every model waits for "printing completed" after the last page (FR-STS-02); reference models wait after every page as over USB, also with `--chain`, whose last page ends with `1A` as every job (ADR 0018, ADR 0027).
+Over Bluetooth, `transport::stream::StreamTransport` turns the RFCOMM byte stream into whole 32-byte status replies, and every model waits for "printing completed" after every page (FR-STS-02); reference models wait after every page as over USB, also with `--chain`, whose last page ends with `1A` as every job (ADR 0018, ADR 0027).
 
 ### `lp` and preview (M6)
 

@@ -223,7 +223,7 @@ impl PrintPlan {
     }
 
     /// The pages in their order; there can be up to 4294967295 (`--copies`). Over `bluetooth` the
-    /// program also waits after the last page of the other models (FR-STS-02).
+    /// program also waits after the pages of the other models (FR-STS-02, Q-265).
     pub(super) fn pages(&self, bluetooth: bool) -> impl Iterator<Item = PlannedPage<'_>> {
         (0..self.total()).map(move |index| self.page(index, bluetooth))
     }
@@ -257,8 +257,8 @@ impl PrintPlan {
                 self.separation == Separation::AutoCut || !self.cut_after(index)
             },
             // Reference models wait after every page, with --chain after the last one too (E22,
-            // Q-118); over Bluetooth the others after the last one, except with --chain.
-            wait: self.reference || (bluetooth && last && !self.chain),
+            // Q-118); the others over Bluetooth, except after the last one with --chain (Q-265).
+            wait: self.reference || (bluetooth && !(last && self.chain)),
             chain: self.chain
                 && (self.separation != Separation::NewJob || self.in_last_strip(copy)),
         }
@@ -471,9 +471,9 @@ mod tests {
         assert_eq!(both(labels(EJECTS)).pages(false), "1:10 20 10 20");
         assert_eq!(labels(CUTS_EACH).pages(false), "1:10 20");
         assert_eq!(both(labels(CUTS_EACH)).pages(false), "1:10+ 20+ 10+ 20");
-        // over Bluetooth they wait after the last page (FR-STS-02)
-        assert_eq!(both(EJECTS).pages(true), "1:10 10w");
-        assert_eq!(both(CUTS_EACH).pages(true), "1:10+ 10w");
+        // over Bluetooth they wait after every page too (FR-STS-02, Q-265)
+        assert_eq!(both(EJECTS).pages(true), "1:10w 10w");
+        assert_eq!(both(CUTS_EACH).pages(true), "1:10+w 10w");
     }
 
     #[test]
@@ -509,7 +509,7 @@ mod tests {
             auto_cut(strips(REFERENCE, 4, 0)).pages(false),
             "cut @1:10+w 10+w 10+w 10w"
         );
-        assert_eq!(auto_cut(strips(EJECTS, 2, 0)).pages(true), "cut 1:10+ 10w");
+        assert_eq!(auto_cut(strips(EJECTS, 2, 0)).pages(true), "cut 1:10+w 10w");
         // not in strips that are one page, with ESC i A (none if no copy is cut), for single
         // copies, without flag PC
         for (job, pages) in [
@@ -539,15 +539,15 @@ mod tests {
         assert_eq!(chain(REFERENCE).pages(false), "1:10w");
         assert_eq!(chain(strips(REFERENCE, 2, 1)).pages(false), "1:10+w 10w");
         assert_eq!(chain(strips(EJECTS, 2, 1)).pages(false), "1:10 10+");
-        // Q-118: only reference models wait then
-        assert_eq!(chain(strips(EJECTS, 2, 1)).pages(true), "1:10 10+");
+        // Q-118: only reference models wait after the last page then
+        assert_eq!(chain(strips(EJECTS, 2, 1)).pages(true), "1:10w 10+");
         // -C after the last label cuts it (Q-92)
         let cut = |job| PrintJob {
             cut_after: true,
             ..chain(job)
         };
         assert_eq!(cut(REFERENCE).pages(false), "1:10w");
-        assert_eq!(cut(strips(EJECTS, 2, 1)).pages(true), "1:10 10w");
+        assert_eq!(cut(strips(EJECTS, 2, 1)).pages(true), "1:10w 10w");
         assert!(!cut(EJECTS).plan().pages(false).any(|page| page.chain));
         // strips that are jobs of their own are cut, except the last one (Q-255)
         let chained = |job: PrintJob| -> Vec<bool> {

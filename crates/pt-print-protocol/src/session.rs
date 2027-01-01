@@ -353,7 +353,8 @@ impl<'a, O: Observer> Session<'a, O> {
     /// Sends one page: control codes, raster lines, `0C` or `1A`.
     ///
     /// # Errors
-    /// [`PrintError::ImageTooLarge`] before anything is sent; [`PrintError::Write`].
+    /// [`PrintError::ImageTooLarge`] before anything is sent; [`PrintError::Write`];
+    /// [`PrintError::Status`] if a `P7` model answers raster mode with an error.
     pub fn print_page(&mut self, page: &Page<'_>) -> Result<Printing<'_, 'a, O>, PrintError> {
         let (image, settings) = (page.image, page.settings);
         if image.height() > settings.tape_px {
@@ -372,9 +373,15 @@ impl<'a, O: Observer> Session<'a, O> {
                 && self.device.profile == Profile::Flags
                 && flags.contains(DeviceFlags::P700_INIT)
             {
-                // P7 models answer raster mode with a status (C version); drop it.
+                // P7 models answer raster mode with a status (C version); drop it, unless it
+                // reports an error, e.g. of the page before (Q-265).
                 if let Ok(bytes) = self.link.read(P700_STATUS_FLUSH) {
                     self.link.observer.discarded(&bytes);
+                    if let Ok(status) = Status::parse(&bytes)
+                        && matches!(status.kind(), StatusKind::Error(_) | StatusKind::TurnedOff)
+                    {
+                        status.check()?;
+                    }
                 }
             }
         }

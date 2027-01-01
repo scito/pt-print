@@ -14,74 +14,88 @@ expression: text
   USB R:01 ×2 0C
 --copies 3 -p 2px
   USB 3 × R:01 ×2 1A
-  BT  2 × R:01 ×2 1A | R:01 ×2 1A < < <
+  BT  3 × R:01 ×2 1A < < <
 --chain --copies 3 -p 2px
   USB 2 × R:01 ×2 1A | R:01 ×2 0C
+  BT  2 × R:01 ×2 1A < < < | R:01 ×2 0C
 --auto-cut --copies 3 -p 2px
   USB 3 × R:01 ×2 1A
-  BT  2 × R:01 ×2 1A | R:01 ×2 1A < < <
+  BT  3 × R:01 ×2 1A < < <
 --chain --auto-cut --copies 3 -p 2px
   USB 2 × R:01 ×2 1A | R:01 ×2 0C
+  BT  2 × R:01 ×2 1A < < < | R:01 ×2 0C
 --copies 3 --cut-every 2 -p 2px
   USB R:01 ×2 0C | 2 × R:01 ×2 1A
-  BT  R:01 ×2 0C | R:01 ×2 1A | R:01 ×2 1A < < <
+  BT  R:01 ×2 0C < < < | 2 × R:01 ×2 1A < < <
 --chain --copies 3 --cut-every 2 -p 2px
   USB R:01 ×2 0C | R:01 ×2 1A | R:01 ×2 0C
+  BT  R:01 ×2 0C < < < | R:01 ×2 1A < < < | R:01 ×2 0C
 --auto-cut --copies 3 --cut-every 2 -p 2px
   USB R:01 ×2 0C | 2 × R:01 ×2 1A
-  BT  R:01 ×2 0C | R:01 ×2 1A | R:01 ×2 1A < < <
+  BT  R:01 ×2 0C < < < | 2 × R:01 ×2 1A < < <
 --chain --auto-cut --copies 3 --cut-every 2 -p 2px
   USB R:01 ×2 0C | R:01 ×2 1A | R:01 ×2 0C
+  BT  R:01 ×2 0C < < < | R:01 ×2 1A < < < | R:01 ×2 0C
 --copies 3 --cut-every 0 -p 2px
   USB 2 × R:01 ×2 0C | R:01 ×2 1A
-  BT  2 × R:01 ×2 0C | R:01 ×2 1A < < <
+  BT  2 × R:01 ×2 0C < < < | R:01 ×2 1A < < <
 --chain --copies 3 --cut-every 0 -p 2px
   USB 3 × R:01 ×2 0C
+  BT  2 × R:01 ×2 0C < < < | R:01 ×2 0C
 --auto-cut --copies 3 --cut-every 0 -p 2px
   USB 2 × R:01 ×2 0C | R:01 ×2 1A
-  BT  2 × R:01 ×2 0C | R:01 ×2 1A < < <
+  BT  2 × R:01 ×2 0C < < < | R:01 ×2 1A < < <
 --chain --auto-cut --copies 3 --cut-every 0 -p 2px
   USB 3 × R:01 ×2 0C
+  BT  2 × R:01 ×2 0C < < < | R:01 ×2 0C
 -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 1A
-  BT  R:01 ×2 1A | R:01 ×3 1A < < <
+  BT  R:01 ×2 1A < < < | R:01 ×3 1A < < <
 --chain -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 0C
+  BT  R:01 ×2 1A < < < | R:01 ×3 0C
 --auto-cut -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 1A
-  BT  R:01 ×2 1A | R:01 ×3 1A < < <
+  BT  R:01 ×2 1A < < < | R:01 ×3 1A < < <
 --chain --auto-cut -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 0C
+  BT  R:01 ×2 1A < < < | R:01 ×3 0C
 --copies 3 -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A
-  BT  R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A < < <
+  BT  R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < <
 --chain --copies 3 -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 0C
+  BT  R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 0C
 --auto-cut --copies 3 -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A
-  BT  R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A < < <
+  BT  R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < <
 --chain --auto-cut --copies 3 -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 0C
+  BT  R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 0C
 --copies 3 --cut-every 2 -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A
-  BT  R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A < < <
+  BT  R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < <
 --chain --copies 3 --cut-every 2 -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 0C
+  BT  R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 0C
 --auto-cut --copies 3 --cut-every 2 -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A
-  BT  R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A < < <
+  BT  R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < <
 --chain --auto-cut --copies 3 --cut-every 2 -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 0C
+  BT  R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 0C
 --copies 3 --cut-every 0 -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A
-  BT  R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A < < <
+  BT  R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < <
 --chain --copies 3 --cut-every 0 -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 0C
+  BT  R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 0C
 --auto-cut --copies 3 --cut-every 0 -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A
-  BT  R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A < < <
+  BT  R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < <
 --chain --auto-cut --copies 3 --cut-every 0 -p 2px -C -p 3px
   USB R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 1A | R:01 ×2 1A | R:01 ×3 0C
+  BT  R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 1A < < < | R:01 ×2 1A < < < | R:01 ×3 0C
 -C -p 2px -C
   USB R:01 ×2 1A
   BT  R:01 ×2 1A < < <
@@ -96,40 +110,40 @@ expression: text
   BT  R:01 ×2 1A < < <
 --copies 3 -C -p 2px -C
   USB 3 × R:01 ×2 1A
-  BT  2 × R:01 ×2 1A | R:01 ×2 1A < < <
+  BT  3 × R:01 ×2 1A < < <
 --chain --copies 3 -C -p 2px -C
   USB 3 × R:01 ×2 1A
-  BT  2 × R:01 ×2 1A | R:01 ×2 1A < < <
+  BT  3 × R:01 ×2 1A < < <
 --auto-cut --copies 3 -C -p 2px -C
   USB 3 × R:01 ×2 1A
-  BT  2 × R:01 ×2 1A | R:01 ×2 1A < < <
+  BT  3 × R:01 ×2 1A < < <
 --chain --auto-cut --copies 3 -C -p 2px -C
   USB 3 × R:01 ×2 1A
-  BT  2 × R:01 ×2 1A | R:01 ×2 1A < < <
+  BT  3 × R:01 ×2 1A < < <
 --copies 3 --cut-every 2 -C -p 2px -C
   USB R:01 ×2 0C | 2 × R:01 ×2 1A
-  BT  R:01 ×2 0C | R:01 ×2 1A | R:01 ×2 1A < < <
+  BT  R:01 ×2 0C < < < | 2 × R:01 ×2 1A < < <
 --chain --copies 3 --cut-every 2 -C -p 2px -C
   USB R:01 ×2 0C | 2 × R:01 ×2 1A
-  BT  R:01 ×2 0C | R:01 ×2 1A | R:01 ×2 1A < < <
+  BT  R:01 ×2 0C < < < | 2 × R:01 ×2 1A < < <
 --auto-cut --copies 3 --cut-every 2 -C -p 2px -C
   USB R:01 ×2 0C | 2 × R:01 ×2 1A
-  BT  R:01 ×2 0C | R:01 ×2 1A | R:01 ×2 1A < < <
+  BT  R:01 ×2 0C < < < | 2 × R:01 ×2 1A < < <
 --chain --auto-cut --copies 3 --cut-every 2 -C -p 2px -C
   USB R:01 ×2 0C | 2 × R:01 ×2 1A
-  BT  R:01 ×2 0C | R:01 ×2 1A | R:01 ×2 1A < < <
+  BT  R:01 ×2 0C < < < | 2 × R:01 ×2 1A < < <
 --copies 3 --cut-every 0 -C -p 2px -C
   USB 2 × R:01 ×2 0C | R:01 ×2 1A
-  BT  2 × R:01 ×2 0C | R:01 ×2 1A < < <
+  BT  2 × R:01 ×2 0C < < < | R:01 ×2 1A < < <
 --chain --copies 3 --cut-every 0 -C -p 2px -C
   USB 2 × R:01 ×2 0C | R:01 ×2 1A
-  BT  2 × R:01 ×2 0C | R:01 ×2 1A < < <
+  BT  2 × R:01 ×2 0C < < < | R:01 ×2 1A < < <
 --auto-cut --copies 3 --cut-every 0 -C -p 2px -C
   USB 2 × R:01 ×2 0C | R:01 ×2 1A
-  BT  2 × R:01 ×2 0C | R:01 ×2 1A < < <
+  BT  2 × R:01 ×2 0C < < < | R:01 ×2 1A < < <
 --chain --auto-cut --copies 3 --cut-every 0 -C -p 2px -C
   USB 2 × R:01 ×2 0C | R:01 ×2 1A
-  BT  2 × R:01 ×2 0C | R:01 ×2 1A < < <
+  BT  2 × R:01 ×2 0C < < < | R:01 ×2 1A < < <
 LONG
   USB R:01 ×3545 1A
   BT  R:01 ×3545 1A < < <
@@ -142,102 +156,111 @@ LONG
   USB R:01 ×3545 0C
 --copies 3 LONG
   USB 3 × R:01 ×3545 1A
-  BT  2 × R:01 ×3545 1A | R:01 ×3545 1A < < <
+  BT  3 × R:01 ×3545 1A < < <
 --chain --copies 3 LONG
   USB 2 × R:01 ×3545 1A | R:01 ×3545 0C
+  BT  2 × R:01 ×3545 1A < < < | R:01 ×3545 0C
 --auto-cut --copies 3 LONG
   USB 3 × R:01 ×3545 1A
-  BT  2 × R:01 ×3545 1A | R:01 ×3545 1A < < <
+  BT  3 × R:01 ×3545 1A < < <
 --chain --auto-cut --copies 3 LONG
   USB 2 × R:01 ×3545 1A | R:01 ×3545 0C
+  BT  2 × R:01 ×3545 1A < < < | R:01 ×3545 0C
 --copies 3 --cut-every 2 LONG
   USB R:01 ×3545 0C | 2 × R:01 ×3545 1A
-  BT  R:01 ×3545 0C | R:01 ×3545 1A | R:01 ×3545 1A < < <
+  BT  R:01 ×3545 0C < < < | 2 × R:01 ×3545 1A < < <
 --chain --copies 3 --cut-every 2 LONG
   USB R:01 ×3545 0C | R:01 ×3545 1A | R:01 ×3545 0C
+  BT  R:01 ×3545 0C < < < | R:01 ×3545 1A < < < | R:01 ×3545 0C
 --auto-cut --copies 3 --cut-every 2 LONG
   USB R:01 ×3545 0C | 2 × R:01 ×3545 1A
-  BT  R:01 ×3545 0C | R:01 ×3545 1A | R:01 ×3545 1A < < <
+  BT  R:01 ×3545 0C < < < | 2 × R:01 ×3545 1A < < <
 --chain --auto-cut --copies 3 --cut-every 2 LONG
   USB R:01 ×3545 0C | R:01 ×3545 1A | R:01 ×3545 0C
+  BT  R:01 ×3545 0C < < < | R:01 ×3545 1A < < < | R:01 ×3545 0C
 --copies 3 --cut-every 0 LONG
   USB 2 × R:01 ×3545 0C | R:01 ×3545 1A
-  BT  2 × R:01 ×3545 0C | R:01 ×3545 1A < < <
+  BT  2 × R:01 ×3545 0C < < < | R:01 ×3545 1A < < <
 --chain --copies 3 --cut-every 0 LONG
   USB 3 × R:01 ×3545 0C
+  BT  2 × R:01 ×3545 0C < < < | R:01 ×3545 0C
 --auto-cut --copies 3 --cut-every 0 LONG
   USB 2 × R:01 ×3545 0C | R:01 ×3545 1A
-  BT  2 × R:01 ×3545 0C | R:01 ×3545 1A < < <
+  BT  2 × R:01 ×3545 0C < < < | R:01 ×3545 1A < < <
 --chain --auto-cut --copies 3 --cut-every 0 LONG
   USB 3 × R:01 ×3545 0C
+  BT  2 × R:01 ×3545 0C < < < | R:01 ×3545 0C
 --halfcut -p 40mm
   USB R:01 ×283 1A
   BT  R:01 ×283 1A < < <
 --halfcut --copies 3 -p 40mm
   USB 3 × R:01 ×283 1A
-  BT  2 × R:01 ×283 1A | R:01 ×283 1A < < <
+  BT  3 × R:01 ×283 1A < < <
 --halfcut --copies 3 --cut-every 2 -p 40mm
   USB R:01 ×283 0C | 2 × R:01 ×283 1A
-  BT  R:01 ×283 0C | R:01 ×283 1A | R:01 ×283 1A < < <
+  BT  R:01 ×283 0C < < < | 2 × R:01 ×283 1A < < <
 --halfcut -C -p 40mm -C -p 30mm
   USB R:01 ×283 1A | R:01 ×213 1A
-  BT  R:01 ×283 1A | R:01 ×213 1A < < <
+  BT  R:01 ×283 1A < < < | R:01 ×213 1A < < <
 --halfcut --chain -p 40mm
   USB R:01 ×283 0C
 --halfcut --chain --copies 3 -p 40mm
   USB 2 × R:01 ×283 1A | R:01 ×283 0C
+  BT  2 × R:01 ×283 1A < < < | R:01 ×283 0C
 --halfcut --chain --copies 3 --cut-every 2 -p 40mm
   USB R:01 ×283 0C | R:01 ×283 1A | R:01 ×283 0C
+  BT  R:01 ×283 0C < < < | R:01 ×283 1A < < < | R:01 ×283 0C
 --halfcut --chain -C -p 40mm -C -p 30mm
   USB R:01 ×283 1A | R:01 ×213 0C
+  BT  R:01 ×283 1A < < < | R:01 ×213 0C
 --high-resolution -p 40mm
   USB R:01 ×283 1A
   BT  R:01 ×283 1A < < <
 --high-resolution --copies 3 -p 40mm
   USB 3 × R:01 ×283 1A
-  BT  2 × R:01 ×283 1A | R:01 ×283 1A < < <
+  BT  3 × R:01 ×283 1A < < <
 --high-resolution --copies 3 --cut-every 2 -p 40mm
   USB R:01 ×283 0C | 2 × R:01 ×283 1A
-  BT  R:01 ×283 0C | R:01 ×283 1A | R:01 ×283 1A < < <
+  BT  R:01 ×283 0C < < < | 2 × R:01 ×283 1A < < <
 --high-resolution -C -p 40mm -C -p 30mm
   USB R:01 ×283 1A | R:01 ×213 1A
-  BT  R:01 ×283 1A | R:01 ×213 1A < < <
+  BT  R:01 ×283 1A < < < | R:01 ×213 1A < < <
 --compress -p 40mm
   USB R:01 ×283 1A
   BT  R:01 ×283 1A < < <
 --compress --copies 3 -p 40mm
   USB 3 × R:01 ×283 1A
-  BT  2 × R:01 ×283 1A | R:01 ×283 1A < < <
+  BT  3 × R:01 ×283 1A < < <
 --compress --copies 3 --cut-every 2 -p 40mm
   USB R:01 ×283 0C | 2 × R:01 ×283 1A
-  BT  R:01 ×283 0C | R:01 ×283 1A | R:01 ×283 1A < < <
+  BT  R:01 ×283 0C < < < | 2 × R:01 ×283 1A < < <
 --compress -C -p 40mm -C -p 30mm
   USB R:01 ×283 1A | R:01 ×213 1A
-  BT  R:01 ×283 1A | R:01 ×213 1A < < <
+  BT  R:01 ×283 1A < < < | R:01 ×213 1A < < <
 --margin 5mm -p 40mm
   USB R:01 ×283 1A
   BT  R:01 ×283 1A < < <
 --margin 5mm --copies 3 -p 40mm
   USB 3 × R:01 ×283 1A
-  BT  2 × R:01 ×283 1A | R:01 ×283 1A < < <
+  BT  3 × R:01 ×283 1A < < <
 --margin 5mm --copies 3 --cut-every 2 -p 40mm
   USB R:01 ×283 0C | 2 × R:01 ×283 1A
-  BT  R:01 ×283 0C | R:01 ×283 1A | R:01 ×283 1A < < <
+  BT  R:01 ×283 0C < < < | 2 × R:01 ×283 1A < < <
 --margin 5mm -C -p 40mm -C -p 30mm
   USB R:01 ×283 1A | R:01 ×213 1A
-  BT  R:01 ×283 1A | R:01 ×213 1A < < <
+  BT  R:01 ×283 1A < < < | R:01 ×213 1A < < <
 --compensate-cut -p 40mm
   USB R:01 ×283 1A
   BT  R:01 ×283 1A < < <
 --compensate-cut --copies 3 -p 40mm
   USB 3 × R:01 ×283 1A
-  BT  2 × R:01 ×283 1A | R:01 ×283 1A < < <
+  BT  3 × R:01 ×283 1A < < <
 --compensate-cut --copies 3 --cut-every 2 -p 40mm
   USB R:01 ×283 0C | 2 × R:01 ×283 1A
-  BT  R:01 ×283 0C | R:01 ×283 1A | R:01 ×283 1A < < <
+  BT  R:01 ×283 0C < < < | 2 × R:01 ×283 1A < < <
 --compensate-cut -C -p 40mm -C -p 30mm
   USB R:01 ×283 1A | R:01 ×213 1A
-  BT  R:01 ×283 1A | R:01 ×213 1A < < <
+  BT  R:01 ×283 1A < < < | R:01 ×213 1A < < <
 -C
   USB R:01 ×1 1A
   BT  R:01 ×1 1A < < <

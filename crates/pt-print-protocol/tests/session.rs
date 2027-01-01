@@ -282,6 +282,31 @@ fn fr_prn_02_p7_status_after_raster_mode_is_dropped() {
     rig.mock.finish().unwrap();
 }
 
+/// Q-265: an error, e.g. of the page before, ends the job before the next page is sent.
+#[test]
+fn fr_prn_02_p7_error_after_raster_mode_ends_the_job() {
+    let image = label();
+    for (reply, expected) in [
+        (fixtures::error(error_bit::CUTTER_JAM), Some("cutter jam")),
+        (fixtures::turned_off(), Some("printer turned off")),
+        (fixtures::unknown_status_type(), None),
+        (fixtures::invalid_header(), None),
+        (fixtures::short_16(), None),
+    ] {
+        let rig = Rig::new();
+        rig.mock.respond_after(&[0x1B, 0x69, 0x61, 0x01], reply);
+        rig.run("PT-P700", |session| {
+            let result = session.print_page(&page(&image));
+            let error = result.map(|printing| printing.without_waiting()).err();
+            let error = error.map(|error| error.to_string());
+            assert_eq!(error.as_deref(), expected);
+        });
+        rig.mock.finish().unwrap();
+        let sent = rig.mock.written();
+        assert_eq!(sent.last() == Some(&0x1A), expected.is_none());
+    }
+}
+
 #[test]
 fn fr_prn_02_image_too_large_sends_nothing() {
     let rig = Rig::new();

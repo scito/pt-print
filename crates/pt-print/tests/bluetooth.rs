@@ -28,9 +28,9 @@ fn page_completes(mock: &MockTransport) {
     mock.respond(fixtures::phase_receiving());
 }
 
-/// Completion of the last page, readable only after its `1A` (models with `P700_INIT` read and
+/// Completion of a page, readable only after its `1A` (models with `P700_INIT` read and
 /// discard a status after every `ESC i a`).
-fn last_page_completes(mock: &MockTransport) {
+fn page_completes_after_1a(mock: &MockTransport) {
     mock.respond_after(PRINT_WITH_FEED, fixtures::phase_printing());
     mock.respond(fixtures::printing_completed());
     mock.respond(fixtures::phase_receiving());
@@ -143,10 +143,11 @@ fn fr_sts_02_print_waits_for_completion() {
 }
 
 #[test]
-fn fr_bt_02_model_profile_waits_after_last_copy() {
+fn fr_bt_02_model_profile_waits_after_every_copy() {
     let mock = MockTransport::new();
     ready(&mock, 12);
-    last_page_completes(&mock);
+    page_completes_after_1a(&mock);
+    page_completes_after_1a(&mock);
     let (_, outcome) = run(&mock, &["--model", "pt-p700", "--copies", "2", "-p", "2px"]);
     assert_ok(&outcome);
     assert!(
@@ -157,6 +158,27 @@ fn fr_bt_02_model_profile_waits_after_last_copy() {
     );
     mock.finish().unwrap();
     insta::assert_snapshot!(annotated(&mock));
+}
+
+/// Q-265: an error of the last page is reported, whatever the pages before it completed.
+#[test]
+fn fr_sts_02_error_on_a_later_page_without_reference() {
+    let mock = MockTransport::new();
+    ready(&mock, 12);
+    page_completes_after_1a(&mock);
+    page_completes_after_1a(&mock);
+    mock.respond_after(PRINT_WITH_FEED, fixtures::phase_printing());
+    mock.respond(fixtures::error(error_bit::NO_MEDIA));
+    let args = ["-v", "--model", "PT-D460BT", "--copies", "3", "-p", "2px"];
+    let (_, outcome) = run(&mock, &args);
+    assert_eq!(outcome.code, 2, "{outcome:?}");
+    assert!(outcome.stderr.contains("no media"), "{outcome:?}");
+    assert!(
+        outcome.stdout.contains("printed copy 2 of 3"),
+        "{outcome:?}"
+    );
+    assert!(!outcome.stdout.contains("copy 3 of 3"), "{outcome:?}");
+    mock.finish().unwrap();
 }
 
 #[test]
@@ -230,7 +252,7 @@ fn fr_sts_02_chain_does_not_wait_without_reference() {
 fn fr_cut_over_bluetooth_waits() {
     let mock = MockTransport::new();
     ready(&mock, 12);
-    last_page_completes(&mock);
+    page_completes_after_1a(&mock);
     let (_, outcome) = run(&mock, &["--model", "PT-P700", "--cut"]);
     assert_ok(&outcome);
     mock.finish().unwrap();
