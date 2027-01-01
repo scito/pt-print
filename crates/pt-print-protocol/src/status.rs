@@ -260,6 +260,11 @@ pub enum StatusKind {
     Invalid(u8),
 }
 
+/// All error bits with a text.
+fn known_errors() -> u16 {
+    ERROR_TEXTS.iter().fold(0, |all, (bit, ..)| all | bit)
+}
+
 /// Error bits with name and message, in the order they are checked (FR-STS-01): first byte 8,
 /// then byte 9.
 const ERROR_TEXTS: &[(u16, &str, &str)] = &[
@@ -298,7 +303,7 @@ pub fn error_names(errors: u16) -> Vec<String> {
         .filter(|(bit, ..)| errors & bit != 0)
         .map(|(_, name, _)| (*name).to_owned())
         .collect();
-    let known = ERROR_TEXTS.iter().fold(0, |all, (bit, ..)| all | bit);
+    let known = known_errors();
     if errors & !known != 0 {
         names.push(format!("unknown 0x{:04x}", errors & !known));
     }
@@ -473,8 +478,10 @@ impl Status {
         }
     }
 
-    /// The error that the status reports: an error or a printer turned off, and the error bits of
-    /// any other message (Ref. 4 "ESC i S"; Q-56). None for an unknown status type.
+    /// The error that a status between two pages reports: an error or a printer turned off, and the
+    /// known error bits of any other message (Ref. 4 "ESC i S"; Q-56). None for an unknown status
+    /// type, and for other bits: "printer in use" and "buffer full" (Ref-E5 4 "ESC i S") only say
+    /// that the page before is still printing.
     pub fn reported_error(&self) -> Option<StopReason> {
         match self.kind() {
             StatusKind::Invalid(_) => None,
@@ -483,7 +490,9 @@ impl Status {
             StatusKind::Reply
             | StatusKind::PrintingCompleted
             | StatusKind::Notification(_)
-            | StatusKind::PhaseChange { .. } => error_text(self.errors()).map(StopReason::Reported),
+            | StatusKind::PhaseChange { .. } => {
+                error_text(self.errors() & known_errors()).map(StopReason::Reported)
+            }
         }
     }
 

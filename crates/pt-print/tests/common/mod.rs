@@ -36,7 +36,7 @@ pub struct Outcome {
 }
 
 /// Which streams cannot be written.
-#[derive(Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default)]
 struct Full {
     stdout: bool,
     stderr: bool,

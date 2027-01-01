@@ -19,6 +19,9 @@ trap 'rm -rf "$other"' EXIT
 unset CARGO_TARGET_DIR
 git archive --prefix=below/source/ HEAD | tar -x -C "$other"
 git archive --prefix=root/ HEAD | tar -x -C "$other"
+# in a hook Git sets GIT_DIR, which would win over the directories below
+# shellcheck disable=SC2046 # names of variables, one per line
+unset $(git rev-parse --local-env-vars)
 
 for repository in below root; do
     source=$other/$repository

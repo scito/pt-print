@@ -294,6 +294,8 @@ fn fr_prn_02_p7_error_after_raster_mode_ends_the_job() {
             StatusBuilder::ready().errors(error_bit::CUTTER_JAM).build(),
             Some("cutter jam"),
         ),
+        // Ref-E5: "printer in use" and "buffer full", the page before is still printing
+        (StatusBuilder::ready().errors(0x0810).build(), None),
         (fixtures::unknown_status_type(), None),
         (fixtures::invalid_header(), None),
         (fixtures::short_16(), None),
