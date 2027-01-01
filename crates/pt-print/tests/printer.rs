@@ -750,3 +750,52 @@ fn q_267_stdout_that_cannot_be_written() {
     let runner = CliRunner::new().usb("PT-P710BT", &mock).stdout_full();
     assert_eq!(runner.invoke(["--info"]).code, 1);
 }
+
+/// Chapter 10, Q-267: also the notice of the configuration file, and a list with its picture.
+#[test]
+fn q_267_debug_and_lists_to_a_full_stdout() {
+    let dir = tempfile::tempdir().unwrap();
+    let png = dir.path().join("out.png");
+    let args = [
+        "--debug",
+        "--tape-width",
+        "12",
+        "-w",
+        png.to_str().unwrap(),
+        "A",
+    ];
+    assert_eq!(CliRunner::new().stdout_full().invoke(args).code, 0);
+    assert!(png.exists());
+    let list = ["--list-symbols", "water", "-P"];
+    assert_eq!(CliRunner::new().interactive().invoke(list).code, 0);
+    assert_eq!(
+        CliRunner::new()
+            .interactive()
+            .stdout_full()
+            .invoke(list)
+            .code,
+        1
+    );
+}
+
+/// Chapter 10, Q-267: the exit code does not depend on whether the error can be written.
+#[test]
+fn q_267_stderr_that_cannot_be_written() {
+    for (args, code) in [
+        (&["--nonsense"][..], 64),
+        (&["--list-connected-usb"], 5),
+        (
+            &["--tape-width", "12", "-w", "x.png", "-i", "missing.png"],
+            1,
+        ),
+        (&["--info"], 5),
+    ] {
+        assert_eq!(CliRunner::new().invoke(args).code, code, "{args:?}");
+        let outcome = CliRunner::new().stderr_full().invoke(args);
+        assert_eq!(
+            (outcome.code, outcome.stderr.as_str()),
+            (code, ""),
+            "{args:?}"
+        );
+    }
+}

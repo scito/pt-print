@@ -89,17 +89,18 @@ impl Preview for ConsolePreview<'_, '_> {
     }
 
     fn show(&mut self, png: &[u8], lengths: &LabelLengths) -> Result<(), PreviewError> {
-        self.show_with(png, &messages::label_lengths(lengths))
+        self.show_image(png)?;
+        // As with the question, an unwritable stdout is no error of the preview.
+        let _ = self.write(&messages::label_lengths(lengths));
+        Ok(())
     }
 }
 
 impl ConsolePreview<'_, '_> {
-    /// Shows the image, then `text`, and returns at once. The image stays for the viewer, a
-    /// later preview deletes it (Q-238); also for the pictures of the lists (FR-EXT-15).
-    pub fn show_with(&mut self, png: &[u8], text: &str) -> Result<(), PreviewError> {
+    /// Shows the image and returns at once. The image stays for the viewer, a later preview
+    /// deletes it (Q-238); also for the pictures of the lists (FR-EXT-15).
+    pub fn show_image(&mut self, png: &[u8]) -> Result<(), PreviewError> {
         let _path = self.open(png)?.keep();
-        // As with the question, an unwritable stdout is no error of the preview.
-        let _ = self.write(text);
         Ok(())
     }
 

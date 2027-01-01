@@ -35,10 +35,17 @@ pub struct Outcome {
     pub stderr: String,
 }
 
+/// Which streams cannot be written.
+#[derive(Clone, Copy, Default)]
+struct Full {
+    stdout: bool,
+    stderr: bool,
+}
+
 /// Runs `pt_print::run` like the binary, without starting a process.
 #[derive(Debug, Default)]
 pub struct CliRunner {
-    stdout_full: bool,
+    full: Full,
     multi_label: bool,
     stdin: Vec<u8>,
     discovery: MockDiscovery,
@@ -327,7 +334,13 @@ impl CliRunner {
 
     /// stdout that cannot be written, as `> /dev/full`.
     pub fn stdout_full(mut self) -> Self {
-        self.stdout_full = true;
+        self.full.stdout = true;
+        self
+    }
+
+    /// stderr that cannot be written, as `2> /dev/full`.
+    pub fn stderr_full(mut self) -> Self {
+        self.full.stderr = true;
         self
     }
 
@@ -367,14 +380,20 @@ impl CliRunner {
         let code = {
             // no space in an empty slice
             let mut full: &mut [u8] = &mut [];
-            let stdout: &mut dyn std::io::Write = if self.stdout_full {
+            let stdout: &mut dyn std::io::Write = if self.full.stdout {
                 &mut full
             } else {
                 &mut stdout
             };
+            let mut full_stderr: &mut [u8] = &mut [];
+            let stderr: &mut dyn std::io::Write = if self.full.stderr {
+                &mut full_stderr
+            } else {
+                &mut stderr
+            };
             let mut env = pt_print::Env {
                 stdout,
-                stderr: &mut stderr,
+                stderr,
                 stdin: &mut stdin,
                 fonts: &mut fonts,
                 discovery: &mut discovery,

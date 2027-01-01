@@ -86,7 +86,8 @@ fn show(shown: Shown, env: &mut Env<'_>) -> std::io::Result<u8> {
             Ok(exit::SUCCESS)
         }
         Err((text, code)) => {
-            write!(env.stderr, "{text}")?;
+            // the exit code tells the error also if its text cannot be written (Q-267)
+            let _ = write!(env.stderr, "{text}");
             Ok(code)
         }
     }
@@ -144,7 +145,7 @@ fn list_fonts(list: &List, query: &FontQuery, env: &mut Env<'_>) -> std::io::Res
     // after the list, which may be longer than the window
     if hidden > 0 && !list.quiet && code == exit::SUCCESS {
         env.stdout.flush()?;
-        writeln!(env.stderr, "{}", messages::hidden_fonts(hidden))?;
+        let _ = writeln!(env.stderr, "{}", messages::hidden_fonts(hidden));
     }
     Ok(code)
 }
@@ -171,13 +172,11 @@ fn show_list(
             .and_then(|()| {
                 let picture = draw(&mut *env.fonts).map_err(|error| error.to_string())?;
                 let png = picture.to_png().map_err(|error| error.to_string())?;
-                preview
-                    .show_with(&png, text)
-                    .map_err(|error| error.to_string())
+                preview.show_image(&png).map_err(|error| error.to_string())
             })
     };
     match shown {
-        Ok(()) => Ok(exit::SUCCESS),
+        Ok(()) => show(Ok(text.to_owned()), env),
         Err(error) => show(Err(failed(&error, exit::FAILURE)), env),
     }
 }
@@ -264,11 +263,12 @@ fn run_arguments(mut arguments: Arguments, env: &mut Env<'_>) -> std::io::Result
     }
     let (debug, _) = debug_and_quiet(&arguments, &config);
     if debug {
-        match &config.file {
-            Some(file) => writeln!(env.stdout, "using config file '{}'", file.display())?,
-            None if !arguments.no_config => writeln!(env.stdout, "no config file found")?,
-            None => {}
-        }
+        // as every notice: lost if it cannot be written (Q-267)
+        let _ = match &config.file {
+            Some(file) => writeln!(env.stdout, "using config file '{}'", file.display()),
+            None if !arguments.no_config => writeln!(env.stdout, "no config file found"),
+            None => Ok(()),
+        };
     }
     // FR-TXT-08: text files are read here, images while rendering.
     let mut files = FileImageSource::new(&mut *env.stdin);
